@@ -8,9 +8,10 @@
 //! - [`ControlClass::UserAction`]: changes the CLI's state (or calls out); built only as a
 //!   [`UserRequest`] and sent only with the [`UserAction`] proof of the user's click.
 //! - [`ControlClass::ReadOnly`]: reads, changes nothing, starts no model turn; built only as
-//!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, or the
-//!   launch's one settings readback per process. Decision D1 (roadmap §9) may add triggers;
-//!   until it is taken there are no others.
+//!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, the launch's
+//!   one settings readback per process, or a view the user opened while it is visible
+//!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
+//!   ([`ControlSubtype::min_interval`]).
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
@@ -233,8 +234,31 @@ impl UserAction {
     }
 }
 
-/// Why a read-only request may be sent now (module docs). Until decision D1 there are
-/// exactly two: the user's action, and the launch's settings readback (once per process).
+/// Proof that a view the user opened shows now (decision D1 (a), ADR 0009): a panel, tab,
+/// popover or expander the user opened and that is still visible, refreshing what it shows.
+/// It is created only in the desktop's `#[tauri::command]` handler that such a view calls
+/// (`user_actions_come_only_from_click_handlers` checks it) and is never stored. The reads it
+/// grants are bounded by their subtype's rate ([`ControlSubtype::min_interval`]); it never
+/// grants a state-changing request.
+#[derive(Debug)]
+pub struct ViewOpen {
+    view: &'static str,
+}
+
+impl ViewOpen {
+    /// The proof for one refresh of `view` (the IPC command it came through).
+    pub fn visible(view: &'static str) -> ViewOpen {
+        ViewOpen { view }
+    }
+
+    /// The view (logs).
+    pub fn view(&self) -> &'static str {
+        self.view
+    }
+}
+
+/// Why a read-only request may be sent now (module docs): the user's action, the launch's
+/// settings readback (once per process), or a visible view the user opened (D1 (a)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadGrant(ReadOrigin);
 
@@ -242,11 +266,18 @@ pub struct ReadGrant(ReadOrigin);
 enum ReadOrigin {
     User(&'static str),
     Launch,
+    View(&'static str),
 }
 
 impl From<&UserAction> for ReadGrant {
     fn from(by: &UserAction) -> ReadGrant {
         ReadGrant(ReadOrigin::User(by.command))
+    }
+}
+
+impl From<&ViewOpen> for ReadGrant {
+    fn from(view: &ViewOpen) -> ReadGrant {
+        ReadGrant(ReadOrigin::View(view.view))
     }
 }
 
@@ -291,6 +322,22 @@ impl FlagSettings {
 /// The capability Stop's `cancel_queued` needs (protocol.md §1.8).
 pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
 
+/// `initialize.forwardSubagentText` (orchestration G10, lead decision L5): subagents' text
+/// and thinking come with their `parent_tool_use_id` and are folded into their blocks.
+pub const FORWARD_SUBAGENT_TEXT: bool = true;
+
+/// `initialize.perTaskStopAffordance` (L4): with it an interrupt spares background agents
+/// and workflows. Off until W3-01a ships the visible per-task Stop: until then Esc and Stop
+/// confirm what ends (W2-10), and the interrupt ends background agents as the CLI does
+/// without the flag ("fails closed", sdk.d.ts:4982-4984).
+pub const PER_TASK_STOP_AFFORDANCE: bool = false;
+
+/// The task id and message uuid shapes the task controls accept (what the CLI reports:
+/// agent ids, `bash_1`, uuids).
+pub(super) fn safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
 /// A request of class [`ControlClass::UserAction`]; sent only with a [`UserAction`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum UserRequest {
@@ -307,6 +354,19 @@ pub enum UserRequest {
         mode: String,
     },
     ApplyFlagSettings(FlagSettings),
+    /// Stops one task (shell, monitor, subagent, workflow, MCP task; W2-10).
+    StopTask {
+        task_id: String,
+    },
+    /// Moves the foreground Bash and Agent calls (or the one named) to the background
+    /// (Ctrl+B; W2-10).
+    BackgroundTasks {
+        tool_use_id: Option<String>,
+    },
+    /// Drops a queued user message (W2-10).
+    CancelAsyncMessage {
+        message_uuid: String,
+    },
 }
 
 impl UserRequest {
@@ -316,6 +376,9 @@ impl UserRequest {
             UserRequest::SetModel { .. } => ControlSubtype::SetModel,
             UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
             UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
+            UserRequest::StopTask { .. } => ControlSubtype::StopTask,
+            UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
+            UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
         }
     }
 
@@ -330,6 +393,17 @@ impl UserRequest {
             UserRequest::ApplyFlagSettings(FlagSettings(settings)) => {
                 json!({ "subtype": "apply_flag_settings", "settings": settings })
             }
+            // shape: sdk.d.ts:5657 and the Python SDK's `stop_task`.
+            UserRequest::StopTask { task_id } => json!({ "subtype": "stop_task", "task_id": task_id }),
+            // shape: sdk.d.ts:4185-4194.
+            UserRequest::BackgroundTasks { tool_use_id: Some(id) } => {
+                json!({ "subtype": "background_tasks", "tool_use_id": id })
+            }
+            UserRequest::BackgroundTasks { tool_use_id: None } => json!({ "subtype": "background_tasks" }),
+            // shape: sdk.d.ts:4196-4199.
+            UserRequest::CancelAsyncMessage { message_uuid } => {
+                json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
+            }
         }
     }
 }
@@ -343,6 +417,11 @@ pub enum ReadRequest {
         server: String,
         uri: String,
     },
+    /// The last 8 KiB of a shell or monitor task's output (W2-10; D1: only where no output
+    /// file can be tailed).
+    GetTaskOutput {
+        task_id: String,
+    },
 }
 
 impl ReadRequest {
@@ -350,6 +429,15 @@ impl ReadRequest {
         match self {
             ReadRequest::GetSettings => ControlSubtype::GetSettings,
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
+            ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
+        }
+    }
+
+    /// What the subtype's rate is counted per (D1: `get_task_output` per task).
+    fn rate_key(&self) -> String {
+        match self {
+            ReadRequest::GetTaskOutput { task_id } => format!("get_task_output:{task_id}"),
+            other => other.subtype().wire().to_string(),
         }
     }
 
@@ -360,13 +448,40 @@ impl ReadRequest {
             ReadRequest::McpReadResource { server, uri } => {
                 json!({ "subtype": "mcp_read_resource", "serverName": server, "uri": uri })
             }
+            // shape: sdk.d.ts:4570-4600.
+            ReadRequest::GetTaskOutput { task_id } => json!({ "subtype": "get_task_output", "task_id": task_id }),
         }
     }
 }
 
-/// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]).
+impl ControlSubtype {
+    /// The shortest time between two read-only requests of a subtype (and key) that a
+    /// view's grant allows (D1 (a), ADR 0009); `None` for no rate of its own. The user's
+    /// click is bounded by the same rate for `get_task_output`.
+    pub fn min_interval(self) -> Option<Duration> {
+        match self {
+            ControlSubtype::GetTaskOutput => Some(Duration::from_secs(2)),
+            ControlSubtype::GetSettings | ControlSubtype::GetContextUsage | ControlSubtype::ListPermissionRules => {
+                Some(Duration::from_secs(1))
+            }
+            ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
+            _ => None,
+        }
+    }
+}
+
+/// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]):
+/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and, once W3-01a turns it
+/// on, `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`]).
 pub fn initialize_body() -> Value {
-    json!({ "subtype": "initialize" })
+    let mut body = json!({ "subtype": "initialize" });
+    if FORWARD_SUBAGENT_TEXT {
+        body["forwardSubagentText"] = Value::Bool(true);
+    }
+    if PER_TASK_STOP_AFFORDANCE {
+        body["perTaskStopAffordance"] = Value::Bool(true);
+    }
+    body
 }
 
 /// Why a control request got no success response.
@@ -383,6 +498,8 @@ pub enum ControlError {
     /// The running CLI does not offer the subtype (the missing requirement); nothing was
     /// written.
     NotOffered(String),
+    /// A read-only request came sooner than its rate allows (D1); nothing was written.
+    TooSoon,
 }
 
 impl std::fmt::Display for ControlError {
@@ -392,6 +509,7 @@ impl std::fmt::Display for ControlError {
             ControlError::Ended => f.write_str("the process ended"),
             ControlError::NoResponse => f.write_str("no response"),
             ControlError::NotOffered(r) => write!(f, "this Claude Code does not offer it ({r})"),
+            ControlError::TooSoon => f.write_str("asked again too soon"),
         }
     }
 }
@@ -438,15 +556,33 @@ impl ControlClient<'_> {
         self.send(request.subtype(), request.body(), timeout).await
     }
 
-    /// A read-only request, with its grant.
+    /// A read-only request, with its grant. A view's grant, and any `get_task_output`, is
+    /// bounded by the subtype's rate (D1): a request sooner than that is refused without a
+    /// write.
     pub(super) async fn read(
         &self,
         grant: ReadGrant,
         request: ReadRequest,
         timeout: Duration,
     ) -> Result<Value, ControlError> {
-        tracing::debug!(session = %self.shared.id, ?grant, subtype = request.subtype().wire(), "control request");
-        self.send(request.subtype(), request.body(), timeout).await
+        let subtype = request.subtype();
+        let bounded = matches!(grant.0, ReadOrigin::View(_)) || subtype == ControlSubtype::GetTaskOutput;
+        if bounded && let Some(every) = subtype.min_interval() {
+            let key = request.rate_key();
+            let now = now();
+            let mut rates = lock(&self.shared.read_rates);
+            let ms = i64::try_from(every.as_millis()).unwrap_or(i64::MAX);
+            if rates.get(&key).is_some_and(|last| now.0 < last.0.saturating_add(ms)) {
+                tracing::debug!(session = %self.shared.id, subtype = subtype.wire(), "read-only request too soon; not sent");
+                return Err(ControlError::TooSoon);
+            }
+            if rates.len() >= 1024 {
+                rates.clear();
+            }
+            rates.insert(key, now);
+        }
+        tracing::debug!(session = %self.shared.id, ?grant, subtype = subtype.wire(), "control request");
+        self.send(subtype, request.body(), timeout).await
     }
 
     /// Whether the running CLI lists `capability`: in this process's latest init, or
@@ -890,13 +1026,20 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::StopTask { task_id: "a1".into() },
+            UserRequest::BackgroundTasks { tool_use_id: None },
+            UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
+            UserRequest::CancelAsyncMessage { message_uuid: "u1".into() },
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
             assert_eq!(r.body()["subtype"], r.subtype().wire());
         }
-        let read =
-            [ReadRequest::GetSettings, ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() }];
+        let read = [
+            ReadRequest::GetSettings,
+            ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
+            ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
+        ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
             assert_eq!(r.body()["subtype"], r.subtype().wire());
@@ -989,11 +1132,6 @@ mod tests {
         // (new builder, the request object the code built before, the bytes on the wire)
         let cases: Vec<(Value, Value, &str)> = vec![
             (
-                initialize_body(),
-                json!({ "subtype": "initialize" }),
-                "{\"request\":{\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
-            ),
-            (
                 UserRequest::Interrupt { cancel_queued: false }.body(),
                 json!({ "subtype": "interrupt" }),
                 "{\"request\":{\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
@@ -1028,6 +1166,30 @@ mod tests {
             assert_eq!(wire("r1", new), bytes);
             assert_eq!(wire("r1", old), bytes);
         }
+        // W2-10 changes `initialize` on purpose: subagent text is forwarded (G10, L5);
+        // `perTaskStopAffordance` stays out until W3-01a (L4).
+        assert!(!PER_TASK_STOP_AFFORDANCE);
+        assert_eq!(
+            wire("r1", initialize_body()),
+            "{\"request\":{\"forwardSubagentText\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        // The task controls (sdk.d.ts:5657, 4185-4199, 4570-4600).
+        assert_eq!(
+            wire("r1", UserRequest::StopTask { task_id: "a5c2".into() }.body()),
+            "{\"request\":{\"subtype\":\"stop_task\",\"task_id\":\"a5c2\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) }.body()),
+            "{\"request\":{\"subtype\":\"background_tasks\",\"tool_use_id\":\"toolu_1\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::CancelAsyncMessage { message_uuid: "u-1".into() }.body()),
+            "{\"request\":{\"message_uuid\":\"u-1\",\"subtype\":\"cancel_async_message\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", ReadRequest::GetTaskOutput { task_id: "bash_1".into() }.body()),
+            "{\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"bash_1\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
         // W2-04: "Default" while running resets the model; Stop drops the queued messages.
         assert_eq!(
             wire("r1", UserRequest::SetModel { model: None }.body()),
@@ -1046,8 +1208,11 @@ mod tests {
     #[test]
     fn set_max_thinking_tokens_cannot_be_written_without_a_user_action() {
         assert_eq!(ControlSubtype::SetMaxThinkingTokens.class(), ControlClass::UserAction);
-        let reads =
-            [ReadRequest::GetSettings, ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() }];
+        let reads = [
+            ReadRequest::GetSettings,
+            ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
+            ReadRequest::GetTaskOutput { task_id: "b".into() },
+        ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [
             UserRequest::Interrupt { cancel_queued: true },
@@ -1114,7 +1279,13 @@ mod tests {
             (".send_initialize(", &["spawn"]),
             ("ReadGrant::launch(", &["on_initialized"]),
             ("stream::control_request(", &["send_initialize", "send"]),
+            // The view grant: only the desktop's click handlers create the proof; the adapter
+            // only converts it (D1 (a)).
+            ("ReadGrant::from(*view)", &["grant"]),
         ];
+        for (path, code) in &production_sources() {
+            assert!(!code.contains(concat!("ViewOpen", "::visible(")), "only the desktop creates a ViewOpen ({path})");
+        }
         let sources = production_sources();
         assert!(sources.len() > 20, "the crate's sources were found");
         for (needle, allowed) in rules {

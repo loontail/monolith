@@ -93,6 +93,8 @@ impl StreamMapper {
             }
             out.events.push(self.event(ts, EventKind::TaskListChanged, p));
         }
+        // W2-10: the call's parent and the task tools' input (tasks.rs, checklist.rs).
+        self.note_tool_use(&id, &name, &input, parent);
         if !id.is_empty() {
             self.tools.insert(id, call);
         }

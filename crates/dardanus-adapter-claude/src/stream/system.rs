@@ -113,6 +113,10 @@ impl StreamMapper {
             }
             "background_tasks_changed" => self.background_tasks(v, ts, out),
             "task_notification" => self.task_notification(v, ts, out),
+            "task_started" => self.task_started(v, ts, out),
+            "task_progress" => self.task_progress(v, ts, out),
+            "task_updated" => self.task_updated(v, ts, out),
+            "session_state_changed" => self.session_state(v, ts, out),
             other => {
                 let key = format!("system/{}", other.chars().take(64).collect::<String>());
                 if !KNOWN_QUIET.contains(&key.as_str()) {
