@@ -11,6 +11,8 @@
 //! - **Reads** (`fs_*`, `fs.rs`) take a root id and a relative path; the protocol
 //!   (`fsproto.rs`) serves the same files by URL. **`open_external`** (also `fs.rs`) hands a
 //!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`).
+//! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
+//!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
 //!
 //! Errors carry a code (`denied`, `notFound`, `tooLarge`, `binary`, `inUse`, …) and a plain
 //! message, never a path.
@@ -30,6 +32,7 @@ use crate::ipc::AppState;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 pub mod fs;
+pub mod ops;
 
 /// The deny rules for this user and data root.
 pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {

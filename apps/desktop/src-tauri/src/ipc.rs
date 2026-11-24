@@ -270,7 +270,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::account_rules_set,
             crate::accounts::profile_set_kind,
             crate::accounts::session_terminal_command,
-            // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads) ----
+            // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
@@ -286,6 +286,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_capability_url,
             crate::workspace::fs::fs_capability_revoke,
             crate::workspace::fs::open_external,
+            crate::workspace::ops::fs_access,
+            crate::workspace::ops::fs_write_text,
+            crate::workspace::ops::fs_create,
+            crate::workspace::ops::fs_rename,
+            crate::workspace::ops::fs_copy,
+            crate::workspace::ops::fs_trash,
             // ---- Shells (shells/) ----
             crate::shells::shells_detect,
             crate::shells::shell_open,

@@ -105,7 +105,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_rules_set",
     "profile_set_kind",
     "session_terminal_command",
-    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads) ----
+    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
     "ws_roots",
     "ws_pick_file",
     "ws_watch",
@@ -121,6 +121,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    "fs_access",
+    "fs_write_text",
+    "fs_create",
+    "fs_rename",
+    "fs_copy",
+    "fs_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
