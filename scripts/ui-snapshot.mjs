@@ -565,6 +565,60 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Chat actions' }).click();
     await pause(page);
   }),
+  // W3-08: the chat lifecycle (docs/design/chat-structured.md 15).
+  'chat-lifecycle-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+  }),
+  'chat-row-hover': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-chat-row-wrap="m3"]').hover();
+    await pause(page, 400);
+  }),
+  'chat-row-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    const row = page.locator('[data-chat-row-wrap="m3"]');
+    await row.hover();
+    await row.getByRole('button', { name: /^Actions for / }).click();
+    await pause(page, 400);
+  }),
+  'sidebar-archived': mock('demo,archived,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 300);
+    await page.locator('[data-archived-section] [data-chat-row-wrap]').first().hover();
+    await pause(page, 400);
+  }),
+  'chat-delete': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Delete/ }).click();
+    await pause(page, 500);
+  }),
+  'chat-compact': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Compact now/ }).click();
+    await pause(page, 400);
+    await page.locator('[data-compact-dialog] textarea').fill('the resize limits and the open questions');
+    await pause(page, 300);
+  }),
+  'chat-goal': mock('demo,goal,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-goal-chip]').hover();
+    await pause(page, 700);
+  }),
+  'chat-queued': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 1600);
+    await page.locator('[data-queued-actions]').first().scrollIntoViewIfNeeded();
+    await page.locator('[data-queued-actions] button').first().hover();
+    await pause(page, 500);
+  }),
+  'chat-queued-taken-back': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('button', { name: 'Take back' }).click();
+    await pause(page, 900);
+  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -1115,6 +1169,54 @@ const SCENARIOS = {
     await pause(page);
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
+  },
+  // W3-08 live (chat-structured.md 15), after live-start: a rename while the CLI runs
+  // (rename_session; the sidebar row follows), a queued message taken back
+  // (cancel_async_message; the bubble goes after the receipt, its text returns), Archive
+  // and Unarchive from the row. Export opens the system save dialog, which CDP cannot
+  // drive: the scenario stops with the dialog open.
+  'live-rename': async (page) => {
+    await openLiveChat(page, false);
+    await typeInComposer(page, 'lengthy story please');
+    await pause(page, 800);
+    await page.locator('#chat-title').click();
+    await pause(page, 300);
+    await page.keyboard.press('Control+KeyA');
+    await page.keyboard.type('Renamed while running');
+    await page.keyboard.press('Enter');
+    await pause(page, 1500);
+  },
+  'live-queue-takeback': async (page) => {
+    await openLiveChat(page, false);
+    await typeInComposer(page, 'lengthy story again');
+    await pause(page, 800);
+    await typeInComposer(page, 'and then take this back');
+    await pause(page, 800);
+    await page.getByRole('button', { name: 'Take back' }).click();
+    await pause(page, 1500);
+  },
+  'live-export': async (page) => {
+    await openLiveChat(page, false);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Export as Markdown/ }).click();
+    await pause(page, 1500);
+  },
+  'live-archive': async (page) => {
+    await openLiveChat(page, false);
+    const row = page.locator('[aria-labelledby="projects-heading"] [data-chat-row-wrap]').first();
+    await row.hover();
+    await row.getByRole('button', { name: /^Archive / }).click();
+    await pause(page, 800);
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 600);
+  },
+  'live-unarchive': async (page) => {
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 600);
+    const row = page.locator('[data-archived-section] [data-chat-row-wrap]').first();
+    await row.hover();
+    await row.getByRole('button', { name: /^Unarchive / }).click();
+    await pause(page, 800);
   },
   // W3-03 live (ADR 0011), after live-worktree: the plain project chat's Bypass row says
   // "Not a worktree chat"; in the worktree chat the dialog turns it on (the chat restarts
