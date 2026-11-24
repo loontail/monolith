@@ -115,7 +115,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 36 | Images | W3-06b native; transcodes, HEIC, RAW, JXR in W5-05 | planned (W3-06b, W5-05) | W5-05a adds a JPEG XL fallback |
 | 37 | PDF | W4-01 | planned (W4-01) | unchanged |
 | 38 | Audio and video | W3-06b | planned (W3-06b) | unchanged |
-| 39 | 3D | W5-04 | planned (W5-04) | W5-04 adds IFC and DXF |
+| 39 | 3D | W5-04 | W5-04 merged (632d477); planned (W5-04b) | IFC, DXF and the other loaders moved to W5-04b |
 | 40 | Office documents (view) | W5-05 | planned (W5-05) | W5-05a (spreadsheets), W5-05b (DOCX, PPTX, ODF) |
 | 41 | Notebooks | W5-05 view only | partial | W5-05b (view), W5-09 (cell editing); kernels not planned |
 | 42 | Archives, fonts | W5-05 | planned (W5-05) | W5-05a |
@@ -255,11 +255,11 @@ All three.js loaders run in a frame with WebGL2 (three 0.187.0, MIT, pinned exac
 | FBX | ASCII 7.0+, binary 6400+ | no | `FBXLoader` (three, MIT) | W5-04 |
 | PLY, Gaussian splats | meshes; splats experimental | no | `PLYLoader`, splat loaders | W5-04 |
 | 3MF | yes | no | `3MFLoader` (fflate) | W5-04 |
-| COLLADA, USD/USDZ, 3DS, VRML, VTK, PCD, XYZ, AMF, LDraw, LWO, KMZ, MD2, VOX, G-code | subset or partial | no | the r187 example loaders | W5-04 |
-| Rhino `.3dm` | yes | no | `rhino3dm` 8.35 (MIT, wasm, hosted locally) | W5-04 |
-| IFC (BIM) | yes | no | `web-ifc` 0.0.80 (MPL-2.0, which is on the allow list; wasm, 25 MB unpacked) | W5-04 (added) |
-| DXF | 2D view | as text | `dxf-parser` 1.1.2 (MIT, last released 2021), drawn with three.js | W5-04 (added, low priority) |
-| STEP, IGES, BREP | through the user's FreeCAD (`FreeCADCmd` converts to GLB or STL on a click; L12) | no | **Bundling is blocked:** OCCT builds are LGPL-2.1: `occt-import-js` 0.0.23, `opencascade.js` 1.1.1 | W5-04 (no LGPL exception, U5) |
+| COLLADA, USD/USDZ, 3DS, VRML, VTK, PCD, XYZ, AMF, LDraw, LWO, KMZ, MD2, VOX, G-code | subset or partial | no | the r187 example loaders | W5-04b (COLLADA and USD first) |
+| Rhino `.3dm` | yes | no | `rhino3dm` 8.35 (MIT, wasm, hosted locally) | W5-04b |
+| IFC (BIM) | yes | no | `web-ifc` 0.0.80 (MPL-2.0, which is on the allow list; wasm, 25 MB unpacked) | W5-04b |
+| DXF | 2D view | as text | `dxf-parser` 1.1.2 (MIT, last released 2021), drawn with three.js | W5-04b |
+| STEP, IGES, BREP | through the user's FreeCAD ("Open in FreeCAD" opens the file on a click; L12, U5) | no | **Bundling is blocked:** OCCT builds are LGPL-2.1: `occt-import-js` 0.0.23, `opencascade.js` 1.1.1 | W5-04 (no LGPL exception, U5) |
 | DWG | no | no | not supported | — |
 
 ### 2.9 Archives
@@ -864,6 +864,16 @@ Each package follows the roadmap's format.
 - **Accept.** From the roadmap's W4-04: temp-repo tests per action; one snapshot per turn with the expected diff; discard can be undone from its snapshot; no burst of git processes while fake-claude edits 200 files (spawn count).
 - **Constraints.** C4 (git writes only on clicks); C10 (hooks run only in trusted folders, named first); C12 (no fetch, pull or push); brief §6.7 (snapshots never in the user's repository). The git engine is `git.exe` through `dardanus-git`; no `gix`.
 
+#### W5-04b 3D and CAD, part two · L
+- **Goal.** The part of W5-04 that its merge left (lead decision, 2026-11-24).
+- **In.**
+  - COLLADA, USD, Rhino `.3dm`, IFC and DXF.
+  - The scene tree, animation clips, a normals view and a screenshot.
+  - Verifying the FreeCAD launch on a machine that has FreeCAD, and the 3D page under `tauri dev` since SEC-01.
+- **Areas.** `apps/desktop/src-viewers/model/`, `components/workspace/viewers/`, `src-tauri/src/external/freecad.rs`.
+- **Depends on.** W5-04.
+- **Constraints.** As W5-04: ADR 0022 ("3D models"), brief §12.4 (a licence review per new package), C12 (nothing remote is loaded).
+
 #### W5-08 Git remotes, stash and pull requests · M
 - **Goal.** The git operations W4-04 leaves out.
 - **In.**
@@ -938,7 +948,7 @@ Each package follows the roadmap's format.
 | **W4-04** | Depends on W3-14 instead of W4-02. **No `gix`** (lead decision at the merge, 2026-11-24): the user's own `git.exe`, through `dardanus-git`, stays the only git engine. It is fast enough: 10k commits show rows after about 850 ms, and normal scrolling has a frame p95 of 6.2 ms. **Merged** (e101c54). What it left moved to W4-04b. Adds branch create (rename and delete are in W4-04b), and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
 | **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search view in the context panel's project section (`PROJECT_VIEWS`, one line each in `PROJECT_VIEW_VIEWS` and `PROJECT_VIEW_SHOWN`). Workspace symbols come from W4-10. |
 | **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
-| **W5-04** | Adds IFC (`web-ifc`, MPL-2.0) and DXF (`dxf-parser`, MIT) as optional loaders. |
+| **W5-04** | **Merged** (632d477): glTF, GLB and VRM, OBJ, STL, PLY, FBX and 3MF, and "Open in FreeCAD". IFC (`web-ifc`, MPL-2.0), DXF (`dxf-parser`, MIT) and the other loaders moved to W5-04b. |
 | **W5-05** | Split into W5-05a (Rust-side, wave 4) and W5-05b (frames, after W4-01); §3.1. No LGPL decoders (U5): HEIC, RAW and JXR use the Windows codecs. |
 | **W5-06** | Trimmed to "Diagnostics for Claude" (M): the in-process SDK MCP server with read-only tools, never `executeCode`, and no tools under the managed MCP policy. It depends on W4-10, W5-01 and W2-12. The shell panel moves to W3-15, the LSP client to W4-10, and the servers to W4-12. |
 | **W6-02** | Adds a task "Pop-out editor and panel windows". A second app window needs app commands, and W3-00 grants them only to the `main` webview label (ADR 0003 T16), so this needs an ADR 0003 amendment before code (§3.3). It rechecks its planned Ctrl+Shift+E and Ctrl+Shift+M against W3-13's key table. |
@@ -1048,7 +1058,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 3. W3-06b, after W3-01a as planned.
 4. W4-05, W4-04, W4-03; then W4-04b and W4-03b; then W4-12 if it is not in yet, then W4-10.
 5. W4-02, W4-11, W4-01, W5-05a.
-6. W5-04, then W5-05b, then W5-09.
+6. W5-04, then W5-04b, then W5-05b, then W5-09.
 7. W5-08.
 8. W5-06, after W5-01.
 9. W6-06.
