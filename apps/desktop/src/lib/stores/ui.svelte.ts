@@ -38,6 +38,7 @@ export const PANEL_TABS = [
   { id: 'changes', label: 'panel.changes' },
   { id: 'todos', label: 'panel.todos' },
   { id: 'usage', label: 'panel.usage' },
+  { id: 'extensions', label: 'panel.extensions' },
   { id: 'plan', label: 'panel.plan' },
   { id: 'folders', label: 'panel.folders' },
 ] as const satisfies readonly ViewEntry[];

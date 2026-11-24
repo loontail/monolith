@@ -32,6 +32,6 @@
     {/snippet}
   </Popover.Trigger>
   <Popover.Content align="start" class="w-80" data-session-popover>
-    <SessionDetails {chat} {session} />
+    <SessionDetails {chat} {session} {open} />
   </Popover.Content>
 </Popover.Root>

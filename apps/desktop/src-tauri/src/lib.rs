@@ -9,6 +9,7 @@
 
 mod accounts;
 mod attachments;
+mod extensions;
 mod external;
 mod fsproto;
 mod instance;

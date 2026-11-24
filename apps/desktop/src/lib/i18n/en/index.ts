@@ -13,6 +13,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { extensions } from './extensions';
 import { home } from './home';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
@@ -44,6 +45,7 @@ export const EN_AREAS = {
   worktrees,
   activity,
   bypass,
+  extensions,
   lifecycle,
   terminal,
   lsp,

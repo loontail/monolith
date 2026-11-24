@@ -76,6 +76,9 @@ describe('event parser registry (W2-00b)', () => {
         'effortChanged',
         'commandsChanged',
         'bypassChanged',
+        // W3-02a (docs/design/extensions.md).
+        'mcpStatusChanged',
+        'sessionCatalogChanged',
       ].sort(),
     );
   });

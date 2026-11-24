@@ -394,6 +394,47 @@ export interface UsagePort {
   limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
 }
 
+/** An Extensions view's read, or an MCP click's answer (W3-02a; ADR 0009 D1). */
+export interface McpRead {
+  /** `mcp_status` was written now. */
+  asked: boolean;
+  /** When the open view may ask again (a server is pending), in ms; null: not again. */
+  nextInMs: number | null;
+}
+
+/** What an MCP sign-in reports (`claude mcp login`, the CLI's own flow). */
+export type McpSignInEvent =
+  /** The login process ended. */
+  | { type: 'exited'; exitCode: number | null }
+  /** It ended with 0 and the chat reconnected the server: its status now (null: failed). */
+  | { type: 'reconnected'; status: string | null };
+
+/**
+ * What a chat loaded, and MCP sign-in (W3-02a; docs/design/extensions.md). `view` is the
+ * call of an Extensions view the user opened and that is on screen (the panel's tab, the
+ * Session popover): `opened` when it opens, then the follow-ups `nextInMs` asks for; never
+ * from the composer chip, a hidden chat or another timer. The other calls are clicks.
+ */
+export interface ExtensionsPort {
+  /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
+  view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
+  /** -> `session_mcp_toggle(sessionId, server, enabled)`: Turn off / Turn on. */
+  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<McpRead>>;
+  /** -> `session_mcp_reconnect(sessionId, server)`. */
+  reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
+  /**
+   * -> `session_mcp_sign_in(…, 'browser', …)`: `claude mcp login <server>`; the CLI opens the
+   * browser. Nothing reads or relays codes or tokens.
+   */
+  signIn(
+    sessionId: SessionId,
+    server: string,
+    onEvent: (event: McpSignInEvent) => void,
+  ): Promise<Result<SignInHandle>>;
+  /** The fallback: the same sign-in in an embedded console (`session_mcp_sign_in(…, 'console', …)`). */
+  signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -410,4 +451,5 @@ export interface Runtime {
   readonly policy: PolicyPort;
   readonly worktrees: WorktreePort;
   readonly usage: UsagePort;
+  readonly extensions: ExtensionsPort;
 }

@@ -11,6 +11,7 @@ import { cards } from './cards';
 import { lifecycle } from './lifecycle';
 import { chat } from './chat';
 import { composer } from './composer';
+import { extensions } from './extensions';
 import { lsp } from './lsp';
 import { notices } from './notices';
 import { policy } from './policy';
@@ -47,6 +48,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   bypass,
   // After chat: it adds to m1's seeded history.
   usage,
+  // After chat: it adds m1's extension lists and MCP servers (W3-02a).
+  extensions,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).

@@ -247,6 +247,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::usage::session_usage_view,
             crate::sessions::usage::session_check_plan_usage,
             crate::sessions::usage::profile_plan_limits,
+            // ---- Extensions (extensions.rs; W3-02a) ----
+            crate::extensions::session_extensions_view,
+            crate::extensions::session_mcp_toggle,
+            crate::extensions::session_mcp_reconnect,
+            crate::extensions::session_mcp_sign_in,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
