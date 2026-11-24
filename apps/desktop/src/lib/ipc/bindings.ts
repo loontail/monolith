@@ -306,6 +306,8 @@ export const commands = {
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
+	/**  The CLI's `@` matches for `query`, while the picker shows. */
+	sessionFileSuggestions: (sessionId: SessionId, query: string, options?: InvokeOptions) => typedError<FileSuggestionView[], CommandError_Serialize>(__TAURI_INVOKE("session_file_suggestions", { sessionId, query }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -1134,6 +1136,13 @@ export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
+
+/**  One match of the `@` picker. */
+export type FileSuggestionView = {
+	/**  As the CLI wrote it (relative to the chat's folder). */
+	path: string,
+	isDir: boolean,
+};
 
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;

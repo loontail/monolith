@@ -63,6 +63,7 @@ export type {
   StopIdleResult,
   StopResult,
   TaskOutputView,
+  FileSuggestionView,
   TerminalInfo,
   TerminalKind,
   Timestamp,

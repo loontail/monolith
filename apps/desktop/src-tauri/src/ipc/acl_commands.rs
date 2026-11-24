@@ -74,6 +74,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
+    "session_file_suggestions",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----

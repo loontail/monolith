@@ -342,6 +342,12 @@ impl Chat {
             // shape: protocol.md §1.6 (TS:5275-5309; PY `mcp_status`, `mcp_toggle
             // {serverName, enabled}`, `mcp_reconnect {serverName}`; the last two answer `{}`).
             Some("mcp_status") => answer(self.mcp.status_request()),
+            // W3-06b: the `@` picker's matches (the fake's guess at the reply, V2).
+            Some("file_suggestions") => {
+                let query = req.get("query").and_then(Value::as_str).unwrap_or("");
+                log("file_suggestions", json!({ "chars": query.chars().count() }));
+                ok(super::scenarios::file_suggestions(&self.s.cwd, query));
+            }
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
             Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
             Some("set_permission_mode") => {

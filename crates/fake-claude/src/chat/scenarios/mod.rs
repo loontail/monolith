@@ -16,6 +16,7 @@ mod mcpcall;
 mod notices;
 mod outside;
 mod plan;
+mod previews;
 mod read;
 mod results;
 mod settings;
@@ -36,6 +37,7 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
+pub(super) use previews::file_suggestions;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -108,6 +110,9 @@ impl Chat {
         }
         if lower.contains("screenshot") {
             self.screenshot(acc, notes)?;
+        }
+        if lower.contains("previews") {
+            self.previews(acc, notes)?;
         }
         if lower.contains("notify") {
             self.notify();
