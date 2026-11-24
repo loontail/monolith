@@ -204,7 +204,18 @@ pub async fn session_start(
         }
     };
     let live = register(&rt, chat, Some(on_events));
-    if let Err(e) = live.chat.launch().await {
+    // At the profile cap, the oldest idle chat of the same account makes room, inside this
+    // click, and the launch runs once more (automatic eviction, BT-10, L19).
+    let by = UserAction::clicked("session_start");
+    let mut launched = live.chat.launch().await;
+    if is_cap(&launched)
+        && let Some(victim) = eviction_candidate(&rt, &profile_id, &id)
+        && victim.chat.evict(&by, &id, None).await
+    {
+        victim.wait_exited(rt.adapter.config().session.stop_grace).await;
+        launched = live.chat.launch().await;
+    }
+    if let Err(e) = launched {
         // A refused start leaves no row and no open chat behind.
         live.chat.close().await;
         rt.sessions.remove(&id);
@@ -304,8 +315,35 @@ pub async fn session_send(
             .collect(),
     };
     let profile = live.chat.profile_id().clone();
-    let outcome = live.chat.send(msg).await.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
+    // At the profile cap (the send had to start the CLI; nothing was written), the oldest
+    // idle chat of the same account makes room inside this click and the send runs once
+    // more (automatic eviction, BT-10, L19).
+    let by = UserAction::clicked("session_send");
+    let mut sent = live.chat.send(msg.clone()).await;
+    if is_cap(&sent)
+        && let Some(victim) = eviction_candidate(&rt, &profile, &session_id)
+    {
+        let title = rt.db().ok().and_then(|db| db.get_session(&session_id).ok().flatten()).map(|s| s.title);
+        if victim.chat.evict(&by, &session_id, title.as_deref()).await {
+            victim.wait_exited(rt.adapter.config().session.stop_grace).await;
+            sent = live.chat.send(msg).await;
+        }
+    }
+    let outcome = sent.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
     Ok(send_result(outcome))
+}
+
+/// A launch the profile cap refused (`profileBusy`).
+fn is_cap<T>(r: &Result<T, dardanus_core::CoreError>) -> bool {
+    r.as_ref().err().and_then(dardanus_adapter_claude::adapter::error_code) == Some("profileBusy")
+}
+
+/// The chat automatic eviction closes for a launch of `profile` the cap refused (BT-10,
+/// L19): the oldest chat of that same account that passes the shared close predicate
+/// (`may_close`: no turn, card, pending request, background task, watcher, wakeup or cron),
+/// never the chat that needs the room. Never a chat of another account (C5).
+fn eviction_candidate(rt: &Runtime, profile: &ProfileId, except: &SessionId) -> Option<Arc<LiveSession>> {
+    idle_chats(rt, profile).into_iter().find(|c| &c.session_id != except).and_then(|c| rt.sessions.find(&c.session_id))
 }
 
 /// The profile cap refused the user's launch (`profileBusy`, BT-10): when chats of that
