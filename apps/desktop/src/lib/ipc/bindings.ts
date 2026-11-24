@@ -473,6 +473,59 @@ export const commands = {
 	 */
 	libraryMcpProbe: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<McpProbeView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_probe", { profileId, projectId }, options)),
 	/**
+	 *  Exactly what adding a server would run (no process). Secrets are masked. Refused:
+	 *  `reservedName`, `mcpName`, `literalSecret`, `mcpInputMissing`, … (the server's checks),
+	 *  `entryExpired`, `registryOff`, `needsProject`, `trustRequired`.
+	 */
+	libraryMcpPlan: (profileId: ProfileId, projectId: ProjectId | null, request: McpAddRequest_Deserialize, options?: InvokeOptions) => typedError<McpPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_plan", { profileId, projectId, request }, options)),
+	/**
+	 *  Adds a server, the user's click on the plan: one `claude mcp add-json <name> -` with the
+	 *  configuration on stdin. Refused before anything runs: the plan's refusals, `planNotShown`,
+	 *  `policyLocked`, `shareRequired`, `ownSetupConfirm`.
+	 */
+	libraryMcpAdd: (profileId: ProfileId, projectId: ProjectId | null, request: McpAddRequest_Deserialize, share: boolean, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<McpOutcome_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_add", { profileId, projectId, request, share, ownSetupConfirmed }, options)),
+	/**  Exactly what removing a server would run (no process). */
+	libraryMcpRemovePlan: (profileId: ProfileId, projectId: ProjectId | null, removal: McpRemoval, options?: InvokeOptions) => typedError<McpPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_remove_plan", { profileId, projectId, removal }, options)),
+	/**
+	 *  Removes a server, the user's click on the plan: `claude mcp logout` first when it was
+	 *  ticked, then `claude mcp remove`. A failed sign-out stops there (`signOutFailed`).
+	 */
+	libraryMcpRemove: (profileId: ProfileId, projectId: ProjectId | null, removal: McpRemoval, share: boolean, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<McpOutcome_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_remove", { profileId, projectId, removal, share, ownSetupConfirmed }, options)),
+	/**
+	 *  "Sign in" to a remote server of the account, the user's click: `claude mcp login <server>`
+	 *  with the account's environment, in browser mode or (the fallback) in the embedded console,
+	 *  as `session_mcp_sign_in`. When it ends with 0, the account's running chats that know the
+	 *  server reconnect it, as part of this click; `onEvents` then gets `mcpChatsReconnected`.
+	 *  Refused: `ownSetupConfirm`, `needsProject`, `trustRequired`, `signInRunning`,
+	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+	 */
+	libraryMcpSignIn: (profileId: ProfileId, request: McpSignInRequest_Deserialize, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_sign_in", { profileId, request, onOutput, onEvents }, options)),
+	/**
+	 *  "Reconnect in open chats", the user's click: `mcp_reconnect` in every running chat of the
+	 *  account that reported the server. A chat that did not gets it at its next start.
+	 */
+	libraryMcpReconnect: (profileId: ProfileId, server: string, options?: InvokeOptions) => typedError<McpReconnectView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_reconnect", { profileId, server }, options)),
+	/**  Every registry and whether it is on. Nothing is contacted. */
+	registriesList: (options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registries_list", undefined, options)),
+	/**
+	 *  Turns a registry on or off, the user's click on its switch. Nothing is contacted: a search
+	 *  is its own click. Off drops what it answered.
+	 */
+	registrySet: (registryId: string, on: boolean, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_set", { registryId, on }, options)),
+	/**
+	 *  Adds the user's own registry by its URL, off until its switch is turned on. Nothing is
+	 *  contacted. Refused: `registryUrl`, `bannedHost`, `registryExists`, `tooMany`.
+	 */
+	registryAdd: (name: string, url: string, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_add", { name, url }, options)),
+	/**  Forgets a registry the user added, and what it answered. */
+	registryRemove: (registryId: string, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_remove", { registryId }, options)),
+	/**
+	 *  Asks a registry that is on for a page of servers, the user's click on Search or "More":
+	 *  one request, or none when the same page was asked within the hour. Refused before any
+	 *  request: `registryOff`, `devCdpActive`. A failed request carries the failure's code.
+	 */
+	registrySearch: (registryId: string, query: string, cursor: string | null, refresh: boolean, options?: InvokeOptions) => typedError<RegistryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("registry_search", { registryId, query, cursor, refresh }, options)),
+	/**
 	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
 	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
 	 *  ready process (nothing is asked). Refused: `tooSoon` (asked less than a second ago;
@@ -2945,11 +2998,185 @@ export type MatchRange = {
 	end: number,
 };
 
+/**  What to add: a server described by hand, or an entry of a registry page the user loaded. */
+export type McpAddRequest = McpAddRequest_Serialize | McpAddRequest_Deserialize;
+
+/**  What to add: a server described by hand, or an entry of a registry page the user loaded. */
+export type McpAddRequest_Deserialize = { kind: "manual"; name: string; scope: LibraryScope; server: McpServerDef_Deserialize } | { kind: "registry"; name: string; scope: LibraryScope; registryId: string; entry: string; version: string; option: string; inputs: McpInputs };
+
+/**  What to add: a server described by hand, or an entry of a registry page the user loaded. */
+export type McpAddRequest_Serialize = { kind: "manual"; name: string; scope: LibraryScope; server: McpServerDef_Serialize } | { kind: "registry"; name: string; scope: LibraryScope; registryId: string; entry: string; version: string; option: string; inputs: McpInputs };
+
+/**  One argument of a local server's command. `Debug` shows no value. */
+export type McpArg = {
+	value: string,
+	secret: boolean,
+};
+
+/**  A policy that blocks a server. */
+export type McpBlock = {
+	/**
+	 *  `exclusive` (`managed-mcp.json`), `pluginsOnly` (`strictPluginOnlyCustomization`),
+	 *  `denied`, `notAllowed`, `managed` (the organization provides this server).
+	 */
+	code: string,
+	/**  An organization's policy (else the user's or the project's own settings). */
+	organization: boolean,
+};
+
+/**  One environment variable or header. `Debug` shows no value. */
+export type McpField = {
+	name: string,
+	value: string,
+	/**
+	 *  Declared secret (by the user or the registry); names and values that look like one
+	 *  count as secrets anyway ([`McpField::is_secret`]).
+	 */
+	secret: boolean,
+};
+
+/**  Values typed for a registry entry's inputs, by input id. `Debug` shows ids only. */
+export type McpInputs = { [key in string]: string };
+
 /**  `claude mcp list` as the CLI printed it. */
 export type McpListView = {
 	/**  Cleaned text, shown verbatim; it can hold secrets, so it is never logged or kept. */
 	text: string,
 	asOf: Timestamp,
+};
+
+/**
+ *  A pre-registered OAuth client of a remote server. The secret goes to the CLI in one
+ *  child's environment (`MCP_CLIENT_SECRET`), never on its command line. `Debug` shows none.
+ */
+export type McpOauth = McpOauth_Serialize | McpOauth_Deserialize;
+
+/**
+ *  A pre-registered OAuth client of a remote server. The secret goes to the CLI in one
+ *  child's environment (`MCP_CLIENT_SECRET`), never on its command line. `Debug` shows none.
+ */
+export type McpOauth_Deserialize = {
+	clientId?: string | null,
+	callbackPort?: number | null,
+	clientSecret?: string | null,
+};
+
+/**
+ *  A pre-registered OAuth client of a remote server. The secret goes to the CLI in one
+ *  child's environment (`MCP_CLIENT_SECRET`), never on its command line. `Debug` shows none.
+ */
+export type McpOauth_Serialize = {
+	clientId: string | null,
+	callbackPort: number | null,
+	clientSecret: string | null,
+};
+
+/**  What an add or a removal did. */
+export type McpOutcome = McpOutcome_Serialize | McpOutcome_Deserialize;
+
+/**  What an add or a removal did. */
+export type McpOutcome_Deserialize = {
+	ok: boolean,
+	/**
+	 *  `added`, `removed`, or why not: `notSaved`, `unconfirmed`, `exists`, `blocked`,
+	 *  `reserved`, `signOutFailed`, `notFound`, `failed`.
+	 */
+	state: string,
+	/**  The CLI's own message, cleaned, capped and without any value the user typed. */
+	message: string,
+	/**  The sign-out before a removal worked (`None`: not asked for). */
+	signedOut?: boolean | null,
+	exitCode?: number | null,
+	at: Timestamp,
+};
+
+/**  What an add or a removal did. */
+export type McpOutcome_Serialize = {
+	ok: boolean,
+	/**
+	 *  `added`, `removed`, or why not: `notSaved`, `unconfirmed`, `exists`, `blocked`,
+	 *  `reserved`, `signOutFailed`, `notFound`, `failed`.
+	 */
+	state: string,
+	/**  The CLI's own message, cleaned, capped and without any value the user typed. */
+	message: string,
+	/**  The sign-out before a removal worked (`None`: not asked for). */
+	signedOut: boolean | null,
+	exitCode: number | null,
+	at: Timestamp,
+};
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type McpPlan = McpPlan_Serialize | McpPlan_Deserialize;
+
+/**  One command of a plan: `claude`, then the arguments, exactly as they are passed. */
+export type McpPlanCommand = {
+	program: string,
+	args: string[],
+};
+
+/**  One value's name in a plan (never the value). */
+export type McpPlanField = {
+	/**  `env`, `header` or `oauth`. */
+	place: string,
+	name: string,
+	secret: boolean,
+	/**  A `${VAR}` reference: the CLI reads the variable when the server starts. */
+	reference: boolean,
+};
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type McpPlan_Deserialize = {
+	/**  In order; a later one runs only when the earlier ones worked. */
+	commands: McpPlanCommand[],
+	/**  What the command reads on stdin, secrets masked. */
+	stdin?: string | null,
+	/**  Variables set in that one command's environment, by name (`MCP_CLIENT_SECRET`). */
+	childEnv: string[],
+	/**  `account` (the account's own empty folder) or `project`. */
+	folder: string,
+	folderPath?: string | null,
+	/**  `claudeJson`, `mcpJson`, `credentials`. */
+	writes: string[],
+	runs?: McpRuns_Deserialize | null,
+	fields: McpPlanField[],
+	/**  Notes (codes; the UI has the words). */
+	notes: string[],
+	/**  Refused: a policy blocks it. */
+	blocked?: McpBlock | null,
+	/**  A managed policy may apply that Dardanus cannot read. */
+	policyUnknown: boolean,
+	/**  Scopes of the same project file that already use this name (`project`). */
+	clashes: string[],
+	/**  The adopted default login: it asks once more. */
+	ownSetup: boolean,
+};
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type McpPlan_Serialize = {
+	/**  In order; a later one runs only when the earlier ones worked. */
+	commands: McpPlanCommand[],
+	/**  What the command reads on stdin, secrets masked. */
+	stdin: string | null,
+	/**  Variables set in that one command's environment, by name (`MCP_CLIENT_SECRET`). */
+	childEnv: string[],
+	/**  `account` (the account's own empty folder) or `project`. */
+	folder: string,
+	folderPath: string | null,
+	/**  `claudeJson`, `mcpJson`, `credentials`. */
+	writes: string[],
+	runs: McpRuns_Serialize | null,
+	fields: McpPlanField[],
+	/**  Notes (codes; the UI has the words). */
+	notes: string[],
+	/**  Refused: a policy blocks it. */
+	blocked: McpBlock | null,
+	/**  A managed policy may apply that Dardanus cannot read. */
+	policyUnknown: boolean,
+	/**  Scopes of the same project file that already use this name (`project`). */
+	clashes: string[],
+	/**  The adopted default login: it asks once more. */
+	ownSetup: boolean,
 };
 
 /**  What the MCP probe found. */
@@ -2960,6 +3187,120 @@ export type McpProbeView = {
 	pending: boolean,
 	asOf: Timestamp,
 };
+
+/**  What "Reconnect in open chats" did. */
+export type McpReconnectView = {
+	/**  Chats whose server was reconnected. */
+	reconnected: number,
+	/**  Running chats that do not know the server yet: they get it at their next start. */
+	nextStart: number,
+	/**  Chats that refused or failed. */
+	failed: number,
+};
+
+/**  One registry the library knows. Off until the user turns it on (D5). */
+export type McpRegistry = {
+	/**  `official`, `github`, or `custom-<n>`. */
+	id: string,
+	/**  What the user called it (custom), else its own name. */
+	name: string,
+	/**  The base URL the v0.1 paths are added to. */
+	url: string,
+	on: boolean,
+	/**  The user added it (it can be forgotten). */
+	custom: boolean,
+};
+
+/**  A removal the user asks for. */
+export type McpRemoval = {
+	name: string,
+	scope: LibraryScope,
+	/**
+	 *  `claude mcp logout <name>` first (it revokes tokens where the server supports it); a
+	 *  failed sign-out stops the removal.
+	 */
+	signOut: boolean,
+};
+
+/**  What Claude Code will start or connect to. */
+export type McpRuns = McpRuns_Serialize | McpRuns_Deserialize;
+
+/**  What Claude Code will start or connect to. */
+export type McpRuns_Deserialize = {
+	/**  `program` or `url`. */
+	kind: string,
+	/**  The program and its arguments, secrets masked. */
+	words: string[],
+	url?: string | null,
+	/**  Where code is downloaded from on every start (`npm`, `PyPI`, `container`, `NuGet`). */
+	downloads?: string | null,
+};
+
+/**  What Claude Code will start or connect to. */
+export type McpRuns_Serialize = {
+	/**  `program` or `url`. */
+	kind: string,
+	/**  The program and its arguments, secrets masked. */
+	words: string[],
+	url: string | null,
+	/**  Where code is downloaded from on every start (`npm`, `PyPI`, `container`, `NuGet`). */
+	downloads: string | null,
+};
+
+/**  One server as Claude Code takes it. */
+export type McpServerDef = McpServerDef_Serialize | McpServerDef_Deserialize;
+
+/**  One server as Claude Code takes it. */
+export type McpServerDef_Deserialize = 
+/**  A program Claude Code starts on every start. */
+{ kind: "local"; command: string; args: McpArg[]; env: McpField[] } | 
+/**  A URL Claude Code connects to. */
+{ kind: "remote"; transport: McpTransport; url: string; headers: McpField[]; oauth?: McpOauth_Deserialize | null };
+
+/**  One server as Claude Code takes it. */
+export type McpServerDef_Serialize = 
+/**  A program Claude Code starts on every start. */
+{ kind: "local"; command: string; args: McpArg[]; env: McpField[] } | 
+/**  A URL Claude Code connects to. */
+{ kind: "remote"; transport: McpTransport; url: string; headers: McpField[]; oauth: McpOauth_Serialize | null };
+
+/**  Which server to sign in to, and how. */
+export type McpSignInRequest = McpSignInRequest_Serialize | McpSignInRequest_Deserialize;
+
+/**  Which server to sign in to, and how. */
+export type McpSignInRequest_Deserialize = {
+	/**  The project of a local or project server. */
+	projectId?: ProjectId | null,
+	server: string,
+	scope: LibraryScope,
+	/**  The user confirmed "This changes your own Claude Code setup outside Dardanus". */
+	ownSetupConfirmed: boolean,
+	mode: LoginMode,
+	/**  The console's size (console mode). */
+	cols: number,
+	rows: number,
+};
+
+/**  Which server to sign in to, and how. */
+export type McpSignInRequest_Serialize = {
+	/**  The project of a local or project server. */
+	projectId: ProjectId | null,
+	server: string,
+	scope: LibraryScope,
+	/**  The user confirmed "This changes your own Claude Code setup outside Dardanus". */
+	ownSetupConfirmed: boolean,
+	mode: LoginMode,
+	/**  The console's size (console mode). */
+	cols: number,
+	rows: number,
+};
+
+/**  How a remote server is reached. */
+export type McpTransport = 
+/**  Streamable HTTP. */
+"http" | 
+/**  Server-sent events (deprecated by the protocol). */
+"sse";
 
 /**  What an Extensions view's call (or an MCP click) did. */
 export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
@@ -3802,6 +4143,158 @@ export type RefView_Serialize = {
 	gone: boolean,
 	/**  The worktree folder this branch is checked out in. */
 	worktree: string | null,
+};
+
+/**  One server a registry lists. */
+export type RegistryEntry = RegistryEntry_Serialize | RegistryEntry_Deserialize;
+
+/**  One server a registry lists. */
+export type RegistryEntry_Deserialize = {
+	/**  The registry's name for it (`io.example/weather`). */
+	name: string,
+	title?: string | null,
+	description?: string | null,
+	version: string,
+	/**  `active`, `deprecated` or `deleted`. */
+	status: string,
+	publishedAt?: string | null,
+	repositoryUrl?: string | null,
+	websiteUrl?: string | null,
+	/**  A name to start from. */
+	suggestedName: string,
+	options: RegistryOption_Deserialize[],
+};
+
+/**  One server a registry lists. */
+export type RegistryEntry_Serialize = {
+	/**  The registry's name for it (`io.example/weather`). */
+	name: string,
+	title: string | null,
+	description: string | null,
+	version: string,
+	/**  `active`, `deprecated` or `deleted`. */
+	status: string,
+	publishedAt: string | null,
+	repositoryUrl: string | null,
+	websiteUrl: string | null,
+	/**  A name to start from. */
+	suggestedName: string,
+	options: RegistryOption_Serialize[],
+};
+
+/**  One value an entry asks for. */
+export type RegistryInput = RegistryInput_Serialize | RegistryInput_Deserialize;
+
+/**  One value an entry asks for. */
+export type RegistryInput_Deserialize = {
+	/**  Stable within the option (`env:API_KEY`, `header:Authorization:token`, `arg:2`). */
+	id: string,
+	/**  What it is called: the variable, header, flag or placeholder name. */
+	label: string,
+	/**  `env`, `header`, `arg` or `url`. */
+	place: string,
+	description?: string | null,
+	required: boolean,
+	secret: boolean,
+	/**  A starting value (never of a secret). */
+	default?: string | null,
+	placeholder?: string | null,
+	choices: string[],
+	/**  `string`, `number`, `boolean` or `filepath`. */
+	format: string,
+	/**  Takes several values, one per line. */
+	repeated: boolean,
+};
+
+/**  One value an entry asks for. */
+export type RegistryInput_Serialize = {
+	/**  Stable within the option (`env:API_KEY`, `header:Authorization:token`, `arg:2`). */
+	id: string,
+	/**  What it is called: the variable, header, flag or placeholder name. */
+	label: string,
+	/**  `env`, `header`, `arg` or `url`. */
+	place: string,
+	description: string | null,
+	required: boolean,
+	secret: boolean,
+	/**  A starting value (never of a secret). */
+	default: string | null,
+	placeholder: string | null,
+	choices: string[],
+	/**  `string`, `number`, `boolean` or `filepath`. */
+	format: string,
+	/**  Takes several values, one per line. */
+	repeated: boolean,
+};
+
+/**  One way to install an entry. */
+export type RegistryOption = RegistryOption_Serialize | RegistryOption_Deserialize;
+
+/**  One way to install an entry. */
+export type RegistryOption_Deserialize = {
+	/**  `package:<n>` or `remote:<n>`. */
+	id: string,
+	/**
+	 *  `npm`, `pypi`, `oci`, `http`, `sse`, or the registry's word for one Claude Code cannot
+	 *  start (`mcpb`, `cargo`, `nuget`, …).
+	 */
+	kind: string,
+	/**  The package or the URL, as shown. */
+	target: string,
+	version?: string | null,
+	installable: boolean,
+	/**  Why not (a code). */
+	reason?: string | null,
+	inputs: RegistryInput_Deserialize[],
+};
+
+/**  One way to install an entry. */
+export type RegistryOption_Serialize = {
+	/**  `package:<n>` or `remote:<n>`. */
+	id: string,
+	/**
+	 *  `npm`, `pypi`, `oci`, `http`, `sse`, or the registry's word for one Claude Code cannot
+	 *  start (`mcpb`, `cargo`, `nuget`, …).
+	 */
+	kind: string,
+	/**  The package or the URL, as shown. */
+	target: string,
+	version: string | null,
+	installable: boolean,
+	/**  Why not (a code). */
+	reason: string | null,
+	inputs: RegistryInput_Serialize[],
+};
+
+/**  One page of a registry's answer. */
+export type RegistryPage = RegistryPage_Serialize | RegistryPage_Deserialize;
+
+/**  One page of a registry's answer. */
+export type RegistryPage_Deserialize = {
+	registryId: string,
+	query: string,
+	entries: RegistryEntry_Deserialize[],
+	/**  Asks for the next page (another click). */
+	nextCursor?: string | null,
+	asOf: Timestamp,
+	/**  From the cache (at most an hour old): nothing was contacted. */
+	cached: boolean,
+	/**  Entries that could not be read and were left out. */
+	skipped: number,
+};
+
+/**  One page of a registry's answer. */
+export type RegistryPage_Serialize = {
+	registryId: string,
+	query: string,
+	entries: RegistryEntry_Serialize[],
+	/**  Asks for the next page (another click). */
+	nextCursor: string | null,
+	asOf: Timestamp,
+	/**  From the cache (at most an hour old): nothing was contacted. */
+	cached: boolean,
+	/**  Entries that could not be read and were left out. */
+	skipped: number,
 };
 
 /**  What a reload did. */
@@ -5093,7 +5586,12 @@ export type TerminalEvent_Deserialize =
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped).
  */
-{ type: "mcpReconnected"; status?: string | null };
+{ type: "mcpReconnected"; status?: string | null } | 
+/**
+ *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+ *  chats that know the server reconnected it.
+ */
+{ type: "mcpChatsReconnected"; reconnected: number; failed: number };
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
@@ -5114,7 +5612,12 @@ export type TerminalEvent_Serialize =
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped).
  */
-{ type: "mcpReconnected"; status: string | null };
+{ type: "mcpReconnected"; status: string | null } | 
+/**
+ *  An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+ *  chats that know the server reconnected it.
+ */
+{ type: "mcpChatsReconnected"; reconnected: number; failed: number };
 
 export type TerminalInfo = {
 	terminalId: string,
@@ -5130,7 +5633,9 @@ export type TerminalKind =
  */
 { type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
 /**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
-{ type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode };
+{ type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode } | 
+/**  `claude mcp login <server>` from the account's library (W4-07), in either mode. */
+{ type: "mcpLibrarySignIn"; profileId: ProfileId; server: string; mode: LoginMode };
 
 /**  A text file, decoded. */
 export type TextFile = TextFile_Serialize | TextFile_Deserialize;

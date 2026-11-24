@@ -109,6 +109,18 @@ pub const APP_COMMANDS: &[&str] = &[
     "library_reload_chats",
     "library_mcp_list",
     "library_mcp_probe",
+    // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----
+    "library_mcp_plan",
+    "library_mcp_add",
+    "library_mcp_remove_plan",
+    "library_mcp_remove",
+    "library_mcp_sign_in",
+    "library_mcp_reconnect",
+    "registries_list",
+    "registry_set",
+    "registry_add",
+    "registry_remove",
+    "registry_search",
     // ---- Permissions (sessions/permissions.rs; W3-07) ----
     "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----

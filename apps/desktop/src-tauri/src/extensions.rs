@@ -29,7 +29,7 @@ use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
 use dardanus_adapter_claude::structured::{
     CacheImpact, ChoiceResult, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
 };
-use dardanus_core::{ExtensionChange, ExtensionChoices, ProfileId, SessionHandle, SessionId};
+use dardanus_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
@@ -37,7 +37,7 @@ use tauri::ipc::Channel;
 
 use crate::profiles::get_profile;
 use crate::runtime::{CommandError, Runtime};
-use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
+use crate::terminals::{LoginMode, Terminal, TerminalBytes, TerminalEvent};
 
 /// What an Extensions view's call (or an MCP click) did.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -336,7 +336,7 @@ pub async fn session_mcp_reconnect(
 }
 
 /// The latest `mcp_status` row of a chat's server (a sign-in needs one: the tab read it).
-fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Value> {
+pub(crate) fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Value> {
     servers?.into_iter().find(|s| s.get("name").and_then(Value::as_str) == Some(server))
 }
 
@@ -435,67 +435,14 @@ pub async fn session_mcp_sign_in(
     };
     let terminal = rt.terminals.add_mcp_sign_in(&session_id, &profile_id, &server, mode);
     terminal.attach(on_output, Some(on_events));
-    // When the CLI's sign-in ends: its exit code.
-    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<Option<u32>>();
-    let started = match mode {
-        LoginMode::Browser => {
-            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
-            let spawned = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_process(&p, &s, &f))
-                .await
-                .map_err(CommandError::join)?;
-            spawned.map(|login| {
-                let login = Arc::new(login);
-                rt.terminals.set_login_process(&terminal, Arc::clone(&login));
-                tauri::async_runtime::spawn(async move {
-                    let code = tauri::async_runtime::spawn_blocking(move || login.wait(None)).await.unwrap_or(None);
-                    let _ = ended_tx.send(code);
-                });
-            })
-        }
-        LoginMode::Console => {
-            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
-            let spec = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_command(&p, &s, &f))
-                .await
-                .map_err(CommandError::join)?;
-            match spec {
-                Err(e) => Err(e),
-                Ok(spec) => {
-                    let sink_terminal = Arc::clone(&terminal);
-                    let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
-                    let make_sink = move || -> dardanus_pty::EventSink {
-                        let t = Arc::clone(&sink_terminal);
-                        let ended = Arc::clone(&ended);
-                        // The console's output is not parsed: the bytes go to the view only.
-                        Box::new(move |event| match event {
-                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
-                            dardanus_pty::PtyEvent::Exited(code) => {
-                                let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-                                if let Some(tx) = tx {
-                                    let _ = tx.send(code);
-                                }
-                            }
-                            dardanus_pty::PtyEvent::Title(_)
-                            | dardanus_pty::PtyEvent::Bell
-                            | dardanus_pty::PtyEvent::Status(_)
-                            | dardanus_pty::PtyEvent::StatusProbe => {}
-                        })
-                    };
-                    let adapter = Arc::clone(&rt.adapter);
-                    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
-                    let spawned = tauri::async_runtime::spawn_blocking(move || {
-                        adapter.spawn_terminal(&spec, cols, rows, &make_sink)
-                    })
-                    .await
-                    .map_err(CommandError::join)?;
-                    spawned.map(|process| rt.terminals.set_login_pty(&terminal, Arc::new(process.pty)))
-                }
-            }
+    let started = start_sign_in(&rt, &by, &terminal, &profile, &server, &folder, mode, cols, rows).await;
+    let ended_rx = match started {
+        Ok(ended) => ended,
+        Err(e) => {
+            rt.terminals.remove(&terminal.id);
+            return Err(e);
         }
     };
-    if let Err(e) = started {
-        rt.terminals.remove(&terminal.id);
-        return Err(e.into());
-    }
     terminal.send_event(TerminalEvent::Started { mode });
     tracing::info!(session = %session_id, profile = %profile_id, ?mode, "mcp sign-in started");
     let (t, rt2) = (Arc::clone(&terminal), Arc::clone(&rt));
@@ -522,6 +469,84 @@ pub async fn session_mcp_sign_in(
         rt2.terminals.remove(&t.id);
     });
     Ok(terminal.id.clone())
+}
+
+/// Starts `claude mcp login <server>` for a terminal of the registry, in browser mode (no
+/// console, output dropped) or in the embedded console; the receiver gets its exit code. The
+/// user's click (`by`) is the caller's.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn start_sign_in(
+    rt: &Arc<Runtime>,
+    by: &UserAction,
+    terminal: &Arc<Terminal>,
+    profile: &Profile,
+    server: &str,
+    folder: &McpLoginFolder,
+    mode: LoginMode,
+    cols: u16,
+    rows: u16,
+) -> Result<tokio::sync::oneshot::Receiver<Option<u32>>, CommandError> {
+    tracing::debug!(by = by.command(), ?mode, "mcp sign-in starts");
+    // When the CLI's sign-in ends: its exit code.
+    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<Option<u32>>();
+    let server = server.to_string();
+    let started = match mode {
+        LoginMode::Browser => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spawned = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_process(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            spawned.map(|login| {
+                let login = Arc::new(login);
+                rt.terminals.set_login_process(terminal, Arc::clone(&login));
+                tauri::async_runtime::spawn(async move {
+                    let code = tauri::async_runtime::spawn_blocking(move || login.wait(None)).await.unwrap_or(None);
+                    let _ = ended_tx.send(code);
+                });
+            })
+        }
+        LoginMode::Console => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spec = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_command(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            match spec {
+                Err(e) => Err(e),
+                Ok(spec) => {
+                    let sink_terminal = Arc::clone(terminal);
+                    let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
+                    let make_sink = move || -> dardanus_pty::EventSink {
+                        let t = Arc::clone(&sink_terminal);
+                        let ended = Arc::clone(&ended);
+                        // The console's output is not parsed: the bytes go to the view only.
+                        Box::new(move |event| match event {
+                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
+                            dardanus_pty::PtyEvent::Exited(code) => {
+                                let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                                if let Some(tx) = tx {
+                                    let _ = tx.send(code);
+                                }
+                            }
+                            dardanus_pty::PtyEvent::Title(_)
+                            | dardanus_pty::PtyEvent::Bell
+                            | dardanus_pty::PtyEvent::Status(_)
+                            | dardanus_pty::PtyEvent::StatusProbe => {}
+                        })
+                    };
+                    let adapter = Arc::clone(&rt.adapter);
+                    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
+                    let spawned = tauri::async_runtime::spawn_blocking(move || {
+                        adapter.spawn_terminal(&spec, cols, rows, &make_sink)
+                    })
+                    .await
+                    .map_err(CommandError::join)?;
+                    spawned.map(|process| rt.terminals.set_login_pty(terminal, Arc::new(process.pty)))
+                }
+            }
+        }
+    };
+    started?;
+    Ok(ended_rx)
 }
 
 #[cfg(test)]

@@ -275,6 +275,18 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::library::library_reload_chats,
             crate::library::library_mcp_list,
             crate::library::library_mcp_probe,
+            // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----
+            crate::mcp_library::library_mcp_plan,
+            crate::mcp_library::library_mcp_add,
+            crate::mcp_library::library_mcp_remove_plan,
+            crate::mcp_library::library_mcp_remove,
+            crate::mcp_library::library_mcp_sign_in,
+            crate::mcp_library::library_mcp_reconnect,
+            crate::registry::registries_list,
+            crate::registry::registry_set,
+            crate::registry::registry_add,
+            crate::registry::registry_remove,
+            crate::registry::registry_search,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
