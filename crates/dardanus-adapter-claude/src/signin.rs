@@ -151,6 +151,7 @@ impl ClaudeAdapter {
         };
         let session = login_runtime_id(&profile.id);
         let plan = crate::plugin::SessionPlan {
+            main_checkout: None,
             paths: &self.config.paths,
             session: &session,
             profile: &profile.id,

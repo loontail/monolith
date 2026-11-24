@@ -1563,6 +1563,7 @@ mod tests {
         let config = paths.profile_config_dir(&own);
         let relay_exe = tmp.path().join("bin").join("dardanus-relay.exe");
         let plan = crate::plugin::SessionPlan {
+            main_checkout: None,
             paths: &paths,
             session: &session,
             profile: &own,
