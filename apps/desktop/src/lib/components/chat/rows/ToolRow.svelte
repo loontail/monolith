@@ -225,9 +225,9 @@
               : t('extensions.chip.server', { name: server.full })}
             data-mcp-chip={server.full}
           >
-            <VisibleText text={server.name} />{#if serverSource}<span class="text-faint"
-                >{` · ${serverSource}`}</span
-              >{/if}
+            <VisibleText text={server.name} />{#if serverSource}<span class="text-faint">
+                {` · ${serverSource}`}
+              </span>{/if}
           </span>
         {/if}
         {#if status === 'denied'}
