@@ -4,13 +4,20 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 23f21e7 (W5-05 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 1ad4db3 (W4-07 merge).
 
-**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W4-07 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The package in flight finishes and merges as it reports: W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
+
+Merged: W4-07 (1ad4db3), the MCP server library (report: [reports/w4-07.md](reports/w4-07.md); contract: extensions.md "MCP servers and registries"; policy.md "MCP servers, one at a time"; ADR 0024, accepted). Gate green (12/12).
+- **Library:** add, sign in to and remove MCP servers by hand or from registries. A registry is asked only after opt-in and a click; packages are mapped to pinned commands; secrets go on stdin only. The managed policy is judged per server.
+- **D5's question:** it cannot be answered by a double-click or by the same click that opened it, and the buttons wait 700 ms. It now covers the chat's MCP sign-in and the W3-02b server switch (`ownSetupConfirm`), so the W3-02b D5 gap is closed.
+- **Typed text (dbdcd57):** WebView2's autofill kept typed text in its `Web Data` file. The main window turns it off from now on; text typed earlier stays in existing data roots, and nothing was deleted.
+- **Crash reports (C12):** the main window's environment, built in `window.rs` with wry's defaults repeated, sets `IsCustomCrashReportingEnabled=TRUE`, so crash data is not sent to Microsoft. A test pins wry 0.57.3: every wry or Tauri upgrade must recheck it.
+- **Incident, in the report's words:** the crash check made WebView2 try to upload one crash report to Microsoft; whether it arrived is not known.
 
 Merged: W5-05 (23f21e7), office documents, notebooks, archives, fonts, images and data files (report: [reports/w5-05.md](reports/w5-05.md); ADR 0012 and ADR 0022 updated, no new ADR). Gate green (12/12). Bindings regenerated, unchanged.
 - **Readers:** a portable `dardanus-preview` crate with no IO and capped sizes, opened through the ADR 0012 guard. Spreadsheets, SQLite, Parquet, Word/PowerPoint/OpenDocument outlines, EPUB, notebooks, archives, fonts and more pictures; nothing is extracted to disk, and credential files in archives are neither listed nor unpacked.
@@ -343,6 +350,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **`@` picker (W4-05, V1 F7):** done in W2-02F. The picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **`apiKeySource` (W2-02F):** 2.1.331 sends none in `initialize`, so a wrong source is refused only at the first init, after the first message. The lead takes that as enough for ADR 0008 (note there, open to the user's override): the pre-spawn `claude auth status` check, the stripped environment and the refused project `apiKeyHelper` stand before it.
+- **MCP library (W4-07):** ADR 0024 is accepted. The library has no live run against the default login, a project scope or a managed policy.
 - **Previews (W5-05):** OpenEXR stays; its 7 crates are on the allow list. No 7z, JPEG XL, HEIC, RAW or RAR for now: they need a newer `rust-version`, `jxl-oxide` or LGPL decoders.
 - **3D viewer (W5-04):** "Open in FreeCAD" stays as built (it opens the file); the §2.8 wording "converts" changed to match U5. The rest becomes W5-04b.
 - **Browser pane engine (W4-08a):**
@@ -557,7 +565,6 @@ Gate green (12/12) at c778747.
 
 Running:
 - **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
-- **W4-07 (MCP library).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -600,6 +607,8 @@ Still open from wave 2:
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Waiting for the user:
+- **Typed text in older WebView2 files:** before dbdcd57, WebView2's autofill stored text typed in plain fields (it may include tokens) in `webview\EBWebView\Default\Web Data` of each data root. Nothing was deleted; say whether to clear it.
+- **A crash-report upload:** the W4-07 crash check made one attempted upload to Microsoft, recorded by Crashpad (see the report); whether it arrived is not known. Uploads are off now for the main window.
 - **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
 - **`E:\workspace
 un.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
@@ -638,6 +647,7 @@ Open follow-ups:
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
 - **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
+- **WebView2 environments (W4-07, W4-08b):** when W4-08b merges, keep the W4-07 assertion in `browser/tests.rs` (exactly one environment call in the app, the main window's) and reconcile it with the pane's own environments.
 - **Previews (W5-05), after the redesign:** 7z, JPEG XL, HEIC, RAW and RAR.
 - **Threat model (W5-05):** ADR 0003 rows for the new parsers (office files and archives read in the core, and LibreOffice on a click) are still to be written.
 - **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. W4-08b investigates it (lead), including an assertion that the first browser is alive before the second opens.
