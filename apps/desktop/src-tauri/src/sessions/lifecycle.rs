@@ -105,14 +105,15 @@ pub(super) fn chat_request(
     o: &ChatOptions,
     trusted: Option<String>,
     resume: bool,
-    bypass_opt_in: bool,
 ) -> ChatRequest {
     ChatRequest {
         start: start_request(session, profile, project, worktree, o),
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
-        bypass_opt_in,
+        // A chat opens without the bypass opt-in (D2: never a default); a reopen restores
+        // the stored one (`open_or_reopen`).
+        bypass_opt_in: false,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
     }
 }
@@ -206,9 +207,9 @@ pub async fn session_start(
         .map_err(CommandError::join)??
     };
     let id = session.id.clone();
+    // A new chat never starts with the bypass opt-in (D2: never a default).
     let opened =
-        // A new chat never starts with the bypass opt-in (D2: never a default).
-        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false, false));
+        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
     let chat = match opened {
         Ok(c) => c,
         Err(e) => {
@@ -280,8 +281,10 @@ pub(super) async fn open_or_reopen(
     }
     let options = load_options(rt, session_id);
     let bypass = super::bypass::load_bypass(&rt.store, session_id);
-    let chat =
-        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, trusted, true, bypass))?;
+    let chat = rt.adapter.open_chat(ChatRequest {
+        bypass_opt_in: bypass,
+        ..chat_request(session, profile, project, worktree, &options, trusted, true)
+    })?;
     // A view attached before the chat opened (after an app restart) gets its live events:
     // the registry hands it the waiting channel.
     Ok(register(rt, chat, None))
