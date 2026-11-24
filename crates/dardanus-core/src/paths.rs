@@ -53,6 +53,11 @@ impl Paths {
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
     }
+    /// Dardanus-created git worktrees outside their repositories (`<repo-hash>\<name>`,
+    /// roadmap L6). Ordinary user folders: no protected DACL, no deny rules.
+    pub fn worktrees(&self) -> PathBuf {
+        self.root.join("worktrees")
+    }
 
     /// Folders created with a protected DACL (current user + SYSTEM, inheritance off; 9.4).
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
