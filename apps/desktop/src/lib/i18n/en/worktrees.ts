@@ -64,6 +64,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.openFolderHint': 'The worktree in Explorer',
   'worktree.openFailed': 'The worktree folder could not be opened: {message}',
   'worktree.remove': 'Remove worktree…',
+  'worktree.chat.removed': 'This chat’s worktree was removed',
   'worktree.removeHint': 'Checks for unsaved work first',
 
   'worktree.remove.title': 'Remove worktree {branch}?',

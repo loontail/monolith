@@ -302,6 +302,16 @@ describe('WorktreesStore (W2-11)', () => {
     expect(store.removal).toBeNull();
     expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('dardanus/cedar-3f2'));
   });
+
+  it('knows a removed worktree, whose chats offer no resume', () => {
+    const store = new WorktreesStore(() => worktreeRuntime({}), deps());
+    store.byId.set('w1', worktreeOf());
+    store.byId.set('w2', { ...worktreeOf(), id: 'w2', removedAt: 99 });
+    expect(store.isRemoved('w1')).toBe(false);
+    expect(store.isRemoved('w2')).toBe(true);
+    expect(store.isRemoved(null)).toBe(false);
+    expect(store.isRemoved('unknown')).toBe(false);
+  });
 });
 
 describe('a new chat in a worktree and the trust gate (W2-11)', () => {

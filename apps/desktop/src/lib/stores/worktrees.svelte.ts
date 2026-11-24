@@ -91,6 +91,11 @@ export class WorktreesStore {
     return id ? this.byId.get(id) : undefined;
   }
 
+  /** The chat's worktree was removed: the chat can only be read (no resume). */
+  isRemoved(id: WorktreeId | null | undefined): boolean {
+    return !!this.get(id)?.removedAt;
+  }
+
   /** Reads the registry once (the sidebar glyph and the header ask for it). */
   ensure(): Promise<void> {
     if (this.loaded || !this.#rt().available) return Promise.resolve();
