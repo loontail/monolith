@@ -9,6 +9,7 @@ const suggestion = JSON.stringify({
   rules: [{ toolName: 'Read', ruleContent: '//c/Users/<user>/notes/**' }],
   behavior: 'allow',
   destination: 'session',
+  interrupt: false,
 });
 
 const request: Pick<InteractionRequest, 'options' | 'form'> = {
@@ -61,6 +62,7 @@ describe('the scope picker on "always" rules', () => {
       formValues: null,
       message: null,
       destination: 'localSettings',
+      interrupt: false,
     });
     // The CLI's own suggestion needs no destination.
     expect(answerFor(rule, null, '', 'session').destination).toBeNull();

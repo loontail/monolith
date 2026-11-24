@@ -33,11 +33,31 @@ export interface CardDraft {
   values: FormValues;
   /** The permission card's reason box is open. */
   reasonOpen: boolean;
+  /** A question's own words after "Other…", by field (only with QUESTION_FREE_TEXT_VERIFIED). */
+  other: Record<string, string>;
+  /** The mode a plan continues in after Approve (ux-audit P1-6). */
+  planMode: 'default' | 'acceptEdits' | 'auto';
+}
+
+/** The tool call a card asks about (`payload.toolUseId`), or null. */
+export function cardToolUseId(request: InteractionRequest): string | null {
+  const p = request.payload;
+  const id = p !== null && typeof p === 'object' && !Array.isArray(p) ? p.toolUseId : null;
+  return typeof id === 'string' && id !== '' ? id : null;
 }
 
 /** One chat's cards (`session.parts.cards`). */
 export class SessionCards {
   cards = $state.raw<CardEntry[]>([]);
+  /** Cards by the tool call they ask about (a tool row shows its answered card, P0-4). */
+  readonly byTool: Readonly<Record<string, CardEntry>> = $derived.by(() => {
+    const out: Record<string, CardEntry> = {};
+    for (const card of this.cards) {
+      const id = cardToolUseId(card.request);
+      if (id) out[id] = card;
+    }
+    return out;
+  });
   /** Drafts by request id; each draft is reactive itself, the index is not state. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   readonly drafts = new Map<string, CardDraft>();
@@ -64,6 +84,15 @@ export class CardsStore implements SessionPart {
     return out;
   }
 
+  /** The card that asked about a tool call, in any open chat. */
+  forTool(toolUseId: string): CardEntry | undefined {
+    for (const session of this.#ctx.live.values()) {
+      const entry = session.parts.cards.byTool[toolUseId];
+      if (entry) return entry;
+    }
+    return undefined;
+  }
+
   card(requestId: string): CardEntry | undefined {
     for (const session of this.#ctx.live.values()) {
       const entry = session.cards.find((c) => c.request.id === requestId);
@@ -80,7 +109,13 @@ export class CardsStore implements SessionPart {
     const drafts = this.#ctx.live.get(request.sessionId)?.parts.cards.drafts;
     const known = drafts?.get(request.id);
     if (known) return known;
-    const draft = $state<CardDraft>({ message: '', values: initial(), reasonOpen: false });
+    const draft = $state<CardDraft>({
+      message: '',
+      values: initial(),
+      reasonOpen: false,
+      other: {},
+      planMode: 'default',
+    });
     drafts?.set(request.id, draft);
     return draft;
   }

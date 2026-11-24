@@ -91,12 +91,14 @@ describe('card options (brief 8.4)', () => {
       formValues: null,
       message: 'not now',
       destination: null,
+      interrupt: false,
     });
     expect(answerFor(deny, null, '   ')).toEqual({
       optionId: 'deny',
       formValues: null,
       message: null,
       destination: null,
+      interrupt: false,
     });
     // An allow never carries the deny message.
     expect(answerFor(allow, null, 'text')).toEqual({
@@ -104,12 +106,14 @@ describe('card options (brief 8.4)', () => {
       formValues: null,
       message: null,
       destination: null,
+      interrupt: false,
     });
     expect(answerFor(shared, null, '')).toEqual({
       optionId: 'always-1',
       formValues: null,
       message: null,
       destination: null,
+      interrupt: false,
     });
   });
 
@@ -127,12 +131,14 @@ describe('card options (brief 8.4)', () => {
       formValues: { q0: 'A' },
       message: null,
       destination: null,
+      interrupt: false,
     });
     expect(answerFor(decline, { q0: 'A' }, 'my own words')).toEqual({
       optionId: 'decline',
       formValues: null,
       message: 'my own words',
       destination: null,
+      interrupt: false,
     });
   });
 
@@ -189,12 +195,17 @@ describe('payloads', () => {
         },
       }),
     );
-    expect(p).toEqual({
+    expect(p).toMatchObject({
       tool: 'mcp__gh__create',
       input: { a: 1 },
       server: 'gh',
+      serverSource: null,
       cwd: 'C:\\x',
       agentType: null,
+      displayTitle: null,
+      matchedAskRule: null,
+      requiresUserInteraction: false,
+      hiddenCharacters: false,
     });
     expect(permissionPayload(req({ payload: null })).tool).toBe('Bash');
   });
@@ -258,6 +269,8 @@ describe('diffs', () => {
           { kind: 'del', text: 'x' },
           { kind: 'add', text: 'y' },
         ],
+        plain: false,
+        refine: null,
       },
     ]);
     const multi = editDiffs('MultiEdit', {

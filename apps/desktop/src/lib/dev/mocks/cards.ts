@@ -3,6 +3,7 @@
 // what follows an answer. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
+import { folderSuggestion } from '$lib/cards/model';
 import type { InteractionOption, InteractionRequest, OptionKind } from '$lib/runtime/types';
 import { fail, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
@@ -328,6 +329,249 @@ export function elicitationCard(sessionId: string, now: number): InteractionRequ
   );
 }
 
+/** A Bash call an ask rule of the project's shared settings stops (P23: the rule is named). */
+export function ruleCard(sessionId: string, now: number): InteractionRequest {
+  return request(
+    'mr-rule',
+    sessionId,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...common,
+      toolName: 'Bash',
+      toolInput: {
+        command: 'cargo publish -p dardanus-bridge --dry-run',
+        description: 'Check the crate packages',
+      },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      displayTitle: 'Claude wants to run cargo publish -p dardanus-bridge --dry-run',
+      displayName: 'Bash command',
+      description: 'Packages the crate without uploading it',
+      decisionReason: "Permission rule 'Bash(cargo publish:*)' from project settings requires approval",
+      decisionReasonType: 'rule',
+      matchedAskRule: { source: 'projectSettings', toolName: 'Bash', ruleContent: 'cargo publish:*' },
+      requiresUserInteraction: false,
+      defaultToNo: false,
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    now + 9 * MINUTE + 41_000,
+  );
+}
+
+/** `requires_user_interaction`: the runtime left out the session and always options. */
+export function interactionCard(sessionId: string, now: number): InteractionRequest {
+  return request(
+    'mr-interact',
+    sessionId,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...common,
+      toolName: 'Bash',
+      toolInput: {
+        command: 'git push --force-with-lease origin main',
+        description: 'Publish the rebased branch',
+      },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      displayTitle: 'Claude wants to run git push --force-with-lease origin main',
+      decisionReason: 'Pushing rewrites the branch on the remote',
+      decisionReasonType: 'safetyCheck',
+      requiresUserInteraction: true,
+      defaultToNo: false,
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    now + 8 * MINUTE + 12_000,
+  );
+}
+
+/** A command with a right-to-left override and an isolate (Trojan Source, BT-06). */
+export function hiddenCard(sessionId: string, now: number): InteractionRequest {
+  return request(
+    'mr-hidden',
+    sessionId,
+    { type: 'permission' },
+    'Bash',
+    {
+      ...common,
+      toolName: 'Bash',
+      toolInput: {
+        command: 'echo "build ok" # \u202e } ;rm -rf ./build \u2066',
+        description: 'Print a status line',
+      },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      decisionReason: 'This command requires approval',
+      decisionReasonType: 'other',
+      hiddenCharacters: true,
+      defaultToNo: true,
+      requiresUserInteraction: false,
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Allow Bash(echo:*) for this chat',
+        'allowSession',
+        'session',
+        ruleSuggestion('Bash', 'echo:*', 'session'),
+        pickable('session'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    now + 30 * MINUTE,
+  );
+}
+
+/** A Write of a generated 5000-line file (CU-21). */
+export function bigWriteCard(sessionId: string, now: number): InteractionRequest {
+  const content = Array.from(
+    { length: 5000 },
+    (_, i) =>
+      `  { "id": ${i + 1}, "name": "fixture-${String(i + 1).padStart(4, '0')}", "ok": ${i % 7 !== 0} },`,
+  ).join('\n');
+  return request(
+    'mr-bigwrite',
+    sessionId,
+    { type: 'permission' },
+    'Write',
+    {
+      ...common,
+      toolName: 'Write',
+      toolInput: { file_path: 'C:\\src\\dardanus\\fixtures\\claude\\big\\records.json', content },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      decisionReason: 'Writing files needs approval in Manual mode',
+      decisionReasonType: 'mode',
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    now + 40 * MINUTE,
+  );
+}
+
+/** An Edit that replaces 5000 lines with 5000 others (CU-21: 25M line pairs, never compared). */
+export function hugeEditCard(sessionId: string, now: number): InteractionRequest {
+  const lines = (tag: string) =>
+    Array.from(
+      { length: 5000 },
+      (_, i) => `const ${tag}${i} = load("${tag}-${i}"); // ${'·'.repeat(i % 30)}`,
+    ).join('\n');
+  return request(
+    'mr-hugeedit',
+    sessionId,
+    { type: 'permission' },
+    'Edit',
+    {
+      ...common,
+      toolName: 'Edit',
+      toolInput: {
+        file_path: 'C:\\src\\dardanus\\crates\\dardanus-store\\src\\generated.rs',
+        old_string: lines('old'),
+        new_string: lines('new'),
+      },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      decisionReason: 'Edits need approval in Manual mode',
+      decisionReasonType: 'mode',
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    now + 40 * MINUTE,
+  );
+}
+
+/** A Read outside the working folders: the CLI also suggests adding the folder (B10). */
+export function folderCard(sessionId: string, now: number): InteractionRequest {
+  const dir = 'C:\\src\\shared-fixtures';
+  const file = `${dir}\\README.md`;
+  const addDirs = JSON.stringify({ type: 'addDirectories', directories: [dir], destination: 'session' });
+  return request(
+    'mr-folder',
+    sessionId,
+    { type: 'permission' },
+    'Read',
+    {
+      ...common,
+      toolName: 'Read',
+      toolInput: { file_path: file },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      displayTitle: 'Claude wants to read README.md',
+      displayName: 'Read file',
+      decisionReason: 'Path is outside allowed working directories',
+      decisionReasonType: 'workingDir',
+      blockedPath: file,
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Allow Read(//c/src/shared-fixtures/**) for this chat',
+        'allowSession',
+        'session',
+        ruleSuggestion('Read', '//c/src/shared-fixtures/**', 'session'),
+        pickable('session'),
+      ),
+      opt('always-1', 'Allow, and add this folder to the chat', 'allowSession', 'session', addDirs),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    now + 50 * MINUTE,
+  );
+}
+
+/** A Read from an Explore subagent (G12: the card names the agent). */
+export function subagentCard(sessionId: string, now: number): InteractionRequest {
+  return request(
+    'mr-sub',
+    sessionId,
+    { type: 'permission' },
+    'Read',
+    {
+      ...common,
+      toolName: 'Read',
+      toolInput: { file_path: 'C:\\src\\dardanus\\.env.example' },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      displayTitle: 'Claude wants to read .env.example',
+      decisionReason: "Permission rule 'Read(./.env*)' from your settings requires approval",
+      decisionReasonType: 'rule',
+      matchedAskRule: { source: 'userSettings', toolName: 'Read', ruleContent: './.env*' },
+      agentId: 'a3f1c09e5b2d4c71',
+    },
+    [opt('allow-once', 'Allow once', 'allowOnce'), opt('deny', 'Deny', 'deny')],
+    null,
+    now + 45 * MINUTE,
+  );
+}
+
+/** An earlier turn of m2: a plan asked for and approved (it stays in the Plan tab). */
+export function approvedPlan(sessionId: string, now: number): Script {
+  const s = new Script(`${sessionId}-plan`);
+  s.user('Plan the terminal re-attach after a UI reload first.');
+  const planId = s.tool('ExitPlanMode', 'plan', { plan: PLAN }, null);
+  const asked = planCard(sessionId, now);
+  s.card({
+    ...asked,
+    id: 'mr-plan-done',
+    payload: { ...(asked.payload as Record<string, Value>), toolUseId: planId },
+  });
+  s.answered('mr-plan-done', 'approve', 900);
+  s.add(
+    'toolCallFinished',
+    { toolUseId: planId, result: { text: 'User has approved your plan.', truncated: false, bytes: 28 } },
+    100,
+  );
+  s.text('Approved. I’ll start with the ring buffer.');
+  s.turn(9_100, 1200, 420, 22_000, 0.05);
+  return s;
+}
+
 /** Three cards that closed in each read-only way. */
 export function closedCards(sessionId: string, now: number): InteractionRequest[] {
   const a = permissionCard(sessionId, now);
@@ -351,13 +595,34 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
   s.tool('Read', 'read', { file_path: p('plugins/claude-bridge/hooks/hooks.json') }, '…');
   s.text('The responses match the documented shapes. I’ll run the bridge tests to be sure.');
   if (request) {
+    const payload = request.payload as Record<string, Value>;
+    let toolUseId: string | null = null;
     if (request.kind.type === 'permission') {
-      const input = (request.payload as Record<string, Value>).toolInput as Record<string, Value>;
-      const name = String((request.payload as Record<string, Value>).toolName);
+      const input = payload.toolInput as Record<string, Value>;
+      const name = String(payload.toolName);
       const kind = name === 'Bash' ? 'bash' : name === 'Write' ? 'write' : name === 'Read' ? 'read' : 'edit';
-      s.tool(name, kind, input, null);
+      if (payload.agentId)
+        // The call runs in a subagent (its card still shows at the top level).
+        s.subagent(
+          'Explore',
+          'Find where the settings are read',
+          (parent) => {
+            s.tool(
+              'Grep',
+              'search',
+              { pattern: 'dotenv', path: p('crates') },
+              'crates/dardanus-store/src/lib.rs',
+              {
+                parent,
+              },
+            );
+            toolUseId = s.tool(name, kind, input, null, { parent });
+          },
+          null,
+        );
+      else toolUseId = s.tool(name, kind, input, null);
     }
-    s.card(request);
+    s.card(toolUseId ? { ...request, payload: { ...payload, toolUseId } } : request);
     s.status('needsYou', 10);
   } else s.turn(6_400, 820, 260, 18_000, 0.04).status('idle');
   return s;
@@ -373,29 +638,53 @@ export const cards: MockArea = {
     'card-plan': 'm2 waits on a plan card',
     'card-elicitation': 'm2 waits on an MCP input request',
     'cards-closed': 'm2 has three cards closed in each read-only way',
+    'card-rule': 'm2 waits on a Bash card an ask rule of the project settings raised (P23)',
+    'card-interaction': 'm2 waits on a card that requires the user’s own interaction',
+    'card-hidden': 'm2 waits on a Bash card with a right-to-left override (BT-06)',
+    'card-write-big': 'm2 waits on a 5000-line Write (CU-21)',
+    'card-edit-huge': 'm2 waits on an Edit of 5000 lines into 5000 others (CU-21)',
+    'card-folder': 'm2 waits on a Read outside the folders that can add the folder to the chat (B10)',
+    'card-subagent': 'm2 waits on a Read from an Explore subagent (G12)',
+    'plan-approved': 'm2 approved a plan earlier in the chat (the Plan tab)',
+    folders: 'm2 has two folders added to the chat',
   },
   seed: (world) => {
     const f = world.flags;
     const now = world.now;
     const m2 = world.session(world.chat('m2'));
-    const card = f.has('card-permission')
-      ? permissionCard('m2', now)
-      : f.has('card-read')
-        ? readCard('m2', now)
-        : f.has('card-edit')
-          ? editCard('m2', now)
-          : f.has('card-write')
-            ? writeCard('m2', now)
-            : f.has('card-question')
-              ? questionCard('m2', now)
-              : f.has('card-plan')
-                ? planCard('m2', now)
-                : f.has('card-elicitation')
-                  ? elicitationCard('m2', now)
-                  : null;
+    const extra: [string, (sessionId: string, now: number) => InteractionRequest][] = [
+      ['card-rule', ruleCard],
+      ['card-interaction', interactionCard],
+      ['card-hidden', hiddenCard],
+      ['card-write-big', bigWriteCard],
+      ['card-edit-huge', hugeEditCard],
+      ['card-folder', folderCard],
+      ['card-subagent', subagentCard],
+    ];
+    const special = extra.find(([flag]) => f.has(flag));
+    const card = special
+      ? special[1]('m2', now)
+      : f.has('card-permission')
+        ? permissionCard('m2', now)
+        : f.has('card-read')
+          ? readCard('m2', now)
+          : f.has('card-edit')
+            ? editCard('m2', now)
+            : f.has('card-write')
+              ? writeCard('m2', now)
+              : f.has('card-question')
+                ? questionCard('m2', now)
+                : f.has('card-plan')
+                  ? planCard('m2', now)
+                  : f.has('card-elicitation')
+                    ? elicitationCard('m2', now)
+                    : null;
     // A card that has waited a minute (its turn started then), not an hour.
     m2.lastTs = now - 120_000;
     m2.record(initScript('m2', !f.has('no-catalog')));
+    if (f.has('plan-approved')) m2.record(approvedPlan('m2', now));
+    if (f.has('folders'))
+      m2.options = { ...m2.options, addDirs: ['C:\\src\\shared-fixtures', 'D:\\data\\samples'] };
     m2.record(cardHistory('m2', card));
     if (card && f.has('card-question') && f.has('card-permission'))
       m2.record(new Script('m2-more').card(questionCard('m2', now)));
@@ -423,7 +712,31 @@ export const cards: MockArea = {
         const s = [...world.sessions.values()].find((x) => x.cards.some((c) => c.id === requestId));
         if (!s) return fail('notOpen', 'The request is no longer open.');
         await wait(250);
+        const asked = s.cards.find((c) => c.id === requestId);
+        const option = asked?.options.find((o) => o.id === answer.optionId);
         s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+        const added = option ? folderSuggestion(option) : null;
+        if (added) {
+          // As the runtime does once the answer was written (W2-06): the whole list.
+          const folders = [...new Set([...(s.options.addDirs ?? []), ...added])];
+          s.options = { ...s.options, addDirs: folders };
+          s.emit('foldersChanged', { folders });
+        }
+        if (answer.interrupt && s.cards.length === 0) {
+          // "Deny and stop": the call is denied and the turn ends (`interrupt: true`).
+          const started = [...s.events]
+            .reverse()
+            .find(
+              (e) =>
+                e.kind.type === 'toolCallStarted' ||
+                (e.kind as { value?: string }).value === 'toolCallStarted',
+            );
+          const toolUseId = (started?.payload as Record<string, Value> | null)?.toolUseId ?? null;
+          if (toolUseId) s.emit('toolCallFailed', { toolUseId, error: 'Denied by the user in Dardanus.' });
+          s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
+          s.emit('statusChanged', { state: 'idle' });
+          return ok(null);
+        }
         if (s.cards.length === 0) {
           s.emit('statusChanged', { state: 'working' });
           const allowed = answer.optionId !== null && !/deny|decline|keep/u.test(answer.optionId);

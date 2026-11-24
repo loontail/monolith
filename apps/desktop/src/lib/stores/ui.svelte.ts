@@ -32,6 +32,8 @@ export const PANEL_TABS = [
   { id: 'changes', label: 'panel.changes' },
   { id: 'todos', label: 'panel.todos' },
   { id: 'usage', label: 'panel.usage' },
+  { id: 'plan', label: 'panel.plan' },
+  { id: 'folders', label: 'panel.folders' },
 ] as const satisfies readonly ViewEntry[];
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
 

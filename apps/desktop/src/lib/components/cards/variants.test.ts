@@ -26,8 +26,10 @@ describe('card variant registry (W2-00b)', () => {
     for (const kind of KINDS) {
       expect(en[CARD_VARIANTS[kind].label], kind).toBeTypeOf('string');
       expect(CARD_VARIANTS[kind].icon, kind).toBeTypeOf('function');
-      // Every kind uses the built-in body for now.
-      expect(CARD_VARIANTS[kind].body, kind).toBeUndefined();
+      // Permission and plan cards have bodies of their own; the others use the built-in form.
+      if (kind === 'permission' || kind === 'plan')
+        expect(CARD_VARIANTS[kind].body, kind).toBeTypeOf('function');
+      else expect(CARD_VARIANTS[kind].body, kind).toBeUndefined();
     }
   });
 

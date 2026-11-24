@@ -6,51 +6,59 @@
   // (user decision 2026-11-23); "for everyone" (the repo's settings) asks once more. There
   // is no hand-back to a terminal: a request nobody answers is denied by the CLI. A card is
   // answerable only while its request is open; then it turns read-only. Nothing here
-  // answers on its own, and no shortcut answers a card that does not have focus. Its label,
-  // icon and (optionally) body per kind come from the card-variant registry (./variants.ts).
+  // answers on its own (C4): only a click, or a key while this card has focus (Enter, Esc,
+  // 1-4; ux-audit P0-4), and no key approves a card that needs the user's own interaction,
+  // holds hidden characters or came with `default_to_no` (it opens on Deny instead). Its
+  // label, icon and body per kind come from the card-variant registry (./variants.ts).
   // Where policy allows only managed permission rules, options that save rules are left out
   // (docs/design/policy.md).
-  import Braces from '@lucide/svelte/icons/braces';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import FileDiff from '@lucide/svelte/icons/file-diff';
   import Globe from '@lucide/svelte/icons/globe';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Users from '@lucide/svelte/icons/users';
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { editDiffs } from '$lib/cards/diff';
   import {
     answerFor,
     cannotAnswer,
+    cardGuard,
     cardHeadline,
     cardKind,
+    countdown,
     elicitationPayload,
+    folderSuggestion,
     isAnswerable,
+    keyedOptions,
+    keyOption,
     optionGroups,
     permissionPayload,
+    planApproval,
     planText,
     prettyJson,
+    QUESTION_FREE_TEXT_VERIFIED,
     SCOPE_LABELS,
     SCOPE_PHRASE,
     SCOPE_WHERE,
-    toolSummary,
+    withOtherAnswers,
     type CardStatus,
     type OptionView,
     type ScopeView,
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { accounts, app, links, policy, sessions } from '$lib/stores';
+  import { accounts, app, links, policy, sessions, ui } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
   import CodeBlock from './CodeBlock.svelte';
-  import DiffView from './DiffView.svelte';
   import SchemaForm from './SchemaForm.svelte';
   import { CARD_VARIANTS } from './variants';
+  import VisibleText from './VisibleText.svelte';
 
   let {
     entry,
@@ -73,7 +81,11 @@
     void policy.ensure(chatOf?.profileId ?? null, chatOf?.projectId ?? null);
   });
   let rulesOff = $derived(policy.rulesOff(chatOf?.profileId ?? null, chatOf?.projectId ?? null));
-  let groups = $derived(optionGroups(request, { rulesOff }));
+  let perm = $derived(permissionPayload(request));
+  let guard = $derived(cardGuard(request));
+  let groups = $derived(
+    optionGroups(request, { rulesOff, onlyOnce: kind === 'permission' && perm.requiresUserInteraction }),
+  );
   let unanswerable = $derived(cannotAnswer(request));
 
   let now = $state(Date.now());
@@ -83,57 +95,75 @@
   let shownStatus = $derived<CardStatus>(entry.status === 'open' && expired ? 'expired' : entry.status);
   let readOnly = $derived(shownStatus !== 'open' && shownStatus !== 'sending');
 
-  // The hook timeout counts down on the card; the card turns read-only at zero.
+  // The request's expiry counts down on the card in its last 10 minutes; read-only at zero.
   $effect(() => {
     if (request.expiresAt === null || (entry.status !== 'open' && entry.status !== 'sending')) return;
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
+  let left = $derived(countdown(request.expiresAt, now));
 
-  let left = $derived.by(() => {
-    if (request.expiresAt === null) return null;
-    const s = Math.max(0, Math.round((request.expiresAt - now) / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  });
-
-  // Permission
-  let perm = $derived(permissionPayload(request));
-  let summary = $derived(kind === 'permission' ? toolSummary(perm.tool, perm.input) : '');
-  let diffs = $derived(kind === 'permission' ? editDiffs(perm.tool, perm.input) : null);
-  let inputOpen = $state(true);
-  let inputView = $state<'diff' | 'json'>('diff');
-
-  // What the user types (the form, the free text a deny-kind option carries, the reason box)
-  // is the card's draft in the cards sub-store, so a chat switch or a scroll-out keeps it
-  // (CU-08). The form starts from the request this card was opened for (a card never
-  // changes request).
+  // What the user types (the form, the free text a deny-kind option carries, the reason box,
+  // a plan's mode) is the card's draft in the cards sub-store, so a chat switch or a
+  // scroll-out keeps it (CU-08). The form starts from the request this card was opened for
+  // (a card never changes request).
   const draft = untrack(() =>
     sessions.cards.draft(entry.request, () => initialValues(formModel(entry.request.form).fields)),
   );
 
   // Question and elicitation forms
   let form = $derived(formModel(request.form));
-  let errors = $derived(validate(form.fields, draft.values));
+  let errors = $derived.by(() => {
+    const all = validate(form.fields, draft.values);
+    if (!QUESTION_FREE_TEXT_VERIFIED) return all;
+    // A question answered in the user's own words needs no choice.
+    return Object.fromEntries(Object.entries(all).filter(([k]) => !(draft.other[k] ?? '').trim()));
+  });
   let showErrors = $state(false);
-  let denyOption = $derived(groups.main.find((o) => o.carriesMessage && o.option.kind === 'deny') ?? null);
+  let denyOption = $derived(groups.main.find((o) => o.option.kind === 'deny') ?? null);
+  let noteOption = $derived(groups.main.find((o) => o.carriesMessage && o.option.kind === 'deny') ?? null);
 
   let plan = $derived(kind === 'plan' ? planText(request) : '');
   let elicitation = $derived(kind === 'elicitation' ? elicitationPayload(request) : null);
+  // Elicitations offer one Decline (ux-audit P1-6); Cancel stays out when there is one.
+  let mainViews = $derived(
+    kind === 'elicitation' && groups.main.some((v) => v.option.kind === 'deny')
+      ? groups.main.filter((v) => v.option.kind !== 'cancel')
+      : groups.main,
+  );
+  // A permission card that opens on Deny shows Deny first.
+  let orderedMain = $derived(
+    guard.denyFirst
+      ? [
+          ...mainViews.filter((v) => v.option.kind === 'deny'),
+          ...mainViews.filter((v) => v.option.kind !== 'deny'),
+        ]
+      : mainViews,
+  );
+  let keyed = $derived(kind === 'permission' ? keyedOptions(groups) : []);
+  let canStop = $derived(kind === 'permission' && perm.route === 'canUseTool' && denyOption !== null);
+
+  // "1 of N" when several requests of this chat wait (ux-audit P1-6).
+  let stack = $derived(sessions.get(request.sessionId)?.openCards ?? []);
+  let place = $derived(stack.findIndex((c) => c.request.id === request.id));
 
   let article: HTMLElement | undefined = $state();
   $effect(() => {
     if (!focus || !article) return;
     article.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    article.focus({ preventScroll: true });
+    // A card that opens on Deny puts the focus there (BT-06, P23).
+    const deny = guard.denyFirst ? article.querySelector<HTMLElement>('[data-default-option]') : null;
+    (deny ?? article).focus({ preventScroll: true });
     sessions.focusRequest = null;
   });
 
-  let title = $derived(cardHeadline(request));
-  let reason = $derived.by(() => {
-    const p = request.payload as Record<string, unknown> | null;
-    const r = p && typeof p === 'object' ? p.decisionReason : null;
-    return typeof r === 'string' && r.trim() !== '' ? r.trim() : null;
-  });
+  let title = $derived(
+    kind === 'elicitation' && elicitation
+      ? t('card.elicitation.asks', { server: elicitation.server })
+      : cardHeadline(request),
+  );
+  // With the CLI's own sentence as the title, the eyebrow names the tool.
+  let eyebrowTool = $derived(kind === 'permission' && perm.displayTitle ? perm.tool : null);
 
   // "Always" rules: where the user chose to save each (the CLI's suggestion until picked).
   let picked = $state<Record<string, string>>({});
@@ -181,27 +211,97 @@
     void choose(view, scopeOf(view));
   }
 
-  async function choose(view: OptionView, destination: string | null = null): Promise<void> {
-    if (!answerable) return;
+  async function choose(
+    view: OptionView,
+    destination: string | null = null,
+    interrupt = false,
+  ): Promise<boolean> {
+    if (!answerable) return false;
     if (view.carriesForm && Object.keys(errors).length > 0) {
       showErrors = true;
-      return;
+      return false;
     }
-    const formValues = view.carriesForm ? toFormValues(form.fields, draft.values) : null;
-    const ok = await sessions.answer(request.id, answerFor(view, formValues, draft.message, destination));
+    let formValues = view.carriesForm ? toFormValues(form.fields, draft.values) : null;
+    if (formValues && kind === 'question') formValues = withOtherAnswers(formValues, draft.other);
+    const ok = await sessions.answer(
+      request.id,
+      answerFor(view, formValues, draft.message, destination, interrupt),
+    );
     // A URL-mode elicitation's own option: the address opens only through the confirm
     // dialog (brief 3.2), never directly.
     if (ok && view.option.kind === 'custom' && elicitation?.mode === 'url' && elicitation.url)
       links.request(elicitation.url);
+    return ok;
+  }
+
+  /**
+   * Approve on a plan card: the CLI's own option for the picked mode, else the plain approve
+   * and the mode change on the same click (`set_permission_mode`).
+   */
+  async function approvePlan(): Promise<void> {
+    const how = planApproval(request, draft.planMode);
+    const view = how && [...groups.main, ...groups.always].find((v) => v.option.id === how.optionId);
+    if (!how || !view) return;
+    const ok = await choose(view);
+    if (ok && how.thenMode) await sessions.setPermissionMode(request.sessionId, how.thenMode);
+  }
+
+  function press(view: OptionView): void {
+    if (kind === 'plan' && view.option.kind === 'allowOnce') void approvePlan();
+    else if (view.option.kind === 'allowSession' || view.option.kind === 'allowAlways') chooseAlways(view);
+    else void choose(view);
+  }
+
+  /** Keys answer only while this card has focus, and never from a field the user types in. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (!answerable || sending || event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'input, textarea, select, button, a, [role="menu"], [role="menuitem"], [role="radio"], [role="checkbox"], [role="listbox"], [contenteditable="true"]',
+      )
+    )
+      return;
+    const view = keyOption(
+      event.key,
+      { main: orderedMain, always: groups.always },
+      guard,
+      kind === 'permission',
+    );
+    if (!view) return;
+    event.preventDefault();
+    // The chat view's Esc (interrupt) must not take the same key.
+    event.stopPropagation();
+    press(view);
   }
 
   // A read-only plan can be opened again to re-read it.
   let planOpen = $state(false);
 
   function tone(view: OptionView): 'default' | 'outline' | 'destructive' | 'ghost' {
-    if (view.tone === 'primary') return 'default';
+    // A card that opens on Deny styles Deny as its default and Allow as a plain button.
+    if (guard.denyFirst && view.option.kind === 'deny') return 'default';
+    if (view.tone === 'primary') return guard.denyFirst ? 'outline' : 'default';
     if (view.tone === 'danger') return 'destructive';
     return view.tone;
+  }
+
+  /** The key hint on a main button: Enter on the first allow-once, Esc on the deny. */
+  function keyHint(view: OptionView): string | null {
+    if (view === denyOption) return t('card.key.esc');
+    if (
+      guard.keyApprove &&
+      view.option.kind === 'allowOnce' &&
+      view === orderedMain.find((v) => v.option.kind === 'allowOnce')
+    )
+      return t('card.key.enter');
+    return null;
+  }
+
+  function openPlanTab(): void {
+    ui.panelTab = 'plan';
+    ui.panelOpen = true;
   }
 
   const Icon = $derived(variant.icon);
@@ -223,23 +323,39 @@
   {/if}
 {/snippet}
 
+{#snippet kbd(text: string | null)}
+  {#if text}<kbd
+      class="ml-0.5 rounded-[4px] border border-current/25 px-1 font-sans text-[10.5px] leading-4 font-normal opacity-70"
+    >
+      {text}
+    </kbd>{/if}
+{/snippet}
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
   bind:this={article}
   tabindex="-1"
   aria-labelledby={`card-${request.id}-title`}
+  aria-keyshortcuts={readOnly ? undefined : 'Enter Escape 1 2 3 4'}
   data-card-kind={kind}
   data-card-status={shownStatus}
+  data-key-approve={guard.keyApprove}
+  data-opens-on={guard.denyFirst ? 'deny' : 'card'}
+  title={readOnly ? undefined : t('card.keys')}
   class={cn(
     'rounded-xl border bg-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
     readOnly
       ? 'border-border'
       : 'border-state-attention/35 shadow-[inset_0_1px_0_0_color-mix(in_srgb,var(--state-attention)_22%,transparent)]',
   )}
+  {onkeydown}
 >
   <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
     <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-state-attention')} />
     <span class={cn('eyebrow shrink-0', readOnly ? 'text-faint' : 'text-state-attention')}>
-      {t(variant.label)}
+      {t(variant.label)}{#if eyebrowTool}<span class="mx-1.5 text-faint">·</span><span class="normal-case">
+          {eyebrowTool}
+        </span>{/if}
     </span>
     <h3
       id={`card-${request.id}-title`}
@@ -248,7 +364,7 @@
         readOnly ? 'shrink text-muted-foreground' : 'flex-1 text-foreground',
       )}
     >
-      {title}
+      <VisibleText text={title} />
     </h3>
     {#if readOnly}
       <!-- A closed card is one line: what it was and how it ended. -->
@@ -257,19 +373,54 @@
           ? t('card.status.answered', { option: answeredLabel ?? '' })
           : t(statusText[shownStatus as keyof typeof statusText])}
       </span>
-    {:else if left !== null}
-      <span
-        class="shrink-0 font-mono text-[11.5px] text-muted-foreground tabular-nums"
-        title={t('card.timeLeft')}
-      >
-        {left}
-      </span>
+    {:else}
+      {#if stack.length > 1 && place >= 0}
+        <span
+          class="flex shrink-0 items-center gap-0.5 text-[11.5px] text-muted-foreground tabular-nums"
+          data-card-pager
+        >
+          <button
+            type="button"
+            class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-30"
+            aria-label={t('card.pager.prev')}
+            disabled={place === 0}
+            onclick={() => {
+              const prev = stack[place - 1];
+              if (prev) sessions.requestFocus(prev.request.id);
+            }}
+          >
+            <ChevronLeft class="size-3.5" />
+          </button>
+          {t('card.pager', { n: place + 1, count: stack.length })}
+          <button
+            type="button"
+            class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-30"
+            aria-label={t('card.pager.next')}
+            disabled={place === stack.length - 1}
+            onclick={() => {
+              const next = stack[place + 1];
+              if (next) sessions.requestFocus(next.request.id);
+            }}
+          >
+            <ChevronRight class="size-3.5" />
+          </button>
+        </span>
+      {/if}
+      {#if left !== null}
+        <span
+          class="shrink-0 text-[11.5px] text-muted-foreground tabular-nums"
+          title={t('card.timeLeft')}
+          data-card-countdown
+        >
+          {t('card.autoDeny', { left })}
+        </span>
+      {/if}
     {/if}
   </header>
 
   {#if readOnly}
     {#if kind === 'plan' && plan}
-      <div class="px-4 pb-2.5">
+      <div class="flex items-center gap-4 px-4 pb-2.5">
         <button
           type="button"
           class="flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
@@ -279,128 +430,108 @@
           <ChevronRight class={cn('size-3.5 transition-transform duration-150', planOpen && 'rotate-90')} />
           {t('card.plan.show')}
         </button>
-        {#if planOpen}
-          <div
-            class="mt-1.5 max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3"
-          >
-            <Markdown text={plan} compact />
-          </div>
-        {/if}
+        <button
+          type="button"
+          class="text-[12px] text-muted-foreground hover:text-foreground"
+          onclick={openPlanTab}
+        >
+          {t('card.plan.openTab')}
+        </button>
       </div>
+      {#if planOpen}
+        <div
+          class="mx-4 mb-3 max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3"
+        >
+          <Markdown text={plan} compact />
+        </div>
+      {/if}
     {/if}
   {:else}
     <div class="flex flex-col gap-3 px-4 pb-3">
+      {#if guard.why === 'hidden'}
+        <p
+          class="flex items-start gap-2 rounded-md border border-state-attention/35 bg-state-attention/[0.06] px-3 py-2 text-[12.5px] leading-[18px] text-body"
+          role="note"
+          data-card-hidden
+        >
+          <TriangleAlert class="mt-px size-3.5 shrink-0 text-state-attention" />{t('card.hidden')}
+        </p>
+      {:else if guard.why && kind === 'permission'}
+        <p class="text-[12px] leading-[18px] text-muted-foreground" data-card-guard={guard.why}>
+          {t(guard.why === 'interaction' ? 'card.guard.interaction' : 'card.guard.defaultToNo')}
+        </p>
+      {/if}
+
       {#if variant.body}
         <variant.body {entry} />
-      {:else if kind === 'permission'}
-        {#if summary}
-          <p class="font-mono text-[12.5px] leading-5 break-all text-foreground select-text">{summary}</p>
-        {/if}
-        {#if reason}
-          <p class="-mt-1.5 text-[12px] leading-[18px] text-muted-foreground select-text" data-card-reason>
-            {t('card.reason', { reason })}
-          </p>
-        {/if}
-        {#if perm.server || perm.agentType}
-          <p class="-mt-1.5 text-[12px] text-muted-foreground">
-            {#if perm.server}{t('card.mcpServer', { name: perm.server })}{/if}
-            {#if perm.server && perm.agentType}<span class="text-faint"> · </span>{/if}
-            {#if perm.agentType}{t('card.subagent', { name: perm.agentType })}{/if}
-          </p>
-        {/if}
-        <div>
-          <div class="mb-1.5 flex items-center gap-1">
-            <button
-              type="button"
-              class="flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
-              aria-expanded={inputOpen}
-              onclick={() => (inputOpen = !inputOpen)}
-            >
-              <ChevronRight
-                class={cn('size-3.5 transition-transform duration-150', inputOpen && 'rotate-90')}
-              />
-              {t('card.fullInput')}
-            </button>
-            {#if inputOpen && diffs}
-              <span class="flex-1"></span>
-              <div class="flex items-center gap-0.5 rounded-md border border-border p-0.5" role="group">
-                <button
-                  type="button"
-                  aria-pressed={inputView === 'diff'}
-                  class="flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
-                  onclick={() => (inputView = 'diff')}
-                >
-                  <FileDiff class="size-3" />{t('card.view.diff')}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={inputView === 'json'}
-                  class="flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
-                  onclick={() => (inputView = 'json')}
-                >
-                  <Braces class="size-3" />{t('card.view.json')}
-                </button>
-              </div>
-            {/if}
-          </div>
-          {#if inputOpen}
-            {#if diffs && inputView === 'diff'}
-              <DiffView {diffs} />
-            {:else}
-              <CodeBlock text={prettyJson(perm.input)} label={t('card.fullInput')} />
-            {/if}
-          {/if}
-        </div>
-      {:else if kind === 'plan'}
-        <div class="max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3">
-          {#if plan}<Markdown text={plan} compact />{:else}<p class="text-[12.5px] text-muted-foreground">
-              {t('card.plan.empty')}
-            </p>{/if}
-        </div>
       {:else if kind === 'question' || kind === 'elicitation'}
-        {#if elicitation?.message}
-          <p class="text-[13px] leading-5 text-body select-text">{elicitation.message}</p>
-        {/if}
-        {#if elicitation?.mode === 'url'}
-          <div class="flex flex-col gap-1.5">
-            <p class="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-              <Globe class="size-3.5" />{t('card.elicitation.url')}
+        <div
+          class={cn(
+            'flex flex-col gap-3',
+            // A long form scrolls inside the card: its header and buttons stay in view.
+            kind === 'elicitation' && 'max-h-[min(26rem,52vh)] overflow-y-auto pr-1',
+          )}
+        >
+          {#if elicitation?.message}
+            <p class="text-[13px] leading-5 text-body select-text">
+              <VisibleText text={elicitation.message} />
             </p>
-            <CodeBlock text={elicitation.url ?? ''} class="max-h-24 break-all" />
-          </div>
-        {:else if form.fields.length > 0}
-          <SchemaForm
-            fields={form.fields}
-            bind:values={draft.values}
-            {errors}
-            {showErrors}
-            disabled={sending}
-            idPrefix={`card-${request.id}`}
-          />
-          {#if !form.supported}
-            <p class="text-[12.5px] text-muted-foreground">{t('card.form.unsupported')}</p>
           {/if}
-        {:else if kind === 'question'}
-          <CodeBlock text={prettyJson(perm.input)} label={t('card.fullInput')} />
-        {/if}
+          {#if elicitation?.mode === 'url'}
+            <div class="flex flex-col gap-1.5">
+              <p class="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                <Globe class="size-3.5" />{t('card.elicitation.url')}
+              </p>
+              <CodeBlock text={elicitation.url ?? ''} class="max-h-24 break-all" />
+            </div>
+          {:else if form.fields.length > 0}
+            <SchemaForm
+              fields={form.fields}
+              bind:values={draft.values}
+              {errors}
+              {showErrors}
+              disabled={sending}
+              idPrefix={`card-${request.id}`}
+            />
+            {#if !form.supported}
+              <p class="text-[12.5px] text-muted-foreground">{t('card.form.unsupported')}</p>
+            {/if}
+            {#if kind === 'question' && QUESTION_FREE_TEXT_VERIFIED}
+              {#each form.fields.filter((f) => f.kind === 'choice' || f.kind === 'multiChoice') as field (field.key)}
+                <label class="flex flex-col gap-1">
+                  <span class="text-[12px] text-muted-foreground">{t('card.question.other')}</span>
+                  <input
+                    class="h-8 rounded-md border border-border-strong bg-input px-2.5 text-[13px] text-foreground outline-none focus-visible:border-foreground/50"
+                    aria-label={t('card.question.otherLabel', { question: field.title })}
+                    disabled={sending}
+                    bind:value={draft.other[field.key]}
+                  />
+                </label>
+              {/each}
+            {/if}
+          {:else if kind === 'question'}
+            <CodeBlock text={prettyJson(perm.input)} label={t('card.fullInput')} />
+          {/if}
+        </div>
       {:else}
         <p class="text-[12.5px] text-muted-foreground">{t('card.other.body')}</p>
         <CodeBlock text={prettyJson(request.payload)} label={t('card.fullInput')} />
       {/if}
 
-      {#if denyOption && (kind === 'plan' || kind === 'question' || draft.reasonOpen)}
+      {#if noteOption && (kind === 'plan' || (kind === 'question' && !QUESTION_FREE_TEXT_VERIFIED) || draft.reasonOpen)}
         <label class="flex flex-col gap-1">
           <span class="text-[12px] text-muted-foreground">
             {kind === 'plan'
-              ? t('card.message.plan', { option: denyOption.option.label })
+              ? t('card.message.plan', { option: noteOption.option.label })
               : kind === 'question'
-                ? t('card.message.question', { option: denyOption.option.label })
-                : t('card.message.deny', { option: denyOption.option.label })}
+                ? t('card.message.question', { option: noteOption.option.label })
+                : t('card.message.deny', { option: noteOption.option.label })}
           </span>
           <textarea
             class="min-h-[52px] w-full resize-y rounded-md border border-border-strong bg-input px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50 focus-visible:outline-none"
             style="field-sizing: content"
             disabled={sending}
+            data-card-note
             bind:value={draft.message}></textarea>
         </label>
       {/if}
@@ -415,11 +546,36 @@
         <p class="text-[12px] leading-4 text-muted-foreground" data-rules-off>{t('policy.card.rulesOff')}</p>
       {/if}
 
-      {#if groups.always.length > 0 && !unanswerable}
-        <div class="flex flex-col gap-1">
+      <!-- The main actions first (ux-audit P0-4): Allow once and Deny, then the remembered ones. -->
+      <div class="flex flex-wrap items-center gap-1.5" data-card-actions>
+        {#if !unanswerable}
+          {#each orderedMain as view (view.option.id)}
+            <Button
+              size="sm"
+              variant={tone(view)}
+              disabled={!answerable || sending}
+              title={view.option.detail ?? undefined}
+              data-option={view.option.id}
+              data-default-option={guard.denyFirst && view === denyOption ? '' : undefined}
+              onclick={() => press(view)}
+            >
+              {view.option.label}{@render kbd(keyHint(view))}
+            </Button>
+          {/each}
+        {/if}
+        <span class="flex-1"></span>
+        {#if sending}<LoaderCircle
+            class="size-4 animate-spin text-muted-foreground"
+            aria-label={t('card.sending')}
+          />{/if}
+      </div>
+
+      {#if groups.always.length > 0 && !unanswerable && kind !== 'plan'}
+        <div class="-mt-1 flex flex-col gap-1">
           {#each groups.always as view (view.option.id)}
             {@const chosen = scopeOf(view)}
             {@const chosenView = view.scopes.find((s) => s.raw === chosen) ?? view.scope}
+            {@const folders = folderSuggestion(view.option)}
             <div class="flex items-stretch gap-1" data-always-option={view.option.id}>
               <button
                 type="button"
@@ -427,9 +583,18 @@
                 class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-strong px-3 py-1 text-left text-[12.5px] text-foreground transition-colors duration-150 hover:bg-hover disabled:opacity-40"
                 onclick={() => chooseAlways(view)}
               >
-                <span class="min-w-0 flex-1 select-text [overflow-wrap:anywhere]">
-                  {alwaysLabel(view, chosen)}
+                <span class="flex min-w-0 flex-1 flex-col select-text [overflow-wrap:anywhere]">
+                  <span><VisibleText text={alwaysLabel(view, chosen)} /></span>
+                  {#if folders}
+                    <span class="text-[11.5px] leading-4 text-muted-foreground" data-folder-suggestion>
+                      {t('card.folder.add')}
+                      <code class="font-mono text-body"><VisibleText text={folders.join(', ')} /></code>
+                    </span>
+                  {/if}
                 </span>
+                {@render kbd(
+                  guard.keyApprove && keyed.includes(view) ? String(keyed.indexOf(view) + 1) : null,
+                )}
                 {#if view.scopes.length < 2}{@render scope(view.scope)}{/if}
               </button>
               {#if view.scopes.length > 1 && chosenView}
@@ -509,36 +674,34 @@
         </div>
       {/if}
 
-      <div class="flex flex-wrap items-center gap-1.5">
-        {#if !unanswerable}
-          {#each groups.main as view (view.option.id)}
-            <Button
-              size="sm"
-              variant={tone(view)}
-              disabled={!answerable || sending}
-              title={view.option.detail ?? undefined}
-              onclick={() => void choose(view)}
-            >
-              {view.option.label}
-            </Button>
-          {/each}
-          {#if kind === 'permission' && denyOption && !draft.reasonOpen}
-            <Button
-              size="sm"
-              variant="ghost"
+      {#if kind === 'permission' && !unanswerable && (noteOption || canStop)}
+        <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. -->
+        <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+          {#if noteOption && !draft.reasonOpen}
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground disabled:opacity-40"
               disabled={!answerable || sending}
               onclick={() => (draft.reasonOpen = true)}
+              data-card-deny-note
             >
-              {t('card.addReason')}
-            </Button>
+              {t('card.denyNote')}
+            </button>
           {/if}
-        {/if}
-        <span class="flex-1"></span>
-        {#if sending}<LoaderCircle
-            class="size-4 animate-spin text-muted-foreground"
-            aria-label={t('card.sending')}
-          />{/if}
-      </div>
+          {#if canStop && denyOption}
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-state-error disabled:opacity-40"
+              disabled={!answerable || sending}
+              title={t('card.denyStop.title')}
+              onclick={() => denyOption && void choose(denyOption, null, true)}
+              data-card-deny-stop
+            >
+              {t('card.denyStop')}
+            </button>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
 </article>
