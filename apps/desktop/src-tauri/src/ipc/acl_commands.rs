@@ -196,4 +196,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Viewer frames (viewproto.rs; W4-01) ----
+    "viewer_status",
 ];

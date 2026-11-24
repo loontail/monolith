@@ -36,6 +36,7 @@ mod store;
 mod terminals;
 mod termio;
 mod trust;
+mod viewproto;
 mod webview_env;
 mod window;
 mod workspace;
@@ -148,8 +149,13 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     }));
     let exit_shells = Arc::clone(&shells);
 
-    let app = fsproto::register(tauri::Builder::default(), Arc::clone(&workspace))
+    // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
+    let viewers = Arc::new(viewproto::ViewerHost::default());
+    let viewer_host = Arc::clone(&viewers);
+
+    let app = protocols(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
+        .manage(viewers)
         .manage(Arc::clone(&runtime))
         .manage(workspace)
         .manage(shells)
@@ -161,7 +167,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .setup(move |app| {
             specta.mount_events(app);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
-            if let Err(e) = window::create_main(app, webview_dir.clone()) {
+            if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");
                 app.handle().exit(1);
             }
@@ -192,6 +198,17 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     drop(log_guard);
     drop(instance);
     Ok(code)
+}
+
+/// The custom protocols Tauri serves: `dardanus-fs` only. The viewer origin is deliberately
+/// not one of them (viewproto.rs): a host Tauri serves is a local IPC origin, and frames
+/// there would reach every command `main` has (ADR 0003 T17). The ACL tests build the app
+/// through this function (ipc/acl.rs).
+fn protocols<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    workspace: Arc<dardanus_workspace::Workspace>,
+) -> tauri::Builder<R> {
+    fsproto::register(builder, workspace)
 }
 
 /// The bundled `conpty.dll` next to the executable when its console host is there too.

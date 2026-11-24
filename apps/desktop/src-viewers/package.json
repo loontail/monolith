@@ -1,0 +1,22 @@
+{
+  "name": "@dardanus/viewers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dardanus viewer frames (W4-01): the bundled pages served from http://dardanus-view.localhost by the app's own WebView2 handler",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit -p . && node scripts/build.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.15",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16",
+    "vitest": "^5.1.1"
+  }
+}

@@ -361,6 +361,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_commit,
             crate::git::git_switch,
             crate::git::git_branch_create,
+            // ---- Viewer frames (viewproto.rs; W4-01) ----
+            crate::viewproto::viewer_status,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
