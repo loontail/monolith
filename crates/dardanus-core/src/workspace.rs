@@ -1,0 +1,359 @@
+//! Workspace types (ide §4.1, §9; roadmap W3-06a): the roots Dardanus may serve and watch,
+//! what listing, stat and reads return, file kinds, change batches and the error codes the
+//! UI tells apart. The service itself is `dardanus-workspace`; no IO here.
+//!
+//! Paths inside a root are relative, with `/` separators, and never empty components;
+//! the empty string is the root itself.
+
+use serde::{Deserialize, Serialize};
+
+use crate::ids::RootId;
+
+/// Where a root comes from (ide §4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum RootKind {
+    /// A stored project's folder.
+    Project,
+    /// A Dardanus worktree's folder.
+    Worktree,
+    /// A chat's working folder when it differs from its project or worktree root.
+    ChatCwd,
+    /// A folder the chat was given with `--add-dir`.
+    AddedDir,
+    /// One chat's stored attachments (read-only).
+    Attachments,
+    /// One file the user chose in the open dialog (read-only).
+    Pick,
+}
+
+/// A root as the UI sees it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct RootInfo {
+    pub id: RootId,
+    pub kind: RootKind,
+    /// The folder (or file) name, for tabs and switchers.
+    pub name: String,
+    /// The absolute path as Windows shows it (no `\\?\` prefix), for display and copying.
+    pub path: String,
+    pub read_only: bool,
+    /// A `Pick` root is one file: its only path is "".
+    pub is_file: bool,
+    /// `http://dardanus-fs.localhost/r/<token>/`: append a percent-encoded relative path
+    /// for the file protocol. The token is random per root and per app run.
+    pub file_base: String,
+    /// `http://dardanus-fs.localhost/t/<token>/`, the thumbnail route (`?w=` sets the width).
+    pub thumb_base: String,
+}
+
+/// A path inside a root (what `fs_resolve` maps an absolute or cwd-relative path to).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct RootPath {
+    pub root: RootId,
+    /// Relative, with `/`; "" is the root itself.
+    pub path: String,
+    pub is_dir: bool,
+}
+
+/// What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
+/// the first bytes of names it does not know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FileKind {
+    Code,
+    Text,
+    Image,
+    Video,
+    Audio,
+    Pdf,
+    Markdown,
+    Table,
+    Notebook,
+    Archive,
+    Font,
+    Model3d,
+    Document,
+    Binary,
+}
+
+/// A link entry in a listing. Links are shown with a badge and never followed by walks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum LinkKind {
+    Junction,
+    Symlink,
+}
+
+/// One entry of a folder listing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FsEntry {
+    pub name: String,
+    pub is_dir: bool,
+    /// Bytes (0 for folders).
+    pub size: u64,
+    /// Last write, ms since 1970.
+    pub mtime_ms: i64,
+    pub kind: FileKind,
+    pub link: Option<LinkKind>,
+    /// Matched by a `.gitignore` of the root (or `.git/info/exclude`), or the `.git` folder.
+    pub ignored: bool,
+    /// The hidden attribute is set.
+    pub hidden: bool,
+}
+
+/// A folder listing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FsListing {
+    /// Folders first, then files, each by name (case-insensitive).
+    pub entries: Vec<FsEntry>,
+    /// More entries than the cap: the rest were left out.
+    pub truncated: bool,
+}
+
+/// The version of a file a read saw; a later write compares it (W4-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FileVersion {
+    pub size: u64,
+    /// Last write, ms since 1970 (for display; `tag` is exact).
+    pub mtime_ms: i64,
+    /// Size and the exact last-write time; also the protocol's ETag (without quotes).
+    pub tag: String,
+    /// SHA-256 of the bytes read (hex), when the call read the whole file.
+    pub sha256: Option<String>,
+}
+
+/// One stat result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FsStat {
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime_ms: i64,
+    pub kind: FileKind,
+    /// The `Content-Type` the file protocol serves it with ("" for folders).
+    pub mime: String,
+    /// The path itself is a junction or a symbolic link (the stat describes its target).
+    pub link: Option<LinkKind>,
+    /// The read-only attribute is set.
+    pub read_only: bool,
+    pub version: FileVersion,
+}
+
+/// The majority line ending of a text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum Eol {
+    Lf,
+    Crlf,
+    Cr,
+    /// No line break at all.
+    None,
+}
+
+/// How the encoding was found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum EncodingSource {
+    /// A byte order mark.
+    Bom,
+    /// The bytes are valid UTF-8 (ASCII included).
+    Utf8,
+    /// A guess from the bytes (chardetng): show it, offer "Reopen with encoding".
+    Guess,
+    /// The caller named it ("Reopen with encoding").
+    Requested,
+}
+
+/// How a text file is encoded (ide §4.5); W4-02 saves it back the same way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TextMeta {
+    /// The WHATWG name ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …).
+    pub encoding: String,
+    pub source: EncodingSource,
+    pub bom: bool,
+    pub eol: Eol,
+    pub final_newline: bool,
+    /// Some bytes did not decode and became U+FFFD: a save would not round-trip.
+    pub lossy: bool,
+}
+
+/// A text file, decoded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TextFile {
+    pub text: String,
+    pub meta: TextMeta,
+    pub version: FileVersion,
+}
+
+/// What a large-text index found (the log viewer reads lines by number afterwards).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct LineIndexInfo {
+    /// Lines, counting a last line without a line break.
+    pub lines: u64,
+    pub bytes: u64,
+    /// The longest line in bytes (the editor turns highlighting off above 128 KiB).
+    pub longest_line: u64,
+    pub encoding: String,
+    pub version: FileVersion,
+}
+
+/// Lines of an indexed text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TextLines {
+    /// The first line's number (0-based).
+    pub start: u64,
+    /// Without their line breaks; a line longer than the per-line cap is cut.
+    pub lines: Vec<String>,
+    /// Lines the file has now (it may have grown since the index).
+    pub total: u64,
+}
+
+/// One page of a CSV or TSV file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TablePage {
+    /// "," ";" "\t" or "|".
+    pub delimiter: String,
+    /// The first record looks like a header; it is returned as `header`, not as a row.
+    pub header: Option<Vec<String>>,
+    /// The first data row's number (0-based, after the header).
+    pub start: u64,
+    pub rows: Vec<Vec<String>>,
+    /// Data rows in the file (without the header).
+    pub total_rows: u64,
+    /// Some cells or rows were cut at the caps.
+    pub truncated: bool,
+    pub encoding: String,
+}
+
+/// What changed in a watched root, sent at most every 100 ms (ide §4.4; spike-ide 21-25).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FsChangeBatch {
+    pub root: RootId,
+    pub changes: Vec<FsChange>,
+    /// Over the cap of 256 paths: the top-level folders that changed ("" is the root
+    /// itself) instead of `changes`. The tree re-lists them.
+    pub folders: Vec<String>,
+    /// Events were lost (the change buffer overflowed): re-list the expanded folders and
+    /// re-check open files.
+    pub rescan: bool,
+    /// `.git/HEAD`, `.git/index` or a ref changed: refresh the git status.
+    pub git: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct FsChange {
+    pub path: String,
+    pub kind: FsChangeKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FsChangeKind {
+    Created,
+    Removed,
+    Changed,
+}
+
+/// Why a file operation failed; the UI words the message from it (ide §9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FsErrorCode {
+    /// Outside the roots, protected (brief §3.2, Dardanus's own data) or not a valid path.
+    /// The UI does not say which.
+    Denied,
+    NotFound,
+    /// The file changed since the version the caller holds (W4-02).
+    Conflict,
+    TooLarge,
+    /// Not text.
+    Binary,
+    /// Another program holds the file without sharing it.
+    InUse,
+    /// The request itself is malformed (an unknown root, a bad range, an unknown encoding).
+    Invalid,
+    /// The system call failed for another reason.
+    Unavailable,
+}
+
+impl FsErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FsErrorCode::Denied => "denied",
+            FsErrorCode::NotFound => "notFound",
+            FsErrorCode::Conflict => "conflict",
+            FsErrorCode::TooLarge => "tooLarge",
+            FsErrorCode::Binary => "binary",
+            FsErrorCode::InUse => "inUse",
+            FsErrorCode::Invalid => "invalid",
+            FsErrorCode::Unavailable => "unavailable",
+        }
+    }
+}
+
+impl std::fmt::Display for FsErrorCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn error_codes_serialize_as_their_names() {
+        for code in [
+            FsErrorCode::Denied,
+            FsErrorCode::NotFound,
+            FsErrorCode::Conflict,
+            FsErrorCode::TooLarge,
+            FsErrorCode::Binary,
+            FsErrorCode::InUse,
+            FsErrorCode::Invalid,
+            FsErrorCode::Unavailable,
+        ] {
+            assert_eq!(serde_json::to_value(code).unwrap(), serde_json::json!(code.as_str()));
+        }
+    }
+
+    #[test]
+    fn kinds_are_camel_case() {
+        assert_eq!(serde_json::to_value(RootKind::ChatCwd).unwrap(), serde_json::json!("chatCwd"));
+        assert_eq!(serde_json::to_value(FileKind::Model3d).unwrap(), serde_json::json!("model3d"));
+    }
+}

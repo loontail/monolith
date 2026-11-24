@@ -138,7 +138,7 @@ pub struct ApplyResult {
     pub options: ChatOptions,
 }
 
-pub(super) fn load_options(rt: &Runtime, id: &SessionId) -> ChatOptions {
+pub(crate) fn load_options(rt: &Runtime, id: &SessionId) -> ChatOptions {
     rt.store
         .setting_get(&options_key(id))
         .ok()

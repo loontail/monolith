@@ -52,7 +52,16 @@ export type {
   ToolResult,
 } from './tools';
 export { denialBy, todosOf } from './tools';
-export type { RateLimit, UsageEvent } from './usage';
+export type {
+  AnswerReport,
+  ContextCategory,
+  ContextReport,
+  RateLimit,
+  UsageEvent,
+  UsageLimitRow,
+  UsageReport,
+} from './usage';
+export { contextReportOf, planWindowsOf, usageReportOf } from './usage';
 
 /** Every area's parsers (a kind belongs to exactly one area). */
 const AREAS = {

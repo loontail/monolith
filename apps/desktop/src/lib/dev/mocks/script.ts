@@ -234,6 +234,7 @@ export class Script {
           thinking: Math.round(output * 0.4),
         },
         contextTokens: cacheRead + input,
+        contextWindow: 200_000,
       },
       delay,
     );

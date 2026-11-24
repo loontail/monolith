@@ -43,6 +43,119 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.error.update': 'The account could not be changed: {message}',
   'account.error.logout': 'The account could not be signed out: {message}',
   'account.error.remove': 'The account could not be removed: {message}',
+  'account.error.projectDefault': 'The project’s account could not be saved: {message}',
+  'account.error.kind': 'The account kind could not be saved: {message}',
+
+  // The home composer's account chip (W3-04, profiles.md 3.2): this draft only.
+  'account.chip.heading': 'Account for this chat',
+  'account.chip.label': 'Account: {account}, {reason}',
+  'account.chip.projectDefault': 'Use {account} for every new chat in “{project}”',
+  'account.chip.folderRules': 'Folder rules…',
+  'account.chip.signInTo': 'Sign in to {account}',
+  'account.reason.pick': 'Picked for this chat',
+  'account.reason.project': 'Project default',
+  'account.reason.rule': 'Folder rule {pattern}',
+  'account.reason.recent': 'Last used in this project',
+  'account.reason.default': 'Default for new chats',
+  'account.reason.first': 'First signed-in account',
+  'account.contradiction.project':
+    '“{project}” is set to use {expected}. This chat will run under {picked} and its data terms.',
+  'account.contradiction.rule':
+    '“{project}” is set to use {expected} (folder rule {pattern}). This chat will run under {picked} and its data terms.',
+  'account.contradiction.use': 'Use {account}',
+  'account.contradiction.keep': 'Keep {account}',
+  'account.modelDropped':
+    'The model you picked is not offered for {account}, so this chat starts on the account’s default model.',
+
+  // The open chat's account chip and header menu (profiles.md 3.3).
+  'account.chat.heading': 'This chat runs under',
+  'account.chat.folder': 'Its history lives in {account}’s folder.',
+  'account.chat.continueElsewhere': 'Continue in another account…',
+  'account.chat.comingSoon': 'Coming soon',
+  'account.chat.settings': 'Account settings…',
+  'account.terminal.item': 'Continue in a terminal…',
+  'account.terminal.itemHint': 'Copy the command that resumes this chat in Claude Code',
+  'account.terminal.title': 'Continue in a terminal',
+  'account.terminal.body':
+    'Run this command in your own terminal to continue “{title}” with Claude Code under {account}.',
+  'account.terminal.bodyDefault':
+    'Run this command in your own terminal to continue “{title}” with Claude Code. {account} is your existing Claude Code sign-in, so no folder needs to be set.',
+  'account.terminal.shells': 'Shell',
+  'account.terminal.shell.powershell': 'PowerShell',
+  'account.terminal.shell.cmd': 'Command Prompt',
+  'account.terminal.shell.posix': 'Git Bash',
+  'account.terminal.command': 'Command',
+  'account.terminal.copy': 'Copy command',
+  'account.terminal.copied': 'Copied',
+  'account.terminal.copyFailed': 'The command could not be copied. Select it and copy it yourself.',
+  'account.terminal.notInResume':
+    'Chats Dardanus runs do not appear in Claude Code’s /resume list; this command opens this one by its id.',
+  'account.terminal.sticky': 'In PowerShell and Command Prompt the folder stays set for that window.',
+  'account.terminal.separate':
+    'What you do in the terminal does not show up in this window; Claude Code knows it when the chat continues here.',
+  'account.terminal.lockHeld':
+    'This chat is still running in Dardanus. Stop it here first: two Claude Code processes on one conversation lose messages.',
+  'account.terminal.stop': 'Stop this chat',
+  'account.terminal.none': 'This chat has no Claude Code conversation yet. Send it a message first.',
+  'account.terminal.removed':
+    'This chat’s account was removed with its folder, so the chat cannot be resumed.',
+  'account.terminal.loading': 'Reading the chat…',
+  'account.terminal.error': 'The command could not be read: {message}',
+
+  // The footer overview (profiles.md 3.8): identities, never capacity.
+  'account.footer.accounts': 'Accounts',
+  'account.footer.newChatsUse': 'New chats use',
+  'account.footer.working': '{count} working',
+  'account.footer.needsYou': '{count} need you',
+  'account.footer.idle': 'No chats running',
+
+  // Settings › Accounts › Folder rules (profiles.md 3.6).
+  'account.rules.title': 'Folder rules',
+  'account.rules.body':
+    'New chats in a matching folder start with its account. The longest matching folder wins; a project’s own account and a pick in the composer come first.',
+  'account.rules.add': 'Add rule',
+  'account.rules.folder': 'Folder',
+  'account.rules.placeholder': 'D:\\work\\**',
+  'account.rules.account': 'Account',
+  'account.rules.warn': 'Warn when another account is used here',
+  'account.rules.remove': 'Remove rule {n}',
+  'account.rules.save': 'Save rules',
+  'account.rules.saved': 'Saved',
+  'account.rules.empty': 'No folder rules yet.',
+  'account.rules.help': '* stands for part of one folder name, ** for any folders below.',
+  'account.rules.removed': '{label} (removed)',
+  'account.rules.error': 'The rules were not saved: {message}',
+  'account.rules.duplicate': 'Two rules name this folder.',
+  'account.rules.problem.empty': 'Enter a folder.',
+  'account.rules.problem.tooLong': 'The folder is too long.',
+  'account.rules.problem.notAbsolute': 'Use a full folder, such as D:\\work\\** or \\\\server\\share\\**.',
+  'account.rules.problem.badSegment': 'A folder name is empty, “.” or “..”.',
+  'account.rules.problem.badCharacter': 'The folder has a character Windows paths cannot have.',
+  'account.rules.problem.badGlobstar': '** stands only as a whole folder name.',
+  'account.rules.problem.wildcardRoot': 'The drive or share cannot have wildcards.',
+
+  // Each account's kind (profiles.md 3.6, T12): a hint from the plan, confirmed by the user.
+  'account.kind.personal': 'Personal',
+  'account.kind.organization': 'Organization',
+  'account.kind.unknown': 'Kind not confirmed',
+  'account.kind.detected': 'Detected: {plan}',
+  'account.kind.menu': 'Account kind…',
+  'account.kind.confirm': 'Confirm kind',
+  'account.kind.title': 'What kind of account is {label}?',
+  'account.kind.body':
+    'Continuing a chat in another account later warns about the data terms that apply. Claude Code reports the plan only as a hint; you decide.',
+  'account.kind.personalBody': 'Your own subscription, such as Pro or Max.',
+  'account.kind.organizationBody':
+    'A Team or Enterprise account an organization manages: its retention and its admins’ access apply.',
+  'account.kind.suggested': 'Suggested by the plan',
+  'account.kind.zdr': 'Does the organization use zero data retention?',
+  'account.kind.hipaa': 'Is the organization set up for HIPAA?',
+  'account.kind.yes': 'Yes',
+  'account.kind.no': 'No',
+  'account.kind.dontKnow': 'I don’t know',
+  'account.kind.save': 'Confirm',
+  'account.kind.zdrShort': 'zero data retention',
+  'account.kind.hipaaShort': 'HIPAA',
 
   'addAccount.title': 'Add account',
   'addAccount.body': 'Each account keeps its own sign-in, settings and chat history.',

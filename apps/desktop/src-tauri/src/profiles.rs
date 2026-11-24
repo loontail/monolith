@@ -92,6 +92,8 @@ pub struct ProfileView {
     /// Signing in again replaces the login the user's own terminal and editor use (the
     /// adopted default login): the UI asks before it opens the sign-in terminal.
     pub relogin_replaces_system_login: bool,
+    /// The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs).
+    pub account: crate::accounts::AccountMeta,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -132,11 +134,12 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
         relogin_replaces_system_login: profile.id.is_default(),
+        account: crate::accounts::load_meta(rt, &profile.id),
         profile,
     }
 }
 
-fn view_of(rt: &Runtime, id: &ProfileId) -> Result<ProfileView, CommandError> {
+pub(crate) fn view_of(rt: &Runtime, id: &ProfileId) -> Result<ProfileView, CommandError> {
     let db = rt.db()?;
     let all = db.list_profiles()?;
     let p =

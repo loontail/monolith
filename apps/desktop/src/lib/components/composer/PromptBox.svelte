@@ -12,6 +12,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import Square from '@lucide/svelte/icons/square';
+  import UserCheck from '@lucide/svelte/icons/user-check';
   import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
@@ -51,6 +52,7 @@
     onStop,
     chips,
     sendLabel,
+    sendAction = null,
   }: {
     value: string;
     attachments?: DraftAttachment[];
@@ -72,6 +74,11 @@
     onStop?: () => void;
     chips?: Snippet;
     sendLabel?: string;
+    /**
+     * Send replaced by a labelled action, run only by its click (W3-04: "Sign in to
+     * <account>" while the chosen account is signed out; Enter does nothing then).
+     */
+    sendAction?: { label: string; run: () => void } | null;
   } = $props();
 
   const t = i18n.t;
@@ -393,6 +400,16 @@
           {#if stopping}<LoaderCircle class="size-4 animate-spin" />{:else}<Square
               class="size-3 fill-current"
             />{/if}
+        </button>
+      {:else if sendAction}
+        <button
+          type="button"
+          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
+          disabled={busy || disabled}
+          data-send-action
+          onclick={sendAction.run}
+        >
+          <UserCheck class="size-3.5" strokeWidth={2.25} />{sendAction.label}
         </button>
       {:else}
         <button

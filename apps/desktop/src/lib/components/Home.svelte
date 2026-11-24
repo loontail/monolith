@@ -6,7 +6,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { nextPrerequisite } from '$lib/prerequisites';
-  import { accounts, app, projects, sessions, settings, ui, addAccount } from '$lib/stores';
+  import { accounts, app, projects, sessions, ui, addAccount } from '$lib/stores';
   import Composer from './Composer.svelte';
   import RefusalCard from './session/RefusalCard.svelte';
 
@@ -16,8 +16,10 @@
     app.loaded && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
   );
 
+  /** A refused start's "Sign in": the account that start was for, never another (C5). */
   function signIn(): void {
-    const view = accounts.defaultView(settings.defaultProfile) ?? undefined;
+    const id = sessions.home.refused?.profileId ?? null;
+    const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
     if (view && accounts.canAdd) accounts.signInAgain(view);
     else ui.openSettings('accounts');

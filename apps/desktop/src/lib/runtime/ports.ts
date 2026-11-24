@@ -10,6 +10,10 @@
 // constraint 4).
 
 import type {
+  AccountKind,
+  AccountSettings,
+  FolderRule,
+  TerminalCommand,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -24,6 +28,7 @@ import type {
   ChatMode,
   ModelInfo,
   OutgoingMessage,
+  PlanWindow,
   PolicyView,
   ProfileId,
   ProfileView,
@@ -130,6 +135,24 @@ export interface ProfilePort {
    * read; empty before any chat of the profile ran).
    */
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
+  /**
+   * -> `account_settings_get()`: the folder rules and the project defaults (W3-04). A read.
+   */
+  accountSettings(): Promise<Result<AccountSettings>>;
+  /**
+   * -> `project_set_default_profile(projectId, profileId)`: only on the user's click on "Use
+   * <account> for every new chat in <project>" (null clears it). Never the global default.
+   */
+  setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
+  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
+  /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
+  setKind(
+    profileId: ProfileId,
+    kind: AccountKind,
+    zdr: boolean | null,
+    hipaa: boolean | null,
+  ): Promise<Result<ProfileView>>;
 }
 
 export interface SessionPort {
@@ -234,6 +257,12 @@ export interface SessionPort {
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
+  /**
+   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
+   * lines that resume the chat in the user's own terminal, and whether Dardanus's process
+   * holds the conversation. A read; the UI shows the line, the user copies it.
+   */
+  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
 }
 
 export interface TrustPort {
@@ -316,6 +345,25 @@ export interface PolicyPort {
   onChanged(handler: (view: PolicyView) => void): () => void;
 }
 
+/**
+ * Context and plan usage (W3-05; ADR 0009 D1). `view` is the call of a Usage view the user
+ * opened and that is on screen (the panel's Usage tab, the context ring's popover): when it
+ * opens and at most once after each finished turn while it stays open; never from an
+ * always-visible chip, a hidden chat or a timer. The runtime bounds it anyway.
+ * `checkPlan` runs only on the "Check plan usage" click. Limits only inform (C5).
+ */
+export interface UsagePort {
+  /**
+   * -> `session_usage_view(sessionId)`: the CLI's context breakdown and applied effort; the
+   * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
+   */
+  view(sessionId: SessionId): Promise<Result<string[]>>;
+  /** -> `session_check_plan_usage(sessionId)`: the account's plan windows after the answer. */
+  checkPlan(sessionId: SessionId): Promise<Result<PlanWindow[]>>;
+  /** -> `profile_plan_limits(profileId)`: the account's plan windows as last reported (a read). */
+  limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -331,4 +379,5 @@ export interface Runtime {
   readonly cli: CliPort;
   readonly policy: PolicyPort;
   readonly worktrees: WorktreePort;
+  readonly usage: UsagePort;
 }

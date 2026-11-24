@@ -217,6 +217,8 @@ const framesP95 = (page, count) =>
       }),
     count,
   );
+/** The home message box, found by its label (a combobox while it has `/` commands). */
+const homeBox = (page) => page.locator('textarea[aria-label="Task description"]');
 /** The chat's message box: a combobox while the chat has `/` commands (W2-07a, CU-22). */
 const chatBox = (page) => page.locator('textarea[aria-label="Message to Claude Code"]');
 /** Opens the chip menu whose button's accessible name starts with `name`, then picks `item`. */
@@ -588,7 +590,10 @@ const SCENARIOS = {
   'account-footer-signin': mock('accounts,sidebar-states', async (page) => {
     await freshSidebar(page);
     await openAccountMenu(page);
-    await page.locator('[data-account-row="mockold1"]').click();
+    // W3-04: the default moved into "New chats use ▸".
+    await page.locator('[data-new-chats-use]').click();
+    await pause(page);
+    await page.locator('[data-default-row="mockold1"]').click();
     await pause(page, 400);
     await openAccountMenu(page);
   }),
@@ -635,6 +640,52 @@ const SCENARIOS = {
   }),
   'chat-panel-todos': mock('working,open:m1,panel:todos', (page) => pause(page, 1500)),
   'chat-panel-usage': mock('demo,open:m1,panel:usage', (page) => pause(page, 600)),
+  // W3-05: the context ring (normal, at 90%, its popover), the Usage tab's breakdown,
+  // "capped at", plan limits as of a time and greyed after a reset, none reported, the turn
+  // footer's tokens, and typed /context and /usage answers as tables.
+  'usage-ring': mock('demo,open:m1', (page) => pause(page, 700)),
+  'usage-ring-high': mock('demo,usage-high,open:m1', (page) => pause(page, 700)),
+  'usage-ring-popover': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-context-ring]').click();
+    await pause(page, 700);
+  }),
+  'usage-ring-popover-high': mock('demo,usage-high,usage-capped,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-context-ring]').click();
+    await pause(page, 700);
+  }),
+  'usage-tab': mock('demo,open:m1,panel:usage', (page) => pause(page, 900)),
+  'usage-tab-capped': mock('demo,usage-capped,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-tab] [data-effort-line]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits-past': mock('demo,usage-past,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits-none': mock('demo,usage-none,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits': mock('demo,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-check-plan-usage]').scrollIntoViewIfNeeded();
+    await page.locator('[data-check-plan-usage]').click();
+    await pause(page, 1000);
+  }),
+  'usage-footer': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-turn-footer]').first().scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
+  'usage-report': mock('demo,usage-report,open:m1', async (page) => {
+    await pause(page, 700);
+    await scrollChat(page, 1);
+  }),
   'chat-light': mock('demo,open:m1', async (page) => {
     await setTheme(page, 'light');
     await pause(page, 500);
@@ -864,6 +915,73 @@ const SCENARIOS = {
     await pause(page);
   }),
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
+
+  // Per-chat accounts (W3-04, docs/design/accounts.md): the home chip with its reason line,
+  // a signed-out pick, the project default, the contradiction line, the folder rules and
+  // the account kind, the open chat's chip, "Continue in a terminal", the sidebar avatars
+  // and the footer overview.
+  'account-home-chip': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+  }),
+  'account-home-signedout': mock('work-signedout', async (page) => {
+    await homeBox(page).click();
+    await page.keyboard.type('Check the release notes');
+    await pause(page, 300);
+  }),
+  'account-project-default': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+    await page.locator('[data-project-default]').click();
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+  }),
+  'account-contradiction': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+    await page.locator('[data-account-row="mockhome"]').click();
+    await pause(page, 400);
+  }),
+  'account-folder-rules': mock('account-rules', async (page) => {
+    await openSettings(page, 'Accounts');
+    await scrollToTop(page, '[data-folder-rules]');
+  }),
+  'account-kind': mock('account-rules', async (page) => {
+    await openSettings(page, 'Accounts');
+    await page.getByRole('button', { name: 'Confirm kind' }).first().click();
+    await pause(page);
+    await page.getByRole('radio', { name: /^Organization/ }).click();
+    await pause(page, 300);
+  }),
+  'account-chat-chip': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-account-chip]').click();
+    await pause(page);
+  }),
+  'account-chat-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+  }),
+  'account-terminal': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Continue in a terminal/ }).click();
+    await pause(page, 600);
+  }),
+  'account-sidebar-avatars': mock('sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await page.locator('[data-chat-row]').first().hover();
+    await page.mouse.move(700, 700);
+    await pause(page);
+  }),
+  'account-sidebar-one': mock('one-account,sidebar-states', freshSidebar),
+  'account-footer': mock('accounts,sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await openAccountMenu(page);
+    await page.locator('[data-new-chats-use]').hover();
+    await pause(page, 500);
+  }),
 
   // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
   // policy, a card without the options that save rules, and the version block.
@@ -1137,6 +1255,24 @@ const SCENARIOS = {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
+  },
+  // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
+  // more turns with only the composer on screen fill the ring and write no read; opening
+  // the Usage tab writes one get_context_usage and one get_settings.
+  'live-usage-ring': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    for (let i = 1; i <= 4; i++) {
+      await typeInComposer(page, `Turn ${i}: a short answer please`);
+      await pause(page, 2500);
+    }
+    await pause(page, 500);
+  },
+  'live-usage-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 300);
+    await page.getByRole('tab', { name: 'Usage' }).click();
+    await pause(page, 2500);
   },
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
