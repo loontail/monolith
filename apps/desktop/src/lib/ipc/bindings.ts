@@ -2717,7 +2717,7 @@ export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
 	 *  "identityUnavailable".
 	 */
 	code: string,
@@ -2730,7 +2730,7 @@ export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
 	 *  "identityUnavailable".
 	 */
 	code: string,

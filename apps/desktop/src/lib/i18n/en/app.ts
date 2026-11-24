@@ -66,6 +66,7 @@ export const app = area(
     'warning.runtime.parentSessionMarkers':
       'Dardanus was started from inside a Claude Code session; its markers are removed for chats.',
     'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+    'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
     'warning.runtime.devElicitationHookOff':
       'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',
     'warning.runtime.databaseUnavailable': 'The database is not available, so chats cannot be stored.',

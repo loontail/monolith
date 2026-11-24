@@ -36,6 +36,10 @@ $script:StripFromBase = @('DISABLE_AUTOUPDATER')
 # Dev hand-over variables that only clean-env.ps1 sets, after its own checks (-Harness, or
 # a DARDANUS_DEV_CLAUDE_EXE=<fake-claude> assignment); never taken from the user's environment.
 $script:CleanEnvOnlyNames = @('DARDANUS_DEV_CLAUDE_EXE', 'DARDANUS_DEV_CLAUDE_SETTINGS', 'DARDANUS_DEV_SCRATCH_ROOT')
+# fake-claude's knobs (crates/fake-claude): clean-env.ps1 passes FAKE_CLAUDE_<NAME>=value
+# assignments only next to a checked DARDANUS_DEV_CLAUDE_EXE=<fake-claude>; every name with
+# this prefix is stripped from the user's environment, so only those assignments reach a child.
+$script:FakeClaudeKnobPrefix = 'FAKE_CLAUDE_'
 
 # Markers a parent Claude Code session or IDE terminal exports (Appendix B.2); asserted absent.
 $script:ParentMarkers = @(
@@ -292,11 +296,39 @@ function Test-RemovedName([string]$Name) {
     }
     if ($script:RemoveNames -contains $upper) { return $true }
     if ($script:CleanEnvOnlyNames -contains $upper) { return $true }
+    if ($upper.StartsWith($script:FakeClaudeKnobPrefix, [StringComparison]::Ordinal)) { return $true }
     return ($script:StripFromBase -contains $upper)
 }
 
 function Test-AssignmentAllowed([string]$Name) {
     return ($script:AssignAllowNames -contains $Name.ToUpperInvariant())
+}
+
+function Test-FakeClaudeKnobName([string]$Name) {
+    # FAKE_CLAUDE_<NAME>: letters, digits and underscores after the prefix (any case).
+    return ($Name -match '^FAKE_CLAUDE_[A-Z0-9_]+\z')
+}
+
+function Split-FakeClaudeKnobs {
+    # Splits NAME=VALUE assignments into Assignments (everything else, still subject to the
+    # Appendix B.3 allowlist in New-DardanusChildEnvironment) and Knobs (FAKE_CLAUDE_* names
+    # as given, with their values, in order). Knobs drive fake-claude only, so they are
+    # refused unless -FakeClaudeAccepted says the same invocation carries a
+    # DARDANUS_DEV_CLAUDE_EXE that Resolve-DevFakeClaudeExe accepted.
+    param([string[]]$Assignments = @(), [switch]$FakeClaudeAccepted)
+    $rest = New-Object 'System.Collections.Generic.List[string]'
+    $knobs = New-Object 'System.Collections.Specialized.OrderedDictionary' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($assignment in @($Assignments)) {
+        $eq = $assignment.IndexOf('=')
+        $name = if ($eq -ge 1) { $assignment.Substring(0, $eq) } else { '' }
+        if (-not (Test-FakeClaudeKnobName $name)) { $rest.Add($assignment); continue }
+        if (-not $FakeClaudeAccepted) {
+            throw ("Refusing to set {0}: FAKE_CLAUDE_* knobs are only for the dev app with the workspace-built fake-claude; pass them together with DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe (cargo build -p fake-claude)." -f $name)
+        }
+        if ($knobs.Contains($name)) { throw "Pass $name at most once." }
+        $knobs.Add($name, $assignment.Substring($eq + 1))
+    }
+    return [pscustomobject]@{ Assignments = $rest.ToArray(); Knobs = $knobs }
 }
 
 function Assert-DardanusChildEnvironment($Vars) {
@@ -948,4 +980,4 @@ Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-Dardanu
     Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
     Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuardJson, Assert-NoProjectSettings,
     Test-BareFlag, Assert-DevProfileSignedIn, Test-ClaudeLauncher, Invoke-CapturedScript, ConvertFrom-JsonOutput,
-    Get-HardLinkPaths, Resolve-DevFakeClaudeExe
+    Get-HardLinkPaths, Resolve-DevFakeClaudeExe, Test-FakeClaudeKnobName, Split-FakeClaudeKnobs
