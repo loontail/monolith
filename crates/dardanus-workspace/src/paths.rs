@@ -20,7 +20,22 @@ pub fn comps(path: &str) -> Vec<String> {
 }
 
 fn split_upper(s: &str) -> impl Iterator<Item = String> + '_ {
-    s.split(['\\', '/']).filter(|c| !c.is_empty()).map(str::to_uppercase)
+    s.split(['\\', '/']).filter(|c| !c.is_empty()).map(fold)
+}
+
+/// Upper case one character at a time, as NTFS compares names (its upcase table maps each
+/// UTF-16 unit to one unit): a character whose upper case is longer (`ß` → `SS`) stays as
+/// it is, so names NTFS keeps apart never compare equal here.
+pub fn fold(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            let mut up = c.to_uppercase();
+            match (up.next(), up.next()) {
+                (Some(u), None) => u,
+                _ => c,
+            }
+        })
+        .collect()
 }
 
 /// `path` lies in `prefix` (or is it).
@@ -133,6 +148,15 @@ mod tests {
         assert!(is_drive(&comps(r"\\?\D:\x")));
         assert!(!is_drive(&comps(r"\\?\Volume{1234}\x")));
         assert_eq!(share(&comps(r"\\s\sh\x\y")).map(<[String]>::len), Some(3));
+    }
+
+    #[test]
+    fn folding_is_one_character_at_a_time() {
+        assert_eq!(fold("Straße.txt"), "STRAßE.TXT");
+        assert_ne!(fold("straße"), fold("strasse"));
+        assert_eq!(fold("Проект"), "ПРОЕКТ");
+        assert_ne!(fold("\u{FB01}le"), fold("FILE"));
+        assert!(!within(&comps(r"C:\w\straße\x"), &comps(r"C:\w\strasse")));
     }
 
     #[test]

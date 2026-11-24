@@ -58,7 +58,16 @@ fn raster(bytes: &[u8], size: u32) -> Result<Vec<u8>, FsErrorCode> {
 
 fn svg(bytes: &[u8], size: u32) -> Result<Vec<u8>, FsErrorCode> {
     use resvg::{tiny_skia, usvg};
-    let opts = usvg::Options::default();
+    // usvg's default resolver reads any path an `<image href>` names, a share included:
+    // only data URLs are resolved (a nested SVG among them parses with these options too).
+    let opts = usvg::Options {
+        resources_dir: None,
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    };
     let tree = usvg::Tree::from_data(bytes, &opts).map_err(|_| FsErrorCode::Invalid)?;
     let s = tree.size();
     let (w, h) = (s.width(), s.height());
@@ -108,6 +117,30 @@ mod tests {
         assert_eq!(dims(&t), (64, 32));
         let img = image::load_from_memory(&t).unwrap().to_rgba8();
         assert_eq!(img.get_pixel(10, 10).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn svg_thumbnails_never_read_other_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = dir.path().join("other.svg");
+        std::fs::write(&other, r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="lime"/></svg>"#).unwrap();
+        for href in
+            [other.to_string_lossy().into_owned(), "other.svg".into(), r"\\127.0.0.1\dardanus-no-share\x.svg".into()]
+        {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image href="{href}" xlink:href="{href}" width="10" height="10"/></svg>"#
+            );
+            let t = render("x.svg", &mut svg.as_bytes(), svg.len() as u64, 16).unwrap();
+            let img = image::load_from_memory(&t).unwrap().to_rgba8();
+            assert_eq!(img.get_pixel(5, 5).0[3], 0, "{href} was drawn");
+        }
+        // A data URL is in the file itself and may be drawn.
+        let inner = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIiBmaWxsPSJsaW1lIi8+PC9zdmc+";
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="data:image/svg+xml;base64,{inner}" width="10" height="10"/></svg>"#
+        );
+        let t = render("x.svg", &mut svg.as_bytes(), svg.len() as u64, 16).unwrap();
+        assert_eq!(image::load_from_memory(&t).unwrap().to_rgba8().get_pixel(5, 5).0[3], 255);
     }
 
     #[test]

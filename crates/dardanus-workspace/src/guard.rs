@@ -46,7 +46,7 @@ const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
 /// `CON`, `nul.txt`, `COM1.log`, `lpt¹` …: Win32 opens a device for these names whatever
 /// the extension.
 pub fn is_device_name(component: &str) -> bool {
-    let base = component.split('.').next().unwrap_or("").trim_end_matches(' ').to_uppercase();
+    let base = paths::fold(component.split('.').next().unwrap_or("").trim_end_matches(' '));
     if DEVICES.contains(&base.as_str()) {
         return true;
     }
@@ -177,6 +177,12 @@ pub fn resolve(
         if names.is_empty() || names.iter().any(|n| rules.is_denied(&paths::comps(n), &ex)) {
             return Err(FsErrorCode::Denied);
         }
+        // The names were listed by path: the checked handle must still be one of them, or
+        // the path was swapped for another file in between.
+        let now = paths::comps(&win::final_path(&handle).map_err(|e| io_code(&e))?);
+        if !names.iter().any(|n| paths::comps(n) == now) {
+            return Err(FsErrorCode::Denied);
+        }
     }
     let redirected = linked;
     Ok(Resolved {
@@ -205,7 +211,7 @@ const LINK_BUDGET: u32 = 32;
 /// Without links, the final path names exactly the requested components (case aside).
 fn same_names(final_comps: &[String], root: &[String], parts: &[&str]) -> bool {
     final_comps.len() == root.len() + parts.len()
-        && final_comps[root.len()..].iter().zip(parts).all(|(f, p)| *f == p.to_uppercase())
+        && final_comps[root.len()..].iter().zip(parts).all(|(f, p)| *f == paths::fold(p))
 }
 
 /// Step 3 for `parts` below `base` (a checked final path): opens each prefix without
@@ -229,6 +235,14 @@ fn walk(base: &str, parts: &[&str], budget: &mut u32) -> Result<bool, FsErrorCod
         } else {
             local_target(&target.substitute).ok_or(FsErrorCode::Denied)?
         };
+        // A drive letter may be a mapped share, a WebDAV drive or a `subst` of a share.
+        let drive =
+            abs.strip_prefix(r"\\?\").and_then(|r| r.chars().next()).filter(|_| abs.as_bytes().get(5) == Some(&b':'));
+        if let Some(letter) = drive
+            && !win::drive_is_local(letter)
+        {
+            return Err(FsErrorCode::Denied);
+        }
         verify(&abs, budget)?;
         // The rest resolves where the link points, as Windows does: a relative link further
         // down is taken against its real folder.
@@ -256,7 +270,8 @@ pub fn local_target(substitute: &str) -> Option<String> {
     let rest = substitute.strip_prefix(r"\??\").or_else(|| substitute.strip_prefix(r"\\?\"))?;
     let first = rest.split('\\').next()?;
     let drive = first.len() == 2 && first.as_bytes()[1] == b':' && first.as_bytes()[0].is_ascii_alphabetic();
-    let volume = first.len() > 8 && first[..7].eq_ignore_ascii_case("Volume{") && first.ends_with('}');
+    let volume =
+        first.len() > 8 && first.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("Volume{")) && first.ends_with('}');
     (drive || volume).then(|| format!(r"\\?\{}", rest.trim_end_matches('\\')))
 }
 
@@ -392,6 +407,18 @@ mod tests {
         assert_eq!(relative_target(r"\\?\C:\a", r"..\..\x"), None);
         assert_eq!(relative_target(r"\\?\C:\a", r"\\host\x"), None);
         assert_eq!(relative_target(r"\\?\C:\a", r"D:x"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_system_drive_is_local_and_unused_letters_are_not() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        assert!(crate::win::drive_is_local(system.chars().next().unwrap()));
+        let unused = ('D'..='Z').rev().find(|l| !std::path::Path::new(&format!("{l}:\\")).exists());
+        if let Some(l) = unused {
+            assert!(!crate::win::drive_is_local(l), "{l}:");
+        }
+        assert!(!crate::win::drive_is_local('1'));
     }
 
     #[test]

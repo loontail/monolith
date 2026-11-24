@@ -122,14 +122,14 @@ impl DenyRules {
             denied_trees: spec.denied_trees.iter().map(|p| Place::new(p)).collect(),
             config_dirs: spec.config_dirs.iter().map(|p| Place::new(p)).collect(),
             user_home: spec.user_home.as_deref().map(Place::new),
-            names_anywhere: spec.names_anywhere.iter().map(|n| n.to_uppercase()).filter(|n| !n.is_empty()).collect(),
+            names_anywhere: spec.names_anywhere.iter().map(|n| paths::fold(n)).filter(|n| !n.is_empty()).collect(),
             config_entry_protected: Arc::clone(&spec.config_entry_protected),
         }
     }
 
     /// A component is (or starts with) a credential name.
     pub fn is_protected_name(&self, component: &str) -> bool {
-        let up = component.to_uppercase();
+        let up = paths::fold(component);
         self.names_anywhere.iter().any(|n| up.starts_with(n.as_str()))
     }
 

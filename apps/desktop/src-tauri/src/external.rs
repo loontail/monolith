@@ -131,6 +131,30 @@ pub const BLOCKED_EXTENSIONS: &[&str] = &[
     "iqy",
     "slk",
     "elf",
+    // Remote sessions, installers, sandboxes, Java Web Start.
+    "rdp",
+    "appinstaller",
+    "wsb",
+    "jnlp",
+    // Disk images mount and their files lose the Mark of the Web.
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
+    // Office files with macros: a cloned file has no Mark of the Web, so Office would run them.
+    "docm",
+    "dotm",
+    "xlsm",
+    "xltm",
+    "xlam",
+    "pptm",
+    "potm",
+    "ppam",
+    "ppsm",
+    "sldm",
+    "one",
+    "mht",
+    "mhtml",
 ];
 
 /// Why a target was refused.

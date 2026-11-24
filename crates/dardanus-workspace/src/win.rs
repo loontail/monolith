@@ -336,15 +336,70 @@ pub fn list_dir(dir: &File, cap: usize) -> io::Result<(Vec<RawEntry>, bool)> {
     }
 }
 
-/// Every name of a file with hard links, as `\\?\C:\…` paths (FindFirstFileNameW returns
-/// them relative to the volume of `final_path`).
+/// The volume root `path` lies on (`\\?\C:` or, for a volume mounted in a folder, that
+/// folder), verbatim and without the trailing separator.
+fn volume_root(path: &str) -> io::Result<String> {
+    use windows::Win32::Storage::FileSystem::GetVolumePathNameW;
+    let w = wide(path);
+    let mut buf = vec![0u16; 1024];
+    // SAFETY: `w` is NUL-terminated; the buffer is valid for its length.
+    unsafe { GetVolumePathNameW(PCWSTR(w.as_ptr()), &mut buf) }.map_err(os_error)?;
+    let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    let root = String::from_utf16(&buf[..end]).map_err(|_| io::Error::other("the path is not valid UTF-16"))?;
+    let root = root.trim_end_matches('\\');
+    let root = if root.starts_with(r"\\?\") { root.to_string() } else { format!(r"\\?\{root}") };
+    let c = crate::paths::comps(&root);
+    if !crate::paths::is_drive(&c) {
+        return Err(io::Error::other("not a drive path"));
+    }
+    Ok(root)
+}
+
+/// Whether a drive letter names a local volume: not a mapped share, a WebDAV drive or a
+/// `subst` of a share (checked through `subst` chains). Read only.
+pub fn drive_is_local(letter: char) -> bool {
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, QueryDosDeviceW};
+    const DRIVE_REMOTE: u32 = 4;
+    const DRIVE_NO_ROOT_DIR: u32 = 1;
+    let mut letter = letter.to_ascii_uppercase();
+    for _ in 0..4 {
+        if !letter.is_ascii_uppercase() {
+            return false;
+        }
+        let root = wide(&format!(r"{letter}:\"));
+        // SAFETY: a NUL-terminated string.
+        let kind = unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) };
+        if kind == DRIVE_REMOTE || kind == DRIVE_NO_ROOT_DIR {
+            return false;
+        }
+        let name = wide(&format!("{letter}:"));
+        let mut buf = vec![0u16; 2048];
+        // SAFETY: a NUL-terminated name; the buffer is valid for its length.
+        let n = unsafe { QueryDosDeviceW(PCWSTR(name.as_ptr()), Some(&mut buf)) } as usize;
+        if n == 0 {
+            return false;
+        }
+        let end = buf[..n].iter().position(|c| *c == 0).unwrap_or(n);
+        let target = String::from_utf16_lossy(&buf[..end]).to_ascii_lowercase();
+        if target.contains("redirector") || target.contains(r"\mup") || target.contains(r"\unc\") {
+            return false;
+        }
+        // `subst X: C:\dir` reads `\??\C:\dir`: check the drive it names.
+        match target.strip_prefix(r"\??\") {
+            Some(rest) if rest.as_bytes().get(1) == Some(&b':') => {
+                letter = char::from(rest.as_bytes()[0]).to_ascii_uppercase()
+            }
+            Some(_) => return false,
+            None => return true,
+        }
+    }
+    false
+}
+
+/// Every name of a file with hard links, as verbatim paths (FindFirstFileNameW returns
+/// them relative to the volume root of `final_path`).
 pub fn link_names(final_path: &str) -> io::Result<Vec<String>> {
-    // `\\?\C:\…` → `\\?\C:`; other forms (UNC) carry no drive letter to prefix with.
-    let drive = final_path
-        .strip_prefix(r"\\?\")
-        .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
-        .map(|rest| format!(r"\\?\{}", &rest[..2]))
-        .ok_or_else(|| io::Error::other("no drive letter"))?;
+    let drive = volume_root(final_path)?;
     let w = wide(final_path);
     let mut out = Vec::new();
     let mut buf = vec![0u16; 1024];

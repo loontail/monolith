@@ -50,12 +50,12 @@ Every operation, IPC or protocol, runs these steps:
 
 1. **Input**: a relative path with `/`; no empty, `.` or `..` components, no `:` (drives, alternate data streams), `\`, wildcards, quotes, NUL or control characters, no component ending in a dot or a space, no device names with any extension (`CON.txt`), at most 32 760 characters. A credential name is refused before anything is opened.
 2. **Join** to the root's final path, verbatim (`\\?\C:\…`), so long paths work.
-3. **Walk** the components without following links. Every symbolic link or mount point on the way has its target read (`FSCTL_GET_REPARSE_POINT`) and checked the same way from its drive root, before anything follows it. A target on a share, or in a form that is not a local drive or volume, is refused there, so no request reaches another machine (ide I5). This step is new against ide §5.2, which checked the share only after the open.
+3. **Walk** the components without following links. Every symbolic link or mount point on the way has its target read (`FSCTL_GET_REPARSE_POINT`) and checked the same way from its drive root, before anything follows it. A target on a share, on a drive letter that is a mapped share, a WebDAV drive or a `subst` of one (`GetDriveTypeW`, `QueryDosDeviceW`), or in a form that is not a local drive or volume, is refused there, so no request reaches another machine (ide I5). After a link the walk continues at its target, as Windows resolves it. This step is new against ide §5.2, which checked the share only after the open.
 4. **Open** for attributes only, with read, write and delete sharing (Dardanus never blocks Claude, git or the user); folders with backup semantics.
-5. **Final path** of that handle (`GetFinalPathNameByHandleW`, normalized, which expands 8.3 names): inside this root or another root of its scope, compared component-wise and case-insensitively. Without a link on the way it must name exactly the requested components, so an 8.3 alias is refused.
+5. **Final path** of that handle (`GetFinalPathNameByHandleW`, normalized, which expands 8.3 names): inside this root or another root of its scope, compared component-wise and case-insensitively (upper case one character at a time, as NTFS compares, so `ß` never equals `SS`). Without a link on the way it must name exactly the requested components, so an 8.3 alias is refused.
 6. **UNC**: a share path only when the root is on that share.
 7. **Deny list**: inside `DARDANUS_HOME` (except the worktrees folder and the scope's attachments root); inside `%APPDATA%\Anthropic`; a protected entry of a profile config folder (`%USERPROFILE%\.claude`, every profile's `CLAUDE_CONFIG_DIR`, a `CLAUDE_CONFIG_DIR` in the environment), using the adapter's skip list (`profiles::is_protected_entry`: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE locks), so skills and agents stay visible (L9); `.config.json` right inside the user's home; any component starting with `.credentials.json`, `.claude.json` or `.oauth_refresh.lock` (the adapter's `CREDENTIAL_NAMES`). `.config.json` elsewhere is an ordinary file (L9). Rule paths are compared in their given and final forms.
-8. **Hard links**: a file with more than one link is refused when any of its names (`FindFirstFileNameW`) is denied or the names cannot be listed. pnpm's store links pass.
+8. **Hard links**: a file with more than one link is refused when any of its names (`FindFirstFileNameW`, prefixed with the volume root from `GetVolumePathNameW`) is denied, when the names cannot be listed, or when the checked handle's final path is not among them afterwards (the path was swapped). pnpm's store links pass.
 9. **Read from the checked handle**: files through `ReOpenFile` on it; folders, which `ReOpenFile` refuses, by their final path without following, checked to be the same file (volume and index).
 
 Listings never open their entries: protected names and denied paths are left out, junctions and symbolic links are badged and never followed, `.gitignore` matches (the folder chain plus `.git/info/exclude`, read through the guard) are marked. Errors are codes (`denied`, `notFound`, `tooLarge`, `binary`, `inUse`, `invalid`, `unavailable`), never a path or an OS message.
@@ -68,7 +68,7 @@ Text decodes by BOM, then UTF-8, then a chardetng guess with the user's locale a
 
 `register_asynchronous_uri_scheme_protocol("dardanus-fs")`, served as `http://dardanus-fs.localhost`, answered on the blocking pool:
 
-* `/r/<rootToken>/<percent-encoded path>`, `/t/<rootToken>/<path>?w=16..1024` (PNG thumbnails: `image` with decoder limits, resvg without text, images or external files), `/c/<capability>` (one file, minted over IPC, revoked with the tab).
+* `/r/<rootToken>/<percent-encoded path>`, `/t/<rootToken>/<path>?w=16..1024` (PNG thumbnails: `image` with decoder limits; resvg without text or raster decoders, and with an `<image href>` resolver that takes data URLs only, because usvg's default one reads any path an SVG names, a share included), `/c/<capability>` (one file, minted over IPC, revoked with the tab).
 * GET, HEAD and OPTIONS, only when `webview_label()` is `main`; other webviews get 404 for everything. Frames inside `main` carry its label too (S-IDE-1 1.4), so tokens and capabilities carry that load; `Sec-Fetch-*` is not used (WebView2 does not pass it).
 * Every response: `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-site`, `Cache-Control: no-cache`, `Referrer-Policy: no-referrer`, `Vary: Origin` and `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox`. ide §5.3 asked for the sandbox CSP on HTML, SVG, XML and PDF; it goes on every response, because a Tauri-registered host is a local IPC origin (T18) and the header costs nothing on images, media and fonts.
 * Content types from a fixed table; code, scripts, styles, XML and other text as `text/plain`; magic bytes only for unknown names, and only for image, media, font and PDF types.
@@ -81,7 +81,7 @@ The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and 
 
 ### External apps
 
-`open_external` runs only from a click: VS Code, Cursor and Zed through their URL handlers (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW` after checking the handler is registered, the path percent-encoded so no quote reaches the handler's command line, never `code.cmd` or `cmd.exe` (I14); Show in Explorer with `SHOpenFolderAndSelectItems`; the default app only for types outside a block list of executables and scripts (ide §5.6 plus script interpreters) and `AssocIsDangerous`, otherwise `executable` and the UI offers Explorer (I9). The path is the guard's final path.
+`open_external` runs only from a click: VS Code, Cursor and Zed through their URL handlers (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW` after checking the handler is registered, the path percent-encoded so no quote reaches the handler's command line, never `code.cmd` or `cmd.exe` (I14); Show in Explorer with `SHOpenFolderAndSelectItems`; the default app only for types outside a block list of executables and scripts (ide §5.6 plus script interpreters) and `AssocIsDangerous`, otherwise `executable` and the UI offers Explorer (I9). The list also holds remote-session, installer, sandbox and Java Web Start files, disk images (they mount and drop the Mark of the Web) and Office files with macros. The path is the guard's final path.
 
 ### `%USERPROFILE%\.claude\` and `.config.json` (L9)
 
@@ -93,7 +93,7 @@ When quick open arrives (W4-05) it ranks with `frizbee` (MIT), not `nucleo-match
 
 ### Logging
 
-The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, so the shell caps them at info after `RUST_LOG` (`dardanus_workspace::LOG_DIRECTIVES`).
+The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, and usvg logs `<image href>` values at warn level, so the shell caps the first three at info and turns usvg and resvg off, after `RUST_LOG` (`dardanus_workspace::LOG_DIRECTIVES`). Watch events with an 8.3-shaped component are dropped, since the handler may not open the file to expand the name.
 
 ### Consequences
 
@@ -101,7 +101,7 @@ The service logs root ids and counts only. notify, ignore and globset log event 
 * Good, because no request goes to a share through a link, and no document from the file origin runs script.
 * Good, because the watcher costs nothing idle (0 ms of CPU in 5 s with three roots) and filters storms before they queue.
 * Bad, because each path component costs one extra open for the walk (tens of microseconds); stat batches of 512 deep paths take milliseconds.
-* Bad, because a swap between the walk and the open (microseconds) is not caught; the attacker would be a same-user process, which can read the files itself.
+* Bad, because a swap between the walk and the open (microseconds) is not caught, and the root's own folders are not walked again: if the root or a parent folder is later replaced by a symbolic link to a share, the next request follows it. Both need a same-user process (symbolic links also need Developer Mode or elevation), which can read the files itself. Opening each component relative to its parent handle (`NtCreateFile` with `RootDirectory`) would close both; it is left for the write path (W3-14).
 * Bad, because hard-linked credential copies are listed under their innocent name (listings do not open entries); they cannot be read.
 * Neutral: the crate's file operations are Windows-only, like the toolchain's targets.
 

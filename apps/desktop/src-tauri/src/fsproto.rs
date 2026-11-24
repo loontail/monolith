@@ -96,8 +96,11 @@ pub fn percent_decode(s: &str) -> Option<String> {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {
-            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            let pair = b.get(i + 1..i + 3)?;
+            if !pair.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?);
             i += 3;
         } else {
             out.push(b[i]);
@@ -187,7 +190,10 @@ pub fn handle(ws: &Workspace, ctx: &Context<'_>, req: &Request<Vec<u8>>) -> Resp
             return finish(b, Vec::new());
         }
         _ => {
-            return finish(base(StatusCode::METHOD_NOT_ALLOWED).header(header::ALLOW, "GET, HEAD, OPTIONS"), Vec::new());
+            return finish(
+                base(StatusCode::METHOD_NOT_ALLOWED).header(header::ALLOW, "GET, HEAD, OPTIONS"),
+                Vec::new(),
+            );
         }
     }
     let opened = match &route {

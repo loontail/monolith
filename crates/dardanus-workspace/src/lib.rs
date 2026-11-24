@@ -50,8 +50,9 @@ use crate::roots::Root;
 
 /// Log filter directives the shell adds after its own (and after `RUST_LOG`): the
 /// libraries under this crate log event paths and patterns at debug and trace level
-/// (notify logs every event path), which brief §9.5 keeps out of logs.
-pub const LOG_DIRECTIVES: &[&str] = &["notify=info", "ignore=info", "globset=info"];
+/// (notify logs every event path), and usvg logs `<image href>` values at warn level,
+/// which brief §9.5 keeps out of logs.
+pub const LOG_DIRECTIVES: &[&str] = &["notify=info", "ignore=info", "globset=info", "usvg=off", "resvg=off"];
 
 /// Results of this crate.
 pub type FsResult<T> = Result<T, FsErrorCode>;
@@ -302,7 +303,7 @@ impl Workspace {
                 continue;
             }
             let mut child = base.clone();
-            child.push(e.name.to_uppercase());
+            child.push(paths::fold(&e.name));
             if rules.is_denied(&child, &ex) {
                 continue;
             }

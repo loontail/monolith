@@ -99,10 +99,24 @@ pub fn classify(rules: &DenyRules, root: &Root, path: &std::path::Path, exempt: 
     if NOISE_TOP.contains(&first.as_str()) || rel_up.iter().any(|c| NOISE_ANYWHERE.contains(&c.as_str())) {
         return Filtered::Drop;
     }
-    if rules.is_denied(&comps, exempt) {
+    // ReadDirectoryChangesW may report an 8.3 name (`CREDEN~1.JSO`), which the name rules
+    // cannot see through and the handler may not open to expand: dropped.
+    if rules.is_denied(&comps, exempt) || rel_up.iter().any(|c| looks_short(c)) {
         return Filtered::Drop;
     }
     Filtered::Path(crate::paths::relative_original(s, root.comps.len()))
+}
+
+/// A name shaped like an 8.3 alias: up to 8 characters ending in `~` and digits, then at
+/// most 3 after the dot.
+pub fn looks_short(name: &str) -> bool {
+    let (base, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    let Some((head, digits)) = base.rsplit_once('~') else { return false };
+    base.chars().count() <= 8
+        && !head.is_empty()
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && ext.chars().count() <= 3
 }
 
 fn kind_of(k: &EventKind) -> Option<FsChangeKind> {
@@ -359,6 +373,16 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    #[test]
+    fn short_name_shapes() {
+        for n in ["CREDEN~1.JSO", "PROGRA~1", "A~12.TXT", "X~1"] {
+            assert!(looks_short(n), "{n}");
+        }
+        for n in ["file.txt", "~1.txt", "notes~.md", "longername~1.txt", "a~1.json", "x~y.txt"] {
+            assert!(!looks_short(n), "{n}");
+        }
+    }
 
     #[test]
     fn pending_merges_kinds_and_collapses_large_batches() {
