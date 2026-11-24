@@ -8,6 +8,7 @@ import {
   installedFonts,
   Look,
   look,
+  lookNow,
   onLook,
   type CodeFont,
   type LookSettings,
@@ -56,6 +57,13 @@ describe('applyLook', () => {
     applyLook(as(root), { ...NORMAL, theme: 'system' }, true);
     expect(root.dataset.theme).toBe('dark');
     expect(look.theme).toBe('dark');
+  });
+
+  it('can be read as it is now, for a view that follows it by itself', () => {
+    const before = lookNow();
+    applyLook(as(rootElement()), { theme: 'light', textSize: 'small', codeFont: 'consolas' }, true);
+    expect(before).toEqual(NORMAL);
+    expect(lookNow()).toEqual({ theme: 'light', textSize: 'small', codeFont: 'consolas' });
   });
 
   it('tells listeners once per change, and not when nothing changed', () => {

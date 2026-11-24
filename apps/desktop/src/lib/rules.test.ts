@@ -53,6 +53,13 @@ describe('colours', () => {
   });
 });
 
+describe('the look', () => {
+  it('is read with lookNow() outside components, so building a view does not depend on it', () => {
+    const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');
+    expect(hits(modules, /(?<![\w.])look\.(?:theme|textSize|codeFont)/g)).toEqual([]);
+  });
+});
+
 describe('text', () => {
   it('is never under 12 px in a stylesheet or a theme object', () => {
     const small = (files: { path: string; text: string }[]) =>

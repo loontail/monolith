@@ -5,22 +5,23 @@
 import type { ISearchOptions } from '@xterm/addon-search';
 import type { ITerminalOptions } from '@xterm/xterm';
 import { codeMetrics, terminalSearch, terminalTheme } from '$lib/palette';
-import { codeFamily, look } from '$lib/theme.svelte';
+import { codeFamily, lookNow } from '$lib/theme.svelte';
 
 /** Lines kept above the screen (memory is bounded by this, brief 11). */
 export const SCROLLBACK = 10_000;
 
 /** What follows the app's look. */
 export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
+  const { theme, textSize, codeFont } = lookNow();
   return {
-    theme: terminalTheme(look.theme),
-    fontFamily: codeFamily(look.codeFont),
-    fontSize: codeMetrics(look.textSize).fontSize,
+    theme: terminalTheme(theme),
+    fontFamily: codeFamily(codeFont),
+    fontSize: codeMetrics(textSize).fontSize,
   };
 }
 
 /** Find in the scrollback, in the app's colours. */
-export const findOptions = (): ISearchOptions => ({ decorations: terminalSearch(look.theme) });
+export const findOptions = (): ISearchOptions => ({ decorations: terminalSearch(lookNow().theme) });
 
 export const TERMINAL_OPTIONS: ITerminalOptions = {
   lineHeight: 1.2,
@@ -45,10 +46,10 @@ export const TERMINAL_PADDING = 12;
 /** Resizes are sent at most this often while the view is being resized. */
 export const RESIZE_DEBOUNCE_MS = 50;
 
-/** Approximate cell of the code font at line height 1.2, before a view can measure. */
+/** Approximate cell of Geist Mono at line height 1.2, before a view can measure. */
 export function cellSize(): { width: number; height: number } {
-  const { fontSize } = codeMetrics(look.textSize);
-  return { width: fontSize * 0.6, height: fontSize * 1.5 };
+  const { fontSize } = codeMetrics(lookNow().textSize);
+  return { width: fontSize * 0.6, height: fontSize * 1.65 };
 }
 
 /** Columns and rows that fit a box of `width` × `height` CSS pixels (padding included). */

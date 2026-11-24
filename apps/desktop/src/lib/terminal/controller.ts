@@ -142,8 +142,10 @@ export class TerminalController {
   /** The app's theme, text size or code font changed: the open terminal follows. */
   #relook(): void {
     if (this.#disposed) return;
-    Object.assign(this.term.options, terminalLook());
-    this.#measureAgain();
+    const next = terminalLook();
+    const { fontFamily, fontSize } = this.term.options;
+    Object.assign(this.term.options, next);
+    if (next.fontFamily !== fontFamily || next.fontSize !== fontSize) this.#measureAgain();
     // Drawn again in the new colours, without moving to the next match.
     if (this.#query) this.#search?.findNext(this.#query, { ...findOptions(), incremental: true });
     this.fit();

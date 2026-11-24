@@ -7,10 +7,12 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
+import { terminalSearch, terminalTheme } from '$lib/palette';
+import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { MAX_FRAME_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
 import { findLinks } from './links';
-import { sizeFor } from './theme';
+import { findOptions, sizeFor, terminalLook } from './theme';
 
 const key = (init: Partial<TerminalKeyLike>): TerminalKeyLike => ({
   type: 'keydown',
@@ -209,10 +211,36 @@ describe('findLinks', () => {
   });
 });
 
+describe('the look', () => {
+  const apply = (chosen: LookSettings) =>
+    applyLook({ dataset: {}, style: { setProperty: () => {} } } as unknown as HTMLElement, chosen, true);
+  const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
+
+  it('is the app’s theme, text size and code font', () => {
+    apply(NORMAL);
+    expect(terminalLook()).toEqual({
+      theme: terminalTheme('dark'),
+      fontFamily: codeFamily('geistMono'),
+      fontSize: 12.5,
+    });
+    apply({ theme: 'light', textSize: 'large', codeFont: 'consolas' });
+    expect(terminalLook()).toEqual({
+      theme: terminalTheme('light'),
+      fontFamily: codeFamily('consolas'),
+      fontSize: 13.5,
+    });
+    expect(findOptions()).toEqual({ decorations: terminalSearch('light') });
+    // A bigger text fits fewer cells.
+    expect(sizeFor(900, 400)).toEqual({ cols: 108, rows: 16 });
+    apply(NORMAL);
+    expect(sizeFor(900, 400)).toEqual({ cols: 116, rows: 18 });
+  });
+});
+
 describe('sizeFor', () => {
   it('estimates columns and rows with sane minimums', () => {
-    // Normal text: cells of 7.5 × 18.75 inside 12 px of padding.
-    expect(sizeFor(24 + 7.5 * 100, 24 + 18.75 * 30)).toEqual({ cols: 100, rows: 30 });
+    // Normal text: cells of 7.5 × 20.625 inside 12 px of padding.
+    expect(sizeFor(24 + 7.5 * 100 + 1, 24 + 20.625 * 30 + 1)).toEqual({ cols: 100, rows: 30 });
     expect(sizeFor(0, 0)).toEqual({ cols: 20, rows: 6 });
   });
 });

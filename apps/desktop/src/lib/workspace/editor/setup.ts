@@ -45,7 +45,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
-import { look } from '$lib/theme.svelte';
+import { lookNow } from '$lib/theme.svelte';
 import type { Indentation } from '../indent';
 import { editorCompletion, lspSlot } from '../lsp/features';
 import { reviewMarks } from './review';
@@ -237,7 +237,7 @@ export const appTheme = EditorView.theme({
 });
 
 /** Which of CodeMirror's own rules apply (`&dark` or `&light`), where the app has no token for it. */
-export const darkExtension = (): Extension => EditorView.darkTheme.of(look.theme === 'dark');
+export const darkExtension = (): Extension => EditorView.darkTheme.of(lookNow().theme === 'dark');
 
 /** The compartments a buffer reconfigures. */
 export interface Compartments {

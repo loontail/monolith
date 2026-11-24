@@ -103,6 +103,15 @@ export class Look {
 
 export const look = new Look(typeof document === 'undefined' ? null : document.documentElement);
 
+/**
+ * The look as it is now, read without depending on it, for modules that build a view from it and
+ * follow it with `onLook` (a terminal, an editor, a document's frame): the effect that builds
+ * such a view must not build it anew when the look changes.
+ */
+export function lookNow(): Readonly<Pick<Look, 'theme' | 'textSize' | 'codeFont'>> {
+  return untrack(() => ({ theme: look.theme, textSize: look.textSize, codeFont: look.codeFont }));
+}
+
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, not state
 const listeners = new Set<() => void>();
 
