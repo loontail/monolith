@@ -96,7 +96,7 @@ pub async fn list_sessions(
         Ok(rows
             .into_iter()
             .map(|row| {
-                // Only worktree chats can be bypass chats; their two settings are read here.
+                // A bypass chat: its opt-in, then (only when opted in) its stored pick.
                 let bypass = crate::sessions::bypass::is_bypass_chat(&store, &row.session);
                 SessionListItem { bypass, ..SessionListItem::from(row) }
             })

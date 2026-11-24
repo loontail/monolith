@@ -129,11 +129,11 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
 /**
- * Bypass permissions (brief 3.7, ADR 0011): only for a Dardanus worktree chat the user
- * opted in through Dardanus's dialog, where policy allows; the runtime checks all of it.
+ * Bypass permissions (brief 3.7, ADR 0011): only for a chat the user opted in through
+ * Dardanus's dialog, in any folder, where policy allows; the runtime checks all of it.
  */
 export const BYPASS_MODE = 'bypassPermissions';
-/** A chat's pick: one of the permission modes, or Bypass for an opted-in worktree chat. */
+/** A chat's pick: one of the permission modes, or Bypass for an opted-in chat. */
 export type ChatMode = PermissionMode | typeof BYPASS_MODE;
 export const CHAT_MODES: readonly ChatMode[] = [...PERMISSION_MODES, BYPASS_MODE];
 

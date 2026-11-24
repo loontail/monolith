@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The mode menu's Bypass row (W3-03; ux-audit P0-3). Disabled with its reason until the
-  // chat may use it ("Not a worktree chat", "This worktree was removed", "Turned off by
-  // policy"); then "Set up…" opens Dardanus's confirmation dialog, each time; once the chat
+  // The mode menu's Bypass row (W3-03, W3-03b; ux-audit P0-3). Any chat's folder may use it;
+  // it is disabled with its reason only for a removed worktree's chat ("This worktree was
+  // removed") or under policy ("Turned off by policy"); otherwise "Set up…" opens Dardanus's
+  // confirmation dialog, each time; once the chat
   // is opted in, Bypass is a mode to pick and the opt-in can be turned off. Each item runs
   // only on the user's click.
   import Check from '@lucide/svelte/icons/check';

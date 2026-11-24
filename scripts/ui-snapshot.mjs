@@ -960,9 +960,16 @@ const SCENARIOS = {
     await pause(page, 1200);
   }),
   'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
-  // W3-03: Bypass permissions in worktree chats (behind Dardanus's dialog, where policy allows)
+  // W3-03, W3-03b: Bypass permissions in any chat (behind Dardanus's dialog, where policy
+  // allows). The dialog of a project chat recommends a worktree chat in one line; a worktree
+  // chat's dialog does not.
   'bypass-menu': mock('worktree,open:mw1', (page) => openModeMenu(page)),
-  'bypass-dialog': mock('worktree,open:mw1', async (page) => {
+  'bypass-dialog': mock('demo,open:m1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 500);
+  }),
+  'bypass-dialog-worktree': mock('worktree,open:mw1', async (page) => {
     await openModeMenu(page);
     await page.locator('[data-bypass="setup"]').click();
     await pause(page, 500);
@@ -974,6 +981,7 @@ const SCENARIOS = {
     await page.locator('[data-bypass-confirm]').click();
     await pause(page, 900);
   }),
+  // A project chat outside a worktree: available since 2026-11-24 ("Set up…").
   'bypass-menu-not-worktree': mock('demo,open:m1', (page) => openModeMenu(page)),
   'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
@@ -1188,16 +1196,16 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
   },
-  // W3-03 live (ADR 0011), after live-worktree: the plain project chat's Bypass row says
-  // "Not a worktree chat"; in the worktree chat the dialog turns it on (the chat restarts
-  // with --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
+  // W3-03b live (ADR 0011 as amended on 2026-11-24), after live-start: the plain project
+  // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
+  // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
   // Bypass for this chat" drops the flag at the next launch.
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
   },
   'live-bypass-dialog': async (page) => {
-    await openLiveChat(page, true);
+    await openLiveChat(page, false);
     await openModeMenu(page);
     await page.locator('[data-bypass="setup"]').click();
     await pause(page, 600);
@@ -1208,12 +1216,12 @@ const SCENARIOS = {
     await pause(page, 1500);
   },
   'live-bypass-send': async (page) => {
-    await openLiveChat(page, true);
+    await openLiveChat(page, false);
     await typeInComposer(page, 'perm: run the tool in bypass');
     await pause(page, 5000);
   },
   'live-bypass-off': async (page) => {
-    await openLiveChat(page, true);
+    await openLiveChat(page, false);
     await openModeMenu(page);
     await page.locator('[data-bypass="off"]').click();
     await pause(page, 1500);

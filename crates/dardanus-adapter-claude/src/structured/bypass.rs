@@ -1,4 +1,4 @@
-//! Bypass permissions in a chat (ADR 0011, roadmap W3-03): the per-chat opt-in, the pick
+//! Bypass permissions in a chat (ADR 0011, roadmap W3-03, W3-03b): the per-chat opt-in, the pick
 //! check, what a launch does with the chat's last pick, the restart at the next message
 //! after the opt-in changed, and the end of a bypass chat whose runtime files changed. The
 //! place, policy and flag rules are [`crate::bypass`]'s.
@@ -35,9 +35,9 @@ fn refused(b: Block) -> CoreError {
 }
 
 impl ChatShared {
-    /// Whether the user's pick of Bypass may be taken now: the chat is opted in, it runs in
-    /// a registered Dardanus worktree, and the policy of its latest launch does not turn
-    /// bypass off. Nothing is written either way.
+    /// Whether the user's pick of Bypass may be taken now: the chat is opted in, it is not a
+    /// removed worktree's, and the policy of its latest launch does not turn bypass off.
+    /// Nothing is written either way.
     pub(super) fn bypass_pick_allowed(&self) -> Result<(), CoreError> {
         let start = {
             let st = lock(&self.state);
@@ -50,7 +50,7 @@ impl ChatShared {
             st.start.clone()
         };
         let policy = lock(&self.policy).clone();
-        match crate::bypass::block(&start, &self.adapter.config.paths.worktrees(), policy.as_ref()) {
+        match crate::bypass::block(&start, policy.as_ref()) {
             Some(b) => Err(refused(b)),
             None => Ok(()),
         }
@@ -179,8 +179,9 @@ impl ChatSession {
     }
 
     /// The user turned the chat's bypass opt-in on (after Dardanus's dialog) or off, on a
-    /// click. On: refused (`bypassUnavailable`) unless the chat runs in a registered
-    /// Dardanus worktree and the policy read now for its folder allows bypass. Off: a chat in
+    /// click, in any folder (the user's decision of 2026-11-24). On: refused
+    /// (`bypassUnavailable`) where the policy read now for the chat's folder turns bypass off,
+    /// and for a removed worktree's chat. Off: a chat in
     /// Bypass leaves it for Manual on the same click (a `set_permission_mode` while its
     /// process runs). Nothing else is written: a running process launched with the other
     /// setting restarts at the next message (`restartAtNextMessage`). A `bypassChanged`
@@ -189,7 +190,7 @@ impl ChatSession {
         let by = UserAction::clicked("session_set_bypass_opt_in");
         if on {
             let start = lock(&self.shared.state).start.clone();
-            if let Some(b) = crate::bypass::place_block(&start, &self.shared.adapter.config.paths.worktrees()) {
+            if let Some(b) = crate::bypass::place_block(&start) {
                 return Err(refused(b));
             }
             let adapter = Arc::clone(&self.shared.adapter);

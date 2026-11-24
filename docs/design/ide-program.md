@@ -1,6 +1,6 @@
 # IDE program: from previews to a full editor
 
-Date: 2026-11-24. Status: proposal for the lead (planning only; no product code). Branch `task/ide-program`.
+Date: 2026-11-24. Status: plan, planning only, no product code. Revision 2 (branch `task/ide-program-2`) records the user's answers to U1-U5 (§5). It adds W4-12, the language-server manager, and makes W3-13, W3-14 and W3-15 ready to dispatch.
 
 The user's request (2026-11-24, translated): the app should literally become an IDE, with a full code editor and the rest, so that no third-party IDE is ever needed, and it should support as many file types as possible.
 
@@ -40,23 +40,28 @@ Conventions:
    - a JPEG XL fallback;
    - two unsafe save cases: files with mixed line endings, and files that decoded with errors.
 3. **Proposed changes:**
-   - eight new WPs: W3-13, W3-14, W3-15, W4-10, W4-11, W5-08, W5-09 and W6-06;
+   - nine new WPs: W3-13, W3-14, W3-15, W4-10, W4-11, W4-12, W5-08, W5-09 and W6-06;
    - W5-05 split into W5-05a and W5-05b;
    - changed scopes for W3-06b, W4-02, W4-03, W4-04, W4-05, W5-04, W5-06 and W6-02.
-   - Language servers, debug adapters and shells are detected, never bundled. So their licences never reach the §12.4 gate (U2).
+   - Language servers come from W4-12. It downloads pinned, verified builds from each server's official source on the user's click, or uses an installed server if the user picks that (U2). Debug adapters and shells are detected only.
 4. **First four IDE packages, in order:**
    1. W3-06a, the workspace service (running now);
-   2. W3-13, the IDE shell seams. It is S, UI only, and can start now in parallel with W3-06a;
-   3. W3-14, the editor MVP: tree, tabs, CodeMirror editing, save and reload on agent changes. It comes right after W3-06a, before W3-06b;
+   2. W3-13, the tabbed layout. Phase A, a design note plus mock screenshots for the user's review, starts now;
+   3. W3-14, the editor MVP: tree, tabs, CodeMirror editing, save and reload on agent changes. It starts when W3-06a and W3-13 phase B have merged, before W3-06b;
    4. W4-05, quick open and search. Its Rust half can fork right after W3-06a.
 
-   W3-15 (the terminal panel) runs in parallel from W3-13 on. W3-06b and W4-04 fork as soon as W3-14 merges.
-5. **Five user decisions** (§5), each with a proposed default:
-   - U1: CodeMirror 6 or Monaco;
-   - U2: detect language servers or ship them;
-   - U3: whether the terminal panel is available;
-   - U4: an IDE layout next to the chat-first one;
-   - U5: LGPL exceptions for STEP/IGES, RAW and HEIC.
+   **Can start now:**
+   - W3-13 phase A;
+   - W3-15, the terminal panel: its host and component. Its two registration lines wait for W3-13 phase B.
+   - W4-12, the language-server manager: its crate and tests against a local fixture server.
+
+   W3-06b forks after W3-13 phase B. W4-04 forks as soon as W3-14 merges (§4.0, §4.2).
+5. **The user answered U1-U5 on 2026-11-24** (§5):
+   - U1: CodeMirror 6; L8 stands.
+   - U2: the app downloads and hosts the language servers itself (W4-12). This changes the proposed default.
+   - U3: yes to a shell terminal panel.
+   - U4: a tabbed centre with the chat as the default, pinned tab (W3-13).
+   - U5: no LGPL exceptions.
 
 ## 1. Vision check
 
@@ -69,7 +74,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 2 | Find and replace in a file (regex, case, whole word, in selection) | ide §10.3 "search/replace"; W4-02 only binds the keys | partial | W3-14 |
 | 3 | Folding, fold all | ide §10.3. spike-ide rec 20: fold all forces a whole-tree parse. | partial | W3-14 (folding); W4-02 measures fold all |
 | 4 | Minimap | ide §3.2 suggests `@replit/codemirror-minimap` or our own canvas. 0.5.2 is MIT, last released 2023-12-12 (§6). Not in the roadmap. | partial | W4-02: an overview ruler (scrollbar marks for changes, search hits, diagnostics and agent edits) instead; a minimap only as an option later |
-| 5 | Keybindings: configurable, presets, vim/emacs | W4-02 binds Ctrl+P, Ctrl+Shift+F, Ctrl+Shift+E, Ctrl+S and Ctrl+K V; brief §8.7 keys are configurable; vim is opt-in in ide §10.3. Ctrl+K is already the palette (`lib/keys.ts`), so Ctrl+K V collides. | partial | W3-13 (registry, collision test), W4-02 (editor, vim, emacs) |
+| 5 | Keybindings: configurable, presets, vim/emacs | W4-02 binds Ctrl+P, Ctrl+Shift+F, Ctrl+Shift+E, Ctrl+S and Ctrl+K V; brief §8.7 keys are configurable; vim is opt-in in ide §10.3. Ctrl+K is already the palette (`lib/keys.ts`), so Ctrl+K V collides. | partial | W3-13 (key table, collision test; Ctrl+Shift+V replaces Ctrl+K V), W4-02 (editor, vim, emacs) |
 | 6 | Editor settings (font, tab size, wrap, whitespace, rulers, line numbers, autosave) | only the autosave switch (L11) | missing | W4-02 |
 | 7 | Themes | none for the editor | missing | W3-14 (one theme matching the app), W4-02 (dark, light, high contrast) |
 | 8 | Completion without a server (words, brackets, snippets) | ide §3.2 lists `@codemirror/autocomplete` for P1; not in the roadmap | partial | W3-14 (words, brackets), W4-02 (snippets) |
@@ -81,9 +86,9 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 13 | Tree decorations: git, "changed by chat", ignored | W4-04 (git), W4-03 (chat dot); ignore dimming in ide §4.3 | planned (W4-03, W4-04) | unchanged |
 | **Tabs and layout** |||||
 | 14 | Tabs: preview and pinned, dirty mark, restore per root | W3-06b (strip and registry), W4-02 | planned (W3-06b, W4-02) | W3-13 (strip and registry), W3-14 (editor tabs) |
-| 15 | Splits and editor groups | W4-02 "Open to the side" only. Split groups are ide P2; the roadmap's split view (W6-02) is for chats. | partial | W4-02 (groups) |
+| 15 | Splits and editor groups | W4-02 "Open to the side" only. Split groups are ide P2; the roadmap's split view (W6-02) is for chats. | partial | W3-13 (groups, split right and down), W4-02 (open to the side, drag between groups) |
 | 16 | Pop-out windows | ide §4.2 P3; not in the roadmap | missing | W6-02 task, with an ADR 0003 T16 amendment (§3.3) |
-| 17 | An IDE layout: activity rail, side views, bottom panel, chat docked | ux-audit §7: centre tabs, right panel keeps chat state; chat-first default | partial | W3-13 behind U4 |
+| 17 | The layout: chat as the default tab, everything else as tabs beside it, a file explorer, a bottom panel | ux-audit §7: centre tabs, right panel keeps chat state; chat-first default | partial | W3-13 per U4: a design note and mock screenshots first, then the seams |
 | **Navigation** |||||
 | 18 | Quick open (Ctrl+P) | W4-05 | planned (W4-05) | W4-05, earlier (§4) |
 | 19 | Project search and replace | W4-05 | planned (W4-05) | W4-05 |
@@ -95,11 +100,11 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 24 | Blame, file history, conflict merge | W4-04 | planned (W4-04) | W4-04 adds a repository log |
 | 25 | Fetch, pull, push, stash, tags, pull requests and CI | W4-04 C12 says "no fetch or push"; `gh` is brief §8.1 "Later" | missing | W5-08 |
 | **Terminal, run, debug** |||||
-| 26 | Terminal panel | W5-06 "optional shell panel", off by default, wave 5 | partial (late, off) | W3-15, now (U3) |
+| 26 | Terminal panel | W5-06 "optional shell panel", off by default, wave 5 | partial (late, off) | W3-15, now. U3 said yes: Ctrl+\`, hidden at start, never used for chats. |
 | 27 | Task running (npm/pnpm scripts, cargo, `tasks.json`, just, make) | only `.claude/launch.json` dev servers for the browser (W5-01) | missing | W4-11 |
 | 28 | Run and debug | nothing | missing | Run through W4-11. Debug through W6-06 (DAP with installed adapters), last in the track: it is the largest new surface and agent-led work needs it least. |
 | **Language intelligence** |||||
-| 29 | LSP for the common languages | W5-06, wave 5, after W5-01 | planned (W5-06), late | W4-10, wave 4 |
+| 29 | LSP for the common languages | W5-06, wave 5, after W5-01 | planned (W5-06), late | W4-10 (client and host, wave 4) and W4-12 (download, verify, installed servers) |
 | 30 | Diagnostics and a Problems panel | diagnostics in W5-06; no Problems panel | partial | W4-10 |
 | 31 | Go to definition, references, rename, format, hover, signature help, completion | W5-06 through `@codemirror/lsp-client` (all exported by 6.3.1, §6) | planned (W5-06) | W4-10 |
 | 32 | Code actions and quick fixes, inlay hints, workspace symbols | not exported by `lsp-client` 6.3.1 (§6) | missing | W4-10 own extensions over `LSPClient.request` (exported) |
@@ -119,7 +124,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 45 | Hex view | W3-06b view only | partial | W4-02 (hex editing) |
 | **Files on disk** |||||
 | 46 | Large files | W3-06a line index (1 GB in under 1 s); W3-06b large-text viewer; W4-02 size bands (S-IDE-2) | planned (W3-06a, W3-06b, W4-02) | bands move to W3-14 |
-| 47 | Encodings and line endings | W3-06a decodes; W4-02 keeps encoding, BOM and EOL, refuses lossy saves, Convert to UTF-8 | partial | W3-14: decode errors open read-only, mixed EOL asks before normalizing. W4-02: Reopen and Save with encoding, Change EOL. |
+| 47 | Encodings and line endings | W3-06a decodes; W4-02 keeps encoding, BOM and EOL, refuses lossy saves, Convert to UTF-8. ide §4.5 keeps only the majority EOL, so mixed files would be normalized. | partial | W3-14: each line keeps its own break on save, never normalized silently; decode errors open read-only. W4-02: Reopen and Save with encoding, an explicit Change EOL. |
 | 48 | External file changes | W3-06a watcher; W4-02 save conflict; W4-03 clean reload and dirty banner | planned (W4-02, W4-03), late | basic reload and banner move to W3-14 |
 | **Agents** |||||
 | 49 | Agent-aware editing: Claude edits next to the user, with review | W4-03 (attribution, review queue, line comments, chips) and W4-04 (per-turn snapshots) | planned (W4-03, W4-04) | unchanged, forks from W3-14 |
@@ -142,7 +147,7 @@ Highlighting comes from CodeMirror 6 and is MIT throughout:
 - 21 official language packages listed by `@codemirror/language-data` 6.5.2;
 - 103 legacy modes in `@codemirror/legacy-modes` 6.5.5.
 
-Editing comes with W3-14 for every row. Intelligence comes from a detected language server (W4-10). Server licences matter only if U2 chooses to ship them.
+Editing comes with W3-14 for every row. Intelligence comes from a language server that W4-10 runs. W4-12 provides that server: it downloads it on a click from the server's official source, or uses the installed one if the user picks that (U2). Sources, versions, licences and runtimes are in W4-12's catalog table (§3.1).
 
 | Languages | Highlighting | Language server (detected) | View | Edit | WP |
 |---|---|---|---|---|---|
@@ -204,7 +209,7 @@ Editing comes with W3-14 for every row. Intelligence comes from a detected langu
 | JPEG XL | yes | no | Native from Chromium 155 per ide §6; whether WebView2 157 enables it is unverified. Fallback: transcode with `jxl-oxide` 0.12.6 (MIT OR Apache-2.0). | W5-05a |
 | TIFF, TGA, DDS, QOI, PNM, HDR, EXR | transcoded to PNG through `/t/` | no | `image` 0.25 features (today built with png, jpeg, webp and gif only, STATUS W2-09), `tiff` (MIT), `exr` (BSD-3) | W5-05a |
 | HEIC, HEIF | through the Windows Imaging Component codecs when installed, else "Open in Photos" | no | the OS. **Bundling is blocked:** `libheif-rs` 3.0.0 and `libheif-sys` 5.3.2 are MIT bindings over libheif, which is LGPL (guess) | W5-05a |
-| Camera RAW (CR2, CR3, NEF, ARW, DNG, …) | through a WIC raw codec when installed (guess: availability varies by Windows build) | no | the OS. **Bundling is blocked:** `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | W5-05a, U5 |
+| Camera RAW (CR2, CR3, NEF, ARW, DNG, …) | through a WIC raw codec when installed (guess: availability varies by Windows build) | no | the OS. **Bundling is blocked:** `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | W5-05a (no LGPL decoder, U5) |
 | JPEG XR | WIC | no | the OS | W5-05a |
 | PSD | composite image | no | `psd` 0.3.5 (MIT/Apache) or `ag-psd` (MIT) | W5-05a |
 | Image editing | — | not planned (Open with the default app) | — | — |
@@ -254,7 +259,7 @@ All three.js loaders run in a frame with WebGL2 (three 0.187.0, MIT, pinned exac
 | Rhino `.3dm` | yes | no | `rhino3dm` 8.35 (MIT, wasm, hosted locally) | W5-04 |
 | IFC (BIM) | yes | no | `web-ifc` 0.0.80 (MPL-2.0, which is on the allow list; wasm, 25 MB unpacked) | W5-04 (added) |
 | DXF | 2D view | as text | `dxf-parser` 1.1.2 (MIT, last released 2021), drawn with three.js | W5-04 (added, low priority) |
-| STEP, IGES, BREP | through the user's FreeCAD (`FreeCADCmd` converts to GLB or STL on a click; L12) | no | **Bundling is blocked:** OCCT builds are LGPL-2.1: `occt-import-js` 0.0.23, `opencascade.js` 1.1.1 | W5-04, U5 |
+| STEP, IGES, BREP | through the user's FreeCAD (`FreeCADCmd` converts to GLB or STL on a click; L12) | no | **Bundling is blocked:** OCCT builds are LGPL-2.1: `occt-import-js` 0.0.23, `opencascade.js` 1.1.1 | W5-04 (no LGPL exception, U5) |
 | DWG | no | no | not supported | — |
 
 ### 2.9 Archives
@@ -288,15 +293,16 @@ Archives are listed only; entries preview into memory under entry-count and rati
 |---|---|---|
 | Mermaid 12.3 | `elkjs` EPL-2.0 OR GPL-3.0-or-later; `khroma` has no licence field (ide §6) | blocked (L12); source view |
 | pdf.js Liberation fonts | GPL-2.0 with a font exception, inside `pdfjs-dist` (ide §6) | exclude those files by hand (W4-01) |
-| OCCT for STEP/IGES | `occt-import-js` 0.0.23 and `opencascade.js` 1.1.1 are LGPL-2.1 (ide §7.4) | FreeCAD route (L12); exception only per U5 |
-| Camera RAW decoders | `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | WIC route; exception only per U5 |
-| HEIC decoder | `libheif-rs`/`libheif-sys` are MIT bindings over libheif, which is LGPL (guess) | WIC route; exception only per U5 |
+| OCCT for STEP/IGES | `occt-import-js` 0.0.23 and `opencascade.js` 1.1.1 are LGPL-2.1 (ide §7.4) | FreeCAD route (L12); no exception (U5) |
+| Camera RAW decoders | `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | WIC route; no exception (U5) |
+| HEIC decoder | `libheif-rs`/`libheif-sys` are MIT bindings over libheif, which is LGPL (guess) | WIC route; no exception (U5) |
 | RAR | `unrar`/`unrar_sys` say MIT OR Apache-2.0 but bundle unRAR source (guess: restrictive licence) | not supported |
 | Graphviz in `@viz-js/viz` 3.31.0 | MIT field, Graphviz inside (guess: EPL) | review before use; source view meanwhile |
 | `sevenz-rust2` 0.25.0 | Apache-2.0, MSRV 1.93 > 1.91 | MSRV ADR or no 7z |
-| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | W4-04 pins 0.90.0, or raises the MSRV by ADR (the toolchain in use is Rust 1.95, spike-ide environment) |
+| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | **W4-04 pins `gix` 0.90.0** (exact pin). Moving to 0.91 later needs an MSRV ADR. |
 | `jszip` 3.10.2 | `MIT OR GPL-3.0-or-later` | passes (the checker evaluates OR) |
-| Language servers, debug adapters, shells, LibreOffice, FreeCAD | user-installed and only detected | outside the §12.4 gate as long as nothing is bundled (U2) |
+| Language servers | Downloaded by W4-12 on a click from each publisher, never bundled. texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are outside the list; wgsl-analyzer's licence is unknown (NOASSERTION); the Node.js runtime needs a review of its LICENSE. | listed with a notice before download; never in an installer, an offline bundle or THIRD_PARTY_NOTICES (W4-12, "What off the list means") |
+| Debug adapters, shells, LibreOffice, FreeCAD | user-installed and only detected | outside the §12.4 gate while nothing is bundled |
 
 ## 3. Gaps and proposed roadmap changes
 
@@ -304,37 +310,86 @@ Archives are listed only; entries preview into memory under entry-count and rati
 
 Each package follows the roadmap's format.
 
-#### W3-13 IDE shell: layout seams and registries · S
-- **Goal.** Give every IDE package a place to register into, so the IDE lanes run in parallel without editing `AppShell.svelte` (a roadmap §2.2 hotspot). This is the same move as W2-00b.
-- **In.**
-  - The centre tab strip `[Chat] [file …]` with a tab-kind registry, `CENTER_TAB_KINDS`. It is a `ViewEntry` registry like `PANEL_TABS` in `stores/ui.svelte.ts`. It has preview and pinned states and one editor group (split groups come in W4-02). This moves out of W3-06b.
-  - A side-view registry, `SIDE_VIEWS` (Chats, Explorer, Search, Source control, Run), behind an activity rail. Only views that are registered appear.
-  - A bottom panel with a registry, `BOTTOM_PANELS` (Terminal, Problems, Output). It is collapsed by default and toggles on a chord from the key registry. VS Code's Ctrl+J adds a newline in the composer (`lib/chat/composer.ts`), so it can act only outside the composer.
-  - The IDE layout, as an alternative to today's chat-first layout (U4):
-    - rail and side view on the left;
-    - editor groups in the centre;
-    - the open chat docked on the right, keeping `PANEL_TABS`;
-    - the bottom panel.
+#### W3-13 IDE shell: the tabbed layout and its seams · M
+- **Goal.** Own the layout the user asked for (U4, §5): mainly an agentic window, with the chat as the default and pinned tab. Files, previews, diffs, the git view and the browser open as tabs beside the chat, as in VS Code. Every IDE package gets a place to register into, so the IDE lanes run in parallel without editing `AppShell.svelte` (roadmap §2.2 hotspot; the same move as W2-00b).
+- **Phase A: a design note and mock screenshots for the user's review, before any build-out.**
+  - **The note,** `docs/design/ide-layout.md`, covers the layout, the states below, the key table and the open questions, with a recommendation for each.
+  - **The mock** is throwaway and static: HTML and CSS in `spikes/ide-layout-mock/`, using the app's colour tokens and fonts, with no app code and no IPC. It is captured with `playwright-core`, already a devDependency, into `docs/design/ide-layout/*.png`. Only placeholder names and paths appear.
+  - **States to show:**
+    1. a chat alone, which must look as it does today;
+    2. the chat plus two file tabs and a diff tab;
+    3. a split, with the chat on the left and an editor on the right;
+    4. the Files view in the left sidebar;
+    5. the bottom panel with a terminal and Problems;
+    6. the git view as a tab;
+    7. a window under 1100 px wide.
+  - **Questions the note answers, each with a recommendation:**
+    1. **Tab scope.** Tabs could belong to the project, the chat or the window. Recommended: the project. Switching chats inside a project keeps the file tabs; switching projects swaps the whole set.
+    2. **The chat tab.** Recommended: one pinned tab that shows the chat selected in the sidebar. It can never be closed. "Open chat in a new tab" adds a second chat tab, so two chats can sit in a split.
+    3. **The Explorer.** Two options: a switchable sidebar view, or a Files section under the projects-and-chats tree. Recommended: the switchable view, as a segmented header at the top of the existing sidebar: [Chats] [Files] [Search] [Git]. It keeps the agentic look and needs no separate icon rail.
+    4. **The chat's right panel** (Changes, Todos, Usage, Plan, Folders). Recommended: it stays visible while a file tab is active, so the agent's changes stay in view during editing. The alternative is that it follows the chat tab.
+    5. **The tab strip while only the chat tab exists.** Recommended: hidden, so the window looks as it does today.
+    6. **Splits.** Editor groups can split right and down, and the chat tab may sit in any group. "Open to the side" from a chat link opens the file in the next group.
+    7. **Bottom panel.** Hidden at start, with its height remembered per project. Its tabs are Terminal, Problems and Output.
+  - **Gate.** The lead shows the screenshots to the user. Phase B starts only after the user's yes or changes.
+- **Phase B: the seams.**
+  - **Centre tab strip.** It uses a tab-kind registry, `CENTER_TAB_KINDS`: a `ViewEntry` registry like `PANEL_TABS` in `stores/ui.svelte.ts`, which also keeps the hotspot rule. The strip has:
+    - the pinned chat tab, preview and pinned file tabs, dirty marks, an overflow menu and drag to reorder;
+    - editor groups with split right and split down, built on `paneforge` 1.0.2 (MIT). This moves here from W4-02, because U4 wants splits from the start.
 
-    The choice is remembered per project.
-  - IDE chords in `lib/keys.ts` (Ctrl+P, Ctrl+Shift+F/E/G, Ctrl+`), with a collision test against reserved chords and the existing bindings.
-    - **Known collision:** `lib/keys.ts` binds Ctrl+K to the palette, so the planned Ctrl+K V (ide §4.2, W4-02) cannot work as a chord. Proposed: Ctrl+Shift+V for the Markdown preview, plus a palette command for "to the side".
-    - Ctrl+` must also work while a shell terminal has focus. Today every key except the reserved Ctrl+Shift chords goes to the PTY there.
-  - Skeletons for the later packages:
-    - `lib/workspace/{ports,ipc}.ts` against the command names of ide §9 (W3-06b listed these as new; they move here);
-    - `lib/dev/mocks/workspace.ts`;
-    - `lib/i18n/en/workspace.ts`.
-- **User sees.** With the IDE layout off, nothing changes. With it on, an empty Explorer and a bottom panel.
-- **Areas.** `components/AppShell.svelte`, `components/layout/*` (new), `stores/ui.svelte.ts` (three registries), `lib/keys.ts`, `lib/workspace/{ports,ipc}.ts` (new), `lib/dev/mocks/workspace.ts` (new), `lib/i18n/en/workspace.ts` (new).
-- **Depends on.** W2-00b (merged). It forks now and runs in parallel with W3-06a: the two share no files, since W3-06a is Rust plus `tauri.conf.json`.
-- **Accept.**
-  - Registry tests: ids are unique and every id has a view.
-  - ui-snapshot of both layouts on the dev-mock page.
-  - With the IDE layout off, the chat view's snapshot is unchanged.
+    Each owning WP registers its kinds: file (W3-14), preview (W3-06b), diff and review (W4-03), git (W4-04), browser (W4-08b).
+  - **Sidebar views.** A registry, `SIDEBAR_VIEWS` (Chats, Files, Search, Git, Run), in the form the note decides.
+  - **Bottom panel.** A registry, `BOTTOM_PANELS` (Terminal, Problems, Output), hidden at start.
+  - **Layout state per project** (tabs, groups, sidebar view, panel height), kept in a store and restored on start.
+  - **Key table** in `lib/keys.ts`, with a collision test (below).
+  - **Skeletons:** `lib/workspace/{ports,ipc}.ts` against the command names of ide §9 (W3-06b listed these as new; they move here), `lib/dev/mocks/workspace.ts`, `lib/i18n/en/workspace.ts`.
+- **Key table.** It is checked against `lib/keys.ts` and `lib/chat/composer.ts` at `7c24930`:
+
+  | Chord | Action | Notes |
+  |---|---|---|
+  | Ctrl+\` | toggle the terminal panel | It must also work while a shell terminal has focus. Today every key there except the Ctrl+Shift chords goes to the PTY. |
+  | Ctrl+P | quick open (W4-05) | free today |
+  | Ctrl+Shift+E, Ctrl+Shift+F, Ctrl+Shift+G | Files, Search and Git views | W6-02 plans Ctrl+Shift+E and Ctrl+Shift+M for its own uses. This table wins, and W6-02 rechecks. |
+  | Ctrl+Shift+V | Markdown preview to the side (W4-02), only while a Markdown editor has focus | **Replaces Ctrl+K V**, because Ctrl+K is the palette in `lib/keys.ts`. Inside CodeMirror a paste inserts text only, so taking over the plain-text paste chord there loses nothing (W4-02 checks this). The preview "in place" is a palette command and an editor title button. |
+  | Ctrl+Tab, Ctrl+PageUp, Ctrl+PageDown | next and previous tab | |
+  | Ctrl+W | close the tab | never closes the chat tab |
+  | Ctrl+\ | split right | |
+  | Ctrl+1 | focus the chat tab | |
+  | Ctrl+S | save (W3-14) | |
+  | Ctrl+J | not used | it is the composer's newline |
+  | Ctrl+K, Ctrl+Shift+P, Ctrl+,, Ctrl+B, Ctrl+Shift+N | unchanged | palette, palette, settings, sidebar, new chat |
+- **User sees.**
+  - Phase A: screenshots to review.
+  - Phase B: with only the chat open, the window as today. Opened files appear as tabs beside the chat, and a split shows the chat and a file side by side.
+- **Areas.**
+  - Phase A: `docs/design/ide-layout.md` (new), `docs/design/ide-layout/*.png` (new), `spikes/ide-layout-mock/` (new).
+  - Phase B:
+    - `components/AppShell.svelte`;
+    - `components/layout/{TabStrip,EditorGroups,SidebarViews,BottomPanel}.svelte` (new);
+    - `stores/ui.svelte.ts` (the three registries) and `stores/layout.svelte.ts` (new);
+    - `lib/keys.ts` and its test;
+    - `components/Sidebar.svelte` (the view header only);
+    - `lib/workspace/{ports,ipc}.ts`, `lib/dev/mocks/workspace.ts`, `lib/i18n/en/workspace.ts`;
+    - `apps/desktop/package.json` (`paneforge`).
+- **Depends on.** Nothing unmerged; W2-00b's registries are on `main`.
+  - **Phase A starts now.**
+  - Phase B starts after the user's review. It shares no files with W3-06a.
+- **Accept (phase B).**
+  - Registry tests: ids are unique, every id has a view, and the chat tab kind exists and is pinned.
+  - With only the chat tab open, the ui-snapshot of today's chat scenarios is unchanged.
+  - The chat tab cannot be closed by Ctrl+W, a middle click or Close others.
+  - Two groups, a tab moved between them, and the same layout after a restart, in a dev-mock run.
+  - The key-collision test passes, including with composer focus (Ctrl+J stays the newline) and with shell-terminal focus (Ctrl+\` still toggles).
   - No new IPC command.
-  - The key collision test passes.
-- **Constraints.** C6 (neutral chrome: no vendor marks in the rail); brief §8.7.
-- **Risks.** Layout churn. Chat-first stays the default until U4 is answered.
+- **Constraints.**
+  - C6: neutral chrome, so no vendor names or logos in tabs, views or icons. "Open in VS Code" stays a text menu item.
+  - Brief §8.7: keys stay configurable.
+  - C4: no layout action writes to a chat. Opening a chat tab never sends anything.
+- **Risks.** Layout churn in the user's daily app. Phase B merges only while the chat-alone snapshot is unchanged.
+- **Dispatch.**
+  - Worktree `E:\workspace\dardanus-wt\w3-13`, branch `task/w3-13`. Own dev ports and data root (CLAUDE.md dev loop); fake-claude only.
+  - Rules: never `git stash`; merge `main` before reporting.
+  - Phase A reports with the note and the PNGs; phase B is a second report.
 
 #### W3-14 Editor MVP: tree, tabs, editing and save · L
 - **Goal.** The first usable editor: open, edit and save project files next to running chats, right after W3-06a (ide §3, §4.3, §4.5; S-IDE-2). It takes W4-02's core and W3-06b's code viewer.
@@ -342,7 +397,8 @@ Each package follows the roadmap's format.
   - **Rust (`dardanus-workspace`).** W3-06a has no write path, so this package adds it:
     - `fs_write_text(root, path, text, meta, expected)`:
       - the guard runs on the parent folder;
-      - the text is encoded with the file's encoding, BOM and EOL; lossy encodes are refused;
+      - the text is encoded with the file's encoding and BOM, and lossy encodes are refused;
+      - line breaks are written exactly as the text carries them. Rust never converts them (see "Line endings" below);
       - it writes a temp file in the same folder, flushes it, then calls `ReplaceFileW`;
       - a read-only file asks first; a sharing violation is retried briefly, then reported as `inUse`;
       - an `expected {size, mtimeNs, sha256}` mismatch returns `Conflict` and writes nothing.
@@ -353,12 +409,12 @@ Each package follows the roadmap's format.
       - `fs_trash`, to the Recycle Bin. The WP picks `trash` 5.4.0 (MIT) or `IFileOperation`.
     - Protected names are refused anywhere. Moves across roots are refused.
     - If W3-06a's read does not return `FileVersion`, this package adds it.
-  - **Explorer side view:**
+  - **Files sidebar view** (registered in W3-13's `SIDEBAR_VIEWS`):
     - a lazy, virtualized tree over W3-06a's listing: ignored entries dimmed, junctions badged, protected entries never listed;
     - New File, New Folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, with a confirm), drag-move with a confirm;
     - Copy path and relative path; Reveal in Explorer (W3-06a's `open_external`); multi-select;
     - a root switcher: the open chat's root, the project, and its worktrees (W2-11).
-  - **Editor.** CodeMirror 6, pinned exactly:
+  - **Editor.** CodeMirror 6 (U1: L8 stands), pinned exactly:
     - packages: `view`, `state`, `language`, `language-data`, `legacy-modes`, `search`, `commands`, `autocomplete`, `merge`, `@lezer/highlight`, and `@replit/codemirror-indentation-markers` 6.5.3 (MIT);
     - multi-cursor and rectangular selection;
     - find and replace in the file (regex, case, whole word, in selection);
@@ -367,22 +423,28 @@ Each package follows the roadmap's format.
     - whitespace and wrap toggles;
     - the language from the extension, the file name or the shebang, through `language-data`;
     - one dark theme that matches the app.
+
+    The component exposes an extension registry, `EDITOR_EXTENSIONS` (§4.2), so later WPs add compartments without editing it.
   - **Size bands** (spike-ide recs 16-17):
     - all features up to 5 MB;
     - the plain editor (no highlighting, folding or bracket matching, wrap off) above 5 MB or when the longest line is over 128 KiB;
     - above 20 MB, a "too large to edit" placeholder with "Open read-only" (W3-06b's large-text viewer) and "Open externally".
-  - **Text model safety:**
-    - W3-06a's `TextMeta` shows in an editor footer: line and column, selection count, language, encoding, EOL, indentation. It moves into W3-11's status bar when that lands.
-    - A file that decoded with errors opens read-only, with "Reopen with encoding…". Saving replacement characters would change the file.
-    - A file with mixed line endings shows the counts and asks once before the first save normalizes them. ide §4.5 keeps only the majority EOL, so byte-for-byte round trips hold only for uniform files.
-  - **Tabs:** preview and pinned, a dirty mark, Close others, Close to the right, restored per root; Ctrl+S, Save All, Ctrl+W.
+  - **Line endings: preserved per line, never normalized silently.**
+    - CodeMirror keeps lines without their breaks. W3-14 adds an EOL map: a state field holding each line's break (CRLF, LF or CR). It is built from the bytes at load and mapped through every change.
+    - Unchanged lines keep their own break. A break the user types or pastes gets the file's majority kind; once W4-02 lands, EditorConfig's `end_of_line` decides instead.
+    - Saving joins the lines with their own breaks, and the final newline stays as it was.
+    - The footer shows "Mixed: CRLF 120, LF 3". The only way to convert is W4-02's explicit "Change EOL" command.
+    - This replaces ide §4.5's majority-EOL rule for mixed files.
+  - **Decoding errors.** A file that decoded with errors opens read-only, with "Reopen with encoding…". Saving its replacement characters would change the file.
+  - **Editor footer** (it moves into W3-11's status bar when that lands): line and column, selection count, language, encoding, EOL state, indentation.
+  - **Tabs** (W3-13's strip, kind `file`): preview and pinned, a dirty mark, Close others, Close to the right, restored per project; Ctrl+S, Save All, Ctrl+W.
   - **Autosave** (L11):
     - on by default: after 1 s idle and on focus change;
     - never across a conflict;
     - never while the file has an agent write in flight. That means an Edit, Write, MultiEdit or NotebookEdit `toolCallStarted` without its `toolCallFinished`, or an open permission card for that path, read from the sessions store.
     - The switch to turn autosave off ships with the drafts in W4-02, so an unsaved buffer is never left without a copy.
   - **Disk changes** (moved forward from W4-03):
-    - A clean buffer reloads by `diff(a, b, {scanLimit: 500, timeout: 100})`. When the result is crude, the line-and-column fallback applies. The reload is one transaction with `userEvent: "reload.external"` and `addToHistory: false` (spike-ide rec 18).
+    - A clean buffer reloads by `diff(a, b, {scanLimit: 500, timeout: 100})`. When the result is crude, the line-and-column fallback applies. The reload is one transaction with `userEvent: "reload.external"` and `addToHistory: false` (spike-ide rec 18). The EOL map is rebuilt from the new bytes.
     - A dirty buffer gets a banner with three choices:
       - **Keep mine**: a version-checked write, only on the click;
       - **Take disk**;
@@ -392,17 +454,29 @@ Each package follows the roadmap's format.
   - **CSP check** (spike-ide rec 19): ui-snapshot asserts that `.cm-scroller` computes `overflow-x: auto`.
 - **Out.**
   - Images, media, PDF and hex (W3-06b, W4-01).
-  - Groups, drafts, settings and keymaps (W4-02).
-  - Attribution and review (W4-03); git decorations (W4-04); quick open and search (W4-05); LSP (W4-10).
-- **User sees.** An Explorer and editable tabs. Agent edits appear in open files without losing the cursor.
-- **Areas.** `crates/dardanus-workspace/src/{write,ops}.rs` (new), the workspace command module in `apps/desktop/src-tauri/src/` (its own file per §4.3), `ipc/acl_commands.rs`, `lib/workspace/{store.svelte,buffers,autosave}.ts`, `components/workspace/{FileTree,CodeEditor,ConflictBanner,EditorFooter}.svelte`, the Explorer and code-tab registrations, `apps/desktop/package.json` (CodeMirror pins), `docs/design/workspace.md`, `docs/perf/`.
-- **Depends on.** W3-06a, W3-13, W2-14 (merged).
+  - Drafts, settings, keymaps and Change EOL (W4-02).
+  - Attribution and review (W4-03); git decorations (W4-04); quick open and search (W4-05); LSP (W4-10, W4-12).
+- **User sees.** A Files view and editable tabs beside the chat. Agent edits appear in open files without losing the cursor.
+- **Areas.**
+  - `crates/dardanus-workspace/src/{write,ops}.rs` (new);
+  - the workspace command module in `apps/desktop/src-tauri/src/` (its own file per §4.3), `ipc/acl_commands.rs`;
+  - `lib/workspace/{store.svelte,buffers,eol,autosave}.ts` (new);
+  - `components/workspace/{FileTree,CodeEditor,ConflictBanner,EditorFooter}.svelte` (new);
+  - the Files-view and file-tab registrations (one line each in `stores/ui.svelte.ts`);
+  - `apps/desktop/package.json` (the CodeMirror pins), `docs/design/workspace.md`, `docs/perf/`.
+- **Depends on.** W3-06a (running), W3-13 phase B, W2-14 (merged).
+  - It cannot start yet.
+  - Its Rust half (`write.rs`, `ops.rs`, the command file) may fork as soon as W3-06a merges.
+  - The UI half follows W3-13 phase B.
 - **Accept.**
   - Encodings:
-    - CP1251, CP866, UTF-16LE with a BOM and CRLF files round-trip byte for byte;
+    - CP1251, CP866 and UTF-16LE with a BOM round-trip byte for byte;
     - a lossy save is refused;
-    - a mixed-EOL file is not normalized without the confirm;
     - a file with decode errors opens read-only.
+  - **Line endings:**
+    - A file mixing CRLF, LF and CR lines, opened and saved without edits, is byte-identical.
+    - Saved after editing one line, it differs from the original only in that line.
+    - Vitest covers the EOL map: insert, delete across breaks, multi-line paste, undo and redo.
   - A save after an outside change returns `Conflict` and writes nothing. Keep mine writes only after the click.
   - Autosave waits while fake-claude has an Edit in flight on that file, and resumes after `toolCallFinished`.
   - Reloads:
@@ -420,15 +494,22 @@ Each package follows the roadmap's format.
   - Autosave racing agents: the guards plus the conflict path.
   - Encoding misdetection: never convert by itself.
   - Scope creep: everything beyond this list goes to W4-02.
+- **Dispatch.**
+  - Worktree `E:\workspace\dardanus-wt\w3-14`, branch `task/w3-14`, own ports and data root, fake-claude only.
+  - Rules: never `git stash`; new commands go into `ipc/acl_commands.rs`; merge `main` before reporting.
+  - Its ADRs are "Editor engine" (L8, U1) and "Autosave and concurrent agent edits" (L11, with the EOL rule).
 
 #### W3-15 Terminal panel · M
-- **Goal.** Shell terminals in the bottom panel, so builds, tests and git commands run without another app (ide §4.8; brief §8.1 "extra terminal tabs"). Moved out of W5-06 (U3).
+- **Goal.** Shell terminals in the bottom panel, so builds, tests and git commands run without another app (ide §4.8; brief §8.1 "extra terminal tabs"). Moved out of W5-06.
+- **Decision U3 (2026-11-24).** Yes:
+  - a shell terminal panel on Ctrl+\`, hidden at start, never used for Claude chats;
+  - it **does not revert** the 2026-11-22 decision "no terminal in the UI" for chats. Chats stay on the structured transport with no terminal view (ADR 0008). The panel only runs the user's own shells, and no chat writes to it or reads from it.
 - **In.**
   - **Host.** `shells.rs` reuses two things:
     - `dardanus-pty`: `PtySession::spawn` with an absolute program and an explicit environment block, in a kill-on-close job;
     - the raw-byte channel pattern of `terminals.rs`: `InvokeResponseBody::Raw`, `MAX_WRITE_BYTES` and the size checks.
   - **Shells,** found by absolute path: PowerShell 7, Windows PowerShell, cmd, Git Bash next to the `git.exe` that `dardanus-git` locates, and WSL when `wsl.exe` exists. The detection details are the WP's own (guess).
-  - **Working folder:** the side view's root (chat cwd, worktree or project).
+  - **Working folder:** the sidebar view's root (chat cwd, worktree or project).
   - **Environment:**
     - the user's default environment block (`CreateEnvironmentBlock`, as `dardanus-git` and the adapter use), plus `TERM_PROGRAM=Dardanus` only (C3);
     - no `DARDANUS_*`, profile or bridge variables;
@@ -436,43 +517,65 @@ Each package follows the roadmap's format.
   - **Terminal UI:**
     - xterm.js 6.0.0 with the pinned `fit` and `unicode11` addons, plus `@xterm/addon-search` 0.16.0 and `@xterm/addon-web-links` 0.12.0 (both MIT);
     - URLs open through the link dialog; paths inside the roots open in the editor on Ctrl+click;
-    - several terminals, split, rename, kill, clear; Ctrl+`.
+    - several terminals, split, rename, kill, clear;
+    - Ctrl+\` toggles the panel even while a terminal has focus (W3-13's key table).
   - **Output handling:** scrollback stays in memory with a cap; nothing is persisted or logged. OSC 52 may write the clipboard and never reads it (C2 text).
 - **Out.**
   - Tasks (W4-11).
+  - Any chat integration.
   - "Run selection in terminal" is not planned: it would write app-chosen bytes into a shell PTY. Tasks run as their own processes instead.
-- **User sees.** Ctrl+` opens a shell in the chat's folder.
-- **Areas.** `apps/desktop/src-tauri/src/shells.rs` (new), `ipc/acl_commands.rs`, `lib/terminal/*` (reused), `components/terminal/TerminalPanel.svelte` (new), the bottom-panel registration, a Terminal settings section.
-- **Depends on.** W3-13. It runs in parallel with W3-06a and W3-14: no shared files apart from `ipc/acl_commands.rs`, where conflicts are line-level.
+- **User sees.** Ctrl+\` opens a shell in the chat's folder. Nothing appears until then.
+- **Areas.** `apps/desktop/src-tauri/src/shells.rs` (new), `ipc/acl_commands.rs`, `lib/terminal/*` (reused), `components/terminal/TerminalPanel.svelte` (new), the `BOTTOM_PANELS` registration (one line), a Terminal settings section (`SETTINGS_SECTIONS`, one line), `apps/desktop/package.json` (two xterm addons).
+- **Depends on.** W3-13 phase B, for its two registration lines only.
+  - **It can start now:** the host, detection, environment, write counter, the component and their tests are standalone.
+  - It rebases on W3-13 phase B to register the panel and the chord.
+  - It shares no files with W3-06a or W3-14, apart from `ipc/acl_commands.rs`, where conflicts are line-level.
 - **Accept.**
   - A write counter shows PTY writes only from key, paste and resize events.
   - The child environment equals the user's default block plus `TERM_PROGRAM`, checked by a poisoned-parent test like `env.rs`'s.
   - Closing the app leaves no shell process (the job).
   - A 100 MB flood keeps the UI frame p95 under 16 ms (as in S1).
   - A file-access trace shows no scrollback on disk.
-- **Constraints.** C4 (only the user's keys and pastes); C3; C2 (no recording; OSC 52 write only); C12; brief §11 (lazy start).
+  - The panel is hidden at start.
+  - No code path connects a chat's session to a shell (a source check: `shells.rs` imports nothing from the sessions modules).
+- **Constraints.** C4 (only the user's keys and pastes); C3; C2 (no recording; OSC 52 write only); C12; brief §11 (lazy start); ADR 0008 (chats keep no terminal).
 - **Risks.**
   - Users expect "Run selected text"; the tip explains why it is absent.
   - WSL path mapping for links (guess).
+- **Dispatch.**
+  - Worktree `E:\workspace\dardanus-wt\w3-15`, branch `task/w3-15`, own ports and data root.
+  - Rules: never `git stash`; new commands go into `ipc/acl_commands.rs`; merge `main` before reporting.
+  - Its ADR, "Terminal panel", records U3 and that the chats' no-terminal rule stands.
 
 #### W4-10 Language servers for the user · L
-- **Goal.** Code intelligence from installed language servers (ide §4.9; L16). It is split from W5-06 because the user-facing part does not need W5-01's SDK MCP route.
+- **Goal.** Code intelligence from language servers that Dardanus hosts (ide §4.9; L16; U2). It is split from W5-06 because the editor's own LSP features do not need W5-01's SDK MCP route. W4-12 supplies the servers.
+- **How the CodeMirror client talks to a server Dardanus hosts.** There is no socket, no port and no MCP:
+  1. **The TypeScript side.** `LSPClient` takes a `Transport`: `send` and `subscribe` over JSON strings (ide §3.1). Dardanus's `Transport` is a thin TypeScript object:
+     - `send` calls `invoke('lsp_send', {server, message})`;
+     - `subscribe` listens on a `tauri::ipc::Channel<String>`, opened once per server by `lsp_attach(server, channel)`.
+  2. **The child.** `dardanus-lsp` in Rust owns the server child through `dardanus_pty::process::PipeConfig`: an absolute program, a complete explicit environment, a kill-on-close job, no console window. Two threads move the bytes:
+     - one writer thread frames each outgoing message with `Content-Length` and writes it to the child's stdin;
+     - one reader thread parses frames from stdout and pushes each message, in order, to the channel.
+
+     stderr goes to the capped Output buffer.
+  3. **What Rust enforces.** It does not rewrite messages. It enforces a size cap per message (16 MiB, a guess to calibrate) and the server's lifetime:
+     - one server per (server id, root);
+     - started by `lsp_start(server, root)` only after the trust and confirmation checks;
+     - stopped when the last editor of that root closes, after an idle delay, or with the app, through the job.
+  4. **The Workspace** (lsp-client's pluggable part):
+     - it maps `file://` URIs to (root, relative path) through W3-06a's guard;
+     - it gives the client the open buffers from W3-14's store;
+     - documents a server names that are not open are read with `fs_read_text`.
+  5. **Which servers run.** W4-12's resolver hands over each server as a `ServerLaunch {program, args, env_additions, version, source}`.
+
+  W5-01's SDK MCP route is not involved. Only W5-06 (diagnostics offered to Claude) needs it.
 - **In.**
   - **`crates/dardanus-lsp`** (new):
-    - Content-Length JSON-RPC framing over a child's stdio, kept generic so that W6-06's DAP client reuses it;
+    - the framing above, kept generic so that W6-06's DAP client reuses it;
     - the lifecycle: `initialize`, `shutdown`, `exit`;
     - one automatic restart after a crash, then a Restart button;
     - stderr kept in memory with a cap for the Output panel, never written to log files.
-  - **Detection only, per language.** Sources:
-    - absolute `PATH` entries, as `dardanus-git` locates git;
-    - rustup's toolchain folder and the user's global npm and pip folders (guess on the exact folders);
-    - Dardanus settings;
-    - a read-only prefill from the `.lsp.json` of the profile's Claude plugins (ide §4.9).
-
-    A project-local binary (for example under `node_modules\.bin`) counts as repository code (C10) and gets its own confirmation. Nothing is downloaded (U2).
-  - **Trust and environment.**
-    - The folder's Dardanus trust plus a first-start confirmation per server and folder (L16).
-    - The environment is the user's default block (C3).
+  - **Trust.** The folder's Dardanus trust plus a first-start confirmation per server and folder (L16). The environment is the user's default block plus the launch's additions (C3).
   - **Features from `@codemirror/lsp-client` 6.3.1** (MIT), all exported in that version:
     - completion, hover, signature help;
     - definition, declaration, type definition, implementation, references;
@@ -484,29 +587,170 @@ Each package follows the roadmap's format.
     - inlay hints, optional.
   - **Edits and content from servers** (rename, code actions, `workspace/applyEdit`):
     - applied only in response to a user command, shown as a preview list, through W3-14's version-checked save path and the guard;
-    - an unsolicited `applyEdit` is refused;
+    - an unsolicited `applyEdit` is answered `applied: false`;
     - `window/showDocument` with an external URI goes through the link dialog;
     - hover Markdown goes through the safe renderer (brief §9.2).
-  - **Problems panel** (bottom-panel registry) over all open files, plus gutter and scrollbar marks. "Add to chat" on a diagnostic makes a composer chip, which is only a draft (C4).
+  - **Problems panel** (registered in `BOTTOM_PANELS`) over all open files, plus gutter and scrollbar marks through `EDITOR_EXTENSIONS`. "Add to chat" on a diagnostic makes a composer chip, which is only a draft (C4).
   - **Format on save:** off by default, per language.
-  - **Settings:**
-    - Settings › Languages lists the servers found, with version and path, and a per-project switch.
+  - **Settings.**
+    - The Languages section has a per-language panel: enable, format on save, which server. W4-12 owns the servers panel in the same section.
     - Settings › Performance shows servers that Claude's own LSP plugins also run.
-- **Out.** Diagnostics offered to Claude (W5-06). Debugging (W6-06).
+- **Out.**
+  - Downloading, verifying and detecting servers (W4-12).
+  - Diagnostics offered to Claude (W5-06).
+  - Debugging (W6-06).
 - **User sees.** Completion, go to definition, rename, quick fixes and a Problems panel in trusted folders.
-- **Areas.** `crates/dardanus-lsp/` (new), `crates/fake-lsp/` (new, a test server like fake-claude), the `Cargo.toml` members, `apps/desktop/src-tauri/src/lsp.rs` (new), `ipc/acl_commands.rs`, `components/workspace/lsp/*`, `components/workspace/ProblemsPanel.svelte`, the Languages settings section, `apps/desktop/package.json` (`@codemirror/lsp-client`).
-- **Depends on.** W3-14, W3-13, W2-08 (trust, merged), L16.
+- **Areas.** `crates/dardanus-lsp/` (new), `crates/fake-lsp/` (new, a test server like fake-claude), the `Cargo.toml` members, `apps/desktop/src-tauri/src/lsp.rs` (new), `ipc/acl_commands.rs`, `lib/workspace/lsp/{transport,workspace}.ts` (new), `components/workspace/lsp/*`, `components/workspace/ProblemsPanel.svelte`, `components/settings/languages/FeaturesPanel.svelte`, `apps/desktop/package.json` (`@codemirror/lsp-client`).
+- **Depends on.**
+  - Hard: W3-14, W3-13 phase B, W2-08 (trust, merged), L16.
+  - W4-12's resolver contract, contract first: W4-12 fixes `ServerLaunch` and a stub resolver with a Custom-command source in `docs/design/lsp.md` early. W4-10 builds against fake-lsp through that stub and rebases on W4-12 before it merges.
 - **Accept.**
-  - fake-lsp drives each feature in CI.
+  - fake-lsp drives each feature in CI over the real channel transport.
   - No server starts in an untrusted folder or before its confirmation (a spawn counter). A project-local server asks separately.
   - Edits:
     - an unsolicited `applyEdit` changes nothing;
     - a rename that touches a file outside the roots is refused;
     - a rename is a version-checked user write after its preview.
   - A server's stderr never reaches `<DARDANUS_HOME>\logs\`.
-  - Real servers sit behind a feature flag for a manual check: rust-analyzer, typescript-language-server, pyright.
-- **Constraints.** C10; brief §9.7 (never `executeCode`; this WP offers nothing to Claude); C3; C12 (Dardanus downloads nothing; a server's own network use is the server's); C2 (the guard on server-driven edits); C4 (chips are drafts); C11 (diagnostics are data).
+  - Message order is kept under a 10 MB `didOpen` (a fake-lsp echo test).
+  - Killing the app leaves no server process.
+  - A manual check with real servers supplied by W4-12: rust-analyzer, typescript-language-server, basedpyright.
+- **Constraints.** C10; brief §9.7 (never `executeCode`; this WP offers nothing to Claude); C3; C12 (Dardanus downloads nothing here; W4-12 owns downloads); C2 (the guard on server-driven edits); C4 (chips are drafts); C11 (diagnostics are data).
 - **Risks.** Memory when a server also runs inside Claude's LSP plugin. Windows file-URI casing against canonical paths.
+
+#### W4-12 Language-server manager: download, verify and host · L
+- **Goal.** U2, in the user's words: "нужно чтобы приложение могло скачивать само и хостить само" ("the app itself must be able to download and host [the servers]"). Code intelligence then works without installing anything by hand, and installed servers stay usable when the user picks them.
+- **In.**
+  - **Catalog.** It is embedded in the binary under `crates/dardanus-lsp-manager/catalog/`. Each server entry holds:
+    - its id, languages and file kinds;
+    - the pinned version, the official source and the per-platform asset (Windows x64 and arm64);
+    - the expected SHA-256, or the npm `integrity`;
+    - the publisher's signature scheme and pinned public key, where the publisher signs;
+    - the licence (SPDX) with a link to its text;
+    - the runtime it needs, the launch command and the size.
+
+    A dev-only script, `scripts/update-lsp-catalog.mjs`, fetches new releases, computes the hashes and writes a diff for review. The catalog changes only through a reviewed commit.
+  - **Sources.** Each server's official release source only, named per entry in the table below: GitHub releases, the npm registry, nodejs.org, the Go module proxy, HashiCorp's release site, and so on.
+    - The HTTP client allows only that entry's hosts, plus the download redirect hosts those sources use (for GitHub release assets; the exact hosts are the WP's, guess).
+    - HTTPS only, no cookies, a plain `Dardanus/<version>` user agent, size and time caps.
+    - A catalog entry that names an Anthropic or OpenAI host fails a unit test (C12).
+  - **When it downloads.** Only on the user's click in Settings › Languages, or from a per-language prompt the first time a file of that language opens. For example: "Python: download basedpyright 1.40.2 (MIT, about 19 MB, from the npm registry)? [Download and use] [Use installed …] [Not now] [Never for Python]". Nothing downloads at startup or in the background, and "Never" sticks.
+  - **Verify and store.**
+    - It downloads into `<DARDANUS_HOME>\lsp\.partial\` and verifies before anything is extracted:
+      - the catalog's SHA-256 (or the npm `integrity`, sha512) must match;
+      - where the source also publishes a check, that is verified too: the GitHub asset `digest`, a `.sha256` file (ruff), a minisign signature (zls `.minisig`, through `minisign-verify` 0.3.0, MIT, with the key pinned in the catalog), npm registry `signatures`, and Node.js's `SHASUMS256.txt`. Its `.sig` is checked if the WP adds OpenPGP checking.
+    - It extracts with caps: no absolute or `..` entries, no links or reparse points, file-count and size caps (`zip`, `tar` plus `flate2`).
+    - It writes `install.json` (server, version, source URL, archive hash, every file's SHA-256, licence, install time), then renames the folder to `<DARDANUS_HOME>\lsp\<server>\<version>\`. The protected DACL of `DARDANUS_HOME` applies.
+    - Before the first start in each app run, it checks the executable's hash against `install.json`. A mismatch refuses to start and offers Reinstall.
+    - Remove is in Settings, which also shows the disk use.
+  - **Runtimes.** Servers published on npm need Node.js.
+    - **Node.js itself.** The manager offers a pinned Node.js LTS from `nodejs.org/dist` into `<DARDANUS_HOME>\lsp\node\<version>\`, used only to run servers. On 2026-11-24 that is v26.13.1 (released 2026-11-10); `node-v26.13.1-win-x64.zip`, `SHASUMS256.txt`, `.sig` and `.asc` all exist. Alternatively the installed Node, if the user picks it, checked against the server's `engines` (for example, `typescript-language-server` 6.1.0 needs Node 22.22.2 or later).
+    - **Packages with no dependencies** (`pyright`, `basedpyright`, `typescript-language-server`, `@tailwindcss/language-server`) are one tarball each. It is fetched from the registry and verified by `integrity`; npm never runs.
+    - **Packages with dependencies** (direct dependency counts: `vscode-langservers-extracted` 16, `yaml-language-server` 13, `bash-language-server` 8, `svelte-language-server` 20) install with the pinned Node's own npm from a lockfile shipped in the catalog: `npm ci --ignore-scripts --no-audit --no-fund`. So every tarball is integrity-checked and no install script runs.
+    - **Other runtimes** come from the user's installs only, and the prompt says what is missing: Java (Eclipse JDT LS), .NET (OmniSharp, csharp-ls), Go (gopls is built with `go install`; golang/tools publishes no binaries), Elixir, PowerShell. Downloading those runtimes is not planned; the Temurin and .NET licences were not checked (guess).
+  - **Installed servers.**
+    - Detection per catalog entry: absolute `PATH` entries (as `dardanus-git` finds git), rustup's toolchain folder, and the user's global npm and pip folders (guess on the exact folders).
+    - The user picks per language: Managed (downloaded), Installed (a found path) or Custom (a path and arguments they enter).
+    - A project-local binary (`node_modules\.bin`) is repository code (C10) and needs its own confirmation.
+  - **Updates.**
+    - No automatic checks. "Check for updates" runs on a click. An opt-in setting, "Check for language-server updates when Dardanus starts", is off by default and checks at most once a day.
+    - A newer version is installed only on a click.
+    - A version newer than the catalog's is offered only with the source's own digest or signature, and with the note "not in Dardanus's reviewed catalog".
+  - **Hosting.** The manager hands W4-10 a `ServerLaunch`. The editor's client reaches the server over an IPC channel, as W4-10's "How the CodeMirror client talks to a server Dardanus hosts" describes: no socket, no port, no MCP, so nothing waits for W5-01. W4-10 starts it as a pipe child in the kill-on-close job (`dardanus_pty::process::PipeConfig`), with the user's default environment block (C3), only in a trusted folder and after the first-start confirmation per server and folder (L16).
+  - **Licences.**
+    - Every catalog entry carries its licence. Settings and the prompt show it with a link.
+    - A licence outside the §12.4 list gets a notice: "<server> is licensed under <licence>, which is not one of the licences Dardanus itself ships under. It is downloaded from <source> and runs as a separate program."
+    - Such binaries never go into an installer, an offline bundle or THIRD_PARTY_NOTICES.
+  - **Never offered:**
+    - servers whose licence ties them to the publisher's own products, such as Pylance or the Microsoft C/C++ extension's server (licence terms to recheck; guess);
+    - servers without a clear licence, until reviewed (wgsl-analyzer: GitHub reports NOASSERTION).
+- **Out.**
+  - The LSP client and its features (W4-10).
+  - Debug adapters: W6-06 may reuse the manager later.
+  - Runtime downloads other than Node.js.
+- **User sees.**
+  - The first Python file asks once whether to download basedpyright.
+  - Settings › Languages lists the servers with source, version, licence and size, and offers Install, Use installed, Remove and Check for updates.
+- **Areas.**
+  - Rust: `crates/dardanus-lsp-manager/` (new: catalog, fetch, verify, extract, store, runtimes, detect, updates), its `catalog/` (TOML plus npm lockfiles), the `Cargo.toml` members and the new dependencies (below), `apps/desktop/src-tauri/src/lsp_manager.rs` (new), `ipc/acl_commands.rs`.
+  - UI: the Languages settings section shell (`SETTINGS_SECTIONS`, one line), `components/settings/languages/ServersPanel.svelte`, `components/workspace/lsp/ServerPrompt.svelte` (W4-10 mounts it).
+  - Docs and scripts: `scripts/update-lsp-catalog.mjs` (dev only), `docs/design/lsp.md` (new), the ADR "Language-server manager".
+- **HTTP and TLS.**
+  - No HTTP client exists in the Windows dependency graph today. `reqwest` 0.13.5 is in `Cargo.lock`, but `cargo tree -i reqwest --target x86_64-pc-windows-msvc` prints nothing.
+  - Candidates, all on the allow list:
+    - `reqwest` 0.13.5 (MIT OR Apache-2.0) with `native-tls` 0.2.18 (MIT OR Apache-2.0) over SChannel (`schannel` 0.1.30, MIT);
+    - `ureq` 3.5.2 (MIT OR Apache-2.0) with `rustls` and `ring` 0.17.14 (Apache-2.0 AND ISC).
+  - The licence expression of `aws-lc-sys` 0.47.0 also passes.
+  - W4-07's registry client should share the choice.
+- **Depends on.** Nothing unmerged for the crate.
+  - **It can start now:** catalog, fetch, verify and store, with tests against a local HTTP fixture server.
+  - The servers panel uses the existing `SETTINGS_SECTIONS`.
+  - The first-open prompt rebases on W3-14.
+  - Launching goes through W4-10. W4-12 merges before W4-10.
+- **Accept.**
+  - No network request at startup, on opening a file of a language without a server, or on opening Settings, until a click. Checked by a request counter on the fixture server and a host-allowlist test over the real catalog.
+  - The first-open prompt appears once per language, and "Never" sticks across restarts.
+  - Downloads go only to catalog hosts. A redirect elsewhere is refused. No catalog entry names an Anthropic or OpenAI host.
+  - Each of these leaves nothing installed and nothing in `.partial`: a tampered archive (one byte changed), a wrong signature, a truncated download, a zip-slip entry.
+  - An executable changed after install refuses to start and offers Reinstall.
+  - With the update setting off, a simulated week of starts makes no request; a click makes one.
+  - `npm ci` always carries `--ignore-scripts` (an argument test), and npm runs only with the pinned Node and the shipped lockfile.
+  - Every catalog entry has a licence. Entries outside the §12.4 list show the notice (a test over the catalog).
+  - The Installed and Custom sources start a fake server found on a fixture `PATH`.
+  - CI never touches the real internet: tests use the local fixture server. The dev script is the only real-network path, and it is not in the gate.
+- **Constraints.**
+  - C12: official sources only, never Anthropic or OpenAI endpoints; downloads and update checks only on a click or the opt-in; no telemetry.
+  - C10 and L16: servers start only in trusted folders, after their confirmation.
+  - C3: no first-party markers; the user's default environment.
+  - C2: the store lives under `DARDANUS_HOME`; nothing touches profile folders.
+  - Brief §12.4: nothing bundled; licences listed and flagged.
+  - Brief §9.5: no paths or contents in logs.
+  - ADR 0003 T13 by analogy: verify before running.
+- **Risks.**
+  - Publishers change asset names or stop publishing digests. taplo 0.10.0's assets have none, so the catalog hash is the only check there.
+  - Download size: Node plus a server is tens of MB.
+  - npm dependency trees: the lockfile is reviewed at catalog time, and the dev script checks its licences against the §12.4 list for the notice.
+
+**W4-12 catalog: first entries.** Versions and licences as seen on 2026-11-24 (§6). Licences come from npm's licence field for npm packages and from GitHub's licence detection for repositories.
+
+| Language | Server | Official source | Version seen | Licence | On the §12.4 list | Runtime | Checks besides the catalog hash |
+|---|---|---|---|---|---|---|---|
+| Rust | rust-analyzer | GitHub releases `rust-lang/rust-analyzer` | 2026-11-23 | Apache-2.0 | yes | none | asset `digest` |
+| C, C++ | clangd | GitHub releases `clangd/clangd` | 23.1.0 (`clangd-windows-23.1.0.zip`) | Apache-2.0 | yes | none | asset `digest` |
+| Python | basedpyright | npm `basedpyright` (no dependencies) | 1.40.2 | MIT | yes | Node | `integrity`, registry `signatures` |
+| Python | pyright | npm (no dependencies, 19.5 MB unpacked) | 1.1.414 | MIT | yes | Node | `integrity`, `signatures` |
+| Python (lint, format) | ruff (`ruff server`) | GitHub releases `astral-sh/ruff` | 0.17.6 | MIT | yes | none | `.sha256` file, asset `digest` |
+| TypeScript, JavaScript | typescript-language-server | npm (no dependencies; Node 22.22.2 or later) | 6.1.0 | Apache-2.0 | yes | Node, plus a `typescript` package: the project's own (repository code, C10) or a pinned one. Whether TypeScript 7's native packages fit here is a guess to check. | `integrity`, `signatures` |
+| HTML, CSS, JSON, ESLint | vscode-langservers-extracted | npm (16 dependencies) | 4.10.0 | MIT | yes | Node | shipped lockfile, `npm ci --ignore-scripts` |
+| YAML | yaml-language-server | npm (13 dependencies; Node 22.13.0 or later) | 2.0.0 | MIT | yes | Node | lockfile |
+| Shell | bash-language-server | npm (8 dependencies) | 5.8.1 | MIT | yes | Node | lockfile. Its ShellCheck integration is optional; ShellCheck's licence was not checked. |
+| Svelte | svelte-language-server | npm (20 dependencies) | 0.18.6 | MIT | yes | Node | lockfile |
+| Tailwind CSS | @tailwindcss/language-server | npm (no dependencies) | 0.16.0 | MIT | yes | Node | `integrity` |
+| Lua | lua-language-server | GitHub releases `LuaLS/lua-language-server` | 3.19.2 (`win32-x64.zip`) | MIT | yes | none | asset `digest` |
+| TOML | taplo | GitHub releases `tamasfe/taplo` | 0.10.0 (2025-05-23) | MIT | yes | none | none: that release's assets carry no digest |
+| Markdown | marksman | GitHub releases `artempyanykh/marksman` | 2026-02-08 (`marksman.exe`) | MIT | yes | none | asset `digest` |
+| Zig | zls | GitHub releases `zigtools/zls` | 0.17.0 | MIT | yes | none (some features may want Zig; guess) | minisign `.minisig` |
+| Typst | tinymist | GitHub releases `Myriad-Dreamin/tinymist` | v0.15.12 | Apache-2.0 | yes | none | `sha256.sum` |
+| Terraform | terraform-ls | HashiCorp's release site (the GitHub release has no assets) | v0.39.1 | MPL-2.0 | yes | none | SHA256SUMS (guess) |
+| PowerShell | PowerShell Editor Services | GitHub releases `PowerShell/PowerShellEditorServices` | v4.7.0 | MIT | yes | PowerShell (installed with Windows) | — |
+| Elixir | elixir-ls | GitHub releases `elixir-lsp/elixir-ls` | v0.31.1 | Apache-2.0 | yes | Elixir and Erlang, installed | — |
+| C# | OmniSharp; csharp-ls | GitHub releases `OmniSharp/omnisharp-roslyn`; NuGet (guess) | not checked | MIT; MIT | yes | .NET, installed | — |
+| Go | gopls | the Go module proxy, built with the user's `go install` | not checked | BSD-3-Clause | yes | Go, installed | the Go checksum database |
+| Nix, SQL, Haskell, Kotlin | nil; sqls; haskell-language-server; kotlin-lsp | GitHub `oxalica/nil`, `sqls-server/sqls`; GHCup (guess); JetBrains (download location not checked) | not checked | Apache-2.0; MIT; Apache-2.0; Apache-2.0 (repository) | yes | Nix; none; GHC; Java (guess) | — |
+| **Java** | Eclipse JDT LS | download.eclipse.org (guess) | not checked | **EPL-2.0** | **no** | Java, installed (21 or later is a guess) | — |
+| **LaTeX** | texlab | GitHub releases `latex-lsp/texlab` | v5.26.0 | **GPL-3.0** | **no** | none | asset `digest` |
+| WGSL | wgsl-analyzer | GitHub | — | **NOASSERTION** | **unknown** | — | not offered until reviewed |
+| (runtime) | Node.js | nodejs.org/dist | v26.13.1 LTS | MIT for Node itself; its LICENSE file bundles third-party licences, and GitHub reports NOASSERTION | review | — | `SHASUMS256.txt` (`.sig`, `.asc`) |
+
+**What "off the list" means.**
+- §12.4 and `deny.toml` govern code that Dardanus ships or links.
+- A server that W4-12 downloads is a separate program. The user fetches it from its publisher with a click, and it talks to Dardanus over stdio. Dardanus neither redistributes it nor links it, so its licence does not block the download. This is the lead's reading, not legal advice.
+- It still means four things:
+  1. the licence is shown, with the notice, before the download;
+  2. the binary never goes into a Dardanus installer, an offline bundle or THIRD_PARTY_NOTICES;
+  3. bundling servers for offline installs would need the ADR exception route (brief §12.4);
+  4. Dardanus never modifies these binaries.
+- texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are offered on these terms. wgsl-analyzer and anything else without a clear licence are not offered until reviewed.
 
 #### W4-11 Tasks and run configurations · M
 - **Goal.** Run build, test and dev commands from the IDE.
@@ -527,7 +771,7 @@ Each package follows the roadmap's format.
 - **Out.**
   - Runs triggered by saves: a watch task runs only when the user starts it.
   - Debugging (W6-06).
-- **Areas.** `crates/dardanus-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, the Run side view.
+- **Areas.** `crates/dardanus-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, the Run sidebar view.
 - **Depends on.** W3-15, W2-08. W4-10 is soft (it owns the Problems panel).
 - **Accept.**
   - No task process starts without a click (a spawn counter).
@@ -559,7 +803,7 @@ Each package follows the roadmap's format.
   - Hostile fixtures: a zip bomb listed within its caps; a malformed TIFF fails cleanly; a 30k x 30k PNG is refused by `image::Limits`.
   - One fixture per format renders in ui-snapshot.
   - `SELECT` is the only statement kind that runs.
-- **Constraints.** Brief §9.2; C12; brief §12.4 (no LGPL decoder without U5).
+- **Constraints.** Brief §9.2; C12; brief §12.4 (no LGPL decoder, U5).
 - **Risks.** WIC codec availability differs between machines.
 
 #### W5-05b Documents in frames: office, EPUB and notebooks · L
@@ -634,7 +878,7 @@ Each package follows the roadmap's format.
     - a debug console that evaluates only what the user enters;
     - step controls.
   - A `runInTerminal` request opens a W3-15 task terminal.
-- **Areas.** `crates/dardanus-lsp/` (a shared framing module) or `crates/dardanus-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run side view.
+- **Areas.** `crates/dardanus-lsp/` (a shared framing module) or `crates/dardanus-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run sidebar view.
 - **Depends on.** W4-10 (framing), W3-15, W4-11.
 - **Accept.**
   - A fake adapter in CI.
@@ -647,16 +891,17 @@ Each package follows the roadmap's format.
 
 | WP | Change |
 |---|---|
-| **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes. Depends on W3-13 in addition; W3-14 soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
-| **W4-02** | Becomes "Editor depth" (L). In:<ul><li>editor groups (split right or down, drag tabs between groups) with `paneforge` 1.0.2 (MIT); "Open to the side";</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding, Convert to UTF-8, Change EOL;</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown side preview with synced scroll (on W3-13's chord, not Ctrl+K V); the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
-| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. W4-03 keeps attribution ("chat X", "chat X (command)", "outside Dardanus"), changed-line marks, "Revert agent change", the proposed-edit view, the review queue, line comments, chips and Follow the agent. Adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
-| **W4-04** | Depends on W3-14 instead of W4-02. Pins `gix` 0.90.0 (MSRV 1.88), because 0.91.0 needs Rust 1.95 and the workspace says 1.91; or raises `rust-version` by ADR. Adds a repository log (graph optional), branch create, rename and delete, and registers the Source control side view. Remote operations, stash and PRs go to W5-08. |
-| **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search side view. Workspace symbols come from W4-10. |
+| **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes, and registers the `preview` tab kind. Depends on W3-13 phase B in addition; W3-14 is soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
+| **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
+| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. W4-03 keeps attribution ("chat X", "chat X (command)", "outside Dardanus"), changed-line marks, "Revert agent change", the proposed-edit view, the review queue, line comments, chips and Follow the agent, and registers the `diff` and `review` tab kinds. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
+| **W4-04** | Depends on W3-14 instead of W4-02. **Pins `gix` 0.90.0 exactly** (MSRV 1.88). 0.91.0 needs Rust 1.95, and the workspace says 1.91; moving later needs an MSRV ADR. Adds a repository log (graph optional) and branch create, rename and delete. Registers the Git sidebar view and the `git` tab kind. Remote operations, stash and PRs go to W5-08. |
+| **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search sidebar view. Workspace symbols come from W4-10. |
+| **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
 | **W5-04** | Adds IFC (`web-ifc`, MPL-2.0) and DXF (`dxf-parser`, MIT) as optional loaders. |
-| **W5-05** | Split into W5-05a (Rust-side, wave 4) and W5-05b (frames, after W4-01); §3.1. |
-| **W5-06** | Trimmed to "Diagnostics for Claude" (M): the in-process SDK MCP server with read-only tools, never `executeCode`, and no tools under the managed MCP policy. It depends on W4-10, W5-01 and W2-12. The shell panel moves to W3-15 and the LSP client to W4-10. |
-| **W6-02** | Adds a task "Pop-out editor and panel windows". A second app window needs app commands, and W3-00 grants them only to the `main` webview label (ADR 0003 T16), so this needs an ADR 0003 amendment before code (§3.3). |
-| **W6-05** | Adds IDE perf scenarios: a 5 MB edit session with LSP on; a 100 MB terminal flood; memory per language server; idle CPU with servers detected but not started. |
+| **W5-05** | Split into W5-05a (Rust-side, wave 4) and W5-05b (frames, after W4-01); §3.1. No LGPL decoders (U5): HEIC, RAW and JXR use the Windows codecs. |
+| **W5-06** | Trimmed to "Diagnostics for Claude" (M): the in-process SDK MCP server with read-only tools, never `executeCode`, and no tools under the managed MCP policy. It depends on W4-10, W5-01 and W2-12. The shell panel moves to W3-15, the LSP client to W4-10, and the servers to W4-12. |
+| **W6-02** | Adds a task "Pop-out editor and panel windows". A second app window needs app commands, and W3-00 grants them only to the `main` webview label (ADR 0003 T16), so this needs an ADR 0003 amendment before code (§3.3). It rechecks its planned Ctrl+Shift+E and Ctrl+Shift+M against W3-13's key table. |
+| **W6-05** | Adds IDE perf scenarios: a 5 MB edit session with LSP on; a 100 MB terminal flood; memory per language server; idle CPU with servers installed but not started. |
 
 ### 3.3 Threat-model additions (ADR 0003, numbers at merge)
 
@@ -664,9 +909,12 @@ The T25+ numbers are reserved for the browser pane, so these rows take the next 
 
 | Threat | Mitigation | WP |
 |---|---|---|
-| Language servers, task runners, debug adapters, formatters and LibreOffice run repository code or open hostile documents | Detected, never bundled; trusted folders only; a confirmation per server or task command line; LibreOffice runs headless on a temp copy (ide I10, L16) | W4-10, W4-11, W6-06, W5-05b |
+| Language servers, task runners, debug adapters, formatters and LibreOffice run repository code or open hostile documents | Trusted folders only; a confirmation per server and folder, and per task command line; project-local binaries count as repository code; LibreOffice runs headless on a temp copy (ide I10, L16) | W4-10, W4-11, W4-12, W6-06, W5-05b |
+| Tampered or substituted server downloads: a compromised release, a network attacker, a file planted in the store | Official hosts only, over HTTPS; a pinned version and SHA-256 in the reviewed catalog; the publisher's digest or signature where one exists; verified before extraction; zip-slip and reparse-point checks; a hash check before the first start in each app run; the protected DACL of `DARDANUS_HOME` | W4-12 |
+| The manager as a network surface | Requests only on a click or the opt-in update check; a host allowlist per catalog entry; no cookies; a plain user agent; no Anthropic or OpenAI host (a catalog test) | W4-12 |
+| npm install scripts and dependency trees | Zero-dependency packages without npm; otherwise `npm ci --ignore-scripts` from a reviewed lockfile with the pinned Node | W4-12 |
 | Server-driven edits and navigation: unsolicited `workspace/applyEdit`, file URIs outside the roots, `window/showDocument` to external URLs, hover Markdown | Edits only in response to a user command, through the guard and the version-checked save path; external URIs through the link dialog; the safe renderer (T8) | W4-10 |
-| Shell PTYs: input the user did not cause; secrets in the environment; scrollback on disk | Writes only from key, paste and resize events; the user's default block plus `TERM_PROGRAM` only; scrollback in memory | W3-15 |
+| Shell PTYs: input the user did not cause; secrets in the environment; scrollback on disk; a link to a chat | Writes only from key, paste and resize events; the user's default block plus `TERM_PROGRAM` only; scrollback in memory; no code path from sessions to shells | W3-15 |
 | A pop-out window with app commands | A new webview label with an explicit capability, created only by the app, for the app origin; the T16 tests extended | W6-02 |
 | Git remote operations leak credentials, or run hooks unseen | The user's credential helper; hooks named, trusted folders only; no background network without opt-in | W5-08 |
 
@@ -674,45 +922,60 @@ The T25+ numbers are reserved for the browser pane, so these rows take the next 
 
 | ADR | WP |
 |---|---|
-| Editor engine and the diff engine: CodeMirror 6, drop `@pierre/diffs` (L8). Moves from W4-02. | W3-14 |
-| Autosave and concurrent agent edits (L11), including the mixed-EOL and decode-error rules | W3-14, W4-03 |
-| Terminal panel: environment, input rule, availability (U3). Amends ide §4.8 "off by default". | W3-15 |
-| Language-server trust and detection (L16, U2) | W4-10 |
+| Editor engine and the diff engine: CodeMirror 6, drop `@pierre/diffs` (L8, confirmed by U1). Moves from W4-02. | W3-14 |
+| Autosave and concurrent agent edits (L11), with the per-line EOL rule and the decode-error rule | W3-14, W4-03 |
+| Layout: the chat as the default pinned tab, the tab-kind registry, sidebar views, the bottom panel (U4; from W3-13 phase A once the user approves) | W3-13 |
+| Terminal panel: environment, input rule, availability. Records U3, and that ADR 0008's no-terminal chats stand. | W3-15 |
+| Language-server manager: sources, verification, store, runtimes, updates, licences (U2) | W4-12 |
+| Language-server trust and hosting (L16) | W4-10 |
 | Tasks: detection, trust, command-line display | W4-11 |
-| MSRV raise for `sevenz-rust2` (and `gix` 0.91 if chosen) | W5-05a, W4-04 |
-| Licence exceptions, only if U5 says yes | W5-04, W5-05a |
+| MSRV raise for `sevenz-rust2`, or no 7z | W5-05a |
 | Pop-out windows and the ADR 0003 T16 amendment | W6-02 |
 
+No licence-exception ADR is planned (U5).
+
 ## 4. Reordered IDE track
+
+### 4.0 What can start now (`main` at `7c24930`; W3-06a running)
+
+| WP | Start now? | What it does first | What waits |
+|---|---|---|---|
+| W3-13 | **yes** (phase A) | the design note, the static mock, the screenshots | phase B waits for the user's review |
+| W3-15 | **yes** | `shells.rs`, shell detection, the environment, the write counter, `TerminalPanel.svelte` and the tests | the two registration lines wait for W3-13 phase B |
+| W4-12 | **yes** | `crates/dardanus-lsp-manager/`: catalog, fetch, verify, extract, store, runtimes; tests against a local HTTP fixture server; the `ServerLaunch` contract and stub resolver in `docs/design/lsp.md` | the first-open prompt waits for W3-14; launching waits for W4-10 |
+| W3-14 | no | — | W3-06a and W3-13 phase B (its Rust half only needs W3-06a) |
+| W4-05 | no | — | its Rust half waits for W3-06a |
+| Everything else in the track | no | — | §4.2 |
 
 ### 4.1 Milestones
 
 | Milestone | Packages | What the user gets |
 |---|---|---|
-| **M1 Edit** | W3-06a, W3-13, W3-14 | open, edit and save any text file; tree and tabs; agent edits reload into open files; conflicts are caught |
+| **M1 Edit** | W3-06a, W3-13, W3-14 | the chat as the default tab with files opening beside it; edit and save any text file; agent edits reload into open files; conflicts are caught |
 | **M2 Work without another app** | + W3-15, W4-05, W4-04, W3-06b | terminal, quick open and search, git, previews of images and media from the chat |
-| **M3 Intelligence and review** | + W4-03, W4-10, W4-02, W4-11 | review queue, language servers, Problems, groups and settings, tasks |
+| **M3 Intelligence and review** | + W4-03, W4-12, W4-10, W4-02, W4-11 | review queue, downloaded or installed language servers, Problems, editor settings, tasks |
 | **M4 Every file** | + W4-01, W5-05a, W5-04, W5-05b, W5-09 | PDF, HTML, office, data, archives, fonts, 3D, notebooks |
 | **M5 Remote and debug** | + W5-08, W5-06, W6-06 | push and pull, PRs, diagnostics for Claude, debugger |
 
 ### 4.2 Lanes and forks
 
-A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane below can run beside the others. The "shared with" column lists the files that two lanes both touch; all of them are line-level conflicts that are resolved by keeping both sides.
+A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane below can run beside the others. The "Shared with" column lists the files that two lanes both touch; all of them are line-level conflicts, resolved by keeping both sides.
 
 | Order | WP | Forks after | Main files | Shared with |
 |---|---|---|---|---|
 | 1 | W3-06a (running) | W3-00 | `crates/dardanus-workspace/` (new), `dardanus-core/src/workspace.rs`, `src-tauri/src/{workspace,fsproto}.rs`, `tauri.conf.json` | none of the IDE lanes |
-| 2 | W3-13 | now (W2-00b merged) | `AppShell.svelte`, `components/layout/*`, `stores/ui.svelte.ts`, `lib/keys.ts`, `lib/workspace/{ports,ipc}.ts` | none (UI only, disjoint from W3-06a) |
-| 3 | W3-14 | W3-06a + W3-13 | `dardanus-workspace/src/{write,ops}.rs`, the workspace command file, `lib/workspace/*`, `components/workspace/*`, `package.json` | `ipc/acl_commands.rs`; the crate's `lib.rs` `mod` lines |
-| 3' | W3-15 | W3-13 | `src-tauri/src/shells.rs`, `lib/terminal/*`, `components/terminal/*` | `ipc/acl_commands.rs`; `package.json` (xterm addons) |
-| 3'' | W4-05 Rust half | W3-06a | `dardanus-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
-| 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search side view, the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
-| 4' | W3-06b | W3-13 (soft W3-14) | `components/workspace/viewers/*`, `components/chat/rows/*`, `ChatComposer.svelte`, `lib/markdown.ts` | `ChatComposer.svelte` with W4-05 |
-| 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | `deny.toml` only if `gix` needs it |
-| 5 | W4-03 | W3-14 (soft W4-04 for local history) | `lib/workspace/attribution.ts`, `components/workspace/{MergeEditor,ReviewTab}.svelte`, cards, fake-claude file writes | `components/workspace/CodeEditor.svelte` (marks extension; owner W3-14) |
-| 5' | W4-10 | W3-14 | `crates/dardanus-lsp/`, `crates/fake-lsp/`, `src-tauri/src/lsp.rs`, `components/workspace/lsp/*`, Problems | `Cargo.toml` members; `CodeEditor.svelte` (extension slot) |
+| 2 | W3-13 A, then B | now; B after the user's review | A: `docs/design/ide-layout*`, `spikes/ide-layout-mock/`. B: `AppShell.svelte`, `components/layout/*`, `stores/{ui,layout}.svelte.ts`, `lib/keys.ts`, `Sidebar.svelte` (view header), `lib/workspace/{ports,ipc}.ts` | none (UI only, disjoint from W3-06a) |
+| 2' | W3-15 | now; registration after W3-13 B | `src-tauri/src/shells.rs`, `lib/terminal/*`, `components/terminal/*` | `ipc/acl_commands.rs`; `package.json` (xterm addons) |
+| 2'' | W4-12 | now; prompt after W3-14 | `crates/dardanus-lsp-manager/`, `src-tauri/src/lsp_manager.rs`, `components/settings/languages/*` (section shell, servers panel), `docs/design/lsp.md` | `Cargo.toml` members; `ipc/acl_commands.rs`; `SETTINGS_SECTIONS` (one line) |
+| 3 | W3-14 | W3-06a + W3-13 B (Rust half: W3-06a) | `dardanus-workspace/src/{write,ops}.rs`, the workspace command file, `lib/workspace/*`, `components/workspace/*`, `package.json` | `ipc/acl_commands.rs`; the crate's `lib.rs` `mod` lines |
+| 3' | W4-05 Rust half | W3-06a | `dardanus-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
+| 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search sidebar view, the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
+| 4' | W3-06b | W3-13 B (soft W3-14) | `components/workspace/viewers/*`, `components/chat/rows/*`, `ChatComposer.svelte`, `lib/markdown.ts` | `ChatComposer.svelte` with W4-05 |
+| 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (`gix` 0.90 needs no MSRV change) |
+| 5 | W4-03 | W3-14 (soft W4-04 for local history) | `lib/workspace/attribution.ts`, `components/workspace/{MergeEditor,ReviewTab}.svelte`, cards, fake-claude file writes | `EDITOR_EXTENSIONS` (one line) |
+| 5' | W4-10 | W3-14 + W3-13 B; W4-12's contract (stub) | `crates/dardanus-lsp/`, `crates/fake-lsp/`, `src-tauri/src/lsp.rs`, `lib/workspace/lsp/*`, `components/workspace/lsp/*`, Problems, `components/settings/languages/FeaturesPanel.svelte` | `Cargo.toml` members; `EDITOR_EXTENSIONS`; the Languages section (W4-12 owns the shell) |
 | 5'' | W4-11 | W3-15 | `dardanus-workspace/src/tasks/`, `src-tauri/src/tasks.rs`, `components/workspace/run/*` | Problems panel (W4-10 owns it; W4-11 adds a source) |
-| 6 | W4-02 | W3-14 + W3-06b | `components/workspace/{groups,settings}/*`, drafts in the crate, settings section | `CodeEditor.svelte`, `package.json` |
+| 6 | W4-02 | W3-14 + W3-06b | `components/workspace/settings/*`, drafts in the crate, the Editor settings section | `EDITOR_EXTENSIONS`, `package.json` |
 | 6' | W4-01 | W3-06b (as planned) | `apps/desktop/src-viewers/`, `src-tauri/src/viewproto.rs`, `tauri.conf.json` | `tauri.conf.json` serial after W3-06a |
 | 6'' | W5-05a | W3-06a + W3-06b | `dardanus-workspace/src/preview/`, Rust-backed viewers | the crate's `lib.rs` `mod` lines |
 | 7 | W5-04, W5-05b | W4-01 | `src-viewers/` pages (one page per WP) | `src-viewers/package.json` |
@@ -721,44 +984,50 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | 9 | W5-06 | W4-10 + W5-01 | SDK MCP plumbing | `structured/interactions.rs` (W5-01's rules) |
 | 10 | W6-06 | W4-10 + W4-11 | `debug.rs`, `components/workspace/debug/*` | `dardanus-lsp` framing |
 
-`CodeEditor.svelte` is the one real hotspot inside the IDE track. W3-14 should expose an extension registry, `EDITOR_EXTENSIONS`: a list of compartments that each WP adds to with one line. W4-02, W4-03, W4-04 (gutter), W4-10 and W5-09 then never edit the component itself.
+`CodeEditor.svelte` is the one real hotspot inside the IDE track. W3-14 exposes an extension registry, `EDITOR_EXTENSIONS`: a list of compartments that each WP adds to with one line. W4-02, W4-03, W4-04 (gutter), W4-10 and W5-09 then never edit the component itself.
 
 ### 4.3 Updates to roadmap §2.2 (hotspots)
 
 | Hotspot | New rule |
 |---|---|
 | `components/AppShell.svelte` | Only W3-13 edits it. W3-06b, W3-11 (status bar), W4-02, W4-08b and W6-02 register into W3-13's registries. |
-| `stores/ui.svelte.ts` (`CENTER_TAB_KINDS`, `SIDE_VIEWS`, `BOTTOM_PANELS`) | One registration line per WP. |
+| `stores/ui.svelte.ts` (`CENTER_TAB_KINDS`, `SIDEBAR_VIEWS`, `BOTTOM_PANELS`) | One registration line per WP. The centre tab strip with its tab-kind registry replaces roadmap §2.2's "W3-06b introduces the centre tab strip". |
 | The workspace command module in `src-tauri/src/` | Per-area files: `workspace/{fs,ops,search,preview,tasks}.rs`. If W3-06a lands a single `workspace.rs`, W3-14 splits it in its first commit. |
 | `crates/dardanus-workspace/src/lib.rs` | `mod` lines only; conflicts are line-level. |
 | `components/workspace/CodeEditor.svelte` | W3-14 owns it. Later WPs add to `EDITOR_EXTENSIONS`. |
-| `Cargo.toml` (`members`, `rust-version`) | Members are line-level (W4-10, W6-06). `rust-version` changes only by ADR (W5-05a, W4-04). |
+| `Cargo.toml` (`members`, `rust-version`) | Members are line-level (W4-10, W4-12, W6-06). `rust-version` changes only by ADR (W5-05a); W4-04 pins `gix` 0.90.0 to avoid one. |
 | `apps/desktop/package.json`, `pnpm-lock.yaml` | As today: the lock is regenerated at merge. The licence list does not change (§2.12). |
-| Settings sections | W3-15 (Terminal), W4-02 (Editor), W4-10 (Languages), each through `SETTINGS_SECTIONS`. |
-| `tauri.conf.json` CSP | Unchanged order: W3-00, W3-06a, W4-01, W4-08a. W3-13 … W4-11 need no CSP change, since LSP and terminal bytes come over IPC channels. |
+| Settings sections | W3-15 (Terminal), W4-02 (Editor), W4-12 (Languages: the section shell and the servers panel; W4-10 adds its panel), each through `SETTINGS_SECTIONS`. |
+| `tauri.conf.json` CSP | Unchanged order: W3-00, W3-06a, W4-01, W4-08a. W3-13 … W4-12 need no CSP change: LSP and terminal bytes come over IPC channels, and W4-12's downloads run in Rust. |
 
 ### 4.4 Merge order (IDE track)
 
-W3-06a, W3-13, W3-14, then:
-- W3-15 whenever it is done after W3-13;
-- W3-06b, after W3-01a as planned;
-- W4-05, W4-04, W4-03, W4-10, W4-02, W4-11, W4-01, W5-05a;
-- W5-04, then W5-05b, then W5-09;
-- W5-08;
-- W5-06, after W5-01;
-- W6-06.
+1. W3-06a; W3-13 phase B; W3-14.
+2. W3-15 and W4-12, each whenever it is done (W3-15 after W3-13 phase B).
+3. W3-06b, after W3-01a as planned.
+4. W4-05, W4-04, W4-03; then W4-12 if it is not in yet, then W4-10.
+5. W4-02, W4-11, W4-01, W5-05a.
+6. W5-04, then W5-05b, then W5-09.
+7. W5-08.
+8. W5-06, after W5-01.
+9. W6-06.
 
 The non-IDE packages keep their own order. W4-08b's tab-kind registration rebases on W3-13 instead of W4-02.
 
-## 5. Decisions that need the user
+## 5. Decisions (the user answered on 2026-11-24)
 
-| # | Question | Proposed default |
-|---|---|---|
-| U1 | **Editor engine.** L8 picked CodeMirror 6 and does not plan Monaco. Does "a full IDE" change that? | **Keep CodeMirror 6.** It measured within budget: 5 MB with highlighting, 21 MB plain (S-IDE-2), core 156 KB gz. Monaco needs 2.4-3.7 MB of editor chunks plus a 6.6 MB TypeScript worker (ide §3.1). Monaco's built-in IntelliSense covers only TS, JS, CSS, HTML and JSON; every other language needs a language server either way, which W4-10 brings to CodeMirror. Reconsider only if TypeScript IntelliSense with no installed tooling becomes a must. |
-| U2 | **Language servers:** detect installed ones, or ship them? | **Detect, never download or bundle.** For a missing server, Settings › Languages shows the install command for the user to run. Shipping would mean: bundling Node for the Node-based servers; a licence review per server (JDT LS is EPL, a guess); supply-chain updates; and Dardanus making network requests (C12). |
-| U3 | **Terminal panel.** On 2026-11-22 you chose "no terminal in the UI" for chats. May Dardanus offer shell terminals for your own commands? | **Yes:** available from Ctrl+` and the View menu, hidden at start, never used for chats. Input comes only from your keys and pastes. |
-| U4 | **Layout.** Add an IDE layout (activity rail with Explorer, Search, Git and Run; editor groups in the centre; the chat docked on the right; a bottom panel) next to today's chat-first layout? | **Yes.** Chat-first stays the default. The first time you open the Explorer, the project switches to the IDE layout and remembers it; one click switches back. |
-| U5 | **LGPL decoders for more formats:** OCCT (`occt-import-js`) for STEP and IGES, `rawler` for camera RAW, libheif for HEIC. Each would ship as a separate, replaceable library with its notice and an ADR exception to §12.4. | **No for now** (L12). STEP and IGES go through your FreeCAD; RAW and HEIC through Windows codecs. Ask again per format if those routes fall short. |
+| # | Question | Answer | What changed in this plan |
+|---|---|---|---|
+| U1 | Editor engine: CodeMirror 6 or Monaco? | **CodeMirror 6. L8 stands.** | Nothing. The editor-engine ADR (W3-14) records the answer. Reasons, unchanged: 5 MB with highlighting and 21 MB plain measured within budget (S-IDE-2); the core is 156 KB gz against Monaco's 2.4-3.7 MB of editor chunks plus a 6.6 MB TypeScript worker; and Monaco's built-in IntelliSense covers only TS, JS, CSS, HTML and JSON, while W4-10 brings language servers to every language. |
+| U2 | Language servers: detect, or ship? | **The app downloads and hosts them itself** ("нужно чтобы приложение могло скачивать само и хостить само"). This differs from the proposed default (detect only). | New W4-12, the language-server manager. Downloads happen on a click or after a per-language prompt, from official sources only, pinned and verified, stored under `<DARDANUS_HOME>\lsp\<server>\<version>\`. No automatic update checks. Servers run in the job under L16. Licences are listed and flagged. Installed servers are used when the user picks them. W4-10 loses detection and talks to hosted servers over an IPC channel, without W5-01. |
+| U3 | A shell terminal panel? | **Yes:** Ctrl+\`, hidden at start, never used for Claude chats. | W3-15 records it. This does **not** revert the 2026-11-22 decision "no terminal in the UI" for chats: chats keep no terminal view (ADR 0008), and the panel runs only the user's own shells. |
+| U4 | The layout | "в основном был agentic window, но чтобы я мог открывать и файлы и тд… табы, где чат с агентом будет дефолтным табом, а всё остальное это как в вс коде… нужно подумать". In English: mainly an agentic window, with tabs where the chat with the agent is the default tab and everything else works like VS Code; this needs more thought. | W3-13 owns the layout: a tabbed centre with the chat as the default pinned tab; files, previews, diffs, the git view and the browser as tabs beside it; optional splits; Files as a switchable sidebar view next to the chats tree; a bottom panel for Terminal, Problems and Output. Its phase A is a design note with mock screenshots for the user's review before any build-out. The separate "IDE layout" toggle of revision 1 is dropped. |
+| U5 | LGPL decoders (OCCT, `rawler`, libheif)? | **No LGPL exceptions** (the lead's default). | STEP and IGES go through the user's FreeCAD; RAW, HEIC and JXR through the Windows codecs (L12 unchanged). No licence-exception ADR. |
+
+Fixes from revision 1's findings:
+- **The Ctrl+K V chord** is replaced by Ctrl+Shift+V, active only while a Markdown editor has focus (W3-13's key table), because Ctrl+K is the palette.
+- **`gix`** is pinned to 0.90.0 in W4-04.
+- **Mixed line endings** are preserved per line on save and never normalized silently (W3-14). Only W4-02's explicit Change EOL converts them.
 
 ## 6. Verified facts and sources
 
@@ -830,3 +1099,43 @@ Registry data fetched on 2026-11-24:
 - `stores/ui.svelte.ts` holds the `ViewEntry` registries `SETTINGS_SECTIONS` and `PANEL_TABS`.
 - `crates/dardanus-git` runs git with `GIT_TERMINAL_PROMPT=0` and stdin closed (worktrees.md).
 - The `w3-06a` worktree had no commits beyond `80fa1a4` when this was written.
+
+**Added in revision 2** (fetched on 2026-11-24):
+- **GitHub repository licences** (`api.github.com/repos/<owner>/<repo>`, licence detection):
+  - Apache-2.0: `rust-lang/rust-analyzer`, `clangd/clangd`, `elixir-lsp/elixir-ls`, `Kotlin/kotlin-lsp`, `oxalica/nil`, `haskell/haskell-language-server`, `Myriad-Dreamin/tinymist`;
+  - MIT: `LuaLS/lua-language-server`, `tamasfe/taplo`, `artempyanykh/marksman`, `astral-sh/ruff`, `zigtools/zls`, `PowerShell/PowerShellEditorServices`, `OmniSharp/omnisharp-roslyn`, `razzmatazz/csharp-language-server`, `sqls-server/sqls`, `fwcd/kotlin-language-server`;
+  - other: `hashicorp/terraform-ls` MPL-2.0; `golang/tools` BSD-3-Clause; `latex-lsp/texlab` GPL-3.0; `eclipse-jdtls/eclipse.jdt.ls` EPL-2.0;
+  - NOASSERTION: `wgsl-analyzer/wgsl-analyzer`, `nodejs/node`.
+- **Latest GitHub releases** (`/releases/latest`):
+  - With a SHA-256 `digest` on the assets:
+    - rust-analyzer `2026-11-23`;
+    - clangd `23.1.0` (`clangd-windows-23.1.0.zip`);
+    - lua-language-server `3.19.2` (`…-win32-x64.zip`);
+    - marksman `2026-02-08` (`marksman.exe`);
+    - ruff `0.17.6`, which also has `.sha256` files;
+    - zls `0.17.0`, which also has `.minisig` files;
+    - texlab `v5.26.0`;
+    - tinymist `v0.15.12`, which also has `sha256.sum`.
+  - Without digests: taplo `0.10.0` (2025-05-23).
+  - Without platform assets: PowerShellEditorServices `v4.7.0` and elixir-ls `v0.31.1` (none matched a Windows name filter); terraform-ls `v0.39.1` (no Windows assets on GitHub).
+  - kotlin-lsp: latest tag `kotlin-lsp/v271.2085.0`.
+- **Node.js** (`nodejs.org/dist/index.json`): the latest LTS is v26.13.1 (2026-11-10). `node-v26.13.1-win-x64.zip`, `SHASUMS256.txt`, `SHASUMS256.txt.sig` and `SHASUMS256.txt.asc` all answer HTTP 200.
+- **npm:**
+  - `typescript-language-server` 6.1.0 has `dist` fields `shasum`, `tarball`, `integrity`, `signatures` and `attestations`, no dependencies, and `engines.node >=22.22.2`.
+  - `pyright` 1.1.414 has only the optional `fsevents`, and 19,457,120 bytes unpacked.
+  - Direct dependency counts: `vscode-langservers-extracted` 16, `yaml-language-server` 13 (`engines.node >=22.13.0`), `bash-language-server` 8, `svelte-language-server` 20, `@tailwindcss/language-server` 0, `basedpyright` 0. None defines an install script at the top level.
+- **PyPI:** `basedpyright` 1.40.2 requires `nodejs-wheel-binaries>=20.13.1` and publishes `sha256` digests.
+- **crates.io (TLS and HTTP):**
+  - `reqwest` 0.13.5, MIT OR Apache-2.0;
+  - `ureq` 3.5.2, MIT OR Apache-2.0;
+  - `native-tls` 0.2.18, MIT OR Apache-2.0; `schannel` 0.1.30, MIT;
+  - `rustls` 0.24.0-dev.3, Apache-2.0 OR ISC OR MIT;
+  - `ring` 0.17.14, Apache-2.0 AND ISC;
+  - `aws-lc-rs` 1.19.0, ISC AND (Apache-2.0 OR ISC);
+  - `aws-lc-sys` 0.47.0, an expression of ISC, Apache-2.0, MIT, BSD-3-Clause and MIT-0 alternatives, all satisfiable from the allow list;
+  - `minisign-verify` 0.3.0, MIT.
+- **Repository** (at `7c24930`):
+  - `cargo tree -i reqwest --target x86_64-pc-windows-msvc` prints nothing, so the Windows graph has no HTTP client.
+  - `dardanus_pty::process::PipeConfig` starts pipe children by absolute path, with a complete environment, in a kill-on-close job, with no console window.
+  - `lib/keys.ts` binds Ctrl+K and Ctrl+Shift+P to the palette, Ctrl+, to settings, Ctrl+B to the sidebar and Ctrl+Shift+N to a new chat; while a terminal has focus only the Ctrl+Shift chords act.
+  - `lib/chat/composer.ts` uses Ctrl+J for a newline.

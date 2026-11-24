@@ -1,9 +1,10 @@
-//! A chat's bypass opt-in (ADR 0011, roadmap W3-03, D2): stored per chat
+//! A chat's bypass opt-in (ADR 0011, roadmap W3-03, W3-03b; in any folder since the user's
+//! decision of 2026-11-24): stored per chat
 //! (`chat.bypass.<sessionId>`), set only by `session_set_bypass_opt_in`, the click on
 //! "Turn on" in Dardanus's own confirmation dialog (or on "Turn off"). It is never part of
 //! `ChatOptions`, so no new chat, project or default can carry it; a chat keeps it across
 //! transparent restarts until the user turns it off. The adapter decides at each launch
-//! whether the opt-in may pass its flag (a Dardanus worktree, the policy).
+//! whether the opt-in may pass its flag (the policy; never for a removed worktree's chat).
 
 use super::*;
 use dardanus_adapter_claude::bypass::BYPASS_MODE;
@@ -23,10 +24,10 @@ fn save_bypass(rt: &Runtime, id: &SessionId, on: bool) -> Result<(), CommandErro
     Ok(())
 }
 
-/// Whether the sidebar shows a chat as a bypass chat: opted in, and its last pick is Bypass.
-/// Only worktree chats can be (the adapter refuses the opt-in anywhere else).
+/// Whether the sidebar shows a chat as a bypass chat: opted in, and its last pick is Bypass,
+/// in any folder.
 pub(crate) fn is_bypass_chat(store: &crate::store::StoreHandle, session: &Session) -> bool {
-    if session.worktree_id.is_none() || !load_bypass(store, &session.id) {
+    if !load_bypass(store, &session.id) {
         return false;
     }
     store
@@ -51,10 +52,10 @@ pub struct BypassResult {
 }
 
 /// Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
-/// confirmation dialog, which the UI shows each time, or "Turn off". On is refused
-/// (`bypassUnavailable`, with the reason) unless the chat runs in a Dardanus worktree that
-/// was not removed and the policy read now allows bypass; a chat of a removed worktree is
-/// refused with `worktreeRemoved` like any option change. Nothing is written to the CLI for
+/// confirmation dialog, which the UI shows each time, or "Turn off". Any folder (the user's
+/// decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
+/// policy read now turns bypass off; a chat of a removed worktree is refused with
+/// `worktreeRemoved` like any option change. Nothing is written to the CLI for
 /// "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
 /// the other setting restarts at the next message.
 #[tauri::command]
@@ -93,7 +94,7 @@ mod tests {
         // Not in ChatOptions: a new chat's options cannot carry it.
         let o = serde_json::to_value(ChatOptions::default()).unwrap();
         assert!(o.as_object().unwrap().keys().all(|k| !k.to_lowercase().contains("bypass")), "{o}");
-        // A bypass chat: a worktree chat, opted in, whose last pick is Bypass.
+        // A bypass chat: opted in, whose last pick is Bypass, in a worktree or not.
         let mut session = Session {
             id: id.clone(),
             provider_id: ProviderId::new("claude"),
@@ -116,6 +117,6 @@ mod tests {
         assert!(!is_bypass_chat(&rt.store, &session), "turned off");
         save_bypass(&rt, &id, true).unwrap();
         session.worktree_id = None;
-        assert!(!is_bypass_chat(&rt.store, &session), "never outside a worktree");
+        assert!(is_bypass_chat(&rt.store, &session), "the project's own folder too (2026-11-24)");
     }
 }

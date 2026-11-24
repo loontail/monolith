@@ -169,7 +169,7 @@ export const commands = {
 	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
 	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
-	 *  `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+	 *  `bypassPermissions` for a chat the user opted in, ADR 0011): a control request while its
 	 *  process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
 	 *  the running CLI does not take it (`auto` on a model without it, bypass under a policy
 	 *  Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
@@ -250,10 +250,10 @@ export const commands = {
 	sessionCancelQueued: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_cancel_queued", { sessionId, itemId }, options)),
 	/**
 	 *  Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
-	 *  confirmation dialog, which the UI shows each time, or "Turn off". On is refused
-	 *  (`bypassUnavailable`, with the reason) unless the chat runs in a Dardanus worktree that
-	 *  was not removed and the policy read now allows bypass; a chat of a removed worktree is
-	 *  refused with `worktreeRemoved` like any option change. Nothing is written to the CLI for
+	 *  confirmation dialog, which the UI shows each time, or "Turn off". Any folder (the user's
+	 *  decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
+	 *  policy read now turns bypass off; a chat of a removed worktree is refused with
+	 *  `worktreeRemoved` like any option change. Nothing is written to the CLI for
 	 *  "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
 	 *  the other setting restarts at the next message.
 	 */
@@ -1715,8 +1715,8 @@ export type SessionListItem_Deserialize = {
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
 	/**
-	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
-	 *  Bypass permissions. The sidebar marks it.
+	 *  A bypass chat (W3-03, W3-03b): a chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
 };
@@ -1733,8 +1733,8 @@ export type SessionListItem_Serialize = {
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
 	/**
-	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
-	 *  Bypass permissions. The sidebar marks it.
+	 *  A bypass chat (W3-03, W3-03b): a chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions, in any folder. The sidebar marks it.
 	 */
 	bypass: boolean,
 };
