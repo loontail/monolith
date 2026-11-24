@@ -64,7 +64,7 @@ export const lsp = area(['lsp.'], {
   'lsp.check.minisign': 'the publisher’s signature',
   'lsp.check.npmRegistry': 'the npm registry',
   'lsp.check.npmLockfile': 'a reviewed lockfile',
-  'lsp.found': 'Also installed {via}: {path}',
+  'lsp.found': 'Also installed {via}:',
   'lsp.via.path': 'on PATH',
   'lsp.via.folder': 'in its own folder',
   'lsp.via.rustup': 'with rustup',

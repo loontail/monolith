@@ -485,3 +485,81 @@ fn the_prompt_asks_once_per_language_and_never_sticks() {
     assert_eq!(m.prompt("gamma-lang", &[]).unwrap_err().code(), "unknownLanguage");
     assert_eq!(fx.requests(), 0, "answering downloads nothing by itself");
 }
+
+/// W4-12 acceptance: npm runs only with Dardanus's pinned Node.js (and the catalog's lockfile):
+/// without it the install is refused before any request, and an installed Node.js the user
+/// picked for running servers does not count.
+#[test]
+fn npm_runs_only_with_the_pinned_node() {
+    let fx = Fixture::https();
+    let dir = tempfile::tempdir().unwrap();
+    let (base, host) = (fx.base(), fx.host());
+    let platform = dardanus_lsp_manager::catalog::Platform::current().as_str();
+    let zero = "0".repeat(64);
+    // A lockfile entry (its id ships a lockfile) and the Node.js runtime, all on the fixture.
+    let toml = format!(
+        r#"schema = 1
+reviewed = "2026-11-24"
+
+[[server]]
+id = "yaml-language-server"
+name = "YAML"
+kind = "server"
+languages = ["yaml"]
+version = "2.0.0"
+licence = "MIT"
+licence_url = "{base}/l"
+homepage = "{base}/h"
+runtime = {{ id = "node", min = "22.13.0" }}
+launch = {{ kind = "node", script = "node_modules/yaml-language-server/bin/yaml-language-server", args = ["--stdio"] }}
+npm = {{ package = "yaml-language-server", registry = "{base}/npm/", size = 1000 }}
+
+[server.source]
+kind = "npm"
+label = "fixture"
+page = "{base}/p"
+hosts = ["{host}"]
+
+[[server]]
+id = "node"
+name = "Node.js"
+kind = "runtime"
+version = "26.13.1"
+licence = "MIT"
+licence_url = "{base}/l"
+homepage = "{base}/h"
+
+[server.source]
+kind = "nodejs"
+label = "fixture"
+page = "{base}/p"
+hosts = ["{host}"]
+
+[[server.asset]]
+platform = "{platform}"
+name = "node.zip"
+url = "{base}/node.zip"
+size = 10
+sha256 = "{zero}"
+format = "zip"
+"#
+    );
+    let m = manager(&fx, dir.path(), &toml);
+    let err = m.install(&click(), "yaml-language-server", &progress(), &[]).unwrap_err();
+    assert_eq!(err.code(), "runtimeMissing", "{err}");
+    let node = dir.path().join("node.exe");
+    std::fs::copy(test_server(), &node).unwrap();
+    m.set_runtime(
+        &click(),
+        "node",
+        Some(dardanus_lsp_manager::state::RuntimeChoice::Installed {
+            path: node.to_string_lossy().into_owned(),
+            version: "24.16.0".into(),
+        }),
+    )
+    .unwrap();
+    let err = m.install(&click(), "yaml-language-server", &progress(), &[]).unwrap_err();
+    assert_eq!(err.code(), "runtimeMissing", "an installed Node.js does not run npm: {err}");
+    assert_clean(dir.path(), &m);
+    assert_eq!(fx.requests(), 0);
+}

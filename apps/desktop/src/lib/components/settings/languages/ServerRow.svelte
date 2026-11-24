@@ -112,8 +112,12 @@
 
       {#each server.found as found (found.path)}
         <div class="mt-1.5 flex items-center gap-2 text-[12px] leading-5 text-muted-foreground">
-          <span class="min-w-0 flex-1 truncate font-mono text-[11.5px] select-text" title={found.path}>
-            {t('lsp.found', { via: t(VIA[found.via] ?? 'lsp.via.path'), path: found.path })}
+          <span class="shrink-0">{t('lsp.found', { via: t(VIA[found.via] ?? 'lsp.via.path') })}</span>
+          <span
+            class="min-w-0 flex-1 truncate text-left font-mono text-[11.5px] select-text [direction:rtl]"
+            title={found.path}
+          >
+            <bdi>{found.path}</bdi>
           </span>
           {#if lsp.usesInstalled(server, found.path)}
             <span class="shrink-0 text-[11.5px] text-state-done">{t('lsp.inUse')}</span>
