@@ -3,6 +3,11 @@
   // grows with its text; Enter sends, Shift+Enter adds a line; pasted or dropped images
   // become attachments; `/` opens the command menu; while a turn runs, Send becomes Stop
   // and Esc interrupts. Every send and stop is the user's key or click.
+  //
+  // W2-07a: pasted text stays text, also when Office adds a picture of it, and Ctrl+Shift+V
+  // pastes that picture as an image (CU-17); the `/` menu is an ARIA 1.2 combobox (CU-22)
+  // that lists up to 200 commands with "N more, keep typing" (CU-10), in the layout above
+  // the box so it does not cover the conversation's last answer (P2-10).
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Paperclip from '@lucide/svelte/icons/paperclip';
@@ -15,9 +20,10 @@
     COMPOSER_MAX_LINES,
     composerKey,
     MAX_ATTACHMENTS,
+    pasteAction,
     pickSlash,
     readAttachment,
-    slashMatches,
+    slashMenu,
     slashQuery,
     type DraftAttachment,
   } from '$lib/chat/composer';
@@ -69,6 +75,9 @@
   } = $props();
 
   const t = i18n.t;
+  const uid = $props.id();
+  const listId = `${uid}-commands`;
+  const optionId = (i: number) => `${uid}-command-${i}`;
   let box: HTMLTextAreaElement | undefined = $state();
   let fileInput: HTMLInputElement | undefined = $state();
   let caret = $state(0);
@@ -76,18 +85,25 @@
   let menuClosed = $state(false);
   let dragging = $state(false);
   let problem = $state<string | null>(null);
+  /** A muted hint under the box (a text paste that also carried a picture). */
+  let hint = $state<string | null>(null);
+  /** The next paste comes from Ctrl+Shift+V: its picture attaches (CU-17). */
+  let pasteAsImage = false;
 
   let query = $derived(menuClosed ? null : slashQuery(value, caret));
-  let matches = $derived(
+  let listed = $derived(
     query === null
-      ? []
-      : slashMatches(
+      ? { matches: [], more: 0 }
+      : slashMenu(
           commands.map((c) => c.name),
           query,
         ),
   );
+  let matches = $derived(listed.matches);
   let described = $derived(new Map(commands.map((c) => [c.name.replace(/^\//u, ''), c])));
   let menu = $derived(query !== null && commands.length > 0);
+  // The box is a combobox while the chat has commands for its `/` menu (ARIA 1.2).
+  let combobox = $derived(commands.length > 0);
 
   $effect(() => {
     if (autofocus && box && !disabled) box.focus();
@@ -116,6 +132,7 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
+    pasteAsImage = event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyV';
     const key = composerKey(event, { working, menu: menu && matches.length > 0 });
     if (!key) return;
     event.preventDefault();
@@ -152,6 +169,7 @@
 
   function oninput(event: Event & { currentTarget: HTMLTextAreaElement }): void {
     menuClosed = false;
+    hint = null;
     caret = event.currentTarget.selectionStart;
     onInput(event.currentTarget.value);
   }
@@ -177,9 +195,22 @@
   }
 
   function onpaste(event: ClipboardEvent): void {
+    const asImage = pasteAsImage;
+    pasteAsImage = false;
     const files = [...(event.clipboardData?.files ?? [])];
     if (files.length === 0 || !onAttach) return;
+    const action = pasteAction({
+      files: files.length,
+      text: event.clipboardData?.getData('text/plain') ?? '',
+      asImage,
+    });
+    // Text with a picture of it (Excel, Word, OneNote): the text pastes as usual.
+    if (action === 'text') {
+      hint = t('composer.pasteImage');
+      return;
+    }
     event.preventDefault();
+    hint = null;
     void attach(files);
   }
 
@@ -202,42 +233,54 @@
 
 <div class="@container/composer relative">
   {#if menu}
+    <!-- In the layout, not over it: the conversation's last answer stays above the menu. -->
     <div
-      class="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover"
-      role="listbox"
-      aria-label={t('composer.commands')}
+      class="mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover"
+      data-slash-menu
     >
-      <p class="eyebrow px-3 pt-2.5 pb-1 text-faint">{t('composer.commands')}</p>
+      <p class="eyebrow px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('composer.commands')}</p>
       {#if matches.length === 0}
-        <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground">{t('composer.noCommands')}</p>
+        <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground" role="status">
+          {t('composer.noCommands')}
+        </p>
       {:else}
-        <ul class="max-h-64 overflow-y-auto p-1 pt-0">
+        <ul
+          id={listId}
+          class="max-h-56 overflow-y-auto p-1 pt-0"
+          role="listbox"
+          aria-label={t('composer.commands')}
+        >
           {#each matches as command, i (command)}
             {@const info = described.get(command)}
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={i === menuIndex}
-                class="flex min-h-8 w-full items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
-                onmouseenter={() => (menuIndex = i)}
-                onmousedown={(e) => e.preventDefault()}
-                onclick={() => pick(command)}
-              >
-                <span class="shrink-0 font-mono">
-                  <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
-                      class="ml-1.5 text-faint"
-                    >
-                      {info.argumentHint}
-                    </span>{/if}
-                </span>
-                {#if info?.description}
-                  <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
-                {/if}
-              </button>
+            <li
+              id={optionId(i)}
+              role="option"
+              tabindex="-1"
+              aria-selected={i === menuIndex}
+              class="flex min-h-8 w-full cursor-default items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
+              onmouseenter={() => (menuIndex = i)}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => pick(command)}
+              onkeydown={() => {}}
+            >
+              <span class="shrink-0 font-mono">
+                <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
+                    class="ml-1.5 text-faint"
+                  >
+                    {info.argumentHint}
+                  </span>{/if}
+              </span>
+              {#if info?.description}
+                <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
+              {/if}
             </li>
           {/each}
         </ul>
+        {#if listed.more > 0}
+          <p class="border-t border-border px-3 py-1.5 text-[12px] text-faint" data-slash-more>
+            {t('composer.commandsMore', { count: listed.more })}
+          </p>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -288,6 +331,12 @@
       rows="1"
       {placeholder}
       aria-label={label}
+      role={combobox ? 'combobox' : undefined}
+      aria-autocomplete={combobox ? 'list' : undefined}
+      aria-haspopup={combobox ? 'listbox' : undefined}
+      aria-expanded={combobox ? menu && matches.length > 0 : undefined}
+      aria-controls={combobox && menu && matches.length > 0 ? listId : undefined}
+      aria-activedescendant={combobox && menu && matches.length > 0 ? optionId(menuIndex) : undefined}
       {disabled}
       spellcheck="true"
       {value}
@@ -371,5 +420,7 @@
   </div>
   {#if problem}
     <p class="mt-1.5 px-4 text-[12px] text-state-attention" role="status">{problem}</p>
+  {:else if hint}
+    <p class="mt-1.5 px-4 text-[12px] text-muted-foreground" role="status" data-paste-hint>{hint}</p>
   {/if}
 </div>
