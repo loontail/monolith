@@ -1,7 +1,7 @@
 <script lang="ts">
   // DEV ONLY (W3-13 phase A2, docs/design/ide-layout.md §5). The right context panel: two
   // stacked sections, each with its own slim tabs and each foldable to its 32 px header.
-  // "Chat" holds what belongs to the current chat (Changes, Activity, Todos, Usage; Folders
+  // "Chat" holds what belongs to the current chat (Activity, Changes, Todos, Usage; Folders
   // and Extensions when they have something); the project section, named after the project,
   // holds Files, Git and Search. The divider between them and the panel's left edge resize.
   // The chat views are the real ones (PANEL_TAB_VIEWS); Files and Git are static pictures.
@@ -32,9 +32,10 @@
       }),
     ).size,
   );
+  // The registry's order (PANEL_TABS since W3-01a): Activity first.
   let chatTabs = $derived([
-    { id: 'changes', label: 'Changes', count: edits },
     { id: 'activity', label: 'Activity' },
+    { id: 'changes', label: 'Changes', count: edits },
     { id: 'todos', label: 'Todos' },
     { id: 'usage', label: 'Usage' },
   ]);
@@ -44,9 +45,7 @@
     { id: 'git', label: 'Git', count: changed },
     { id: 'search', label: 'Search' },
   ];
-  let ChatViewComponent = $derived(
-    scene.chatView && scene.chatView !== 'activity' ? PANEL_TAB_VIEWS[scene.chatView] : null,
-  );
+  let ChatViewComponent = $derived(scene.chatView ? PANEL_TAB_VIEWS[scene.chatView] : null);
   let both = $derived(scene.chatView !== null && scene.projectView !== null);
 </script>
 
