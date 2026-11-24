@@ -141,6 +141,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    "cad_status",
     "fs_access",
     "fs_write_text",
     "fs_create",

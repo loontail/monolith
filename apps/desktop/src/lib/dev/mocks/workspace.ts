@@ -603,6 +603,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       return okData(null) as never;
     },
     openExternal: async () => okData(null) as never,
+    cadStatus: async () => okData({ installed: true, version: '1.0' }) as never,
   };
 }
 

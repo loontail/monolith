@@ -3,6 +3,8 @@
   // tab's slot (ViewerFrame.svelte) and hidden, not moved, while its tab is: an iframe that
   // moves in the DOM reloads. Mounted once by CenterArea.
   //
+  const TITLE = { pdf: 'PDF', html: 'HTML', model: '3D' } as const;
+
   // Every frame: `sandbox="allow-scripts allow-same-origin"` (an opaque origin could not start
   // pdf.js's worker, S-IDE-1 2.4), a page of the viewer origin only (the main CSP's one
   // `frame-src`), no referrer, no permissions delegated. Messages are routed by source window
@@ -38,7 +40,7 @@
     <iframe
       bind:this={lease.iframe}
       src={PAGE_URL[lease.page]}
-      title={lease.page === 'pdf' ? 'PDF' : 'HTML'}
+      title={TITLE[lease.page]}
       sandbox="allow-scripts allow-same-origin"
       referrerpolicy="no-referrer"
       allow=""

@@ -148,8 +148,8 @@
         "postMs": 0.1,
         "detached": true,
         "receivedBytes": 104857600,
-        "receivedMs": 104,
-        "parsedMs": 211
+        "receivedMs": 83,
+        "parsedMs": 131
       }
     },
     {
@@ -195,6 +195,54 @@
         "styles": 1,
         "remote": 0,
         "blockedShown": "1"
+      }
+    },
+    {
+      "id": "model-ipc-blocked",
+      "pass": true,
+      "observed": {
+        "invoke": "no answer in 3 s",
+        "page": "blocked: TypeError",
+        "worker": "blocked: TypeError",
+        "violation": "connect-src http://ipc.localhost/app_info"
+      }
+    },
+    {
+      "id": "model-worker-policy",
+      "pass": true,
+      "observed": {
+        "csp": "default-src 'none'; style-src http://dardanus-view.localhost/model/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://dardanus-view.localhost/model/ 'wasm-unsafe-eval'; worker-src http://dardanus-view.localhost/model/; connect-src http://dardanus-view.localhost/model/ http://dardanus-fs.localhost/c/; img-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'",
+        "worker": {
+          "newFunction": "blocked: EvalError",
+          "eval": "blocked: EvalError",
+          "sink": "blocked: TypeError",
+          "fsRoot": "blocked: TypeError",
+          "blobWorker": "blocked: error event"
+        },
+        "page": {
+          "newFunction": "blocked: EvalError",
+          "image": "blocked",
+          "blobImage": "blocked"
+        }
+      }
+    },
+    {
+      "id": "model-no-network",
+      "pass": true,
+      "observed": {
+        "notUsed": "2",
+        "outsideTheFolder": [],
+        "outbound": [],
+        "sinkHits": []
+      }
+    },
+    {
+      "id": "model-hostile-stays-responsive",
+      "pass": true,
+      "observed": {
+        "what": "1,000 full-size transparent layers, each drawn 1,000 times",
+        "openedMs": 3915,
+        "slowestWindowFrameMs": 6
       }
     },
     {

@@ -587,6 +587,8 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
+	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
 	/**
 	 *  Whether the editor may save the file: writable, read-only by its attribute (a save asks
 	 *  first), in a read-only root, view-only (it changes what Claude runs), or reached through
@@ -825,7 +827,7 @@ export const commands = {
 	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
 	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
-	/**  Whether PDF and HTML previews can open: the pages are built and the handler is installed. */
+	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
 	 *  What the pane can do here, why it would not start, its identities and its open tabs.
@@ -1285,6 +1287,23 @@ export type CacheImpactView_Serialize = {
 	serversRemoved: string[],
 	/**  `adds`, `may-add`, `removes` or `may-remove`. */
 	lspToolChange: string | null,
+};
+
+/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+export type CadStatus = CadStatus_Serialize | CadStatus_Deserialize;
+
+/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+export type CadStatus_Deserialize = {
+	installed: boolean,
+	/**  From its folder's name (`1.0`). */
+	version?: string | null,
+};
+
+/**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
+export type CadStatus_Serialize = {
+	installed: boolean,
+	/**  From its folder's name (`1.0`). */
+	version: string | null,
 };
 
 /**  One plugin an added marketplace offers that the account has not installed. */
@@ -2247,7 +2266,9 @@ export type ExtensionFile_Serialize = {
 export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 
 /**  Where to open a file. */
-export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
+export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 
+/**  The user's FreeCAD, for CAD files (W5-04). */
+"freecad";
 
 /**  Whether the editor may save a file (W3-14), as the write path would decide it. */
 export type FileAccess = 

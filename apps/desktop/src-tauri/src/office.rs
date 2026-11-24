@@ -155,7 +155,9 @@ impl Office {
     pub fn new() -> Office {
         Office {
             find: Box::new(|| {
-                let exe = candidates(&base_env()).into_iter().find(|p| p.is_file())?;
+                // A file, not a link to one.
+                let plain = |p: &PathBuf| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file());
+                let exe = candidates(&base_env()).into_iter().find(plain)?;
                 Some(Program { exe, lead: Vec::new() })
             }),
             env: Box::new(base_env),

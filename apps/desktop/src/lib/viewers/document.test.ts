@@ -212,4 +212,81 @@ describe('a document in a viewer frame', () => {
     frames.sweep(new Set());
     expect(frames.leases).toHaveLength(0);
   });
+
+  it('gives up on a document that never says what became of it, where there is a limit', async () => {
+    const f = makeFrame('t9');
+    const seen: FromFrame[] = [];
+    const d = new FrameDocument({
+      key: () => 'k',
+      on: (m) => seen.push(m),
+      limit: () => 60_000,
+      open: (_lease, doc) => {
+        const data = new ArrayBuffer(4);
+        return Promise.resolve({
+          ok: true,
+          message: {
+            v: 1,
+            type: 'open',
+            doc,
+            name: 'a.glb',
+            size: 4,
+            theme: 'dark',
+            state: null,
+            data,
+            url: null,
+          },
+          transfer: [data],
+        });
+      },
+    });
+    f.lease.handler = (m) => d.message(m);
+    d.attach(f.lease);
+    f.say({ v: 1, type: 'ready', page: 'pdf' });
+    await settle();
+    f.say({ v: 1, type: 'received', doc: f.lease.doc, bytes: 4 });
+    f.say({ v: 1, type: 'status', doc: f.lease.doc, status: 'loading', error: null });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(d.status).toBe('loading');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(d.status).toBe('failed');
+    expect(d.error).toBe('timeout');
+    expect(frames.leases).not.toContain(f.lease);
+  });
+
+  it('counts again when a tab shows whose document was still loading', async () => {
+    const f = makeFrame('t11');
+    const make = () =>
+      new FrameDocument({
+        key: () => 'k',
+        on: () => {},
+        limit: () => 60_000,
+        open: () => Promise.reject(new Error('opened twice')),
+      });
+    f.lease.ready = true;
+    f.lease.begin(7);
+    f.lease.loaded = 'k';
+    f.say({ v: 1, type: 'status', doc: 7, status: 'loading', error: null });
+    const again = make();
+    f.lease.handler = (m) => again.message(m);
+    again.attach(f.lease);
+    expect(again.status).toBe('loading');
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(again.status).toBe('failed');
+    expect(again.error).toBe('timeout');
+    expect(frames.leases).not.toContain(f.lease);
+  });
+
+  it('stops counting once the document shows or fails', async () => {
+    const f = makeFrame('t10');
+    const { d } = makeDocument('k');
+    f.lease.handler = (m) => d.message(m);
+    d.attach(f.lease);
+    f.say({ v: 1, type: 'ready', page: 'pdf' });
+    await settle();
+    f.say({ v: 1, type: 'received', doc: f.lease.doc, bytes: 4 });
+    f.say({ v: 1, type: 'status', doc: f.lease.doc, status: 'shown', error: null });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(d.status).toBe('shown');
+    expect(frames.leases).toContain(f.lease);
+  });
 });

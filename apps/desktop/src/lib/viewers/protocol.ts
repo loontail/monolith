@@ -14,11 +14,12 @@
 export const PROTOCOL_VERSION = 1;
 export const VIEW_ORIGIN = 'http://dardanus-view.localhost';
 
-export type ViewerPage = 'pdf' | 'html';
-export const PAGES: readonly ViewerPage[] = ['pdf', 'html'];
+export type ViewerPage = 'pdf' | 'html' | 'model';
+export const PAGES: readonly ViewerPage[] = ['pdf', 'html', 'model'];
 export const PAGE_URL: Readonly<Record<ViewerPage, string>> = {
   pdf: `${VIEW_ORIGIN}/pdf/`,
   html: `${VIEW_ORIGIN}/html/`,
+  model: `${VIEW_ORIGIN}/model/`,
 };
 
 const MIB = 1024 * 1024;
@@ -33,6 +34,12 @@ export const HTML_MAX = 16 * MIB;
 export const RESOURCE_MAX = 16 * MIB;
 /** Resources one HTML document may ask for. */
 export const RESOURCE_COUNT_MAX = 256;
+/** A 3D model above this is asked about first, and above MODEL_MAX refused (ide-program §2.8). */
+export const MODEL_WARN = 200 * MIB;
+export const MODEL_MAX = 1024 * MIB;
+/** One sibling file of a model (a buffer, a texture), and all of one model's. */
+export const MODEL_RESOURCE_MAX = BUFFER_CAP;
+export const MODEL_RESOURCES_ALL = 512 * MIB;
 export const TEXT_MAX = 2048;
 export const NAME_MAX = 255;
 export const PAGES_MAX = 100_000;
@@ -48,13 +55,36 @@ export interface ViewState {
 
 export type ZoomTo = 'in' | 'out' | 'page-width' | 'page-fit' | 'auto' | number;
 
+export type ModelFormat = 'glb' | 'gltf' | 'obj' | 'stl' | 'ply' | 'fbx' | '3mf';
+export type ModelBackground = 'theme' | 'light' | 'dark';
+export type ModelUp = 'y' | 'z';
+/** What a model has too much of. */
+export type LimitWhat = 'triangles' | 'points' | 'vertices' | 'objects' | 'materials' | 'bytes' | 'depth';
+const LIMITS: readonly LimitWhat[] = [
+  'triangles',
+  'points',
+  'vertices',
+  'objects',
+  'materials',
+  'bytes',
+  'depth',
+];
+
 export type Command =
   | { name: 'zoom'; to: ZoomTo }
   | { name: 'page'; page: number }
   | { name: 'find'; query: string; previous: boolean; again: boolean }
   | { name: 'findClose' }
   | { name: 'thumbs'; show: boolean }
-  | { name: 'rotate' };
+  | { name: 'rotate' }
+  // The 3D model page (W5-04).
+  | { name: 'fit' }
+  | { name: 'wireframe'; on: boolean }
+  | { name: 'grid'; on: boolean }
+  | { name: 'axes'; on: boolean }
+  | { name: 'background'; to: ModelBackground }
+  | { name: 'up'; axis: ModelUp }
+  | { name: 'notes'; show: boolean };
 
 /** Parent to frame. */
 export type ToFrame =
@@ -77,7 +107,29 @@ export type ToFrame =
   | { v: 1; type: 'reset' };
 
 export type DocStatus = 'loading' | 'shown' | 'failed' | 'needPassword' | 'wrongPassword';
-export type DocError = 'invalid' | 'tooLarge' | 'unreadable' | 'render';
+export type DocError =
+  | 'invalid'
+  | 'tooLarge'
+  | 'unreadable'
+  | 'render'
+  // The 3D model page (W5-04): over a cap, nothing to draw, not a format shown here, no
+  // WebGL, or not opened in time.
+  | 'tooComplex'
+  | 'empty'
+  | 'unsupported'
+  | 'noWebgl'
+  | 'timeout';
+const DOC_ERRORS: readonly DocError[] = [
+  'invalid',
+  'tooLarge',
+  'unreadable',
+  'render',
+  'tooComplex',
+  'empty',
+  'unsupported',
+  'noWebgl',
+  'timeout',
+];
 export type FindResult = 'found' | 'notFound' | 'wrapped' | 'pending';
 
 /** Frame to parent. */
@@ -100,6 +152,41 @@ export type FromFrame =
   | { v: 1; type: 'info'; doc: number; loaded: number; blocked: number; removed: number }
   | { v: 1; type: 'link'; doc: number; url: string }
   | { v: 1; type: 'resource'; doc: number; req: number; path: string }
+  | {
+      v: 1;
+      type: 'model';
+      doc: number;
+      format: ModelFormat;
+      /** Drawn, counting every instance. */
+      triangles: number;
+      vertices: number;
+      points: number;
+      meshes: number;
+      materials: number;
+      textures: number;
+      /** In the file's own axes and units. */
+      size: [number, number, number];
+      /** Metres per unit, when the format says. */
+      metersPerUnit: number | null;
+      /** The grid's step in the file's units; 0 for none. */
+      grid: number;
+      /** Textures and files that were not used; the frame lists them itself. */
+      noted: number;
+      /** Triangles left out for bad indices or coordinates. */
+      dropped: number;
+    }
+  | {
+      v: 1;
+      type: 'modelView';
+      doc: number;
+      wireframe: boolean;
+      grid: boolean;
+      axes: boolean;
+      background: ModelBackground;
+      up: ModelUp;
+      notes: boolean;
+    }
+  | { v: 1; type: 'limit'; doc: number; what: LimitWhat; value: number; cap: number }
   | { v: 1; type: 'shortcut'; key: 'find' | 'escape' };
 
 // ---------------------------------------------------------------------------------------
@@ -190,6 +277,26 @@ function command(x: unknown): Command | null {
     }
     case 'rotate':
       return { name: 'rotate' };
+    case 'fit':
+      return { name: 'fit' };
+    case 'wireframe':
+    case 'grid':
+    case 'axes': {
+      const on = bool(m.on);
+      return on === null ? null : { name: m.name, on };
+    }
+    case 'background': {
+      const to = oneOf(m.to, ['theme', 'light', 'dark'] as const);
+      return to === null ? null : { name: 'background', to };
+    }
+    case 'up': {
+      const axis = oneOf(m.axis, ['y', 'z'] as const);
+      return axis === null ? null : { name: 'up', axis };
+    }
+    case 'notes': {
+      const show = bool(m.show);
+      return show === null ? null : { name: 'notes', show };
+    }
     default:
       return null;
   }
@@ -228,7 +335,8 @@ export function parseToFrame(data: unknown): ToFrame | null {
       const d = doc(m);
       const req = int(m.req, 0, DOC_MAX);
       const mime = str(m.mime, 128);
-      const data = buffer(m.data, RESOURCE_MAX);
+      // The parent holds each page's own cap (RESOURCE_MAX, MODEL_RESOURCE_MAX).
+      const data = buffer(m.data, BUFFER_CAP);
       if (d === null || req === null || mime === null || data === undefined) return null;
       return { v: 1, type: 'resource', doc: d, req, mime, data };
     }
@@ -273,6 +381,46 @@ export function isResourcePath(x: unknown): x is string {
   return x.split('/').every((seg) => seg !== '' && seg !== '.');
 }
 
+/** A model's facts, for the footer: numbers only. */
+function model(m: Obj): FromFrame | null {
+  const d = doc(m);
+  const format = oneOf(m.format, ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf'] as const);
+  const COUNT = 1e12;
+  const triangles = int(m.triangles, 0, COUNT);
+  const vertices = int(m.vertices, 0, COUNT);
+  const points = int(m.points, 0, COUNT);
+  const meshes = int(m.meshes, 0, COUNT);
+  const materials = int(m.materials, 0, COUNT);
+  const textures = int(m.textures, 0, COUNT);
+  const noted = int(m.noted, 0, COUNT);
+  const dropped = int(m.dropped, 0, COUNT);
+  const grid = num(m.grid, 0, 1e18);
+  const unit = m.metersPerUnit === null ? null : (num(m.metersPerUnit, 1e-12, 1e12) ?? undefined);
+  const size = Array.isArray(m.size) && m.size.length === 3 ? m.size.map((x) => num(x, 0, 1e18)) : null;
+  if (d === null || format === null || unit === undefined || grid === null) return null;
+  if (triangles === null || vertices === null || points === null || meshes === null) return null;
+  if (materials === null || textures === null || noted === null || dropped === null) return null;
+  const [x, y, z] = size ?? [];
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return null;
+  return {
+    v: 1,
+    type: 'model',
+    doc: d,
+    format,
+    triangles,
+    vertices,
+    points,
+    meshes,
+    materials,
+    textures,
+    size: [x, y, z],
+    metersPerUnit: unit,
+    grid,
+    noted,
+    dropped,
+  };
+}
+
 /** What the parent accepts from a frame (after the source and origin checks). */
 export function parseFromFrame(data: unknown): FromFrame | null {
   const m = obj(data);
@@ -296,8 +444,7 @@ export function parseFromFrame(data: unknown): FromFrame | null {
         'needPassword',
         'wrongPassword',
       ] as const);
-      const error =
-        m.error === null ? null : oneOf(m.error, ['invalid', 'tooLarge', 'unreadable', 'render'] as const);
+      const error = m.error === null ? null : oneOf(m.error, DOC_ERRORS);
       if (d === null || status === null || (m.error !== null && error === null)) return null;
       return { v: 1, type: 'status', doc: d, status, error };
     }
@@ -344,6 +491,28 @@ export function parseFromFrame(data: unknown): FromFrame | null {
       const req = int(m.req, 0, DOC_MAX);
       if (d === null || req === null || !isResourcePath(m.path)) return null;
       return { v: 1, type: 'resource', doc: d, req, path: m.path };
+    }
+    case 'model':
+      return model(m);
+    case 'modelView': {
+      const d = doc(m);
+      const wireframe = bool(m.wireframe);
+      const grid = bool(m.grid);
+      const axes = bool(m.axes);
+      const background = oneOf(m.background, ['theme', 'light', 'dark'] as const);
+      const up = oneOf(m.up, ['y', 'z'] as const);
+      const notes = bool(m.notes);
+      if (d === null || wireframe === null || grid === null || axes === null) return null;
+      if (background === null || up === null || notes === null) return null;
+      return { v: 1, type: 'modelView', doc: d, wireframe, grid, axes, background, up, notes };
+    }
+    case 'limit': {
+      const d = doc(m);
+      const what = oneOf(m.what, LIMITS);
+      const value = int(m.value, 0, Number.MAX_SAFE_INTEGER);
+      const cap = int(m.cap, 0, Number.MAX_SAFE_INTEGER);
+      if (d === null || what === null || value === null || cap === null) return null;
+      return { v: 1, type: 'limit', doc: d, what, value, cap };
     }
     case 'shortcut': {
       const key = oneOf(m.key, ['find', 'escape'] as const);

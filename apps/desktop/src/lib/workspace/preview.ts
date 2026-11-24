@@ -1,9 +1,9 @@
 // Which view opens a file (W3-06b; docs/design/ide-program.md §2): the `file` tab (code and
 // text, W3-14's editor) or one of the `preview` tab's viewers. Decided from the name, with
 // the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
-// PDF and static HTML open in W4-01's viewer frames (a second origin without IPC); office
-// files, books, notebooks, archives, data and fonts are parsed in Rust (W5-05) and shown as
-// plain text, tables and pictures; the rest opens with its own app on a click.
+// PDF, static HTML and 3D models open in viewer frames (a second origin without IPC; W4-01,
+// W5-04); office files, books, notebooks, archives, data and fonts are parsed in Rust (W5-05)
+// and shown as plain text, tables and pictures; the rest opens with its own app on a click.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
 
@@ -36,7 +36,11 @@ export type ViewerKind =
   | 'picture'
   /** YAML, TOML and XML as a tree (asked for; they open as text). */
   | 'tree'
-  /** Known but not shown here (3D, other images and archives): facts and Open with. */
+  /** A 3D model in a viewer frame (W5-04). */
+  | 'model'
+  /** STEP, IGES, BREP: the user's FreeCAD on a click, when installed (W5-04). */
+  | 'cad'
+  /** Known but not shown here (other images and archives): facts and Open with. */
   | 'external';
 
 /** Images Chromium shows itself through `<img>`. */
@@ -158,6 +162,11 @@ const JSON_EXT = new Set(['json', 'jsonc', 'json5', 'geojson', 'webmanifest', 'h
 const LINES = new Set(['log', 'jsonl', 'ndjson', 'out', 'err']);
 const TABLE = new Set(['csv', 'tsv', 'tab']);
 const HTML = new Set(['html', 'htm', 'xhtml']);
+/** 3D formats the model page reads (src-viewers/model/sniff.ts). */
+const MODEL = new Set(['glb', 'gltf', 'vrm', 'obj', 'stl', 'ply', 'fbx', '3mf']);
+/** Those that are text whatever they hold (the others may be). */
+const MODEL_TEXT = new Set(['gltf', 'obj']);
+const CAD = new Set(['step', 'stp', 'iges', 'igs', 'brep', 'brp']);
 /** Executables and installers: bytes only, never their app (ide §5.6, W3-06a's block list). */
 const EXECUTABLE = new Set([
   'exe',
@@ -195,10 +204,6 @@ const EXTERNAL = new Set([
   'arrow',
   'feather',
   'eot',
-  'glb',
-  'gltf',
-  'stl',
-  'fbx',
   'mid',
   'midi',
 ]);
@@ -243,6 +248,10 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
   if (FONTS.has(ext)) return 'font';
   if (ext === 'epub') return 'epub';
   if (ext === 'ipynb') return 'notebook';
+  if (MODEL.has(ext)) return 'model';
+  if (CAD.has(ext)) return 'cad';
+  // A material file is text, whatever the core calls its kind.
+  if (ext === 'mtl') return null;
   if (EXTERNAL.has(ext)) return 'external';
   return fromKind(stat?.kind ?? null, stat?.size ?? 0);
 }
@@ -297,7 +306,8 @@ export function hasTree(name: string, size = 0): boolean {
 }
 
 /** A viewer whose file is also text: it offers "Open as text" (the file tab). */
-export function hasSource(viewer: ViewerKind): boolean {
+export function hasSource(viewer: ViewerKind, name = ''): boolean {
+  if (viewer === 'model') return MODEL_TEXT.has(extensionOf(name));
   return (
     viewer === 'svg' ||
     viewer === 'markdown' ||
@@ -306,7 +316,8 @@ export function hasSource(viewer: ViewerKind): boolean {
     viewer === 'lines' ||
     viewer === 'html' ||
     viewer === 'notebook' ||
-    viewer === 'tree'
+    viewer === 'tree' ||
+    viewer === 'cad'
   );
 }
 
@@ -321,6 +332,6 @@ export function openAs(
 ): { kind: 'preview'; viewer: ViewerKind } | { kind: 'file' } {
   const viewer = viewerOf(name, stat);
   if (!viewer) return { kind: 'file' };
-  if (hasLine && viewer !== 'lines' && hasSource(viewer)) return { kind: 'file' };
+  if (hasLine && viewer !== 'lines' && hasSource(viewer, name)) return { kind: 'file' };
   return { kind: 'preview', viewer };
 }

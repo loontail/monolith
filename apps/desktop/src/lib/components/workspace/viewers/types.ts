@@ -40,5 +40,7 @@ export const VIEWERS: Readonly<Record<ViewerKind, () => Promise<ViewerModule>>> 
   font: () => import('./FontViewer.svelte'),
   picture: () => import('./ImageViewer.svelte'),
   tree: () => import('./JsonViewer.svelte'),
+  model: () => import('./ModelViewer.svelte'),
+  cad: () => import('./CadViewer.svelte'),
   external: () => import('./ExternalViewer.svelte'),
 };

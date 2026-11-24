@@ -1,17 +1,24 @@
-// English UI strings for the viewer frames (W4-01): the PDF viewer's toolbar and the static
-// HTML view. The frames themselves show no text of their own.
+// English UI strings for the viewer frames (W4-01): the PDF viewer's toolbar, the static HTML
+// view and the 3D view (W5-04). The frames themselves show no text of their own, but for the
+// 3D page's list of textures it did not use.
 
 import { area } from './area';
 
-export const viewers = area(['frame.'], {
+export const viewers = area(['frame.', 'model3d.'], {
   'frame.unavailable.notBuilt':
-    'The PDF and HTML viewers are not part of this build. Open the file with its own app.',
-  'frame.unavailable.noHandler': 'The PDF and HTML viewers could not start. Open the file with its own app.',
+    'The PDF, HTML and 3D viewers are not part of this build. Open the file with its own app.',
+  'frame.unavailable.noHandler':
+    'The PDF, HTML and 3D viewers could not start. Open the file with its own app.',
   'frame.loading': 'Opening…',
   'frame.error.invalid': 'This file could not be read as a PDF.',
   'frame.error.tooLarge': 'This file is too large to show here.',
   'frame.error.unreadable': 'This file could not be read.',
   'frame.error.render': 'This file could not be shown.',
+  'frame.error.tooComplex': 'This model is too complex to show here. Open it with its own app.',
+  'frame.error.empty': 'There is nothing to draw in this file.',
+  'frame.error.unsupported': 'This 3D format is not shown here.',
+  'frame.error.noWebgl': 'The graphics card cannot draw 3D here. Open the model with its own app.',
+  'frame.error.timeout': 'This model took too long to open and was stopped. Open it with its own app.',
   'frame.pdf.thumbs': 'Pages',
   'frame.pdf.previous': 'Previous page',
   'frame.pdf.next': 'Next page',
@@ -40,4 +47,44 @@ export const viewers = area(['frame.'], {
   'frame.html.blockedOne': '1 remote resource not loaded',
   'frame.html.removed': '{count} scripts and active parts removed',
   'frame.html.tooLarge': 'This page is too large to show here. Open it as text.',
+  'model3d.title': '3D model',
+  'model3d.reset': 'Reset view',
+  'model3d.zoomIn': 'Zoom in',
+  'model3d.zoomOut': 'Zoom out',
+  'model3d.wireframe': 'Wireframe',
+  'model3d.grid': 'Grid',
+  'model3d.axes': 'Axes: X red, Y green, Z blue',
+  'model3d.up': 'Up axis',
+  'model3d.upY': 'Y up',
+  'model3d.upZ': 'Z up',
+  'model3d.background': 'Background',
+  'model3d.backgroundTheme': 'Theme',
+  'model3d.backgroundLight': 'Light',
+  'model3d.backgroundDark': 'Dark',
+  'model3d.units': 'Units of the sizes below',
+  'model3d.unitsUnknown': 'This format names no unit: what its numbers are',
+  'model3d.unitsFile': 'File units',
+  'model3d.size': 'Size along X, Y and Z of the file',
+  'model3d.gridStep': 'Grid {step}',
+  'model3d.triangles': '{count} triangles',
+  'model3d.points': '{count} points',
+  'model3d.vertices': '{count} vertices',
+  'model3d.dropped': '{count} damaged triangles left out',
+  'model3d.noted': '{count} files not used',
+  'model3d.notedOne': '1 file not used',
+  'model3d.large': 'This model is {size}. Showing it takes a lot of memory and may take a while.',
+  'model3d.showAnyway': 'Show anyway',
+  'model3d.refused': 'This model is {size}; models above 1 GB are not shown. Open it with its own app.',
+  'model3d.error.invalid': 'This file could not be read as a 3D model. It may be damaged or of another kind.',
+  'model3d.limit.triangles': 'This model has {count} triangles or more; up to {cap} are shown here.',
+  'model3d.limit.points': 'This model has {count} points or more; up to {cap} are shown here.',
+  'model3d.limit.vertices': 'This model has {count} vertices or more; up to {cap} are shown here.',
+  'model3d.limit.objects': 'This model has {count} parts or more; up to {cap} are shown here.',
+  'model3d.limit.materials': 'This model has {count} materials or more; up to {cap} are shown here.',
+  'model3d.limit.bytes': 'This model unpacks to {count} or more; up to {cap} is read here.',
+  'model3d.limit.depth': 'This model nests {count} levels or more; up to {cap} are shown here.',
+  'model3d.cad.installed': 'STEP, IGES and BREP need a CAD program. FreeCAD is installed here.',
+  'model3d.cad.missing':
+    'STEP, IGES and BREP need a CAD program, which Dardanus does not include. With FreeCAD installed, it is offered here.',
+  'model3d.cad.open': 'Open in {app}',
 });
