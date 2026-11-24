@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at bfbd333 (W3-04 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 7463fb8 (W3-05 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-05 (7463fb8), context ring, Usage tab, effective effort and plan limits (report: [reports/w3-05.md](reports/w3-05.md); ADR 0009 updated, D1 built for the Usage views). Gate green (12/12).
+- **ControlClient:** the Usage views reuse W2-10's `ViewOpen` grant (1 s floor) plus a per-process `ViewLedger`. `get_context_usage` and `get_settings` go out at most once before the first finished turn and once after each one. `get_context_usage` is always `detail: "summary"`. `get_usage` is sent only by the "Check plan usage" click.
+- **Events:** `contextUsageReported` (the reserved `contextUsageUpdated`, renamed), `planUsageReported`, `turnCompleted.contextWindow`, and `agentText.contextReport` / `usageReport` for typed `/context` and `/usage`.
+- **IPC** (`sessions/usage.rs`, in the ACL list): `session_usage_view`, `session_check_plan_usage` and `profile_plan_limits`. Plan limits are kept per profile in `profile.limits.<id>` in the settings store, not in the `rate_limits` table; W3-11 should confirm this source for the status bar. New setting `chat.showCostEstimate`, off by default.
+- **UI:** a context ring in the composer chip slot (amber at 90%, sends nothing itself). The Usage tab shows the breakdown, the effort line with "capped at …", tokens including thinking, and the plan limits with "as of" and "Check plan usage". `/context` and `/usage` answers render as tables. The cost appears in the turn footer only with the setting on.
+- **Tests:** `runtime-tests/tests/structured_usage.rs` counts stdin writes on the fake; `lib/chat/usage.test.ts`. W3-04's C5 test now allows the Usage tab's "Check plan usage" button.
+- **For V1/V2:** the shapes of `get_context_usage`, `get_settings.applied` and `get_usage`, and the `context_usage` / `usage_report` fields on 2.1.330.
 
 Merged: W3-04 (bfbd333), per-chat accounts (report: [reports/w3-04.md](reports/w3-04.md), contract: [design/accounts.md](design/accounts.md)). Gate green (12/12).
 - **Resolving a chat's account** (`resolveAccount`): the draft's pick, the project default, the longest matching folder rule, the project's last used account, `ui.defaultProfile`, then the first signed-in account. Only removed or unknown accounts are skipped. No usage, limit, error or running state is an input. A composer pick never sets the global default.
@@ -267,7 +275,6 @@ Running (wave 3, plus W4-12 early):
 - **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
 - **W3-15 (terminal panel).**
 - **W4-12 (language-server manager: download, verify and host).**
-- **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
 - **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
 
 Rules each resumed agent must get:
@@ -331,7 +338,7 @@ Open follow-ups:
   - "Continue in a terminal…" should use the absolute path of the CLI Dardanus runs, not `claude` from PATH (lead decision; small, goes in the next accounts touch).
   - The `subscriptionType` mapping (personal vs organization) is a guess until V2.
 - **UI:**
-  - project → account rules control; `delete_profile` to `StoreError::InUse`;
+  - project row account avatar and its "Default account" menu (not built in W3-04); `delete_profile` to `StoreError::InUse`;
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
