@@ -1,0 +1,640 @@
+# Dardanus's language-server catalog (W4-12, ADR 0012). Embedded in the binary; changed only
+# through a reviewed commit. `node scripts/update-lsp-catalog.mjs` (dev only, real network)
+# reads the sources and prints what changed for review; nothing in the gate touches the network.
+#
+# Each entry: the official source and the hosts a click may reach (redirects included), the
+# pinned version, the assets per platform with their exact size and SHA-256 (or the npm
+# integrity), the publisher's own checks, the licence (SPDX) with a link, the languages, the
+# runtime, the launch, where detection looks, and where "Check for updates" asks.
+#
+# Hashes and sizes were read on 2026-11-24 from the publishers' own records: GitHub's release
+# API (`digest`, `size`), the npm registry (`dist.integrity`), nodejs.org's SHASUMS256.txt and
+# Eclipse's .sha256 files. No server binary was downloaded to fill this file.
+#
+# Not listed yet: taplo 0.10.0 (its release assets carry no digest, so its hash needs a reviewed
+# download), wgsl-analyzer (no clear licence: GitHub reports NOASSERTION), servers whose
+# licence ties them to a publisher's products (Pylance, the Microsoft C/C++ extension's server),
+# gopls (built with the user's own `go install`), and servers that need runtimes Dardanus does
+# not download (OmniSharp and csharp-ls need .NET, elixir-ls needs Elixir, PowerShell Editor
+# Services ships no Windows asset on GitHub). They can be used today through Custom.
+
+schema = 1
+reviewed = "2026-11-24"
+
+# ---------------------------------------------------------------------------------------------
+# Rust
+
+[[server]]
+id = "rust-analyzer"
+name = "rust-analyzer"
+kind = "server"
+languages = ["rust"]
+file_kinds = ["rs"]
+version = "2026-11-23"
+released = "2026-11-23"
+licence = "MIT OR Apache-2.0"
+licence_url = "https://github.com/rust-lang/rust-analyzer/blob/2026-11-23/LICENSE-APACHE"
+homepage = "https://rust-analyzer.github.io/"
+note = "Needs a Rust toolchain (cargo) for most features."
+launch = { kind = "native", program = "rust-analyzer.exe" }
+detect = { path = ["rust-analyzer.exe"], rustup = true }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of rust-lang/rust-analyzer"
+page = "https://github.com/rust-lang/rust-analyzer/releases/tag/2026-11-23"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "rust-analyzer-x86_64-pc-windows-msvc.zip"
+url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-23/rust-analyzer-x86_64-pc-windows-msvc.zip"
+size = 18147240
+sha256 = "6d0c3835155bb1fbee9d93d1eca4270251e08cb9a4621dbcadaf7450a6a4add2"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/tags/2026-11-23" }]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "rust-analyzer-aarch64-pc-windows-msvc.zip"
+url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-23/rust-analyzer-aarch64-pc-windows-msvc.zip"
+size = 16194559
+sha256 = "c4bee363bec04ca721beb3a90a996d799ecfd94fe8128d65814f6d1ca844343d"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/tags/2026-11-23" }]
+
+# ---------------------------------------------------------------------------------------------
+# C and C++
+
+[[server]]
+id = "clangd"
+name = "clangd"
+kind = "server"
+languages = ["c", "cpp"]
+file_kinds = ["c", "h", "cc", "cpp", "cxx", "hh", "hpp", "hxx", "ipp", "m", "mm"]
+version = "23.1.0"
+released = "2026-09-02"
+licence = "Apache-2.0 WITH LLVM-exception"
+licence_url = "https://github.com/llvm/llvm-project/blob/llvmorg-23.1.0/clang-tools-extra/LICENSE.TXT"
+homepage = "https://clangd.llvm.org/"
+note = "Works best with a compile_commands.json in the project."
+launch = { kind = "native", program = "clangd.exe" }
+detect = { path = ["clangd.exe"], dirs = ["{ProgramFiles}\\LLVM\\bin"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/clangd/clangd/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of clangd/clangd"
+page = "https://github.com/clangd/clangd/releases/tag/23.1.0"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "clangd-windows-23.1.0.zip"
+url = "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-windows-23.1.0.zip"
+size = 29690805
+sha256 = "23412a240756a162e7b98a282f36aa2a23a88db5ce16a0cbc4fef7253768c810"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/clangd/clangd/releases/tags/23.1.0" }]
+
+# ---------------------------------------------------------------------------------------------
+# Python
+
+[[server]]
+id = "basedpyright"
+name = "basedpyright"
+kind = "server"
+languages = ["python"]
+file_kinds = ["py", "pyi"]
+version = "1.40.2"
+licence = "MIT"
+licence_url = "https://github.com/DetachHead/basedpyright/blob/v1.40.2/LICENSE.txt"
+homepage = "https://docs.basedpyright.com/"
+runtime = { id = "node", min = "14.0.0" }
+launch = { kind = "node", script = "node_modules/basedpyright/langserver.index.js", args = ["--stdio"] }
+detect = { path = ["basedpyright-langserver.exe"], npm_global = { package = "basedpyright", script = "langserver.index.js" } }
+updates = { kind = "npmLatest", url = "https://registry.npmjs.org/basedpyright/latest" }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (basedpyright)"
+page = "https://www.npmjs.com/package/basedpyright/v/1.40.2"
+hosts = ["registry.npmjs.org"]
+
+[[server.asset]]
+platform = "any"
+name = "basedpyright-1.40.2.tgz"
+url = "https://registry.npmjs.org/basedpyright/-/basedpyright-1.40.2.tgz"
+size = 6210925
+integrity = "sha512-9uld8+5tZC2Gxf8nIynyunK0N4xn01W1ApzLMXDAcuA8uJq2QSfldYn9gSbxn9MWR8wmHDo7GaEHLhlnLFHaJA=="
+format = "npm"
+package = "basedpyright"
+checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/basedpyright/1.40.2" }]
+
+[[server]]
+id = "pyright"
+name = "Pyright"
+kind = "server"
+languages = ["python"]
+file_kinds = ["py", "pyi"]
+version = "1.1.414"
+licence = "MIT"
+licence_url = "https://github.com/microsoft/pyright/blob/1.1.414/LICENSE.txt"
+homepage = "https://microsoft.github.io/pyright/"
+runtime = { id = "node", min = "14.0.0" }
+launch = { kind = "node", script = "node_modules/pyright/langserver.index.js", args = ["--stdio"] }
+detect = { npm_global = { package = "pyright", script = "langserver.index.js" } }
+updates = { kind = "npmLatest", url = "https://registry.npmjs.org/pyright/latest" }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (pyright)"
+page = "https://www.npmjs.com/package/pyright/v/1.1.414"
+hosts = ["registry.npmjs.org"]
+
+[[server.asset]]
+platform = "any"
+name = "pyright-1.1.414.tgz"
+url = "https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz"
+size = 4226827
+integrity = "sha512-FPZZb51jepDX4eP7TEYDeNFtmE3WgwkkEcJpvH3/QmUSsj0EAy3LXu+xB4T/FWDejtsXlCfFr/rbWFjwuwuXww=="
+format = "npm"
+package = "pyright"
+checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/pyright/1.1.414" }]
+
+[[server]]
+id = "ruff"
+name = "Ruff"
+kind = "server"
+languages = ["python"]
+file_kinds = ["py", "pyi"]
+version = "0.17.6"
+released = "2026-11-19"
+licence = "MIT"
+licence_url = "https://github.com/astral-sh/ruff/blob/0.17.6/LICENSE"
+homepage = "https://docs.astral.sh/ruff/"
+note = "Linting and formatting; pair it with a type-checking server."
+launch = { kind = "native", program = "ruff.exe", args = ["server"] }
+detect = { path = ["ruff.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/astral-sh/ruff/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of astral-sh/ruff"
+page = "https://github.com/astral-sh/ruff/releases/tag/0.17.6"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "ruff-x86_64-pc-windows-msvc.zip"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-pc-windows-msvc.zip"
+size = 10307801
+sha256 = "00c5d5793d308e8575b16b7303527110dd49bd02d46db0a8668b0eefdca14c2e"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/astral-sh/ruff/releases/tags/0.17.6" },
+  { kind = "sha256File", url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-pc-windows-msvc.zip.sha256" },
+]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "ruff-aarch64-pc-windows-msvc.zip"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-aarch64-pc-windows-msvc.zip"
+size = 9868375
+sha256 = "fdb5146498cd30b7af288c8becab610a30aa7d300d899927347f49e99766dd85"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/astral-sh/ruff/releases/tags/0.17.6" },
+  { kind = "sha256File", url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-aarch64-pc-windows-msvc.zip.sha256" },
+]
+
+# ---------------------------------------------------------------------------------------------
+# TypeScript and JavaScript
+
+[[server]]
+id = "typescript-language-server"
+name = "TypeScript Language Server"
+kind = "server"
+languages = ["typescript", "javascript"]
+file_kinds = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
+version = "6.1.0"
+licence = "Apache-2.0"
+licence_url = "https://github.com/typescript-language-server/typescript-language-server/blob/v6.1.0/LICENSE"
+homepage = "https://github.com/typescript-language-server/typescript-language-server"
+note = "Comes with TypeScript 6.0.3. A project's own TypeScript is repository code: the editor asks before using it."
+runtime = { id = "node", min = "22.22.2" }
+launch = { kind = "node", script = "node_modules/typescript-language-server/lib/cli.mjs", args = ["--stdio"] }
+detect = { npm_global = { package = "typescript-language-server", script = "lib/cli.mjs" } }
+updates = { kind = "npmLatest", url = "https://registry.npmjs.org/typescript-language-server/latest" }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (typescript-language-server, typescript)"
+page = "https://www.npmjs.com/package/typescript-language-server/v/6.1.0"
+hosts = ["registry.npmjs.org"]
+
+[[server.asset]]
+platform = "any"
+name = "typescript-language-server-6.1.0.tgz"
+url = "https://registry.npmjs.org/typescript-language-server/-/typescript-language-server-6.1.0.tgz"
+size = 523059
+integrity = "sha512-/O/dr2CbvDS1W9jKJcBQxk4WagUQ97oBb8k/eq9cOslsbtAuC2BDPpkcULxE2SEZiPIJvVNLeNjLZe9hQl1zCQ=="
+format = "npm"
+package = "typescript-language-server"
+checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/typescript-language-server/6.1.0" }]
+
+[[server.asset]]
+platform = "any"
+name = "typescript-6.0.3.tgz"
+url = "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz"
+size = 4515854
+integrity = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="
+format = "npm"
+package = "typescript"
+checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/typescript/6.0.3" }]
+
+# ---------------------------------------------------------------------------------------------
+# HTML, CSS, JSON, ESLint, YAML, shell, Tailwind (npm)
+
+[[server]]
+id = "vscode-langservers-extracted"
+name = "HTML, CSS, JSON and ESLint servers"
+kind = "server"
+languages = ["html", "css", "scss", "less", "json", "jsonc"]
+file_kinds = ["html", "htm", "css", "scss", "less", "json", "jsonc"]
+version = "4.10.0"
+licence = "MIT"
+licence_url = "https://github.com/hrsh7th/vscode-langservers-extracted/blob/v4.10.0/LICENSE"
+homepage = "https://github.com/hrsh7th/vscode-langservers-extracted"
+note = "Installed with npm from Dardanus's reviewed lockfile (33 packages); no install script runs."
+runtime = { id = "node", min = "18.0.0" }
+launch = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-html-language-server", args = ["--stdio"] }
+npm = { package = "vscode-langservers-extracted", registry = "https://registry.npmjs.org/", size = 13771887 }
+
+[server.launches]
+css = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-css-language-server", args = ["--stdio"] }
+scss = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-css-language-server", args = ["--stdio"] }
+less = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-css-language-server", args = ["--stdio"] }
+json = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-json-language-server", args = ["--stdio"] }
+jsonc = { kind = "node", script = "node_modules/vscode-langservers-extracted/bin/vscode-json-language-server", args = ["--stdio"] }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (vscode-langservers-extracted and its dependencies)"
+page = "https://www.npmjs.com/package/vscode-langservers-extracted/v/4.10.0"
+hosts = ["registry.npmjs.org"]
+
+[[server]]
+id = "yaml-language-server"
+name = "YAML Language Server"
+kind = "server"
+languages = ["yaml"]
+file_kinds = ["yaml", "yml"]
+version = "2.0.0"
+licence = "MIT"
+licence_url = "https://github.com/redhat-developer/yaml-language-server/blob/2.0.0/LICENSE"
+homepage = "https://github.com/redhat-developer/yaml-language-server"
+note = "Installed with npm from Dardanus's reviewed lockfile (21 packages); no install script runs."
+runtime = { id = "node", min = "22.13.0" }
+launch = { kind = "node", script = "node_modules/yaml-language-server/bin/yaml-language-server", args = ["--stdio"] }
+npm = { package = "yaml-language-server", registry = "https://registry.npmjs.org/", size = 4390706 }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (yaml-language-server and its dependencies)"
+page = "https://www.npmjs.com/package/yaml-language-server/v/2.0.0"
+hosts = ["registry.npmjs.org"]
+
+[[server]]
+id = "bash-language-server"
+name = "Bash Language Server"
+kind = "server"
+languages = ["shell"]
+file_kinds = ["sh", "bash", "zsh"]
+version = "5.8.1"
+licence = "MIT"
+licence_url = "https://github.com/bash-lsp/bash-language-server/blob/server-5.8.1/LICENSE"
+homepage = "https://github.com/bash-lsp/bash-language-server"
+note = "Installed with npm from Dardanus's reviewed lockfile (36 packages; one dependency, minimatch, is BlueOak-1.0.0). ShellCheck, if installed, adds linting."
+dependency_licences = ["BlueOak-1.0.0"]
+runtime = { id = "node", min = "20.0.0" }
+launch = { kind = "node", script = "node_modules/bash-language-server/out/cli.js", args = ["start"] }
+npm = { package = "bash-language-server", registry = "https://registry.npmjs.org/", size = 3828299 }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (bash-language-server and its dependencies)"
+page = "https://www.npmjs.com/package/bash-language-server/v/5.8.1"
+hosts = ["registry.npmjs.org"]
+
+[[server]]
+id = "tailwindcss-language-server"
+name = "Tailwind CSS Language Server"
+kind = "server"
+languages = ["tailwindcss"]
+file_kinds = ["css", "html", "svelte", "vue", "jsx", "tsx"]
+version = "0.16.0"
+licence = "MIT"
+licence_url = "https://github.com/tailwindlabs/tailwindcss-intellisense/blob/main/LICENSE"
+homepage = "https://github.com/tailwindlabs/tailwindcss-intellisense"
+runtime = { id = "node", min = "18.0.0" }
+launch = { kind = "node", script = "node_modules/@tailwindcss/language-server/bin/tailwindcss-language-server", args = ["--stdio"] }
+detect = { npm_global = { package = "@tailwindcss/language-server", script = "bin/tailwindcss-language-server" } }
+updates = { kind = "npmLatest", url = "https://registry.npmjs.org/@tailwindcss%2Flanguage-server/latest" }
+
+[server.source]
+kind = "npm"
+label = "the npm registry (@tailwindcss/language-server)"
+page = "https://www.npmjs.com/package/@tailwindcss/language-server/v/0.16.0"
+hosts = ["registry.npmjs.org"]
+
+[[server.asset]]
+platform = "any"
+name = "language-server-0.16.0.tgz"
+url = "https://registry.npmjs.org/@tailwindcss/language-server/-/language-server-0.16.0.tgz"
+size = 3158058
+integrity = "sha512-ko2xr4nlFIkqwJFnnw7hfdpjbsnK0DOk+QEEI51tvKOCF97OG0RU59iGfadoaOoY6I9xkSMbTW+AAwgnGnLH3w=="
+format = "npm"
+package = "@tailwindcss/language-server"
+checks = [{ kind = "npmRegistry", url = "https://registry.npmjs.org/@tailwindcss%2Flanguage-server/0.16.0" }]
+
+# ---------------------------------------------------------------------------------------------
+# Lua, Markdown, Typst, Zig
+
+[[server]]
+id = "lua-language-server"
+name = "Lua Language Server"
+kind = "server"
+languages = ["lua"]
+file_kinds = ["lua"]
+version = "3.19.2"
+released = "2026-10-13"
+licence = "MIT"
+licence_url = "https://github.com/LuaLS/lua-language-server/blob/3.19.2/LICENSE"
+homepage = "https://luals.github.io/"
+launch = { kind = "native", program = "lua-language-server.exe" }
+detect = { path = ["lua-language-server.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/LuaLS/lua-language-server/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of LuaLS/lua-language-server"
+page = "https://github.com/LuaLS/lua-language-server/releases/tag/3.19.2"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "lua-language-server-3.19.2-win32-x64.zip"
+url = "https://github.com/LuaLS/lua-language-server/releases/download/3.19.2/lua-language-server-3.19.2-win32-x64.zip"
+size = 4455290
+sha256 = "4a3dc851b3b31e7b75a23f645d1ba4a2137579a55f5fa4edbb17a3e2a6254044"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/LuaLS/lua-language-server/releases/tags/3.19.2" }]
+
+[[server]]
+id = "marksman"
+name = "Marksman"
+kind = "server"
+languages = ["markdown"]
+file_kinds = ["md", "markdown"]
+version = "2026-02-08"
+released = "2026-02-08"
+licence = "MIT"
+licence_url = "https://github.com/artempyanykh/marksman/blob/2026-02-08/LICENSE"
+homepage = "https://github.com/artempyanykh/marksman"
+launch = { kind = "native", program = "marksman.exe", args = ["server"] }
+detect = { path = ["marksman.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/artempyanykh/marksman/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of artempyanykh/marksman"
+page = "https://github.com/artempyanykh/marksman/releases/tag/2026-02-08"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "marksman.exe"
+url = "https://github.com/artempyanykh/marksman/releases/download/2026-02-08/marksman.exe"
+size = 20502938
+sha256 = "a6d05beb08ebe41b0a9f09c98a438540421436fa5531424c22e0bb1d22529705"
+format = "raw"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/artempyanykh/marksman/releases/tags/2026-02-08" }]
+
+[[server]]
+id = "tinymist"
+name = "Tinymist"
+kind = "server"
+languages = ["typst"]
+file_kinds = ["typ"]
+version = "0.15.12"
+released = "2026-11-03"
+licence = "Apache-2.0"
+licence_url = "https://github.com/Myriad-Dreamin/tinymist/blob/v0.15.12/LICENSE"
+homepage = "https://myriad-dreamin.github.io/tinymist/"
+launch = { kind = "native", program = "tinymist.exe", args = ["lsp"] }
+detect = { path = ["tinymist.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/latest", tag = "v{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of Myriad-Dreamin/tinymist"
+page = "https://github.com/Myriad-Dreamin/tinymist/releases/tag/v0.15.12"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "tinymist-x86_64-pc-windows-msvc.zip"
+url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-pc-windows-msvc.zip"
+size = 30079432
+sha256 = "7dfa68a764363bf825871c7d0ea302b6590a33b5b3ae43585e34d04296e987b1"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/tags/v0.15.12" },
+  { kind = "sha256File", url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-pc-windows-msvc.zip.sha256" },
+]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "tinymist-aarch64-pc-windows-msvc.zip"
+url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-pc-windows-msvc.zip"
+size = 28755976
+sha256 = "c97b019b99be096000352975fff5ac5e7d6c58c31b63af3712091768f9dec455"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/tags/v0.15.12" },
+  { kind = "sha256File", url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-pc-windows-msvc.zip.sha256" },
+]
+
+[[server]]
+id = "zls"
+name = "ZLS"
+kind = "server"
+languages = ["zig"]
+file_kinds = ["zig", "zon"]
+version = "0.17.0"
+released = "2026-10-19"
+licence = "MIT"
+licence_url = "https://github.com/zigtools/zls/blob/0.17.0/LICENSE"
+homepage = "https://zigtools.org/zls/"
+note = "Some features use an installed Zig."
+launch = { kind = "native", program = "zls.exe" }
+detect = { path = ["zls.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/zigtools/zls/releases/latest", tag = "{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of zigtools/zls"
+page = "https://github.com/zigtools/zls/releases/tag/0.17.0"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+# The minisign key is the one zls's release notes publish.
+[[server.asset]]
+platform = "windows-x64"
+name = "zls-x86_64-windows.zip"
+url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-x86_64-windows.zip"
+size = 4872862
+sha256 = "b0e557b13032322f530a818ea4eb899a51a2e738808397a8cf3868fd56b73972"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/zigtools/zls/releases/tags/0.17.0" },
+  { kind = "minisign", url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-x86_64-windows.zip.minisig", publicKey = "RWR+9B91GBZ0zOjh6Lr17+zKf5BoSuFvrx2xSeDE57uIYvnKBGmMjOex" },
+]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "zls-aarch64-windows.zip"
+url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-aarch64-windows.zip"
+size = 4590139
+sha256 = "98869d1d2e9532044a3bbb25be16a932041bdc2f422fe074cc499fd20d1b6f53"
+format = "zip"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/zigtools/zls/releases/tags/0.17.0" },
+  { kind = "minisign", url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-aarch64-windows.zip.minisig", publicKey = "RWR+9B91GBZ0zOjh6Lr17+zKf5BoSuFvrx2xSeDE57uIYvnKBGmMjOex" },
+]
+
+# ---------------------------------------------------------------------------------------------
+# Licences outside brief §12.4: offered as separate programs the user downloads from their
+# publishers; flagged in Settings and the prompt; never bundled (ADR 0012).
+
+[[server]]
+id = "texlab"
+name = "TexLab"
+kind = "server"
+languages = ["latex", "bibtex"]
+file_kinds = ["tex", "sty", "cls", "bib"]
+version = "5.26.0"
+released = "2026-06-25"
+licence = "GPL-3.0-only"
+licence_url = "https://github.com/latex-lsp/texlab/blob/v5.26.0/LICENSE"
+homepage = "https://github.com/latex-lsp/texlab"
+note = "Building and previewing need an installed TeX distribution."
+launch = { kind = "native", program = "texlab.exe" }
+detect = { path = ["texlab.exe"] }
+updates = { kind = "githubLatest", url = "https://api.github.com/repos/latex-lsp/texlab/releases/latest", tag = "v{version}" }
+
+[server.source]
+kind = "github"
+label = "GitHub releases of latex-lsp/texlab"
+page = "https://github.com/latex-lsp/texlab/releases/tag/v5.26.0"
+hosts = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "texlab-x86_64-windows.zip"
+url = "https://github.com/latex-lsp/texlab/releases/download/v5.26.0/texlab-x86_64-windows.zip"
+size = 9997967
+sha256 = "cb028d44c3d2b85d36a2ed52d41a0ff43a341b1f04c500c56c4524c4eb72b316"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/latex-lsp/texlab/releases/tags/v5.26.0" }]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "texlab-aarch64-windows.zip"
+url = "https://github.com/latex-lsp/texlab/releases/download/v5.26.0/texlab-aarch64-windows.zip"
+size = 9853223
+sha256 = "99b215e9a44169eb8d786c33484b963055e1c3dd40f68e14fcc47ae1c84e92c1"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/latex-lsp/texlab/releases/tags/v5.26.0" }]
+
+[[server]]
+id = "jdtls"
+name = "Eclipse JDT Language Server"
+kind = "server"
+languages = ["java"]
+file_kinds = ["java"]
+version = "1.63.0"
+released = "2026-10-19"
+licence = "EPL-2.0"
+licence_url = "https://github.com/eclipse-jdtls/eclipse.jdt.ls/blob/v1.63.0/LICENSE"
+homepage = "https://github.com/eclipse-jdtls/eclipse.jdt.ls"
+note = "Needs an installed Java 21 or later (JAVA_HOME or PATH)."
+runtime = { id = "java", min = "21" }
+launch = { kind = "java", args = [
+  "-Declipse.application=org.eclipse.jdt.ls.core.id1",
+  "-Dosgi.bundles.defaultStartLevel=4",
+  "-Declipse.product=org.eclipse.jdt.ls.core.product",
+  "-Xmx1G",
+  "-jar",
+  "${glob:plugins/org.eclipse.equinox.launcher_*.jar}",
+  "-configuration",
+  "${install}/config_win",
+  "-data",
+  "${data}",
+] }
+
+[server.source]
+kind = "eclipse"
+label = "download.eclipse.org (JDT LS milestones)"
+page = "https://download.eclipse.org/jdtls/milestones/1.63.0/"
+hosts = ["download.eclipse.org"]
+
+[[server.asset]]
+platform = "any"
+name = "jdt-language-server-1.63.0-202610191322.tar.gz"
+url = "https://download.eclipse.org/jdtls/milestones/1.63.0/jdt-language-server-1.63.0-202610191322.tar.gz"
+size = 51143565
+sha256 = "b1f2abe0b3cccb462cf64fb4a5587c7d09df60cf8be7748b152cbd89d018bdc4"
+format = "tgz"
+checks = [{ kind = "sha256File", url = "https://download.eclipse.org/jdtls/milestones/1.63.0/jdt-language-server-1.63.0-202610191322.tar.gz.sha256" }]
+
+# ---------------------------------------------------------------------------------------------
+# Runtimes
+
+[[server]]
+id = "node"
+name = "Node.js"
+kind = "runtime"
+version = "26.13.1"
+released = "2026-11-10"
+licence = "MIT"
+licence_url = "https://github.com/nodejs/node/blob/v26.13.1/LICENSE"
+licence_note = "Node.js's LICENSE file also lists the licences of the third-party code it bundles."
+homepage = "https://nodejs.org/"
+note = "Used only to run language servers published on npm."
+updates = { kind = "nodeIndex", url = "https://nodejs.org/dist/index.json" }
+
+[server.source]
+kind = "nodejs"
+label = "nodejs.org/dist"
+page = "https://nodejs.org/dist/v26.13.1/"
+hosts = ["nodejs.org"]
+
+[[server.asset]]
+platform = "windows-x64"
+name = "node-v26.13.1-win-x64.zip"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-x64.zip"
+size = 41166246
+sha256 = "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7"
+format = "zip"
+checks = [{ kind = "sha256File", url = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt" }]
+
+[[server.asset]]
+platform = "windows-arm64"
+name = "node-v26.13.1-win-arm64.zip"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-arm64.zip"
+size = 37036542
+sha256 = "181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97"
+format = "zip"
+checks = [{ kind = "sha256File", url = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt" }]
