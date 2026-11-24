@@ -92,7 +92,7 @@ Text decodes by BOM, then UTF-8, then a chardetng guess with the user's locale a
 
 Option C (our own `WebResourceRequested` handler, as W4-01 does for viewer pages) would make the origin remote for IPC. It is not needed here because no document from `dardanus-fs` can run a script (the sandbox CSP on every response, `nosniff`, text types for code) and the origin is never in `frame-src` or the navigation allow-list; the Tauri scheme keeps the label check, the off-UI-thread responder and the mock-runtime tests. If a later viewer needs scripts from this origin, it moves to option C first.
 
-The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src` (csp and devCsp); `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
+The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src`; `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
 
 ### External apps
 
