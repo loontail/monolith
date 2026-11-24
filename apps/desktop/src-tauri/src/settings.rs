@@ -7,9 +7,16 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 pub enum SettingKey {
-    /// "dark" (the default, shown as Black), "light" or "system".
+    /// "dark" (the default, shown as Black), "light" (shown as Fog) or "system".
     #[serde(rename = "ui.theme")]
     UiTheme,
+    /// "small", "normal" (the default) or "large": Settings, Appearance, Size.
+    #[serde(rename = "ui.textSize")]
+    UiTextSize,
+    /// The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
+    /// "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
+    #[serde(rename = "ui.codeFont")]
+    UiCodeFont,
     /// The profile new chats start with (an identity choice, never a capacity switch):
     /// a valid profile id.
     #[serde(rename = "ui.defaultProfile")]
@@ -52,6 +59,18 @@ pub enum SettingKey {
     AttentionCliVersionSeen,
 }
 
+const THEMES: [&str; 3] = ["dark", "light", "system"];
+const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
+const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
+
+/// One of the words `allowed` lists, exactly as written.
+fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
+    match value.as_str() {
+        Some(s) if allowed.contains(&s) => Ok(()),
+        _ => Err(format!("expected one of: {}", allowed.join(", "))),
+    }
+}
+
 /// A boolean setting as stored (unset or invalid: `default`).
 pub fn flag(store: &crate::store::StoreHandle, key: SettingKey, default: bool) -> bool {
     store.setting_get(key.as_str()).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(default)
@@ -71,6 +90,8 @@ impl SettingKey {
     pub fn as_str(self) -> &'static str {
         match self {
             SettingKey::UiTheme => "ui.theme",
+            SettingKey::UiTextSize => "ui.textSize",
+            SettingKey::UiCodeFont => "ui.codeFont",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
@@ -86,13 +107,9 @@ impl SettingKey {
     /// Accepts only the values the key allows.
     pub fn validate(self, value: &Value) -> Result<(), String> {
         match self {
-            SettingKey::UiTheme => {
-                let allowed = ["dark", "light", "system"];
-                match value.as_str() {
-                    Some(s) if allowed.contains(&s) => Ok(()),
-                    _ => Err(format!("expected one of: {}", allowed.join(", "))),
-                }
-            }
+            SettingKey::UiTheme => one_of(value, &THEMES),
+            SettingKey::UiTextSize => one_of(value, &TEXT_SIZES),
+            SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
             SettingKey::UiDefaultProfile => match value.as_str() {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
@@ -176,6 +193,31 @@ mod tests {
         assert!(SettingKey::UiTheme.validate(&Value::from(1)).is_err());
         assert!(SettingKey::UiTheme.validate(&Value::from("Dark")).is_err());
         assert!(SettingKey::UiTheme.validate(&Value::Null).is_err());
+        let size = SettingKey::UiTextSize;
+        assert_eq!(serde_json::to_string(&size).unwrap(), "\"ui.textSize\"");
+        assert_eq!(size.as_str(), "ui.textSize");
+        for good in ["small", "normal", "large"] {
+            assert!(size.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("Large"), Value::from("11px"), Value::from(""), Value::Null, Value::from(12)] {
+            assert!(size.validate(&bad).is_err(), "{bad}");
+        }
+        let font = SettingKey::UiCodeFont;
+        assert_eq!(serde_json::to_string(&font).unwrap(), "\"ui.codeFont\"");
+        assert_eq!(font.as_str(), "ui.codeFont");
+        for good in ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"] {
+            assert!(font.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [
+            Value::from("Comic Sans"),
+            Value::from("Geist Mono"),
+            Value::from("x;} body{display:none"),
+            Value::from(""),
+            Value::Null,
+            Value::from(0),
+        ] {
+            assert!(font.validate(&bad).is_err(), "{bad}");
+        }
         assert!(SettingKey::UiDefaultProfile.validate(&Value::from("work1234")).is_ok());
         assert!(SettingKey::UiDefaultProfile.validate(&Value::from("default")).is_ok());
         assert!(SettingKey::UiDefaultProfile.validate(&Value::from("../x")).is_err());
