@@ -27,7 +27,7 @@ use std::sync::Arc;
 use dardanus_adapter_claude::choices::InstalledPlugin;
 use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
 use dardanus_adapter_claude::structured::{
-    CacheImpact, ChoiceResult, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
+    CacheImpact, ChoiceResult, MCP_TOGGLE_LIVE, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
 };
 use dardanus_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,9 @@ pub async fn session_extensions_view(
 /// project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
 /// writes `.claude.json`), the same click turns it off or on in the running CLI
 /// (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
-/// `unknownServer`, `policyLocked`, `controlRequestRefused`.
+/// `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
+/// default login, until the user confirmed "This changes your own Claude Code setup outside
+/// Dardanus"; D5).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_mcp_toggle(
@@ -87,14 +89,39 @@ pub async fn session_mcp_toggle(
     session_id: SessionId,
     server: String,
     enabled: bool,
+    own_setup_confirmed: bool,
 ) -> Result<ChoiceView, CommandError> {
     let by = UserAction::clicked("session_mcp_toggle");
     let rt = Arc::clone(&rt);
     let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
     let change = ExtensionChange::Server { name: server, off: !enabled };
+    guard_choice(&rt, live.chat.profile_id(), &change, own_setup_confirmed).await?;
     let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
     keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
+}
+
+/// A choice that can change the user's own setup asks once more on the adopted default login
+/// (D5): a server's switch, which goes to the running CLI (`mcp_toggle`), and the CLI may keep it
+/// in `.claude.json` (V2). Asked whether or not a process runs now: one can start meanwhile.
+fn check_choice(profile: &Profile, change: &ExtensionChange, own_setup_confirmed: bool) -> Result<(), CommandError> {
+    match change {
+        ExtensionChange::Server { .. } if MCP_TOGGLE_LIVE => check_own_setup(profile, own_setup_confirmed),
+        _ => Ok(()),
+    }
+}
+
+/// [`check_choice`] for the chat's account, before anything is written.
+async fn guard_choice(
+    rt: &Arc<Runtime>,
+    profile_id: &ProfileId,
+    change: &ExtensionChange,
+    own_setup_confirmed: bool,
+) -> Result<(), CommandError> {
+    let (rt, id) = (Arc::clone(rt), profile_id.clone());
+    let profile =
+        tauri::async_runtime::spawn_blocking(move || get_profile(&rt, &id)).await.map_err(CommandError::join)??;
+    check_choice(&profile, change, own_setup_confirmed)
 }
 
 /// What a choice did (`session_extensions_choose`, `session_mcp_toggle`).
@@ -160,7 +187,8 @@ fn keep_choices(rt: &Runtime, id: &SessionId, choices: &ExtensionChoices) {
 /// a plugin off or on (on only when installed), a skill's state, every account connector
 /// off, an agent off, the output style. Kept for every later launch; plugins (with the held
 /// reload) and skills go to the running process now. Refused without a write: `invalid`,
-/// `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+/// `policyLocked`, `nothingToResume`, `ownSetupConfirm` (a server's switch on the adopted default
+/// login); a CLI error reply is `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_extensions_choose(
@@ -175,6 +203,8 @@ pub async fn session_extensions_choose(
         rt.check_cdp()?;
     }
     let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
+    // A server's switch comes with its question: `session_mcp_toggle` only, on the default login.
+    guard_choice(&rt, live.chat.profile_id(), &change, false).await?;
     let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
     keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
@@ -581,36 +611,91 @@ mod tests {
         assert!(server_row(None, "docs").is_none());
     }
 
+    fn profile(id: &str, home: Option<&str>) -> Profile {
+        Profile {
+            id: ProfileId::new(id),
+            provider_id: dardanus_core::ProviderId::new("claude"),
+            label: id.to_string(),
+            color: "#5b8def".into(),
+            home_dir: home.map(std::path::PathBuf::from),
+            env_allowlist: vec![],
+            identity_pin: None,
+            policy_flags: Default::default(),
+            created_at: dardanus_core::Timestamp(1),
+        }
+    }
+
+    /// A runtime with the adopted default login and one Dardanus account.
+    fn runtime() -> (tempfile::TempDir, Arc<Runtime>, ProfileId, ProfileId) {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let add = |p: Profile| {
+            rt.db().unwrap().upsert_profile(&p).unwrap();
+            p.id
+        };
+        let own = add(profile("default", None));
+        let work = add(profile("ab12cd34", Some(r"C:\dh\profiles\ab12cd34\claude")));
+        (tmp, rt, own, work)
+    }
+
+    /// D5: a server's switch goes to the running CLI, which may keep it in the user's own setup:
+    /// on the adopted default login it asks once more, before anything is written.
+    #[test]
+    fn a_server_switch_on_the_default_login_asks_once_more() {
+        let (_tmp, rt, own, work) = runtime();
+        let guard = |id: &ProfileId, change: &ExtensionChange, confirmed: bool| {
+            tauri::async_runtime::block_on(guard_choice(&rt, id, change, confirmed))
+        };
+        for off in [true, false] {
+            let change = ExtensionChange::Server { name: "docs".into(), off };
+            let e = guard(&own, &change, false).unwrap_err();
+            assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
+            assert!(guard(&own, &change, true).is_ok());
+            assert!(guard(&work, &change, false).is_ok());
+        }
+        // A choice that stays in Dardanus and the chat's generated settings asks nothing.
+        for change in [
+            ExtensionChange::Connectors { off: true },
+            ExtensionChange::Agent { name: "reviewer".into(), off: true },
+            ExtensionChange::OutputStyle { style: None },
+        ] {
+            assert!(guard(&own, &change, false).is_ok());
+        }
+        assert!(guard(&ProfileId::new("gone"), &ExtensionChange::Connectors { off: true }, true).is_err());
+    }
+
+    /// Every call that writes a choice runs the guard first, and only the toggle command hands it
+    /// the user's answer.
+    #[test]
+    fn every_choice_is_guarded() {
+        let source = include_str!("extensions.rs").replace("\r\n", "\n");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let mut seen = 0;
+        for body in code.split("\npub async fn ").skip(1) {
+            let Some(write) = body.find(".chat.choose(") else { continue };
+            let guard = body.find("guard_choice(&rt, live.chat.profile_id(), &change, ").expect("a guard");
+            assert!(guard < write, "the guard comes first");
+            let answer = if body.starts_with("session_mcp_toggle(") { "own_setup_confirmed" } else { "false" };
+            let call = format!("guard_choice(&rt, live.chat.profile_id(), &change, {answer}).await?;");
+            assert!(body[guard..].starts_with(&call), "{}", &body[..40]);
+            seen += 1;
+        }
+        assert_eq!(seen, 2);
+        assert_eq!(code.matches(".chat.choose(").count(), 2);
+    }
+
     /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
     /// a Dardanus account does not.
     #[test]
     fn a_sign_in_on_the_default_login_asks_once_more() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
-        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
-        let add = |id: &str, home: Option<&str>| {
-            let p = Profile {
-                id: ProfileId::new(id),
-                provider_id: dardanus_core::ProviderId::new("claude"),
-                label: id.to_string(),
-                color: "#5b8def".into(),
-                home_dir: home.map(std::path::PathBuf::from),
-                env_allowlist: vec![],
-                identity_pin: None,
-                policy_flags: Default::default(),
-                created_at: dardanus_core::Timestamp(1),
-            };
-            rt.db().unwrap().upsert_profile(&p).unwrap();
-            p.id
-        };
+        let (_tmp, rt, own, work) = runtime();
         let rows = || Some(vec![json!({ "name": "docs", "status": "needs-auth", "source": "user", "scope": "user" })]);
         let plan =
             |id: &ProfileId, confirmed: bool| sign_in_plan(&rt, &SessionId::new("s1"), id, rows(), "docs", confirmed);
-        let own = add("default", None);
         let e = plan(&own, false).unwrap_err();
         assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
         assert_eq!(plan(&own, true).unwrap().1, McpLoginFolder::Profile);
-        let work = add("ab12cd34", Some(r"C:\dh\profiles\ab12cd34\claude"));
         assert!(plan(&work, false).is_ok());
         // The other refusals come first: the question is asked only for a sign-in that can start.
         let e = sign_in_plan(&rt, &SessionId::new("s1"), &own, rows(), "nope", false).unwrap_err();

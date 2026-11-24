@@ -374,9 +374,11 @@ export const commands = {
 	 *  project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
 	 *  writes `.claude.json`), the same click turns it off or on in the running CLI
 	 *  (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
-	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
+	 *  default login, until the user confirmed "This changes your own Claude Code setup outside
+	 *  Dardanus"; D5).
 	 */
-	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
+	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled, ownSetupConfirmed }, options)),
 	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
 	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
 	/**
@@ -403,7 +405,8 @@ export const commands = {
 	 *  a plugin off or on (on only when installed), a skill's state, every account connector
 	 *  off, an agent off, the output style. Kept for every later launch; plugins (with the held
 	 *  reload) and skills go to the running process now. Refused without a write: `invalid`,
-	 *  `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+	 *  `policyLocked`, `nothingToResume`, `ownSetupConfirm` (a server's switch on the adopted default
+	 *  login); a CLI error reply is `controlRequestRefused`.
 	 */
 	sessionExtensionsChoose: (sessionId: SessionId, change: ExtensionChange_Deserialize, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_choose", { sessionId, change }, options)),
 	/**

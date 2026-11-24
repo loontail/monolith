@@ -332,7 +332,8 @@ export const extensions: MockArea = {
     'ext-policy':
       'with ext: an organization server; MCP restricted and plugins read-only by policy (no Turn off on them)',
     'ext-signin-fail': 'with ext: the MCP sign-in ends with exit code 1',
-    'ext-own-setup': 'with ext: the chat runs on the adopted default login (its MCP sign-in asks once more)',
+    'ext-own-setup':
+      'with ext: the chat runs on the adopted default login (its MCP sign-in and a server’s switch ask once more)',
     'ext-off': 'with ext: the failed server was turned off',
     'ext-noerrors': 'with ext: no plugin load errors',
     'ext-status': 'with ext: m1’s history already holds an mcp_status answer',
@@ -456,9 +457,12 @@ export const extensions: MockArea = {
         await wait(150);
         return ok(answer(world, s, 'view'));
       },
-      toggle: async (sessionId, server, on) => {
+      toggle: async (sessionId, server, on, ownSetupConfirmed) => {
         const s = world.sessions.get(sessionId);
         if (!s) return fail('notFound', 'no such chat');
+        // As in the core: the adopted default login asks once more (D5).
+        if (world.flags.has('ext-own-setup') && !ownSetupConfirmed)
+          return fail('ownSetupConfirm', 'this changes your own Claude Code setup; confirm it first');
         if (world.flags.has('ext-policy') && ['org-search', 'plugin:issue-kit:tracker'].includes(server))
           return fail('policyLocked', 'your organization’s policy manages this MCP server');
         await wait(300);

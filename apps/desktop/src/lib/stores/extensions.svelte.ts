@@ -52,6 +52,14 @@ export interface McpSignIn {
   gate: Gate;
 }
 
+/** A server's switch that waits for "This changes your own Claude Code setup" (D5). */
+export interface McpToggleAsk {
+  readonly server: string;
+  readonly enabled: boolean;
+  /** The question's button: a double-click never answers it. */
+  readonly gate: Gate;
+}
+
 /** One chat's extension state (`session.parts.extensions`). */
 export class SessionExtensions {
   /** Init's plugins, load errors, skills, agents and output style (the latest init). */
@@ -69,6 +77,8 @@ export class SessionExtensions {
   readonly errors = new SvelteMap<string, CommandError>();
   /** The MCP sign-in of this chat, while its dialog is open. */
   signIn = $state.raw<McpSignIn | null>(null);
+  /** The question a server's switch asks on the adopted default login, while it is open. */
+  toggleAsk = $state.raw<McpToggleAsk | null>(null);
   /** W3-02b: the chat's own extension choices (what its next start writes). */
   choices = $state.raw<ExtensionChoices>(EMPTY_CHOICES);
   /** The running process lacks some choices ("Apply now" restarts it). */
@@ -128,19 +138,46 @@ export class ExtensionsStore implements SessionPart {
 
   /**
    * Turn off / Turn on, the user's click: the server off or on for this chat (W3-02b), and in
-   * the running CLI while `MCP_TOGGLE_LIVE` (`mcp_toggle`). Returns the open view's next read.
+   * the running CLI while `MCP_TOGGLE_LIVE` (`mcp_toggle`). Returns the open view's next read. On
+   * the adopted default login the core refuses it until the user confirmed it (`confirmToggle`).
    */
-  async toggle(session: LiveSession, server: string, enabled: boolean): Promise<McpRead | null> {
-    let answer: ChoiceAnswer | null = null;
-    await this.#click(session, server, async () => {
-      const r = await this.#ctx.rt().extensions.toggle(session.id, server, enabled);
+  toggle(session: LiveSession, server: string, enabled: boolean): Promise<McpRead | null> {
+    return this.#toggle(session, server, enabled, false);
+  }
+
+  /** "This changes your own Claude Code setup outside Dardanus": yes (its own click). */
+  async confirmToggle(session: LiveSession, event: UserEvent): Promise<McpRead | null> {
+    const part = session.parts.extensions;
+    const ask = part.toggleAsk;
+    if (!ask?.gate.takes(event)) return null;
+    part.toggleAsk = null;
+    return this.#toggle(session, ask.server, ask.enabled, true);
+  }
+
+  /** The question closed without an answer: nothing changed. */
+  closeToggle(session: LiveSession): void {
+    session.parts.extensions.toggleAsk = null;
+  }
+
+  async #toggle(
+    session: LiveSession,
+    server: string,
+    enabled: boolean,
+    confirmed: boolean,
+  ): Promise<McpRead | null> {
+    const part = session.parts.extensions;
+    return this.#click(session, server, async () => {
+      const r = await this.#ctx.rt().extensions.toggle(session.id, server, enabled, confirmed);
       if (r.status === 'ok') {
-        answer = r.data;
         this.#took(session, r.data);
+        return { status: 'ok', data: r.data.mcp ?? null };
       }
-      return r.status === 'ok' ? { status: 'ok', data: r.data.mcp ?? { asked: false, nextInMs: null } } : r;
+      if (confirmed || r.error.code !== 'ownSetupConfirm') return r;
+      const gate = new Gate(this.#now);
+      gate.show();
+      part.toggleAsk = { server, enabled, gate };
+      return { status: 'ok', data: null };
     });
-    return (answer as ChoiceAnswer | null)?.mcp ?? null;
   }
 
   /** The chat's choices after an answer (the event that follows says the same). */
@@ -243,7 +280,7 @@ export class ExtensionsStore implements SessionPart {
   async #click(
     session: LiveSession,
     server: string,
-    run: () => Promise<Result<McpRead>>,
+    run: () => Promise<Result<McpRead | null>>,
   ): Promise<McpRead | null> {
     const part = session.parts.extensions;
     if (part.busy.has(server)) return null;

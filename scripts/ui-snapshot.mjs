@@ -1128,6 +1128,36 @@ const SCENARIOS = {
     if (!(await page.locator('[data-mcp-sign-in] [data-own-setup-run]').count()))
       throw new Error('the question did not stay');
   }),
+  // The same for a server's switch (D5): the question stays, with the focus on Cancel, and "Change
+  // it" turns the server off.
+  'ext-toggle-own-setup': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    const button = page.locator('[data-server="issue-tracker"] [data-server-action="turnOff"]');
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.dblclick(x, y);
+    const question = page.locator('[data-mcp-toggle-ask] [data-own-setup-run]');
+    await question.waitFor();
+    await pause(page, 300);
+    if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
+      throw new Error('the focus is not on the safe button');
+    await page.mouse.click(x, y);
+    await pause(page, 1200);
+    if (!(await question.count())) throw new Error('the question did not stay');
+    if (await page.locator('[data-server="issue-tracker"][data-off-in-chat]').count())
+      throw new Error('the server was turned off before the answer');
+  }),
+  'ext-toggle-own-setup-done': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    await page.locator('[data-server="issue-tracker"] [data-server-action="turnOff"]').click();
+    const question = page.locator('[data-mcp-toggle-ask] [data-own-setup-run]');
+    await question.waitFor();
+    // "Change it" once it was there to be read (its own click).
+    await question.click();
+    await page.locator('[data-server="issue-tracker"][data-off-in-chat]').waitFor();
+  }),
   'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();

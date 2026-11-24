@@ -433,8 +433,8 @@ export const ipcRuntime: Runtime = {
   },
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),
-    toggle: (sessionId, server, enabled) =>
-      map(() => commands.sessionMcpToggle(sessionId, server, enabled), choiceOf),
+    toggle: (sessionId, server, enabled, ownSetupConfirmed) =>
+      map(() => commands.sessionMcpToggle(sessionId, server, enabled, ownSetupConfirmed), choiceOf),
     reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
     signIn: (sessionId, server, ownSetupConfirmed, onEvent) => {
       // A browser sign-in: no output is read (it is drained and dropped by the runtime).

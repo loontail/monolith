@@ -503,10 +503,16 @@ export interface ExtensionsPort {
   /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
   view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
   /**
-   * -> `session_mcp_toggle(sessionId, server, enabled)`: the server off or on for this chat
-   * (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off / on).
+   * -> `session_mcp_toggle(sessionId, server, enabled, ownSetupConfirmed)`: the server off or on
+   * for this chat (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off /
+   * on). Refused with `ownSetupConfirm` on the adopted default login until confirmed (D5).
    */
-  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<ChoiceAnswer>>;
+  toggle(
+    sessionId: SessionId,
+    server: string,
+    enabled: boolean,
+    ownSetupConfirmed: boolean,
+  ): Promise<Result<ChoiceAnswer>>;
   /** -> `session_mcp_reconnect(sessionId, server)`. */
   reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
   /**

@@ -58,6 +58,7 @@
   import ChoiceDialogs from './ChoiceDialogs.svelte';
   import ChoiceSwitch from './ChoiceSwitch.svelte';
   import McpSignInDialog from './McpSignInDialog.svelte';
+  import McpToggleDialog from './McpToggleDialog.svelte';
   import { processReady, trackMcpReads } from './mcpReads.svelte';
   import ServerRow from './ServerRow.svelte';
 
@@ -542,6 +543,9 @@
   </div>
   {#if part.signIn}
     <McpSignInDialog {session} {reads} />
+  {/if}
+  {#if part.toggleAsk}
+    <McpToggleDialog {session} {reads} />
   {/if}
   <ChoiceDialogs {session} />
 {/if}
