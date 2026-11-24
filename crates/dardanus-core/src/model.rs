@@ -80,15 +80,77 @@ pub struct RepoInfo {
     pub head: Option<String>,
 }
 
+/// A git worktree Dardanus created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+/// Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Worktree {
     pub id: WorktreeId,
     pub project_id: ProjectId,
+    /// The worktree's root folder (what `git worktree add` made).
     pub path: PathBuf,
+    /// `dardanus/<name>`.
     pub branch: String,
+    /// The branch (or commit) the user picked to start from.
     pub base: String,
+    /// The commit `base` named at creation: commits past the base count from it.
+    #[serde(default)]
+    pub base_commit: Option<String>,
+    /// The checkout the project lives in (its git top level). Chats in the worktree may
+    /// not edit it (deny rules, BG-57).
+    pub main_checkout: PathBuf,
+    /// The project folder relative to `main_checkout` (empty at the top level): chats run
+    /// in the same place inside the worktree ([`Worktree::chat_dir`]).
+    #[serde(default)]
+    pub subdir: String,
+    /// The worktree's own port range, passed to its chats as `PORT` (BG-55).
+    #[serde(default)]
+    pub ports: Option<PortRange>,
+    #[serde(default = "epoch")]
+    pub created_at: Timestamp,
+    /// When "Remove worktree…" removed the folder; its chats stay readable.
+    #[serde(default)]
+    pub removed_at: Option<Timestamp>,
+}
+
+fn epoch() -> Timestamp {
+    Timestamp(0)
+}
+
+impl Worktree {
+    /// The folder chats in this worktree run in: the project's place inside it.
+    pub fn chat_dir(&self) -> PathBuf {
+        let mut dir = self.path.clone();
+        for part in self.subdir.split(['\\', '/']).filter(|p| !p.is_empty() && *p != "." && *p != "..") {
+            dir.push(part);
+        }
+        dir
+    }
+
+    pub fn is_removed(&self) -> bool {
+        self.removed_at.is_some()
+    }
+}
+
+/// Ports `start ..= start + count - 1`, reserved for one worktree's dev servers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct PortRange {
+    pub start: u16,
+    pub count: u16,
+}
+
+impl PortRange {
+    /// The last port of the range.
+    pub fn end(&self) -> u16 {
+        self.start.saturating_add(self.count.saturating_sub(1))
+    }
+
+    pub fn overlaps(&self, other: &PortRange) -> bool {
+        self.start <= other.end() && other.start <= self.end()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +220,118 @@ impl Session {
     /// The vendor conversation the session currently follows (the latest one, A.9).
     pub fn current_vendor_session(&self) -> Option<&VendorSessionRef> {
         self.vendor_sessions.last()
+    }
+
+    /// Records a vendor conversation the CLI reported, keeping every transcript path seen
+    /// (amendments §A.11, BG-02: a conversation's folder moves with `/cd` and the CLI's own
+    /// worktree tools). A new id, or a known id with a transcript path other than the
+    /// latest one recorded for it, is appended, so the latest path wins and the earlier
+    /// ones stay. Returns whether anything changed. `id` must already be checked.
+    pub fn record_vendor_session(&mut self, id: &str, transcript_path: Option<PathBuf>, ts: Timestamp) -> bool {
+        let same_id = self.current_vendor_session().is_some_and(|v| v.vendor_session_id == id);
+        if same_id {
+            let latest_path = self
+                .vendor_sessions
+                .iter()
+                .rev()
+                .filter(|v| v.vendor_session_id == id)
+                .find_map(|v| v.transcript_path.as_ref());
+            match &transcript_path {
+                None => return false,
+                Some(p) if latest_path == Some(p) => return false,
+                Some(_) => {}
+            }
+        }
+        self.vendor_sessions.push(VendorSessionRef {
+            vendor_session_id: id.to_string(),
+            transcript_path,
+            started_at: ts,
+        });
+        true
+    }
+
+    /// The latest transcript path recorded for the current conversation (A.11).
+    pub fn latest_transcript_path(&self) -> Option<&PathBuf> {
+        let id = &self.current_vendor_session()?.vendor_session_id;
+        self.vendor_sessions
+            .iter()
+            .rev()
+            .filter(|v| &v.vendor_session_id == id)
+            .find_map(|v| v.transcript_path.as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> Session {
+        Session {
+            id: SessionId::new("s1"),
+            provider_id: ProviderId::new("claude"),
+            profile_id: ProfileId::new("ab12cd34"),
+            project_id: ProjectId::new("p1"),
+            worktree_id: None,
+            transport: TransportKind::StreamJson,
+            vendor_sessions: vec![VendorSessionRef {
+                vendor_session_id: "a".into(),
+                transcript_path: None,
+                started_at: Timestamp(1),
+            }],
+            title: String::new(),
+            status: SessionStatus::Idle,
+            parent_session_id: None,
+            created_at: Timestamp(1),
+            archived: false,
+            started_identity: None,
+        }
+    }
+
+    #[test]
+    fn every_transcript_path_is_kept_and_the_latest_wins() {
+        let mut s = session();
+        assert!(!s.record_vendor_session("a", None, Timestamp(2)), "the same id without a path changes nothing");
+        let first = PathBuf::from(r"C:\c\projects\C--repo\a.jsonl");
+        let moved = PathBuf::from(r"C:\c\projects\C--repo--claude-worktrees-x\a.jsonl");
+        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(3)));
+        assert!(!s.record_vendor_session("a", Some(first.clone()), Timestamp(4)), "seen already");
+        assert!(s.record_vendor_session("a", Some(moved.clone()), Timestamp(5)));
+        assert_eq!(s.latest_transcript_path(), Some(&moved));
+        // Moving back is a change again; both paths stay recorded.
+        assert!(s.record_vendor_session("a", Some(first.clone()), Timestamp(6)));
+        assert_eq!(s.latest_transcript_path(), Some(&first));
+        let paths: Vec<_> = s.vendor_sessions.iter().filter_map(|v| v.transcript_path.clone()).collect();
+        assert_eq!(paths, vec![first.clone(), moved, first]);
+        // A new conversation follows, without a path yet.
+        assert!(s.record_vendor_session("b", None, Timestamp(7)));
+        assert_eq!(s.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("b"));
+        assert_eq!(s.latest_transcript_path(), None);
+    }
+
+    #[test]
+    fn worktree_chats_run_at_the_projects_place_and_ports_overlap() {
+        let w = Worktree {
+            id: WorktreeId::new("w1"),
+            project_id: ProjectId::new("p1"),
+            path: PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2"),
+            branch: "dardanus/cedar-3f2".into(),
+            base: "main".into(),
+            base_commit: None,
+            main_checkout: PathBuf::from(r"C:\src\repo"),
+            subdir: r"packages\app".into(),
+            ports: Some(PortRange { start: 41000, count: 10 }),
+            created_at: Timestamp(1),
+            removed_at: None,
+        };
+        assert_eq!(w.chat_dir(), PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2\packages\app"));
+        let top = Worktree { subdir: String::new(), ..w.clone() };
+        assert_eq!(top.chat_dir(), top.path);
+        let sneaky = Worktree { subdir: r"..\..\elsewhere".into(), ..w };
+        assert_eq!(sneaky.chat_dir(), PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2\elsewhere"));
+        let a = PortRange { start: 41000, count: 10 };
+        assert_eq!(a.end(), 41009);
+        assert!(a.overlaps(&PortRange { start: 41009, count: 10 }));
+        assert!(!a.overlaps(&PortRange { start: 41010, count: 10 }));
     }
 }
 

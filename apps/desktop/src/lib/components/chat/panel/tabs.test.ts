@@ -5,7 +5,7 @@ import { PANEL_TAB_VIEWS } from './tabs';
 
 describe('chat panel tab registry (W2-00b)', () => {
   it('lists the tabs in order, each with a label and a view', () => {
-    expect(PANEL_TABS.map((tab) => tab.id)).toEqual(['changes', 'todos', 'usage']);
+    expect(PANEL_TABS.map((tab) => tab.id)).toEqual(['changes', 'todos', 'usage', 'plan', 'folders']);
     expect(Object.keys(PANEL_TAB_VIEWS).sort()).toEqual(PANEL_TABS.map((tab) => tab.id).sort());
     for (const tab of PANEL_TABS) {
       expect(en[tab.label], tab.id).toBeTypeOf('string');
@@ -15,7 +15,8 @@ describe('chat panel tab registry (W2-00b)', () => {
 
   it('knows only registered tab names', () => {
     expect(panelTabOf('usage')).toBe('usage');
-    expect(panelTabOf('plan')).toBeNull();
+    expect(panelTabOf('plan')).toBe('plan');
+    expect(panelTabOf('review')).toBeNull();
     expect(panelTabOf('toString')).toBeNull();
   });
 });

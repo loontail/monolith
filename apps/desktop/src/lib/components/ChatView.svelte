@@ -11,7 +11,7 @@
   import X from '@lucide/svelte/icons/x';
   import { Button } from '$lib/components/ui/button/index.js';
   import { chatRows } from '$lib/chat/timeline.svelte';
-  import { estimateRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
+  import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, links, sessions, ui } from '$lib/stores';
@@ -41,8 +41,15 @@
 
   let items = $derived(live?.timeline.items ?? []);
   let rows = $derived.by((): ListRow[] => {
-    const base: ListRow[] = chatRows(items);
-    if (!live) return base;
+    if (!live) return chatRows(items);
+    const timeline = live.timeline;
+    const base: ListRow[] = chatRows(items, (item) =>
+      foldsIntoRow(
+        item,
+        (id) => sessions.card(id),
+        (key) => timeline.get(key),
+      ),
+    );
     const tail = tailRow({
       state: live.state,
       running: live.running,

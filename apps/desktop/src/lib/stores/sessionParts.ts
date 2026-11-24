@@ -8,7 +8,7 @@ import type { SvelteMap } from 'svelte/reactivity';
 import type { ChatEvent, ChatState, McpServer, SlashCommand } from '$lib/chat/events';
 import type { DraftAttachment } from '$lib/chat/composer';
 import type { Runtime } from '$lib/runtime/ports';
-import type { Effort, ProjectId, Result, SessionEvent, SessionId } from '$lib/runtime/types';
+import type { Effort, ProjectId, Result, SessionEvent, SessionId, WorktreeId } from '$lib/runtime/types';
 import type { LiveSession, SessionHooks, TrustPrompt } from './sessions.svelte';
 
 export type SessionAction =
@@ -52,13 +52,15 @@ export interface SessionsContext {
   send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
   /**
    * Opens the trust gate; `resume` runs only on the user's "Trust this folder". With the
-   * chat a send or retry continues, the gate also lists its session mods.
+   * chat a send or retry continues, the gate also lists its session mods; with a worktree
+   * (a new chat in it), the gate looks at the worktree's own folder (W2-11).
    */
   askTrust(
     projectId: ProjectId,
     then: TrustPrompt['then'],
     resume: () => Promise<unknown>,
     sessionId?: SessionId | null,
+    worktreeId?: WorktreeId | null,
   ): void;
   /** Where a runtime channel delivers a chat's events. */
   onEvents(batch: SessionEvent[]): void;

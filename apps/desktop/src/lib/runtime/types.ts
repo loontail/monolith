@@ -16,6 +16,13 @@ import type {
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
   TerminalEvent_Serialize,
+  BaseOption_Serialize,
+  ForeignWorktree_Serialize,
+  RemovalCheck_Serialize,
+  RemovalItem_Serialize,
+  WorktreeCreated_Serialize,
+  WorktreePlan_Serialize,
+  Worktree_Serialize,
 } from '$lib/ipc/bindings';
 
 export type {
@@ -43,6 +50,11 @@ export type {
   TerminalInfo,
   TerminalKind,
   Timestamp,
+  CheckState,
+  HookView,
+  PortRange,
+  RemovalDone,
+  WorktreeId,
 } from '$lib/ipc/bindings';
 
 /** The error of every runtime command; `code` is stable, `message` is detail text. */
@@ -65,6 +77,18 @@ export type RuntimeWarning = RuntimeWarning_Serialize;
 /** The managed policy of a profile, and of a project folder when `projectId` is set
  * (docs/design/policy.md): key names, sources and effects, never values. */
 export type PolicyView = PolicyView_Serialize;
+/** A git worktree Dardanus created for chats (docs/design/worktrees.md); removed ones keep
+ * their row (`removedAt`) so their chats still show the branch. */
+export type Worktree = Worktree_Serialize;
+/** What "New chat in a worktree" would do in a project (a read: no hook runs). */
+export type WorktreePlan = WorktreePlan_Serialize;
+export type WorktreeBase = BaseOption_Serialize;
+/** A worktree the CLI made itself (its `worktrees` folder): listed, never touched. */
+export type ForeignWorktree = ForeignWorktree_Serialize;
+export type WorktreeCreated = WorktreeCreated_Serialize;
+/** The BG-56 checks before "Remove worktree…". */
+export type RemovalCheck = RemovalCheck_Serialize;
+export type RemovalItem = RemovalItem_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
@@ -90,6 +114,11 @@ export interface ChatOptions {
   effort: Effort | null;
   /** Ultracode on (null and false: off). */
   ultracode: boolean | null;
+  /**
+   * The chat's Folders: passed as `--add-dir` on every start (W2-06); added only from the
+   * user's answer on an "Add this folder to the chat" card, removed only by the user.
+   */
+  addDirs?: string[] | null;
 }
 
 export const DEFAULT_OPTIONS: Readonly<ChatOptions> = Object.freeze({

@@ -120,13 +120,16 @@ export const commands = {
 	/**  Every sign-in the core knows (to re-attach after a UI reload). */
 	terminalsList: (options?: InvokeOptions) => typedError<TerminalInfo[], CommandError_Serialize>(__TAURI_INVOKE("terminals_list", undefined, options)),
 	/**
-	 *  Starts a new chat of `profile_id` in `project_id`: refused with `trustRequired` when
-	 *  the folder is not trusted (or what it runs changed), and with the adapter's codes when
-	 *  the bridge is down, the CLI is below the gate, the profile is not signed in, the
+	 *  Starts a new chat of `profile_id` in `project_id`, in the Dardanus worktree
+	 *  `worktree_id` when given (W2-11: the chat's cwd is its place in the worktree): refused
+	 *  with `trustRequired` when the folder (the worktree's own, for a worktree chat) is not
+	 *  trusted (or what it runs changed), with `worktreeRemoved` / `worktreeMissing` /
+	 *  `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
+	 *  when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
 	 *  each stored event carries its `seq`.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, onEvents }, _options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, onEvents }, _options)),
 	/**
 	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
@@ -177,6 +180,12 @@ export const commands = {
 	 */
 	sessionApplySettings: (sessionId: SessionId, settings: ChatSettings_Deserialize, options?: InvokeOptions) => typedError<SettingsResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_apply_settings", { sessionId, settings }, options)),
 	/**
+	 *  Removes one folder from the chat's Folders list (exact match): a user action in the
+	 *  chat's Folders view. It applies from the next start (the running process keeps the
+	 *  folders it was given). Returns the folders that stay.
+	 */
+	sessionRemoveFolder: (sessionId: SessionId, folder: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("session_remove_folder", { sessionId, folder }, options)),
+	/**
 	 *  The model catalog a profile's CLI last reported (kept from each chat start), for the
 	 *  home composer before a chat runs. Empty when no chat of the profile has run yet.
 	 */
@@ -211,16 +220,18 @@ export const commands = {
 	attachmentThumbnail: (sessionId: SessionId, hash: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("attachment_thumbnail", { sessionId, hash }, options)),
 	/**
 	 *  What the project folder will run in a chat (with `session_id`, also what that chat's
-	 *  resume loads from its mods folder), and whether the user trusted exactly that.
+	 *  resume loads from its mods folder), and whether the user trusted exactly that. A chat
+	 *  in a worktree (the chat's own, or `worktree_id` for a new one) looks at the worktree's
+	 *  folder and its own trust record.
 	 */
-	projectTrustStatus: (projectId: ProjectId, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId, sessionId }, options)),
+	projectTrustStatus: (projectId: ProjectId, sessionId: SessionId | null, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId, sessionId, worktreeId }, options)),
 	/**
 	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed (with
 	 *  `session_id`, also for that chat's session mods). Refused with `trustChanged` when the
 	 *  folder or the mods changed since (show the new status), and with
 	 *  `projectApiKeyHelper` for a folder chats cannot run in.
 	 */
-	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId }, options)),
+	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId, worktreeId }, options)),
 	/**
 	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
 	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
@@ -235,6 +246,29 @@ export const commands = {
 	 *  is watched from then on: a change arrives as `policy-changed`.
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
+	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
+	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
+	/**
+	 *  Makes the worktree `dardanus/<name>` from `base` (the user's click in the create
+	 *  dialog). Refused with `trustRequired` until the project folder is trusted, with
+	 *  `worktreeExists` when the name is taken, and with git's codes.
+	 */
+	worktreeCreate: (projectId: ProjectId, base: string, name: string, options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, base, name }, options)),
+	/**
+	 *  Dardanus worktrees (of one project, or all), removed ones included (their chats still
+	 *  show the branch).
+	 */
+	worktreeList: (projectId: ProjectId | null, options?: InvokeOptions) => typedError<Worktree_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("worktree_list", { projectId }, options)),
+	/**  The BG-56 checks before "Remove worktree…" (reads only). */
+	worktreeRemovalCheck: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<RemovalCheck_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_removal_check", { worktreeId }, options)),
+	/**
+	 *  Removes the worktree on the user's click: the checks run again; refused with
+	 *  `worktreeNotClean` while one blocks and `confirmationNeeded` while a check that could
+	 *  not run is not in `confirmed`. The branch stays.
+	 */
+	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
+	/**  Opens Explorer on the worktree's folder. */
+	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
 };
 
 /** Events */
@@ -289,6 +323,25 @@ export type ApplyResult = {
 	applied: string,
 };
 
+/**  One base the user can start from. */
+export type BaseOption = BaseOption_Serialize | BaseOption_Deserialize;
+
+/**  One base the user can start from. */
+export type BaseOption_Deserialize = {
+	name: string,
+	/**  The branch checked out in the project folder. */
+	current: boolean,
+	upstream?: string | null,
+};
+
+/**  One base the user can start from. */
+export type BaseOption_Serialize = {
+	name: string,
+	/**  The branch checked out in the project folder. */
+	current: boolean,
+	upstream: string | null,
+};
+
 export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
 
 export type BuildInfo = BuildInfo_Serialize | BuildInfo_Deserialize;
@@ -325,6 +378,12 @@ export type ChatOptions_Deserialize = {
 	effort?: string | null,
 	/**  Ultracode on (`None` and `false`: off). */
 	ultracode?: boolean | null,
+	/**
+	 *  The chat's Folders list, each passed as `--add-dir` on every launch (`None`: none).
+	 *  It grows from the user's answer on an `addDirectories` card option (the adapter's
+	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
+	 */
+	addDirs?: string[] | null,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -336,6 +395,12 @@ export type ChatOptions_Serialize = {
 	effort: string | null,
 	/**  Ultracode on (`None` and `false`: off). */
 	ultracode: boolean | null,
+	/**
+	 *  The chat's Folders list, each passed as `--add-dir` on every launch (`None`: none).
+	 *  It grows from the user's answer on an `addDirectories` card option (the adapter's
+	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
+	 */
+	addDirs: string[] | null,
 };
 
 /**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
@@ -354,6 +419,16 @@ export type ChatSettings_Serialize = {
 	effort: string | null,
 	ultracode: boolean,
 };
+
+export type CheckState = 
+/**  Nothing found. */
+"ok" | 
+/**  Removal would lose work or disturb a session: refused. */
+"blocks" | 
+/**  Worth knowing; does not stop the removal. */
+"warns" | 
+/**  The check could not run: the user confirms it before removal. */
+"unknown";
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
@@ -578,6 +653,31 @@ export type Event_Serialize = {
 	raw: Value | null,
 };
 
+/**  A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched. */
+export type ForeignWorktree = ForeignWorktree_Serialize | ForeignWorktree_Deserialize;
+
+/**  A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched. */
+export type ForeignWorktree_Deserialize = {
+	path: string,
+	branch?: string | null,
+	locked: boolean,
+};
+
+/**  A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched. */
+export type ForeignWorktree_Serialize = {
+	path: string,
+	branch: string | null,
+	locked: boolean,
+};
+
+/**  A hook `git worktree add` will run. */
+export type HookView = {
+	/**  `reference-transaction` or `post-checkout`. */
+	name: string,
+	/**  The file git runs (resolved through `core.hooksPath`). */
+	path: string,
+};
+
 /**  What a profile's login looked like when it was added (brief 5.3). */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
 
@@ -638,6 +738,12 @@ export type InteractionAnswer_Deserialize = {
 	 *  keeps the option's own `scope`.
 	 */
 	destination?: string | null,
+	/**
+	 *  "Deny and stop": a deny that also ends the turn (`interrupt: true` on the
+	 *  control-protocol deny). Only for a deny on a chat's `can_use_tool` card; any other
+	 *  answer with it is refused.
+	 */
+	interrupt?: boolean,
 };
 
 export type InteractionAnswer_Serialize = {
@@ -650,6 +756,12 @@ export type InteractionAnswer_Serialize = {
 	 *  keeps the option's own `scope`.
 	 */
 	destination: string | null,
+	/**
+	 *  "Deny and stop": a deny that also ends the turn (`interrupt: true` on the
+	 *  control-protocol deny). Only for a deny on a chat's `can_use_tool` card; any other
+	 *  answer with it is refused.
+	 */
+	interrupt: boolean,
 };
 
 export type InteractionKind = { type: "permission" } | { type: "question" } | { type: "planApproval" } | { type: "elicitation" } | { type: "auth" } | { type: "other"; value: string };
@@ -1004,6 +1116,12 @@ export type PolicyView_Serialize = {
 	notes: PolicyNote[],
 };
 
+/**  Ports `start ..= start + count - 1`, reserved for one worktree's dev servers. */
+export type PortRange = {
+	start: number,
+	count: number,
+};
+
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
@@ -1142,6 +1260,64 @@ export type ProviderId = string;
  */
 export type QuitRequested = {
 	sessions: RunningSession[],
+};
+
+export type RemovalCheck = RemovalCheck_Serialize | RemovalCheck_Deserialize;
+
+export type RemovalCheck_Deserialize = {
+	worktree: Worktree_Deserialize,
+	checks: RemovalItem_Deserialize[],
+	/**  Nothing blocks (checks that could not run still need the user's confirmation). */
+	canRemove: boolean,
+	/**  The ids of the checks the user must confirm. */
+	needsConfirm: string[],
+};
+
+export type RemovalCheck_Serialize = {
+	worktree: Worktree_Serialize,
+	checks: RemovalItem_Serialize[],
+	/**  Nothing blocks (checks that could not run still need the user's confirmation). */
+	canRemove: boolean,
+	/**  The ids of the checks the user must confirm. */
+	needsConfirm: string[],
+};
+
+export type RemovalDone = {
+	/**  Junctions and symbolic links removed as links before git removed the folder. */
+	linksRemoved: number,
+};
+
+/**  One BG-56 check. */
+export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
+
+/**  One BG-56 check. */
+export type RemovalItem_Deserialize = {
+	/**
+	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
+	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 */
+	id: string,
+	state: CheckState,
+	count: number,
+	/**  Files (relative, the first ones) or chat titles. */
+	items: string[],
+	/**  The lock reason, the upstream, or why the check could not run. */
+	detail?: string | null,
+};
+
+/**  One BG-56 check. */
+export type RemovalItem_Serialize = {
+	/**
+	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
+	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 */
+	id: string,
+	state: CheckState,
+	count: number,
+	/**  Files (relative, the first ones) or chat titles. */
+	items: string[],
+	/**  The lock reason, the upstream, or why the check could not run. */
+	detail: string | null,
 };
 
 /**  An open interaction request (approval, question, plan, elicitation). */
@@ -1641,7 +1817,191 @@ export type WarningCode =
 /**  The log file could not be set up; logging is limited. */
 "loggingDegraded";
 
+/**
+ *  A git worktree Dardanus created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
+ */
+export type Worktree = Worktree_Serialize | Worktree_Deserialize;
+
+/**  What `worktree_create` made. */
+export type WorktreeCreated = WorktreeCreated_Serialize | WorktreeCreated_Deserialize;
+
+/**  What `worktree_create` made. */
+export type WorktreeCreated_Deserialize = {
+	worktree: Worktree_Deserialize,
+	/**  `.worktreeinclude` files copied, and skipped (protected names, links, caps). */
+	copied: number,
+	skipped: number,
+	/**
+	 *  git reported a failure after making the worktree (a hook that failed); the worktree
+	 *  is registered so it can be removed.
+	 */
+	warning?: string | null,
+};
+
+/**  What `worktree_create` made. */
+export type WorktreeCreated_Serialize = {
+	worktree: Worktree_Serialize,
+	/**  `.worktreeinclude` files copied, and skipped (protected names, links, caps). */
+	copied: number,
+	skipped: number,
+	/**
+	 *  git reported a failure after making the worktree (a hook that failed); the worktree
+	 *  is registered so it can be removed.
+	 */
+	warning: string | null,
+};
+
 export type WorktreeId = string;
+
+/**  What "New chat in a worktree" would do in a project (reads only). */
+export type WorktreePlan = WorktreePlan_Serialize | WorktreePlan_Deserialize;
+
+/**  What "New chat in a worktree" would do in a project (reads only). */
+export type WorktreePlan_Deserialize = {
+	/**
+	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
+	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 */
+	problem?: string | null,
+	problemDetail?: string | null,
+	/**  The `git.exe` that runs (absolute) and its version. */
+	git?: string | null,
+	gitVersion?: string | null,
+	/**  The checkout the project lives in. */
+	checkout?: string | null,
+	bases: BaseOption_Deserialize[],
+	/**  The project folder's branch, else the first one. */
+	defaultBase?: string | null,
+	/**  The name `worktree_create` takes back (a fresh one per plan). */
+	name: string,
+	/**  `dardanus/<name>`. */
+	branch: string,
+	/**  Where the worktree goes. */
+	path: string,
+	/**  `dardanusHome` or `inRepo`. */
+	location: string,
+	/**  The hooks folder git uses here (`core.hooksPath` resolved). */
+	hooksDir?: string | null,
+	/**  The raw `core.hooksPath` setting, when set. */
+	hooksPathSetting?: string | null,
+	/**  The hooks `git worktree add` will run, in order. */
+	hooks: HookView[],
+	/**  The project folder is trusted for chats (creation needs it first). */
+	trusted: boolean,
+	/**  Ignored files `.worktreeinclude` copies (the first ones), and how many in all. */
+	includes: string[],
+	includesTotal: number,
+	/**  The worktree gets its own ports. */
+	ports?: PortRange | null,
+	/**  Worktrees the CLI created in this repository. */
+	cliWorktrees: ForeignWorktree_Deserialize[],
+};
+
+/**  What "New chat in a worktree" would do in a project (reads only). */
+export type WorktreePlan_Serialize = {
+	/**
+	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
+	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 */
+	problem: string | null,
+	problemDetail: string | null,
+	/**  The `git.exe` that runs (absolute) and its version. */
+	git: string | null,
+	gitVersion: string | null,
+	/**  The checkout the project lives in. */
+	checkout: string | null,
+	bases: BaseOption_Serialize[],
+	/**  The project folder's branch, else the first one. */
+	defaultBase: string | null,
+	/**  The name `worktree_create` takes back (a fresh one per plan). */
+	name: string,
+	/**  `dardanus/<name>`. */
+	branch: string,
+	/**  Where the worktree goes. */
+	path: string,
+	/**  `dardanusHome` or `inRepo`. */
+	location: string,
+	/**  The hooks folder git uses here (`core.hooksPath` resolved). */
+	hooksDir: string | null,
+	/**  The raw `core.hooksPath` setting, when set. */
+	hooksPathSetting: string | null,
+	/**  The hooks `git worktree add` will run, in order. */
+	hooks: HookView[],
+	/**  The project folder is trusted for chats (creation needs it first). */
+	trusted: boolean,
+	/**  Ignored files `.worktreeinclude` copies (the first ones), and how many in all. */
+	includes: string[],
+	includesTotal: number,
+	/**  The worktree gets its own ports. */
+	ports: PortRange | null,
+	/**  Worktrees the CLI created in this repository. */
+	cliWorktrees: ForeignWorktree_Serialize[],
+};
+
+/**
+ *  A git worktree Dardanus created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
+ */
+export type Worktree_Deserialize = {
+	id: WorktreeId,
+	projectId: ProjectId,
+	/**  The worktree's root folder (what `git worktree add` made). */
+	path: string,
+	/**  `dardanus/<name>`. */
+	branch: string,
+	/**  The branch (or commit) the user picked to start from. */
+	base: string,
+	/**  The commit `base` named at creation: commits past the base count from it. */
+	baseCommit?: string | null,
+	/**
+	 *  The checkout the project lives in (its git top level). Chats in the worktree may
+	 *  not edit it (deny rules, BG-57).
+	 */
+	mainCheckout: string,
+	/**
+	 *  The project folder relative to `main_checkout` (empty at the top level): chats run
+	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
+	 */
+	subdir?: string,
+	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
+	ports?: PortRange | null,
+	createdAt?: Timestamp,
+	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
+	removedAt?: Timestamp | null,
+};
+
+/**
+ *  A git worktree Dardanus created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
+ *  Worktrees the CLI made itself (`.claude\worktrees\*`) are never one of these.
+ */
+export type Worktree_Serialize = {
+	id: WorktreeId,
+	projectId: ProjectId,
+	/**  The worktree's root folder (what `git worktree add` made). */
+	path: string,
+	/**  `dardanus/<name>`. */
+	branch: string,
+	/**  The branch (or commit) the user picked to start from. */
+	base: string,
+	/**  The commit `base` named at creation: commits past the base count from it. */
+	baseCommit: string | null,
+	/**
+	 *  The checkout the project lives in (its git top level). Chats in the worktree may
+	 *  not edit it (deny rules, BG-57).
+	 */
+	mainCheckout: string,
+	/**
+	 *  The project folder relative to `main_checkout` (empty at the top level): chats run
+	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
+	 */
+	subdir: string,
+	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
+	ports: PortRange | null,
+	createdAt: Timestamp,
+	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
+	removedAt: Timestamp | null,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

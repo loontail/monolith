@@ -5,7 +5,10 @@
 mod windows;
 
 #[cfg(windows)]
-pub use self::windows::{is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir};
+pub use self::windows::{
+    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir,
+    registry_value_exists,
+};
 
 #[cfg(not(windows))]
 mod fallback {
@@ -39,7 +42,25 @@ mod fallback {
     pub fn open_folder(_dir: &Path) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "opening folders is not ported to this platform yet"))
     }
+
+    /// There is no registry; nothing is ever set.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Hive {
+        LocalMachine,
+        CurrentUser,
+    }
+
+    pub fn registry_value_exists(_hive: Hive, _key: &str, _name: &str) -> io::Result<bool> {
+        Ok(false)
+    }
+
+    pub fn explicit_app_user_model_id() -> Option<String> {
+        None
+    }
 }
 
 #[cfg(not(windows))]
-pub use fallback::{is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir};
+pub use fallback::{
+    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir,
+    registry_value_exists,
+};

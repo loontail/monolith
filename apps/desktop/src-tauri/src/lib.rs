@@ -28,6 +28,7 @@ mod terminals;
 mod trust;
 mod webview_env;
 mod window;
+mod worktrees;
 
 use std::sync::Arc;
 
@@ -135,7 +136,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .context("cannot build the Tauri app")?;
     let code = app.run_return(move |app, event| match event {
         // Closing the window or quitting while sessions run asks the user first (quit.rs).
@@ -154,6 +155,12 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     drop(log_guard);
     drop(instance);
     Ok(code)
+}
+
+/// The app's config, assets and ACL as tauri-build resolved them (capabilities/, build.rs);
+/// generic so the ACL tests can build the same app on the mock runtime (ipc/acl.rs).
+fn context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
 }
 
 /// Debug builds keep `src/lib/ipc/bindings.ts` in step with the commands (brief 7).

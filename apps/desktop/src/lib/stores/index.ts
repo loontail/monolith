@@ -13,6 +13,7 @@ import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
+import { WorktreesStore } from './worktrees.svelte';
 
 export const app = new AppStore(api);
 export const settings = new SettingsStore(api);
@@ -32,6 +33,12 @@ export const sessions = new SessionsStore(runtime, {
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
 export const policy = new PolicyStore(runtime);
+export const worktrees = new WorktreesStore(runtime, {
+  start: (request) => sessions.start(request),
+  askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),
+  notify: (kind, text) => notices.push(kind, text),
+  t: i18n.t,
+});
 
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */
 export function addAccount(): void {

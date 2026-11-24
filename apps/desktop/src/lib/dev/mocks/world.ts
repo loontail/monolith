@@ -150,7 +150,10 @@ export class MockWorld {
   views: ProfileView[] = [];
   chats: MockChat[] = [];
   readonly sessions = new Map<SessionId, MockSession>();
+  /** Trusted folders, by project id or (a worktree's own folder) worktree id. */
   trusted = new Set<string>();
+  /** Folders other than the projects' (worktrees), by the same key. */
+  folders = new Map<string, string>();
   #nextId = 1;
 
   constructor(
@@ -185,7 +188,10 @@ export class MockWorld {
     return this.views.find((v) => v.profile.id === profileId);
   }
 
-  /** The first area's refusal of a start or send in this project, if any. */
+  /**
+   * The first area's refusal of a start or send in this project, if any. A worktree chat
+   * passes its worktree id: the worktree's folder has its own trust.
+   */
   gate(projectId: string): Result<never> | null {
     for (const area of this.areas) {
       const refused = area.gate?.(this, projectId);

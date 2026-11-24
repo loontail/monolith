@@ -18,6 +18,8 @@
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
+  import CreateWorktreeDialog from './worktrees/CreateWorktreeDialog.svelte';
+  import RemoveWorktreeDialog from './worktrees/RemoveWorktreeDialog.svelte';
 
   let prefersDark = $state(true);
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
@@ -106,6 +108,8 @@
   <AddAccountDialog />
   <LinkDialog />
   <QuitDialog />
+  <CreateWorktreeDialog />
+  <RemoveWorktreeDialog />
   <TrustDialog />
   <Notices />
 </Tooltip.Provider>

@@ -12,6 +12,7 @@
   import type { TailKind } from '$lib/chat/view';
   import { formatDuration, formatTokens } from '$lib/chat/format';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { app, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
   let {
@@ -30,6 +31,8 @@
     onOpenCli: () => void;
   } = $props();
   const t = i18n.t;
+  // A chat whose worktree was removed is not resumed (W2-11).
+  let worktreeRemoved = $derived(worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
 
   // The Working row counts the seconds of the running turn from its start (its user
   // message), not from when the row appeared (bugs-reported E7); display only.
@@ -105,7 +108,7 @@
   />
 {:else if tail === 'exited'}
   <p class="flex h-8 items-center gap-2.5 text-[12.5px] text-faint">
-    <Power class="size-3.5" />{t('chat.exited')}
+    <Power class="size-3.5" />{worktreeRemoved ? `${t('worktree.chat.removed')}.` : t('chat.exited')}
   </p>
 {:else if tail === 'empty'}
   <div class="flex flex-col items-center gap-2.5 pt-[18vh] text-center">

@@ -200,6 +200,19 @@ impl OwnAccount<'_> {
     }
 }
 
+/// A chat in a Dardanus worktree (W2-11; amendments §6.7, BG-57): the checkout the
+/// project lives in, which the chat's file tools may not edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MainCheckout<'a> {
+    /// The project's checkout (its git top level).
+    pub root: &'a Path,
+    /// The worktree's root folder.
+    pub worktree: &'a Path,
+    /// The rules also go into `--settings` (`false` under a managed
+    /// `allowManagedPermissionRulesOnly`, which ignores settings rules; amendments CLO-26).
+    pub in_settings: bool,
+}
+
 /// Inputs for one session's runtime folder.
 #[derive(Clone, Debug)]
 pub struct SessionPlan<'a> {
@@ -231,6 +244,8 @@ pub struct SessionPlan<'a> {
     pub structured: bool,
     /// The user turned Ultracode on for this chat (`"ultracode": true`).
     pub ultracode: bool,
+    /// A worktree chat: Edit and Write are denied for the main checkout.
+    pub main_checkout: Option<MainCheckout<'a>>,
 }
 
 /// What the launcher needs from the generated folder.
@@ -246,6 +261,9 @@ pub struct GeneratedSession {
     pub env: Vec<(String, String)>,
     /// The §9.4 restriction-only rules, also written into the settings file.
     pub deny_rules: Vec<String>,
+    /// A worktree chat's main-checkout rules ([`main_checkout_rules`]): always on the
+    /// command line, in the settings file unless policy ignores settings rules.
+    pub main_checkout_rules: Vec<String>,
     /// Problems that turned a feature off without refusing the session (warning codes):
     /// `statuslineOff` when the relay path cannot be written safely for a shell.
     pub warnings: Vec<String>,
@@ -257,10 +275,7 @@ impl GeneratedSession {
     /// they still apply under a managed `allowManagedPermissionRulesOnly` (B2 SET-25,
     /// HOOK-37). The flag is variadic: put another flag after it, never a prompt.
     pub fn disallowed_tools_args(&self) -> Vec<String> {
-        if self.deny_rules.is_empty() {
-            return Vec::new();
-        }
-        std::iter::once("--disallowedTools".to_string()).chain(self.deny_rules.iter().cloned()).collect()
+        disallowed_tools_args(&self.deny_rules, &self.main_checkout_rules)
     }
 
     /// Files Dardanus wrote that changed or vanished since generation (brief §9.1 T2: the
@@ -293,8 +308,16 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
         return Err(PluginError::RelativeRelay(plan.relay_exe.to_path_buf()));
     }
     let deny = deny_rules(plan)?;
+    let main_checkout = match &plan.main_checkout {
+        Some(m) => main_checkout_rules(m.root, m.worktree)?,
+        None => Vec::new(),
+    };
+    let mut in_settings = deny.clone();
+    if plan.main_checkout.is_some_and(|m| m.in_settings) {
+        in_settings.extend(main_checkout.iter().cloned());
+    }
     let mut warnings = Vec::new();
-    let settings = settings_json_with(plan, &deny, &mut warnings)?;
+    let settings = settings_json_with(plan, &in_settings, &mut warnings)?;
     let problems = check_settings(&settings);
     if !problems.is_empty() {
         return Err(PluginError::Settings(problems));
@@ -349,7 +372,80 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
     args.push(settings_file.display().to_string());
 
     tracing::debug!(runtime = %runtime_dir.display(), bridge = plugin_dir.is_some(), "generated the session runtime folder");
-    Ok(GeneratedSession { runtime_dir, plugin_dir, settings_file, args, env, deny_rules: deny, warnings, fingerprint })
+    Ok(GeneratedSession {
+        runtime_dir,
+        plugin_dir,
+        settings_file,
+        args,
+        env,
+        deny_rules: deny,
+        main_checkout_rules: main_checkout,
+        warnings,
+        fingerprint,
+    })
+}
+
+/// `--disallowedTools <rule>...` with the §9.4 rules and a worktree chat's main-checkout
+/// rules, one flag (B2 SET-25; amendments CLO-26: under a managed
+/// `allowManagedPermissionRulesOnly` only these apply). Empty without rules.
+pub fn disallowed_tools_args(deny: &[String], main_checkout: &[String]) -> Vec<String> {
+    if deny.is_empty() && main_checkout.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once("--disallowedTools".to_string())
+        .chain(deny.iter().cloned())
+        .chain(main_checkout.iter().cloned())
+        .collect()
+}
+
+/// Edit and Write deny rules for the main checkout of a worktree chat (BG-57: the CLI
+/// guards only worktrees it isolated itself). Restriction-only, no `!` carve-outs
+/// (amendments §A.10). The worktree normally sits outside the checkout (roadmap L6): one
+/// pair for `<root>/**`. With the in-repository location the worktree is inside the
+/// checkout, so the pairs go to each top-level entry except the one holding the worktree
+/// (a top-level entry created later is not covered: docs/design/worktrees.md). Read stays
+/// allowed.
+pub fn main_checkout_rules(root: &Path, worktree: &Path) -> Result<Vec<String>, PluginError> {
+    let mut out = Vec::new();
+    let pair = |out: &mut Vec<String>, pattern: &str| {
+        out.push(format!("Edit({pattern})"));
+        out.push(format!("Write({pattern})"));
+    };
+    let base = permission_path(root)?;
+    let inside = relative_inside(worktree, root);
+    match inside.as_deref().and_then(|rel| rel.split(['\\', '/']).find(|p| !p.is_empty())) {
+        None => pair(&mut out, &format!("{base}/**")),
+        Some(holder) => {
+            let mut entries: Vec<(String, bool)> = std::fs::read_dir(root)?
+                .flatten()
+                .map(|e| {
+                    let dir = e.file_type().is_ok_and(|t| t.is_dir());
+                    (e.file_name().to_string_lossy().into_owned(), dir)
+                })
+                .filter(|(name, _)| !name.eq_ignore_ascii_case(holder))
+                .collect();
+            entries.sort();
+            for (name, dir) in entries {
+                let p = permission_path(&root.join(&name))?;
+                if dir {
+                    pair(&mut out, &format!("{p}/**"));
+                } else {
+                    pair(&mut out, &p);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `path` relative to `root` when it is inside it (case-insensitive), else `None`.
+fn relative_inside(path: &Path, root: &Path) -> Option<String> {
+    let p = path.to_string_lossy().replace('/', "\\");
+    let r = root.to_string_lossy().replace('/', "\\");
+    let r = r.trim_end_matches('\\');
+    let head = p.get(..r.len())?;
+    let rest = &p[r.len()..];
+    (head.eq_ignore_ascii_case(r) && rest.starts_with('\\')).then(|| rest.trim_start_matches('\\').to_string())
 }
 
 fn pretty(v: &Value) -> Result<Vec<u8>, PluginError> {
@@ -603,9 +699,10 @@ pub fn check_settings(settings: &Value) -> Vec<String> {
                     }
                 }
                 for rule in p.get("deny").and_then(Value::as_array).into_iter().flatten() {
-                    let ok = rule
-                        .as_str()
-                        .is_some_and(|r| (r.starts_with("Read(//") || r.starts_with("Edit(//")) && r.ends_with(')'));
+                    let ok = rule.as_str().is_some_and(|r| {
+                        (r.starts_with("Read(//") || r.starts_with("Edit(//") || r.starts_with("Write(//"))
+                            && r.ends_with(')')
+                    });
                     if !ok {
                         problems.push(format!("unexpected deny rule {rule}"));
                     }
@@ -720,6 +817,7 @@ mod tests {
             decision_timeout_s: DEFAULT_DECISION_TIMEOUT_S,
             structured: false,
             ultracode: false,
+            main_checkout: None,
         }
     }
 
@@ -864,6 +962,13 @@ mod tests {
         assert!(!check_settings(&v).is_empty());
         let mut v = base();
         v["permissions"]["deny"] = json!(["Bash(rm *)"]);
+        assert!(!check_settings(&v).is_empty());
+        // The worktree chats' Write rules (W2-11) pass, still only absolute `//` paths.
+        let mut v = base();
+        v["permissions"]["deny"] = json!(["Write(//c/src/repo/**)", "Edit(//c/src/repo/**)"]);
+        assert_eq!(check_settings(&v), Vec::<String>::new());
+        let mut v = base();
+        v["permissions"]["deny"] = json!(["Write(src/**)"]);
         assert!(!check_settings(&v).is_empty());
         let mut v = base();
         v["env"]["OTEL_EXPORTER_OTLP_HEADERS"] = json!("Authorization=Bearer x");
@@ -1112,6 +1217,80 @@ mod tests {
         let mut b = p.clone();
         b.session = &bad;
         assert!(matches!(generate_session(&b), Err(PluginError::InvalidSessionId(_))));
+    }
+
+    /// W2-11 (BG-57): a worktree chat may not edit or write the main checkout; it may read
+    /// it. With the in-repository location the worktree's own folder is left out.
+    #[test]
+    fn main_checkout_rules_deny_edit_and_write_for_the_checkout_only() {
+        let rules =
+            main_checkout_rules(Path::new(r"C:\src\Repo"), Path::new(r"D:\dh\worktrees\abc\cedar-3f2")).unwrap();
+        assert_eq!(rules, ["Edit(//c/src/Repo/**)", "Write(//c/src/Repo/**)"]);
+        assert!(!rules.iter().any(|r| r.starts_with("Read(")), "reading the checkout stays allowed");
+
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::create_dir_all(repo.join(".dardanus").join("worktrees").join("x")).unwrap();
+        std::fs::write(repo.join("README.md"), "r").unwrap();
+        let rules = main_checkout_rules(&repo, &repo.join(".dardanus").join("worktrees").join("x")).unwrap();
+        let base = permission_path(&repo).unwrap();
+        assert_eq!(
+            rules,
+            [
+                format!("Edit({base}/README.md)"),
+                format!("Write({base}/README.md)"),
+                format!("Edit({base}/src/**)"),
+                format!("Write({base}/src/**)"),
+            ]
+        );
+        assert!(!rules.iter().any(|r| r.contains(".dardanus")), "the worktree stays writable");
+        assert!(main_checkout_rules(Path::new(r"\\server\share\repo"), Path::new(r"D:\x")).is_err());
+    }
+
+    /// W2-11: the rules travel in `--settings` and in `--disallowedTools`; under a managed
+    /// `allowManagedPermissionRulesOnly` (settings rules ignored, amendments CLO-26) only on
+    /// the command line.
+    #[test]
+    fn main_checkout_rules_reach_the_settings_and_the_command_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(&tmp.path().join("dh")), tmp.path(), true);
+        let session = SessionId::new("s-wt");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = tmp.path().join("dardanus-relay.exe");
+        let main = PathBuf::from(r"C:\src\repo");
+        let wt = paths.worktrees().join("abc").join("cedar-3f2");
+        let mut p = plan(&paths, &session, &own, &config, &[], &relay);
+        p.structured = true;
+        p.main_checkout = Some(MainCheckout { root: &main, worktree: &wt, in_settings: true });
+        let g = generate_session(&p).unwrap();
+        let expected = ["Edit(//c/src/repo/**)", "Write(//c/src/repo/**)"];
+        assert_eq!(g.main_checkout_rules, expected);
+        let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        assert_eq!(check_settings(&settings), Vec::<String>::new());
+        let deny: Vec<&str> =
+            settings["permissions"]["deny"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
+        assert!(expected.iter().all(|r| deny.contains(r)), "{deny:?}");
+        let args = g.disallowed_tools_args();
+        assert_eq!(args[0], "--disallowedTools");
+        assert!(expected.iter().all(|r| args.iter().any(|a| a == r)));
+        assert_eq!(args.iter().filter(|a| *a == "--disallowedTools").count(), 1, "one variadic flag");
+
+        p.main_checkout = Some(MainCheckout { root: &main, worktree: &wt, in_settings: false });
+        let g = generate_session(&p).unwrap();
+        let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        let text = settings["permissions"]["deny"].to_string();
+        assert!(!text.contains("//c/src/repo"), "settings rules would be ignored: {text}");
+        let args = g.disallowed_tools_args();
+        assert!(expected.iter().all(|r| args.iter().any(|a| a == r)), "the flag still carries them");
+
+        // Not a worktree chat: no main-checkout rules anywhere.
+        p.main_checkout = None;
+        let g = generate_session(&p).unwrap();
+        assert!(g.main_checkout_rules.is_empty());
+        assert!(!g.disallowed_tools_args().iter().any(|a| a.starts_with("Write(")));
+        assert_eq!(disallowed_tools_args(&[], &[]), Vec::<String>::new());
     }
 
     fn walk(dir: &Path) -> Vec<PathBuf> {

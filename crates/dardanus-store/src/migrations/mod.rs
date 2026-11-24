@@ -15,6 +15,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("0001_initial.sql"),
     include_str!("0002_w2-03_started_identity.sql"),
     include_str!("0003_w2-09_attachments.sql"),
+    include_str!("0004_w2-11_worktrees.sql"),
 ];
 
 /// The schema version this build creates and understands.

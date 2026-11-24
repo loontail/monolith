@@ -53,6 +53,7 @@ async fn a_sent_image_and_a_screenshot_are_kept_and_resolve_after_a_restart() {
                 trusted_fingerprint: Some(h.trusted()),
                 resume,
                 ultracode: false,
+                add_dirs: Vec::new(),
             })
             .unwrap()
     };

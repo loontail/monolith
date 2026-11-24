@@ -123,10 +123,11 @@
     providerOverride: 'trust.warning.providerOverride',
     credentials: 'trust.warning.credentials',
   };
-  const then: Record<'start' | 'send' | 'retry', MessageKey> = {
+  const then: Record<'start' | 'send' | 'retry' | 'worktree', MessageKey> = {
     start: 'trust.then.start',
     send: 'trust.then.send',
     retry: 'trust.then.retry',
+    worktree: 'trust.then.worktree',
   };
 </script>
 
@@ -169,6 +170,14 @@
         </div>
       </div>
 
+      {#if prompt.worktreeId}
+        <p
+          class="-mt-1 flex items-start gap-2 px-6 pb-4 text-[12.5px] text-muted-foreground"
+          data-trust-worktree
+        >
+          <Info class="mt-0.5 size-3.5 shrink-0" />{t('trust.worktreeNote')}
+        </p>
+      {/if}
       <div class="max-h-[min(46vh,420px)] overflow-y-auto border-y border-border bg-background/60 px-6 py-4">
         {#if prompt.busy && !prompt.status}
           <p class="flex items-center gap-2 text-[13px] text-muted-foreground">

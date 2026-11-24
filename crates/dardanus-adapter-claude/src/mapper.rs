@@ -715,8 +715,18 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
             if dirs.is_empty() {
                 return None;
             }
-            let verb = if kind == "addDirectories" { "add" } else { "remove" };
-            format!("Allow, and {verb} {} {phrase}", dirs.join(", "))
+            match (kind, dest, ctx.choose_scope) {
+                // A chat keeps it in its Folders list and passes it as `--add-dir` from the
+                // next start on (docs/design/chat-structured.md §3); the card shows the path.
+                ("addDirectories", "session", true) if dirs.len() == 1 => {
+                    "Allow, and add this folder to the chat".into()
+                }
+                ("addDirectories", "session", true) => "Allow, and add these folders to the chat".into(),
+                _ => {
+                    let verb = if kind == "addDirectories" { "add" } else { "remove" };
+                    format!("Allow, and {verb} {} {phrase}", dirs.join(", "))
+                }
+            }
         }
         _ => return None,
     };

@@ -14,6 +14,8 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events}
 
 use crate::store::StoreHandle;
 
+#[cfg(test)]
+mod acl;
 mod app;
 mod folders;
 
@@ -161,7 +163,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         // One fenced block per area, in the order the bindings list them (tauri-specta keeps
         // this order). A work package adds its commands at the end of its area's block, or a
-        // new block for a new area module; merges keep both sides (roadmap §2.2).
+        // new block for a new area module; merges keep both sides (roadmap §2.2). Each command
+        // also goes into ipc/acl_commands.rs, the app ACL list; the main webview cannot call
+        // it otherwise (ipc/acl.rs).
         .commands(collect_commands![
             // ---- App shell (ipc/app.rs) ----
             app::app_info,
@@ -207,6 +211,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::options::session_set_model,
             crate::sessions::options::session_set_permission_mode,
             crate::sessions::options::session_apply_settings,
+            crate::sessions::options::session_remove_folder,
             crate::sessions::options::profile_models,
             crate::sessions::chat_rename,
             crate::sessions::interactions::interactions_open,
@@ -222,6 +227,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::quit::app_quit,
             // ---- Policy (policy.rs) ----
             crate::policy::policy_view,
+            // ---- Worktrees (worktrees.rs) ----
+            crate::worktrees::worktree_plan,
+            crate::worktrees::worktree_create,
+            crate::worktrees::worktree_list,
+            crate::worktrees::worktree_removal_check,
+            crate::worktrees::worktree_remove,
+            crate::worktrees::worktree_open_folder,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -245,9 +257,12 @@ pub mod bindings {
         // Regenerate: start the debug app, or run `cargo test -p dardanus-desktop bindings` with \
         DARDANUS_UPDATE_BINDINGS=1.\n";
 
-    /// Renders the TypeScript bindings into a string.
+    /// Renders the TypeScript bindings into a string. Each call has its own temporary file,
+    /// so tests may render in parallel.
     pub fn render(builder: &Builder<tauri::Wry>) -> anyhow::Result<String> {
-        let tmp = std::env::temp_dir().join(format!("dardanus-bindings-{}.ts", std::process::id()));
+        static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = std::env::temp_dir().join(format!("dardanus-bindings-{}-{call}.ts", std::process::id()));
         let result = builder.export(Typescript::default().header(HEADER), &tmp);
         let text = result.map_err(anyhow::Error::from).and_then(|()| Ok(std::fs::read_to_string(&tmp)?));
         let _ = std::fs::remove_file(&tmp);
@@ -331,6 +346,12 @@ mod tests {
             "quitRequested",
             "policyView",
             "policyChanged",
+            "worktreePlan",
+            "worktreeCreate",
+            "worktreeList",
+            "worktreeRemovalCheck",
+            "worktreeRemove",
+            "worktreeOpenFolder",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

@@ -1,6 +1,7 @@
 //! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, opening
-//! an http(s) URL with the user's default handler, the native folder picker and opening
-//! a folder in Explorer.
+//! an http(s) URL with the user's default handler, the native folder picker, opening
+//! a folder in Explorer, and the read-only registry and AppUserModelID lookups of the
+//! WebView2 guard (webview_env.rs).
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -8,7 +9,10 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, HLOCAL, HWND, LocalFree, RPC_E_CHANGED_MODE};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, HLOCAL, HWND,
+    LocalFree, RPC_E_CHANGED_MODE,
+};
 use windows::Win32::Security::Authorization::{
     EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
     SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_TYPE, TRUSTEE_W,
@@ -24,11 +28,12 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize,
 };
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::{
     FOLDERID_LocalAppData, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog,
-    IFileOpenDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
-    SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
+    GetCurrentProcessExplicitAppUserModelID, IFileOpenDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI,
+    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
@@ -323,6 +328,43 @@ pub fn open_folder(dir: &Path) -> io::Result<()> {
     // SAFETY: `info` and the strings it points to outlive the call.
     unsafe { ShellExecuteExW(&mut info) }?;
     Ok(())
+}
+
+/// A registry root for [`registry_value_exists`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hive {
+    LocalMachine,
+    CurrentUser,
+}
+
+/// Whether the value `name` exists under `<hive>\<key>` (any type), in this process's
+/// registry view. Read only: the data is never read. A missing key or value is `Ok(false)`;
+/// any other failure (access denied) is an error.
+pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bool> {
+    let root = match hive {
+        Hive::LocalMachine => HKEY_LOCAL_MACHINE,
+        Hive::CurrentUser => HKEY_CURRENT_USER,
+    };
+    let (key, name) = (HSTRING::from(key), HSTRING::from(name));
+    // SAFETY: NUL-terminated strings that outlive the call; no type, data or size output.
+    let status = unsafe { RegGetValueW(root, &key, &name, RRF_RT_ANY | RRF_NOEXPAND, None, None, None) };
+    match status {
+        ERROR_SUCCESS => Ok(true),
+        ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(false),
+        error => Err(io::Error::from_raw_os_error(error.0 as i32)),
+    }
+}
+
+/// The AppUserModelID this process set for itself, if any (Dardanus sets none today; a
+/// later version or a host could).
+pub fn explicit_app_user_model_id() -> Option<String> {
+    // SAFETY: on success the string belongs to us and is freed with CoTaskMemFree below.
+    let raw = unsafe { GetCurrentProcessExplicitAppUserModelID() }.ok()?;
+    // SAFETY: `raw` is a NUL-terminated wide string until freed below.
+    let id = unsafe { raw.to_string() }.ok();
+    // SAFETY: frees the buffer the call allocated, exactly once.
+    unsafe { CoTaskMemFree(Some(raw.0.cast_const().cast())) };
+    id.filter(|id| !id.is_empty())
 }
 
 #[cfg(test)]

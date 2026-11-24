@@ -1352,6 +1352,10 @@ impl SessionHandle for ClaudeSession {
     /// The user's answer on a card: the exact hook response, or an empty response for
     /// "Answer in terminal" (brief §8.4).
     async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> dardanus_core::Result<()> {
+        if answer.interrupt {
+            // "Deny and stop" exists for chat cards only (the hook answers with `interrupt: false`).
+            return Err(policy("invalidAnswer", "Deny and stop is only offered in chats"));
+        }
         self.shared.check_runtime_files(true);
         let body = {
             let inner = lock(&self.shared.inner);
@@ -1563,6 +1567,7 @@ mod tests {
         let config = paths.profile_config_dir(&own);
         let relay_exe = tmp.path().join("bin").join("dardanus-relay.exe");
         let plan = crate::plugin::SessionPlan {
+            main_checkout: None,
             paths: &paths,
             session: &session,
             profile: &own,

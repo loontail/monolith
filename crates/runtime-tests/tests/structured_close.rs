@@ -96,7 +96,8 @@ async fn busy_chats_are_never_closable_and_not_idle_closed() {
     let (applied, ()) = tokio::join!(chat.set_model(Some("other-model".into())), async {
         tokio::time::sleep(Duration::from_millis(400)).await;
         let facts = chat.close_facts().unwrap();
-        assert!(facts.control_requests == 1 && !facts.may_close(), "{facts:?}");
+        // At least the set_model; under load the launch's get_settings readback may still wait too.
+        assert!(facts.control_requests >= 1 && !facts.may_close(), "{facts:?}");
         assert!(!chat.close_idle(&by).await, "a chat with a pending control request is never closed");
     });
     assert_eq!(applied.unwrap().as_str(), "now");

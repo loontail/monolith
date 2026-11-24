@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use dardanus_core::{
     Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, RateLimit, Session, SessionId, SessionStatus,
-    Timestamp,
+    Timestamp, Worktree, WorktreeId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -292,6 +292,103 @@ impl Store {
             conn.execute("DELETE FROM projects WHERE id = ?1", [id.as_str()])?;
             Ok(())
         })
+    }
+
+    // Worktrees (W2-11; brief 6.7)
+    /// Inserts or replaces a Dardanus worktree. Its project must exist (`NotFound`); two
+    /// live worktrees cannot share a folder (`Invalid`), and a removed one stays removed.
+    pub fn upsert_worktree(&self, worktree: &Worktree) -> Result<()> {
+        let path = path_text(&worktree.path)?;
+        let key = path_key(&worktree.path);
+        let data = serde_json::to_string(worktree)?;
+        self.write(|conn| {
+            let project: Option<i64> = conn
+                .query_row("SELECT 1 FROM projects WHERE id = ?1", [worktree.project_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if project.is_none() {
+                return Err(StoreError::NotFound(format!("project {}", worktree.project_id)));
+            }
+            if worktree.removed_at.is_none() {
+                let owner: Option<String> = conn
+                    .query_row("SELECT id FROM worktrees WHERE path_key = ?1 AND removed_at IS NULL", [&key], |row| {
+                        row.get(0)
+                    })
+                    .optional()?;
+                if let Some(owner) = owner.filter(|o| o != worktree.id.as_str()) {
+                    return Err(StoreError::Invalid(format!("folder {path} already belongs to worktree {owner}")));
+                }
+                let removed: Option<Option<i64>> = conn
+                    .query_row("SELECT removed_at FROM worktrees WHERE id = ?1", [worktree.id.as_str()], |row| {
+                        row.get(0)
+                    })
+                    .optional()?;
+                if matches!(removed, Some(Some(_))) {
+                    return Err(StoreError::Invalid(format!("worktree {} was removed", worktree.id)));
+                }
+            }
+            conn.execute(
+                "INSERT INTO worktrees (id, project_id, path, path_key, branch, created_at, removed_at, data)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id, path = excluded.path,
+                     path_key = excluded.path_key, branch = excluded.branch, created_at = excluded.created_at,
+                     removed_at = excluded.removed_at, data = excluded.data",
+                params![
+                    worktree.id.as_str(),
+                    worktree.project_id.as_str(),
+                    path,
+                    key,
+                    worktree.branch,
+                    worktree.created_at.0,
+                    worktree.removed_at.map(|t| t.0),
+                    data
+                ],
+            )?;
+            Ok(())
+        })
+    }
+    pub fn get_worktree(&self, id: &WorktreeId) -> Result<Option<Worktree>> {
+        let conn = self.lock();
+        let data: Option<String> =
+            conn.query_row("SELECT data FROM worktrees WHERE id = ?1", [id.as_str()], |row| row.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+    /// Worktrees of one project (or all), oldest first; removed ones only when asked.
+    pub fn list_worktrees(&self, project: Option<&ProjectId>, include_removed: bool) -> Result<Vec<Worktree>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT data FROM worktrees
+             WHERE (?1 IS NULL OR project_id = ?1) AND (?2 OR removed_at IS NULL)
+             ORDER BY created_at, id",
+        )?;
+        let rows =
+            stmt.query_map(params![project.map(ProjectId::as_str), include_removed], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+    }
+    /// Marks a worktree removed (its folder is gone); its row and its chats stay.
+    pub fn set_worktree_removed(&self, id: &WorktreeId, at: Timestamp) -> Result<()> {
+        self.write(|conn| {
+            let data: Option<String> = conn
+                .query_row("SELECT data FROM worktrees WHERE id = ?1", [id.as_str()], |row| row.get(0))
+                .optional()?;
+            let mut worktree: Worktree =
+                serde_json::from_str(&data.ok_or_else(|| StoreError::NotFound(format!("worktree {id}")))?)?;
+            if worktree.removed_at.is_none() {
+                worktree.removed_at = Some(at);
+            }
+            conn.execute(
+                "UPDATE worktrees SET removed_at = ?2, data = ?3 WHERE id = ?1",
+                params![id.as_str(), worktree.removed_at.map(|t| t.0), serde_json::to_string(&worktree)?],
+            )?;
+            Ok(())
+        })
+    }
+    /// The chats that run (or ran) in a worktree.
+    pub fn sessions_in_worktree(&self, id: &WorktreeId) -> Result<Vec<Session>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare_cached("SELECT data FROM sessions WHERE worktree_id = ?1 ORDER BY created_at, id")?;
+        let rows = stmt.query_map([id.as_str()], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
 
     // Sessions
