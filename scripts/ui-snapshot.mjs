@@ -1363,45 +1363,47 @@ const SCENARIOS = {
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
   // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
-  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the note says the agent
-  // keeps running; then the agent's own Stop ends it. Writes live-bg-1-esc.png on the way.
+  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
+  // note; fake-claude then ends it after its idle time, with a labelled notification turn);
+  // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
   'live-bg': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
     await page.keyboard.press('Escape');
-    await pause(page, 900);
+    await pause(page, 200);
     await page.screenshot({ path: join(outDir, 'live-bg-1-esc.png') });
-    await page.locator('[data-subagent] [data-task-stop]').last().click();
+    const stop = page.locator('[data-subagent] [data-task-stop]').last();
+    if (await stop.isVisible().catch(() => false)) await stop.click();
     await pause(page, 1500);
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   },
-  // W3-01a live (fake-claude): background agents with a child, a dev server and a wakeup;
-  // the Activity tab, the shell's output, the agent's Stop (it asks), Esc on a long reply.
-  // Writes live-activity-1-tab.png, -2-output.png, -3-ask.png and -4-esc.png on the way.
+  // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
+  // beside a long reply (fake-claude ends its background agent once the chat is idle, so
+  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
+  // reply stops, the dev server keeps running), then the dev server's output. Writes
+  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
   'live-activity': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'background nested bgshell wakeup: map the crates and start the dev server');
-    await pause(page, 2500);
+    await typeInComposer(page, 'background nested bgshell wakeup lengthy: map the crates and start the dev server');
+    await pause(page, 2000);
     if (!(await page.locator('[data-activity-tab]').isVisible().catch(() => false))) {
       await page.locator('[data-activity-counts]').click();
       await pause(page, 600);
     }
     await page.screenshot({ path: join(outDir, 'live-activity-1-tab.png') });
-    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
-    await pause(page, 4500);
-    await page.screenshot({ path: join(outDir, 'live-activity-2-output.png') });
     await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
-    await pause(page, 400);
-    await page.screenshot({ path: join(outDir, 'live-activity-3-ask.png') });
+    await pause(page, 300);
+    await page.screenshot({ path: join(outDir, 'live-activity-2-ask.png') });
     await page.locator('[data-task-confirm-stop]').click();
-    await pause(page, 1500);
-    await typeInComposer(page, 'lengthy reply please');
-    await pause(page, 2000);
+    await pause(page, 1200);
+    await page.screenshot({ path: join(outDir, 'live-activity-3-stopped.png') });
     await page.keyboard.press('Escape');
     await pause(page, 1200);
     await page.screenshot({ path: join(outDir, 'live-activity-4-esc.png') });
+    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await pause(page, 4500);
   },
 };
 
