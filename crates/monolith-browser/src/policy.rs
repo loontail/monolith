@@ -376,9 +376,43 @@ const MAX_HOST: usize = 253;
 /// The longest search address.
 const MAX_SEARCH: usize = 512;
 
+/// Where words that are not an address go. Their addresses are fixed here: no setting, page or
+/// IPC call names one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "lowercase")]
+pub enum SearchEngine {
+    /// Nowhere before the user picked one (L14).
+    #[default]
+    Ask,
+    DuckDuckGo,
+    Google,
+    Bing,
+}
+
+impl SearchEngine {
+    /// The engines that are offered.
+    pub const ENGINES: [SearchEngine; 3] = [SearchEngine::DuckDuckGo, SearchEngine::Google, SearchEngine::Bing];
+
+    /// Its address, with `%s` for the words.
+    pub fn template(self) -> Option<&'static str> {
+        match self {
+            SearchEngine::Ask => None,
+            SearchEngine::DuckDuckGo => Some("https://duckduckgo.com/?q=%s"),
+            SearchEngine::Google => Some("https://www.google.com/search?q=%s"),
+            SearchEngine::Bing => Some("https://www.bing.com/search?q=%s"),
+        }
+    }
+
+    /// The engine an earlier version stored as its address; any other address asks.
+    pub fn of_template(address: &str) -> SearchEngine {
+        Self::ENGINES.into_iter().find(|e| e.template() == Some(address)).unwrap_or_default()
+    }
+}
+
 /// Whether a search address may be used: an `https` address with one `%s` after the host, to a
 /// site the policy loads.
-pub fn check_search(template: &str) -> Result<(), BlockReason> {
+pub(crate) fn check_search(template: &str) -> Result<(), BlockReason> {
     if template.len() > MAX_SEARCH || template.matches("%s").count() != 1 {
         return Err(BlockReason::Invalid);
     }
@@ -390,20 +424,49 @@ pub fn check_search(template: &str) -> Result<(), BlockReason> {
     UrlPolicy::default().check_url(&url, RequestKind::Page, TabScope::Web).map(|_| ())
 }
 
-/// What the user typed into the address bar: an address ([`parse_address`]), or, when they set
-/// a search address, a search for anything that does not look like one. Without it nothing is
-/// ever sent to a search engine (L14).
+/// What a text in the address bar is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InputKind {
+    Empty,
+    /// An address; the policy decides about it afterwards.
+    Address,
+    /// Words for a search engine.
+    Search,
+    /// Neither: control or invisible characters, too long, or not an address after all.
+    Invalid,
+}
+
+/// What a text in the address bar is. The UI's `inputKind` (lib/browser/model.ts) is its twin:
+/// both run the table `fixtures/browser/input-kinds.json`. This one decides.
+pub fn input_kind(input: &str) -> InputKind {
+    let text = input.trim();
+    if text.is_empty() {
+        InputKind::Empty
+    } else if text.len() > MAX_ADDRESS || text.chars().any(|c| c.is_control() || is_invisible(c)) {
+        InputKind::Invalid
+    } else if !looks_like_address(text) {
+        InputKind::Search
+    } else if parse_address(text).is_ok() {
+        InputKind::Address
+    } else {
+        InputKind::Invalid
+    }
+}
+
+/// What the user typed into the address bar: an address ([`parse_address`]), or, with a search
+/// engine's address, a search for anything that is none ([`input_kind`]). Without it nothing is
+/// ever sent to a search engine (L14), and words are refused.
 pub fn parse_input(input: &str, search: Option<&str>) -> Result<Url, BlockReason> {
     let text = input.trim();
-    let Some(template) = search.filter(|t| check_search(t).is_ok()) else { return parse_address(text) };
-    if text.is_empty() || text.len() > MAX_ADDRESS || text.chars().any(|c| c.is_control() || is_invisible(c)) {
-        return Err(BlockReason::Invalid);
+    match (input_kind(text), search.filter(|t| check_search(t).is_ok())) {
+        (InputKind::Address, _) => parse_address(text),
+        (InputKind::Search, Some(template)) => {
+            let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+            Url::parse(&template.replace("%s", &words)).map_err(|_| BlockReason::Invalid)
+        }
+        (InputKind::Search, None) | (InputKind::Empty | InputKind::Invalid, _) => Err(BlockReason::Invalid),
     }
-    if looks_like_address(text) {
-        return parse_address(text);
-    }
-    let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
-    Url::parse(&template.replace("%s", &words)).map_err(|_| BlockReason::Invalid)
 }
 
 /// One word with a scheme, a port, a path or a dot, or a name of this machine.
@@ -422,9 +485,8 @@ fn looks_like_address(text: &str) -> bool {
         || is_or_under(&name.to_ascii_lowercase(), "localhost")
 }
 
-/// What the user typed into the address bar, as an address. `localhost:3000` and other hosts
-/// on this machine or the local network get `http`, every other host `https`; nothing is ever
-/// sent to a search engine (L14). The policy decides afterwards.
+/// A text as an address. `localhost:3000` and other hosts on this machine or the local network
+/// get `http`, every other host `https`. The policy decides afterwards.
 pub fn parse_address(input: &str) -> Result<Url, BlockReason> {
     let text = input.trim();
     if text.is_empty() || text.len() > MAX_ADDRESS {
@@ -761,8 +823,66 @@ mod tests {
         assert_eq!(managed.allows_local_web("cdn.example"), Err(BlockReason::Managed));
     }
 
+    /// One table, two languages (`model.test.ts` runs it too).
     #[test]
-    fn searches_need_a_search_address_the_user_set() {
+    fn inputs_are_addresses_searches_or_neither() {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            text: String,
+            kind: InputKind,
+        }
+        let rows: Vec<Row> = serde_json::from_str(include_str!("../../../fixtures/browser/input-kinds.json")).unwrap();
+        assert!(rows.len() > 60, "{}", rows.len());
+        for row in &rows {
+            assert_eq!(input_kind(&row.text), row.kind, "{:?}", row.text);
+            // What is sent, and where: an address goes nowhere else, words only to the engine.
+            let template = SearchEngine::DuckDuckGo.template();
+            match row.kind {
+                InputKind::Address => {
+                    let url = parse_input(&row.text, template).unwrap();
+                    assert_eq!(parse_input(&row.text, None).as_ref(), Ok(&url), "{:?}", row.text);
+                    assert_eq!(parse_address(&row.text).as_ref(), Ok(&url), "{:?}", row.text);
+                }
+                InputKind::Search => {
+                    let url = parse_input(&row.text, template).unwrap();
+                    assert_eq!(url.host_str(), Some("duckduckgo.com"), "{:?}", row.text);
+                    assert_eq!(parse_input(&row.text, None), Err(BlockReason::Invalid), "{:?}", row.text);
+                }
+                InputKind::Empty | InputKind::Invalid => {
+                    for search in [template, None] {
+                        assert_eq!(parse_input(&row.text, search), Err(BlockReason::Invalid), "{:?}", row.text);
+                    }
+                }
+            }
+        }
+        assert_eq!(input_kind(&"a".repeat(MAX_ADDRESS)), InputKind::Search);
+        assert_eq!(input_kind(&"a".repeat(MAX_ADDRESS + 1)), InputKind::Invalid);
+    }
+
+    #[test]
+    fn search_engines_have_fixed_addresses() {
+        for engine in SearchEngine::ENGINES {
+            let template = engine.template().unwrap();
+            assert_eq!(check_search(template), Ok(()), "{engine:?}");
+            assert_eq!(SearchEngine::of_template(template), engine, "as an earlier version stored it");
+        }
+        assert_eq!(SearchEngine::default(), SearchEngine::Ask);
+        assert_eq!(SearchEngine::Ask.template(), None);
+        for other in ["", "https://search.example/?q=%s", "duckduckgo", "https://duckduckgo.com/?q=%s&x"] {
+            assert_eq!(SearchEngine::of_template(other), SearchEngine::Ask, "{other:?}");
+        }
+        for (engine, name) in [
+            (SearchEngine::Ask, "ask"),
+            (SearchEngine::DuckDuckGo, "duckduckgo"),
+            (SearchEngine::Google, "google"),
+            (SearchEngine::Bing, "bing"),
+        ] {
+            assert_eq!(serde_json::to_value(engine).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn searches_need_a_search_address() {
         let engine = "https://search.example/?q=%s&x=1";
         assert_eq!(check_search(engine), Ok(()));
         for bad in [
@@ -795,10 +915,12 @@ mod tests {
         // A scheme stays a scheme and the policy refuses it; nothing invisible is searched for.
         assert_eq!(parse_input("javascript:alert(1)", Some(engine)).unwrap().scheme(), "javascript");
         assert_eq!(parse_input("a\u{202e}b", Some(engine)), Err(BlockReason::Invalid));
-        // Without one, or with one that is not allowed: never a search.
+        // Without one, or with one that is not allowed: never a search, and no word is looked up
+        // as a host either.
         for none in [None, Some(""), Some("http://search.example/?q=%s")] {
             assert_eq!(parse_input("two words", none), Err(BlockReason::Invalid));
-            assert_eq!(parse_input("rust", none).unwrap().as_str(), "http://rust/");
+            assert_eq!(parse_input("rust", none), Err(BlockReason::Invalid));
+            assert_eq!(parse_input("rust/", none).unwrap().as_str(), "http://rust/");
         }
     }
 

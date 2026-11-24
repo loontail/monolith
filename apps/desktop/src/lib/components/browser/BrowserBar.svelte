@@ -48,11 +48,13 @@
   let focused = $state(false);
   /** What the user typed and did not submit; it stays until the page moves on. */
   let draft = $state<string | null>(null);
-  let shown = $derived(local ? (page.target?.path ?? '') : (page.waiting ?? url));
+  let shown = $derived(local ? (page.target?.path ?? '') : (page.search ?? url));
   $effect(() => {
     void shown;
     draft = null;
   });
+  /** The page's address, its site apart from the rest; not while something is typed. */
+  let siteShown = $derived(!focused && draft === null && !local && page.search === null && url !== '');
 
   // A new tab starts in the address bar.
   $effect(() => {
@@ -160,11 +162,9 @@
         oninput={(e) => (draft = e.currentTarget.value)}
         class={cn(
           'h-5 w-full min-w-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint',
-          !focused && draft === null && !local && url && 'text-transparent',
+          siteShown && 'text-transparent',
         )}
-        placeholder={browser.settings?.search
-          ? t('browser.bar.placeholderSearch')
-          : t('browser.bar.placeholder')}
+        placeholder={t('browser.bar.placeholder')}
         aria-label={t('browser.bar.address')}
         spellcheck="false"
         autocomplete="off"
@@ -176,7 +176,7 @@
         {onkeydown}
         data-browser-address
       />
-      {#if !focused && draft === null && !local && url}
+      {#if siteShown}
         <!-- The site stands out from the rest of the address. -->
         <span
           class="pointer-events-none absolute inset-0 truncate text-[12px] leading-5 text-faint"

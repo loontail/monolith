@@ -7,12 +7,12 @@
 //!
 //! | Module | What |
 //! |---|---|
-//! | [`identity`] | who a tab browses as: one data folder and process tree per identity |
+//! | [`identity`] | whose sign-ins a tab uses: one data folder and process tree per identity |
 //! | [`policy`] | which addresses load at all (vendor hosts never, the app's hosts and ports never) |
 //! | [`guard`] | the request filter and the resolver rules made from the policy |
 //! | [`approvals`] | site approvals for agents, in every permission mode |
 //! | [`local`] | local pages: own host, CSP, offline |
-//! | [`data`] | the data folders: wiped at exit and after a crash unless kept |
+//! | [`data`] | the data folders: wiped at exit and after a crash unless kept; what earlier versions left |
 //! | [`prompts`] | what pages ask the user, the answers, downloads |
 //! | [`sites`] | what the user allowed a site to use, per identity |
 //! | [`grant`] | proofs: the user's click, the start guard |
@@ -45,7 +45,9 @@ pub use crate::engine::{
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
 pub use crate::identity::{Identity, IdentityPrefs};
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
-pub use crate::policy::{BlockReason, ManagedBrowser, SiteClass, UrlPolicy, check_search, parse_address, parse_input};
+pub use crate::policy::{
+    BlockReason, InputKind, ManagedBrowser, SearchEngine, SiteClass, UrlPolicy, input_kind, parse_address, parse_input,
+};
 pub use crate::prompts::{Answer, Ask, DialogKind, DownloadInfo, DownloadState, Prompt, PromptId};
 pub use crate::sites::{SiteBook, SiteFeature, SiteRule};
 

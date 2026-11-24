@@ -79,6 +79,16 @@ impl StoreHandle {
         }
     }
 
+    /// The keys that start with `prefix`, sorted.
+    pub fn setting_keys(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.setting_keys(prefix),
+            StoreHandle::Memory { settings, .. } => {
+                Ok(lock(settings).keys().filter(|k| k.starts_with(prefix)).cloned().collect())
+            }
+        }
+    }
+
     /// Removes a setting (idempotent).
     pub fn setting_delete(&self, key: &str) -> Result<(), StoreError> {
         match self {
@@ -182,6 +192,8 @@ mod tests {
         assert_eq!(store.setting_get("ui.theme").unwrap(), None);
         store.setting_set("ui.theme", &Value::from("light")).unwrap();
         assert_eq!(store.setting_get("ui.theme").unwrap(), Some(Value::from("light")));
+        assert_eq!(store.setting_keys("ui.").unwrap(), ["ui.theme"]);
+        assert!(store.setting_keys("ux.").unwrap().is_empty());
         assert!(store.list_profiles().unwrap().is_empty());
         assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
     }

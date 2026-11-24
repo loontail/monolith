@@ -1,9 +1,8 @@
 <script lang="ts">
-  // What the slot shows while there is no page (W4-08b): a new tab, the first-use question,
-  // starting, and every way a page can be gone. The engine's own error page is off, so these
-  // are Monolith's words. No state here offers another account (C5): the actions are reload,
-  // open again and try again, on the user's click.
-  import ShieldQuestion from '@lucide/svelte/icons/shield-question';
+  // What the slot shows while there is no page (W4-08b): a new tab, starting, and every way a
+  // page can be gone. The engine's own error page is off, so these are Monolith's words. No state
+  // here offers another account (C5): the actions are reload, open again and try again, on the
+  // user's click.
   import { errorKey, LOAD_ERROR, siteOf } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -85,38 +84,10 @@
         </Button>
       {/if}
     </div>
-  {:else if page.waiting !== null}
-    <div
-      class="flex max-w-[460px] flex-col gap-3 rounded-xl border border-border-strong bg-popover p-4"
-      role="group"
-      aria-labelledby="browser-smart-title"
-      data-browser-first-use
-    >
-      <p id="browser-smart-title" class="flex items-center gap-2 text-[13px] font-medium text-foreground">
-        <ShieldQuestion class="size-4 text-muted-foreground" />{t('browser.smart.title')}
-      </p>
-      <p class="text-[12.5px] leading-5 text-muted-foreground">{t('browser.smart.body')}</p>
-      <div class="flex justify-end gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          onclick={() => void browser.answerSmartScreen(true)}
-          data-smart="on"
-        >
-          {t('browser.smart.on')}
-        </Button>
-        <Button size="sm" onclick={() => void browser.answerSmartScreen(false)} data-smart="off">
-          {t('browser.smart.off')}
-        </Button>
-      </div>
-    </div>
   {:else}
     <div class="flex max-w-md flex-col items-center gap-1.5 text-center">
       <p class="text-[13px] font-medium text-foreground">{t('browser.start.title')}</p>
       <p class="text-[12.5px] leading-5 text-muted-foreground">{t('browser.start.body')}</p>
-      {#if browser.settings && !browser.settings.search}
-        <p class="text-[12px] text-faint">{t('browser.start.noSearch')}</p>
-      {/if}
       {#if browser.status?.managed.blockExternal}
         <p class="text-[12px] text-state-attention">{t('browser.state.managed')}</p>
       {/if}

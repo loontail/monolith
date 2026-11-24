@@ -2,11 +2,13 @@
 // the strip, what its engine tab reports, what pages ask, downloads and settings.
 //
 // - Nothing starts before the user opens a tab; the engine's events are read from then on.
+// - A tab uses the sign-ins of a Git profile, or none (Private). Nothing is sent to a search
+//   engine before the user picked one.
 // - A web page's address and title live here for this run only. They are never put in the
 //   layout's storage (lib/layout/tabs.ts `storable`): where the user browsed stays in the
 //   identity's own folder.
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
-//   answers by itself (C4), and no error offers another account (C5).
+//   answers by itself (C4), and no error offers another identity or account (C5).
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
@@ -15,11 +17,11 @@ import type { OpenOptions } from '$lib/layout/tabs';
 import {
   addBlocked,
   chordEvent,
-  CLEAN,
   editable,
   identityKey,
+  inputKind,
   isBlank,
-  originOf,
+  PRIVATE,
   siteOf,
   wantedHosts,
   type Blocked,
@@ -27,9 +29,11 @@ import {
   type DownloadInfo,
   type EngineEvent,
   type Prompt,
+  type SearchEngine,
   type TabInfo,
 } from './model';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings } from './port';
+import type { BrowserProfile } from './profiles.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
@@ -43,9 +47,9 @@ export class Page {
   /** The engine's tab; null before the first page and after it ended. */
   tab = $state<number | null>(null);
   info = $state.raw<TabInfo | null>(null);
-  identity = $state.raw<Identity>(CLEAN);
-  /** The site's icon (a `data:` PNG of the engine's own making). */
-  icon = $state<string | null>(null);
+  identity = $state.raw<Identity>(PRIVATE);
+  /** The user picked its identity: only they change it. */
+  picked = false;
   blocked = $state.raw<readonly Blocked[]>([]);
   /** A call that opens it is under way. */
   busy = $state(false);
@@ -59,8 +63,8 @@ export class Page {
   readonly target: TabTarget | null;
   /** The address to open again (this run only). */
   last = $state<string | null>(null);
-  /** An address that waits for the first-use question. */
-  waiting = $state<string | null>(null);
+  /** Words that wait for a search engine to be picked. */
+  search = $state<string | null>(null);
 
   constructor(id: string, identity: Identity, target: TabTarget | null) {
     this.id = id;
@@ -80,8 +84,16 @@ export interface BrowserDeps {
   /** The link dialog (the full address first). */
   askLink(url: string): void;
   notify(kind: 'info' | 'error', code: string | null, message: string): void;
-  /** The account of the chat in view, if any. */
-  account(): string | null;
+  /** The project in view, if any. */
+  project(): string | null;
+  /** Reads the Git profiles, once. */
+  loadProfiles(): Promise<void>;
+  /** The Git profiles, in the order of Settings. */
+  profiles(): readonly BrowserProfile[];
+  /** The Git profile a project belongs to. */
+  profileOfProject(projectId: string): string | null;
+  /** The only Git profile that has this host connected. */
+  profileOfHost(host: string): string | null;
   /** A key pressed in a page that the app keeps for itself. */
   key(event: KeyboardEventInit): void;
   /** The focus left the page. */
@@ -112,6 +124,8 @@ export class BrowserStore {
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
+  /** The identity used last in this run. */
+  #last: Identity | null = null;
   /** Opens under way: their tab's events may come before their answer. */
   #opening = 0;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
@@ -137,7 +151,8 @@ export class BrowserStore {
       browserPort().listen((events) => {
         for (const event of events) this.apply(event);
       });
-      await this.refresh();
+      // Without the Git profiles there is Private: a tab opens either way.
+      await Promise.allSettled([this.refresh(), this.#deps.loadProfiles()]);
       // Pages of a window that was reloaded: nothing shows them any more.
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
       const mine = new Set([...this.pages.values()].map((p) => p.tab));
@@ -168,6 +183,46 @@ export class BrowserStore {
     return this.status?.settings ?? null;
   }
 
+  // ---- Identities ----
+
+  /** The identities the user can pick: the Git profiles in the order of Settings, then Private. */
+  get identities(): readonly Identity[] {
+    return [...this.#deps.profiles().map((p): Identity => ({ kind: 'git', id: p.id })), PRIVATE];
+  }
+
+  /** The Git profile of an identity; none for Private, a local page and a profile that is gone. */
+  profileOf(identity: Identity): BrowserProfile | undefined {
+    return identity.kind === 'git' ? this.#deps.profiles().find((p) => p.id === identity.id) : undefined;
+  }
+
+  /** The identity of a Git profile that exists. */
+  #profile(id: string | null | undefined): Identity | null {
+    const identity: Identity | null = id ? { kind: 'git', id } : null;
+    return identity && this.profileOf(identity) ? identity : null;
+  }
+
+  /** The identity used last in this run, while there is one. */
+  get #lastUsed(): Identity | null {
+    return this.#last?.kind === 'git' ? this.#profile(this.#last.id) : this.#last;
+  }
+
+  /**
+   * The identity a new tab starts with, the first that there is: for a link the only Git profile
+   * that has its host connected; the one of the project in view; the one used last in this run;
+   * the first; Private.
+   */
+  defaultIdentity(host: string | null = null): Identity {
+    const { profiles, profileOfHost, profileOfProject } = this.#deps;
+    const project = this.#deps.project();
+    return (
+      this.#profile(host && profileOfHost(host)) ??
+      this.#profile(project && profileOfProject(project)) ??
+      this.#lastUsed ??
+      this.#profile(profiles()[0]?.id) ??
+      PRIVATE
+    );
+  }
+
   // ---- Tabs ----
 
   page(id: string): Page | undefined {
@@ -184,24 +239,27 @@ export class BrowserStore {
     return page;
   }
 
-  /** The identity a new tab starts with: the account of the chat in view, else the clean one. */
-  defaultIdentity(): Identity {
-    const account = this.#deps.account();
-    const known = this.status?.identities.some(
-      (v) => v.identity.kind === 'account' && v.identity.id === account,
-    );
-    return account && known ? { kind: 'account', id: account } : CLEAN;
-  }
-
   /** A new tab of the strip; with an address it opens at once. */
   newTab(address: string | null = null, identity: Identity | null = null): string {
+    return this.#openTab(address, () => identity ?? this.defaultIdentity());
+  }
+
+  /** A link in a new tab: as the Git profile asked for (one that is gone counts as none). */
+  open(url: string, options: { identity?: string | null } = {}): string {
+    const host = siteOf(url).host;
+    return this.#openTab(url, () => this.#profile(options.identity) ?? this.defaultIdentity(host));
+  }
+
+  #openTab(address: string | null, identity: () => Identity): string {
     const id = `browser:${crypto.randomUUID()}`;
     void this.ensure().then(() => {
       const page = this.pages.get(id);
-      if (page && !identity && page.tab === null && !page.busy) page.identity = this.defaultIdentity();
-      if (page && address) void this.go(id, address);
+      if (!page) return;
+      // The Git profiles are known now; a pick of the user's stays.
+      if (!page.picked && page.tab === null && !page.busy) page.identity = identity();
+      if (address) void this.go(id, address);
     });
-    this.#create(id, identity ?? CLEAN, null);
+    this.#create(id, identity(), null);
     this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
     return id;
   }
@@ -220,14 +278,15 @@ export class BrowserStore {
   show(tab: TabRef): void {
     if (this.pages.get(tab.id)) return;
     const before = this.#remembered.get(tab.id);
-    const page = this.#create(tab.id, before?.identity ?? CLEAN, tab.target ?? before?.target ?? null);
+    const identity = before?.identity ?? this.defaultIdentity();
+    const page = this.#create(tab.id, identity, tab.target ?? before?.target ?? null);
     page.last = before?.last ?? null;
     void this.ensure().then(() => {
       const now = this.pages.get(tab.id);
       if (!now || now.tab !== null || now.busy) return;
       if (now.target) void this.#startFile(now);
       else if (now.last) void this.go(tab.id, now.last);
-      else if (!before) now.identity = this.defaultIdentity();
+      else if (!before && !now.picked) now.identity = this.defaultIdentity();
     });
   }
 
@@ -269,6 +328,7 @@ export class BrowserStore {
       now.busy = false;
       now.tab = r.data.id;
       this.#update(now, this.#unclaimed.get(r.data.id) ?? r.data);
+      if (!now.target) this.#last = now.identity;
       void this.refreshIdentities();
     }
     if (this.#opening === 0) this.#unclaimed.clear();
@@ -279,9 +339,15 @@ export class BrowserStore {
     const page = this.pages.get(id);
     if (!page || page.busy || !text.trim()) return;
     page.note = null;
+    page.search = null;
     if (page.target || page.info?.local) {
       // A local page stays a local page: an address opens beside it.
       this.newTab(text);
+      return;
+    }
+    if (this.settings?.search === 'ask' && inputKind(text) === 'search') {
+      // Nothing is sent before the user picked an engine.
+      page.search = text.trim();
       return;
     }
     if (page.tab !== null) {
@@ -291,11 +357,20 @@ export class BrowserStore {
     }
     // Kept for "Try again" when it does not open.
     page.last = text.trim();
-    if (this.askSmartScreen) {
-      page.waiting = text;
-      return;
-    }
     await this.#claim(page, () => browserPort().open(page.identity, text));
+  }
+
+  /** The user picks the engine words waited for: it is the one from now on. */
+  async searchWith(id: string, engine: Exclude<SearchEngine, 'ask'>): Promise<void> {
+    if (!(await this.setSettings({ search: engine }))) return;
+    const words = this.pages.get(id)?.search;
+    if (words) await this.go(id, words);
+  }
+
+  /** The words are not searched for after all. */
+  dropSearch(id: string): void {
+    const page = this.pages.get(id);
+    if (page) page.search = null;
   }
 
   async history(id: string, action: 'back' | 'forward' | 'reload' | 'stop'): Promise<void> {
@@ -328,7 +403,9 @@ export class BrowserStore {
     if (!page || page.target || page.busy || identityKey(page.identity) === identityKey(identity)) return;
     const address = editable(page.info?.url ?? page.last);
     page.identity = identity;
+    page.picked = true;
     page.error = null;
+    this.#last = identity;
     const tab = page.tab;
     if (tab === null) return;
     this.#detach(page);
@@ -384,14 +461,12 @@ export class BrowserStore {
     page.last = editable(page.info?.url) || page.last;
     page.tab = null;
     page.info = null;
-    page.icon = null;
     page.blocked = [];
   }
 
   #update(page: Page, info: TabInfo): void {
     const before = page.info;
     if (before && (before.url !== info.url || (info.loading && !before.loading))) page.blocked = [];
-    if (before && originOf(before.url) !== originOf(info.url)) page.icon = null;
     page.info = info;
     page.identity = info.identity;
     if (!isBlank(info.url)) page.last = info.url;
@@ -425,8 +500,6 @@ export class BrowserStore {
     if (!page) return;
     if (event.kind === 'refused') {
       page.blocked = addBlocked(page.blocked, event.what, event.reason as BlockReason | null, event.host);
-    } else if (event.kind === 'icon') {
-      page.icon = event.png ? `data:image/png;base64,${event.png}` : null;
     } else if (event.kind === 'link') {
       this.#deps.askLink(event.url);
     } else if (event.kind === 'focusLeaves') {
@@ -499,52 +572,45 @@ export class BrowserStore {
     if (isError(r) && r.error.code !== 'noPrompt') this.#deps.notify('info', r.error.code, r.error.message);
   }
 
-  /** SmartScreen is asked about before the first page of the web (D4). */
-  get askSmartScreen(): boolean {
-    const s = this.status;
-    return !!s && s.capabilities.smartScreen && !s.settings.smartScreenAsked;
-  }
+  // ---- Choices ----
 
-  /** The first-use answer; what waited for it goes on. */
-  async answerSmartScreen(on: boolean): Promise<void> {
-    const settings = this.settings;
-    if (!settings) return;
-    if (!(await this.setSettings({ smartScreen: on, smartScreenAsked: true }))) return;
-    for (const page of [...this.pages.values()]) {
-      const address = page.waiting;
-      page.waiting = null;
-      if (address) void this.go(page.id, address);
-    }
-  }
-
-  /** "Keep cookies after Monolith closes?": once per account's identity, on its first page. */
-  askKeep(page: Page): boolean {
-    if (page.identity.kind !== 'account' || !page.info) return false;
-    const { url, loading, error } = page.info;
-    if (loading || error || siteOf(url).connection === 'none') return false;
-    const view = this.status?.identities.find((v) => identityKey(v.identity) === identityKey(page.identity));
-    return !!view && !view.keepAsked;
+  /** Whether an identity stays signed in. */
+  keeps(identity: Identity): boolean {
+    const key = identityKey(identity);
+    return this.status?.identities.some((v) => v.keepData && identityKey(v.identity) === key) ?? false;
   }
 
   async setKeep(identity: Identity, keepData: boolean): Promise<boolean> {
-    const r = await browserPort().setPrefs(identity, { keepData, keepAsked: true });
+    return this.#choose(browserPort().setPrefs(identity, { keepData }));
+  }
+
+  /** What an earlier version kept for an AI account goes to a Git profile, or away. */
+  async moveLegacy(account: string, profile: string): Promise<boolean> {
+    return this.#choose(browserPort().legacyMove(account, profile));
+  }
+
+  async deleteLegacy(account: string): Promise<boolean> {
+    return this.#choose(browserPort().legacyDelete(account));
+  }
+
+  async clearData(identity: Identity): Promise<boolean> {
+    return this.#choose(browserPort().clearData(identity));
+  }
+
+  /** A choice about an identity: a failure is said, and what is now is read again. */
+  async #choose(call: Promise<BrowserResult<null>>): Promise<boolean> {
+    const r = await call;
     if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
     await this.refreshIdentities();
     return !isError(r);
   }
 
-  /** The identities' choices and whether they run (the rest of the status stays). */
+  /** The identities' choices and what depends on them (the rest of the status stays). */
   async refreshIdentities(): Promise<void> {
     const r = await browserPort().status();
     if (isError(r)) return;
-    this.status = this.status
-      ? {
-          ...this.status,
-          identities: r.data.identities,
-          settings: r.data.settings,
-          refusals: r.data.refusals,
-        }
-      : r.data;
+    const { identities, legacy, settings, stale, refusals } = r.data;
+    this.status = this.status ? { ...this.status, identities, legacy, settings, stale, refusals } : r.data;
   }
 
   async setSettings(patch: Partial<BrowserSettings>): Promise<boolean> {
@@ -558,15 +624,9 @@ export class BrowserStore {
       return false;
     }
     this.status = { ...status, settings };
-    return true;
-  }
-
-  async clearData(identity: Identity, whole: boolean): Promise<boolean> {
-    const port = browserPort();
-    const r = await (whole ? port.deleteIdentity(identity) : port.clearData(identity));
-    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
+    // Whether open pages keep what they started with.
     await this.refreshIdentities();
-    return !isError(r);
+    return true;
   }
 
   // ---- Downloads ----

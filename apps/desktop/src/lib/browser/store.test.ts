@@ -4,10 +4,14 @@ import type { TabRef } from '$lib/layout/tabs';
 import { LayoutStore } from '$lib/stores/layout.svelte';
 import type { EngineEvent, Identity, TabInfo } from './model';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort, type BrowserSettings } from './port';
+import { noProfiles, type BrowserProfile } from './profiles.svelte';
 import { BrowserStore, SUSPEND_AFTER } from './store.svelte';
 
-const account: Identity = { kind: 'account', id: 'work' };
-const clean: Identity = { kind: 'clean' };
+const work: Identity = { kind: 'git', id: 'work' };
+const home: Identity = { kind: 'git', id: 'home' };
+const incognito: Identity = { kind: 'private' };
+const WORK: BrowserProfile = { id: 'work', label: 'Work', color: '#2f6fd0' };
+const HOME: BrowserProfile = { id: 'home', label: 'Personal', color: '#8457c9' };
 const tick = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -15,7 +19,7 @@ const tick = async () => {
 function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
   return {
     id,
-    identity: clean,
+    identity: incognito,
     opener: null,
     local: false,
     web: [],
@@ -36,15 +40,9 @@ function engine(over: Partial<BrowserPort> = {}) {
   let emit: (events: EngineEvent[]) => void = () => {};
   const calls: string[] = [];
   const log = (name: string) => (calls.push(name), undefined);
-  let settings: BrowserSettings = {
-    smartScreen: false,
-    smartScreenAsked: true,
-    doNotTrack: false,
-    componentUpdates: true,
-    search: '',
-    linksInPane: false,
-  };
-  const prefs = { keepData: false, keepAsked: false };
+  let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
+  const kept = new Set<string>();
+  let legacy = [{ account: 'a1', label: 'Old account' }];
   const ok = <T>(data: T) => ({ status: 'ok' as const, data });
   const port: BrowserPort = {
     ...notConnectedBrowser,
@@ -54,19 +52,26 @@ function engine(over: Partial<BrowserPort> = {}) {
         capabilities: { ...CAPABILITIES },
         refusals: [],
         identities: [
-          { identity: account, inPrivate: false, ...prefs, running: false },
-          { identity: clean, inPrivate: true, keepData: false, keepAsked: false, running: false },
+          ...['home', 'work'].map((id) => ({
+            identity: { kind: 'git' as const, id },
+            inPrivate: false,
+            keepData: kept.has(id),
+            running: false,
+          })),
+          { identity: incognito, inPrivate: true, keepData: false, running: false },
         ],
+        legacy,
         tabs: [],
         prompts: [],
         downloads: [],
         downloadsFolder: 'C:\\Users\\<user>\\Downloads',
         settings,
+        stale: settings.smartScreen,
         managed: { blockExternal: false, externalToolsOff: false },
         managedUnknown: false,
       }),
     open: async (identity, address) => {
-      log(`open ${identity.kind} ${address}`);
+      log(`open ${identity.kind === 'git' ? identity.id : identity.kind} ${address}`);
       return ok(info(next++, { identity, url: `https://${address}/` }));
     },
     openFile: async (root, path) => {
@@ -93,8 +98,22 @@ function engine(over: Partial<BrowserPort> = {}) {
       settings = value;
       return ok(null);
     },
-    setPrefs: async (_identity, value) => {
-      Object.assign(prefs, value);
+    setPrefs: async (identity, { keepData }) => {
+      const id = identity.kind === 'git' ? identity.id : '';
+      if (keepData) kept.add(id);
+      else kept.delete(id);
+      return ok(null);
+    },
+    clearData: async (identity) => (log(`clear ${identity.kind}`), ok(null)),
+    legacyMove: async (account, profile) => {
+      log(`move ${account} ${profile}`);
+      legacy = [];
+      kept.add(profile);
+      return ok(null);
+    },
+    legacyDelete: async (account) => {
+      log(`delete ${account}`);
+      legacy = [];
       return ok(null);
     },
     listen: (on) => {
@@ -104,7 +123,7 @@ function engine(over: Partial<BrowserPort> = {}) {
     ...over,
   };
   useBrowserPort(port);
-  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, prefs };
+  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept };
 }
 
 const CAPABILITIES = {
@@ -117,9 +136,7 @@ const CAPABILITIES = {
   prompts: true,
   downloads: true,
   localWeb: true,
-  icons: true,
   devTools: true,
-  doNotTrack: true,
   smartScreen: true,
   runtimeServices: true,
   trustedInput: false,
@@ -129,7 +146,15 @@ const CAPABILITIES = {
   isolatedWorld: false,
 };
 
-function make(accountId: string | null = null) {
+/** What the store knows of the Git profiles; by default none. */
+interface Known {
+  profiles?: BrowserProfile[];
+  ofProject?: string;
+  ofHost?: Record<string, string>;
+  load?: () => Promise<void>;
+}
+
+function make(known: Known = {}) {
   const stored = new Map<string, string>();
   const layout = new LayoutStore({
     getItem: (k) => stored.get(k) ?? null,
@@ -144,7 +169,11 @@ function make(accountId: string | null = null) {
     rootOf: async () => ({ id: 'root1' }),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
-    account: () => accountId,
+    project: () => layout.key || null,
+    loadProfiles: known.load ?? noProfiles.ensure,
+    profiles: () => known.profiles ?? noProfiles.list(),
+    profileOfProject: () => known.ofProject ?? null,
+    profileOfHost: (host) => known.ofHost?.[host] ?? null,
     key: (init) => void keys.push(init),
     focusLeft: () => {},
   });
@@ -176,7 +205,7 @@ describe('browser tabs (W4-08b)', () => {
     await store.go(id, '   ');
     expect(e.calls).toEqual([]);
     await store.go(id, 'example.org');
-    expect(e.calls).toEqual(['open clean example.org']);
+    expect(e.calls).toEqual(['open private example.org']);
     expect(store.page(id)).toMatchObject({ tab: 1, busy: false, error: null });
     // Then it navigates the same page.
     await store.go(id, 'other.example');
@@ -185,46 +214,25 @@ describe('browser tabs (W4-08b)', () => {
     expect(e.calls.at(-1)).toBe('back 1');
   });
 
-  it('browses as the account of the chat in view, or clean, and as what the user picks', async () => {
+  it('uses the sign-ins the user picks; another pick opens the page again', async () => {
     const e = engine();
-    const a = make('work');
+    const a = make({ profiles: [HOME, WORK], ofProject: 'work' });
     const id = a.store.newTab();
     await tick();
-    expect(a.store.page(id)?.identity).toEqual(account);
-    await a.store.setIdentity(id, clean);
+    expect(a.store.page(id)?.identity).toEqual(work);
+    await a.store.setIdentity(id, incognito);
     await a.store.go(id, 'example.org');
-    expect(e.calls).toEqual(['open clean example.org']);
+    expect(e.calls).toEqual(['open private example.org']);
     // Another identity for an open page: the page opens again as that one, the old one closes.
     e.emit({ kind: 'tab', tab: info(1, { url: 'https://example.org/a' }) });
-    await a.store.setIdentity(id, account);
-    expect(e.calls.slice(1)).toEqual(['close 1', 'open account https://example.org/a']);
-    expect(a.store.page(id)).toMatchObject({ tab: 2, identity: account });
+    await a.store.setIdentity(id, work);
+    expect(e.calls.slice(1)).toEqual(['close 1', 'open work https://example.org/a']);
+    expect(a.store.page(id)).toMatchObject({ tab: 2, identity: work });
     e.emit({ kind: 'closed', tab: 1, reason: 'host' });
     expect(a.store.page(id)).toMatchObject({ tab: 2, ended: null });
-    // An account the core does not list is not browsed as.
-    const b = make('gone');
-    const other = b.store.newTab();
-    await tick();
-    expect(b.store.page(other)?.identity).toEqual(clean);
-  });
-
-  it('asks about SmartScreen before the first page of the web, once', async () => {
-    const e = engine();
-    const { store } = make();
-    await store.ensure();
-    await store.setSettings({ smartScreenAsked: false });
-    const id = store.newTab('example.org');
-    await tick();
-    expect(store.page(id)?.waiting).toBe('example.org');
-    expect(e.calls).toEqual([]);
-    await store.answerSmartScreen(false);
-    await tick();
-    expect(e.settings()).toMatchObject({ smartScreen: false, smartScreenAsked: true });
-    expect(e.calls).toEqual(['open clean example.org']);
-    const second = store.newTab('b.example');
-    await tick();
-    expect(store.page(second)?.waiting).toBeNull();
-    expect(e.calls).toEqual(['open clean example.org', 'open clean b.example']);
+    // The same again is no pick.
+    await a.store.setIdentity(id, work);
+    expect(e.calls).toHaveLength(3);
   });
 
   it('keeps addresses and titles out of the layout storage', async () => {
@@ -262,7 +270,7 @@ describe('browser tabs (W4-08b)', () => {
     const ref = tabs()[0] as TabRef;
     store.show(ref);
     await tick();
-    expect(e.calls.at(-1)).toBe('open clean https://example.org/deep');
+    expect(e.calls.at(-1)).toBe('open private https://example.org/deep');
   });
 
   it('closes a page that finished opening after its tab was closed', async () => {
@@ -285,13 +293,13 @@ describe('browser tabs (W4-08b)', () => {
 
   it('opens the windows a page opened for the user as tabs of the same identity', async () => {
     const e = engine();
-    const { store, tabs, layout } = make();
-    const id = store.newTab('example.org', account);
+    const { store, tabs, layout } = make({ profiles: [HOME, WORK], ofProject: 'home' });
+    const id = store.newTab('example.org', work);
     await tick();
-    e.emit({ kind: 'tab', tab: info(9, { opener: 1, identity: account, url: 'https://id.example/' }) });
+    e.emit({ kind: 'tab', tab: info(9, { opener: 1, identity: work, url: 'https://id.example/' }) });
     expect(tabs()).toHaveLength(2);
     const popup = tabs().find((t) => t.id !== id) as TabRef;
-    expect(store.page(popup.id)).toMatchObject({ tab: 9, identity: account });
+    expect(store.page(popup.id)).toMatchObject({ tab: 9, identity: work });
     expect(layout.active.id).toBe(popup.id);
     // A window nobody here opened is not shown.
     e.emit({ kind: 'tab', tab: info(10, { opener: 99 }) });
@@ -318,13 +326,13 @@ describe('browser tabs (W4-08b)', () => {
     expect(store.page(id)).toMatchObject({ tab: 2, ended: null });
   });
 
-  it('shows a refused start and a refused address, and never another account (C5)', async () => {
+  it('shows a refused start and a refused address, and never another identity (C5)', async () => {
     const guard = { kind: 'refused' as const, code: 'browserGuard', message: 'MONOLITH_DEV_CDP is on' };
     const refused = engine({ open: async () => ({ status: 'error', error: guard }) });
-    const { store } = make('work');
+    const { store } = make({ profiles: [HOME, WORK], ofProject: 'work' });
     const id = store.newTab('example.org');
     await tick();
-    expect(store.page(id)).toMatchObject({ tab: null, error: guard, identity: account });
+    expect(store.page(id)).toMatchObject({ tab: null, error: guard, identity: work });
     expect(refused.calls).toEqual([]);
     const vendor = { kind: 'refused' as const, code: 'blockedVendor', message: 'x' };
     engine({ navigate: async () => ({ status: 'error', error: vendor }) });
@@ -335,6 +343,251 @@ describe('browser tabs (W4-08b)', () => {
     expect(b.store.page(page)).toMatchObject({ tab: 1, note: vendor, error: null });
     b.store.dismissNote(page);
     expect(b.store.page(page)?.note).toBeNull();
+  });
+});
+
+describe('whose sign-ins a new tab uses', () => {
+  const both = [HOME, WORK];
+  const of = async (known: Known, open: (s: BrowserStore) => string = (s) => s.newTab()) => {
+    engine();
+    const { store } = make(known);
+    const id = open(store);
+    await tick();
+    return store.page(id)?.identity;
+  };
+
+  it('are the project profile, else the one used last, else the first, else none', async () => {
+    expect(await of({ profiles: both, ofProject: 'work' })).toEqual(work);
+    expect(await of({ profiles: both })).toEqual(home);
+    expect(await of({})).toEqual(incognito);
+    // One that is not listed is none.
+    expect(await of({ profiles: both, ofProject: 'gone' })).toEqual(home);
+
+    const e = engine();
+    const known: Known = { profiles: both };
+    const { store } = make(known);
+    const first = store.newTab('a.example', work);
+    await tick();
+    expect(store.page(first)?.identity).toEqual(work);
+    expect(store.defaultIdentity()).toEqual(work);
+    // Private is one that can be used last, too, and a pick counts before any page.
+    const second = store.newTab();
+    await tick();
+    await store.setIdentity(second, incognito);
+    expect(store.defaultIdentity()).toEqual(incognito);
+    await store.setIdentity(second, work);
+    // Its profile was removed: the next that fits.
+    known.profiles = [HOME];
+    expect(store.defaultIdentity()).toEqual(home);
+    known.profiles = [];
+    expect(store.defaultIdentity()).toEqual(incognito);
+    // A page of a file says nothing about sign-ins.
+    known.profiles = both;
+    store.openFile(file, 'x.html');
+    await tick();
+    expect(store.defaultIdentity()).toEqual(work);
+    expect(e.calls.filter((c) => c.startsWith('open'))).toEqual(['open work a.example']);
+  });
+
+  it('are, for a link, those of the only profile with its host, or the one asked for', async () => {
+    const known: Known = { profiles: both, ofProject: 'home', ofHost: { 'git.example.com:8443': 'work' } };
+    const link = 'https://git.example.com:8443/pulls/7';
+    expect(await of(known, (s) => s.open(link))).toEqual(work);
+    expect(await of(known, (s) => s.open('https://git.example.com/pulls/7'))).toEqual(home);
+    expect(await of(known, (s) => s.open(link, { identity: 'home' }))).toEqual(home);
+    // Asked for, but gone: as if nobody asked.
+    for (const identity of ['gone', null])
+      expect(await of(known, (s) => s.open(link, { identity }))).toEqual(work);
+    // What is typed is no link.
+    expect(await of(known, (s) => s.newTab(link))).toEqual(home);
+  });
+
+  it('wait for the profiles, and open without them when they cannot be read', async () => {
+    const e = engine();
+    const load = async () => {
+      await Promise.resolve();
+      known.profiles = both;
+    };
+    const known: Known = { ofProject: 'work', load };
+    const a = make(known);
+    const id = a.store.newTab('example.org');
+    expect(a.store.page(id)?.identity).toEqual(incognito);
+    await tick();
+    expect(a.store.page(id)?.identity).toEqual(work);
+    expect(e.calls).toEqual(['open work example.org']);
+    const b = make({ load: () => Promise.reject(new Error('not now')) });
+    b.store.newTab('example.org');
+    await tick();
+    expect(e.calls.at(-1)).toBe('open private example.org');
+  });
+
+  it('are what the user picked meanwhile', async () => {
+    const e = engine();
+    let loaded: () => void = () => {};
+    const load = () => new Promise<void>((done) => (loaded = done));
+    const { store } = make({ profiles: both, ofProject: 'work', load });
+    const id = store.newTab('example.org');
+    await tick();
+    expect(e.calls).toEqual([]);
+    await store.setIdentity(id, home);
+    loaded();
+    await tick();
+    expect(e.calls).toEqual(['open home example.org']);
+  });
+
+  it('are offered in the order of Settings, then Private; a removed profile is said to be gone', async () => {
+    const known: Known = { profiles: both };
+    engine();
+    const { store } = make(known);
+    expect(store.identities).toEqual([home, work, incognito]);
+    expect(store.profileOf(work)).toEqual(WORK);
+    expect(store.profileOf(incognito)).toBeUndefined();
+    known.profiles = [HOME];
+    expect(store.identities).toEqual([home, incognito]);
+    expect(store.profileOf(work)).toBeUndefined();
+    expect(make().store.identities).toEqual([incognito]);
+  });
+
+  it('close with their profile, and a page of it opens as nothing else by itself', async () => {
+    const gone = { kind: 'notFound' as const, code: 'gitProfileGone', message: 'x' };
+    const known: Known = { profiles: both, ofProject: 'work' };
+    const e = engine();
+    const { store } = make(known);
+    const id = store.newTab('example.org');
+    await tick();
+    known.profiles = [HOME];
+    e.emit({ kind: 'closed', tab: 1, reason: 'host' });
+    expect(store.page(id)).toMatchObject({ tab: null, ended: 'host', identity: work });
+    // "Open again" is refused by the core; the page keeps its identity until the user picks one.
+    const refused = engine({ open: async () => ({ status: 'error', error: gone }) });
+    store.reopen(id);
+    await tick();
+    expect(store.page(id)).toMatchObject({ error: gone, identity: work });
+    expect(refused.calls).toEqual([]);
+    const again = engine();
+    await store.setIdentity(id, home);
+    store.reopen(id);
+    await tick();
+    expect(again.calls).toEqual(['open home https://example.org/']);
+  });
+});
+
+describe('what each identity keeps', () => {
+  it('is the user choice, off at first', async () => {
+    const e = engine();
+    const { store } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    expect(store.keeps(work)).toBe(false);
+    expect(await store.setKeep(work, true)).toBe(true);
+    expect([...e.kept]).toEqual(['work']);
+    expect([store.keeps(work), store.keeps(home), store.keeps(incognito)]).toEqual([true, false, false]);
+    await store.setKeep(work, false);
+    expect(store.keeps(work)).toBe(false);
+    // Nothing is asked by a page that opens.
+    store.newTab('example.org', work);
+    await tick();
+    expect([...e.kept]).toEqual([]);
+    expect(e.calls).toEqual(['open work example.org']);
+  });
+
+  it('of an earlier version moves or goes on a click, and is read again', async () => {
+    const e = engine();
+    const a = make({ profiles: [HOME, WORK] });
+    await a.store.ensure();
+    expect(a.store.status?.legacy).toEqual([{ account: 'a1', label: 'Old account' }]);
+    expect(await a.store.moveLegacy('a1', 'work')).toBe(true);
+    expect(a.store.status?.legacy).toEqual([]);
+    expect(a.store.keeps(work)).toBe(true);
+    const again = engine();
+    const b = make({ profiles: [HOME, WORK] });
+    await b.store.ensure();
+    expect(await b.store.deleteLegacy('a1')).toBe(true);
+    expect(b.store.status?.legacy).toEqual([]);
+    expect([...e.calls, ...again.calls]).toEqual(['move a1 work', 'delete a1']);
+  });
+
+  it('is said when it cannot be changed', async () => {
+    const refusal = (code: string) => async () => ({
+      status: 'error' as const,
+      error: { kind: 'refused' as const, code, message: 'x' },
+    });
+    engine({
+      setPrefs: refusal('gitProfileGone'),
+      legacyMove: refusal('identityHasData'),
+      legacyDelete: refusal('noLegacy'),
+      clearData: refusal('browserNotCleared'),
+    });
+    const { store, notices } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    expect(await store.setKeep(work, true)).toBe(false);
+    expect(await store.moveLegacy('a1', 'work')).toBe(false);
+    expect(await store.deleteLegacy('a1')).toBe(false);
+    expect(await store.clearData(work)).toBe(false);
+    expect(notices).toEqual(['gitProfileGone', 'identityHasData', 'noLegacy', 'browserNotCleared']);
+    expect(store.status?.legacy).toHaveLength(1);
+  });
+
+  it('settings that wait for pages to close are said to', async () => {
+    engine();
+    const { store } = make();
+    await store.ensure();
+    expect(store.status?.stale).toBe(false);
+    await store.setSettings({ smartScreen: true });
+    expect(store.status).toMatchObject({ stale: true, settings: { smartScreen: true } });
+    await store.setSettings({ smartScreen: false });
+    expect(store.status?.stale).toBe(false);
+  });
+});
+
+describe('searching', () => {
+  it('sends nothing before the user picked an engine, and then uses it', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab(' svelte runes ');
+    await tick();
+    expect(store.page(id)).toMatchObject({ search: 'svelte runes', tab: null, busy: false, last: null });
+    await vi.advanceTimersByTimeAsync(10 * SUSPEND_AFTER);
+    expect(e.calls).toEqual([]);
+    expect(e.settings().search).toBe('ask');
+    await store.searchWith(id, 'google');
+    expect(e.settings().search).toBe('google');
+    expect(e.calls).toEqual(['open private svelte runes']);
+    expect(store.page(id)).toMatchObject({ search: null, tab: 1 });
+    // From now on words go there at once.
+    await store.go(id, 'more words');
+    expect(e.calls.at(-1)).toBe('navigate 1 more words');
+    expect(store.page(id)?.search).toBeNull();
+  });
+
+  it('asks for words only: an address opens, and typing one drops the question', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab('localhost:3000');
+    await tick();
+    expect(e.calls).toEqual(['open private localhost:3000']);
+    await store.go(id, 'rust');
+    expect(store.page(id)).toMatchObject({ search: 'rust', tab: 1 });
+    await store.go(id, 'rust-lang.org');
+    expect(store.page(id)?.search).toBeNull();
+    await store.go(id, 'rust');
+    store.dropSearch(id);
+    expect(store.page(id)?.search).toBeNull();
+    expect(e.calls.slice(1)).toEqual(['navigate 1 rust-lang.org']);
+    expect(e.settings().search).toBe('ask');
+    // Picking one without words is a setting like any other.
+    await store.searchWith(id, 'bing');
+    expect(e.calls).toHaveLength(2);
+  });
+
+  it('keeps the words when the choice cannot be stored', async () => {
+    const error = { kind: 'storage' as const, code: null, message: 'x' };
+    const e = engine({ setSettings: async () => ({ status: 'error', error }) });
+    const { store } = make();
+    const id = store.newTab('two words');
+    await tick();
+    await store.searchWith(id, 'bing');
+    expect(store.page(id)?.search).toBe('two words');
+    expect(e.calls).toEqual([]);
   });
 });
 
@@ -354,7 +607,7 @@ describe('local pages', () => {
     // An address typed there opens beside it: the page stays a local page.
     await store.go(id, 'example.org');
     await tick();
-    expect(e.calls.at(-1)).toBe('open clean example.org');
+    expect(e.calls.at(-1)).toBe('open private example.org');
     expect(tabs()).toHaveLength(2);
     expect(store.page(id)?.tab).toBe(1);
   });
@@ -427,28 +680,6 @@ describe('what pages ask', () => {
     expect(page && store.asked(page)).toEqual([]);
   });
 
-  it('asks about cookies once per account, after a page, and keeps none by itself', async () => {
-    const e = engine();
-    const { store } = make('work');
-    const id = store.newTab('example.org');
-    await tick();
-    const page = store.page(id);
-    if (!page) throw new Error('no page');
-    e.emit({ kind: 'tab', tab: info(1, { identity: account, loading: true }) });
-    expect(store.askKeep(page)).toBe(false);
-    e.emit({ kind: 'tab', tab: info(1, { identity: account }) });
-    expect(store.askKeep(page)).toBe(true);
-    expect(e.prefs).toEqual({ keepData: false, keepAsked: false });
-    await store.setKeep(account, false);
-    expect(e.prefs).toEqual({ keepData: false, keepAsked: true });
-    expect(store.askKeep(page)).toBe(false);
-    // Never for the clean identity or a local page.
-    const other = store.newTab('example.org', clean);
-    await tick();
-    const otherPage = store.page(other);
-    expect(otherPage && store.askKeep(otherPage)).toBe(false);
-  });
-
   it('follows downloads and puts finished ones away', async () => {
     const e = engine();
     const { store } = make();
@@ -508,8 +739,11 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
     for (const word of ['setIdentity', 'IdentityChip', 'accounts', 'identities'])
       expect(state, word).not.toContain(word);
     const strips = read('BrowserStrips.svelte');
-    expect(strips).not.toContain('setIdentity');
-    expect(strips).not.toContain('addAccount');
+    for (const word of ['setIdentity', 'identities', 'addAccount']) expect(strips, word).not.toContain(word);
+    // What can be picked is the Git profiles and Private, never an account.
+    for (const name of ['IdentityChip.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
+      for (const word of ['accounts', 'addAccount'])
+        expect(read(name), `${name} ${word}`).not.toContain(word);
   });
 
   it('no component reaches past the port', () => {
@@ -519,6 +753,7 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       'BrowserTabView',
       'PageState',
       'IdentityChip',
+      'IdentityMark',
       'LocalWebChip',
     ]) {
       const text = read(`${name}.svelte`);

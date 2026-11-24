@@ -2842,11 +2842,11 @@ const SCENARIOS = {
     await page.keyboard.press('Control+Shift+KeyB');
     await pause(page, 900);
   }),
-  'browser-first-use': mock('demo,open:m1,browser-first', (page) => pause(page, 1600)),
+  // Words that are no address: nothing is sent before an engine is picked.
+  'browser-search': mock('demo,open:m1,browser-search', (page) => pause(page, 1600)),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
-  'browser-keep': mock('demo,open:m1,browser-keep', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
   // An HTML file: offline with the popover open (the page is frozen under it).
@@ -2865,6 +2865,8 @@ const SCENARIOS = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
+  // Without a Git profile there is nothing to choose.
+  'browser-private': mock('demo,open:m1,browser,browser-none', (page) => pause(page, 1600)),
   'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
     await page.locator('[data-browser-menu]').click();
@@ -2872,11 +2874,23 @@ const SCENARIOS = {
     await page.getByRole('menuitem', { name: 'Open in system browser…' }).click();
     await pause(page, 600);
   }),
-  'browser-settings': mock('demo,open:m1', async (page) => {
+  'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
     await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator('[data-browser-sites="account:mockwork"]').click();
+    await page.locator('[data-browser-sites="git:g2"]').click();
+    await pause(page, 400);
+  }),
+  // Kept sign-ins of an earlier version, then the question before they are deleted
+  // (writes browser-legacy-1-rows.png).
+  'browser-legacy': mock('demo,open:m1,browser-legacy', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-browser-legacy="gone"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+    await page.screenshot({ path: join(outDir, 'browser-legacy-1-rows.png') });
+    await page.locator('[data-browser-legacy-delete="gone"]').click();
     await pause(page, 400);
   }),
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.

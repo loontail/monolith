@@ -233,7 +233,7 @@ pub(crate) fn is_removed(rt: &Runtime, id: &ProfileId) -> bool {
     removed_in(&rt.store, id)
 }
 
-/// [`is_removed`] without the runtime (the browser's sweep at startup).
+/// [`is_removed`] without the runtime (what the browser kept for an account earlier).
 pub(crate) fn removed_in(store: &crate::store::StoreHandle, id: &ProfileId) -> bool {
     stored_state(store, id).removed_at.is_some()
 }

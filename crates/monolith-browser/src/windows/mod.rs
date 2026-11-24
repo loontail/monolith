@@ -67,9 +67,7 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     prompts: true,
     downloads: true,
     local_web: true,
-    icons: true,
     dev_tools: true,
-    do_not_track: true,
     smart_screen: true,
     runtime_services: true,
     trusted_input: false,
@@ -189,6 +187,8 @@ struct Slot {
     env: Option<ICoreWebView2Environment>,
     /// The web hosts the environment resolves for a local page.
     web: Vec<String>,
+    /// The choices it started with.
+    choices: EngineChoices,
     /// Tabs waiting for the environment; non-empty while it is being created.
     waiting: Vec<EnvWaiter>,
     running: Option<Running>,
@@ -202,6 +202,7 @@ struct Tab {
     /// The host of a local page.
     local: Option<LocalSite>,
     suspended: bool,
+    /// The choices in force for it (a popup takes them).
     choices: EngineChoices,
     /// The page was told to show no more dialogs (until it is left).
     muted: bool,
@@ -316,7 +317,11 @@ fn with_environment(
         let slot = u.slots.entry(identity.clone()).or_default();
         slot.waiting.push(then);
         slot.web = web.to_vec();
-        slot.waiting.len() == 1
+        let first = slot.waiting.len() == 1;
+        if first {
+            slot.choices = choices;
+        }
+        first
     });
     if first {
         create_environment(shared, identity, cleared, choices, web);
@@ -595,7 +600,7 @@ fn adopt(
         let core = unsafe { controller.CoreWebView2() }.map_err(|e| com::os(&e))?;
         tie(shared, env, &core, &request.identity)?;
         tab::configure(controller, &core, choices.smart_screen && local.is_none()).map_err(|e| tab::too_old(&e))?;
-        tab::arm(shared, id, env, controller, &core, local.as_ref(), choices).map_err(|e| tab::too_old(&e))?;
+        tab::arm(shared, id, env, controller, &core, local.as_ref()).map_err(|e| tab::too_old(&e))?;
         // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
         // window's (spike-s8 5.3).
         unsafe {
@@ -800,7 +805,7 @@ impl BrowserEngine for WebView2Engine {
             {
                 policy.check_url(url, RequestKind::Page, scope_of(Some(site))).map_err(EngineError::Blocked)?;
             }
-            // A page as the local identity, or a local page as an account.
+            // A page as the local identity, or a local page as a profile.
             _ => return Err(EngineError::Os("this identity does not open that".into())),
         }
         let dir = data::prepare(&self.shared.config.data_root, &tab.identity)
@@ -1034,6 +1039,35 @@ impl BrowserEngine for WebView2Engine {
         })
     }
 
+    fn set_choices(&self, choices: EngineChoices) -> EngineResult<()> {
+        self.run(move |_| {
+            for (id, core, started) in ui(|u| web_tabs(u)) {
+                let smart_screen = started.smart_screen_now(choices);
+                // One that cannot be set keeps what it has, and counts as such below.
+                if tab::set_smart_screen(&core, smart_screen).is_ok() {
+                    ui(|u| {
+                        if let Some(t) = u.tabs.get_mut(&id) {
+                            t.choices = EngineChoices { smart_screen, ..choices };
+                        }
+                    });
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn runs_with_other(&self, choices: EngineChoices) -> bool {
+        let differs = self.run(move |_| {
+            Ok(ui(|u| {
+                web_tabs(u).iter().any(|(id, _, started)| {
+                    let checks = u.tabs.get(id).is_some_and(|t| t.choices.smart_screen);
+                    started.differs_while_running(choices) || (checks && !choices.smart_screen)
+                })
+            }))
+        });
+        differs.unwrap_or(false)
+    }
+
     fn stop_identity(&self, identity: &Identity, grace: Duration) -> EngineResult<()> {
         let identity = identity.clone();
         let running = self.run(move |shared| Ok(close_identity(shared, &identity)))?;
@@ -1074,6 +1108,13 @@ impl BrowserEngine for WebView2Engine {
             r.stop(grace_for(&identity).saturating_sub(start.elapsed()));
         }
     }
+}
+
+/// The open web pages, with the choices their environment started with. (A local page's are
+/// always the same.)
+fn web_tabs(u: &Ui) -> Vec<(TabId, ICoreWebView2, EngineChoices)> {
+    let web = u.tabs.iter().filter(|(_, t)| t.local.is_none());
+    web.filter_map(|(id, t)| Some((*id, t.core.clone(), u.slots.get(&t.info.identity)?.choices))).collect()
 }
 
 /// Shows the active tab's window and hides the others'.

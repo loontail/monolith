@@ -74,7 +74,7 @@ impl SiteBook {
         self.write(|all| all.get_mut(identity).is_some_and(|r| r.remove(&(origin.clone(), feature)).is_some()))
     }
 
-    /// The identity's data was cleared or the identity deleted.
+    /// The identity's data was cleared, or its profile is gone.
     pub fn clear(&self, identity: &Identity) {
         self.write(|all| all.remove(identity));
     }
@@ -129,7 +129,7 @@ fn insert(rules: &mut Rules, rule: SiteRule) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
 
@@ -145,7 +145,7 @@ mod tests {
     fn answers_are_per_identity_origin_and_feature() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let (a, b) = (Identity::Account(ProfileId::new("ab12cd34")), Identity::Clean);
+        let (a, b) = (Identity::Git(GitProfileId::new("ab12cd34")), Identity::Private);
         assert_eq!(book.decide(&a, &origin("https://x.example/"), SiteFeature::Camera), None, "asked by default");
         assert!(book.remember(&click, &a, rule("https://x.example/p?q", SiteFeature::Camera, true)));
         let other = book.clone();
@@ -170,7 +170,7 @@ mod tests {
     fn the_file_reads_back_and_junk_is_left_out() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let a = Identity::Account(ProfileId::new("ab12cd34"));
+        let a = Identity::Git(GitProfileId::new("ab12cd34"));
         book.remember(&click, &a, rule("https://x.example/", SiteFeature::Camera, true));
         book.remember(&click, &a, rule("http://localhost:3000/", SiteFeature::Location, false));
         let text = book.to_json(&a);
@@ -199,13 +199,13 @@ mod tests {
     fn the_list_is_bounded() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let clean = Identity::Clean;
+        let private = Identity::Private;
         let of = |n: usize, allow| rule(&format!("https://h{n}.example/"), SiteFeature::Camera, allow);
         for n in 0..MAX_RULES {
-            assert!(book.remember(&click, &clean, of(n, true)));
+            assert!(book.remember(&click, &private, of(n, true)));
         }
-        assert!(!book.remember(&click, &clean, of(MAX_RULES, true)));
-        assert!(book.remember(&click, &clean, of(0, false)), "a known one changes");
-        assert_eq!(book.list(&clean).len(), MAX_RULES);
+        assert!(!book.remember(&click, &private, of(MAX_RULES, true)));
+        assert!(book.remember(&click, &private, of(0, false)), "a known one changes");
+        assert_eq!(book.list(&private).len(), MAX_RULES);
     }
 }
