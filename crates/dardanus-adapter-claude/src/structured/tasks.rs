@@ -90,7 +90,7 @@ pub fn strip_terminal(text: &str) -> String {
                 }
                 Some(_) => {
                     // Intermediate bytes (0x20-0x2f), then the final one (`ESC ( B`).
-                    while let Some(x) = chars.next() {
+                    for x in chars.by_ref() {
                         if !(' '..='/').contains(&x) {
                             break;
                         }

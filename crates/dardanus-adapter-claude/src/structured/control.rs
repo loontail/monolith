@@ -1185,7 +1185,7 @@ mod tests {
         }
         // W2-10 changes `initialize` on purpose: subagent text is forwarded (G10, L5);
         // `perTaskStopAffordance` stays out until W3-01a (L4).
-        assert!(!PER_TASK_STOP_AFFORDANCE);
+        const { assert!(!PER_TASK_STOP_AFFORDANCE) };
         assert_eq!(
             wire("r1", initialize_body()),
             "{\"request\":{\"forwardSubagentText\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
