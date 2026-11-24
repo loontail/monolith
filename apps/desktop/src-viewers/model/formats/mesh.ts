@@ -89,6 +89,8 @@ export function loadStl(bytes: Uint8Array): Object3D {
     data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
   const geometry = new STLLoader().parse(buffer as ArrayBuffer);
   geometry.clearGroups();
+  // Facet normals are often zeros or wrong; the corners' order is the shape (check.ts computes).
+  geometry.deleteAttribute('normal');
   return new Mesh(geometry, plain(geometry.hasAttribute('color')));
 }
 

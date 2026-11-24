@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PDFJS_VERSION, PINNED, modelLicences, pdfjsAssets, verifyDist } from './assets.mjs';
-import { vendor } from './vendor.mjs';
+import { vendor, withoutFunction } from './vendor.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = dirname(require.resolve('pdfjs-dist/package.json'));
@@ -83,6 +83,7 @@ describe('the bundled pdf.js files', () => {
         'html/assets/e.wasm': 'x',
         'other/x.js': 'x',
         'model/assets/other-1234.wasm': 'x',
+        'model/assets/o.js': 'x(Function, params)',
         'model/assets/n.js': 'fetch("https://www.gstatic.com/draco/v1/decoder.wasm")',
         'html/index.html': '<script>alert(1)</script><body onload="x()">',
       }),
@@ -96,6 +97,7 @@ describe('the bundled pdf.js files', () => {
       'no wasm',
       'not a reviewed wasm file',
       'names a server',
+      'code from text',
       'outside the page folders',
       'inline script',
       'inline event handler',
@@ -136,6 +138,7 @@ describe('the 3D page’s libraries', () => {
     expect(found['LICENSE-Apache-2.0.txt']).toContain('Apache License');
     expect(found['README-draco.txt']).toContain('Apache License 2.0');
     expect(found['README-basis.txt']).toContain('Apache License 2.0');
+    expect(found['CHANGES-basis.txt']).toContain('changed by');
   });
 
   it('are built as modules: a default export, no CommonJS, no Node branches', () => {
@@ -153,8 +156,10 @@ describe('the 3D page’s libraries', () => {
       expect(out, file).toContain(`export default ${name};`);
       expect(out, file).not.toContain('module.exports');
       expect(out, file).not.toMatch(/require\(["']fs/u);
-      expect(out, file).not.toMatch(/new Function|[^\w$]eval\(/u);
+      expect(out, file).not.toMatch(/new Function|[^\w$]eval\(|[(,]Function,|return Function/u);
     }
+    // A Basis module of another build stops ours, rather than losing the closures silently.
+    expect(() => withoutFunction('var BASIS = 1;')).toThrow(/changed/u);
     // FBXLoader inflates under the page's caps.
     const loader = 'C:/x/three/examples/jsm/loaders/FBXLoader.js';
     expect(plugin.resolveId('../libs/fflate.module.js', loader)?.replaceAll('\\', '/')).toMatch(

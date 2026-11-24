@@ -17,6 +17,17 @@ function post(message: FromWorker): void {
   scope.postMessage(message);
 }
 
+// Loaders warn about each odd line of a file: a file of nothing else would fill the console's
+// memory. The first few say enough.
+let said = 0;
+for (const name of ['log', 'info', 'debug', 'warn', 'error'] as const) {
+  const real = console[name].bind(console);
+  console[name] = (...args: unknown[]) => {
+    said += 1;
+    if (said <= 20) real(...args.map((a) => (typeof a === 'string' ? a.slice(0, 200) : typeof a)));
+  };
+}
+
 /** fsproto's Range parts (a capability URL answers at most 1 MiB per request). */
 const PART = 1 << 20;
 const PARALLEL = 4;

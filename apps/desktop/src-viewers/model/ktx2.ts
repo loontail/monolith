@@ -67,34 +67,41 @@ export interface Compression {
   s3tc: boolean;
 }
 
+/** Starts the transcoder from its wasm. */
+export async function startBasis(wasmBinary: ArrayBuffer): Promise<BasisModule> {
+  const { default: factory } = await import('three/examples/jsm/libs/basis/basis_transcoder.js');
+  return new Promise((resolve, reject) => {
+    const module: BasisModule = {
+      wasmBinary,
+      onRuntimeInitialized: () => {
+        module.initializeBasis?.();
+        resolve(module);
+      },
+    };
+    // It throws, or the promise it returns fails, when the wasm cannot start.
+    Promise.resolve()
+      .then(() => factory(module))
+      .catch(reject);
+  });
+}
+
+async function bundled(): Promise<BasisModule> {
+  const { default: url } = await import('three/examples/jsm/libs/basis/basis_transcoder.wasm?url');
+  return startBasis(await (await fetch(url)).arrayBuffer());
+}
+
 export class Ktx2 {
   readonly #support: Compression;
+  readonly #start: () => Promise<BasisModule>;
   #module: Promise<BasisModule> | null = null;
 
-  constructor(support: Compression) {
+  constructor(support: Compression, start: () => Promise<BasisModule> = bundled) {
     this.#support = support;
-  }
-
-  async #load(): Promise<BasisModule> {
-    const [{ default: factory }, { default: url }] = await Promise.all([
-      import('three/examples/jsm/libs/basis/basis_transcoder.js'),
-      import('three/examples/jsm/libs/basis/basis_transcoder.wasm?url'),
-    ]);
-    const wasmBinary = await (await fetch(url)).arrayBuffer();
-    return new Promise((resolve) => {
-      const module: BasisModule = {
-        wasmBinary,
-        onRuntimeInitialized: () => {
-          module.initializeBasis?.();
-          resolve(module);
-        },
-      };
-      factory(module);
-    });
+    this.#start = start;
   }
 
   async texture(bytes: Uint8Array): Promise<CompressedTexture | Texture> {
-    this.#module ??= this.#load();
+    this.#module ??= this.#start();
     const { KTX2File } = await this.#module;
     if (!KTX2File) throw invalid('no KTX2 support');
     const file = new KTX2File(bytes);

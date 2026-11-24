@@ -156,26 +156,39 @@ export function decodeDraco(
   }
 }
 
-async function load(): Promise<{ draco: DracoModule }> {
-  const [{ default: factory }, { default: url }] = await Promise.all([
-    import('three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js'),
-    import('three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url'),
-  ]);
-  const wasmBinary = await (await fetch(url)).arrayBuffer();
+/** Starts the decoder from its wasm. */
+export async function startDraco(wasmBinary: ArrayBuffer): Promise<{ draco: DracoModule }> {
+  const { default: factory } = await import('three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js');
   // The module is thenable without being a promise: it stays inside an object.
-  return new Promise((resolve) => factory({ wasmBinary, onModuleLoaded: (draco) => resolve({ draco }) }));
+  return new Promise((resolve, reject) => {
+    try {
+      factory({ wasmBinary, onModuleLoaded: (draco) => resolve({ draco }) });
+    } catch (e) {
+      reject(e instanceof Error ? e : invalid('Draco'));
+    }
+  });
+}
+
+async function bundled(): Promise<{ draco: DracoModule }> {
+  const { default: url } = await import('three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url');
+  return startDraco(await (await fetch(url)).arrayBuffer());
 }
 
 /** The decoder, its wasm loaded with the first compressed primitive. */
 export class Draco implements DracoDecoder {
+  readonly #start: () => Promise<{ draco: DracoModule }>;
   #module: Promise<{ draco: DracoModule }> | null = null;
+
+  constructor(start: () => Promise<{ draco: DracoModule }> = bundled) {
+    this.#start = start;
+  }
 
   async decode(
     data: ArrayBuffer,
     ids: Record<string, number>,
     types: Record<string, string>,
   ): Promise<BufferGeometry> {
-    this.#module ??= load();
+    this.#module ??= this.#start();
     return decodeDraco((await this.#module).draco, data, ids, types);
   }
 }

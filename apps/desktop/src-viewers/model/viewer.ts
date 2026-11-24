@@ -6,7 +6,6 @@
 // meet the same clip planes; sizes are reported in the file's own units.
 
 import {
-  ACESFilmicToneMapping,
   AmbientLight,
   AxesHelper,
   Box3,
@@ -15,6 +14,7 @@ import {
   GridHelper,
   Group,
   Material,
+  NeutralToneMapping,
   PMREMGenerator,
   PerspectiveCamera,
   Scene,
@@ -79,6 +79,8 @@ export class Viewer {
   #dpr = 1;
   #dirty = false;
   #scheduled = false;
+  /** The model is in the scene: nothing draws before. */
+  #live = false;
   #shown = false;
   #over = false;
   #fence: WebGLSync | null = null;
@@ -91,16 +93,15 @@ export class Viewer {
   constructor(canvas: OffscreenCanvas, events: ViewerEvents) {
     this.#events = events;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMapping = NeutralToneMapping;
     const room = new RoomEnvironment();
     const pmrem = new PMREMGenerator(this.renderer);
     this.#scene.environment = pmrem.fromScene(room, 0.04).texture;
-    this.#scene.environmentIntensity = 0.7;
+    this.#scene.environmentIntensity = 0.55;
     pmrem.dispose();
     room.dispose();
     // The environment lights only the physical materials; OBJ and FBX bring Phong and Lambert.
-    this.#scene.add(new AmbientLight(0xffffff, 0.6));
+    this.#scene.add(new AmbientLight(0xffffff, 0.4));
     const key = new DirectionalLight(0xffffff, 1.6);
     key.position.set(0.6, 1, 1.2);
     this.#camera.add(key);
@@ -147,6 +148,7 @@ export class Viewer {
     this.#pacer.restart(this.#width * this.#dpr, this.#height * this.#dpr);
     // Shaders compile off this thread where the driver can.
     await this.renderer.compileAsync(this.#scene, this.#camera);
+    this.#live = true;
     this.#events.view(this.state);
     this.invalidate();
   }
@@ -277,6 +279,8 @@ export class Viewer {
     if (this.#state.axes) {
       const length = 0.6 / scale;
       this.#axes = new AxesHelper(length);
+      // One colour per axis, not the helper's fades.
+      this.#axes.setColors(new Color(0xff4d4f), new Color(0x52c41a), new Color(0x4096ff));
       const origin = new Vector3();
       const far = this.#box.distanceToPoint(origin) * scale > 1;
       if (far) this.#box.getCenter(origin);
@@ -304,7 +308,7 @@ export class Viewer {
   // ---- frames ----------------------------------------------------------------------------
 
   #schedule(): void {
-    if (this.#scheduled || this.#over) return;
+    if (this.#scheduled || this.#over || !this.#live) return;
     this.#scheduled = true;
     const run = () => {
       this.#scheduled = false;

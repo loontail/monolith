@@ -69,6 +69,7 @@ export function modelLicences(root) {
     [join(root, '..', '..', '..', 'LICENSE-APACHE'), 'LICENSE-Apache-2.0.txt'],
     [join(libs, 'draco', 'README.md'), 'README-draco.txt'],
     [join(libs, 'basis', 'README.md'), 'README-basis.txt'],
+    [join(root, 'model', 'licences', 'CHANGES-basis.txt'), 'CHANGES-basis.txt'],
   ];
 }
 
@@ -128,6 +129,9 @@ export function verifyDist(dist) {
     if (/\.(m?js)$/u.test(lower)) {
       const text = readFileSync(join(dist, f), 'utf8');
       if (/\bnew\s+Function\s*\(/u.test(text)) problems.push(`${f}: new Function`);
+      // Emscripten's embind passes Function itself along: newFunc(Function, params).
+      if (/[(,]\s*Function\s*,|\breturn\s+Function\b/u.test(text))
+        problems.push(`${f}: code from text (Function as a value)`);
       if (/(^|[^\w$])eval\s*\(/mu.test(text)) problems.push(`${f}: eval(`);
       const cdn = f.startsWith('model/')
         ? /https?:\/\/[\w.-]*(jsdelivr|unpkg|gstatic|cloudflare|googleapis|threejs)[\w.-]*/iu.exec(text)
