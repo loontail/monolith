@@ -48,7 +48,7 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `dardanus-fs`.
 | `lib/workspace/autosave.ts` | main | the scheduler (1 s idle, focus changes, the agent wait) |
 | `lib/workspace/agents.ts` | main | write tools in flight and open permission cards per path; the files each chat edited |
 | `lib/workspace/tree.ts` | main | the tree's rows, names, Duplicate's name, moves |
-| `lib/workspace/eol.ts` | editor | the EOL map (ADR 0017) |
+| `lib/workspace/eol.ts` | editor | the EOL map (ADR 0018) |
 | `lib/workspace/reload.ts` | editor | reload by bounded diff with the line-and-column fallback |
 | `lib/workspace/editor/{buffer,setup,marks}.ts`, `languages.ts`, `indent.ts` | editor | the buffer (state, disk version, save, reload, conflict), the extensions and theme, change bars and the link flash, language and indentation guesses |
 | `components/workspace/{EditorTab,EditorPane,CodeEditor,ConflictBanner,CompareView,EditorFooter,UnsavedDialog,FileTree}.svelte` | as above | the views |
@@ -56,7 +56,7 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `dardanus-fs`.
 ### Behaviour
 
 - **Tabs.** A single click in the tree (or a link) opens a preview tab; editing it or a double click keeps it. A dirty file tab shows a 6 px dot in place of its × (× on hover); a file a chat edited shows the bot mark, with the chat's name in its tooltip. Closing a dirty tab saves first when it may, else asks (Save, Don't save, Cancel). The tab menu has Save All. Tabs are restored per project (W3-13); buffers are not (W4-02's drafts).
-- **Editor.** ADR 0016 (engine, bands, CSP) and ADR 0017 (saving, autosave, outside changes, line endings, decoding errors).
+- **Editor.** ADR 0017 (engine, bands, CSP) and ADR 0018 (saving, autosave, outside changes, line endings, decoding errors).
 - **Footer** (24 px, inside the file tab; W3-11's status bar, running in parallel, may take its items through a slot later): line and column, selections, the large-file note, Wrap and Whitespace toggles, indentation (Spaces 2/4/8, Tabs), encoding (Reopen with encoding…), line breaks ("Mixed: CRLF 120, LF 3"), language.
 - **Header** (32 px): the path, "Edited by <chat> · <time>", Saving…, "Waiting for Claude's edit to finish", Read-only.
 - **Files tree.** ADR 0012's listing (protected entries never listed, links badged and never followed, ignored entries dimmed), windowed at 24 px rows, re-listed from the root's watcher. New file and New folder (in the selected folder), Rename (F2), Duplicate, Delete (Del; to the Recycle Bin after a confirm), drag to move (after a confirm), Copy path, Copy relative path, Show in Explorer; Ctrl and Shift selection; arrows, Enter. A single click leaves the focus in the tree; a double click or Enter focuses the editor.
