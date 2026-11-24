@@ -605,6 +605,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Layout (A2): compact title-bar tabs (28 px, 12 px text). |
 | 2026-11-24 | Git tab: each repo's full Git view shows the history as a commit graph, GitKraken-style in function but in our own design, with no copied look or branding. It has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. Read-mostly, with no fetch, pull or push (C12). In W4-04's scope (ide-program.md). |
 | 2026-11-24 | HTML files open in the built-in browser pane (WebView2, Edge's Chromium engine, in its own isolated environment), with scripts. W4-01's scripts-off static preview stays as a safe quick preview. Input for W4-08b; S8 evaluates the local-file mapping. |
+| 2026-11-24 | The app will be ported to macOS and other platforms. From now on, OS-specific code must stay behind small platform modules with a platform-neutral API. An audit package is being dispatched (`docs/design/portability.md`). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
