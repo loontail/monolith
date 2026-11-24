@@ -101,4 +101,14 @@ export const extensions = area(['extensions.'], {
   'extensions.signIn.close': 'Close',
   'extensions.signIn.project': 'Runs in this chat’s folder, which you trusted.',
   'extensions.signIn.profile': 'Runs in a folder Dardanus keeps for this account.',
+  // W3-02c: the `/` menu's groups and the timeline's source chips.
+  'extensions.menu.recent': 'Recent',
+  'extensions.menu.custom': 'Yours and this project’s',
+  'extensions.menu.plugin': 'Plugins',
+  'extensions.menu.account': 'From your account',
+  'extensions.menu.mcpPrompt': 'MCP prompts',
+  'extensions.menu.builtin': 'Built-in',
+  'extensions.menu.other': 'Other commands',
+  'extensions.menu.aliases': 'also {names}',
+  'extensions.menu.alias': 'as /{alias}',
 });
