@@ -168,6 +168,8 @@ pub struct Runtime {
     pub quit_confirmed: AtomicBool,
     /// The policy views the UI watches (policy.rs).
     pub policy: crate::policy::PolicyWatch,
+    /// The user's git and the worktree operations in flight (worktrees.rs).
+    pub worktrees: crate::worktrees::WorktreeState,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -274,6 +276,7 @@ impl Runtime {
             cdp,
             quit_confirmed: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
+            worktrees: crate::worktrees::WorktreeState::default(),
         })
     }
 
@@ -292,6 +295,7 @@ impl Runtime {
             cdp: false,
             quit_confirmed: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
+            worktrees: crate::worktrees::WorktreeState::default(),
         })
     }
 

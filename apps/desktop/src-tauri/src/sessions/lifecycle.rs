@@ -92,24 +92,31 @@ pub(super) fn chat_request(
     session: Session,
     profile: Profile,
     project: Project,
+    worktree: Option<Worktree>,
     o: &ChatOptions,
     trusted: Option<String>,
     resume: bool,
 ) -> ChatRequest {
     ChatRequest {
-        start: start_request(session, profile, project, o),
+        start: start_request(session, profile, project, worktree, o),
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
     }
 }
 
-pub(super) fn start_request(session: Session, profile: Profile, project: Project, o: &ChatOptions) -> StartSession {
+pub(super) fn start_request(
+    session: Session,
+    profile: Profile,
+    project: Project,
+    worktree: Option<Worktree>,
+    o: &ChatOptions,
+) -> StartSession {
     StartSession {
         session,
         profile,
         project,
-        worktree: None,
+        worktree,
         permission_mode: o.permission_mode.clone(),
         model: o.model.clone(),
         effort: o.effort.clone(),
@@ -118,9 +125,12 @@ pub(super) fn start_request(session: Session, profile: Profile, project: Project
     }
 }
 
-/// Starts a new chat of `profile_id` in `project_id`: refused with `trustRequired` when
-/// the folder is not trusted (or what it runs changed), and with the adapter's codes when
-/// the bridge is down, the CLI is below the gate, the profile is not signed in, the
+/// Starts a new chat of `profile_id` in `project_id`, in the Dardanus worktree
+/// `worktree_id` when given (W2-11: the chat's cwd is its place in the worktree): refused
+/// with `trustRequired` when the folder (the worktree's own, for a worktree chat) is not
+/// trusted (or what it runs changed), with `worktreeRemoved` / `worktreeMissing` /
+/// `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
+/// when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 /// identity check fails or a limit is reached. Events arrive on `on_events` in batches;
 /// each stored event carries its `seq`.
 #[tauri::command]
@@ -130,6 +140,7 @@ pub async fn session_start(
     project_id: ProjectId,
     profile_id: ProfileId,
     options: ChatOptions,
+    worktree_id: Option<WorktreeId>,
     on_events: Channel<Vec<Event>>,
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
@@ -137,7 +148,7 @@ pub async fn session_start(
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
-    let (profile, project, session, trusted) = {
+    let (profile, project, worktree, session, trusted) = {
         let rt = Arc::clone(&rt);
         let (profile_id, project_id) = (profile_id.clone(), project_id.clone());
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
@@ -146,15 +157,17 @@ pub async fn session_start(
             let project = db
                 .get_project(&project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {project_id}")))?;
-            // The trust gate before anything is stored (the launch checks it again).
-            let trusted = crate::trust::require_trusted(&rt, &project)?;
+            let worktree = worktree_id.as_ref().map(|id| crate::worktrees::usable(&rt, &project, id)).transpose()?;
+            // The trust gate before anything is stored (the launch checks it again); a
+            // worktree asks for its own.
+            let trusted = crate::trust::require_trusted_in(&rt, &project, worktree.as_ref())?;
             let ts = now();
             let session = Session {
                 id: new_session_id()?,
                 provider_id: ProviderId::new(dardanus_adapter_claude::PROVIDER_ID),
                 profile_id: profile.id.clone(),
                 project_id: project.id.clone(),
-                worktree_id: None,
+                worktree_id: worktree.as_ref().map(|w| w.id.clone()),
                 transport: TransportKind::StreamJson,
                 vendor_sessions: vec![VendorSessionRef {
                     vendor_session_id: new_vendor_session_id(),
@@ -168,13 +181,14 @@ pub async fn session_start(
                 archived: false,
             };
             db.upsert_session(&session)?;
-            Ok((profile, project, session, trusted))
+            Ok((profile, project, worktree, session, trusted))
         })
         .await
         .map_err(CommandError::join)??
     };
     let id = session.id.clone();
-    let opened = rt.adapter.open_chat(chat_request(session, profile, project, &options, Some(trusted), false));
+    let opened =
+        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
     let chat = match opened {
         Ok(c) => c,
         Err(e) => {
@@ -206,7 +220,7 @@ pub(super) async fn open_or_reopen(
     rt: &Arc<Runtime>,
     session_id: &SessionId,
 ) -> Result<Arc<LiveSession>, CommandError> {
-    let (session, profile, project, trusted) = {
+    let (session, profile, project, worktree, trusted) = {
         let rt = Arc::clone(rt);
         let id = session_id.clone();
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
@@ -216,9 +230,12 @@ pub(super) async fn open_or_reopen(
             let project = db
                 .get_project(&session.project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
+            // A chat in a removed worktree can only be read (W2-11).
+            let worktree =
+                session.worktree_id.as_ref().map(|w| crate::worktrees::usable(&rt, &project, w)).transpose()?;
             // The folder's trust, and the session mods' when the user trusted them (SDK-30).
             let trusted = crate::trust::trusted_for(&rt, &project, &session);
-            Ok((session, profile, project, trusted))
+            Ok((session, profile, project, worktree, trusted))
         })
         .await
         .map_err(CommandError::join)??
@@ -237,7 +254,7 @@ pub(super) async fn open_or_reopen(
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
     }
     let options = load_options(rt, session_id);
-    let chat = rt.adapter.open_chat(chat_request(session, profile, project, &options, trusted, true))?;
+    let chat = rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, trusted, true))?;
     // A view attached before the chat opened (after an app restart) gets its live events.
     let waiting = rt.sessions.take_waiting(session_id);
     Ok(register(rt, chat, waiting))

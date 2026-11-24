@@ -1,0 +1,939 @@
+//! Isolated worktree chats (brief §6.7; roadmap W2-11; docs/design/worktrees.md): the
+//! worktree registry's IPC.
+//!
+//! - `worktree_plan` shows what "New chat in a worktree" would do: the branch, the folder
+//!   (one location function, `dardanus_git::location`), the hooks `git worktree add` will
+//!   run with their resolved paths, the `.worktreeinclude` files it copies, the project's
+//!   Dardanus trust, and the worktrees the CLI made itself (listed read-only). Reads only.
+//! - `worktree_create` makes the worktree on the user's click. It is refused with
+//!   `trustRequired` until the project folder is trusted for exactly what it runs, because
+//!   `git worktree add` runs the repository's hooks (hard constraint 10). The new worktree
+//!   then asks for its own trust when its first chat starts (trust.rs).
+//! - `worktree_removal_check` runs the BG-56 checks; `worktree_remove` runs them again and
+//!   removes the worktree only when nothing blocks and the user confirmed every check that
+//!   could not run. Links inside are removed as links first (`dardanus_git::links`): git
+//!   2.51 for Windows follows a junction under `worktree remove --force`.
+//! - `worktree_open_folder` opens Explorer on it.
+//!
+//! git is the user's own `git.exe`, found once in the user's default environment block
+//! (`dardanus_git::locate`) and kept for the app run. Dardanus never fetches, commits or
+//! pushes; the branch stays when the worktree goes.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use dardanus_adapter_claude::adapter::normalize_cwd;
+use dardanus_adapter_claude::session::now;
+use dardanus_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
+use dardanus_git::location::{self, LOCATION};
+use dardanus_git::{Git, GitError, HookConsent, includes, links, ports};
+use serde::Serialize;
+use tauri::State;
+
+use crate::runtime::{CommandError, Runtime};
+
+/// Files of `.worktreeinclude` the plan lists by name (the total is given too).
+const LISTED_INCLUDES: usize = 20;
+/// Changed or untracked files a check lists by name.
+const LISTED_FILES: usize = 50;
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The resolved git and the worktree operations in flight.
+#[derive(Default)]
+pub struct WorktreeState {
+    git: Mutex<Option<Arc<Git>>>,
+    busy: Mutex<HashSet<String>>,
+}
+
+/// Releases a busy key when dropped.
+pub(crate) struct Busy<'a> {
+    state: &'a WorktreeState,
+    key: String,
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        lock(&self.state.busy).remove(&self.key);
+    }
+}
+
+impl WorktreeState {
+    /// The user's git: found once and kept; a failure is tried again next time.
+    pub(crate) fn git(&self, rt: &Runtime) -> Result<Arc<Git>, CommandError> {
+        if let Some(g) = lock(&self.git).as_ref() {
+            return Ok(Arc::clone(g));
+        }
+        let env = rt.adapter.base_env()?;
+        let git = Arc::new(Git::discover(env).map_err(git_error)?);
+        tracing::info!(exe = %git.exe().display(), version = %git.version(), "git found");
+        *lock(&self.git) = Some(Arc::clone(&git));
+        Ok(git)
+    }
+
+    /// Tests: a git with an isolated configuration.
+    #[cfg(test)]
+    pub(crate) fn set_git(&self, git: Git) {
+        *lock(&self.git) = Some(Arc::new(git));
+    }
+
+    fn begin(&self, key: &str) -> Result<Busy<'_>, CommandError> {
+        if !lock(&self.busy).insert(key.to_string()) {
+            return Err(CommandError::refused("worktreeBusy", "a worktree operation is already running here"));
+        }
+        Ok(Busy { state: self, key: key.to_string() })
+    }
+
+    pub(crate) fn is_busy(&self, key: &str) -> bool {
+        lock(&self.busy).contains(key)
+    }
+}
+
+fn git_error(e: GitError) -> CommandError {
+    CommandError::refused(e.code(), e.to_string())
+}
+
+fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
+    rt.db()?.get_project(id)?.ok_or_else(|| CommandError::not_found(format!("no project {id}")))
+}
+
+fn worktree_row(rt: &Runtime, id: &WorktreeId) -> Result<Worktree, CommandError> {
+    rt.db()?.get_worktree(id)?.ok_or_else(|| CommandError::not_found(format!("no worktree {id}")))
+}
+
+/// A worktree a new chat of `project` may start in (session_start): the project's own,
+/// not removed, not being removed, its folder there.
+pub(crate) fn usable(rt: &Runtime, project: &Project, id: &WorktreeId) -> Result<Worktree, CommandError> {
+    let w = worktree_row(rt, id)?;
+    if w.project_id != project.id {
+        return Err(CommandError::invalid(format!("worktree {id} is not a worktree of project {}", project.id)));
+    }
+    if w.is_removed() {
+        return Err(CommandError::refused("worktreeRemoved", "this worktree was removed; its chats can only be read"));
+    }
+    if rt.worktrees.is_busy(id.as_str()) {
+        return Err(CommandError::refused("worktreeBusy", "this worktree is being removed"));
+    }
+    if !w.chat_dir().is_dir() {
+        return Err(CommandError::refused(
+            "worktreeMissing",
+            format!("the worktree folder is gone: {}", w.path.display()),
+        ));
+    }
+    Ok(w)
+}
+
+/// True for a `.worktreeinclude` path with a brief §3.2 name in it (never copied).
+fn protected_include(rel: &str) -> bool {
+    rel.split(['/', '\\']).any(|part| {
+        let n = part.to_ascii_lowercase();
+        dardanus_adapter_claude::profiles::SKIP_PREFIXES.iter().any(|p| {
+            let stem = p.trim_end_matches('/');
+            n == stem || (!p.ends_with('/') && n.starts_with(stem))
+        })
+    })
+}
+
+/// `folder` relative to `top` (backslashes; empty at the top), when inside it.
+fn relative(folder: &Path, top: &Path) -> String {
+    let f = folder.to_string_lossy().replace('/', "\\");
+    let t = top.to_string_lossy().replace('/', "\\");
+    let t = t.trim_end_matches('\\');
+    match f.get(..t.len()) {
+        Some(head) if head.eq_ignore_ascii_case(t) => f[t.len()..].trim_matches('\\').to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The checkout a project lives in.
+struct Checkout {
+    folder: PathBuf,
+    top: PathBuf,
+    subdir: String,
+}
+
+fn checkout_of(git: &Git, project: &Project) -> Result<Checkout, CommandError> {
+    let folder = normalize_cwd(&project.path)
+        .map_err(|_| CommandError::refused("projectMissing", "the project folder does not exist"))?;
+    let roots = git
+        .repo_roots(&folder)
+        .map_err(git_error)?
+        .ok_or_else(|| CommandError::refused("notARepository", "the project folder is not inside a git repository"))?;
+    let top = normalize_cwd(&roots.top_level).unwrap_or(roots.top_level);
+    let subdir = relative(&folder, &top);
+    Ok(Checkout { folder, top, subdir })
+}
+
+/// One base the user can start from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseOption {
+    pub name: String,
+    /// The branch checked out in the project folder.
+    pub current: bool,
+    pub upstream: Option<String>,
+}
+
+/// A hook `git worktree add` will run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HookView {
+    /// `reference-transaction` or `post-checkout`.
+    pub name: String,
+    /// The file git runs (resolved through `core.hooksPath`).
+    pub path: String,
+}
+
+/// A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignWorktree {
+    pub path: String,
+    pub branch: Option<String>,
+    pub locked: bool,
+}
+
+/// What "New chat in a worktree" would do in a project (reads only).
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreePlan {
+    /// Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
+    /// `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+    pub problem: Option<String>,
+    pub problem_detail: Option<String>,
+    /// The `git.exe` that runs (absolute) and its version.
+    pub git: Option<String>,
+    pub git_version: Option<String>,
+    /// The checkout the project lives in.
+    pub checkout: Option<String>,
+    pub bases: Vec<BaseOption>,
+    /// The project folder's branch, else the first one.
+    pub default_base: Option<String>,
+    /// The name `worktree_create` takes back (a fresh one per plan).
+    pub name: String,
+    /// `dardanus/<name>`.
+    pub branch: String,
+    /// Where the worktree goes.
+    pub path: String,
+    /// `dardanusHome` or `inRepo`.
+    pub location: String,
+    /// The hooks folder git uses here (`core.hooksPath` resolved).
+    pub hooks_dir: Option<String>,
+    /// The raw `core.hooksPath` setting, when set.
+    pub hooks_path_setting: Option<String>,
+    /// The hooks `git worktree add` will run, in order.
+    pub hooks: Vec<HookView>,
+    /// The project folder is trusted for chats (creation needs it first).
+    pub trusted: bool,
+    /// Ignored files `.worktreeinclude` copies (the first ones), and how many in all.
+    pub includes: Vec<String>,
+    pub includes_total: u32,
+    /// The worktree gets its own ports.
+    pub ports: Option<PortRange>,
+    /// Worktrees the CLI created in this repository.
+    pub cli_worktrees: Vec<ForeignWorktree>,
+}
+
+/// What `worktree_create` made.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeCreated {
+    pub worktree: Worktree,
+    /// `.worktreeinclude` files copied, and skipped (protected names, links, caps).
+    pub copied: u32,
+    pub skipped: u32,
+    /// git reported a failure after making the worktree (a hook that failed); the worktree
+    /// is registered so it can be removed.
+    pub warning: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    /// Nothing found.
+    Ok,
+    /// Removal would lose work or disturb a session: refused.
+    Blocks,
+    /// Worth knowing; does not stop the removal.
+    Warns,
+    /// The check could not run: the user confirms it before removal.
+    Unknown,
+}
+
+/// One BG-56 check.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalItem {
+    /// `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
+    /// `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+    pub id: String,
+    pub state: CheckState,
+    pub count: u32,
+    /// Files (relative, the first ones) or chat titles.
+    pub items: Vec<String>,
+    /// The lock reason, the upstream, or why the check could not run.
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalCheck {
+    pub worktree: Worktree,
+    pub checks: Vec<RemovalItem>,
+    /// Nothing blocks (checks that could not run still need the user's confirmation).
+    pub can_remove: bool,
+    /// The ids of the checks the user must confirm.
+    pub needs_confirm: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalDone {
+    /// Junctions and symbolic links removed as links before git removed the folder.
+    pub links_removed: u32,
+}
+
+fn plan_blocking(rt: &Runtime, project_id: &ProjectId) -> Result<WorktreePlan, CommandError> {
+    let project = project_of(rt, project_id)?;
+    let mut plan = WorktreePlan { location: LOCATION.code().to_string(), ..WorktreePlan::default() };
+    let problem = |mut plan: WorktreePlan, e: CommandError| {
+        plan.problem = e.code.clone().or(Some("gitFailed".into()));
+        plan.problem_detail = Some(e.message);
+        Ok(plan)
+    };
+    let git = match rt.worktrees.git(rt) {
+        Ok(g) => g,
+        Err(e) => return problem(plan, e),
+    };
+    plan.git = Some(git.exe().display().to_string());
+    plan.git_version = Some(git.version().to_string());
+    let co = match checkout_of(&git, &project) {
+        Ok(c) => c,
+        Err(e) => return problem(plan, e),
+    };
+    plan.checkout = Some(co.top.display().to_string());
+    let branches = git.branches(&co.top).map_err(git_error)?;
+    if branches.is_empty() {
+        plan.problem = Some("noCommits".into());
+        plan.problem_detail = Some("the repository has no branch with a commit yet".into());
+        return Ok(plan);
+    }
+    let current = git.current_branch(&co.folder).map_err(git_error)?;
+    plan.bases = branches
+        .iter()
+        .map(|b| BaseOption {
+            name: b.name.clone(),
+            current: current.as_deref() == Some(b.name.as_str()),
+            upstream: b.upstream.clone(),
+        })
+        .collect();
+    plan.default_base = current.filter(|c| branches.iter().any(|b| &b.name == c)).or(Some(branches[0].name.clone()));
+    let (name, path) = fresh_name(rt, &git, &co.top)?;
+    plan.branch = location::branch_for(&name);
+    plan.path = path.display().to_string();
+    plan.name = name;
+    let (hooks_dir, hooks) = git.hooks_for_add(&co.top).map_err(git_error)?;
+    plan.hooks_dir = Some(hooks_dir.display().to_string());
+    plan.hooks_path_setting = git.hooks_path_setting(&co.top).map_err(git_error)?;
+    plan.hooks = hooks.into_iter().map(|h| HookView { name: h.name, path: h.path.display().to_string() }).collect();
+    plan.trusted = crate::trust::require_trusted(rt, &project).is_ok();
+    let files: Vec<String> =
+        includes::candidates(&git, &co.top).map_err(git_error)?.into_iter().filter(|f| !protected_include(f)).collect();
+    plan.includes_total = u32::try_from(files.len()).unwrap_or(u32::MAX);
+    plan.includes = files.into_iter().take(LISTED_INCLUDES).collect();
+    plan.ports = ports::pick(&taken_ports(rt)?, &|_| true);
+    plan.cli_worktrees = cli_worktrees(&git, &co.top);
+    Ok(plan)
+}
+
+/// The CLI's own worktrees of a checkout (`<checkout>\.claude\worktrees\*`, BG-52, BG-62).
+fn cli_worktrees(git: &Git, top: &Path) -> Vec<ForeignWorktree> {
+    let root = top.join(".claude").join("worktrees");
+    git.worktrees(top)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|w| dardanus_git::path_within(&w.path, &root) && !dardanus_git::same_path(&w.path, &root))
+        .map(|w| ForeignWorktree { path: w.path.display().to_string(), branch: w.branch, locked: w.locked.is_some() })
+        .collect()
+}
+
+fn taken_ports(rt: &Runtime) -> Result<Vec<PortRange>, CommandError> {
+    Ok(rt.db()?.list_worktrees(None, false)?.into_iter().filter_map(|w| w.ports).collect())
+}
+
+/// A name whose branch and folder are both free.
+fn fresh_name(rt: &Runtime, git: &Git, top: &Path) -> Result<(String, PathBuf), CommandError> {
+    let root = rt.adapter.config().paths.worktrees();
+    for _ in 0..8 {
+        let name = location::new_name().map_err(git_error)?;
+        let path = location::worktree_dir(LOCATION, &root, top, &name);
+        if !path.exists() && !git.branch_exists(top, &location::branch_for(&name)).map_err(git_error)? {
+            return Ok((name, path));
+        }
+    }
+    Err(CommandError::refused("worktreeExists", "no free worktree name was found; try again"))
+}
+
+fn create_blocking(
+    rt: &Runtime,
+    project_id: &ProjectId,
+    base: &str,
+    name: &str,
+) -> Result<WorktreeCreated, CommandError> {
+    if !location::valid_name(name) {
+        return Err(CommandError::invalid(format!("not a worktree name: {name:?}")));
+    }
+    let _busy = rt.worktrees.begin(project_id.as_str())?;
+    let project = project_of(rt, project_id)?;
+    let git = rt.worktrees.git(rt)?;
+    let co = checkout_of(&git, &project)?;
+    // `git worktree add` runs the repository's hooks: only after the project's own trust
+    // (hard constraint 10). Nothing below runs before this.
+    crate::trust::require_trusted(rt, &project)?;
+    let commit = git
+        .commit_of(&co.top, base)
+        .map_err(git_error)?
+        .ok_or_else(|| CommandError::invalid(format!("no branch or commit {base:?} in this repository")))?;
+    let branch = location::branch_for(name);
+    let path = location::worktree_dir(LOCATION, &rt.adapter.config().paths.worktrees(), &co.top, name);
+    if path.exists() || git.branch_exists(&co.top, &branch).map_err(git_error)? {
+        return Err(CommandError::refused("worktreeExists", format!("{branch} or its folder exists already")));
+    }
+    if LOCATION.needs_exclude() {
+        location::ensure_excluded(&git, &co.top).map_err(git_error)?;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| CommandError::refused("io", e.to_string()))?;
+    }
+    let range = ports::pick(&taken_ports(rt)?, &ports::bindable);
+    let consent = HookConsent::after_trust_and_click();
+    let mut warning = None;
+    if let Err(e) = git.worktree_add(&co.top, &path, &branch, &commit, &consent) {
+        // A failing post-checkout hook leaves the worktree made: keep it so it can be removed.
+        let made = git.worktrees(&co.top).unwrap_or_default().iter().any(|w| dardanus_git::same_path(&w.path, &path));
+        if !made {
+            return Err(git_error(e));
+        }
+        tracing::warn!(error = %e, "git worktree add reported a failure after making the worktree");
+        warning = Some(e.to_string());
+    }
+    let report = match includes::candidates(&git, &co.top) {
+        Ok(files) => includes::copy(&co.top, &path, &files, &protected_include),
+        Err(e) => {
+            tracing::warn!(error = %e, ".worktreeinclude files were not copied");
+            includes::CopyReport::default()
+        }
+    };
+    let worktree = Worktree {
+        id: WorktreeId::new(format!("wt-{}", &uuid::Uuid::new_v4().simple().to_string()[..12])),
+        project_id: project.id.clone(),
+        path: normalize_cwd(&path).unwrap_or(path),
+        branch,
+        base: base.to_string(),
+        base_commit: Some(commit),
+        main_checkout: co.top.clone(),
+        subdir: co.subdir.clone(),
+        ports: range,
+        created_at: now(),
+        removed_at: None,
+    };
+    rt.db()?.upsert_worktree(&worktree)?;
+    tracing::info!(
+        worktree = %worktree.id,
+        branch = %worktree.branch,
+        copied = report.copied.len(),
+        skipped = report.skipped.len(),
+        "worktree created"
+    );
+    Ok(WorktreeCreated {
+        worktree,
+        copied: u32::try_from(report.copied.len()).unwrap_or(u32::MAX),
+        skipped: u32::try_from(report.skipped.len()).unwrap_or(u32::MAX),
+        warning,
+    })
+}
+
+fn item(id: &str, state: CheckState) -> RemovalItem {
+    RemovalItem { id: id.to_string(), state, count: 0, items: Vec::new(), detail: None }
+}
+
+fn listed(id: &str, files: Vec<String>) -> RemovalItem {
+    let count = u32::try_from(files.len()).unwrap_or(u32::MAX);
+    RemovalItem {
+        id: id.to_string(),
+        state: if files.is_empty() { CheckState::Ok } else { CheckState::Blocks },
+        count,
+        items: files.into_iter().take(LISTED_FILES).collect(),
+        detail: None,
+    }
+}
+
+fn unknown(id: &str, why: &str) -> RemovalItem {
+    RemovalItem { detail: Some(why.to_string()), ..item(id, CheckState::Unknown) }
+}
+
+/// The BG-56 checks of a worktree (reads only).
+fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, CommandError> {
+    let mut out = Vec::new();
+    match git.status(&w.path) {
+        Ok(s) => {
+            out.push(listed("changes", s.changed.iter().map(|c| c.path.clone()).collect()));
+            out.push(listed("untracked", s.untracked.clone()));
+            out.push(listed(
+                "submodules",
+                s.submodules.iter().filter(|m| m.has_uncommitted_work()).map(|m| m.path.clone()).collect(),
+            ));
+        }
+        Err(e) => {
+            let why = e.to_string();
+            for id in ["changes", "untracked", "submodules"] {
+                out.push(unknown(id, &why));
+            }
+        }
+    }
+    match w.base_commit.as_deref().map(|b| git.count_commits(&w.path, b, "HEAD")) {
+        Some(Ok(n)) => out.push(RemovalItem {
+            count: n,
+            detail: Some(w.base.clone()),
+            ..item("commitsPastBase", if n > 0 { CheckState::Warns } else { CheckState::Ok })
+        }),
+        Some(Err(e)) => out.push(unknown("commitsPastBase", &e.to_string())),
+        None => out.push(unknown("commitsPastBase", "the base commit was not recorded")),
+    }
+    match git.unpushed(&w.path, w.base_commit.as_deref()) {
+        Ok(u) => out.push(RemovalItem {
+            count: u.count,
+            detail: u.upstream.clone(),
+            ..item("unpushed", if u.count > 0 { CheckState::Warns } else { CheckState::Ok })
+        }),
+        Err(e) => out.push(unknown("unpushed", &e.to_string())),
+    }
+    let chats = rt.db()?.sessions_in_worktree(&w.id)?;
+    let live: Vec<String> = chats
+        .iter()
+        .filter(|s| rt.sessions.find(&s.id).is_some_and(|l| l.chat.is_running()))
+        .map(|s| if s.title.is_empty() { s.id.to_string() } else { s.title.clone() })
+        .collect();
+    out.push(listed("liveChats", live));
+    // Terminals and the CLI's agent view are not visible from here (BG-56: say so).
+    out.push(unknown("outsideSessions", "sessions started outside Dardanus cannot be seen"));
+    let lock_reason = git
+        .worktrees(&w.main_checkout)
+        .or_else(|_| git.worktrees(&w.path))
+        .map(|list| list.into_iter().find(|e| dardanus_git::same_path(&e.path, &w.path)).and_then(|e| e.locked));
+    match lock_reason {
+        Ok(Some(reason)) => out.push(RemovalItem {
+            count: 1,
+            detail: (!reason.is_empty()).then_some(reason),
+            ..item("locked", CheckState::Blocks)
+        }),
+        Ok(None) => out.push(item("locked", CheckState::Ok)),
+        Err(e) => out.push(unknown("locked", &e.to_string())),
+    }
+    // Approvals saved in the worktree go with it (BG-53).
+    let local = w.chat_dir().join(".claude").join("settings.local.json");
+    if local.is_file() {
+        out.push(RemovalItem { count: 1, ..item("savedApprovals", CheckState::Warns) });
+    }
+    if !chats.is_empty() {
+        out.push(RemovalItem {
+            count: u32::try_from(chats.len()).unwrap_or(u32::MAX),
+            ..item("chats", CheckState::Warns)
+        });
+    }
+    Ok(out)
+}
+
+fn removable(rt: &Runtime, id: &WorktreeId) -> Result<(Worktree, Arc<Git>), CommandError> {
+    let w = worktree_row(rt, id)?;
+    if w.is_removed() {
+        return Err(CommandError::refused("worktreeRemoved", "this worktree was removed already"));
+    }
+    Ok((w, rt.worktrees.git(rt)?))
+}
+
+fn check_blocking(rt: &Runtime, id: &WorktreeId) -> Result<RemovalCheck, CommandError> {
+    let (w, git) = removable(rt, id)?;
+    let checks = if w.path.is_dir() { checks(rt, &git, &w)? } else { Vec::new() };
+    Ok(summary(w, checks))
+}
+
+fn summary(worktree: Worktree, checks: Vec<RemovalItem>) -> RemovalCheck {
+    let can_remove = !checks.iter().any(|c| c.state == CheckState::Blocks);
+    let needs_confirm = checks.iter().filter(|c| c.state == CheckState::Unknown).map(|c| c.id.clone()).collect();
+    RemovalCheck { worktree, checks, can_remove, needs_confirm }
+}
+
+fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Result<RemovalDone, CommandError> {
+    let _busy = rt.worktrees.begin(id.as_str())?;
+    let (w, git) = removable(rt, id)?;
+    let repo = if w.main_checkout.is_dir() { w.main_checkout.clone() } else { w.path.clone() };
+    if !w.path.is_dir() {
+        // The folder is gone already: forget it in git and here.
+        git.worktree_prune(&repo).map_err(git_error)?;
+        rt.db()?.set_worktree_removed(&w.id, now())?;
+        return Ok(RemovalDone { links_removed: 0 });
+    }
+    // The checks run again at the click: what the dialog showed may be stale.
+    let check = summary(w.clone(), checks(rt, &git, &w)?);
+    if !check.can_remove {
+        let blocking: Vec<&str> =
+            check.checks.iter().filter(|c| c.state == CheckState::Blocks).map(|c| c.id.as_str()).collect();
+        return Err(CommandError::refused(
+            "worktreeNotClean",
+            format!("the worktree cannot be removed yet: {}", blocking.join(", ")),
+        ));
+    }
+    if let Some(missing) = check.needs_confirm.iter().find(|c| !confirmed.contains(c)) {
+        return Err(CommandError::refused(
+            "confirmationNeeded",
+            format!("confirm the check that could not run: {missing}"),
+        ));
+    }
+    let removed = links::remove_links(&w.path).map_err(|e| CommandError::refused("linksUnremovable", e.to_string()))?;
+    if let Err(e) = git.worktree_remove(&repo, &w.path, !removed.is_empty()) {
+        if w.path.exists() {
+            return Err(git_error(e));
+        }
+        git.worktree_prune(&repo).map_err(git_error)?;
+    }
+    if let Some(parent) = w.path.parent()
+        && dardanus_git::path_within(parent, &rt.adapter.config().paths.worktrees())
+    {
+        // `<repo-hash>\` goes once it is empty; never anything with content.
+        let _ = std::fs::remove_dir(parent);
+    }
+    rt.db()?.set_worktree_removed(&w.id, now())?;
+    tracing::info!(worktree = %w.id, links = removed.len(), "worktree removed");
+    Ok(RemovalDone { links_removed: u32::try_from(removed.len()).unwrap_or(u32::MAX) })
+}
+
+async fn blocking<T: Send + 'static>(
+    rt: &State<'_, Arc<Runtime>>,
+    f: impl FnOnce(&Runtime) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let rt = Arc::clone(rt);
+    tauri::async_runtime::spawn_blocking(move || f(&rt)).await.map_err(CommandError::join)?
+}
+
+/// What "New chat in a worktree" would do in `project_id` (reads only; runs no hook).
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_plan(rt: State<'_, Arc<Runtime>>, project_id: ProjectId) -> Result<WorktreePlan, CommandError> {
+    blocking(&rt, move |rt| plan_blocking(rt, &project_id)).await
+}
+
+/// Makes the worktree `dardanus/<name>` from `base` (the user's click in the create
+/// dialog). Refused with `trustRequired` until the project folder is trusted, with
+/// `worktreeExists` when the name is taken, and with git's codes.
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_create(
+    rt: State<'_, Arc<Runtime>>,
+    project_id: ProjectId,
+    base: String,
+    name: String,
+) -> Result<WorktreeCreated, CommandError> {
+    blocking(&rt, move |rt| create_blocking(rt, &project_id, &base, &name)).await
+}
+
+/// Dardanus worktrees (of one project, or all), removed ones included (their chats still
+/// show the branch).
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_list(
+    rt: State<'_, Arc<Runtime>>,
+    project_id: Option<ProjectId>,
+) -> Result<Vec<Worktree>, CommandError> {
+    blocking(&rt, move |rt| Ok(rt.db()?.list_worktrees(project_id.as_ref(), true)?)).await
+}
+
+/// The BG-56 checks before "Remove worktree…" (reads only).
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_removal_check(
+    rt: State<'_, Arc<Runtime>>,
+    worktree_id: WorktreeId,
+) -> Result<RemovalCheck, CommandError> {
+    blocking(&rt, move |rt| check_blocking(rt, &worktree_id)).await
+}
+
+/// Removes the worktree on the user's click: the checks run again; refused with
+/// `worktreeNotClean` while one blocks and `confirmationNeeded` while a check that could
+/// not run is not in `confirmed`. The branch stays.
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_remove(
+    rt: State<'_, Arc<Runtime>>,
+    worktree_id: WorktreeId,
+    confirmed: Vec<String>,
+) -> Result<RemovalDone, CommandError> {
+    blocking(&rt, move |rt| remove_blocking(rt, &worktree_id, &confirmed)).await
+}
+
+/// Opens Explorer on the worktree's folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn worktree_open_folder(rt: State<'_, Arc<Runtime>>, worktree_id: WorktreeId) -> Result<(), CommandError> {
+    blocking(&rt, move |rt| {
+        let w = worktree_row(rt, &worktree_id)?;
+        crate::platform::open_folder(&w.chat_dir()).map_err(|e| CommandError::refused("worktreeMissing", e.to_string()))
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dardanus_core::Paths;
+
+    fn git_env(tmp: &Path) -> Vec<(String, String)> {
+        let config = tmp.join("gitconfig");
+        std::fs::write(&config, "[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
+            .unwrap();
+        let mut env: Vec<(String, String)> =
+            std::env::vars().filter(|(k, _)| !k.to_ascii_uppercase().starts_with("GIT_")).collect();
+        env.push(("GIT_CONFIG_GLOBAL".into(), config.display().to_string()));
+        env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
+        env
+    }
+
+    /// Test setup only (commits happen in temporary repositories).
+    fn run_git(env: &[(String, String)], exe: &Path, dir: &Path, args: &[&str]) {
+        let out = std::process::Command::new(exe)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    struct Fixture {
+        _tmp: tempfile::TempDir,
+        rt: Arc<Runtime>,
+        project: Project,
+        repo: PathBuf,
+        hook_log: PathBuf,
+        env: Vec<(String, String)>,
+        exe: PathBuf,
+    }
+
+    impl Fixture {
+        fn git(&self, dir: &Path, args: &[&str]) {
+            run_git(&self.env, &self.exe, dir, args);
+        }
+    }
+
+    /// A repository like this one: `core.hooksPath = .githooks` with a post-checkout hook
+    /// that logs each run, a `.worktreeinclude` and ignored files, registered as a project.
+    /// `None` when the machine has no usable git.
+    fn fixture() -> Option<Fixture> {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = git_env(tmp.path());
+        let git = match Git::discover(env.clone()) {
+            Ok(g) => g,
+            Err(e) => {
+                eprintln!("no usable git ({e}); skipped");
+                return None;
+            }
+        };
+        let exe = git.exe().to_path_buf();
+        let repo = tmp.path().join("repo");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::create_dir_all(repo.join(".githooks")).unwrap();
+        std::fs::write(repo.join("src").join("lib.rs"), "pub fn f() {}\n").unwrap();
+        std::fs::write(repo.join(".gitignore"), ".env\ntarget/\n.credentials.json\n").unwrap();
+        std::fs::write(repo.join(".worktreeinclude"), ".env\n.credentials.json\n").unwrap();
+        let hook_log = tmp.path().join("hook.log");
+        let log = hook_log.display().to_string().replace('\\', "/");
+        let hook = format!("#!/bin/sh\necho ran >> '{log}'\n");
+        std::fs::write(repo.join(".githooks").join("post-checkout"), hook).unwrap();
+        run_git(&env, &exe, &repo, &["init", "-q", "-b", "main"]);
+        run_git(&env, &exe, &repo, &["config", "core.hooksPath", ".githooks"]);
+        run_git(&env, &exe, &repo, &["add", "-A"]);
+        run_git(&env, &exe, &repo, &["commit", "-q", "-m", "init"]);
+        std::fs::write(repo.join(".env"), "DEV=1\n").unwrap();
+        std::fs::write(repo.join(".credentials.json"), "{}").unwrap();
+        let paths = Paths { root: tmp.path().join("dh") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        rt.worktrees.set_git(git);
+        let project = Project { id: ProjectId::new("p1"), name: "repo".into(), path: repo.clone(), repo: None };
+        rt.db().unwrap().upsert_project(&project).unwrap();
+        Some(Fixture { _tmp: tmp, rt, project, repo, hook_log, env, exe })
+    }
+
+    fn trust_project(f: &Fixture) {
+        let s = crate::trust::status_of(&f.rt, &f.project.id, None, None).unwrap();
+        crate::trust::accept(&f.rt, &f.project.id, &s.fingerprint, None, None).unwrap();
+    }
+
+    fn create(f: &Fixture) -> WorktreeCreated {
+        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
+        create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap()
+    }
+
+    fn check_of(check: &RemovalCheck, id: &str) -> RemovalItem {
+        check.checks.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| panic!("no check {id}"))
+    }
+
+    #[test]
+    fn creation_waits_for_the_projects_trust_and_names_the_hook() {
+        let Some(f) = fixture() else { return };
+        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
+        assert_eq!(plan.problem, None, "{:?}", plan.problem_detail);
+        assert!(!plan.trusted);
+        assert_eq!(plan.default_base.as_deref(), Some("main"));
+        assert!(plan.branch.starts_with("dardanus/") && plan.path.ends_with(&plan.name));
+        assert!(dardanus_git::path_within(Path::new(&plan.path), &f.rt.adapter.config().paths.worktrees()));
+        assert_eq!(plan.location, "dardanusHome");
+        // Before the project's trust: refused, and nothing ran or was made.
+        let err = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("trustRequired"));
+        assert!(!f.hook_log.exists(), "the hook must not run before the trust");
+        assert!(!Path::new(&plan.path).exists());
+        // After it, the dialog names the hook and its resolved path.
+        trust_project(&f);
+        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
+        assert!(plan.trusted);
+        assert_eq!(plan.hooks_path_setting.as_deref(), Some(".githooks"));
+        assert_eq!(plan.hooks.len(), 1);
+        assert_eq!(plan.hooks[0].name, "post-checkout");
+        let fixture_hook = f.repo.join(".githooks").join("post-checkout");
+        assert!(dardanus_git::same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
+        assert_eq!(plan.includes, [".env"], "protected names are never offered");
+        assert_eq!(plan.includes_total, 1);
+
+        let made = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap();
+        let w = &made.worktree;
+        assert_eq!(w.branch, plan.branch);
+        assert_eq!(made.warning, None);
+        assert!(w.path.join("src").join("lib.rs").is_file());
+        assert_eq!(std::fs::read_to_string(&f.hook_log).unwrap().trim(), "ran", "the hook ran once");
+        assert_eq!(std::fs::read_to_string(w.path.join(".env")).unwrap(), "DEV=1\n");
+        assert!(!w.path.join(".credentials.json").exists(), "never a brief 3.2 name");
+        assert_eq!((made.copied, made.skipped), (1, 1));
+        assert!(w.ports.is_some());
+        assert!(dardanus_git::same_path(&w.main_checkout, &f.repo));
+        let git = f.rt.worktrees.git(&f.rt).unwrap();
+        assert!(git.branch_exists(&f.repo, &w.branch).unwrap());
+        // The out-of-repo location needs no exclude line (the in-repo one is tested in
+        // dardanus_git::location).
+        let exclude = f.repo.join(".git").join("info").join("exclude");
+        assert!(!std::fs::read_to_string(exclude).unwrap_or_default().contains(location::EXCLUDE_LINE));
+        assert_eq!(f.rt.db().unwrap().list_worktrees(Some(&f.project.id), false).unwrap(), vec![w.clone()]);
+        // The same name again: refused.
+        let again = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap_err();
+        assert_eq!(again.code.as_deref(), Some("worktreeExists"));
+    }
+
+    #[test]
+    fn the_worktree_folder_asks_for_its_own_trust() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let w = create(&f).worktree;
+        let err = crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("trustRequired"));
+        let s = crate::trust::status_of(&f.rt, &f.project.id, None, Some(&w.id)).unwrap();
+        assert!(!s.trusted);
+        assert!(dardanus_git::same_path(Path::new(&s.folder), &w.chat_dir()));
+        crate::trust::accept(&f.rt, &f.project.id, &s.fingerprint, None, Some(&w.id)).unwrap();
+        assert!(crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).is_ok());
+        assert!(crate::trust::require_trusted(&f.rt, &f.project).is_ok(), "the project's own trust stays");
+        assert!(usable(&f.rt, &f.project, &w.id).is_ok());
+    }
+
+    #[test]
+    fn removal_is_refused_with_the_changed_files_listed() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let w = create(&f).worktree;
+        std::fs::write(w.path.join("src").join("lib.rs"), "changed\n").unwrap();
+        std::fs::write(w.path.join("notes.md"), "new\n").unwrap();
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert!(!check.can_remove);
+        assert_eq!(check_of(&check, "changes").state, CheckState::Blocks);
+        assert_eq!(check_of(&check, "changes").items, ["src/lib.rs"]);
+        assert_eq!(check_of(&check, "untracked").items, ["notes.md"]);
+        assert_eq!(check_of(&check, "outsideSessions").state, CheckState::Unknown);
+        assert_eq!(check_of(&check, "locked").state, CheckState::Ok);
+        assert_eq!(check_of(&check, "liveChats").state, CheckState::Ok);
+        assert_eq!(check.needs_confirm, ["outsideSessions"]);
+        let err = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("worktreeNotClean"));
+        assert!(err.message.contains("changes") && err.message.contains("untracked"), "{}", err.message);
+        assert!(w.path.join("notes.md").is_file(), "nothing was removed");
+        // A commit past the base only warns: the branch keeps it.
+        std::fs::remove_file(w.path.join("notes.md")).unwrap();
+        f.git(&w.path, &["commit", "-q", "-am", "work"]);
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert!(check.can_remove, "{:?}", check.checks);
+        let past = check_of(&check, "commitsPastBase");
+        assert_eq!((past.state, past.count), (CheckState::Warns, 1));
+        // A lock blocks.
+        f.git(&f.repo, &["worktree", "lock", "--reason", "on a USB disk", &w.path.display().to_string()]);
+        let locked = check_of(&check_blocking(&f.rt, &w.id).unwrap(), "locked");
+        assert_eq!((locked.state, locked.detail.as_deref()), (CheckState::Blocks, Some("on a USB disk")));
+        f.git(&f.repo, &["worktree", "unlock", &w.path.display().to_string()]);
+        // The check that could not run must be confirmed.
+        let err = remove_blocking(&f.rt, &w.id, &[]).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("confirmationNeeded"));
+        remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap();
+        assert!(!w.path.exists());
+        let git = f.rt.worktrees.git(&f.rt).unwrap();
+        assert!(git.branch_exists(&f.repo, &w.branch).unwrap(), "the branch stays");
+        assert!(f.rt.db().unwrap().get_worktree(&w.id).unwrap().unwrap().is_removed());
+        assert_eq!(usable(&f.rt, &f.project, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
+        assert_eq!(check_blocking(&f.rt, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_inside_the_worktree_leaves_its_target_untouched() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let w = create(&f).worktree;
+        let precious = f.repo.parent().unwrap().join("precious");
+        std::fs::create_dir_all(&precious).unwrap();
+        std::fs::write(precious.join("keep.txt"), "keep").unwrap();
+        // In an ignored folder, where package managers put theirs (node_modules).
+        std::fs::create_dir_all(w.path.join("target")).unwrap();
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(w.path.join("target").join("link"))
+            .arg(&precious)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert!(check.can_remove, "{:?}", check.checks);
+        let done = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap();
+        assert_eq!(done.links_removed, 1);
+        assert!(!w.path.exists());
+        assert_eq!(std::fs::read_to_string(precious.join("keep.txt")).unwrap(), "keep", "the target is untouched");
+    }
+
+    #[test]
+    fn plans_say_why_no_worktree_can_be_made() {
+        let Some(f) = fixture() else { return };
+        let plain = f.repo.parent().unwrap().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        let other = Project { id: ProjectId::new("p2"), name: "plain".into(), path: plain, repo: None };
+        f.rt.db().unwrap().upsert_project(&other).unwrap();
+        let plan = plan_blocking(&f.rt, &other.id).unwrap();
+        assert_eq!(plan.problem.as_deref(), Some("notARepository"));
+        assert!(plan.git.is_some());
+        assert_eq!(relative(Path::new(r"C:\Src\Repo\packages\app"), Path::new(r"c:\src\repo")), r"packages\app");
+        assert_eq!(relative(Path::new(r"C:\src\repo"), Path::new(r"C:\src\repo\")), "");
+        assert_eq!(relative(Path::new(r"D:\elsewhere"), Path::new(r"C:\src\repo")), "");
+        assert!(protected_include("config/.credentials.json"));
+        assert!(protected_include("backups/x"));
+        assert!(protected_include(".claude.json"));
+        assert!(!protected_include(".env"));
+    }
+}
