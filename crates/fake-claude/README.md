@@ -243,7 +243,8 @@ Presets (`FAKE_CLAUDE_MCP`):
   - init `plugin_errors` is `[{plugin: "broken-kit", type: "hooks-invalid", message, path}]`; without the knob the key is absent;
   - init `agents` adds `issue-kit:triager` and `reviewer`, and `initialize` `agents` adds their rows (the first with `model: "sonnet"`);
   - init `slash_commands` and `initialize` `commands` add `release-notes`, `issue-kit:triage`, `mcp__issues__summarize` and `anthropic-skills:pdf` (descriptions and argument hints in `initialize`);
-  - `initialize` `available_output_styles` adds `issue-kit:Terse`.
+  - `initialize` `available_output_styles` adds `issue-kit:Terse`;
+  - the `skill` prompt's Skill call uses the plugin's `issue-kit:triage-plus`, and the `agent` prompt's subagent is the plugin's `issue-kit:triager` (W3-02c's source chips).
 - init always carries `terminal_slash_commands: ["config", "login", "theme", "vim"]`.
 
 ### Legacy shapes

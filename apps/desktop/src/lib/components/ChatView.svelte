@@ -31,6 +31,7 @@
   import LineageDivider from './chat/LineageDivider.svelte';
   import ChatComposer from './chat/ChatComposer.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import { provideRowSources } from './chat/rows/sources';
   import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
@@ -45,6 +46,8 @@
   // Stored terminal (PTY) chats cannot continue on the structured transport.
   let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
+  // The rows' source chips read this chat's servers and breakdown (W3-02c).
+  provideRowSources(() => live);
   let project = $derived(app.project(chat.session.projectId));
   let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
 

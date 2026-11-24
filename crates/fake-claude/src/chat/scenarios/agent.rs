@@ -1,4 +1,5 @@
-//! `agent`: an Explore subagent that reads the README; its messages carry
+//! `agent`: an Explore subagent (with `FAKE_CLAUDE_EXTENSIONS=rich` the plugin's
+//! `issue-kit:triager`, W3-02c) that reads the README; its messages carry
 //! `parent_tool_use_id` (its text only with `--forward-subagent-text`). The call is
 //! `Agent` in `tool_use` (init lists the tool as `Task`). An ask rule of `--settings` for
 //! Read makes the subagent's Read ask, with its `agent_id`.
@@ -13,7 +14,8 @@ impl Chat {
     pub(super) fn subagent(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let task = self.tool_id();
         let agent_id = format!("a{}", self.s.rng.hex(16));
-        let input = json!({ "subagent_type": "Explore", "description": "Look around", "prompt": "Find the README" });
+        let agent_type = if self.rich { "issue-kit:triager" } else { "Explore" };
+        let input = json!({ "subagent_type": agent_type, "description": "Look around", "prompt": "Find the README" });
         self.model_call(
             acc,
             vec![json!({ "type": "tool_use", "id": task, "name": "Agent", "input": input })],
@@ -56,7 +58,7 @@ impl Chat {
             None,
             super::results::agent_completed(
                 &agent_id,
-                "Explore",
+                agent_type,
                 "Find the README",
                 found,
                 2 * self.delay.as_millis() as u64,

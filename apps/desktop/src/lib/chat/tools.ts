@@ -4,6 +4,7 @@
 // and which rows fold into one group. Everything is text.
 
 import { diffCounts, editDiffs, type DiffCounts, type EditDiff } from '$lib/cards/diff';
+import { skillChip } from '$lib/extensions/chips';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import { safeHref } from '$lib/markdown';
@@ -375,8 +376,12 @@ export function toolView(tool: ToolLike, cwd: string | null, diffs: EditDiff[] |
       return background && tool.phase === 'done' ? { ...v, verb: 'tool.workflow.started' } : v;
     }
     case 'skill': {
-      const name = (str(f.skill) ?? str(f.name) ?? '').replace(/^\//u, '');
-      return view('skill', name || tool.name, name || tool.name, null, oneLine(f.args));
+      const full = (str(f.skill) ?? str(f.name) ?? '').replace(/^\//u, '');
+      if (!full) return view('skill', tool.name, tool.name, null, oneLine(f.args));
+      // "Used skill triage (issue-kit)": a plugin's or the account's skill by its name
+      // (W3-02c); the row adds a source a context breakdown reported for a plain name.
+      const chip = skillChip(full);
+      return view('skill', chip.name, full, chip.from, oneLine(f.args));
     }
     case 'message': {
       const to = str(f.to) ?? str(f.recipient) ?? str(f.project) ?? str(f.session) ?? '';
