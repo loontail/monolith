@@ -4,7 +4,7 @@
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import type { ProfileView, SignInState } from '$lib/runtime/types';
+import { NO_ACCOUNT_META, type ProfileView, type SignInState } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
 import { fail, later, ok, okData, wait, type MockArea } from './registry';
 
@@ -69,6 +69,7 @@ export function mockView(
     loginTerminal: null,
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
+    account: NO_ACCOUNT_META,
     ...extra,
   };
 }

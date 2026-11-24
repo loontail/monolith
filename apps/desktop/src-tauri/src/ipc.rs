@@ -235,6 +235,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_removal_check,
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
+            // ---- Accounts (accounts.rs) ----
+            crate::accounts::account_settings_get,
+            crate::accounts::project_set_default_profile,
+            crate::accounts::account_rules_set,
+            crate::accounts::profile_set_kind,
+            crate::accounts::session_terminal_command,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -354,6 +360,11 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
+            "accountSettingsGet",
+            "projectSetDefaultProfile",
+            "accountRulesSet",
+            "profileSetKind",
+            "sessionTerminalCommand",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

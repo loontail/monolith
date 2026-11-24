@@ -5,7 +5,7 @@
 import type { Profile } from '$lib/ipc/client';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { ProfileView, SignInState } from '$lib/runtime/types';
+import { NO_ACCOUNT_META, type ProfileView, type SignInState } from '$lib/runtime/types';
 
 /** Eight swatches for new accounts (colour is identity here, never state). */
 export const ACCOUNT_COLORS: readonly string[] = [
@@ -111,6 +111,7 @@ export function viewFromProfile(profile: Profile): ProfileView {
     loginTerminal: null,
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
+    account: NO_ACCOUNT_META,
   };
 }
 
