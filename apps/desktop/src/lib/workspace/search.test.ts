@@ -70,10 +70,26 @@ describe('find in files (W4-05)', () => {
       exclude: [],
       includeIgnored: false,
     };
-    expect(replacer(opts, '${v}:$1 $$')('a=12')).toBe('12:a $');
+    // The same cases as search.rs: what the preview shows is what is written.
+    const rust = { ...opts, pattern: '(\\w)=(?P<v>\\d+)(z)?' };
+    for (const [replacement, want] of [
+      ['$1_suffix', 'a_suffix'],
+      ['$1abc', 'aabc'],
+      ['${1}0', 'a0'],
+      ['${v}:$1 $$', '12:a $'],
+      ['$0!', 'a=12!'],
+      ['$price', '$price'],
+      ['${nope}', '${nope}'],
+      ['$9', '$9'],
+      ['[$3]', '[]'],
+      ['100$', '100$'],
+      ['${', '${'],
+    ] as const)
+      expect(replacer(rust, replacement)('a=12'), replacement).toBe(want);
     expect(replacer({ ...opts, regex: false }, '$1')('a=12')).toBe('$1');
-    // A pattern the browser cannot read: the raw replacement.
-    expect(replacer({ ...opts, pattern: '(?P<v>x)' }, 'r')('x')).toBe('r');
+    // A pattern the browser cannot read, or a match it does not see: as typed.
+    expect(replacer({ ...opts, pattern: '(?i)x' }, '$0!')('x')).toBe('$0!');
+    expect(replacer({ ...opts, pattern: '\\w+' }, '<$0>')('слово')).toBe('<$0>');
   });
 
   it('plans a replace without dismissed, unsaved, view-only or lossy files', () => {

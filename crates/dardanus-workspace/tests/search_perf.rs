@@ -40,7 +40,8 @@ fn quick_open(ws: &Workspace, root: &dardanus_core::RootId, query: &str) -> (Dur
     }
 }
 
-fn search(ws: &Workspace, root: &dardanus_core::RootId, pattern: &str, regex: bool) {
+/// Searches once and prints it; returns when the first results arrived.
+fn search(ws: &Workspace, root: &dardanus_core::RootId, pattern: &str, regex: bool) -> Option<Duration> {
     let opts = SearchOptions { pattern: pattern.into(), regex, ..Default::default() };
     let start = Instant::now();
     let mut first = None;
@@ -61,6 +62,7 @@ fn search(ws: &Workspace, root: &dardanus_core::RootId, pattern: &str, regex: bo
         s.searched,
         s.skipped_large
     );
+    first
 }
 
 fn root_of(ws: &Workspace, path: &Path) -> dardanus_core::RootId {
@@ -95,12 +97,12 @@ fn first_results_on_a_200k_file_tree() {
     let root = root_of(&ws, &base);
     let (first, all, n) = quick_open(&ws, &root, "item_1234_056");
     eprintln!("  quick open: first answer {:.0} ms, index complete {:.0} ms, {n} entries", ms(first), ms(all));
-    let start = Instant::now();
-    search(&ws, &root, "needle", false);
-    let first_search = start.elapsed();
-    search(&ws, &root, r"needle \d+", true);
-    assert!(first < Duration::from_millis(300), "quick open: {first:?}");
-    assert!(first_search < Duration::from_secs(60));
+    let literal = search(&ws, &root, "needle", false);
+    let regex = search(&ws, &root, r"needle \d+", true);
+    let limit = Duration::from_millis(300);
+    assert!(first < limit, "quick open: {first:?}");
+    assert!(literal.is_some_and(|f| f < limit), "search: {literal:?}");
+    assert!(regex.is_some_and(|f| f < limit), "regex search: {regex:?}");
 }
 
 #[test]
@@ -117,6 +119,9 @@ fn numbers_for_a_real_folder() {
         let r = ws.quick_open(&root, q, 50, false).unwrap();
         eprintln!("  query {q:?}: {:.1} ms, best {:?}", ms(t.elapsed()), r.items.first().map(|i| &i.path));
     }
+    // The first search reads every file (cold when nothing read them before); the same
+    // search again, then others, find them in the system's cache.
+    search(&ws, &root, "fn ", false);
     search(&ws, &root, "fn ", false);
     search(&ws, &root, "the", false);
     search(&ws, &root, "zq-never-there-7f3a", false);

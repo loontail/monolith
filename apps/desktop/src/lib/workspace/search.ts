@@ -79,26 +79,70 @@ export function lineParts(
   return parts;
 }
 
+/** A regex replacement's piece: text, or a group by its number or name. */
+type Piece = { text: string } | { group: number } | { name: string };
+
+/**
+ * Reads a regex replacement as the core does (`pieces` in search.rs): `$$` is a dollar, `$N`
+ * and `${N}` a group by number, `${name}` one by name; anything else is text as typed.
+ */
+function replacementPieces(replacement: string, groups: number, names: readonly string[]): Piece[] {
+  const out: Piece[] = [];
+  let rest = replacement;
+  for (let at = rest.indexOf('$'); at >= 0; at = rest.indexOf('$')) {
+    out.push({ text: rest.slice(0, at) });
+    const after = rest.slice(at + 1);
+    const digits = /^\d+/u.exec(after)?.[0] ?? '';
+    let taken = digits.length;
+    // The longest number that is a group: `$10` is group 1 and a `0` without a group 10.
+    while (taken > 0 && Number(digits.slice(0, taken)) > groups) taken--;
+    const name = /^\{([^}]*)\}/u.exec(after)?.[1];
+    if (after.startsWith('$')) {
+      out.push({ text: '$' });
+      rest = after.slice(1);
+    } else if (taken > 0) {
+      out.push({ group: Number(digits.slice(0, taken)) });
+      rest = after.slice(taken);
+    } else if (name !== undefined && /^\d+$/u.test(name) && Number(name) <= groups) {
+      out.push({ group: Number(name) });
+      rest = after.slice(name.length + 2);
+    } else if (name !== undefined && names.includes(name)) {
+      out.push({ name });
+      rest = after.slice(name.length + 2);
+    } else {
+      out.push({ text: '$' });
+      rest = after;
+    }
+  }
+  out.push({ text: rest });
+  return out;
+}
+
 /**
  * What a match becomes, for the preview only (the core does the real replace): the text
- * itself, or for a regex the replacement with `$1`, `${1}`, `${name}` and `$$` filled in by
- * the browser's regex engine. When that engine reads the pattern differently, the raw text.
+ * itself, or for a regex the replacement with its groups. The browser's engine finds the
+ * groups; when it cannot read the pattern, or does not match what the core matched, the
+ * preview shows the replacement as typed.
  */
 export function replacer(options: SearchOptions, replacement: string): (matched: string) => string {
   if (!options.regex) return () => replacement;
   let re: RegExp;
+  let pieces: Piece[];
   try {
-    re = new RegExp(`^(?:${options.pattern})$`, options.caseSensitive ? 'u' : 'iu');
+    // Rust also writes a named group `(?P<name>`.
+    const pattern = options.pattern.replaceAll('(?P<', '(?<');
+    re = new RegExp(`^(?:${pattern})$`, options.caseSensitive ? 'u' : 'iu');
+    const probe = new RegExp(`(?:${pattern})|`, 'u').exec('');
+    pieces = replacementPieces(replacement, (probe?.length ?? 1) - 1, Object.keys(probe?.groups ?? {}));
   } catch {
     return () => replacement;
   }
-  const js = replacement.replace(/\$\{(\d+)\}/gu, '$$$1').replace(/\$\{(\w+)\}/gu, '$$<$1>');
   return (matched) => {
-    try {
-      return re.test(matched) ? matched.replace(re, js) : replacement;
-    } catch {
-      return replacement;
-    }
+    const m = re.exec(matched);
+    if (!m) return replacement;
+    return pieces
+      .map((p) => ('text' in p ? p.text : (('group' in p ? m[p.group] : m.groups?.[p.name]) ?? '')))
+      .join('');
   };
 }
 

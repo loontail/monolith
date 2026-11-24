@@ -16,7 +16,7 @@
 //!   decoded with errors, and written through the editor's write path (`write.rs`: the
 //!   version check again, the file's encoding and BOM, line breaks as they are, view-only
 //!   files refused). Only the lines the user kept change; every match on them is replaced,
-//!   with `$1` and `${name}` from a regex.
+//!   with `$1` and `${name}` from a regex ([`pieces`]).
 //!
 //! Nothing here logs a path, a pattern or contents.
 
@@ -268,18 +268,79 @@ impl Ctx<'_> {
     }
 }
 
-/// Replaces every match on a line's body: `$1`, `${name}` and `$$` from a regex, the text
-/// itself otherwise. Returns the new body and the count; `None` when the result is not UTF-8
-/// (a byte-level regex split a character).
+/// A piece of a regex replacement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Piece {
+    Text(String),
+    Group(usize),
+}
+
+/// Reads a regex replacement: `$$` is a dollar, `$N` and `${N}` a group by number, `${name}`
+/// one by name; anything else is text as typed, a group the pattern does not have included.
+/// The UI's preview (`lib/workspace/search.ts`) reads it the same way, so what the user
+/// confirmed is what is written. (The grep crates' own interpolation reads `$1_x` as a group
+/// named `1_x` and writes nothing for it.)
+fn pieces(m: &RegexMatcher, with: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let mut text = String::new();
+    let mut rest = with;
+    while let Some(at) = rest.find('$') {
+        text.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        // The longest number that is a group: `$10` is group 1 and a `0` without a group 10.
+        let number =
+            (1..=digits).rev().find_map(|n| after[..n].parse().ok().filter(|g| *g < m.capture_count()).map(|g| (g, n)));
+        let braced = after.strip_prefix('{').and_then(|b| b.split_once('}')).and_then(|(name, _)| {
+            let group = match name.parse::<usize>() {
+                Ok(n) => Some(n).filter(|n| *n < m.capture_count()),
+                Err(_) => m.capture_index(name),
+            };
+            group.map(|g| (g, name.len() + 2))
+        });
+        if let Some(tail) = after.strip_prefix('$') {
+            text.push('$');
+            rest = tail;
+        } else if let Some((group, len)) = number.or(braced) {
+            if !text.is_empty() {
+                out.push(Piece::Text(std::mem::take(&mut text)));
+            }
+            out.push(Piece::Group(group));
+            rest = &after[len..];
+        } else {
+            text.push('$');
+            rest = after;
+        }
+    }
+    text.push_str(rest);
+    if !text.is_empty() {
+        out.push(Piece::Text(text));
+    }
+    out
+}
+
+/// Replaces every match on a line's body: with the groups of [`pieces`] for a regex, with the
+/// text itself otherwise. Returns the new body and the count; `None` when the result is not
+/// UTF-8 (a byte-level regex split a character).
 fn replace_line(m: &RegexMatcher, regex: bool, line: &[u8], with: &str) -> Option<(String, u32)> {
     let mut dst = Vec::with_capacity(line.len() + with.len());
     let mut n = 0u32;
     if regex {
+        let parts = pieces(m, with);
         let mut caps = m.new_captures().ok()?;
         m.replace_with_captures(line, &mut caps, &mut dst, |caps, dst| {
             if caps.get(0).is_some_and(|whole| !whole.is_empty()) {
                 n += 1;
-                caps.interpolate(|name| m.capture_index(name), line, with.as_bytes(), dst);
+                for part in &parts {
+                    match part {
+                        Piece::Text(t) => dst.extend_from_slice(t.as_bytes()),
+                        Piece::Group(g) => {
+                            if let Some(hit) = caps.get(*g) {
+                                dst.extend_from_slice(&line[hit]);
+                            }
+                        }
+                    }
+                }
             }
             true
         })
@@ -561,6 +622,27 @@ mod tests {
         assert_eq!(got[0].preview.encode_utf16().count(), PREVIEW_UNITS);
         assert!(got[0].preview.starts_with(&"a".repeat(26)) && got[0].preview[26..].starts_with("needle"));
         assert_eq!(got[0].matches, [MatchRange { start: 1000, end: 1006 }]);
+    }
+
+    /// The same cases as `search.test.ts`: what the preview shows is what is written.
+    #[test]
+    fn replacement_groups_read_as_the_preview_reads_them() {
+        let c = compile(&SearchOptions { regex: true, ..opts(r"(\w)=(?P<v>\d+)(z)?") }).unwrap();
+        for (with, want) in [
+            ("$1_suffix", "a_suffix"),
+            ("$1abc", "aabc"),
+            ("${1}0", "a0"),
+            ("${v}:$1 $$", "12:a $"),
+            ("$0!", "a=12!"),
+            ("$price", "$price"),
+            ("${nope}", "${nope}"),
+            ("$9", "$9"),
+            ("[$3]", "[]"),
+            ("100$", "100$"),
+            ("${", "${"),
+        ] {
+            assert_eq!(replace_text(&c, "a=12", &[1].into(), with).unwrap().0, want, "{with}");
+        }
     }
 
     #[test]
