@@ -191,7 +191,7 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-**Paused 2026-11-24 (the user shut the PC down).** All agents are stopped. The worktrees remain on disk; their uncommitted work is kept there. To resume, give each package back to an agent with its roadmap section, and say "continue from the worktree state":
+**Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
 - **W2-05 (timeline and tool rows):** `E:\workspace\dardanus-wt\w2-05`, `task/w2-05`. 4 commits, some changes uncommitted. Port 1475/9275.
 - **W2-07a (composer, chips, Fable confirmation, Session popover):** `E:\workspace\dardanus-wt\w2-07a`. 1 commit, about 30 files changed but not committed. Port 1477/9277.
 - **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
