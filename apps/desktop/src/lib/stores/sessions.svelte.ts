@@ -40,6 +40,7 @@ import {
 import { needsTrust } from '$lib/sessions/state';
 import { ActivityStore, SessionActivity } from './activity.svelte';
 import { AlertsStore, SessionAlerts } from './alerts.svelte';
+import { BranchStore, type BranchRequest } from './branch.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
@@ -48,6 +49,7 @@ import { OptionsStore, SessionOptions } from './options.svelte';
 import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
+export type { BranchRequest } from './branch.svelte';
 export type { CardEntry } from './cards.svelte';
 export type { StartRequest } from './home.svelte';
 export type { InitInfo, SessionAction } from './sessionParts';
@@ -177,8 +179,9 @@ export interface TrustPrompt {
   /**
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
+   * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch';
 }
 
 export interface SessionHooks {
@@ -226,6 +229,8 @@ export class SessionsStore {
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
+  /** Branch chat (W3-12). */
+  readonly branches: BranchStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -260,6 +265,7 @@ export class SessionsStore {
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);
+    this.branches = new BranchStore(ctx);
     this.#parts = [
       this.cards,
       this.bypass,
@@ -331,6 +337,11 @@ export class SessionsStore {
 
   dismissStartError(): void {
     this.home.dismissStartError();
+  }
+
+  /** Branch chat on the dialog's button (W3-12; stores/branch.svelte.ts). */
+  branch(request: BranchRequest): Promise<Result<SessionId> | null> {
+    return this.branches.branch(request);
   }
 
   loadProfileModels(profileId: ProfileId): Promise<void> {

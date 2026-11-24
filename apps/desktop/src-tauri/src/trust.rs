@@ -130,13 +130,25 @@ fn inspect(project: &Project, worktree: Option<&Worktree>) -> Result<TrustReport
 /// The profile's config folder and the conversation a resume of `session` continues: the
 /// open chat's own (it may have moved on), else the stored session's latest.
 fn mods_place(rt: &Runtime, session: &Session) -> Option<(PathBuf, String)> {
+    mods_place_of(rt, session).map(|(dir, id, _)| (dir, id))
+}
+
+/// [`mods_place`], and whether it is the parent's: a branch whose fork is still to be made
+/// (its own conversation has no transcript yet) resumes its parent's conversation, so the
+/// parent's session mods load (W3-12).
+fn mods_place_of(rt: &Runtime, session: &Session) -> Option<(PathBuf, String, bool)> {
     let profile = crate::profiles::get_profile(rt, &session.profile_id).ok()?;
     let dir = rt.adapter.account_config_dir(&profile)?;
     let id = match rt.sessions.find(&session.id) {
         Some(live) => live.chat.vendor_session(),
         None => session.current_vendor_session().map(|v| v.vendor_session_id.clone()),
     }?;
-    Some((dir, id))
+    if let Some(fork) = session.pending_fork()
+        && !dardanus_adapter_claude::vendor::has_transcript(&dir, &id)
+    {
+        return Some((dir, fork.parent_vendor_session.clone(), true));
+    }
+    Some((dir, id, false))
 }
 
 /// What the folder runs, plus the mods a resume of `session` loads.
@@ -219,8 +231,15 @@ fn session_worktree(rt: &Runtime, session: &Session) -> Result<Option<Worktree>,
 pub(crate) fn trusted_for(rt: &Runtime, project: &Project, session: &Session) -> Option<String> {
     let worktree = session_worktree(rt, session).ok()?;
     let folder = stored_fingerprint(rt, project, worktree.as_ref())?;
-    let mods = mods_place(rt, session).and_then(|(dir, id)| trust::session_mods(&dir, &id).fingerprint);
-    Some(match (mods, mods_record(rt, &session.id)) {
+    let place = mods_place_of(rt, session);
+    let mods = place.as_ref().and_then(|(dir, id, _)| trust::session_mods(dir, id).fingerprint);
+    // A branch whose fork is still to be made loads its parent's mods: trusted as the parent's
+    // chat trusted them, unless the branch has a record of its own (W3-12).
+    let record = mods_record(rt, &session.id).or_else(|| match (&place, session.pending_fork()) {
+        (Some((_, _, true)), Some(fork)) => mods_record(rt, &fork.parent),
+        _ => None,
+    });
+    Some(match (mods, record) {
         (Some(now), Some(rec)) if now == rec.fingerprint => trust::launch_fingerprint(&folder, Some(&now)),
         _ => folder,
     })
@@ -486,6 +505,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         };
         let (a, b) =
             (chat("s-a", "0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10"), chat("s-b", "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c"));

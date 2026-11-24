@@ -94,12 +94,22 @@ fn removed(name: &str) -> bool {
     REMOVE_PREFIXES.iter().any(|p| upper.starts_with(p)) || REMOVE_NAMES.iter().any(|n| upper == *n)
 }
 
-/// The environment of a server: `base` (the user's default block) without the removed names,
-/// plus `additions` (which may not bring a removed name back).
+/// Not a variable name: empty, or with `=` or NUL in it. Windows keeps each drive's current
+/// folder as a hidden `=C:=C:\…` entry in a process's environment (a shell started from
+/// PowerShell or cmd has them); that is cwd bookkeeping, and a process spawn refuses such a
+/// name, so it never reaches a server (as the adapter's chat environment drops it).
+fn not_a_variable(name: &str) -> bool {
+    name.is_empty() || name.contains('=') || name.contains('\0')
+}
+
+/// The environment of a server: `base` (the user's default block) without the removed names
+/// and without entries that are not variables (`=C:`), plus `additions` (which may not bring
+/// a removed name back).
 pub fn server_env(base: &[(String, String)], additions: &[(String, String)]) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = base.iter().filter(|(k, _)| !removed(k)).cloned().collect();
+    let mut out: Vec<(String, String)> =
+        base.iter().filter(|(k, _)| !not_a_variable(k) && !removed(k)).cloned().collect();
     for (k, v) in additions {
-        if removed(k) {
+        if not_a_variable(k) || removed(k) {
             continue;
         }
         out.retain(|(name, _)| !name.eq_ignore_ascii_case(k));
@@ -175,6 +185,21 @@ mod tests {
         let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(names, ["USERPROFILE", "HTTPS_PROXY", "JAVA_TOOL_OPTIONS", "path"]);
         assert_eq!(env_value(&env, "PATH"), Some(r"C:\node"));
+    }
+
+    /// A process started from PowerShell or cmd carries `=C:=C:\…` per-drive entries; the
+    /// server's environment drops them (and any other name a spawn would refuse).
+    #[test]
+    fn per_drive_cwd_entries_never_reach_a_server() {
+        let base = pairs(&[
+            ("=C:", r"C:\work"),
+            ("=D:", r"D:\other"),
+            ("=ExitCode", "00000000"),
+            ("", "empty"),
+            ("Path", r"C:\Windows\system32"),
+        ]);
+        let env = server_env(&base, &pairs(&[("=E:", r"E:\x"), ("A=B", "c"), ("NUL\0X", "v"), ("LANG", "en")]));
+        assert_eq!(env, pairs(&[("Path", r"C:\Windows\system32"), ("LANG", "en")]));
     }
 
     #[test]

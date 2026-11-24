@@ -15,6 +15,7 @@ import type {
   InteractionAnswer_Serialize,
   InteractionOption_Serialize,
   InteractionRequest_Serialize,
+  LineagePage_Serialize,
   PolicyView_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
@@ -39,8 +40,10 @@ export type {
   CommandErrorKind,
   EventKind,
   EventSource,
+  ForkKind,
   IdleChat,
   InteractionKind,
+  LineageLink,
   OptionKind,
   PolicyEffect,
   PolicyKey,
@@ -81,6 +84,8 @@ export type DefaultLoginView = DefaultLoginView_Serialize;
 export type TerminalEvent = TerminalEvent_Serialize;
 /** A core event of one session (the timeline channel delivers them in batches). */
 export type SessionEvent = Event_Serialize;
+/** One page of a parent's events above a branch's divider (W3-12). */
+export type LineagePage = LineagePage_Serialize;
 export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;

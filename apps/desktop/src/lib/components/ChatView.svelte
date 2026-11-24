@@ -3,9 +3,12 @@
   // (windowed for long chats) and the composer pinned at the bottom with
   // the todo list and the activity line above it (W3-01a: what the turn does, background
   // work). Its title, state and menu live in its tab in the title bar, and the side panel in
-  // the window's context panel (W3-13 phase B). There is no terminal. Every action here is a click or a key of the user;
-  // nothing is sent, resumed or answered on its own.
+  // the window's context panel (W3-13 phase B). There is no terminal. Every action here is a
+  // click or a key of the user; nothing is sent, resumed or answered on its own. A branch
+  // (W3-12) shows its parents' history above dividers, read-only and by reference, before its
+  // own messages.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import GitFork from '@lucide/svelte/icons/git-fork';
   import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -13,17 +16,19 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, layout, links, sessions, ui } from '$lib/stores';
+  import { accounts, app, chatActions, layout, lineage, links, sessions, ui } from '$lib/stores';
   import { targetId } from '$lib/layout/tabs';
   import { resolvePath, touchedPaths, type Resolved } from '$lib/workspace/links';
   import { workspace } from '$lib/workspace';
   import { setChatPaths } from './chat/paths';
   import ActivityLine from './activity/ActivityLine.svelte';
   import KeptNote from './activity/KeptNote.svelte';
+  import LineageDivider from './chat/LineageDivider.svelte';
   import ChatComposer from './chat/ChatComposer.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
   import StopConfirm from './chat/StopConfirm.svelte';
@@ -78,8 +83,42 @@
   });
 
   let items = $derived(live?.timeline.items ?? []);
+
+  // W3-12: a branch reads its parents' history up to each fork point (a read, once per fork
+  // point the list knows).
+  let fork = $derived(chat.session.fork ?? null);
+  $effect(() => {
+    if (fork && sessions.available) void lineage.load(id, `:${fork.forkPointSeq}`);
+  });
+  let parents = $derived.by(() => {
+    if (!fork) return [];
+    const view = lineage.get(id);
+    const sections =
+      view && !view.loading && view.sections.length > 0
+        ? view.sections
+        : [
+            {
+              link: provisionalLink(fork),
+              items: [],
+              loading: view?.loading ?? true,
+              error: view?.error?.message ?? null,
+            },
+          ];
+    return lineageRows(sections);
+  });
+  // Branch from here: the chat's latest message, once nothing runs or waits after it.
+  let branchFrom = $derived(
+    live
+      ? branchPoint(items, {
+          readOnly,
+          working: live.working || live.sending,
+          turnOpen: live.timeline.turnOpen,
+          queued: live.timeline.queued.length,
+        })
+      : null,
+  );
   let rows = $derived.by((): ListRow[] => {
-    if (!live) return chatRows(items);
+    if (!live) return [...parents, ...chatRows(items)];
     const timeline = live.timeline;
     const base: ListRow[] = chatRows(items, (item) =>
       foldsIntoRow(
@@ -94,11 +133,11 @@
       refused: live.refusal !== null,
       turnOpen: live.timeline.turnOpen,
       last: items.at(-1),
-      empty: items.length === 0,
+      empty: items.length === 0 && parents.length === 0,
       readOnly,
       attachFailed: live.attachError !== null,
     });
-    const withTail = tail ? [...base, tail] : base;
+    const withTail = [...parents, ...base, ...(tail ? [tail] : [])];
     // Messages that wait for the running turn come last (CU-06).
     const queued = live.timeline.queued;
     return queued.length > 0 ? [...withTail, ...queuedRows(queued, withTail.length > 0)] : withTail;
@@ -211,6 +250,13 @@
                 {/snippet}
               </UserBubble>
             </div>
+          {:else if r.kind === 'lineage'}
+            <div style:padding-top="{spacePx(r.space)}px">
+              <LineageDivider
+                divider={r.divider}
+                onOpen={(parent) => ui.openChat(parent, chat.session.projectId)}
+              />
+            </div>
           {:else if r.kind === 'tail'}
             {#if live}
               <div style:padding-top="{spacePx(r.space)}px">
@@ -226,7 +272,12 @@
               </div>
             {/if}
           {:else}
-            <ChatRowView row={r} {cwd} />
+            <ChatRowView
+              row={r}
+              {cwd}
+              branchKey={branchFrom?.key ?? null}
+              onBranch={(item) => chatActions.askBranch(id, item.itemId)}
+            />
           {/if}
         {/snippet}
       </VirtualList>
@@ -311,6 +362,15 @@
             </div>
             <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
               <SquarePen />{t('sidebar.newChat')}
+            </Button>
+            <!-- W3-12: a branch goes on with it as a structured chat. -->
+            <Button
+              size="sm"
+              disabled={!sessions.available}
+              onclick={() => chatActions.askBranch(id)}
+              data-branch-terminal
+            >
+              <GitFork />{t('branch.item')}
             </Button>
           </div>
         {:else}

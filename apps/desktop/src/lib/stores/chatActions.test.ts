@@ -8,7 +8,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
 import type { Result } from '$lib/runtime/types';
 import { ChatActionsStore, type ChatActionsDeps } from './chatActions.svelte';
-import { LiveSession } from './sessions.svelte';
+import { LiveSession, type BranchRequest } from './sessions.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string): Result<never> => ({
@@ -61,6 +61,7 @@ function setup(opts: { open?: string | null } = {}) {
   const sent: string[] = [];
   const notices: [string, string][] = [];
   let home: string | null | undefined;
+  const opened: [string, string][] = [];
   const deps: ChatActionsDeps = {
     rt: () => rt,
     chat: (id) => chats.get(id),
@@ -82,9 +83,14 @@ function setup(opts: { open?: string | null } = {}) {
     copy: vi.fn(async () => true),
     notify: (kind, text) => void notices.push([kind, text]),
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
+    branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
+      request.onBranched?.('s9');
+      return ok('s9');
+    }),
+    openChat: (id, projectId) => void opened.push([id, projectId]),
   };
   const store = new ChatActionsStore(deps);
-  return { store, deps, sessions, chats, live, sent, notices, home: () => home };
+  return { store, deps, sessions, chats, live, sent, notices, home: () => home, opened };
 }
 
 describe('chat lifecycle actions (W3-08)', () => {
@@ -203,5 +209,69 @@ describe('chat lifecycle actions (W3-08)', () => {
     queued.withdrawing = 'takeBack';
     expect(await store.sendNow('s1', queued)).toBe(false);
     expect(sessions.sendNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('Branch chat opens its dialog; nothing branches before its button (W3-12)', async () => {
+    const { store, deps, opened } = setup();
+    store.askBranch('s1');
+    expect(deps.branch).not.toHaveBeenCalled();
+    // The chat's own account, as text: nothing to pick (C5).
+    expect(store.branching).toMatchObject({
+      id: 's1',
+      account: 'Work',
+      fromItem: null,
+      text: '',
+      terminal: false,
+    });
+    store.cancelBranch();
+    expect(store.branching).toBeNull();
+    expect(deps.branch).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
+  });
+
+  it('the dialog’s Branch starts it once, with the typed message, and opens the new chat', async () => {
+    const { store, deps, opened } = setup();
+    store.askBranch('s1', 'u-latest');
+    store.editBranch('try the other fix');
+    expect(await store.confirmBranch()).toBe(true);
+    expect(deps.branch).toHaveBeenCalledTimes(1);
+    expect(deps.branch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceId: 's1',
+        projectId: 'proj',
+        worktreeId: null,
+        fromItem: 'u-latest',
+        text: 'try the other fix',
+      }),
+    );
+    expect(opened).toEqual([['s9', 'proj']]);
+    expect(store.branching).toBeNull();
+  });
+
+  it('a refused branch stays in the dialog; the trust gate takes it over', async () => {
+    const { store, deps } = setup();
+    const branch = deps.branch as ReturnType<typeof vi.fn>;
+    branch.mockResolvedValueOnce(refused('sourceBusy'));
+    store.askBranch('s1');
+    expect(await store.confirmBranch()).toBe(false);
+    expect(store.branching?.error?.code).toBe('sourceBusy');
+    expect(store.branching?.busy).toBe(false);
+    // Editing clears the refusal; the next click asks again.
+    store.editBranch('x');
+    expect(store.branching?.error).toBeNull();
+    branch.mockResolvedValueOnce(null);
+    expect(await store.confirmBranch()).toBe(false);
+    expect(store.branching).toBeNull();
+    expect(branch).toHaveBeenCalledTimes(2);
+  });
+
+  it('a terminal chat’s dialog says the branch goes on with it as a chat', () => {
+    const { store, chats } = setup();
+    const c = chats.get('s1');
+    if (c) chats.set('s1', { ...c, session: { ...c.session, transport: 'pty' } });
+    store.askBranch('s1');
+    expect(store.branching?.terminal).toBe(true);
+    store.askBranch('nope');
+    expect(store.branching?.id).toBe('s1');
   });
 });

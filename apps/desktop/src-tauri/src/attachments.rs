@@ -304,6 +304,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         };
         db.upsert_session(&session).unwrap();
         (tmp, paths, db, profile.id, session.id)
