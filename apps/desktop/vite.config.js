@@ -44,6 +44,14 @@ export default defineConfig(() => ({
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ['**/src-tauri/**'],
     },
+    // The browser pane's chunks are read at the start: their first use would otherwise find new
+    // dependencies, and the reload after it would close the page the user just opened (W4-08b).
+    warmup: {
+      clientFiles: [
+        './src/lib/components/browser/BrowserTabView.svelte',
+        './src/lib/components/browser/BrowserSettings.svelte',
+      ],
+    },
   },
 
   build: {

@@ -3,7 +3,7 @@
   // slot the engine's window is put over. The page is never part of this document: it has its
   // own window and its own processes (ADR 0023). While the app shows something over the slot,
   // a picture of the page stands in (lib/browser/pane.svelte.ts).
-  import { onDestroy } from 'svelte';
+  import { untrack } from 'svelte';
   import { paneKey } from '$lib/browser/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, browserPane } from '$lib/stores';
@@ -27,10 +27,13 @@
 
   $effect(() => {
     if (!slot || !visible) return;
-    browserPane.attach(slot, page?.tab ?? null, !live);
+    const [at, shown, hold] = [slot, page?.tab ?? null, !live];
+    untrack(() => browserPane.attach(at, shown, hold));
   });
-  onDestroy(() => {
-    if (slot) browserPane.detach(slot);
+  // The pane goes with its slot, at once.
+  $effect(() => {
+    const at = slot;
+    if (at) return () => browserPane.detach(at);
   });
 
   function onkeydown(event: KeyboardEvent): void {

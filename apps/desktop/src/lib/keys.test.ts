@@ -114,6 +114,7 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
     expect(terminalKeyAction(typed({ code: 'Tab', ctrlKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'PageUp', ctrlKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'KeyE', ctrlKey: true, shiftKey: true }), false)).toBe('app');
+    expect(terminalKeyAction(typed({ code: 'KeyB', ctrlKey: true, shiftKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'KeyW', ctrlKey: true }), false)).toBe('pty');
     expect(terminalKeyAction(typed({ code: 'KeyG', ctrlKey: true, shiftKey: true }), false)).toBe('pty');
   });

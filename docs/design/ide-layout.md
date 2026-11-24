@@ -382,6 +382,7 @@ Changes from A: no split chords; no Ctrl+Shift+A; Ctrl+Shift+E/G/F open the cont
 | Ctrl+1 / Ctrl+2 … Ctrl+9 | The chat tab / tab N | no | |
 | Ctrl+W, Ctrl+F4 | Close the tab (never the pinned chat tab) | no | Ctrl+W stays the shell's. |
 | Ctrl+Shift+T | Reopen the last closed tab | yes | |
+| Ctrl+Shift+B | The browser tab and back (W4-08b) | yes | A new browser tab when there is none. In a browser tab Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's. |
 | Ctrl+S | Save (W3-14); nothing in a chat tab | no | |
 | F2 | Rename (the chat tab, a Files row) | no | |
 | Ctrl+Shift+V | Markdown preview (W4-02), Markdown editor only | no | It opens beside the source as a tab, not a split. |
