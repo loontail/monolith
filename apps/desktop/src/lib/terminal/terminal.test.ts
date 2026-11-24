@@ -7,7 +7,7 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
-import { MAX_FRAME_BYTES, OutputBatcher } from './batch';
+import { MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
 import { findLinks } from './links';
 import { sizeFor } from './theme';
@@ -100,6 +100,36 @@ describe('OutputBatcher', () => {
     expect(writes).toHaveLength(2);
     expect(writes[1]?.at(-1)).toBe(9);
     expect(batcher.pending).toBe(0);
+  });
+
+  it('keeps only the end of what comes while the page has no frames (the tray)', () => {
+    const writes: Uint8Array[] = [];
+    const frames: (() => void)[] = [];
+    let hidden = true;
+    const batcher = new OutputBatcher(
+      (d) => writes.push(d),
+      (run) => frames.push(run),
+      () => hidden,
+    );
+    const part = (n: number) => {
+      const bytes = new Uint8Array(1024 * 1024);
+      bytes[0] = n;
+      return bytes;
+    };
+    for (let n = 1; n <= 20; n++) batcher.push(part(n));
+    expect(batcher.pending).toBe(MAX_HIDDEN_BYTES);
+    expect(frames).toHaveLength(1);
+    // On screen again: what is left comes in order, and nothing is dropped from then on.
+    hidden = false;
+    for (let n = 21; n <= 24; n++) batcher.push(part(n));
+    while (frames.length > 0) frames.shift()?.();
+    expect(writes.map((w) => w[0])).toEqual([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+    // One chunk is never cut, however large.
+    hidden = true;
+    const huge = new Uint8Array(MAX_HIDDEN_BYTES + 1);
+    batcher.push(new Uint8Array([1]));
+    batcher.push(huge);
+    expect(batcher.pending).toBe(huge.byteLength);
   });
 
   it('writes nothing after dispose', () => {

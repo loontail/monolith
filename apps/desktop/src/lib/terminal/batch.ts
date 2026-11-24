@@ -5,20 +5,28 @@
 
 /** At most this much is handed to the terminal per frame; the rest waits a frame. */
 export const MAX_FRAME_BYTES = 1024 * 1024;
+/**
+ * What is kept for a page without frames (the window is in the tray or minimized, and shells go
+ * on): the end of the output, more than the scrollback holds. Older output is dropped.
+ */
+export const MAX_HIDDEN_BYTES = 8 * 1024 * 1024;
 
 export type Scheduler = (run: () => void) => unknown;
 
 export class OutputBatcher {
   readonly #write: (data: Uint8Array) => void;
   readonly #schedule: Scheduler;
+  readonly #hidden: () => boolean;
   #chunks: Uint8Array[] = [];
   #bytes = 0;
   #scheduled = false;
   #disposed = false;
 
-  constructor(write: (data: Uint8Array) => void, schedule: Scheduler) {
+  /** `hidden`: the page has no frames now, so what arrives waits until it has. */
+  constructor(write: (data: Uint8Array) => void, schedule: Scheduler, hidden: () => boolean = () => false) {
     this.#write = write;
     this.#schedule = schedule;
+    this.#hidden = hidden;
   }
 
   /** Bytes waiting for the next frame. */
@@ -30,10 +38,17 @@ export class OutputBatcher {
     if (this.#disposed || chunk.byteLength === 0) return;
     this.#chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
     this.#bytes += chunk.byteLength;
+    if (this.#bytes > MAX_HIDDEN_BYTES && this.#hidden()) this.#dropOldest();
     if (!this.#scheduled) {
       this.#scheduled = true;
       this.#schedule(() => this.flush());
     }
+  }
+
+  /** Whole chunks, and never the newest one. */
+  #dropOldest(): void {
+    while (this.#chunks.length > 1 && this.#bytes > MAX_HIDDEN_BYTES)
+      this.#bytes -= this.#chunks.shift()?.byteLength ?? 0;
   }
 
   /** Writes up to MAX_FRAME_BYTES now and schedules the rest. */

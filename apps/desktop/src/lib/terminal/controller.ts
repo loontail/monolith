@@ -139,6 +139,7 @@ export class TerminalController {
     this.#batcher = new OutputBatcher(
       (data) => this.term.write(data),
       (run) => requestAnimationFrame(run),
+      () => document.visibilityState === 'hidden',
     );
   }
 
