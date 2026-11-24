@@ -3,7 +3,8 @@
   // ("Background · 3 tools · 9k · 0:31", a shell's "stops 14:52" from the 30-minute limit),
   // Stop (an agent's or workflow's asks first, naming the agents it started), Output for
   // shells and watchers, and Show in chat. Nested tasks sit under their parent with a guide
-  // line. Every control is the user's click.
+  // line. Every control is the user's click. W3-01c: a workflow's row lists the phases its
+  // Workflow call planned (from the call's input; progress per phase is W6-03's).
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -12,6 +13,7 @@
   import Locate from '@lucide/svelte/icons/locate';
   import Square from '@lucide/svelte/icons/square';
   import { formatElapsed, hasOutput, taskFacts } from '$lib/activity/model';
+  import { workflowPlan } from '$lib/activity/workflow';
   import { formatClock, formatTokens } from '$lib/chat/format';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
@@ -58,6 +60,12 @@
   let outputOpen = $derived(activity.outputOpen.includes(task.taskId));
   let confirming = $derived(activity.rowConfirm === task.taskId);
   let guides = $derived([...Array(level).keys()]);
+  // A workflow's planned phases, from its call's input (null: the input lists none).
+  let phases = $derived(
+    task.kind === 'workflow' && call?.kind === 'tool' && call.name === 'Workflow'
+      ? workflowPlan(call.input)
+      : null,
+  );
 
   const STATUS: Record<Exclude<BackgroundTask['status'], 'running'>, MessageKey> = {
     completed: 'activity.status.completed',
@@ -189,6 +197,21 @@
       </button>
     {/if}
   </div>
+  {#if phases}
+    <p
+      class="truncate pr-3 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-faint"
+      title={t('activity.workflow.progressNote')}
+      data-workflow-phases={phases.phases?.length ?? 0}
+    >
+      {#if phases.phases}
+        {t('activity.workflow.phases')}:
+        <span class="text-muted-foreground">{phases.phases.join(' → ')}</span>
+        {#if phases.morePhases > 0}{t('activity.workflow.phases.more', { count: phases.morePhases })}{/if}
+      {:else}
+        {t('activity.workflow.phases.none')}
+      {/if}
+    </p>
+  {/if}
   {#if task.summary && !running}
     <p class="pr-3 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-muted-foreground select-text">
       {task.summary}

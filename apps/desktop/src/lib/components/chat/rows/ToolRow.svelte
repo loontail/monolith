@@ -8,8 +8,14 @@
   // a card asks about it, "Waiting for approval" (E8); when the CLI denied it without a
   // card, "Denied by auto mode: <tool> <target> · <reason>". Rows that ran inside the call
   // (a forked Skill, G19) show when it expands.
+  //
+  // W3-01c: a Workflow call's row follows its run ("Running in background · 3 tools · 9k ·
+  // 1:02", then how it ended), and a scheduling call's row says when its job fires next
+  // while it is pending (from the chat's Activity store; display only).
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { formatElapsed, taskFacts } from '$lib/activity/model';
   import { formatBytes } from '$lib/chat/composer';
+  import { formatClock, formatTokens } from '$lib/chat/format';
   import { chatRows, type ToolItem } from '$lib/chat/timeline.svelte';
   import { denialLabel, toolStatus, toolView } from '$lib/chat/tools';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -66,6 +72,34 @@
     return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
   });
   let rows = $derived(open && tool.children.length > 0 ? chatRows(tool.children) : []);
+
+  // W3-01c: the workflow's run, and the job a scheduling call made.
+  let owner = $derived(tool.toolKind === 'workflow' ? sessions.taskOwner(null, tool.key) : null);
+  let run = $derived(owner?.parts.activity.taskOf(null, tool.key) ?? null);
+  let job = $derived(tool.toolKind === 'schedule' ? sessions.jobForTool(tool.key) : null);
+  let now = $state(Date.now());
+  $effect(() => {
+    if (run?.status !== 'running') return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+  const RUN_STATUS: Record<string, MessageKey> = {
+    running: 'tool.workflow.run.running',
+    completed: 'activity.status.completed',
+    failed: 'activity.status.failed',
+    stopped: 'activity.status.stopped',
+  };
+  let runFacts = $derived.by((): string[] => {
+    if (!run) return [];
+    const facts = taskFacts(run, now);
+    const out = [t(RUN_STATUS[run.status] ?? 'activity.status.stopped')];
+    if (facts.tools !== null)
+      out.push(t(facts.tools === 1 ? 'activity.tools.one' : 'activity.tools', { count: facts.tools }));
+    if (facts.tokens !== null) out.push(t('activity.tokens', { tokens: formatTokens(facts.tokens) }));
+    if (facts.elapsedMs >= 1000) out.push(formatElapsed(facts.elapsedMs));
+    return out;
+  });
   let reason = $derived(tool.denial ? tool.denial.reason || tool.denial.message : '');
 </script>
 
@@ -121,7 +155,7 @@
             </span>
           {/if}
         {:else}
-          {#if view.note}
+          {#if view.note && !run}
             <span class="shrink-0 text-faint">
               {t(view.note.key, {
                 count: view.note.count ?? 0,
@@ -130,9 +164,24 @@
               })}
             </span>
           {/if}
-          {#if view.detail}
+          {#if view.detail && !run}
             <span class="min-w-0 truncate text-faint" data-tool-detail>
               · <VisibleText text={view.detail} />
+            </span>
+          {/if}
+          {#if runFacts.length > 0}
+            <span
+              class={cn('shrink-0 text-faint tabular-nums', run?.status === 'failed' && 'text-state-error')}
+              data-workflow-run={run?.status}
+            >
+              · {runFacts.join(' · ')}
+            </span>
+          {/if}
+          {#if job && job.nextFireAt !== null}
+            <span class="shrink-0 text-faint tabular-nums" data-job-next>
+              · {t(job.recurring ? 'activity.job.next' : 'activity.job.at', {
+                time: formatClock(job.nextFireAt),
+              })}
             </span>
           {/if}
           {#if tool.toolCount > 0}

@@ -8,7 +8,10 @@ import type { MessageKey } from '$lib/i18n/index.svelte';
 import {
   NO_ACCOUNT_META,
   NO_PROFILE_FEATURES,
-  type AccountKind, type ProfileView, type SignInState } from '$lib/runtime/types';
+  type AccountKind,
+  type ProfileView,
+  type SignInState,
+} from '$lib/runtime/types';
 
 /**
  * Eight swatches for new accounts (colour is identity here, never state). They keep away

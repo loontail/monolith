@@ -1,8 +1,8 @@
 <script lang="ts">
   // The chat (docs/design/chat-structured.md 5): a slim header, the conversation in a
   // centred column (windowed for long chats), and the composer pinned at the bottom with
-  // the todo list and the activity line above it (W3-01a: what the turn does, background
-  // work). There is no terminal. Every action here is a click or a key of the user;
+  // the activity line above it (W3-01a: what the turn does, background work; W3-01c: its
+  // checklist chip replaced the sticky todo list). There is no terminal. Every action here is a click or a key of the user;
   // nothing is sent, resumed or answered on its own.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import Clock from '@lucide/svelte/icons/clock';
@@ -27,7 +27,6 @@
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
   import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
-  import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
   let { chat }: { chat: SessionListItem } = $props();
@@ -74,14 +73,6 @@
 
   let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
   let atEnd = $state(true);
-  let todosOpen = $state(true);
-  let todos = $derived(live?.timeline.todos ?? []);
-  let showTodos = $derived(
-    !!live &&
-      todos.length > 0 &&
-      (live.working || live.timeline.turnOpen) &&
-      !todos.every((x) => x.status === 'completed'),
-  );
   let waiting = $derived(live?.openCards ?? []);
   // The polite live region (CU-22): a live finished turn or a new card, never a replay.
   let announcement = $derived(live?.parts.activity.announcement ?? null);
@@ -223,12 +214,6 @@
             </button>
           {/if}
         </div>
-
-        {#if showTodos}
-          <div class="mb-2">
-            <TodoCard {todos} bind:open={todosOpen} />
-          </div>
-        {/if}
 
         <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
         <StopConfirm session={live} />
