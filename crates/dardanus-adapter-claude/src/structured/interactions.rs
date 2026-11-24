@@ -265,15 +265,30 @@ impl ChatShared {
 impl ChatSession {
     /// The user's answer on a card: a `control_response` for a permission, question or
     /// plan card, the hook response for an elicitation. `optionId: null` denies (spec §4).
+    /// Every "no open interaction" path is `notOpen`; a card whose process is gone, or
+    /// whose answer could not be written, closes with `sessionEnded` (BT-16).
     pub(super) async fn answer_card(&self, id: RequestId, answer: InteractionAnswer) -> dardanus_core::Result<()> {
         let card = lock(&self.shared.state)
             .pending
             .get(&id)
             .cloned()
-            .ok_or_else(|| CoreError::NotFound(format!("no open interaction {id}")))?;
-        let proc = self.shared.current().filter(|p| p.generation == card.generation);
+            .ok_or_else(|| not_open(format!("no open interaction {id}")))?;
+        let proc = self.shared.current().filter(|p| p.generation == card.generation && !*p.exited.borrow());
         let Some(proc) = proc else {
-            return Err(CoreError::NotFound("the request is no longer open: the process ended".into()));
+            // The exit cleanup has not closed it yet: closed here, once.
+            let mut out = Vec::new();
+            let mut st = lock(&self.shared.state);
+            if st.pending.remove(&id).is_some() {
+                out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionClosed,
+                    json!({ "requestId": id, "reason": "sessionEnded" }),
+                ));
+            }
+            self.shared.refresh(&mut st, &mut out);
+            drop(st);
+            self.shared.publish(out);
+            return Err(not_open("the request is no longer open: the chat's process ended"));
         };
         if self.shared.check_files(&proc, true).await {
             return Err(policy("runtimeFilesChanged", "this chat's files changed; its requests are denied"));
@@ -286,9 +301,12 @@ impl ChatSession {
                 let decision = structured_decision(&card.pending, &answer, input)?;
                 // Claimed before the write so a second click cannot answer twice.
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
-                    return Err(CoreError::NotFound(format!("no open interaction {id}")));
+                    return Err(not_open(format!("no open interaction {id}")));
                 }
-                self.shared.write(&proc, &stream::control_success(control_id, decision)).await
+                self.shared
+                    .write(&proc, &stream::control_success(control_id, decision))
+                    .await
+                    .map_err(|_| not_open("the answer could not be sent: the chat's process ended"))
             }
             Route::Hook => {
                 let body = if answer.is_hand_back() {
@@ -303,11 +321,11 @@ impl ChatSession {
                     return Err(policy("invalidAnswer", problems.join("; ")));
                 }
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
-                    return Err(CoreError::NotFound(format!("no open interaction {id}")));
+                    return Err(not_open(format!("no open interaction {id}")));
                 }
                 let hub = self.shared.adapter.hub().cloned().ok_or_else(|| policy("bridgeUnavailable", "no bridge"))?;
                 hub.answer(&id, dardanus_bridge::DecisionResponse::Body(body))
-                    .map_err(|e| CoreError::NotFound(format!("the request is no longer open: {e}")))
+                    .map_err(|e| not_open(format!("the request is no longer open: {e}")))
             }
         };
         let mut out = Vec::new();
@@ -317,7 +335,15 @@ impl ChatSession {
                 EventKind::InteractionAnswered,
                 json!({ "requestId": id, "optionId": answer.option_id, "handedBack": false, "denied": answer.is_hand_back() }),
             )),
-            Err(_) => out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": "expired" }))),
+            Err(_) => {
+                // A failed write means the process ended (BT-16, not `expired`); an
+                // elicitation the bridge no longer holds was closed there.
+                let reason = match card.route {
+                    Route::Control { .. } => "sessionEnded",
+                    Route::Hook => "closed",
+                };
+                out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": reason })));
+            }
         }
         let mut st = lock(&self.shared.state);
         st.last_activity = now();
@@ -326,6 +352,11 @@ impl ChatSession {
         self.shared.publish(out);
         result
     }
+}
+
+/// `notOpen`: the card is not open any more (answered, closed, or its process ended).
+fn not_open(message: impl std::fmt::Display) -> CoreError {
+    policy("notOpen", message)
 }
 
 /// The control-protocol decision for the user's answer on a card (spec §3): the mapper's
