@@ -3,7 +3,7 @@
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import UserBubble from '$lib/components/chat/rows/UserBubble.svelte';
-import ToolDetails from '$lib/components/chat/rows/ToolDetails.svelte';
+import ToolRow from '$lib/components/chat/rows/ToolRow.svelte';
 import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
 import { SENT_HASH, SHOT_HASH } from '$lib/dev/mocks/attachments';
 import type { Value } from '$lib/ipc/client';
@@ -223,14 +223,15 @@ describe('rows with images (W2-09)', () => {
     expect(render(UserBubble, { props: { item: file } }).body).not.toContain('data-attachment');
   });
 
-  it('tool details show the result images before the output', () => {
+  it('a tool row shows the result images under it without being expanded (W3-06b)', () => {
     const timeline = new ChatTimeline(() => {});
     timeline.apply(events(...history()));
     const tool = timeline.items.find((i) => i instanceof ToolItem) as ToolItem;
-    const html = render(ToolDetails, { props: { tool, cwd: null } }).body;
+    const html = render(ToolRow, { props: { tool, cwd: null } }).body;
     expect(html).toContain('data-tool-images="1"');
     expect(html).toContain(`data-attachment="${HASH_B}"`);
-    expect(html.indexOf('data-tool-images')).toBeLessThan(html.indexOf('Took a screenshot.'));
+    // Collapsed: the output itself is not shown, the thumbnail is.
+    expect(html).not.toContain('data-tool-output');
   });
 
   it('an image with neither a preview nor a stored copy says it is not kept', () => {
