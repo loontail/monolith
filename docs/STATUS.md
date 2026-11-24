@@ -57,6 +57,17 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-07a (b5db7ef), composer and chips. Gate green (12/12).
+- Honest chips:
+  - the CLI-reported state, a spinner while pending, rollback on refusal, the nextStart note;
+  - options are saved only on `applied: now` or for a stopped chat;
+  - `session_options` restores them on open.
+- `session_send` returns `itemId`, so bubbles match by id.
+- The Fable confirmation asks once per chat and once per home draft. It is keyed on the alias, catalog ids and `claude-fable-*`, and has no credits action.
+- Session popover; a read-only account chip; home chips with labels; the `/` menu as an ARIA combobox.
+- BT-05 banners; the Office paste keeps text.
+- UI test locators must find the message box by its label, not by the `textbox` role.
+
 Also merged: W2-11 (772d974), isolated worktree chats. ADR 0010.
 - New crate `dardanus-git`. It finds the user's `git.exe` once, from absolute `PATH` entries and the usual install folders. Output is porcelain only; it never fetches, commits or pushes.
 - Location `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>` (`LOCATION` flips to in-repo after S3), branch `dardanus/<name>`.
@@ -193,7 +204,6 @@ Gate green (12/12) at c778747.
 
 **Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
 - **W2-05 (timeline and tool rows):** `E:\workspace\dardanus-wt\w2-05`, `task/w2-05`. 4 commits, some changes uncommitted. Port 1475/9275.
-- **W2-07a (composer, chips, Fable confirmation, Session popover):** `E:\workspace\dardanus-wt\w2-07a`. 1 commit, about 30 files changed but not committed. Port 1477/9277.
 - **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
 - **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
 
