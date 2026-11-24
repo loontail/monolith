@@ -53,6 +53,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_set_model",
     "session_set_permission_mode",
     "session_apply_settings",
+    "session_remove_folder",
     "profile_models",
     "chat_rename",
     "interactions_open",
