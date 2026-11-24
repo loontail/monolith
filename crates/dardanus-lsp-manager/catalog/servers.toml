@@ -1,4 +1,4 @@
-# Dardanus's language-server catalog (W4-12, ADR 0012). Embedded in the binary; changed only
+# Dardanus's language-server catalog (W4-12, ADR 0014). Embedded in the binary; changed only
 # through a reviewed commit. `node scripts/update-lsp-catalog.mjs` (dev only, real network)
 # reads the sources and prints what changed for review; nothing in the gate touches the network.
 #
@@ -516,7 +516,7 @@ checks = [
 
 # ---------------------------------------------------------------------------------------------
 # Licences outside brief §12.4: offered as separate programs the user downloads from their
-# publishers; flagged in Settings and the prompt; never bundled (ADR 0012).
+# publishers; flagged in Settings and the prompt; never bundled (ADR 0014).
 
 [[server]]
 id = "texlab"

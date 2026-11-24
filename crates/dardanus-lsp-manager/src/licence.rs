@@ -5,7 +5,7 @@
 //! click and it runs as a separate program over stdio, so Dardanus neither redistributes nor
 //! links it (the lead's reading in docs/design/ide-program.md W4-12, not legal advice). It is
 //! flagged instead: the UI shows the licence with a notice before the download, and such a
-//! binary never goes into an installer, an offline bundle or THIRD_PARTY_NOTICES (ADR 0012).
+//! binary never goes into an installer, an offline bundle or THIRD_PARTY_NOTICES (ADR 0014).
 
 /// brief §12.4, the same list as `deny.toml` `[licenses].allow`.
 pub const ALLOWED: &[&str] = &[

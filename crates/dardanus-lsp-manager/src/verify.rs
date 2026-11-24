@@ -1,4 +1,4 @@
-//! Checks of a downloaded file before anything is extracted (ADR 0012):
+//! Checks of a downloaded file before anything is extracted (ADR 0014):
 //!
 //! 1. the catalog's SHA-256 (or the npm `integrity`, sha512) must match;
 //! 2. each of the publisher's own checks the catalog lists for the asset must pass: GitHub's

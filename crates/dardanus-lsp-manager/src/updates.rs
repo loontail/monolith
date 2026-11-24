@@ -1,4 +1,4 @@
-//! "Check for updates" (ADR 0012): never automatic. It runs on a click, or once a day at
+//! "Check for updates" (ADR 0014): never automatic. It runs on a click, or once a day at
 //! startup only while the user turned "Check for language-server updates when Dardanus
 //! starts" on (off by default; [`due`]).
 //!

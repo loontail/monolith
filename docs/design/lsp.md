@@ -1,6 +1,6 @@
 # Language servers: the manager, the resolver contract and the host channel
 
-Date: 2026-11-24. Status: built in W4-12 (branch `task/w4-12`). Owners: W4-12 (this document, the manager, the host), W4-10 (the editor's LSP client), W3-14 (the first-open prompt's call site). Decision record: [ADR 0012](../adr/0012-language-servers-download-and-hosting.md) (the number may change at merge).
+Date: 2026-11-24. Status: built in W4-12 (branch `task/w4-12`). Owners: W4-12 (this document, the manager, the host), W4-10 (the editor's LSP client), W3-14 (the first-open prompt's call site). Decision record: [ADR 0014](../adr/0014-language-servers-download-and-hosting.md) (the number may change at merge).
 
 The user decided on 2026-11-24 (ide-program U2) that Dardanus downloads and hosts language servers itself. This note is the contract the later work packages build on. The plan is [ide-program.md](ide-program.md) W4-12 and W4-10.
 
@@ -137,6 +137,6 @@ Updates: a version newer than the catalog's is offered only with the publisher's
 ## 7. Open points
 
 - **Real-layout check.** The launch paths of the zips are unverified until one real install each (the live test covers ZLS). Recommended at W4-10's manual check with real servers.
-- **ADR 0003 rows.** ADR 0012 lists the threat-model rows for W4-12; the lead numbers them into ADR 0003 at merge (T25+ are reserved for the browser pane).
+- **ADR 0003 rows.** ADR 0014 lists the threat-model rows for W4-12; the lead numbers them into ADR 0003 at merge (T25+ are reserved for the browser pane).
 - **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed catalog, and the registry's own `dist.integrity` at install time, are checked.
 - **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls, gopls and the others in ide-program's table come with later catalog updates; Custom covers them now.

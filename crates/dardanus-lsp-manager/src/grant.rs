@@ -1,4 +1,4 @@
-//! Proof of what allows a network request or a change (C12; ADR 0012).
+//! Proof of what allows a network request or a change (C12; ADR 0014).
 //!
 //! Every function of this crate that reaches the network takes one of these by reference, so
 //! no code path can fetch without one:

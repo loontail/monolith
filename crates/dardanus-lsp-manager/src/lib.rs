@@ -1,4 +1,4 @@
-//! The language-server manager (W4-12; ADR 0012; docs/design/lsp.md).
+//! The language-server manager (W4-12; ADR 0014; docs/design/lsp.md).
 //!
 //! The user decided on 2026-11-24 that Dardanus downloads and hosts language servers itself
 //! (ide-program U2). The rules, and where each one lives:

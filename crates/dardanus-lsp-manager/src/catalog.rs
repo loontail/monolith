@@ -1,4 +1,4 @@
-//! The pinned catalog (`catalog/servers.toml`, embedded in the binary; ADR 0012).
+//! The pinned catalog (`catalog/servers.toml`, embedded in the binary; ADR 0014).
 //!
 //! Every entry names its official source, the pinned version, one or more assets per platform
 //! with the expected SHA-256 (or npm `integrity`), the publisher's own checks, its licence, the

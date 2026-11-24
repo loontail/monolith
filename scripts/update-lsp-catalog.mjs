@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // DEV ONLY, real network, not part of the gate: proposes updates to Dardanus's language-server
-// catalog (crates/dardanus-lsp-manager/catalog/servers.toml; W4-12, ADR 0012) for review.
+// catalog (crates/dardanus-lsp-manager/catalog/servers.toml; W4-12, ADR 0014) for review.
 //
 //   node scripts/update-lsp-catalog.mjs [--only=<id>,<id>...] [--lockfiles]
 //

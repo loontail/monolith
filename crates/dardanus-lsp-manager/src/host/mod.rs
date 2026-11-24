@@ -1,5 +1,5 @@
 //! Hosting a language server: a pipe child in a kill-on-close job, two threads that move
-//! framed messages, and stderr kept in memory (ADR 0012; docs/design/lsp.md).
+//! framed messages, and stderr kept in memory (ADR 0014; docs/design/lsp.md).
 //!
 //! - The child starts through `dardanus_pty::process::PipeConfig`: an absolute program, a
 //!   complete explicit environment ([`crate::launch::server_env`]), its own job (the server and

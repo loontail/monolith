@@ -1,4 +1,4 @@
-//! The manager's only network client (C12; ADR 0012).
+//! The manager's only network client (C12; ADR 0014).
 //!
 //! - HTTPS only, over the OS TLS stack (SChannel through native-tls) with the system roots;
 //!   no cookies, no compression, a plain `Dardanus/<version>` user agent, no other headers

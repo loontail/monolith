@@ -1,4 +1,4 @@
-//! Servers and runtimes installed outside Dardanus (ADR 0012). Detection only looks at files:
+//! Servers and runtimes installed outside Dardanus (ADR 0014). Detection only looks at files:
 //! it never starts a program and never touches the network. A found server is used only when
 //! the user picks it ("Use installed").
 //!

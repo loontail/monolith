@@ -1,4 +1,4 @@
-//! Extraction with caps (ADR 0012), after the download is verified:
+//! Extraction with caps (ADR 0014), after the download is verified:
 //!
 //! - every entry name is checked by [`safe_relative`]: no absolute or drive paths, no `..`,
 //!   no alternate data streams, no reserved device names, no trailing dots or spaces (which

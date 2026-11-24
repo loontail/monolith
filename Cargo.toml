@@ -61,7 +61,7 @@ subtle = "2.6.1"
 prost = "0.14.6"
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
 tempfile = "3.27.0"
-# The language-server manager (W4-12, ADR 0012): HTTPS over the OS TLS stack (SChannel through
+# The language-server manager (W4-12, ADR 0014): HTTPS over the OS TLS stack (SChannel through
 # native-tls; no webpki root bundle, no C build), no cookies, no gzip, redirects handled by the
 # manager itself; zip and tar.gz extraction with deflate only; the embedded TOML catalog; zls's
 # minisign signatures.

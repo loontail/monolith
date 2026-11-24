@@ -1,4 +1,4 @@
-//! One install, start to end (ADR 0012): download every asset into `.partial`, verify it
+//! One install, start to end (ADR 0014): download every asset into `.partial`, verify it
 //! (the catalog's hash, then each publisher check), extract with caps, run `npm ci` from the
 //! shipped lockfile when the entry needs it, write install.json and rename the folder into
 //! place. Any failure, a cancel included, leaves nothing installed and nothing in `.partial`

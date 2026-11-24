@@ -1,4 +1,4 @@
-//! The store under `<DARDANUS_HOME>\lsp\` (ADR 0012), which has the protected DACL of the
+//! The store under `<DARDANUS_HOME>\lsp\` (ADR 0014), which has the protected DACL of the
 //! data root (the desktop applies it):
 //!
 //! ```text

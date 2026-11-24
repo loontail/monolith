@@ -6,7 +6,7 @@ decision-makers: the user (U2, 2026-11-24: the app downloads and hosts language 
 
 # Language servers: download and hosting
 
-The number 0012 is the next free one on 2026-11-24; parallel work packages may take it first, so it may be renumbered at merge.
+The number 0014 is the next free one on `main` at 0e041e0 (0012 is file access, 0013 the terminal panel); parallel work packages may take it first, so it may be renumbered at merge.
 
 ## Context and Problem Statement
 

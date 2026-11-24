@@ -1,4 +1,4 @@
-//! The language-server manager's IPC (W4-12; ADR 0012; docs/design/lsp.md): Settings ›
+//! The language-server manager's IPC (W4-12; ADR 0014; docs/design/lsp.md): Settings ›
 //! Language servers, the first-open prompt, and the stdio host W4-10's editor client uses.
 //!
 //! What may reach the network: `lsp_install`, `lsp_install_update` and `lsp_check_updates`,
