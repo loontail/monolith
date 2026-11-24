@@ -10,6 +10,7 @@
 // constraint 4).
 
 import type { InputCause } from '$lib/ipc/bindings';
+import type { ExtensionChoices, SkillState } from '$lib/chat/events/extensions';
 import type {
   AccountKind,
   AccountSettings,
@@ -433,6 +434,56 @@ export interface McpRead {
   nextInMs: number | null;
 }
 
+/** One change of a chat's extension choices (W3-02b), a click in the Extensions views. */
+export type ExtensionChange =
+  | { kind: 'plugin'; id: string; on: boolean | null }
+  | { kind: 'skill'; name: string; state: SkillState | null }
+  | { kind: 'server'; name: string; off: boolean }
+  | { kind: 'connectors'; off: boolean }
+  | { kind: 'agent'; name: string; off: boolean }
+  | { kind: 'outputStyle'; style: string | null };
+
+/** What a held plugin reload would change. */
+export interface CacheImpact {
+  serversAdded: string[];
+  serversRemoved: string[];
+  lspToolChange: string | null;
+}
+
+/** What a choice did (W3-02b). */
+export interface ChoiceAnswer {
+  /** `now`, `nextStart`, or `held` (a plugin reload Claude Code held: ask the user). */
+  applied: 'now' | 'nextStart' | 'held';
+  choices: ExtensionChoices;
+  /** The running process lacks some choices: "Apply now" restarts it. */
+  pending: boolean;
+  cacheImpact: CacheImpact | null;
+  /** Plugins turned on that the account does not have installed (not sent). */
+  skipped: string[];
+  /** An MCP switch's live toggle: the open view's next read. */
+  mcp: McpRead | null;
+}
+
+/** One plugin the chat's account has installed (`claude plugin list --json`, reduced). */
+export interface InstalledPlugin {
+  id: string;
+  name: string;
+  scope: string | null;
+  version: string | null;
+  enabled: boolean;
+  errors: number;
+}
+
+/** What a Reload did. */
+export interface ReloadAnswer {
+  held: boolean;
+  cacheImpact: CacheImpact | null;
+  errorCount: number;
+}
+
+/** What `session_extensions_reload` reloads. */
+export type ReloadWhat = 'plugins' | 'skills' | 'outputStyles';
+
 /** What an MCP sign-in reports (`claude mcp login`, the CLI's own flow). */
 export type McpSignInEvent =
   /** The login process ended. */
@@ -449,8 +500,11 @@ export type McpSignInEvent =
 export interface ExtensionsPort {
   /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
   view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
-  /** -> `session_mcp_toggle(sessionId, server, enabled)`: Turn off / Turn on. */
-  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<McpRead>>;
+  /**
+   * -> `session_mcp_toggle(sessionId, server, enabled)`: the server off or on for this chat
+   * (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off / on).
+   */
+  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<ChoiceAnswer>>;
   /** -> `session_mcp_reconnect(sessionId, server)`. */
   reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
   /**
@@ -464,6 +518,17 @@ export interface ExtensionsPort {
   ): Promise<Result<SignInHandle>>;
   /** The fallback: the same sign-in in an embedded console (`session_mcp_sign_in(…, 'console', …)`). */
   signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
+  /** -> `session_extensions_choose(sessionId, change)`: one per-chat choice, a click (W3-02b). */
+  choose(sessionId: SessionId, change: ExtensionChange): Promise<Result<ChoiceAnswer>>;
+  /**
+   * -> `session_extensions_plugins(sessionId)`: what the account has installed, read once when
+   * an Extensions view opens (`claude plugin list --json`; ids, scopes and flags only).
+   */
+  plugins(sessionId: SessionId): Promise<Result<InstalledPlugin[]>>;
+  /** -> `session_extensions_reload(sessionId, what, hold)`: Reload, or the held dialog's "Apply now". */
+  reload(sessionId: SessionId, what: ReloadWhat, hold: boolean): Promise<Result<ReloadAnswer>>;
+  /** -> `session_extensions_restart(sessionId)`: "Apply now" (the restart dialog's click). */
+  restart(sessionId: SessionId): Promise<Result<null>>;
 }
 
 /**

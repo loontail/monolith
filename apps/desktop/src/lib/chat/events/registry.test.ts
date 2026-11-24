@@ -81,6 +81,9 @@ describe('event parser registry (W2-00b)', () => {
         // W3-02a (docs/design/extensions.md).
         'mcpStatusChanged',
         'sessionCatalogChanged',
+        // W3-02b (docs/design/extensions.md "Per-chat choices").
+        'extensionChoicesChanged',
+        'extensionsReloaded',
       ].sort(),
     );
   });

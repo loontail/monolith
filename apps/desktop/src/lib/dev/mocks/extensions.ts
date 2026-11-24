@@ -3,9 +3,21 @@
 // several states; an open Extensions view's reads answer with `mcpStatusChanged`, pending
 // servers connect at the view's follow-ups; Turn off / on, Reconnect and the sign-in answer
 // as the runtime would. Nothing here is real data; paths use placeholders.
+//
+// W3-02b: per-chat choices (`choose`, the servers' switch), the installed plugins, Reload,
+// the held reload (`ext-held`) and the restart, answered as the runtime would, with the
+// `extensionChoicesChanged` event; `ext-choices` seeds m1 with choices that wait for the
+// next start.
 
+import type { ExtensionChoices } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
-import type { McpRead, SignInHandle } from '$lib/runtime/ports';
+import type {
+  ChoiceAnswer,
+  ExtensionChange,
+  InstalledPlugin,
+  McpRead,
+  SignInHandle,
+} from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import { COMMANDS_96 } from './commands';
 import { fail, later, ok, wait, type MockArea } from './registry';
@@ -147,6 +159,88 @@ interface McpState {
   connectAt: number;
   /** The open view's follow-up steps left. */
   opened: number | null;
+  /** W3-02b: the chat's choices, and what its process runs with. */
+  choices: ExtensionChoices;
+  running: ExtensionChoices;
+}
+
+const NO_CHOICES: ExtensionChoices = {
+  plugins: {},
+  skills: {},
+  serversOff: {},
+  connectorsOff: false,
+  agentsOff: [],
+  outputStyle: null,
+};
+
+/** `ext-choices`: m1 turned a plugin, a skill, an agent and the style off or on. */
+const SEEDED: ExtensionChoices = {
+  plugins: { 'ship@market': false },
+  skills: { triage: 'name-only' },
+  serversOff: {},
+  connectorsOff: false,
+  agentsOff: ['reviewer'],
+  outputStyle: 'Explanatory',
+};
+
+/** What m1's account has installed (`plugin list --json`, reduced). */
+const INSTALLED: InstalledPlugin[] = [
+  { id: 'issue-kit@market', name: 'issue-kit', scope: 'user', version: '1.2.0', enabled: true, errors: 0 },
+  { id: 'ship@market', name: 'ship', scope: 'user', version: '0.9.0', enabled: true, errors: 0 },
+  { id: 'lint-kit@market', name: 'lint-kit', scope: 'user', version: '2.0.1', enabled: false, errors: 0 },
+  {
+    id: 'broken-kit@market',
+    name: 'broken-kit',
+    scope: 'project',
+    version: '0.3.0',
+    enabled: true,
+    errors: 1,
+  },
+];
+
+const same = (a: ExtensionChoices, b: ExtensionChoices): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** The choices after one change (the runtime's `ExtensionChoices::with`). */
+function withChange(c: ExtensionChoices, change: ExtensionChange, project: boolean): ExtensionChoices {
+  const next: ExtensionChoices = {
+    plugins: { ...c.plugins },
+    skills: { ...c.skills },
+    serversOff: { ...c.serversOff },
+    connectorsOff: c.connectorsOff,
+    agentsOff: [...c.agentsOff],
+    outputStyle: c.outputStyle,
+  };
+  const without = <T>(r: Readonly<Record<string, T>>, key: string): Record<string, T> =>
+    Object.fromEntries(Object.entries(r).filter(([k]) => k !== key));
+  switch (change.kind) {
+    case 'plugin':
+      next.plugins =
+        change.on === null ? without(next.plugins, change.id) : { ...next.plugins, [change.id]: change.on };
+      break;
+    case 'skill':
+      next.skills =
+        change.state === null
+          ? without(next.skills, change.name)
+          : { ...next.skills, [change.name]: change.state };
+      break;
+    case 'server':
+      next.serversOff = change.off
+        ? { ...next.serversOff, [change.name]: project }
+        : without(next.serversOff, change.name);
+      break;
+    case 'connectors':
+      next.connectorsOff = change.off;
+      break;
+    case 'agent':
+      next.agentsOff = change.off
+        ? [...new Set([...next.agentsOff, change.name])]
+        : next.agentsOff.filter((n) => n !== change.name);
+      break;
+    case 'outputStyle':
+      next.outputStyle = change.style;
+      break;
+  }
+  return next;
 }
 
 const states = new Map<string, McpState>();
@@ -159,6 +253,8 @@ function stateOf(world: MockWorld, id: string): McpState {
       signedIn: false,
       connectAt: world.flags.has('ext-pending') ? Date.now() + 4_000 : 0,
       opened: null,
+      choices: world.flags.has('ext-choices') ? SEEDED : NO_CHOICES,
+      running: NO_CHOICES,
     };
     states.set(id, s);
   }
@@ -189,7 +285,44 @@ function answer(world: MockWorld, s: MockSession, trigger: string): McpRead {
 }
 
 const enabled = (world: MockWorld) =>
-  ['ext', 'ext-pending', 'ext-policy', 'ext-signin-fail', 'ext-off'].some((f) => world.flags.has(f));
+  ['ext', 'ext-pending', 'ext-policy', 'ext-signin-fail', 'ext-off', 'ext-choices', 'ext-held'].some((f) =>
+    world.flags.has(f),
+  );
+
+/** A choice's answer, with the event the runtime publishes. */
+function chosen(
+  world: MockWorld,
+  s: MockSession,
+  change: ExtensionChange,
+  applied: ChoiceAnswer['applied'],
+  mcp: McpRead | null,
+): ChoiceAnswer {
+  const st = stateOf(world, s.chat.id);
+  const live = applied === 'now';
+  if (live && (change.kind === 'plugin' || change.kind === 'skill' || change.kind === 'server'))
+    st.running = withChange(st.running, change, false);
+  const pending = s.running && !same(st.choices, st.running);
+  const name =
+    change.kind === 'plugin'
+      ? change.id
+      : change.kind === 'outputStyle'
+        ? change.style
+        : 'name' in change
+          ? change.name
+          : null;
+  s.emit('extensionChoicesChanged', {
+    kind: change.kind,
+    name,
+    applied,
+    pending,
+    choices: st.choices as unknown as Value,
+  });
+  const held =
+    applied === 'held'
+      ? { serversAdded: [], serversRemoved: ['plugin:issue-kit:tracker'], lspToolChange: null }
+      : null;
+  return { applied, choices: st.choices, pending, cacheImpact: held, skipped: [], mcp };
+}
 
 export const extensions: MockArea = {
   flags: {
@@ -202,6 +335,10 @@ export const extensions: MockArea = {
     'ext-off': 'with ext: the failed server was turned off',
     'ext-noerrors': 'with ext: no plugin load errors',
     'ext-status': 'with ext: m1’s history already holds an mcp_status answer',
+    'ext-choices':
+      'm1 has per-chat choices (a plugin off, a skill name-only, an agent off, an output style) that wait for the next start',
+    'ext-held':
+      'with ext: turning a plugin off or on is held by Claude Code (the reload would cost the cache)',
   },
   seed: (world) => {
     if (!enabled(world)) return;
@@ -288,6 +425,19 @@ export const extensions: MockArea = {
     );
     if (world.flags.has('ext-status'))
       s.add('mcpStatusChanged', { servers: servers(world, 'm1') as unknown as Value, trigger: 'view' }, 10);
+    // W3-02b: choices made earlier in this chat; the next start applies them.
+    if (world.flags.has('ext-choices'))
+      s.add(
+        'extensionChoicesChanged',
+        {
+          kind: 'outputStyle',
+          name: 'Explanatory',
+          applied: 'nextStart',
+          pending: true,
+          choices: SEEDED as unknown as Value,
+        },
+        10,
+      );
     m1.record(s);
     m1.record(c);
   },
@@ -307,15 +457,85 @@ export const extensions: MockArea = {
       },
       toggle: async (sessionId, server, on) => {
         const s = world.sessions.get(sessionId);
-        if (!s?.running) return fail('notRunning', 'no process runs');
+        if (!s) return fail('notFound', 'no such chat');
         if (world.flags.has('ext-policy') && ['org-search', 'plugin:issue-kit:tracker'].includes(server))
           return fail('policyLocked', 'your organization’s policy manages this MCP server');
         await wait(300);
         const st = stateOf(world, sessionId);
+        const change: ExtensionChange = { kind: 'server', name: server, off: !on };
+        st.choices = withChange(st.choices, change, server === 'issue-tracker');
+        if (!s.running) return ok(chosen(world, s, change, 'nextStart', null));
         if (on) st.off.delete(server);
         else st.off.add(server);
         st.opened = Date.now();
-        return ok(answer(world, s, 'action'));
+        const read = answer(world, s, 'action');
+        return ok(chosen(world, s, change, 'now', read));
+      },
+      choose: async (sessionId, change) => {
+        const s = world.sessions.get(sessionId);
+        if (!s) return fail('notFound', 'no such chat');
+        if (world.flags.has('ext-policy') && (change.kind === 'plugin' || change.kind === 'skill'))
+          return fail('policyLocked', 'your organization manages plugins and skills');
+        await wait(250);
+        const st = stateOf(world, sessionId);
+        st.choices = withChange(st.choices, change, false);
+        const live = s.running && (change.kind === 'plugin' || change.kind === 'skill');
+        const applied = !live
+          ? 'nextStart'
+          : change.kind === 'plugin' && world.flags.has('ext-held')
+            ? 'held'
+            : 'now';
+        return ok(chosen(world, s, change, applied, null));
+      },
+      plugins: async () => {
+        await wait(200);
+        return ok(INSTALLED.map((p) => ({ ...p })));
+      },
+      reload: async (sessionId, what, hold) => {
+        const s = world.sessions.get(sessionId);
+        if (!s?.running) return fail('notRunning', 'no process runs');
+        await wait(400);
+        const st = stateOf(world, sessionId);
+        const held =
+          what === 'plugins' &&
+          hold &&
+          world.flags.has('ext-held') &&
+          !same(st.choices.plugins as never, st.running.plugins as never);
+        if (what === 'plugins' && !held) st.running = { ...st.running, plugins: { ...st.choices.plugins } };
+        const impact = held
+          ? { serversAdded: [], serversRemoved: ['plugin:issue-kit:tracker'], lspToolChange: null }
+          : null;
+        s.emit('extensionsReloaded', {
+          what,
+          held,
+          ...(impact ? { cacheImpact: impact as unknown as Value } : {}),
+          ...(what === 'outputStyles'
+            ? {
+                outputStyle: 'default',
+                availableOutputStyles: ['default', 'Explanatory', 'Learning', 'issue-kit:Terse'],
+              }
+            : {}),
+        });
+        return ok({ held, cacheImpact: impact, errorCount: 1 });
+      },
+      restart: async (sessionId) => {
+        const s = world.sessions.get(sessionId);
+        if (!s?.running) return fail('notRunning', 'no process runs');
+        if (s.state === 'working') return fail('chatBusy', 'this chat is working');
+        await wait(600);
+        s.emit('notification', {
+          message:
+            'Restarting this chat to apply your extension choices. Approvals you gave in this chat will be asked again.',
+          level: 'notice',
+          source: 'dardanus',
+          code: 'extensionsRestart',
+        });
+        s.exit(0, true);
+        const st = stateOf(world, sessionId);
+        st.running = st.choices;
+        s.boot();
+        s.emit('statusChanged', { state: 'idle' });
+        return ok(null);
       },
       reconnect: async (sessionId) => {
         const s = world.sessions.get(sessionId);
