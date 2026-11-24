@@ -156,6 +156,11 @@ export interface SessionPort {
   attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
+  /**
+   * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
+   * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
+   */
+  thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
 }
 
 export interface TrustPort {

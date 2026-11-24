@@ -45,6 +45,7 @@ export const notConnected: Runtime = {
     applySettings: refuse,
     attachEvents: refuse,
     rename: refuse,
+    thumbnail: refuse,
   },
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },

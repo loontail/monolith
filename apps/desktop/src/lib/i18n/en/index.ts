@@ -7,6 +7,7 @@
 
 import { accounts } from './accounts';
 import { app } from './app';
+import { attachments } from './attachments';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
@@ -31,6 +32,7 @@ export const EN_AREAS = {
   panel,
   usage,
   trust,
+  attachments,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

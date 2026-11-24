@@ -20,6 +20,8 @@ import { taskParsers } from './tasks';
 import { toolParsers } from './tools';
 import { usageParsers } from './usage';
 
+export type { ImageRef, StructuredResult } from './attachments';
+export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachments';
 export type { CardEvent } from './cards';
 export type { ConversationEvent, MessageAttachment, TokenUsage } from './conversation';
 export type { ExtensionsEvent, McpServer, SlashCommand } from './extensions';
