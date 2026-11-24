@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>focus</title></head>
+<body style="font:15px sans-serif">
+  <input id="a" placeholder="first"> <input id="b" placeholder="last">
+  <script>
+    window.__keys = [];
+    window.__focus = [];
+    for (const id of ['a', 'b']) {
+      const el = document.getElementById(id);
+      el.addEventListener('focus', () => window.__focus.push(['focus', id]));
+      el.addEventListener('blur', () => window.__focus.push(['blur', id]));
+    }
+    window.addEventListener('keydown', (e) => window.__keys.push({ key: e.key, code: e.code, ctrl: e.ctrlKey, shift: e.shiftKey, target: document.activeElement && document.activeElement.id }));
+    window.addEventListener('focus', () => window.__focus.push(['window-focus']));
+    window.addEventListener('blur', () => window.__focus.push(['window-blur']));
+  </script>
+</body>
+</html>
