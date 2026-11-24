@@ -253,7 +253,8 @@ impl BrowserState {
                 policy: self.policy.clone(),
                 language: LANGUAGE.to_string(),
                 chords: app_chords(),
-                // The runtime's component downloads stay on (the user's decision after S8).
+                // The runtime's component downloads stay on (the lead's default after S8; the user may
+                // override it).
                 runtime_services: true,
             })
         });
