@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FsEntry } from '$lib/ipc/bindings';
 import { detectIndent } from './indent';
-import { languageFor, shebangOf } from './languages';
+import { languageFor, shebangOf } from './editor/languages';
 import {
   canMoveInto,
   duplicateName,

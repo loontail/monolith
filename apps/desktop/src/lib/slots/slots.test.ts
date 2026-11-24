@@ -62,13 +62,14 @@ describe('slots (W2-00b)', () => {
     expect(CHAT_ROW_SLOTS.leading.map((e) => e.id)).toEqual(['account']);
     // W2-11 registers its parts through the slots only.
     expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);
-    expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch', 'bypass']);
+    // W3-01b: background work on the chat tab, the chat rows, the projects and the title bar.
+    expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch', 'bypass', 'background']);
     expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree', 'branch']);
     // W3-03 marks a bypass chat in the header, the sidebar row and the title bar.
-    expect(CHAT_ROW_SLOTS.trailing.map((e) => e.id)).toEqual(['bypass']);
-    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'policy', 'inbox', 'warnings']);
+    expect(CHAT_ROW_SLOTS.trailing.map((e) => e.id)).toEqual(['bypass', 'background']);
+    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'policy', 'background', 'inbox', 'warnings']);
     expect(ACCOUNT_ROW_BADGES.map((e) => e.id)).toEqual(['policy']);
-    expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed']);
+    expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed', 'background']);
   });
 
   it('chat row: leading, glyph and trailing entries render around the state and title', () => {

@@ -12,6 +12,7 @@
   // otherwise, with a reason line. A signed-out account stays chosen and Send reads "Sign
   // in to <account>" (never a fall-over to another account, C5). A pick against the
   // project's own account or a "warn" folder rule shows a line above the box.
+  import { projectMentions } from '$lib/chat/mentionSource';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Folder from '@lucide/svelte/icons/folder';
@@ -49,6 +50,8 @@
   const home = sessions.home;
   let options = $derived(home.options);
   let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
+  // W3-06b: the `@` picker lists the chosen project's folder.
+  let homeMentions = $derived(project ? projectMentions(project.id) : null);
   // The chat's account (W3-04): the draft's pick, the project default, the longest folder
   // rule, the project's latest chat, the global default, the first signed-in account. A
   // removed account is never chosen; a signed-out one stays and reads "Sign in".
@@ -147,6 +150,7 @@
 <PromptBox
   value={home.draft}
   attachments={home.attachments}
+  mentions={homeMentions}
   placeholder={t('home.placeholder')}
   label={t('home.composer')}
   {canSend}

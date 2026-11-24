@@ -33,7 +33,7 @@ import {
   summaryLabel,
 } from '../eol';
 import { DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
-import { languageFor, loadLanguage } from '../languages';
+import { languageFor, loadLanguage } from './languages';
 import { planReload } from '../reload';
 import type { BufferHandle, FileDoc, FilesStore, SaveOutcome } from '../store.svelte';
 import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';

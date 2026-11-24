@@ -17,6 +17,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { loadDoc } from '$lib/workspace/editor/buffer';
   import { files } from '$lib/workspace/files';
+  import { openTarget } from '$lib/workspace/open';
   import type { TabViewProps } from '../layout/tab-kinds';
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
@@ -176,6 +177,16 @@
         </Button>
         <Button size="sm" variant="ghost" onclick={() => void external('explorer')}>
           {t('editor.reveal')}
+        </Button>
+        <!-- W3-06b's large-text viewer: the lines, read-only, without loading the whole file. -->
+        <Button
+          size="sm"
+          variant="ghost"
+          onclick={() => {
+            if (tab.target) openTarget(tab.target, { kind: 'text', size: doc?.bytes ?? 0 }, { keep: true });
+          }}
+        >
+          {t('editor.openReadOnly')}
         </Button>
       </div>
     </div>

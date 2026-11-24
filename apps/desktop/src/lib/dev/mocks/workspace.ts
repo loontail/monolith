@@ -1,12 +1,19 @@
-// DEV ONLY. The workspace commands in the dev mocks (W3-13 phase B, W3-14): the projects'
-// folders as roots, a small fake tree for the Files view, file texts for file tabs, path
-// resolution inside the roots for the chat's path links, and W3-14's writes and file
-// operations on that in-memory tree, with change batches for the watcher. Nothing here
-// touches a disk; paths use the mocks' placeholder folders.
+// DEV ONLY. The workspace commands in the dev mocks (W3-13 phase B): the projects'
+// folders as roots, a small fake tree for the Files view, file texts for file tabs, and
+// path resolution inside the roots for the chat's path links. Nothing here touches a disk;
+// paths use the mocks' placeholder folders.
+//
+// W3-06b: the preview viewers' reads (byte ranges, line indexes, table pages) over the
+// files of previewFiles.ts, the chat's `@` matches, and data addresses for mock images.
+//
+// W3-14: the editor's read (`fs_open_text`), writes and file operations on the in-memory
+// tree, with change batches for the watcher (`watchRoot`).
 
 import type { FsChangeBatch, FsEntry, RootInfo, RootPath, TextFile, WsScope } from '$lib/ipc/bindings';
+import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
-import { okData, type MockArea } from './registry';
+import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
+import { ok, okData, type MockArea } from './registry';
 import { PROJECTS } from './sidebar';
 import type { MockWorld } from './world';
 
@@ -109,6 +116,7 @@ const TREES: Record<string, Record<string, string | null>> = {
     '.gitignore': 'target/\n',
     'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n',
     'README.md': '# dardanus\n\nPlaceholder readme of the dev mocks.\n',
+    ...PREVIEW_FILES,
   },
   mockp2: {
     src: null,
@@ -129,8 +137,8 @@ function rootOf(projectId: string): RootInfo | null {
     path: project.path,
     readOnly: false,
     isFile: false,
-    fileBase: '',
-    thumbBase: '',
+    fileBase: `mock-fs://${projectId}/`,
+    thumbBase: `mock-fs://${projectId}/`,
   } as RootInfo;
 }
 
@@ -196,13 +204,49 @@ function entriesOf(rootId: string, folder: string): FsEntry[] {
         isDir: text === null,
         size: text?.length ?? 0,
         mtimeMs: 0,
-        kind: text === null ? 'dir' : 'file',
+        kind: text === null ? 'dir' : kindOf(path),
         link: null,
         ignored: IGNORED.has(path),
         hidden: name.startsWith('.'),
       } as unknown as FsEntry;
     });
 }
+
+/** The core's file kind of a mock file, by its name. */
+function kindOf(path: string): string {
+  const viewer = viewerOf(path);
+  if (viewer === 'image' || viewer === 'svg') return 'image';
+  if (viewer === 'hex') return 'binary';
+  if (viewer === 'markdown') return 'markdown';
+  if (viewer === 'table') return 'table';
+  return extensionOf(path) === 'log' ? 'text' : 'code';
+}
+
+const MIME: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  json: 'application/json',
+  md: 'text/plain; charset=utf-8',
+  csv: 'text/plain; charset=utf-8',
+  log: 'text/plain; charset=utf-8',
+  bin: 'application/octet-stream',
+};
+
+function statOf(path: string, text: string | null) {
+  return {
+    name: path.split('/').pop() ?? path,
+    isDir: text === null,
+    size: text?.length ?? 0,
+    mtimeMs: Date.UTC(2026, 10, 24, 9, 30),
+    kind: text === null ? 'binary' : kindOf(path),
+    mime: text === null ? '' : (MIME[extensionOf(path)] ?? 'text/plain; charset=utf-8'),
+    link: null,
+    readOnly: false,
+    version: { size: text?.length ?? 0, mtimeMs: 0, tag: `mock-${text?.length ?? 0}`, sha256: null },
+  };
+}
+
+const lines = (text: string) => text.split(/\r\n|\n/u);
 
 /** A path from tool output (absolute, or relative to the root) as the root's relative path. */
 function relativeTo(root: RootInfo, raw: string): string | null {
@@ -243,10 +287,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
           p in treeOf(root)
             ? {
                 stat: {
-                  name: p.split('/').pop() ?? p,
-                  isDir: treeOf(root)[p] === null,
-                  size: treeOf(root)[p]?.length ?? 0,
-                  readOnly: false,
+                  ...statOf(p, treeOf(root)[p] ?? null),
                   version: versionOf(root, p, treeOf(root)[p] ?? ''),
                 } as never,
                 error: null,
@@ -254,6 +295,43 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
             : { stat: null, error: 'notFound' as const },
         ),
       ) as never,
+    fsReadRange: async (root: string, path: string, offset: number, len: number) => {
+      const text = treeOf(root)[path] ?? '';
+      const part = text.slice(offset, offset + len);
+      const bytes = new Uint8Array(part.length);
+      for (let i = 0; i < part.length; i++) bytes[i] = part.charCodeAt(i) & 0xff;
+      return okData(bytes.buffer) as never;
+    },
+    fsLineIndex: async (root: string, path: string) => {
+      const text = treeOf(root)[path] ?? '';
+      const all = lines(text);
+      return okData({
+        lines: all.length,
+        bytes: text.length,
+        longestLine: Math.max(0, ...all.map((l) => l.length)),
+        encoding: 'UTF-8',
+        version: statOf(path, text).version,
+      }) as never;
+    },
+    fsReadLines: async (root: string, path: string, start: number, count: number) => {
+      const all = lines(treeOf(root)[path] ?? '');
+      return okData({ start, lines: all.slice(start, start + count), total: all.length }) as never;
+    },
+    fsTablePage: async (root: string, path: string, start: number, count: number) => {
+      const [head, ...rest] = lines(treeOf(root)[path] ?? '').filter((l) => l !== '');
+      const rows = rest.slice(start, start + count).map((l) => l.split(','));
+      return okData({
+        delimiter: ',',
+        header: head ? head.split(',') : null,
+        start,
+        rows,
+        totalRows: rest.length,
+        truncated: false,
+        encoding: 'UTF-8',
+      }) as never;
+    },
+    wsWatch: async () => okData(1) as never,
+    wsPickFile: async () => okData(null) as never,
     fsReadText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
       if (typeof text !== 'string') return fail('notFound');
@@ -367,9 +445,35 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
   };
 }
 
+/** The mock images as data addresses (the real app serves `dardanus-fs` ones). */
+export function mockFileUrls(root: { id: string }, path: string): string | null {
+  return root.id.startsWith('root-') ? mockImageUrl(path) : null;
+}
+
+/** The chat CLI's `@` matches in the mocks: the project's paths holding the query's characters in order. */
+function suggestions(world: MockWorld, sessionId: string, query: string) {
+  const project = world.chats.find((c) => c.id === sessionId)?.projectId;
+  const tree = project ? (TREES[project] ?? {}) : {};
+  const want = [...query.toLowerCase()];
+  const hits = Object.entries(tree)
+    .filter(([path]) => {
+      let at = 0;
+      const lower = path.toLowerCase();
+      return want.every((c) => (at = lower.indexOf(c, at) + 1) > 0);
+    })
+    .sort(([a], [b]) => a.length - b.length || a.localeCompare(b))
+    .slice(0, 20);
+  return hits.map(([path, text]) => ({ path: text === null ? `${path}/` : path, isDir: text === null }));
+}
+
 export const workspace: MockArea = {
   flags: {
     'keep-layout': 'keep the tab sets of an earlier load (each dev-mock load starts fresh otherwise)',
   },
   workspace: workspaceApi,
+  runtime: (world) => ({
+    sessions: {
+      fileSuggestions: async (sessionId: string, query: string) => ok(suggestions(world, sessionId, query)),
+    },
+  }),
 };

@@ -1,0 +1,171 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { FsEntry, RootInfo } from '$lib/ipc/bindings';
+import { notConnected, useRuntime, runtime } from '$lib/runtime';
+import type { Runtime } from '$lib/runtime/ports';
+import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
+import { draftKind, draftProblem, kindOf, MAX_DOCUMENT_BYTES, NotText, readDraft } from './drafts';
+import { appendMention, atQuery, mention, mentionPath, pickMention } from './mentions';
+import { chatMentions, listFolder, splitQuery } from './mentionSource';
+
+describe('the @ picker (W3-06b)', () => {
+  it('finds the query at the caret', () => {
+    expect(atQuery('look at @src/ma', 15)).toEqual({ start: 8, query: 'src/ma' });
+    expect(atQuery('@', 1)).toEqual({ start: 0, query: '' });
+    expect(atQuery('mail me@example.com', 19)).toBeNull();
+    expect(atQuery('see @a b', 8)).toBeNull();
+    expect(atQuery('(@"My', 5)).toEqual({ start: 1, query: 'My' });
+  });
+
+  it('inserts @path, quoted when it holds a space, and replaces the query only', () => {
+    expect(pickMention('read @src/ma please', 12, 5, 'src/main.rs')).toEqual({
+      text: 'read @src/main.rs please',
+      caret: 18,
+    });
+    expect(mention('C:\\My Docs\\a.md')).toBe('@"C:\\My Docs\\a.md"');
+    expect(mentionPath('C:\\src\\app\\crates\\a.rs', 'C:\\src\\app')).toBe('crates/a.rs');
+    expect(mentionPath('D:\\x\\a.rs', 'C:\\src\\app')).toBe('D:\\x\\a.rs');
+    expect(appendMention('', 'a.rs')).toBe('@a.rs ');
+    expect(appendMention('fix this', 'a.rs')).toBe('fix this @a.rs ');
+  });
+
+  const root = { id: 'r1', kind: 'project', name: 'app', path: 'C:\\app' } as RootInfo;
+  const entry = (name: string, isDir = false): FsEntry =>
+    ({
+      name,
+      isDir,
+      size: 0,
+      mtimeMs: 0,
+      kind: 'code',
+      link: null,
+      ignored: name === 'target',
+      hidden: false,
+    }) as FsEntry;
+  const listed: string[] = [];
+  const fake = {
+    ...workspaceBindings,
+    wsRoots: async () => ({ status: 'ok', data: [root] }),
+    fsList: async (_root: string, path: string) => {
+      listed.push(path);
+      const entries =
+        path === 'src'
+          ? [entry('main.rs'), entry('lib.rs')]
+          : [entry('src', true), entry('target', true), entry('README.md')];
+      return { status: 'ok', data: { entries, truncated: false } };
+    },
+  } as unknown as WorkspaceApi;
+
+  afterEach(() => {
+    useWorkspace(workspaceBindings);
+    useRuntime(notConnected);
+    listed.length = 0;
+  });
+
+  it('lists the folder when the chat’s CLI cannot answer', async () => {
+    useWorkspace(fake);
+    expect(splitQuery('src/ma')).toEqual({ folder: 'src', prefix: 'ma' });
+    expect(splitQuery('../x')).toEqual({ folder: '', prefix: 'x' });
+    expect((await listFolder({ kind: 'chat', id: 'c1' }, '')).map((m) => m.path)).toEqual([
+      'src/',
+      'README.md',
+    ]);
+    expect((await listFolder({ kind: 'chat', id: 'c1' }, 'src/m')).map((m) => m.path)).toEqual([
+      'src/main.rs',
+    ]);
+    // The runtime is not connected: the folder.
+    expect((await chatMentions('c1').suggest('READ')).map((m) => [m.path, m.from])).toEqual([
+      ['README.md', 'folder'],
+    ]);
+    expect(listed).toEqual(['', 'src', '']);
+  });
+
+  it('asks the chat’s CLI first, and lists nothing on tooSoon', async () => {
+    useWorkspace(fake);
+    const asked: string[] = [];
+    let reply: 'ok' | 'tooSoon' = 'ok';
+    useRuntime({
+      ...runtime(),
+      available: true,
+      sessions: {
+        ...notConnected.sessions,
+        fileSuggestions: async (_id: string, q: string) => {
+          asked.push(q);
+          return reply === 'ok'
+            ? {
+                status: 'ok',
+                data: [
+                  { path: 'src\\main.rs', isDir: false },
+                  { path: 'src', isDir: true },
+                ],
+              }
+            : { status: 'error', error: { kind: 'refused', code: 'tooSoon', message: '' } };
+        },
+      },
+    } as unknown as Runtime);
+    expect(await chatMentions('c1').suggest('ma')).toEqual([
+      { path: 'src/main.rs', isDir: false, from: 'cli' },
+      { path: 'src/', isDir: true, from: 'cli' },
+    ]);
+    reply = 'tooSoon';
+    expect(await chatMentions('c1').suggest('mai')).toEqual([]);
+    expect(asked).toEqual(['ma', 'mai']);
+    expect(listed).toEqual([]);
+  });
+});
+
+describe('document attachments (W3-06b)', () => {
+  it('PDFs and text files attach beside images; others do not', () => {
+    expect(draftKind({ name: 'a.png', type: 'image/png' })).toEqual({
+      kind: 'image',
+      mediaType: 'image/png',
+    });
+    expect(draftKind({ name: 'r.pdf', type: 'application/pdf' })).toEqual({
+      kind: 'pdf',
+      mediaType: 'application/pdf',
+    });
+    expect(draftKind({ name: 'r.pdf', type: '' })).toEqual({ kind: 'pdf', mediaType: 'application/pdf' });
+    expect(draftKind({ name: 'd.json', type: 'application/json' })).toEqual({
+      kind: 'text',
+      mediaType: 'application/json',
+    });
+    expect(draftKind({ name: 'main.rs', type: '' })).toEqual({ kind: 'text', mediaType: 'text/plain' });
+    expect(draftKind({ name: 'n.md', type: 'text/markdown' })).toEqual({
+      kind: 'text',
+      mediaType: 'text/markdown',
+    });
+    expect(draftKind({ name: 'x.exe', type: 'application/x-msdownload' })).toBeNull();
+    expect(draftKind({ name: 'x.zip', type: '' })).toBeNull();
+    expect(kindOf({ mediaType: 'application/pdf' })).toBe('pdf');
+  });
+
+  it('checks sizes, counts and the total', () => {
+    expect(draftProblem({ name: 'r.pdf', type: 'application/pdf', size: 1000 }, 0, 0)).toBeNull();
+    expect(draftProblem({ name: 'r.pdf', type: 'application/pdf', size: MAX_DOCUMENT_BYTES + 1 }, 0, 0)).toBe(
+      'size',
+    );
+    expect(draftProblem({ name: 'a.png', type: 'image/png', size: 6 * 1024 * 1024 }, 0, 0)).toBe('size');
+    expect(draftProblem({ name: 'r.pdf', type: 'application/pdf', size: 10 }, 10, 0)).toBe('count');
+    expect(
+      draftProblem({ name: 'r.pdf', type: 'application/pdf', size: 9 * 1024 * 1024 }, 3, 25 * 1024 * 1024),
+    ).toBe('total');
+    expect(draftProblem({ name: 'x.bin', type: '', size: 1 }, 0, 0)).toBe('type');
+  });
+
+  it('a PDF is read as application/pdf data without a preview; text must be UTF-8', async () => {
+    const file = (name: string, type: string, bytes: number[]) => ({
+      name,
+      type,
+      size: bytes.length,
+      arrayBuffer: async () => new Uint8Array(bytes).buffer,
+    });
+    const pdf = await readDraft(file('r.pdf', 'application/pdf', [0x25, 0x50, 0x44, 0x46]));
+    expect(pdf).toMatchObject({
+      name: 'r.pdf',
+      mediaType: 'application/pdf',
+      dataBase64: 'JVBERg==',
+      url: '',
+    });
+    const json = await readDraft(file('d.json', '', [0x7b, 0x7d]));
+    expect(json).toMatchObject({ mediaType: 'application/json', dataBase64: 'e30=' });
+    await expect(readDraft(file('l.txt', 'text/plain', [0xe9, 0x74]))).rejects.toBeInstanceOf(NotText);
+  });
+});

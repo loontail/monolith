@@ -13,7 +13,8 @@
 //! only from [`ChatSession::answer`], the user's click on the full card (hard constraints
 //! 4, 9 and 11). A card that expires, or that is open when the process ends, is closed
 //! and the call denied; nothing is ever approved by the app. MCP elicitations arrive as
-//! the observe-only plugin's `Elicitation` hook and are answered the same way.
+//! `elicitation` control requests (W3-07), or, while the plugin still registers it, as its
+//! `Elicitation` hook, and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
@@ -21,7 +22,8 @@
 //! for the effort the CLI applies) and a view the user opened (decision D1:
 //! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
 //! finished turn, [`ChatSession::view_reads`]; `mcp_status` on open and at 2, 5 and 15 s
-//! while a server is pending, [`ChatSession::mcp_view`]). A model, mode or effort change made while a launch runs waits inside
+//! while a server is pending, [`ChatSession::mcp_view`]; `list_permission_rules` on open,
+//! [`ChatSession::permission_rules`]). A model, mode or effort change made while a launch runs waits inside
 //! the same call until the process is ready and then goes out (BT-04); the launch also
 //! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
@@ -65,6 +67,8 @@ mod extensions;
 mod init;
 mod interactions;
 mod lifecycle;
+mod permissions;
+mod suggestions;
 mod tasks;
 
 pub use bypass::BypassOptIn;
@@ -73,9 +77,10 @@ pub use control::{
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
 pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
-use interactions::{Card, Route};
+use interactions::Card;
 use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use suggestions::{FileSuggestion, MAX_QUERY, MAX_SUGGESTIONS, parse_suggestions};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
@@ -438,6 +443,9 @@ struct Proc {
     /// the flag. A process whose opt-in differs from the chat's is restarted at the next
     /// message sent while it may close (ADR 0011).
     bypass: crate::bypass::BypassLaunch,
+    /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
+    /// the bridge becomes a card.
+    hook_route: bool,
     /// A branch's first launch: the parent conversation it forks into its own (W3-12). The
     /// first init that names a conversation is checked against both ([`init::fork_verdict`]).
     fork: Option<ForkLaunch>,
@@ -816,6 +824,51 @@ mod tests {
             data_base64: "AA==".into(),
         };
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
+    }
+
+    /// W3-06b: the composer attaches PDFs and UTF-8 text (JSON included) as document
+    /// blocks with their names; the event lists them as files, without their data.
+    #[test]
+    fn pdf_and_json_attachments_are_sent_as_document_blocks() {
+        let pdf = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n";
+        let msg = ChatMessage {
+            text: "summarize".into(),
+            attachments: vec![
+                ChatAttachment {
+                    name: "report.pdf".into(),
+                    media_type: "application/pdf".into(),
+                    data_base64: crate::attachments::tests::b64(pdf),
+                },
+                ChatAttachment {
+                    name: "data.json".into(),
+                    media_type: "application/json".into(),
+                    data_base64: crate::attachments::tests::b64(br#"{"a":1}"#),
+                },
+            ],
+        };
+        let MessageParts { blocks, listed, images } = message_parts(&msg).unwrap();
+        assert_eq!(blocks[1]["type"], "document");
+        assert_eq!(blocks[1]["title"], "report.pdf");
+        assert_eq!(blocks[1]["source"]["type"], "base64");
+        assert_eq!(blocks[1]["source"]["media_type"], "application/pdf");
+        assert_eq!(decode_base64(blocks[1]["source"]["data"].as_str().unwrap()).unwrap(), pdf);
+        assert_eq!(
+            blocks[2],
+            json!({ "type": "document", "source": { "type": "text", "media_type": "text/plain", "data": "{\"a\":1}" }, "title": "data.json" })
+        );
+        assert_eq!(
+            listed[0],
+            json!({ "kind": "file", "name": "report.pdf", "mediaType": "application/pdf", "bytes": pdf.len() })
+        );
+        assert_eq!(listed[1]["kind"], "file");
+        assert!(images.is_empty(), "documents are not stored as images");
+        // Text that is not UTF-8 is refused before anything is written.
+        let latin = ChatAttachment {
+            name: "l.txt".into(),
+            media_type: "text/plain".into(),
+            data_base64: crate::attachments::tests::b64(&[0xe9, 0x74, 0xe9]),
+        };
+        assert!(message_parts(&ChatMessage { text: "x".into(), attachments: vec![latin] }).is_err());
     }
 
     #[test]

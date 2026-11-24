@@ -13,6 +13,7 @@
   // a runtime warning that needs Stop shows a banner above the box (BT-05).
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
+  import { chatMentions } from '$lib/chat/mentionSource';
   import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, policy, sessions, worktrees } from '$lib/stores';
@@ -49,6 +50,8 @@
             : t('composer.placeholderResume'),
   );
   let profileId = $derived(app.chat(session.id)?.session.profileId ?? null);
+  // W3-06b: the `@` picker asks this chat's CLI while it runs, else lists its folder.
+  let mentions = $derived(chatMentions(session.id));
   let projectId = $derived(app.chat(session.id)?.session.projectId ?? null);
   $effect(() => {
     void policy.ensure(profileId, projectId);
@@ -115,6 +118,9 @@
   value={session.draft}
   attachments={session.attachments}
   commands={session.init?.commands ?? []}
+  {mentions}
+  hiddenCommands={session.parts.extensions.loaded?.terminalCommands ?? []}
+  skills={session.parts.extensions.loaded?.skills ?? []}
   {placeholder}
   label={t('composer.label')}
   disabled={!sessions.available || removed}

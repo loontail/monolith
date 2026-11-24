@@ -32,6 +32,7 @@
   import { workspace } from '$lib/workspace';
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
+  import { openTarget } from '$lib/workspace/open';
   import {
     canMoveInto,
     duplicateName,
@@ -214,10 +215,11 @@
   function openFile(path: string, keep: boolean): void {
     const target = targetOf(path);
     if (!target) return;
-    const id = targetId('file', target);
-    layout.open({ id, kind: 'file', title: nameOf(path), target }, { keep });
-    // A kept tab (a double click, Enter) takes the focus; a preview leaves it in the tree.
-    if (keep) focusEditor(id);
+    // W3-06b: images, media, data and texts over the editor's limit open in their viewer.
+    const entry = entryAt(path);
+    openTarget(target, entry ? { kind: entry.kind, size: entry.size } : null, { keep });
+    // A kept file tab (a double click, Enter) takes the focus; a preview leaves it in the tree.
+    if (keep) focusEditor(targetId('file', target));
   }
 
   /** Focuses the editor of tab `id` once it is on screen (it may still be loading). */

@@ -504,6 +504,14 @@ pub enum ReadRequest {
     /// The MCP servers with their status, tools and errors (W3-02a): an open Extensions
     /// view on its schedule (`McpWatch`), or a click's follow-up read.
     McpStatus,
+    /// The rules the session applies, with their sources, its workspace folders, managed-only
+    /// and the settings files it skipped (W3-07): an open Permissions view, on open only.
+    ListPermissionRules,
+    /// The CLI's own `@` matches for what the user types in the composer's `@` picker
+    /// (W3-06b; D1: while the picker is open, debounced, at most every 100 ms).
+    FileSuggestions {
+        query: String,
+    },
 }
 
 impl ReadRequest {
@@ -514,6 +522,8 @@ impl ReadRequest {
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
+            ReadRequest::ListPermissionRules => ControlSubtype::ListPermissionRules,
+            ReadRequest::FileSuggestions { .. } => ControlSubtype::FileSuggestions,
         }
     }
 
@@ -537,6 +547,10 @@ impl ReadRequest {
             ReadRequest::GetTaskOutput { task_id } => json!({ "subtype": "get_task_output", "task_id": task_id }),
             // shape: the Python SDK's `mcp_status` (no `liveReply`; its meaning is unverified).
             ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
+            // shape: sdk.d.ts:5125-5127, no fields.
+            ReadRequest::ListPermissionRules => json!({ "subtype": "list_permission_rules" }),
+            // shape: sdk.d.ts:4247 (`file_suggestions {query}`); V2 checks the reply.
+            ReadRequest::FileSuggestions { query } => json!({ "subtype": "file_suggestions", "query": query }),
         }
     }
 }
@@ -552,6 +566,8 @@ impl ControlSubtype {
                 Some(Duration::from_secs(1))
             }
             ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
+            // The `@` picker sends one per pause in the typing (150 ms in the UI).
+            ControlSubtype::FileSuggestions => Some(Duration::from_millis(100)),
             _ => None,
         }
     }
@@ -758,7 +774,7 @@ impl ChatShared {
                 let id = st
                     .pending
                     .iter()
-                    .find(|(_, c)| matches!(&c.route, Route::Control { control_id, .. } if *control_id == request_id))
+                    .find(|(_, c)| c.route.control_id() == Some(request_id.as_str()))
                     .map(|(k, _)| k.clone());
                 if let Some(id) = id {
                     st.pending.remove(&id);
@@ -775,6 +791,9 @@ impl ChatShared {
             ControlIn::Request { request_id, subtype, request } => {
                 if subtype == "can_use_tool" {
                     self.on_permission(proc, &request_id, &request).await;
+                } else if subtype == "elicitation" {
+                    // W3-07: an MCP elicitation on the chat's own channel (ADR "Elicitation route").
+                    self.on_elicitation(proc, &request_id, &request).await;
                 } else {
                     let msg = format!("Dardanus does not serve {subtype:?} requests");
                     let _ = self.write(proc, &stream::control_error(&request_id, &msg)).await;
@@ -1241,6 +1260,8 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
+            ReadRequest::ListPermissionRules,
+            ReadRequest::FileSuggestions { query: "src/ma".into() },
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1417,6 +1438,12 @@ mod tests {
             wire("r1", UserRequest::McpToggle { server: "docs".into(), enabled: false }.body()),
             "{\"request\":{\"enabled\":false,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-07: the rules of an open Permissions view (no fields).
+        assert_eq!(
+            wire("r1", ReadRequest::ListPermissionRules.body()),
+            "{\"request\":{\"subtype\":\"list_permission_rules\"},\"request_id\":\"r1\",\"type\":\"control_request\"}
+"
+        );
         assert_eq!(
             wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
             "{\"request\":{\"serverName\":\"plugin:issue-kit:tracker\",\"subtype\":\"mcp_reconnect\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1450,6 +1477,8 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
+            ReadRequest::ListPermissionRules,
+            ReadRequest::FileSuggestions { query: "q".into() },
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [

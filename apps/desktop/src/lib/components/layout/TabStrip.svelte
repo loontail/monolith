@@ -9,6 +9,7 @@
   // back on hover), and a file a chat edited carries the bot mark.
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Eye from '@lucide/svelte/icons/eye';
   import FileCode from '@lucide/svelte/icons/file-code';
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import GitGraph from '@lucide/svelte/icons/git-graph';
@@ -27,6 +28,7 @@
   const t = i18n.t;
   const ICONS: Readonly<Record<Exclude<TabKind, 'chat'>, typeof FileCode>> = {
     file: FileCode,
+    preview: Eye,
     diff: GitCompare,
     gitRepo: GitGraph,
     browser: Globe,

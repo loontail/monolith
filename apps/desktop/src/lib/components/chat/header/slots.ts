@@ -9,6 +9,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import ContinueAccountItem from '../../accounts/ContinueAccountItem.svelte';
+import RunningChip from '../../activity/RunningChip.svelte';
 import TerminalItem from '../../accounts/TerminalItem.svelte';
 import BranchItem from '../branch/BranchItem.svelte';
 import HeaderBypassBadge from '../../bypass/HeaderBypassBadge.svelte';
@@ -37,6 +38,8 @@ export const HEADER_BADGES: Slot<HeaderProps> = [
   { id: 'worktreeBranch', component: BranchBadge },
   // W3-03: a bypass chat.
   { id: 'bypass', component: HeaderBypassBadge },
+  // W3-01b: the old header's "N running" chip, as a glyph and a number on the chat tab.
+  { id: 'background', component: RunningChip },
 ];
 
 export const HEADER_MENU_ITEMS: Slot<HeaderMenuProps> = [

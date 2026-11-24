@@ -1,92 +1,57 @@
-// The editor's language (W3-14): from the file name (extension or whole name, as
-// `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
-// its own chunk. Files with no match open as plain text with indentation (ide-program §2.1).
+// The highlighter's language for a file name (W3-06b: Read excerpts in the chat), the same
+// table the read-only file view uses. The highlighter itself loads lazily ($lib/chat/highlight).
 
-import { LanguageDescription, type LanguageSupport } from '@codemirror/language';
-import { languages } from '@codemirror/language-data';
-
-/** Interpreters named by `#!` lines, by the language-data name they map to. */
-const SHEBANG: Readonly<Record<string, string>> = {
-  python: 'Python',
-  python2: 'Python',
-  python3: 'Python',
-  node: 'JavaScript',
-  nodejs: 'JavaScript',
-  deno: 'TypeScript',
-  bun: 'TypeScript',
-  sh: 'Shell',
-  bash: 'Shell',
-  zsh: 'Shell',
-  dash: 'Shell',
-  ksh: 'Shell',
-  ruby: 'Ruby',
-  perl: 'Perl',
-  pwsh: 'PowerShell',
-  powershell: 'PowerShell',
-  lua: 'Lua',
-  php: 'PHP',
-  tclsh: 'Tcl',
-  Rscript: 'R',
+const LANGS: Readonly<Record<string, string>> = {
+  rs: 'rust',
+  ts: 'typescript',
+  tsx: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  js: 'javascript',
+  jsx: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  py: 'python',
+  pyi: 'python',
+  go: 'go',
+  java: 'java',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  c: 'c',
+  h: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  hpp: 'cpp',
+  cs: 'csharp',
+  css: 'css',
+  scss: 'css',
+  md: 'markdown',
+  json: 'json',
+  jsonc: 'json',
+  yaml: 'yaml',
+  yml: 'yaml',
+  toml: 'ini',
+  ini: 'ini',
+  sh: 'bash',
+  bash: 'bash',
+  zsh: 'bash',
+  ps1: 'powershell',
+  psm1: 'powershell',
+  sql: 'sql',
+  html: 'xml',
+  htm: 'xml',
+  xml: 'xml',
+  svelte: 'xml',
+  vue: 'xml',
+  svg: 'xml',
+  diff: 'diff',
+  patch: 'diff',
 };
 
-/** Names language-data does not list, mapped onto one it does. */
-const EXTRA: Readonly<Record<string, string>> = {
-  'cargo.lock': 'TOML',
-  '.gitignore': 'Properties files',
-  '.gitattributes': 'Properties files',
-  '.editorconfig': 'Properties files',
-  '.npmrc': 'Properties files',
-  '.env': 'Properties files',
-  'pnpm-lock.yaml': 'YAML',
-  jsonc: 'JSON',
-  mts: 'TypeScript',
-  cts: 'TypeScript',
-  mjs: 'JavaScript',
-  cjs: 'JavaScript',
-  svelte: 'HTML',
-  ps1: 'PowerShell',
-  psm1: 'PowerShell',
-  psd1: 'PowerShell',
-};
-
-function byName(name: string): LanguageDescription | null {
-  const lower = name.toLowerCase();
-  return languages.find((l) => l.name.toLowerCase() === lower || l.alias.includes(lower)) ?? null;
-}
-
-/** The interpreter of a `#!` first line (`#!/usr/bin/env -S python3 -u` gives python3). */
-export function shebangOf(firstLine: string): string | null {
-  const m = /^#!\s*(\S+)(.*)$/u.exec(firstLine);
-  if (!m) return null;
-  const program = (m[1] ?? '').split('/').pop() ?? '';
-  if (program !== 'env') return program.replace(/\.exe$/iu, '') || null;
-  const words = (m[2] ?? '')
-    .trim()
-    .split(/\s+/u)
-    .filter((w) => w && !w.startsWith('-'));
-  return words[0] ?? null;
-}
-
-/** The language for a file name and its first line, or null (plain text). */
-export function languageFor(fileName: string, firstLine = ''): LanguageDescription | null {
-  const name = fileName.split('/').pop() ?? fileName;
-  const lower = name.toLowerCase();
-  const extra = EXTRA[lower] ?? EXTRA[lower.slice(lower.lastIndexOf('.') + 1)];
-  if (extra) return byName(extra);
-  const matched =
-    LanguageDescription.matchFilename(languages, name) ??
-    (lower.includes('.') ? LanguageDescription.matchFilename(languages, lower) : null);
-  if (matched) return matched;
-  const interpreter = shebangOf(firstLine);
-  const mapped = interpreter ? (SHEBANG[interpreter] ?? SHEBANG[interpreter.replace(/[\d.]+$/u, '')]) : null;
-  return mapped ? byName(mapped) : null;
-}
-
-/** Loads a language (its chunk), or null when it fails to load. */
-export async function loadLanguage(desc: LanguageDescription): Promise<LanguageSupport | null> {
-  try {
-    return desc.support ?? (await desc.load());
-  } catch {
-    return null;
-  }
+/** The language name for `name`, or null for plain text. */
+export function languageFor(name: string): string | null {
+  const base = (name.split(/[\\/]/u).pop() ?? '').toLowerCase();
+  if (base === 'dockerfile') return 'dockerfile';
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? (LANGS[base.slice(dot + 1)] ?? null) : null;
 }

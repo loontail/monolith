@@ -342,8 +342,15 @@ impl Chat {
             // shape: protocol.md §1.6 (TS:5275-5309; PY `mcp_status`, `mcp_toggle
             // {serverName, enabled}`, `mcp_reconnect {serverName}`; the last two answer `{}`).
             Some("mcp_status") => answer(self.mcp.status_request()),
+            // W3-06b: the `@` picker's matches (the fake's guess at the reply, V2).
+            Some("file_suggestions") => {
+                let query = req.get("query").and_then(Value::as_str).unwrap_or("");
+                log("file_suggestions", json!({ "chars": query.chars().count() }));
+                ok(super::scenarios::file_suggestions(&self.s.cwd, query));
+            }
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
             Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
+            Some("list_permission_rules") => answer(self.permission_rules_reply()),
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
                 self.s.permission_mode = mode.clone();
@@ -541,6 +548,9 @@ impl Chat {
                 if interrupt {
                     // The tool gets its denial; the next model call is not made.
                     self.interrupted = true;
+                }
+                if behavior == "allow" {
+                    self.record_grants(&perms);
                 }
                 return Ok(match behavior {
                     "allow" => Decision::Allow {

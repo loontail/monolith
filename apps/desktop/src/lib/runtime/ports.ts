@@ -15,6 +15,7 @@ import type {
   AccountSettings,
   FolderRule,
   TerminalCommand,
+  FileSuggestionView,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -31,6 +32,7 @@ import type {
   ChatMode,
   ModelInfo,
   OutgoingMessage,
+  PermissionRules,
   PlanWindow,
   PolicyView,
   ProfileFeature,
@@ -297,6 +299,13 @@ export interface SessionPort {
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
   /**
+   * -> `session_file_suggestions(sessionId, query)`: the CLI's own matches for the composer's
+   * `@` picker (W3-06b; D1 (a)): only while the picker the user opened by typing `@` shows,
+   * debounced 150 ms. `notRunning` without a ready process (the picker lists the folder
+   * itself then), `tooSoon` under 100 ms, `invalidQuery`. A read: nothing is inserted.
+   */
+  fileSuggestions(sessionId: SessionId, query: string): Promise<Result<FileSuggestionView[]>>;
+  /**
    * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
    * lines that resume the chat in the user's own terminal, and whether Dardanus's process
    * holds the conversation. A read; the UI shows the line, the user copies it.
@@ -465,6 +474,20 @@ export interface ExtensionsPort {
   signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
 }
 
+/**
+ * The Permissions view (W3-07; docs/design/permissions.md; ADR 0009 D1). `rules` is the call
+ * of a Permissions view the user opened and that is on screen (the panel's Permissions tab,
+ * Settings › Permissions): when it opens, and on its Refresh click; never from a chip, a
+ * hidden chat or a timer. Read-only (roadmap L2): there is no call that writes a rule.
+ */
+export interface PermissionsPort {
+  /**
+   * -> `session_permission_rules(sessionId)`: the rules the chat's CLI applies now; null when
+   * the chat has no ready process (nothing was asked). `tooSoon`: asked less than a second ago.
+   */
+  rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -482,4 +505,5 @@ export interface Runtime {
   readonly worktrees: WorktreePort;
   readonly usage: UsagePort;
   readonly extensions: ExtensionsPort;
+  readonly permissions: PermissionsPort;
 }

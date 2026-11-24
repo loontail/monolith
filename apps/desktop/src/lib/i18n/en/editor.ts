@@ -9,9 +9,10 @@ export const editor = area(['editor.', 'files.'], {
   'editor.gone': 'This file is no longer there.',
   'editor.binary': 'This file is not text.',
   'editor.tooLarge': 'This file is too large to edit here ({size}).',
-  'editor.tooLargeHint': 'Files over 20 MB open outside Dardanus.',
+  'editor.tooLargeHint': 'Files over 20 MB open read-only, or in another app.',
   'editor.openExternally': 'Open with the default app',
   'editor.reveal': 'Show in Explorer',
+  'editor.openReadOnly': 'Open read-only',
   'editor.executable': 'This kind of file does not open from here. Show it in Explorer instead.',
   'editor.readOnly': 'Read-only',
   'editor.viewOnly':

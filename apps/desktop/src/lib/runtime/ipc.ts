@@ -352,6 +352,7 @@ export const ipcRuntime: Runtime = {
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
+    fileSuggestions: (sessionId, query) => run(() => commands.sessionFileSuggestions(sessionId, query)),
     terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
@@ -454,5 +455,9 @@ export const ipcRuntime: Runtime = {
         () => commands.profilePlanLimits(profileId),
         (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
       ),
+  },
+  // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
+  permissions: {
+    rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
   },
 };

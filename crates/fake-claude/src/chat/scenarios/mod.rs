@@ -17,6 +17,7 @@ mod mcpcall;
 mod notices;
 mod outside;
 mod plan;
+mod previews;
 mod read;
 mod results;
 mod settings;
@@ -37,6 +38,7 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
+pub(super) use previews::file_suggestions;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -51,6 +53,7 @@ pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
         usage::KNOBS,
         commands::KNOBS,
         edit::KNOBS,
+        elicit::KNOBS,
     ]
     .into_iter()
     .flatten()
@@ -106,7 +109,7 @@ impl Chat {
             self.exit_plan(acc, notes)?;
         }
         if lower.contains("elicit") {
-            self.elicit(notes);
+            self.elicit(lower, notes)?;
         }
         if lower.contains("bgshell") {
             self.background_shell(acc, notes)?;
@@ -128,6 +131,9 @@ impl Chat {
         }
         if lower.contains("screenshot") {
             self.screenshot(acc, notes)?;
+        }
+        if lower.contains("previews") {
+            self.previews(acc, notes)?;
         }
         if lower.contains("notify") {
             self.notify();

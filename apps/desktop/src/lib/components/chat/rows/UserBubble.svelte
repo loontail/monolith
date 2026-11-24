@@ -7,6 +7,7 @@
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import Copy from '@lucide/svelte/icons/copy';
   import GitFork from '@lucide/svelte/icons/git-fork';
+  import FileText from '@lucide/svelte/icons/file-text';
   import ImageIcon from '@lucide/svelte/icons/image';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
@@ -45,7 +46,10 @@
             class="flex h-9 max-w-56 items-center gap-2 rounded-xl border border-border bg-bubble px-3 text-[12.5px] text-muted-foreground"
             title={a.name}
           >
-            <ImageIcon class="size-3.5 shrink-0" />
+            <!-- W3-06b: a PDF or text file went as a document. -->
+            {#if a.kind === 'file'}<FileText class="size-3.5 shrink-0" />{:else}<ImageIcon
+                class="size-3.5 shrink-0"
+              />{/if}
             <span class="truncate">{a.name}</span>
           </span>
         {/if}

@@ -7,7 +7,7 @@
 import type { WsScope } from '$lib/ipc/bindings';
 
 /** The tab kinds of CENTER_TAB_KINDS (stores/ui.svelte.ts). */
-export type TabKind = 'chat' | 'file' | 'diff' | 'gitRepo' | 'browser';
+export type TabKind = 'chat' | 'file' | 'preview' | 'diff' | 'gitRepo' | 'browser';
 
 /** Where a file, diff or repo tab points: a root by its folder (ids last one run) and a path in it. */
 export interface TabTarget {
@@ -227,7 +227,7 @@ export function patchTab(set: TabSet, id: string, patch: Partial<Pick<TabRef, 't
   return { ...set, tabs: set.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
 }
 
-const KINDS: readonly TabKind[] = ['chat', 'file', 'diff', 'gitRepo', 'browser'];
+const KINDS: readonly TabKind[] = ['chat', 'file', 'preview', 'diff', 'gitRepo', 'browser'];
 
 function validTarget(value: unknown): TabTarget | undefined {
   if (!value || typeof value !== 'object') return undefined;

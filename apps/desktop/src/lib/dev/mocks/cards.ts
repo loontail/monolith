@@ -5,7 +5,7 @@
 import type { Value } from '$lib/ipc/client';
 import { folderSuggestion } from '$lib/cards/model';
 import type { InteractionOption, InteractionRequest, OptionKind } from '$lib/runtime/types';
-import { fail, ok, wait, type MockArea } from './registry';
+import { fail, later, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import { initScript } from './session';
 
@@ -329,6 +329,83 @@ export function elicitationCard(sessionId: string, now: number): InteractionRequ
   );
 }
 
+/**
+ * An elicitation on the chat's own channel (W3-07, the `elicitation` control request): a
+ * URL-mode one with the server's permission display copy.
+ */
+export function elicitationUrlCard(sessionId: string, now: number, id = 'mr-elicit-url'): InteractionRequest {
+  return request(
+    id,
+    sessionId,
+    { type: 'elicitation' },
+    'issue-tracker',
+    {
+      route: 'elicitation',
+      mcpServerName: 'issue-tracker',
+      message: 'Sign in to the issue tracker so Claude can file the bug.',
+      mode: 'url',
+      url: 'https://tracker.example.com/oauth/connect?state=mock-state',
+      elicitationId: `${id}-elicitation`,
+      displayTitle: 'Connect your tracker account',
+      displayName: 'Issue Tracker',
+      description:
+        'Opens the tracker’s sign-in page in your browser; come back here when it says you are done.',
+      declinedWhenUnanswered: true,
+    },
+    [
+      opt(
+        'open-url',
+        'Open in browser',
+        'custom',
+        null,
+        'Opens the address in the system browser, then continues',
+      ),
+      opt('decline', 'Decline', 'deny'),
+      opt('cancel', 'Cancel', 'cancel'),
+    ],
+    null,
+    now + 55 * MINUTE,
+  );
+}
+
+/** A form elicitation on the chat's own channel, its fields in the server's order (W3-07). */
+export function elicitationFormCard(
+  sessionId: string,
+  now: number,
+  id = 'mr-elicit-form',
+): InteractionRequest {
+  return request(
+    id,
+    sessionId,
+    { type: 'elicitation' },
+    'issue-tracker',
+    {
+      route: 'elicitation',
+      mcpServerName: 'issue-tracker',
+      message: 'Describe the bug to file.',
+      mode: 'form',
+      // The schema's keys arrive sorted; the server listed them in this order.
+      propertyOrder: ['title', 'severity', 'area'],
+      declinedWhenUnanswered: true,
+    },
+    [
+      opt('accept', 'Submit', 'allowOnce'),
+      opt('decline', 'Decline', 'deny'),
+      opt('cancel', 'Cancel', 'cancel'),
+    ],
+    {
+      type: 'object',
+      properties: {
+        area: { type: 'string', title: 'Area', enum: ['bridge', 'ui', 'docs'] },
+        severity: { type: 'string', title: 'Severity', enum: ['low', 'high'] },
+        title: { type: 'string', title: 'Title', maxLength: 120 },
+      },
+      required: ['title'],
+    },
+    now + 55 * MINUTE,
+  );
+}
+
 /** A Bash call an ask rule of the project's shared settings stops (P23: the rule is named). */
 export function ruleCard(sessionId: string, now: number): InteractionRequest {
   return request(
@@ -637,6 +714,8 @@ export const cards: MockArea = {
     'card-question': 'm2 waits on a question card (with card-permission: both, stacked)',
     'card-plan': 'm2 waits on a plan card',
     'card-elicitation': 'm2 waits on an MCP input request',
+    'card-elicitation-stdio':
+      'm2 waits on a URL-mode MCP request from its own channel (W3-07); before it: a form one answered, a URL one confirmed, one completed while open',
     'cards-closed': 'm2 has three cards closed in each read-only way',
     'card-rule': 'm2 waits on a Bash card an ask rule of the project settings raised (P23)',
     'card-interaction': 'm2 waits on a card that requires the user’s own interaction',
@@ -680,13 +759,32 @@ export const cards: MockArea = {
                   ? planCard('m2', now)
                   : f.has('card-elicitation')
                     ? elicitationCard('m2', now)
-                    : null;
+                    : f.has('card-elicitation-stdio')
+                      ? elicitationUrlCard('m2', now)
+                      : null;
     // A card that has waited a minute (its turn started then), not an hour.
     m2.lastTs = now - 120_000;
     m2.record(initScript('m2', !f.has('no-catalog')));
     if (f.has('plan-approved')) m2.record(approvedPlan('m2', now));
     if (f.has('folders'))
       m2.options = { ...m2.options, addDirs: ['C:\\src\\shared-fixtures', 'D:\\data\\samples'] };
+    if (f.has('card-elicitation-stdio')) {
+      // Earlier requests of the same server: answered, confirmed, and one the server
+      // confirmed while it was still open (`completed`).
+      const before = new Script('m2-elicit');
+      const form = elicitationFormCard('m2', now, 'mr-elicit-form-done');
+      const url = elicitationUrlCard('m2', now, 'mr-elicit-url-done');
+      const early = elicitationUrlCard('m2', now, 'mr-elicit-url-early');
+      before.card(form).answered(form.id, 'accept', 400);
+      before.card(url).answered(url.id, 'open-url', 400);
+      before.add(
+        'elicitationCompleted',
+        { mcpServerName: 'issue-tracker', elicitationId: `${url.id}-elicitation` },
+        900,
+      );
+      before.card(early).add('interactionClosed', { requestId: early.id, reason: 'completed' }, 600);
+      m2.record(before);
+    }
     m2.record(cardHistory('m2', card));
     if (card && f.has('card-question') && f.has('card-permission'))
       m2.record(new Script('m2-more').card(questionCard('m2', now)));
@@ -725,6 +823,15 @@ export const cards: MockArea = {
         const asked = s.cards.find((c) => c.id === requestId);
         const option = asked?.options.find((o) => o.id === answer.optionId);
         s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+        const payload = (asked?.payload ?? null) as Record<string, Value> | null;
+        if (answer.optionId === 'open-url' && payload?.route === 'elicitation' && payload.elicitationId)
+          // The user finishes in the browser; the server confirms (system/elicitation_complete).
+          later(2_500, () =>
+            s.emit('elicitationCompleted', {
+              mcpServerName: payload.mcpServerName ?? null,
+              elicitationId: payload.elicitationId ?? null,
+            }),
+          );
         const added = option ? folderSuggestion(option) : null;
         if (added) {
           // As the runtime does once the answer was written (W2-06): the whole list.

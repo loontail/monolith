@@ -8,34 +8,49 @@
   // pastes that picture as an image (CU-17); the `/` menu is an ARIA 1.2 combobox (CU-22)
   // that lists up to 200 commands with "N more, keep typing" (CU-10), in the layout above
   // the box so it does not cover the conversation's last answer (P2-10).
+  //
+  // W3-02c: the menu (SlashMenu.svelte) groups the commands by source, recently sent ones
+  // first, matches the typed word fuzzily on names, aliases and descriptions, and hides the
+  // commands that need the terminal. A send records its command as recently used.
+  //
+  // W3-06b: `@` at the caret opens the file picker (AtPicker.svelte, its matches from
+  // `mentions`, 150 ms after the typing pauses); a pick inserts `@path`. PDFs and UTF-8 text
+  // files attach as documents beside images, and their chips say how they are sent.
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import Square from '@lucide/svelte/icons/square';
   import UserCheck from '@lucide/svelte/icons/user-check';
-  import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import {
-    attachProblem,
     COMPOSER_MAX_LINES,
     composerKey,
     MAX_ATTACHMENTS,
     pasteAction,
     pickSlash,
-    readAttachment,
     slashMenu,
     slashQuery,
     type DraftAttachment,
+    type SlashMenuView,
   } from '$lib/chat/composer';
   import type { SlashCommand } from '$lib/chat/events';
+  import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import SlashMenu from './SlashMenu.svelte';
+  import { draftProblem, NotText, readDraft } from '$lib/chat/drafts';
+  import { atQuery, pickMention } from '$lib/chat/mentions';
+  import type { MentionItem, MentionSource } from '$lib/chat/mentionSource';
+  import AttachmentChips from './AttachmentChips.svelte';
 
   let {
     value,
     attachments = [],
     commands = [],
+    hiddenCommands = [],
+    skills = [],
+    mentions = null,
     placeholder,
     label,
     disabled = false,
@@ -57,6 +72,12 @@
     value: string;
     attachments?: DraftAttachment[];
     commands?: SlashCommand[];
+    /** Commands that need the terminal (init `terminalSlashCommands`): not in the menu. */
+    hiddenCommands?: readonly string[];
+    /** Init's skills: a bare command name among them is the user's or the project's. */
+    skills?: readonly string[];
+    /** Where the `@` picker's matches come from (null: no picker). */
+    mentions?: MentionSource | null;
     placeholder: string;
     label: string;
     disabled?: boolean;
@@ -98,29 +119,85 @@
   let pasteAsImage = false;
 
   let query = $derived(menuClosed ? null : slashQuery(value, caret));
-  let listed = $derived(
+  let listed = $derived<SlashMenuView>(
     query === null
-      ? { matches: [], more: 0 }
-      : slashMenu(
-          commands.map((c) => c.name),
-          query,
-        ),
+      ? { sections: [], matches: [], more: 0 }
+      : slashMenu(commands, query, { recents: recentCommands.list, hidden: hiddenCommands, skills }),
   );
   let matches = $derived(listed.matches);
-  let described = $derived(new Map(commands.map((c) => [c.name.replace(/^\//u, ''), c])));
   let menu = $derived(query !== null && commands.length > 0);
-  // The box is a combobox while the chat has commands for its `/` menu (ARIA 1.2).
-  let combobox = $derived(commands.length > 0);
 
   $effect(() => {
     if (autofocus && box && !disabled) box.focus();
   });
+
+  // The `@` picker: open while the word at the caret starts with `@` (and no `/` menu).
+  const atListId = `${uid}-mentions`;
+  const atOptionId = (i: number) => `${uid}-mention-${i}`;
+  let atClosed = $state(false);
+  let atIndex = $state(0);
+  let atItems = $state.raw<MentionItem[]>([]);
+  let atLoading = $state(false);
+  let at = $derived(mentions && !atClosed && !disabled ? atQuery(value, caret) : null);
+  let atOpen = $derived(at !== null && !(query !== null && commands.length > 0));
+  // The box is a combobox while the chat has commands for its `/` menu or the `@` picker
+  // shows (ARIA 1.2).
+  let combobox = $derived(commands.length > 0 || atOpen);
+  $effect(() => {
+    const source = mentions;
+    const q = atOpen ? at?.query : null;
+    if (!source || q === null || q === undefined) {
+      atItems = [];
+      return;
+    }
+    atLoading = true;
+    let alive = true;
+    // Asked when the typing pauses (D1: at most one request per pause).
+    const timer = setTimeout(() => {
+      void source.suggest(q).then((items) => {
+        if (!alive) return;
+        atItems = items;
+        atIndex = 0;
+        atLoading = false;
+      });
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  });
+
+  function pickAt(item: MentionItem): void {
+    if (!at) return;
+    if (item.isDir) {
+      // A folder: its contents next, without a space.
+      const text = `${value.slice(0, at.start)}@${item.path}${value.slice(caret)}`;
+      setText(text, at.start + item.path.length + 1);
+    } else {
+      const next = pickMention(value, caret, at.start, item.path);
+      setText(next.text, next.caret);
+      atClosed = true;
+    }
+    box?.focus();
+  }
 
   // A new query starts at the first match.
   $effect(() => {
     void query;
     menuIndex = 0;
   });
+
+  // The active row stays in sight while the arrows move through a long menu.
+  $effect(() => {
+    if (!menu || matches.length === 0) return;
+    document.getElementById(optionId(menuIndex))?.scrollIntoView({ block: 'nearest' });
+  });
+
+  /** The user's Enter or click: the command it starts with becomes recently used. */
+  function send(): void {
+    recentCommands.note(value, commands);
+    onSend();
+  }
 
   function setText(text: string, at?: number): void {
     onInput(text);
@@ -140,13 +217,23 @@
 
   function onkeydown(event: KeyboardEvent): void {
     pasteAsImage = event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyV';
-    const key = composerKey(event, { working, menu: menu && matches.length > 0 });
+    const atKeys = atOpen && atItems.length > 0;
+    const key = composerKey(event, { working, menu: (menu && matches.length > 0) || atKeys });
     if (!key) return;
     event.preventDefault();
     event.stopPropagation();
+    if (atKeys && key.startsWith('menu')) {
+      if (key === 'menuUp') atIndex = (atIndex - 1 + atItems.length) % atItems.length;
+      else if (key === 'menuDown') atIndex = (atIndex + 1) % atItems.length;
+      else if (key === 'menuPick') {
+        const item = atItems[atIndex];
+        if (item) pickAt(item);
+      } else atClosed = true;
+      return;
+    }
     switch (key) {
       case 'send':
-        if (canSend && !busy) onSend();
+        if (canSend && !busy) send();
         break;
       case 'newline': {
         if (!box) return;
@@ -165,7 +252,7 @@
         break;
       case 'menuPick': {
         const command = matches[menuIndex];
-        if (command) pick(command);
+        if (command) pick(command.name);
         break;
       }
       case 'menuClose':
@@ -176,6 +263,7 @@
 
   function oninput(event: Event & { currentTarget: HTMLTextAreaElement }): void {
     menuClosed = false;
+    atClosed = false;
     hint = null;
     caret = event.currentTarget.selectionStart;
     onInput(event.currentTarget.value);
@@ -185,18 +273,28 @@
     if (box) caret = box.selectionStart;
   }
 
-  /** Images the user pasted, dropped or picked. */
+  /** Images, PDFs and text files the user pasted, dropped or picked. */
   async function attach(files: readonly File[]): Promise<void> {
     if (!onAttach) return;
     problem = null;
     const added: DraftAttachment[] = [];
+    let bytes = attachments.reduce((n, a) => n + a.size, 0);
     for (const file of files) {
-      const why = attachProblem(file.type, file.size, attachments.length + added.length);
+      const why = draftProblem(file, attachments.length + added.length, bytes);
       if (why === 'type') problem = t('composer.attach.type');
-      else if (why === 'size') problem = t('composer.attach.size', { name: file.name || 'image' });
+      else if (why === 'size') problem = t('composer.attach.size', { name: file.name || 'file' });
       else if (why === 'count') problem = t('composer.attach.count', { max: MAX_ATTACHMENTS });
+      else if (why === 'total') problem = t('composer.attach.total');
       if (why) continue;
-      added.push(await readAttachment(file));
+      try {
+        added.push(await readDraft(file));
+        bytes += file.size;
+      } catch (e) {
+        problem =
+          e instanceof NotText
+            ? t('composer.attach.notText', { name: file.name })
+            : t('composer.attach.type');
+      }
     }
     if (added.length > 0) onAttach(added);
   }
@@ -239,57 +337,27 @@
 </script>
 
 <div class="@container/composer relative">
-  {#if menu}
-    <!-- In the layout, not over it: the conversation's last answer stays above the menu. -->
-    <div
-      class="mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover"
-      data-slash-menu
-    >
-      <p class="eyebrow px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('composer.commands')}</p>
-      {#if matches.length === 0}
-        <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground" role="status">
-          {t('composer.noCommands')}
-        </p>
-      {:else}
-        <ul
-          id={listId}
-          class="max-h-56 overflow-y-auto p-1 pt-0"
-          role="listbox"
-          aria-label={t('composer.commands')}
-        >
-          {#each matches as command, i (command)}
-            {@const info = described.get(command)}
-            <li
-              id={optionId(i)}
-              role="option"
-              tabindex="-1"
-              aria-selected={i === menuIndex}
-              class="flex min-h-8 w-full cursor-default items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
-              onmouseenter={() => (menuIndex = i)}
-              onmousedown={(e) => e.preventDefault()}
-              onclick={() => pick(command)}
-              onkeydown={() => {}}
-            >
-              <span class="shrink-0 font-mono">
-                <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
-                    class="ml-1.5 text-faint"
-                  >
-                    {info.argumentHint}
-                  </span>{/if}
-              </span>
-              {#if info?.description}
-                <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        {#if listed.more > 0}
-          <p class="border-t border-border px-3 py-1.5 text-[12px] text-faint" data-slash-more>
-            {t('composer.commandsMore', { count: listed.more })}
-          </p>
-        {/if}
-      {/if}
-    </div>
+  {#if atOpen}
+    {#await import('./AtPicker.svelte') then m}
+      <m.default
+        items={atItems}
+        loading={atLoading}
+        active={atIndex}
+        listId={atListId}
+        optionId={atOptionId}
+        onHover={(i) => (atIndex = i)}
+        onPick={pickAt}
+      />
+    {/await}
+  {:else if menu}
+    <SlashMenu
+      view={listed}
+      active={menuIndex}
+      {listId}
+      {optionId}
+      onHover={(i) => (menuIndex = i)}
+      onPick={(item) => pick(item.name)}
+    />
   {/if}
 
   <div
@@ -305,26 +373,7 @@
     {ondrop}
   >
     {#if attachments.length > 0}
-      <div class="flex flex-wrap gap-2 px-3.5 pt-3.5">
-        {#each attachments as a (a.id)}
-          <div class="group/att relative">
-            <img
-              src={a.url}
-              alt={a.name}
-              title={a.name}
-              class="size-16 rounded-xl border border-border object-cover"
-            />
-            <button
-              type="button"
-              class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-sm transition-colors hover:text-foreground"
-              aria-label={t('composer.removeAttachment', { name: a.name })}
-              onclick={() => onRemove?.(a.id)}
-            >
-              <X class="size-3" />
-            </button>
-          </div>
-        {/each}
-      </div>
+      <AttachmentChips {attachments} {onRemove} />
     {/if}
 
     <textarea
@@ -341,9 +390,17 @@
       role={combobox ? 'combobox' : undefined}
       aria-autocomplete={combobox ? 'list' : undefined}
       aria-haspopup={combobox ? 'listbox' : undefined}
-      aria-expanded={combobox ? menu && matches.length > 0 : undefined}
-      aria-controls={combobox && menu && matches.length > 0 ? listId : undefined}
-      aria-activedescendant={combobox && menu && matches.length > 0 ? optionId(menuIndex) : undefined}
+      aria-expanded={combobox ? (menu && matches.length > 0) || (atOpen && atItems.length > 0) : undefined}
+      aria-controls={combobox && atOpen && atItems.length > 0
+        ? atListId
+        : combobox && menu && matches.length > 0
+          ? listId
+          : undefined}
+      aria-activedescendant={combobox && atOpen && atItems.length > 0
+        ? atOptionId(atIndex)
+        : combobox && menu && matches.length > 0
+          ? optionId(menuIndex)
+          : undefined}
       {disabled}
       spellcheck="true"
       {value}
@@ -376,7 +433,7 @@
         <input
           bind:this={fileInput}
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/*,application/json,.md,.txt,.json,.jsonl,.csv,.tsv,.log,.yaml,.yml,.toml,.xml,.rs,.ts,.tsx,.js,.py,.go,.java,.cs,.c,.cpp,.h,.sh,.ps1,.sql,.html,.css"
           multiple
           class="hidden"
           onchange={(e) => {
@@ -418,7 +475,7 @@
           aria-label={sendLabel ?? t('composer.send')}
           title={sendLabel ?? t('composer.send')}
           disabled={!canSend || busy || disabled}
-          onclick={onSend}
+          onclick={send}
         >
           {#if busy}<LoaderCircle class="size-4 animate-spin" />{:else}<ArrowUp
               class="size-4"

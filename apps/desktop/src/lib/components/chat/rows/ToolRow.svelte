@@ -12,27 +12,40 @@
   // W3-01c: a Workflow call's row follows its run ("Running in background · 3 tools · 9k ·
   // 1:02", then how it ended), and a scheduling call's row says when its job fires next
   // while it is pending (from the chat's Activity store; display only).
+  //
+  // W3-02c: an MCP call carries a chip with its server and the server's source ("tracker ·
+  // Plugin issue-kit"); a skill reads "Used skill triage (issue-kit)".
+  //
+  // W3-06b: a shell call's commit, push, branch and pull-request chips sit in the row; the
+  // images its result carried (or a PDF's pages) show under it without expanding.
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { formatElapsed, taskFacts } from '$lib/activity/model';
   import { formatBytes } from '$lib/chat/composer';
   import { formatClock, formatTokens } from '$lib/chat/format';
   import { chatRows, type ToolItem } from '$lib/chat/timeline.svelte';
-  import { denialLabel, toolStatus, toolView } from '$lib/chat/tools';
+  import { denialLabel, mcpServerName, toolStatus, toolView, type ToolView } from '$lib/chat/tools';
+  import { serverChip, skillChip } from '$lib/extensions/chips';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
+  import { firstChangedLine, gitChips, patchOf, readFacts, readLine } from '$lib/chat/cards';
   import { pathCandidate } from '$lib/workspace/links';
   import { chatPaths } from '../paths';
+  import { resolvedPath } from '../resolved.svelte';
+  import GitChips from './cards/GitChips.svelte';
+  import ImageStrip from './cards/ImageStrip.svelte';
   import ChatRowView from './ChatRowView.svelte';
+  import { rowSources } from './sources';
   import ToolDetails from './ToolDetails.svelte';
   import ToolIcon from './ToolIcon.svelte';
 
   let { tool, cwd }: { tool: ToolItem; cwd: string | null } = $props();
   const t = i18n.t;
+  const sources = rowSources();
   let open = $state(false);
 
-  let view = $derived(
+  let base = $derived(
     toolView(
       {
         name: tool.name,
@@ -46,6 +59,20 @@
       tool.toolKind === 'edit' || tool.toolKind === 'write' ? tool.diffs : null,
     ),
   );
+  // An MCP call's server as a chip with its source, instead of the plain "on <server>".
+  let server = $derived.by(() => {
+    if (tool.toolKind !== 'mcp') return null;
+    const name = mcpServerName(tool.name, tool.mcpServer);
+    return name ? serverChip(name, sources?.servers() ?? []) : null;
+  });
+  // A plain skill name gets the source a context breakdown reported for it.
+  let view = $derived.by((): ToolView => {
+    if (server) return { ...base, note: null };
+    if (tool.toolKind !== 'skill' || base.note || !sources) return base;
+    const from = skillChip(base.title, sources.report()).from;
+    return from ? { ...base, note: from } : base;
+  });
+  let serverSource = $derived(server?.source ? t(server.source.key, { name: server.source.name ?? '' }) : '');
   const FOLD: Record<string, MessageKey> = {
     allowOnce: 'card.fold.allowOnce',
     allowSession: 'card.fold.allowSession',
@@ -106,6 +133,9 @@
 
   // The file a Read, Edit or Write names opens in a tab from its target (W3-13 phase B):
   // an Edit at its new text, Ctrl+click keeps the tab. The row itself still expands.
+  // W3-06b: the target is a link only once the core found the file in the chat's roots; a
+  // Read opens at its first shown line, an Edit or a Write at the first line its own patch
+  // added; a right click opens the path menu.
   const paths = chatPaths();
   let file = $derived.by(() => {
     if (!paths || !['read', 'edit', 'write'].includes(tool.toolKind)) return null;
@@ -113,6 +143,19 @@
     const path = input?.file_path ?? input?.notebook_path;
     return typeof path === 'string' && pathCandidate(path) ? path : null;
   });
+  const where = resolvedPath(paths, () => file);
+  let resolved = $derived(where.value);
+  let linked = $derived(resolved && !resolved.isDir ? resolved : null);
+  let structured = $derived(tool.result?.structured ?? null);
+  let line = $derived(
+    tool.toolKind === 'read' ? readLine(tool.input, structured) : firstChangedLine(patchOf(structured)),
+  );
+  // Inline previews under the row, shown without expanding it: a PDF's pages, else the
+  // images the result carried (a screenshot, a Read of an image).
+  let read = $derived(tool.toolKind === 'read' ? readFacts(structured) : null);
+  let pdf = $derived(read && (read.type === 'pdf' || read.type === 'parts') ? read : null);
+  let images = $derived(tool.result?.images ?? []);
+  let git = $derived(gitChips(structured));
   let find = $derived.by(() => {
     const input = tool.input as Record<string, unknown> | null;
     const edits = Array.isArray(input?.edits) ? (input.edits as Record<string, unknown>[]) : [];
@@ -125,17 +168,22 @@
     return lines.find((l) => !old.has(l)) ?? lines[0] ?? null;
   });
 
-  async function openFile(event: MouseEvent): Promise<void> {
+  function openFile(event: MouseEvent): void {
+    if (!paths || !linked) return;
+    event.preventDefault();
+    event.stopPropagation();
+    paths.open(linked, line, {
+      keep: event.ctrlKey || event.metaKey,
+      background: event.button === 1,
+      find: line ? null : find,
+    });
+  }
+
+  function fileMenu(event: MouseEvent): void {
     if (!paths || !file) return;
     event.preventDefault();
     event.stopPropagation();
-    const resolved = await paths.resolve(file);
-    if (resolved)
-      paths.open(resolved, null, {
-        keep: event.ctrlKey || event.metaKey,
-        background: event.button === 1,
-        find,
-      });
+    paths.menu(event, { path: file, line, resolved: resolved ?? null });
   }
 </script>
 
@@ -184,18 +232,32 @@
                same file opens by keyboard from Changes and Files (W3-13 phase B). -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <code
-            class={cn('min-w-0 truncate font-mono text-[12.5px] text-body', file && 'path-link')}
-            title={file ? t('layout.tab.openHint', { path: file }) : undefined}
-            data-path-link={file ? 'tool' : undefined}
-            onclick={file ? (e) => void openFile(e) : undefined}
-            onauxclick={file
+            class={cn('min-w-0 truncate font-mono text-[12.5px] text-body', linked && 'path-link')}
+            title={linked ? t('layout.tab.openHint', { path: linked.display }) : undefined}
+            data-path-link={linked ? 'tool' : undefined}
+            onclick={linked ? (e) => openFile(e) : undefined}
+            onauxclick={linked
               ? (e) => {
-                  if (e.button === 1) void openFile(e);
+                  if (e.button === 1) openFile(e);
                 }
               : undefined}
+            oncontextmenu={file ? fileMenu : undefined}
           >
             <VisibleText text={view.target} />
           </code>
+        {/if}
+        {#if server && status !== 'denied'}
+          <span
+            class="min-w-0 truncate self-center rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+            title={serverSource
+              ? t('extensions.chip.serverFrom', { name: server.full, source: serverSource })
+              : t('extensions.chip.server', { name: server.full })}
+            data-mcp-chip={server.full}
+          >
+            <VisibleText text={server.name} />{#if serverSource}<span class="text-faint">
+                {` · ${serverSource}`}
+              </span>{/if}
+          </span>
         {/if}
         {#if status === 'denied'}
           {#if reason}
@@ -240,6 +302,9 @@
               })}
             </span>
           {/if}
+          {#if git.length > 0}
+            <GitChips chips={git} />
+          {/if}
         {/if}
       {/if}
     </span>
@@ -275,6 +340,15 @@
     />
     <span class="flex-1"></span>
   </button>
+  {#if pdf && file && status !== 'denied'}
+    <div class="mt-1 mb-1.5 ml-[26px]">
+      {#await import('./cards/PdfCard.svelte') then m}
+        <m.default facts={pdf} path={file} shownPath={view.target ?? file} {images} />
+      {/await}
+    </div>
+  {:else if images.length > 0 && status !== 'denied'}
+    <div class="mt-1 mb-1.5 ml-[26px]"><ImageStrip {images} /></div>
+  {/if}
   {#if open}
     {#if rows.length > 0}
       <div class="mt-0.5 ml-[7px] border-l border-border pl-[17px]" data-tool-children>

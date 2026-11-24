@@ -21,6 +21,7 @@ import {
   startProgress,
   stopTask as stopActivityTask,
 } from './activityView';
+import { stopRunTask } from './running';
 import { p, Script } from './script';
 import { checklistOn, playWorkflowCard, playWorkflows } from './workflowsView';
 import type { MockSession } from './world';
@@ -285,6 +286,8 @@ export const activity: MockArea = {
       stopTask: async (sessionId, taskId) => {
         const s = world.sessions.get(sessionId);
         if (s?.running && stopActivityTask(world, s, taskId)) return ok(null);
+        // W3-01b: mr1's tasks (mocks/running.ts).
+        if (s?.running && stopRunTask(world, s, taskId)) return ok(null);
         if (!s?.running || taskId !== TASK_ID || !world.flags.has('bg-agent'))
           return fail('unknownTask', 'no running task has that id');
         later(350, () => endAgent(s, 'stopped'));

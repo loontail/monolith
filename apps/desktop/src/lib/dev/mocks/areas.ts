@@ -15,9 +15,12 @@ import { composer } from './composer';
 import { extensions } from './extensions';
 import { lsp } from './lsp';
 import { notices } from './notices';
+import { permissions } from './permissions';
 import { policy } from './policy';
+import { previews } from './previews';
 import type { MockArea } from './registry';
 import { rows } from './rows';
+import { running } from './running';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -54,12 +57,18 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   extensions,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
+  // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
+  permissions,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
+  // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
+  previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
+  // W3-01b: background work in a chat of the second project (its Stop goes through activity).
+  running,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

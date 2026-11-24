@@ -4,9 +4,48 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 760f826 (W3-01c merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 67435d4 (W3-06b merge).
 
-Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+Merged: W3-06b (67435d4), chat previews, the `preview` tab kind, links and rich tool cards (report: [reports/w3-06b.md](reports/w3-06b.md)). Gate green (12/12).
+- **Preview tabs** (`CENTER_TAB_VIEWS.preview`, one lazy chunk per viewer):
+  - images and SVG, with zoom and pan;
+  - video and audio over `dardanus-fs` Range;
+  - Markdown through the chat's safe renderer, loading local images only;
+  - a JSON tree parsed in a worker (up to 50 MB);
+  - a CSV grid over `fs_table_page`;
+  - a log and large-text viewer with ANSI colours and Follow;
+  - hex with a data inspector;
+  - a facts card with "Open with" for everything else. PDF and HTML viewers stay with W4-01.
+- **Links:** paths in code spans, tool rows, tool output, patch headers and MCP resource links become links only once the core resolved them in the chat's roots, batched as one `fs_resolve` per tick. Shares, device paths and missing files stay text. The path menu (right click) offers Open, Attach as context (`@path`, sends nothing), the editors, Explorer and Copy.
+- **Rich cards** from W2-09's structured results: a Read excerpt with line numbers, Edit and Write patches with Review and Open, shell chips (commit, push, branch, PR), MCP resource links, a PDF page strip, finished-agent facts, and result images with a lightbox.
+- **KaTeX 0.19.1 (MIT):** a lazy chunk, with formulas in the chat and in Markdown files. A formula that asks for trust (`\href`, `\url`, `\includegraphics`, `\html*`) stays its source. The main chunk grows by 44,382 B.
+- **Composer:** an `@` file picker over the new `ReadRequest::FileSuggestions` (`session_file_suggestions`, a D1 view read, in the ACL list), with the folder listing as the fallback. PDFs and UTF-8 text files attach as document blocks.
+- **Merge:** clean. It adds the npm dependency `katex`; `pnpm install --frozen-lockfile` ran in main before the gate.
+
+Merged: W3-01b (916c34c), background counts on rows, tabs and the title bar (report: [reports/w3-01b.md](reports/w3-01b.md); activity.md). Gate green (12/12). Frontend only: no new event, command or Rust change.
+- **One number per chat:** `lib/activity/aggregates.ts` counts the CLI's live set plus pending wakeups and crons, which matches the Activity tab's header. Nothing is counted from start and end pairs (brief §8.5). The selectors are `sessions.activity.backgroundOf(id)` and `appWide`; W3-11's status bar reads `appWide.total`.
+- **Where it shows, all through slots:**
+  - a `RunningChip` on chat rows and on the chat tab (the old "N running" chip);
+  - a project sum while collapsed;
+  - a "Background" state, a breathing ring on an idle chat whose work runs on, on both the row and the tab;
+  - a title-bar `RunningPopover`, shown only while the count is above 0.
+- **Popover:** grouped by chat. It has W3-01a's Show in chat and Stop (an agent asks first on its row) and display-only jobs. It closes when the last work ends.
+- **Limits:** a chat this run did not attach counts nothing (for example after a webview reload). The sidebar's "Background" item and the palette's `is:background` still read a stored status that structured chats never set. Both are follow-ups below.
+
+Merged: W3-07 (1083f63), the Permissions view and the elicitation route (report: [reports/w3-07.md](reports/w3-07.md); contract: [design/permissions.md](design/permissions.md); ADR 0016, proposed until V2 Q17; ADR 0009 updated). Gate green (12/12) at 332cf39.
+- **Permissions view (L2, read-only):** a shared view in the panel's Permissions tab and Settings › Permissions, which lists this window's running chats. It shows Allow / Ask / Deny by scope, with marks for managed, session-only, Dardanus's own deny rules and the source file, plus skipped files and Folders. It reads `list_permission_rules` once per open and on Refresh (D1, `session_permission_rules`, in the ACL list); a test pins that no command writes a rule. Permission cards link to it with "View rules…".
+- **Elicitation route:** MCP `elicitation` control requests on the chat's own stdin and stdout become the existing elicitation cards, carrying the server's display copy, `propertyOrder` and `urlRefused`. Answers go out only from a click (`{action, content?}`). Expiry, a changed runtime folder and internal errors decline. `elicitation_complete` closes an open URL card without writing an answer.
+- **Hook switch:** `STRUCTURED_ELICITATION_HOOK = true` until V2 Q17. With it off, or under the managed `noHookRoute`, a chat loads no plugin, no `--plugin-dir` and no bridge address or token. `DARDANUS_DEV_ELICITATION_HOOK=0` (debug, allowlisted in `DardanusDev.psm1`) tries the stdio-only route.
+- **ADR renumber (35c6406):** W3-07 added its ADR as 0015, which W3-01c holds. It is now `0016-elicitation-route.md`, and its references in code comments, the docs and the report follow.
+- **Test fix (332cf39):** the gate at 1083f63 failed once in `hub::tests::routes_by_token_and_drops_after_unsubscribe` (status 0 instead of 404); it passed 3 of 3 runs alone. The test client sent its request in pieces, so under load the body could reach an already-closed socket, which reset the connection and lost the 404. It now sends the request in one write, with the assertions unchanged; the hub tests then passed 10 of 10.
+
+Merged: W3-02c (69ef37c), the `/` menu by source and timeline chips (report: [reports/w3-02c.md](reports/w3-02c.md); extensions.md). Gate green (12/12).
+- **`/` menu:** grouped by source (Recent; Yours and this project's; Plugins; From your account; MCP prompts; Built-in; Other), from W3-02a's `commandsChanged.origin`. It is an ARIA 1.2 listbox with labelled groups. Rows show the namespace, argument hint, up to three aliases and the description.
+- **Search and recents:** fuzzy matching on name, alias and description, with the best group first so Enter picks the best match. Recents come first: only commands the user sent with Enter or Send, at most 20 stored per window and 5 shown. Terminal-only commands are hidden. A pick only fills the draft (C4).
+- **Timeline chips:** MCP rows show the server and its source ("tracker · Plugin issue-kit"), skill rows their source, and subagent blocks a source chip. Agent chips need a context breakdown from a Usage view (D1). A source nothing reported is left out.
+- **fake-claude:** with `FAKE_CLAUDE_EXTENSIONS=rich`, a plugin skill and a plugin agent.
 
 Merged: W3-01c (760f826), workflows, schedules and Claude's checklist (report: [reports/w3-01c.md](reports/w3-01c.md); ADR 0015, accepted: where each D7 item lives; activity.md, chat-structured.md §21). Gate green (12/12).
 - **D7 (3):** a per-profile switch, "Show Claude's checklist" (Settings › Accounts), off by default. It is stored as `profile.features.<id>` and set by the click-only `profile_set_feature`. When on, it puts `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` into the generated `--settings` env of structured chats only, applying at each chat's next start. The process env never carries it; the Appendix B poisoned-environment test and the settings allowlist tests are updated.
@@ -172,6 +211,13 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Previews (W3-06b):**
+  - Markdown, JSON and CSV open rendered; with a line number they open as source.
+  - `file_suggestions` is a D1 read, floored at 100 ms per process and debounced 150 ms in the UI.
+- **Permissions (W3-07):** the card link reads "View rules…", because the view is read-only (L2).
+- **`/` menu and chips (W3-02c):**
+  - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
+  - The 96-command `/` fixture is synthetic until V1 captures a real list.
 - **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. The missing half is an Open follow-up for W3-02b.
 
 Merged in wave 2: W2-00b (52a3248), covering:
@@ -358,7 +404,7 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3):
-- **W3-13 (IDE layout):** done. Phases A (9cc5183), A2 (28bf0e4) and B (8f5face) are merged.
+- **W3-14 (editor MVP: CodeMirror, file tree, save, reload on external change):** also closes the ADR 0012 symlink-to-share gap. At its merge, expect a line-level conflict in `FilesView.svelte`, where W3-06b changed one function: resolve it if mechanical, otherwise send it back to the lead.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -428,6 +474,12 @@ Open follow-ups:
 - **MCP sign-in (W3-02a → W3-02b):**
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
+- **Activity counts (W3-01b):**
+  - For W3-11 (lead decision): after a webview reload, attach running chats at app load so their counts show without opening them. Frontend only: a read, with no stdin write.
+  - For W6-02: point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts.
+- **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
+- **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.

@@ -16,6 +16,8 @@ import type {
   InteractionOption_Serialize,
   InteractionRequest_Serialize,
   LineagePage_Serialize,
+  PermissionRule_Serialize,
+  PermissionRules_Serialize,
   PolicyView_Serialize,
   ProfileFeature,
   ProfileFeatures_Serialize,
@@ -27,6 +29,8 @@ import type {
   ForeignWorktree_Serialize,
   RemovalCheck_Serialize,
   RemovalItem_Serialize,
+  RuleDescription_Serialize,
+  SettingsError_Serialize,
   WorktreeCreated_Serialize,
   WorktreePlan_Serialize,
   Worktree_Serialize,
@@ -63,6 +67,7 @@ export type {
   StopIdleResult,
   StopResult,
   TaskOutputView,
+  FileSuggestionView,
   TerminalInfo,
   TerminalKind,
   Timestamp,
@@ -70,6 +75,9 @@ export type {
   HookView,
   PortRange,
   RemovalDone,
+  RuleBehavior,
+  RuleEditability,
+  WorkspaceDirectory,
   WorktreeId,
 } from '$lib/ipc/bindings';
 
@@ -107,6 +115,17 @@ export type WorktreeCreated = WorktreeCreated_Serialize;
 /** The BG-56 checks before "Remove worktree…". */
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
+
+/**
+ * The permission rules a chat's CLI applies (`list_permission_rules`, W3-07;
+ * docs/design/permissions.md): read-only, never written by Dardanus (L2). A rule's text is
+ * verbatim and may hold hidden characters: show it through VisibleText.
+ */
+export type PermissionRules = PermissionRules_Serialize;
+export type PermissionRule = PermissionRule_Serialize;
+export type RuleDescription = RuleDescription_Serialize;
+/** A settings file the CLI skipped (its rules are not in effect). */
+export type SettingsFileError = SettingsError_Serialize;
 
 /**
  * Per-chat accounts (docs/design/accounts.md, W3-04). What Dardanus knows about an account
