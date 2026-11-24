@@ -126,6 +126,17 @@ const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat actions' }).click();
   await pause(page);
 };
+/** Opens the first chat of the sidebar that is (or is not) a worktree chat (live scenarios). */
+const openLiveChat = async (page, worktree) => {
+  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+  if ((await rows.count()) === 0) {
+    await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
+    await pause(page);
+  }
+  const glyph = page.locator('[data-worktree-glyph]');
+  await (worktree ? rows.filter({ has: glyph }) : rows.filter({ hasNot: glyph })).first().click();
+  await pause(page, 2500);
+};
 const openModeMenu = async (page) => {
   await pause(page, 500);
   await page.getByRole('button', { name: /^Permission mode:/ }).click();
@@ -1033,6 +1044,38 @@ const SCENARIOS = {
     await pause(page);
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
+  },
+  // W3-03 live (ADR 0011), after live-worktree: the plain project chat's Bypass row says
+  // "Not a worktree chat"; in the worktree chat the dialog turns it on (the chat restarts
+  // with --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
+  // Bypass for this chat" drops the flag at the next launch.
+  'live-bypass-plain': async (page) => {
+    await openLiveChat(page, false);
+    await openModeMenu(page);
+  },
+  'live-bypass-dialog': async (page) => {
+    await openLiveChat(page, true);
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 600);
+  },
+  'live-bypass-on': async (page) => {
+    await SCENARIOS['live-bypass-dialog'](page);
+    await page.getByRole('button', { name: 'Turn on bypass' }).click();
+    await pause(page, 1500);
+  },
+  'live-bypass-send': async (page) => {
+    await openLiveChat(page, true);
+    await typeInComposer(page, 'perm: run the tool in bypass');
+    await pause(page, 5000);
+  },
+  'live-bypass-off': async (page) => {
+    await openLiveChat(page, true);
+    await openModeMenu(page);
+    await page.locator('[data-bypass="off"]').click();
+    await pause(page, 1500);
+    await typeInComposer(page, 'perm: run the tool again');
+    await pause(page, 5000);
   },
   // W2-07a live (fake-claude): the Fable confirmation asks once per chat; a mode change
   // during a launch; two sends of the same words each confirmed by their own prompt; the
