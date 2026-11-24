@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
 decision-makers: the user (U2, 2026-11-24: the app downloads and hosts language servers itself); lead agent (the rules below, docs/design/ide-program.md W4-12); accepted at the W4-12 merge
 ---
@@ -21,7 +21,7 @@ The IDE program needs code intelligence in the editor without an external IDE. O
 * C2: the store lives under `DARDANUS_HOME`; nothing touches profile folders.
 * Brief §12.4: nothing outside the licence list is shipped, linked or bundled.
 * Brief §9.5: no URLs with query strings, paths or contents in logs.
-* ADR 0003 T13 by analogy: verify before running.
+* ADR 0003 T13 by analogy: verify before running. This ADR's own threat rows are ADR 0003 T29-T32.
 
 ## Considered Options
 
@@ -122,5 +122,5 @@ Chosen option: C, because it is what the user asked for and every step that touc
 
 ## More Information
 
-* Threat-model rows for ADR 0003 (numbers at merge: W3-15 took T25-T28 and the browser pane's rows follow them, so these take the next free ids): tampered or substituted server downloads; the manager as a network surface; npm install scripts and dependency trees; language servers running in folders (with W4-10). The mitigations are the sections above.
+* Threat-model rows: ADR 0003 T29-T32 (proposed): T29 tampered or substituted server downloads; T30 the manager as a network surface; T31 npm install scripts and dependency trees; T32 language servers running in folders (with W4-10). The mitigations are the sections above.
 * Revisit when a publisher stops publishing digests for an entry, when an entry's licence changes, or when W4-07 picks its HTTP client.

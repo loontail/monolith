@@ -137,6 +137,6 @@ Updates: a version newer than the catalog's is offered only with the publisher's
 ## 7. Open points
 
 - **Real-layout check.** The launch paths of the zips are unverified until one real install each (the live test covers ZLS). Recommended at W4-10's manual check with real servers.
-- **ADR 0003 rows.** ADR 0014 lists the threat-model rows for W4-12; the lead numbers them into ADR 0003 at merge (W3-15 took T25-T28; the browser pane's rows follow).
+- **ADR 0003 rows.** The threat-model rows for W4-12 are ADR 0003 T29-T32 (numbered at the W4-12 merge; the browser pane's rows take T33 onward).
 - **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed catalog, and the registry's own `dist.integrity` at install time, are checked.
 - **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls, gopls and the others in ide-program's table come with later catalog updates; Custom covers them now.

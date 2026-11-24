@@ -905,7 +905,7 @@ Each package follows the roadmap's format.
 
 ### 3.3 Threat-model additions (ADR 0003, numbers at merge)
 
-These rows take the next free numbers at merge: the shell PTY rows became ADR 0003 T25-T28 at the W3-15 merge, so the browser pane's rows take T29 onward.
+These rows take the next free numbers at merge: the shell PTY rows became ADR 0003 T25-T28 at the W3-15 merge and the four W4-12 language-server rows T29-T32 at the W4-12 merge, so the browser pane's rows take T33 onward.
 
 | Threat | Mitigation | WP |
 |---|---|---|
