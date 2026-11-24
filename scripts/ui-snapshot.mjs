@@ -1608,6 +1608,69 @@ const SCENARIOS = {
     await page.locator('[data-server-action="signIn"]').first().click();
     await pause(page, 4000);
   },
+  // W3-07 live (fake-claude; the dev app with DARDANUS_DEV_ELICITATION_HOOK=0 for the stdio
+  // route and DARDANUS_DEV_CAPTURE=1 to count stdin): the Permissions tab reads once on open
+  // and nothing after it closes; "View rules…" on a permission card opens it filtered; an MCP
+  // elicitation on the chat's own channel, answered on a click; a URL one.
+  'live-perm-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 2500);
+  },
+  'live-perm-close': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 2000);
+    // Everything the chat's stdin gets after this moment came after the tab closed.
+    console.log(`ui-snapshot: Permissions tab closed at ${Date.now()}`);
+    await openPanelTab(page, 'Changes');
+    await pause(page, 8000);
+  },
+  'live-perm-card': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm: run the tool');
+    await pause(page, 3000);
+  },
+  'live-perm-view-rules': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /View rules/ }).last().click();
+    await pause(page, 2500);
+  },
+  'live-perm-always': async (page) => {
+    // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="permission"]').last().getByRole('button', { name: /^Always allow/ }).click();
+    await pause(page, 2500);
+  },
+  'live-perm-refresh': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 1500);
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    await pause(page, 2000);
+  },
+  'live-elicit': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'elicit a color');
+    await pause(page, 3000);
+  },
+  'live-elicit-answer': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    const card = page.locator('[data-card-kind="elicitation"]').last();
+    await card.getByRole('textbox').first().fill('teal');
+    await card.getByRole('button', { name: /^Submit/ }).click();
+    await pause(page, 3000);
+  },
+  'live-elicit-link': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'elicit link');
+    await pause(page, 3000);
+  },
+  'live-elicit-decline': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="elicitation"]').last().getByRole('button', { name: /^Decline/ }).click();
+    await pause(page, 2500);
+  },
   // W3-02c live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
   // tab's breakdown then names the agent's source; the `/` menu grouped, then with the
   // command just sent first.

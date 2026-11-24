@@ -67,7 +67,7 @@ Logs carry counts only (rules may name paths).
 - **Answers** (`{action, content?}`): Submit → `accept` with the form's values for the schema's own fields only (strings ≤ 10 000 bytes, numbers, booleans, lists of ≤ 100 strings; ≤ 64 KiB); Open in browser → `accept` (the UI then opens the address through the link dialog); Decline → `decline`; Cancel and `optionId: null` → `cancel`; "Deny and stop" → `invalidAnswer`.
 - **Refusals:** expiry (60 minutes), a changed runtime folder and an internal error write `{action: "decline"}`. The CLI's `control_cancel_request` closes the card (`cancelled`).
 - **Completion:** `system/elicitation_complete {mcp_server_name, elicitation_id}` → stored `elicitationCompleted {mcpServerName, elicitationId}`; a URL card still open for it closes with `interactionClosed {reason: "completed"}` and nothing is written. An answered URL card shows "Waiting for <server> to confirm" until that event, then "confirmed".
-- **The hook switch.** `SessionOptions::chat_elicitation_hook` (default `plugin::STRUCTURED_ELICITATION_HOOK = true` until V2 Q17). Off, or under the managed `noHookRoute` (W2-12), a structured chat passes no `--plugin-dir`, writes no `enabledPlugins` or `disableAllHooks`, gets no bridge port, token or `CLAUDE_CODE_PLUGIN_DIR_WATCH`, and cancels any bridge `Elicitation` call. `processStarted.elicitationHook` records it.
+- **The hook switch.** `SessionOptions::chat_elicitation_hook` (default `plugin::STRUCTURED_ELICITATION_HOOK = true` until V2 Q17). Off, or under the managed `noHookRoute` (W2-12), a structured chat passes no `--plugin-dir`, writes no `enabledPlugins` or `disableAllHooks`, gets no bridge port, token or `CLAUDE_CODE_PLUGIN_DIR_WATCH`, and cancels any bridge `Elicitation` call. `processStarted.elicitationHook` records it. Debug builds only: `DARDANUS_DEV_ELICITATION_HOOK=0` (allowlisted in `scripts/lib/DardanusDev.psm1`) turns the hook off for the dev app, with a `devElicitationHookOff` runtime warning, so the stdio route can be tried before V2.
 
 ## 3. fake-claude
 
@@ -77,6 +77,7 @@ Logs carry counts only (rules may name paths).
 ## 4. Dev mocks and snapshots
 
 - Flags: `perm-rules`, `perm-managed`, `perm-errors` (skipped files, withheld, truncated), `perm-refuse` (`dev/mocks/permissions.ts`); `card-elicitation-stdio` (a URL card with display copy, a form card with `propertyOrder`, a completed one; `dev/mocks/cards.ts`).
+- Live ui-snapshot scenarios (fake-claude, after `live-start`; the dev app with `DARDANUS_DEV_ELICITATION_HOOK=0` and `DARDANUS_DEV_CAPTURE=1`): `live-perm-tab`, `live-perm-close`, `live-perm-card`, `live-perm-view-rules`, `live-perm-always`, `live-perm-refresh`, `live-elicit`, `live-elicit-answer`, `live-elicit-link`, `live-elicit-decline`.
 - ui-snapshot scenarios: `permissions-tab`, `permissions-tab-filtered`, `permissions-managed`, `permissions-errors`, `permissions-refused`, `permissions-settings`, `permissions-settings-none`, `card-elicitation-stdio`, `card-elicitation-stdio-answered`, `card-view-rules`.
 
 ## 5. V2 must confirm (W3-09)
