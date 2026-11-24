@@ -1,5 +1,6 @@
-// W2-13: lost work (bugs-chatui.md CU-08, inverted). Text typed into a card survives a chat
-// switch and a scroll-out.
+// W2-13: lost work (bugs-chatui.md CU-08 and CU-13, appendix test M, inverted). Text typed
+// into a card survives a chat switch and a scroll-out; a retry through the trust gate sends
+// the retried message and leaves the composer's draft alone, only on the user's click (C4).
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
@@ -96,6 +97,7 @@ const hooks = () => ({
   patchSession: vi.fn(),
   projectOf: vi.fn(() => 'p1'),
 });
+const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('card drafts (CU-08)', () => {
   it('keep what the user typed across a chat switch and a remount, until the answer', async () => {
@@ -148,5 +150,65 @@ describe('card drafts (CU-08)', () => {
     const back = store.cards.draft(other, () => ({ q0: 'A' }));
     expect(back).toMatchObject({ reasonOpen: true, values: { q0: 'B' } });
     expect(store.cards.draft(plan, () => ({}))).toMatchObject({ message: '', reasonOpen: false });
+  });
+});
+
+describe('Retry through the trust gate (CU-13)', () => {
+  it('sends the retried message on "Trust this folder" and leaves the draft', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(
+      () => rt,
+      hooks(),
+      (run) => run(),
+    );
+    await store.open('s1');
+    emit('s1', [
+      ev('userPrompt', { text: 'build it' }, { itemId: 'u1' }),
+      ev('processExited', { exitCode: 1, stopRequested: false, error: 'panic: settings' }),
+      ev('statusChanged', { state: 'error', reason: 'processExited' }),
+    ]);
+    store.editDraft('s1', 'an unrelated half-written note');
+    // The folder's settings changed since the last trust: the resumed launch is refused.
+    send.mockResolvedValueOnce(refused('trustRequired'));
+    expect(await store.retry('s1')).toBe(false);
+    await settle();
+    expect(store.trust).toMatchObject({ projectId: 'p1', then: 'retry', status: { fingerprint: 'fp-1' } });
+    expect(store.get('s1')?.draft).toBe('an unrelated half-written note');
+    // Nothing more is sent until the user's click.
+    expect(send).toHaveBeenCalledTimes(1);
+
+    expect(await store.acceptTrust()).toBe(true);
+    const sent = send.mock.calls.map((c) => (c as unknown as [string, { text: string }])[1].text);
+    // Was: ['build it', 'an unrelated half-written note'].
+    expect(sent).toEqual(['build it', 'build it']);
+    expect(store.get('s1')?.draft).toBe('an unrelated half-written note');
+    expect(store.get('s1')?.pending).toBeNull();
+  });
+
+  it('cancelling the gate sends nothing and keeps the draft; a plain send still resumes the draft', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(
+      () => rt,
+      hooks(),
+      (run) => run(),
+    );
+    await store.open('s1');
+    emit('s1', [ev('userPrompt', { text: 'build it' }, { itemId: 'u1' })]);
+    store.editDraft('s1', 'note');
+    send.mockResolvedValueOnce(refused('trustRequired'));
+    await store.retry('s1');
+    await settle();
+    store.cancelTrust();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.get('s1')?.draft).toBe('note');
+
+    send.mockResolvedValueOnce(refused('trustRequired'));
+    expect(await store.send('s1')).toBe(false);
+    await settle();
+    expect(store.trust?.then).toBe('send');
+    expect(store.get('s1')?.draft).toBe('note');
+    await store.acceptTrust();
+    expect((send.mock.calls.at(-1) as unknown as [string, { text: string }])[1].text).toBe('note');
+    expect(store.get('s1')?.draft).toBe('');
   });
 });
