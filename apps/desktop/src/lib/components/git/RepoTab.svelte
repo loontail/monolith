@@ -226,7 +226,9 @@
           <LoaderCircle class="size-4 animate-spin" />{t('git.tab.loading')}
         </span>
       {:else if refused}
-        <RefusedFolder reason={refused.reason} repository={refused.repository ? base : undefined} />
+        <div class="w-full max-w-[560px] min-w-0">
+          <RefusedFolder reason={refused.reason} repository={refused.repository ? base : undefined} />
+        </div>
       {:else}
         {t('git.tab.gone', { path: base })}
       {/if}
