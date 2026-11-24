@@ -164,7 +164,7 @@ describe('C5: notes offer no account', () => {
  * lists it here.
  */
 const SCANNED =
-  /\/(session\/[^/]*Refusal|chat\/rows\/(NoteRow|DenialRow|TailRow|ToolRow|ToolDetails)|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|chat\/StopConfirm|activity\/(ActivityLine|ActivityTab|KeptNote|TaskRow|TaskOutput)|Notices|WarningsButton)\.svelte$/u;
+  /\/(session\/[^/]*Refusal|chat\/rows\/(NoteRow|DenialRow|TailRow|ToolRow|ToolDetails)|chat\/panel\/UsageTab|usage\/(ContextRing|EffortLine|UsageAnswer)|chat\/StopConfirm|activity\/(ActivityLine|ActivityTab|KeptNote|TaskRow|TaskOutput|ScheduledSection|ChecklistSection)|Notices|WarningsButton)\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
@@ -179,8 +179,9 @@ describe('C5: the note components import no account picker or fork entry', () =>
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));
     // W3-05 adds the context ring, the effort line and the /context and /usage tables;
-    // W3-01a the activity line, tab, rows, output tail and note.
-    expect(scanned.length).toBeGreaterThanOrEqual(17);
+    // W3-01a the activity line, tab, rows, output tail and note; W3-01c the Scheduled
+    // and Checklist sections (the checklist's hint names no other account).
+    expect(scanned.length).toBeGreaterThanOrEqual(19);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);
       expect(sources[file], file).not.toMatch(/\bfork\b/iu);

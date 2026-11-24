@@ -388,7 +388,7 @@ describe('ChatTimeline', () => {
     );
     expect(timeline.todos).toHaveLength(1);
     timeline.apply(events(ev('taskListChanged', { todos: [{ content: 'B', status: 'completed' }] })));
-    expect(timeline.todos).toEqual([{ content: 'B', activeForm: 'B', status: 'completed' }]);
+    expect(timeline.todos).toEqual([{ id: null, content: 'B', activeForm: 'B', status: 'completed' }]);
   });
 
   it('places cards where they opened, once', () => {

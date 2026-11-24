@@ -4,8 +4,9 @@
 // task-notification turn (W2-13, CU-05); W2-10's controls (Stop on its block, the Esc and
 // Stop confirm, the "finishing background work" refusal) and notes (a chat held open past
 // its idle time, a chat closed to make room). W3-01a: the Activity view's scenarios
-// (`act`, `act-turn`, `act-perf`, built in ./activityView.ts) and their controls. Paths use
-// placeholders.
+// (`act`, `act-turn`, `act-perf`, built in ./activityView.ts) and their controls. W3-01c:
+// workflows, schedules and the checklist (`wf`, `wf-card`, built in ./workflowsView.ts).
+// Paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
 import type { TaskOutputView } from '$lib/runtime/types';
@@ -21,6 +22,7 @@ import {
   stopTask as stopActivityTask,
 } from './activityView';
 import { p, Script } from './script';
+import { checklistOn, playWorkflowCard, playWorkflows } from './workflowsView';
 import type { MockSession } from './world';
 
 const TYPE = 'Explore';
@@ -80,6 +82,13 @@ export const activity: MockArea = {
     'act-turn':
       'with act: a new turn runs `cargo test` in the foreground when m1 opens (the activity line; Run in background after 2 s)',
     'act-perf': 'm1 has 20 background tasks that report progress every 50 ms (the frame budget)',
+    wf: 'W3-01c: m1 runs a workflow with planned phases in the background, has a cron and a wakeup scheduled and a checklist with ids; its account shows the checklist',
+    'wf-card': 'with wf: a new turn in m1 asks to run a second workflow (the Workflow card); Ultracode is on',
+    'wf-off':
+      'with wf: the Work account has “Show Claude’s checklist” off (open m2: the hint in its Activity tab)',
+  },
+  init: (world) => {
+    if (world.flags.has('wf') && !world.flags.has('wf-off')) checklistOn(world);
   },
   gate: (world) =>
     world.flags.has('bg-refusal')
@@ -87,6 +96,10 @@ export const activity: MockArea = {
       : null,
   seed: (world) => {
     if (world.flags.has('act')) seedActivity(world.session(world.chat('m1')));
+    if (world.flags.has('wf-card')) {
+      const m1 = world.session(world.chat('m1'));
+      m1.options = { ...m1.options, effort: 'high', ultracode: true };
+    }
     if (!world.flags.has('bg-agent')) return;
     const s = new Script('m1-bg');
     s.user('Map the session runtime in the background while I look at the PR.');
@@ -187,6 +200,15 @@ export const activity: MockArea = {
       e.add('processExited', { exitCode: 0, stopRequested: true }, 200);
       e.status('exited', 10);
       s.play(e);
+    }
+    if (world.flags.has('wf-off') && s.chat.id === 'm2' && s.handlers.length === 1)
+      s.play(
+        new Script('m2-wf-off').add('processStarted', { perTaskStopAffordance: true, checklist: false }, 10),
+      );
+    if (world.flags.has('wf') && s.chat.id === 'm1' && s.handlers.length === 1) {
+      playWorkflows(world, s);
+      if (!world.flags.has('act')) startProgress(world, s, 1_200);
+      if (world.flags.has('wf-card')) playWorkflowCard(s);
     }
     if (
       (world.flags.has('act') || world.flags.has('act-perf')) &&

@@ -406,6 +406,30 @@ const SCENARIOS = {
     await page.locator('[data-activity-stop-all]').click();
     await pause(page, 500);
   }),
+  // W3-01c (docs/design/activity.md "Workflows, schedules and the checklist"): the Workflow
+  // card (name, planned phases, the usage caution, Ultracode on); the Activity tab with a
+  // running workflow and its phases, the cron and the wakeup with "Ask to cancel", and the
+  // checklist with ids; "Ask to cancel" filling the composer (nothing is sent); the activity
+  // line's checklist chip expanded; the hint while the account's switch is off; the switches.
+  'workflow-card': mock('demo,wf,wf-card,open:m1', (page) => pause(page, 4200)),
+  'activity-workflow': mock('demo,wf,open:m1,panel:activity', (page) => pause(page, 2600)),
+  'activity-ask-to-cancel': mock('demo,wf,open:m1,panel:activity', async (page) => {
+    await pause(page, 2600);
+    await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
+    await pause(page, 500);
+  }),
+  'activity-checklist-chip': mock('demo,wf,open:m1', async (page) => {
+    await pause(page, 2600);
+    await page.locator('[data-checklist-chip]').click();
+    await pause(page, 400);
+  }),
+  'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:activity', (page) => pause(page, 1500)),
+  'settings-checklist': mock('demo,wf', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Accounts');
+    await page.locator('[data-setting="checklist"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
   // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
   'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {
     await pause(page, 3000);
