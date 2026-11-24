@@ -4,7 +4,7 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 starting** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 30502e6 (wave 1 merge).
+**Post-discovery program, wave 2 starting** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at b08e528 (W3-03 merge).
 
 Wave 1 merged (30502e6, task/p3-wave1):
 - model catalog from `initialize.models` (Fable listed), stored per profile (`profile_models`);
@@ -56,6 +56,13 @@ Merged in wave 2: W2-00b (52a3248), covering:
 - `DARDANUS_DEV_PORT` and `DARDANUS_DEV_CDP_PORT` for agents' apps (CLAUDE.md dev loop).
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
+
+Merged: W3-03 (b08e528), bypass in Dardanus worktree chats (D2), ADR 0011 (accepted). Gate green (12/12).
+- **Launch flags** (`bypass::place_block`): `--allow-dangerously-skip-permissions` only for an opted-in chat in a registered, not removed Dardanus worktree where no readable scope sets `permissions.disableBypassPermissionsMode`; `--permission-mode bypassPermissions` only with that flag and the chat's last pick; `--dangerously-skip-permissions` never.
+- **Opt-in:** per chat, stored apart from ChatOptions (`chat.bypass.<id>`), set only by the click-only `session_set_bypass_opt_in`, restored on reopen and replayed in `replayDone`. A new chat never starts with it or in Bypass.
+- **Switching:** `set_permission_mode bypassPermissions` needs the opt-in and goes through the ControlClient as a user action. A process without the flag takes the pick at the restart for the next message. A runtime-file change ends a bypass chat.
+- **UI:** the Bypass row is disabled with its reason (not a worktree chat, worktree removed, policy) and opens Dardanus's dialog each time. The chip shows the shield-off glyph with a red outline, and the header, sidebar row and title bar carry badges.
+- **fake-claude:** the allow flag, its refusals and `FAKE_CLAUDE_BYPASS_DISABLED=1`. The refusal texts are marked `shape:` until V2. The acceptance test is `runtime-tests/tests/structured_bypass.rs`.
 
 Also merged: W2-05 (8dc3369), timeline and tool rows. Gate green (12/12).
 - **Tool rows:**
@@ -221,8 +228,7 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-**Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
-- **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
+**Resumed after the PC restart (2026-11-24).** The agents continue from their worktree state:
 - **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
 
 Started early from wave 3, because they don't depend on the rest of wave 2:
