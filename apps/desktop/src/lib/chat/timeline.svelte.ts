@@ -18,6 +18,7 @@ import type {
   TokenUsage,
   ToolKind,
   ToolResult,
+  TurnOrigin,
 } from './events';
 import { todosOf } from './events';
 import { MarkdownStream } from './markdownStream';
@@ -242,6 +243,8 @@ export class TurnItem {
     readonly contextTokens: number | null,
     /** The text of the turn's answer, for Copy. */
     readonly answer: string,
+    /** What started the turn, when the CLI said (W3-01a labels the CLI's own turns). */
+    readonly origin: TurnOrigin | null = null,
   ) {
     this.key = key;
   }
@@ -895,6 +898,7 @@ export class ChatTimeline {
             e.usage,
             e.contextTokens,
             answer,
+            e.origin,
           ),
         );
         const u = this.usage;

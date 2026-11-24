@@ -19,6 +19,8 @@ import ActivityLine from '$lib/components/activity/ActivityLine.svelte';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
 import KeptNote from '$lib/components/activity/KeptNote.svelte';
 import StopConfirm from '$lib/components/chat/StopConfirm.svelte';
+import TurnFooter from '$lib/components/chat/rows/TurnFooter.svelte';
+import type { TurnItem } from '$lib/chat/timeline.svelte';
 import {
   BACKGROUND_LIMIT_MS,
   FINISHED_MAX,
@@ -596,5 +598,24 @@ describe('the output tail (D1 (a), ADR 0009)', () => {
     expect(foregroundCalls(session.timeline.items, tasks).map((c) => c.toolUseId)).toEqual(['b9']);
     expect(await store.activity.moveToBackground(session, 'b9')).toBe(true);
     expect(calls.at(-1)).toBe('background:b9');
+  });
+});
+
+describe('turns the CLI started are labelled from their origin (G13)', () => {
+  it('names a task notification, a scheduled fire, another session; not the user', () => {
+    const label = (origin: Value) => {
+      const timeline = new ChatTimeline((run) => run());
+      timeline.apply(events(ev('turnCompleted', { durationMs: 2900, usage: { output: 120 }, origin })));
+      const turn = timeline.items.at(-1) as TurnItem;
+      return textOf(render(TurnFooter, { props: { item: turn } }).body);
+    };
+    expect(label({ kind: 'task-notification', runId: 'r-unknown' })).toContain(
+      'After a background task finished',
+    );
+    expect(label({ kind: 'scheduled-trigger' })).toContain('Started by a scheduled run');
+    expect(label({ kind: 'peer' })).toContain('From another session');
+    expect(label({ kind: 'channel' })).toContain('From a channel');
+    expect(label({ kind: 'human' })).not.toMatch(/After|Started by|From /u);
+    expect(label(null)).toBe('2.9s · 0 in · 120 out');
   });
 });
