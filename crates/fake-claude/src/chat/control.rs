@@ -340,6 +340,13 @@ impl Chat {
                 let destinations: Vec<Value> =
                     perms.iter().map(|p| p.get("destination").cloned().unwrap_or(Value::Null)).collect();
                 let types: Vec<Value> = perms.iter().map(|p| p.get("type").cloned().unwrap_or(Value::Null)).collect();
+                let directories: Vec<Value> = perms
+                    .iter()
+                    .filter(|p| p.get("type").and_then(Value::as_str) == Some("addDirectories"))
+                    .flat_map(|p| p.get("directories").and_then(Value::as_array).cloned().unwrap_or_default())
+                    .collect();
+                // `interrupt: true` on a deny also ends the turn (protocol.md §1.7).
+                let interrupt = behavior == "deny" && resp.get("interrupt").and_then(Value::as_bool) == Some(true);
                 log(
                     "permission_answer",
                     json!({
@@ -350,10 +357,16 @@ impl Chat {
                         "updated_permissions": perms.len(),
                         "update_types": types,
                         "destinations": destinations,
+                        "directories": directories,
+                        "interrupt": interrupt,
                         "rules": perms.iter().map(|p| p.get("rules").cloned().unwrap_or(Value::Null)).collect::<Vec<_>>(),
                         "answers": resp.get("updatedInput").and_then(|u| u.get("answers")).cloned(),
                     }),
                 );
+                if interrupt {
+                    // The tool gets its denial; the next model call is not made.
+                    self.interrupted = true;
+                }
                 return Ok(match behavior {
                     "allow" => Decision::Allow {
                         input: resp.get("updatedInput").cloned().unwrap_or_else(|| input.clone()),

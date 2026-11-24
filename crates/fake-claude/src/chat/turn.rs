@@ -259,6 +259,11 @@ impl Chat {
         stop_reason: &str,
         pieces: usize,
     ) -> Result<(), Stop> {
+        // An interrupted turn makes no further model call (an interrupt, or a deny with
+        // `interrupt: true`).
+        if self.interrupted {
+            return Err(Stop::Interrupted);
+        }
         acc.calls += 1;
         let legacy = self.legacy.assistant;
         if !self.legacy.requesting {

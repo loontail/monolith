@@ -163,8 +163,9 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   - The request carries `tool_name`, `input`, `permission_suggestions` and `tool_use_id`, with `decision_reason` and `decision_reason_type`. It adds the display copy `title`, `display_name` and `description` (the wording is the fake's), plus `blocked_path`, `agent_id`, `matched_ask_rule` and `requires_user_interaction` where they apply.
   - An ask rule in `--settings` `permissions.ask` (`Tool`, `Tool(content)`, `Tool(prefix:*)`) makes the Bash or Read call it matches ask, with `decision_reason_type: "rule"` and `matched_ask_rule {source: "flagSettings", tool_name, rule_content}`. This covers the subagent's Read, which then carries `agent_id`.
   - AskUserQuestion carries `requires_user_interaction: true`. It and ask-rule calls ask in bypass and auto mode too.
+  - A deny with `interrupt: true` ("Deny and stop") gives the tool its denial and ends the turn as an interrupt does: no further model call, `result` `error_during_execution` with `terminal_reason: "aborted_tools"`.
   - Without the flag, AskUserQuestion and ExitPlanMode are unavailable and approvals go to a PermissionRequest hook or are denied.
-- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `interact` (the `perm` call with `requires_user_interaction: true`), `outside` (a Read of `<cwd>\..\outside-notes\notes.md` that asks with `workingDir`, `blocked_path`, a session read rule and an `addDirectories` suggestion for that folder), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
 - Knobs, all listed in `fake-claude --help`:
 
   | Knob | Effect |
@@ -181,7 +182,7 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
 - Log events:
   - `stdin`: the type and subtype of every line, never content.
   - `user_message`: the `origin` kind and block types.
-  - `permission_answer`: the behavior, whether `updatedInput` came, the count of `updatedPermissions` and the answers.
+  - `permission_answer`: the behavior, whether `updatedInput` came, the count, types and destinations of `updatedPermissions`, the directories an `addDirectories` update adds, `interrupt`, and the answers.
   - `interrupt`: whether a turn ran, whether `cancel_queued` came, and the queue length.
   - `permission_cancelled`, `set_model`, `set_permission_mode`, `elicitation_answer`, `crash`, and `knob_ignored` for a knob value the fake does not know.
 

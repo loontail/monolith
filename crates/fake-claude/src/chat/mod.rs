@@ -39,7 +39,9 @@
 //!   rule of `--settings` matched) and wait for the `control_response` (`allow` with
 //!   `updatedInput` / `updatedPermissions`, or `deny`). Without it, AskUserQuestion and
 //!   ExitPlanMode are unavailable and a call that needs approval goes to a
-//!   PermissionRequest hook or is denied, as in `-p`.
+//!   PermissionRequest hook or is denied, as in `-p`. A deny with `interrupt: true`
+//!   ("Deny and stop") gives the tool its denial and ends the turn like an interrupt
+//!   (`error_during_execution`, `aborted_tools`).
 //!
 //! What a turn does follows words in the prompt (case-insensitive; combinable):
 //! `think` (a thinking block with `system/thinking_tokens` frames), `ponder` (a long
@@ -50,7 +52,9 @@
 //! task-notification turn), `todo` (TodoWrite, only with
 //! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
 //! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
-//! `hidden` (a tool input with a bidi control), `apierror` (an API error result), `bye`
+//! `hidden` (a tool input with a bidi control), `interact` (the `perm` call with
+//! `requires_user_interaction`), `outside` (a Read beside the project folder that suggests
+//! adding that folder), `apierror` (an API error result), `bye`
 //! (exit 0 after the result), `crash` (exit 3 in the middle of the turn).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
@@ -59,8 +63,9 @@
 //! `FAKE_CLAUDE_THINKING_DISPLAY`, `FAKE_CLAUDE_CAPABILITIES`, `FAKE_CLAUDE_PLAN`,
 //! `FAKE_CLAUDE_HEARTBEAT_MS` and `FAKE_CLAUDE_LEGACY` (the earlier fake shapes, item by
 //! item). Every stdin line is logged by type and subtype only (`stdin`), every permission
-//! answer by its shape (`permission_answer`, with the `updatedPermissions` types and
-//! destinations), and every interrupt (`interrupt`, with `cancel_queued`).
+//! answer by its shape (`permission_answer`, with the `updatedPermissions` types,
+//! destinations and added directories, and `interrupt`), and every interrupt (`interrupt`,
+//! with `cancel_queued`). The `start` line lists the argv, `--add-dir` folders included.
 //!
 //! Modules: this file holds the chat state, the stdin thread and the event loop;
 //! `init` the `system/init` frame and the `initialize` response; `turn` one user

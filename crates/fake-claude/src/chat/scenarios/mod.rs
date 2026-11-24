@@ -10,6 +10,7 @@ mod background;
 mod bash;
 mod big;
 mod elicit;
+mod outside;
 mod plan;
 mod read;
 mod thinking;
@@ -37,7 +38,10 @@ impl Chat {
         if lower.contains("read") {
             self.read_file(acc, notes)?;
         }
-        if lower.contains("tool") || lower.contains("perm") || lower.contains("hidden") {
+        if lower.contains("outside") {
+            self.read_outside(acc, notes)?;
+        }
+        if lower.contains("tool") || lower.contains("perm") || lower.contains("hidden") || lower.contains("interact") {
             self.bash(lower, acc, notes)?;
         }
         if lower.contains("ponder") {
