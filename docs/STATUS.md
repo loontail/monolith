@@ -435,6 +435,8 @@ Running (wave 3, plus early wave 4):
 - **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
+- **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
+- **W4-03 (agent-aware editing and the review queue).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
