@@ -13,6 +13,7 @@
   import FileCode from '@lucide/svelte/icons/file-code';
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import GitGraph from '@lucide/svelte/icons/git-graph';
+  import GitPullRequestArrow from '@lucide/svelte/icons/git-pull-request-arrow';
   import Globe from '@lucide/svelte/icons/globe';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import X from '@lucide/svelte/icons/x';
@@ -30,6 +31,7 @@
     file: FileCode,
     preview: Eye,
     diff: GitCompare,
+    review: GitPullRequestArrow,
     gitRepo: GitGraph,
     browser: Globe,
   };
@@ -224,6 +226,11 @@
         <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{tab.title}</span>
         {#if tab.kind === 'diff'}
           <span class="shrink-0 text-[11px] text-faint">{t('layout.kind.diff').toLowerCase()}</span>
+        {:else if tab.kind === 'gitRepo' && tab.target}
+          <!-- W4-04: "Git" with the repository's folder name as the faint hint. -->
+          <span class="max-w-[120px] shrink-0 truncate text-[11px] text-faint">
+            {tab.target.base.split(/[\\/]/u).pop()}
+          </span>
         {/if}
         <button
           type="button"

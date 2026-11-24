@@ -87,7 +87,7 @@ pub(super) fn title_from(text: &str) -> String {
     t
 }
 
-pub(super) fn check_launchable_profile(rt: &Runtime, profile: &ProfileId) -> Result<(), CommandError> {
+pub(crate) fn check_launchable_profile(rt: &Runtime, profile: &ProfileId) -> Result<(), CommandError> {
     if is_removed(rt, profile) {
         return Err(CommandError::refused("profileRemoved", "the profile was removed; its history is read-only"));
     }
@@ -115,6 +115,8 @@ pub(super) fn chat_request(
         // the stored one (`open_or_reopen`).
         bypass_opt_in: false,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
+        // W3-02b: what the user chose for this chat's extensions.
+        extensions: o.extensions.clone().unwrap_or_default(),
     }
 }
 
@@ -249,7 +251,7 @@ pub async fn session_start(
 /// The open chat of `session_id`, or the stored one opened again (after an app restart):
 /// its first launch resumes the conversation. The profile, project and trust are
 /// refreshed from the store either way.
-pub(super) async fn open_or_reopen(
+pub(crate) async fn open_or_reopen(
     rt: &Arc<Runtime>,
     session_id: &SessionId,
 ) -> Result<Arc<LiveSession>, CommandError> {

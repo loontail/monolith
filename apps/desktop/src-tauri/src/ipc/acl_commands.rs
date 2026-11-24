@@ -93,6 +93,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_mcp_toggle",
     "session_mcp_reconnect",
     "session_mcp_sign_in",
+    // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
+    "session_extensions_choose",
+    "session_extensions_plugins",
+    "session_extensions_reload",
+    "session_extensions_restart",
     // ---- Permissions (sessions/permissions.rs; W3-07) ----
     "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----
@@ -131,6 +136,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    // ---- Review (workspace/review.rs; W4-03) ----
+    "review_write",
+    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
@@ -157,4 +165,19 @@ pub const APP_COMMANDS: &[&str] = &[
     "lsp_send",
     "lsp_stop",
     "lsp_output",
+    // ---- Attention (notifications.rs) ----
+    "attention_notify",
+    "attention_badge",
+    // ---- Git view (git.rs; W4-04) ----
+    "git_repos",
+    "git_status",
+    "git_log",
+    "git_commit_details",
+    "git_diff",
+    "git_hooks",
+    "git_stage",
+    "git_unstage",
+    "git_commit",
+    "git_switch",
+    "git_branch_create",
 ];

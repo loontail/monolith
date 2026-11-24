@@ -819,6 +819,7 @@ version = "0.1.0"
 dependencies = [
  "dardanus-core",
  "getrandom 0.4.3",
+ "ignore",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",

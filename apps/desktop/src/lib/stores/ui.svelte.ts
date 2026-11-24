@@ -22,6 +22,8 @@ export interface ViewEntry<Id extends string = string> {
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'settings.general' },
   { id: 'chats', label: 'settings.chats' },
+  // W3-11: a switch per kind of Windows notification, and the taskbar count.
+  { id: 'notifications', label: 'attention.section' },
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'terminal', label: 'settings.terminal' },
@@ -86,6 +88,7 @@ export const CENTER_TAB_KINDS = [
   { id: 'file', label: 'layout.kind.file' },
   { id: 'preview', label: 'layout.kind.preview' },
   { id: 'diff', label: 'layout.kind.diff' },
+  { id: 'review', label: 'layout.kind.review' },
   { id: 'gitRepo', label: 'layout.kind.gitRepo' },
   { id: 'browser', label: 'layout.kind.browser' },
 ] as const satisfies readonly ViewEntry<TabKind>[];

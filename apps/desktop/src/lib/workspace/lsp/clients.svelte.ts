@@ -23,6 +23,7 @@ import type { Buffer } from '$lib/workspace/editor/buffer';
 import { EDIT_MAX_BYTES } from '$lib/workspace/editor/setup';
 import { files } from '$lib/workspace/files';
 import { openTarget } from '$lib/workspace/open';
+import { activeLsp } from './active.svelte';
 import { applyPlan, bufferChanges, type EditBuffer, type EditHost, planEdit, type Refusal } from './edits';
 import { clientExtensions, type FeatureHost, lspSlot, serves } from './features';
 import { servedLanguage, type ServedLanguage } from './languages';
@@ -529,3 +530,4 @@ export class LspClients {
 export const inFolder = within;
 
 export const lspClients = new LspClients();
+activeLsp.clients = lspClients;

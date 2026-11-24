@@ -432,6 +432,34 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
       return okData(null) as never;
     },
+    // W4-03: the review queue's writes, over the version the review read.
+    reviewWrite: async (
+      chat: string,
+      file: string,
+      text: string,
+      _encoding: unknown,
+      expected: { tag: string },
+    ) => {
+      const project = projectOfScope(world, { kind: 'chat', id: chat });
+      const root = project ? rootOf(project) : null;
+      const path = root ? relativeTo(root, file) : null;
+      const now = root && path !== null ? treeOf(root.id)[path] : undefined;
+      if (!root || path === null || typeof now !== 'string') return fail('outside');
+      if (versionOf(root.id, path, now).tag !== expected.tag) return fail('conflict');
+      treeOf(root.id)[path] = text;
+      versions.set(`${root.id}|${path}`, (versions.get(`${root.id}|${path}`) ?? 0) + 1);
+      queueMicrotask(() => changed(root.id, path, 'changed'));
+      return okData(versionOf(root.id, path, text)) as never;
+    },
+    reviewTrash: async (chat: string, file: string) => {
+      const project = projectOfScope(world, { kind: 'chat', id: chat });
+      const root = project ? rootOf(project) : null;
+      const path = root ? relativeTo(root, file) : null;
+      if (!root || path === null) return fail('outside');
+      Reflect.deleteProperty(treeOf(root.id), path);
+      queueMicrotask(() => changed(root.id, path, 'removed'));
+      return okData(null) as never;
+    },
     watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
       const id = nextWatch++;
       watchers.set(id, { root, on });

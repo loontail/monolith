@@ -507,6 +507,7 @@ mod tests {
                 effort: Some("high".into()),
                 ultracode: Some(true),
                 add_dirs: Some(vec![r"C:\extra".into()]),
+                extensions: None,
             },
         );
         let plan = plan_branch(&w.rt, &SessionId::new("s1"), None, None).unwrap();

@@ -75,6 +75,7 @@ fn open(
             ultracode: false,
             add_dirs: Vec::new(),
             bypass_opt_in: opt_in,
+            extensions: Default::default(),
         })
         .unwrap();
     let rec = Recorder::of(&chat);

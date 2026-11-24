@@ -47,6 +47,7 @@ import { tags } from '@lezer/highlight';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import type { Indentation } from '../indent';
 import { editorCompletion, lspSlot } from '../lsp/features';
+import { reviewMarks } from './review';
 
 export type Band = 'full' | 'plain';
 
@@ -104,6 +105,8 @@ export const EDITOR_EXTENSIONS: readonly EditorExtension[] = [
   },
   // W4-10: the language server's features, filled in once its server runs (lsp/clients).
   { id: 'lsp', build: () => lspSlot.of([]) },
+  // W4-03: Claude's changes that wait for review, with Keep and Revert (not in the plain band).
+  { id: 'review', build: (ctx) => (ctx.band === 'plain' ? [] : reviewMarks()) },
 ];
 
 /** The app's syntax colours (the chat's `syn-*` classes, so the theme follows the app's). */

@@ -1,0 +1,479 @@
+// W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
+// no text for a notification (the core builds it from ids); the taskbar count matches the
+// cards that wait; "finished" is not sent while a background task runs; the sign-in warning
+// starts 10 days before `loginExpiresAt` and escalates after the earlier date; a version
+// change shows once. Plus the W3-01b follow-up: after a reload the chats that still run are
+// attached, with reads only.
+
+import { describe, expect, it, vi } from 'vitest';
+import { chatEvent, type ChatEvent } from '$lib/chat/events';
+import type { Value } from '$lib/ipc/client';
+import { notConnected } from '$lib/runtime';
+import type { EventsHandler, Runtime } from '$lib/runtime/ports';
+import type { NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
+import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
+import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
+import { chat } from '$lib/testing';
+import {
+  LOGIN_EARLY_MS,
+  LOGIN_WARN_MS,
+  cliNotice,
+  headlineWindow,
+  loginExpiry,
+  needsYouCount,
+  warns,
+  windowShort,
+} from './model';
+
+const ok = <T>(data: T) => ({ status: 'ok', data }) as Result<T>;
+const DAY = 24 * 60 * 60 * 1000;
+
+let seq = 0;
+function ev(sessionId: string, kind: string, payload: Record<string, Value> = {}): SessionEvent {
+  seq += 1;
+  return {
+    seq,
+    ts: 1_000 + seq,
+    sessionId,
+    turnId: null,
+    itemId: null,
+    kind: { type: 'other', value: kind },
+    payload,
+    source: 'stream',
+    raw: null,
+  };
+}
+
+/** A permission card whose input holds a command, a path and the user's words. */
+const card = (sessionId: string, id: string): Record<string, Value> => ({
+  request: {
+    id,
+    sessionId,
+    itemId: null,
+    kind: { type: 'permission' },
+    title: 'Bash',
+    payload: {
+      toolName: 'Bash',
+      toolInput: { command: 'rm -rf C:\\Users\\<user>\\secrets', description: 'wipe my secret notes' },
+    },
+    options: [
+      { id: 'allow-once', label: 'Allow once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
+    ],
+    form: null,
+    expiresAt: null,
+  },
+});
+const turn = (sessionId: string, extra: Record<string, Value> = {}) =>
+  ev(sessionId, 'turnCompleted', { durationMs: 10, usage: {}, ...extra });
+const status = (sessionId: string, state: string) => ev(sessionId, 'statusChanged', { state });
+const taskStarted = (sessionId: string, taskId: string) =>
+  ev(sessionId, 'taskStarted', { taskId, kind: 'agent', depth: 1, background: true, ambient: false });
+const liveSet = (sessionId: string, ids: string[]) =>
+  ev(sessionId, 'backgroundTasksChanged', {
+    tasks: ids.map((taskId) => ({ taskId, kind: 'agent', description: taskId })),
+    ambient: 0,
+  });
+
+/**
+ * A session store on a runtime that records every call by name (so a test sees that nothing
+ * else ran), with an attention store observing it.
+ */
+function world(over: Partial<AttentionDeps> = {}) {
+  const calls: string[] = [];
+  const handlers = new Map<string, EventsHandler>();
+  const notified: { kind: NotifyKind; sessionId: string; requestId: string | null; args: unknown[] }[] = [];
+  const record = (name: string) => async () => {
+    calls.push(name);
+    return ok(null);
+  };
+  let activated: ((t: { sessionId: string; requestId: string | null }) => void) | null = null;
+  const rt: Runtime = {
+    ...notConnected,
+    available: true,
+    replayMarker: false,
+    sessions: {
+      ...Object.fromEntries(Object.keys(notConnected.sessions).map((k) => [k, record(`sessions.${k}`)])),
+      attachEvents: vi.fn(async (id: string, _after: number, onEvents: EventsHandler) => {
+        calls.push(`sessions.attachEvents:${id}`);
+        handlers.set(id, onEvents);
+        return ok(true);
+      }),
+      options: vi.fn(async () => {
+        calls.push('sessions.options');
+        return { status: 'error', error: { kind: 'notFound', code: null, message: '' } } as Result<never>;
+      }),
+    } as unknown as Runtime['sessions'],
+    interactions: {
+      open: vi.fn(async () => {
+        calls.push('interactions.open');
+        return ok([]);
+      }),
+      answer: vi.fn(async () => {
+        calls.push('interactions.answer');
+        return ok(null);
+      }),
+    },
+    attention: {
+      notify: vi.fn(
+        async (kind: NotifyKind, sessionId: string, requestId: string | null, ...rest: unknown[]) => {
+          calls.push(`attention.notify:${kind}`);
+          notified.push({ kind, sessionId, requestId, args: [kind, sessionId, requestId, ...rest] });
+          return ok('shown' as const);
+        },
+      ),
+      badge: vi.fn(async (count: number) => {
+        calls.push(`attention.badge:${count}`);
+        return ok(null);
+      }),
+      onActivated: (handler) => {
+        activated = handler;
+        return () => (activated = null);
+      },
+    },
+  };
+  const store = new SessionsStore(
+    () => rt,
+    { reloadSessions: vi.fn(async () => {}), patchSession: vi.fn(), projectOf: () => 'p1' },
+    (run) => run(),
+  );
+  const opened: string[] = [];
+  const shown: string[] = [];
+  let focused = false;
+  const deps: AttentionDeps = {
+    rt: () => rt,
+    focused: () => focused,
+    enabled: () => true,
+    running: (id) => store.activity.backgroundOf(id).running,
+    openChat: (id) => opened.push(id),
+    showCard: (id) => shown.push(id),
+    ...over,
+  };
+  const attention = new AttentionStore(deps);
+  store.observe(attention);
+  const emit = (id: string, ...batch: SessionEvent[]) => handlers.get(id)?.(batch);
+  return {
+    calls,
+    notified,
+    store,
+    attention,
+    opened,
+    shown,
+    emit,
+    focus: (on: boolean) => (focused = on),
+    click: (sessionId: string, requestId: string | null) => activated?.({ sessionId, requestId }),
+  };
+}
+
+async function running(w: ReturnType<typeof world>, id: string) {
+  await w.store.open(id);
+  w.emit(id, ev(id, 'processStarted', { pid: 1 }), status(id, 'idle'));
+}
+
+describe('notifications: needs you and finished (W3-11)', () => {
+  it('a card that opens while the window is not focused notifies once, by ids only', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit('s1', status('s1', 'working'), ev('s1', 'interactionOpened', card('s1', 'r1')));
+    w.emit('s1', ev('s1', 'interactionOpened', card('s1', 'r1')));
+    await Promise.resolve();
+    expect(w.notified.map((n) => [n.kind, n.sessionId, n.requestId])).toEqual([['needsYou', 's1', 'r1']]);
+    // The UI sends no text: only the kind and the ids reach the core, which builds the text
+    // (notifications.rs: the chat's name and the tool, never a command, path or prompt).
+    for (const n of w.notified) {
+      expect(n.args).toEqual(['needsYou', 's1', 'r1']);
+      expect(JSON.stringify(n.args)).not.toMatch(/rm -rf|secrets|wipe|<user>|Bash/u);
+    }
+  });
+
+  it('nothing while the window is focused, while a switch is off, or from a replay', async () => {
+    const w = world();
+    w.focus(true);
+    await running(w, 's1');
+    w.emit('s1', ev('s1', 'interactionOpened', card('s1', 'r1')), turn('s1'), status('s1', 'idle'));
+    const off = world({ enabled: () => false });
+    await running(off, 's2');
+    off.emit('s2', ev('s2', 'interactionOpened', card('s2', 'r2')), turn('s2'), status('s2', 'idle'));
+    // A chat whose history replays: history, not news.
+    const replay = world();
+    const session = new LiveSession('s3');
+    session.replaying = true;
+    for (const raw of [ev('s3', 'interactionOpened', card('s3', 'r3')), turn('s3'), status('s3', 'idle')])
+      replay.attention.onEvent(session, chatEvent(raw) as ChatEvent);
+    await Promise.resolve();
+    expect([...w.notified, ...off.notified, ...replay.notified]).toEqual([]);
+  });
+
+  it('"finished" waits while a background task runs, and comes when the last one ends', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      taskStarted('s1', 'a1'),
+      liveSet('s1', ['a1']),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified).toEqual([]);
+    // The agent ends: the live set is empty, the chat is idle: now it finished.
+    w.emit('s1', ev('s1', 'taskEnded', { taskId: 'a1', status: 'completed' }), liveSet('s1', []));
+    await Promise.resolve();
+    expect(w.notified.map((n) => [n.kind, n.requestId])).toEqual([['finished', null]]);
+    // Once per turn.
+    w.emit('s1', liveSet('s1', []));
+    await Promise.resolve();
+    expect(w.notified).toHaveLength(1);
+  });
+
+  it('"finished" waits for the turn that delivers a background result, then comes once', async () => {
+    const w = world();
+    await running(w, 's1');
+    const cli = (state: string) => ev('s1', 'sessionStateChanged', { state });
+    w.emit(
+      's1',
+      cli('running'),
+      status('s1', 'working'),
+      taskStarted('s1', 'a1'),
+      liveSet('s1', ['a1']),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    // The agent ends; the CLI is still running: it delivers the result in a turn of its own.
+    w.emit('s1', ev('s1', 'taskEnded', { taskId: 'a1', status: 'completed' }), liveSet('s1', []));
+    await Promise.resolve();
+    expect(w.notified).toEqual([]);
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      turn('s1', { origin: { kind: 'task-notification' } }),
+      status('s1', 'idle'),
+      cli('idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished']);
+  });
+
+  it('"finished" waits for a queued turn and is not sent for a failed one or a waiting card', async () => {
+    const w = world();
+    await running(w, 's1');
+    // A queued message keeps the chat working after the first result.
+    w.emit('s1', status('s1', 'working'), turn('s1', { queuedTurns: 1 }));
+    await Promise.resolve();
+    expect(w.notified).toEqual([]);
+    w.emit('s1', turn('s1'), status('s1', 'idle'));
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished']);
+    // A failed turn is not "finished"; a turn that ends on an open card says "needs you" only.
+    w.emit('s1', status('s1', 'working'), ev('s1', 'turnFailed', { subtype: 'error' }), status('s1', 'idle'));
+    w.emit('s1', status('s1', 'working'), ev('s1', 'interactionOpened', card('s1', 'r9')), turn('s1'));
+    w.emit('s1', status('s1', 'idle'));
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'needsYou']);
+  });
+});
+
+describe('a notification click only opens (brief 8.4, C4)', () => {
+  it('opens the chat and shows the card; no answer, send or other call is reachable', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit('s1', ev('s1', 'interactionOpened', card('s1', 'r1')));
+    w.attention.listen();
+    const before = w.calls.length;
+    w.click('s1', 'r1');
+    w.click('s2', null);
+    await Promise.resolve();
+    expect(w.opened).toEqual(['s1', 's2']);
+    expect(w.shown).toEqual(['r1']);
+    expect(w.calls.slice(before)).toEqual([]);
+    expect(w.calls).not.toContain('interactions.answer');
+    expect(w.store.get('s1')?.openCards.map((c) => c.status)).toEqual(['open']);
+    w.attention.stop();
+    w.click('s1', 'r1');
+    expect(w.opened).toHaveLength(2);
+  });
+
+  it('the attention sources hold no answer or send path', () => {
+    const sources = import.meta.glob<string>(['../stores/attention.svelte.ts', './model.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    expect(Object.keys(sources)).toHaveLength(2);
+    for (const [file, text] of Object.entries(sources)) {
+      const code = text
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*'))
+        .join('\n');
+      for (const forbidden of [
+        '.answer(',
+        'interactions.',
+        '.send(',
+        'sendText',
+        'interrupt',
+        'stopTask',
+        'setting',
+      ]) {
+        expect(code.includes(forbidden), `${file}: ${forbidden}`).toBe(false);
+      }
+    }
+  });
+});
+
+describe('the taskbar count (W3-11)', () => {
+  it('matches the cards that wait, as the Inbox counts them', () => {
+    const cards = [{ request: { sessionId: 's1' } }, { request: { sessionId: 's1' } }];
+    const chats = [
+      chat('s1', 'p1', {}, 0, { openInteractions: 2 }),
+      chat('s2', 'p1', {}, 0, { openInteractions: 3 }),
+      chat('s3', 'p1', { archived: true }, 0, { openInteractions: 4 }),
+    ];
+    // s1's cards are known; s2 counts its stored number; an archived chat does not count.
+    expect(needsYouCount(cards, chats)).toBe(5);
+    expect(needsYouCount([], [])).toBe(0);
+  });
+
+  it('follows the open cards; 0 while its switch is off; unchanged counts send nothing', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit(
+      's1',
+      ev('s1', 'interactionOpened', card('s1', 'r1')),
+      ev('s1', 'interactionOpened', card('s1', 'r2')),
+    );
+    const count = () => needsYouCount(w.store.inbox, []);
+    w.attention.syncBadge(count(), true);
+    w.attention.syncBadge(count(), true);
+    w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r1', optionId: 'allow-once' }));
+    w.attention.syncBadge(count(), true);
+    w.attention.syncBadge(count(), false);
+    await Promise.resolve();
+    expect(w.calls.filter((c) => c.startsWith('attention.badge'))).toEqual([
+      'attention.badge:2',
+      'attention.badge:1',
+      'attention.badge:0',
+    ]);
+  });
+});
+
+describe('sign-in expiry (B2 CLN-13)', () => {
+  const at = 1_000 * DAY;
+  const view = (loginExpiresAt: number | null, signIn: 'signedIn' | 'signedOut' = 'signedIn') => ({
+    loginExpiresAt,
+    signIn,
+    removed: false,
+  });
+
+  it('warns from 10 days before, escalates after the earlier date, unknown without a value', () => {
+    expect(loginExpiry(view(at), at - LOGIN_WARN_MS - 1).level).toBe('ok');
+    expect(loginExpiry(view(at), at - LOGIN_WARN_MS).level).toBe('warning');
+    expect(loginExpiry(view(at), at - LOGIN_EARLY_MS - 1).level).toBe('warning');
+    expect(loginExpiry(view(at), at - LOGIN_EARLY_MS).level).toBe('urgent');
+    expect(loginExpiry(view(at), at - 1).level).toBe('urgent');
+    expect(loginExpiry(view(at), at).level).toBe('expired');
+    expect(loginExpiry(view(at), at - 5 * DAY)).toEqual({
+      level: 'warning',
+      earliest: at - 3 * DAY,
+      latest: at,
+    });
+    // Null or absent: unknown, never a warning; not signed in: the sign-in state says it.
+    expect(loginExpiry(view(null), at).level).toBe('unknown');
+    expect(loginExpiry({ signIn: 'signedIn', removed: false } as never, at).level).toBe('unknown');
+    expect(loginExpiry(view(at, 'signedOut'), at - DAY).level).toBe('unknown');
+    expect(loginExpiry({ ...view(at), removed: true }, at - DAY).level).toBe('unknown');
+    expect(['ok', 'unknown'].map((l) => warns(l as never))).toEqual([false, false]);
+    expect(['warning', 'urgent', 'expired'].map((l) => warns(l as never))).toEqual([true, true, true]);
+  });
+
+  it("re-reads a result's expiry, and only for the chat whose result said it", async () => {
+    const reported: [string, number][] = [];
+    const w = world({ expiryReported: (id, when) => reported.push([id, when]) });
+    await running(w, 's1');
+    w.emit('s1', turn('s1', { credentialExpiresAt: at }), turn('s1'));
+    w.emit('s1', ev('s1', 'turnFailed', { subtype: 'error', credentialExpiresAt: at + 1 }));
+    expect(reported).toEqual([
+      ['s1', at],
+      ['s1', at + 1],
+    ]);
+  });
+});
+
+describe('"Claude Code updated: re-verify" (W2-04)', () => {
+  const info = (version: string | null) => ({ version, verifiedVersion: '2.1.330' });
+
+  it('shows for another version than the verified one, once per version', () => {
+    expect(cliNotice(info('2.1.330'), null)).toBeNull();
+    expect(cliNotice(info(null), null)).toBeNull();
+    expect(cliNotice(info('2.1.400'), null)).toEqual({ version: '2.1.400', verified: '2.1.330' });
+    // Dismissed for 2.1.400: gone; the next version shows again.
+    expect(cliNotice(info('2.1.400'), '2.1.400')).toBeNull();
+    expect(cliNotice(info('2.1.401'), '2.1.400')).toEqual({ version: '2.1.401', verified: '2.1.330' });
+  });
+
+  it("a chat's live cliVersionChanged reads the CLI facts again", async () => {
+    const changed = vi.fn();
+    const w = world({ cliChanged: changed });
+    await running(w, 's1');
+    w.emit('s1', ev('s1', 'cliVersionChanged', { profileId: 'p', version: '2.1.400', previous: '2.1.330' }));
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the status bar limit (W3-05 record)', () => {
+  const w = (window: string, usedPercent: number | null, extra = {}) => ({
+    window,
+    label: null,
+    usedPercent,
+    resetsAt: 10_000,
+    status: null as string | null,
+    at: 1,
+    ...extra,
+  });
+
+  it('names a refused window first, else the fullest one that has not reset', () => {
+    expect(headlineWindow(null, 0)).toBeNull();
+    expect(headlineWindow([w('five_hour', null)], 0)).toBeNull();
+    expect(headlineWindow([w('five_hour', 30), w('seven_day', 91)], 0)?.window).toBe('seven_day');
+    expect(headlineWindow([w('five_hour', 30), w('seven_day', 91, { resetsAt: 5 })], 6)?.window).toBe(
+      'five_hour',
+    );
+    expect(
+      headlineWindow([w('seven_day', 91), w('five_hour', null, { status: 'rejected' })], 0)?.window,
+    ).toBe('five_hour');
+    expect(windowShort({ window: 'model_scoped', label: 'Fable' })).toBe('7d Fable');
+  });
+});
+
+describe('after a reload the chats that still run are attached (W3-01b follow-up)', () => {
+  it('attaches only chats with a live status, the open one first, and writes nothing', async () => {
+    const w = world();
+    const chats = [
+      chat('a', 'p1', { status: { state: 'exited' } }),
+      chat('b', 'p1', { status: { state: 'idle' } }),
+      chat('c', 'p1', { status: { state: 'working' } }),
+      chat('d', 'p1', { status: { state: 'failed' } }),
+      chat('e', 'p1', { status: { state: 'blocked', kind: 'permission' } }),
+    ];
+    const attached = await w.store.attachRunning(chats, 'c');
+    expect(attached).toEqual(['c', 'b', 'e']);
+    expect(w.calls.filter((c) => c.startsWith('sessions.attachEvents'))).toEqual([
+      'sessions.attachEvents:c',
+      'sessions.attachEvents:b',
+      'sessions.attachEvents:e',
+    ]);
+    // Reads only: the attach, the stored options and the open cards; nothing reaches a CLI.
+    expect(new Set(w.calls.map((c) => c.split(':')[0]))).toEqual(
+      new Set(['sessions.attachEvents', 'sessions.options', 'interactions.open']),
+    );
+    // A second pass attaches nothing again.
+    expect(await w.store.attachRunning(chats, 'c')).toEqual([]);
+  });
+
+  it('a background count shows for a chat that was not opened', async () => {
+    const w = world();
+    await w.store.attachRunning([chat('b', 'p1', { status: { state: 'idle' } })]);
+    w.emit('b', taskStarted('b', 'a1'), liveSet('b', ['a1']));
+    expect(w.store.activity.backgroundOf('b').running).toBe(1);
+    expect(w.store.activity.appWide.total.total).toBe(1);
+  });
+});

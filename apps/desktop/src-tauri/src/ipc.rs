@@ -259,6 +259,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_mcp_toggle,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
+            // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
+            crate::extensions::session_extensions_choose,
+            crate::extensions::session_extensions_plugins,
+            crate::extensions::session_extensions_reload,
+            crate::extensions::session_extensions_restart,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
@@ -297,6 +302,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::ops::fs_rename,
             crate::workspace::ops::fs_copy,
             crate::workspace::ops::fs_trash,
+            // ---- Review (workspace/review.rs; W4-03) ----
+            crate::workspace::review::review_write,
+            crate::workspace::review::review_trash,
             // ---- Shells (shells/) ----
             crate::shells::shells_detect,
             crate::shells::shell_open,
@@ -323,8 +331,27 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_send,
             crate::lsp_manager::lsp_stop,
             crate::lsp_manager::lsp_output,
+            // ---- Attention (notifications.rs) ----
+            crate::notifications::attention_notify,
+            crate::notifications::attention_badge,
+            // ---- Git view (git.rs; W4-04): reads, then the click-only writes ----
+            crate::git::git_repos,
+            crate::git::git_status,
+            crate::git::git_log,
+            crate::git::git_commit_details,
+            crate::git::git_diff,
+            crate::git::git_hooks,
+            crate::git::git_stage,
+            crate::git::git_unstage,
+            crate::git::git_commit,
+            crate::git::git_switch,
+            crate::git::git_branch_create,
         ])
-        .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
+        .events(collect_events![
+            crate::quit::QuitRequested,
+            crate::policy::PolicyChanged,
+            crate::notifications::AttentionActivated
+        ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -482,6 +509,20 @@ mod tests {
             "lspPrompt",
             "lspStart",
             "lspSend",
+            "attentionNotify",
+            "attentionBadge",
+            "attentionActivated",
+            "gitRepos",
+            "gitStatus",
+            "gitLog",
+            "gitCommitDetails",
+            "gitDiff",
+            "gitHooks",
+            "gitStage",
+            "gitUnstage",
+            "gitCommit",
+            "gitSwitch",
+            "gitBranchCreate",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

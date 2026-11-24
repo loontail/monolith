@@ -16,6 +16,8 @@ pub struct Plugin {
     pub root: PathBuf,
     /// `"modules"` from `hooks/hooks.json` (the mod; recorded, not executed).
     pub modules: Vec<String>,
+    /// `"version"` of `.claude-plugin/plugin.json`, when it has one (`reload_plugins`).
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -97,10 +99,12 @@ pub fn load(p: &Parsed, cwd: &Path, config_dir: &Path) -> Loaded {
     for dir in p.values("plugin-dir") {
         for root in plugin_roots(&resolve(cwd, dir), &mut out.warnings) {
             let manifest = root.join(".claude-plugin").join("plugin.json");
-            let name = read_json(&manifest)
-                .ok()
-                .and_then(|m| m.get("name").and_then(Value::as_str).map(str::to_string))
+            let manifest = read_json(&manifest).ok();
+            let field =
+                |key: &str| manifest.as_ref().and_then(|m| m.get(key)).and_then(Value::as_str).map(str::to_string);
+            let name = field("name")
                 .unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+            let version = field("version");
             let data_name: String =
                 name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
             let data = config_dir.join("plugins").join("data").join(format!("{data_name}-inline"));
@@ -133,7 +137,7 @@ pub fn load(p: &Parsed, cwd: &Path, config_dir: &Path) -> Loaded {
                     out.warnings.push(format!("plugin {name}: module {m} not found next to hooks/hooks.json"));
                 }
             }
-            out.plugins.push(Plugin { name, root, modules });
+            out.plugins.push(Plugin { name, root, modules, version });
         }
     }
     out

@@ -3,6 +3,7 @@
 // and its id and label there.
 
 import FolderOpen from '@lucide/svelte/icons/folder-open';
+import Bell from '@lucide/svelte/icons/bell';
 import Braces from '@lucide/svelte/icons/braces';
 import Info from '@lucide/svelte/icons/info';
 import MessageSquare from '@lucide/svelte/icons/message-square';
@@ -21,6 +22,7 @@ import ChatsSection from './ChatsSection.svelte';
 import CliSection from './CliSection.svelte';
 import GeneralSection from './GeneralSection.svelte';
 import LanguagesSection from './languages/LanguagesSection.svelte';
+import NotificationsSection from './NotificationsSection.svelte';
 import ProjectsSection from './ProjectsSection.svelte';
 import TerminalSection from './TerminalSection.svelte';
 
@@ -37,6 +39,11 @@ export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSe
     icon: MessageSquare,
     heading: { title: 'settings.chats', body: 'settings.chats.body' },
     component: ChatsSection,
+  },
+  notifications: {
+    icon: Bell,
+    heading: { title: 'attention.section', body: 'attention.section.body' },
+    component: NotificationsSection,
   },
   accounts: {
     icon: Users,

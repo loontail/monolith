@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The language server in the editor's footer (W4-10): its name and state, the file's problem
+  // The language server in the status bar while its file tab is active (W4-10): its name and state, the file's problem
   // counts, and a menu with Problems, Restart, Stop and Output. Every item is a click.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -7,15 +7,16 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import { lspClients } from '$lib/workspace/lsp/clients.svelte';
+  import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
   import type { FileDoc } from '$lib/workspace/store.svelte';
 
   let { doc }: { doc: FileDoc } = $props();
   const t = i18n.t;
 
-  let key = $derived(lspClients.entryKeyOf(doc.key));
-  let folder = $derived(lspClients.stateOf(doc.key));
+  let clients = $derived(activeLsp.clients);
+  let key = $derived(clients?.entryKeyOf(doc.key) ?? null);
+  let folder = $derived(clients?.stateOf(doc.key) ?? null);
   let server = $derived(folder?.kind === 'server' ? folder.server : null);
   let counts = $derived(problems.counts(layout.key));
 
@@ -74,19 +75,19 @@
     <DropdownMenu.Content align="end" class="w-48">
       <DropdownMenu.Item onclick={showProblems}>{t('intel.status.problems')}</DropdownMenu.Item>
       {#if server}
-        <DropdownMenu.Item onclick={(e) => void lspClients.restart(key, e)}>
+        <DropdownMenu.Item onclick={(e) => void clients?.restart(key, e)}>
           {t('intel.restart')}
         </DropdownMenu.Item>
         {#if server.status === 'running'}
-          <DropdownMenu.Item onclick={(e) => void lspClients.stop(key, e)}>
+          <DropdownMenu.Item onclick={(e) => void clients?.stop(key, e)}>
             {t('intel.stop')}
           </DropdownMenu.Item>
         {/if}
-        <DropdownMenu.Item onclick={(e) => void lspClients.showOutput(key, e)}>
+        <DropdownMenu.Item onclick={(e) => void clients?.showOutput(key, e)}>
           {t('intel.output')}
         </DropdownMenu.Item>
       {:else if folder?.kind === 'declined'}
-        <DropdownMenu.Item onclick={() => lspClients.ask(key)}>{t('intel.menu.start')}</DropdownMenu.Item>
+        <DropdownMenu.Item onclick={() => clients?.ask(key)}>{t('intel.menu.start')}</DropdownMenu.Item>
       {/if}
     </DropdownMenu.Content>
   </DropdownMenu.Root>

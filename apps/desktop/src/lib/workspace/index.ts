@@ -39,6 +39,8 @@ export type WorkspaceApi = Pick<
   | 'fsRename'
   | 'fsCopy'
   | 'fsTrash'
+  | 'reviewWrite'
+  | 'reviewTrash'
 > & {
   /** `ws_watch` with its channel: `onBatch` hears the root's changes; the watch id, or null. */
   watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null>;

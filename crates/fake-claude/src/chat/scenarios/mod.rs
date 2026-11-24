@@ -16,6 +16,7 @@ mod elicit;
 mod mcpcall;
 mod notices;
 mod outside;
+mod pair;
 mod plan;
 mod previews;
 mod read;
@@ -83,6 +84,9 @@ impl Chat {
         }
         if lower.contains("editfile") || lower.contains("editcard") {
             self.edit_file(prompt, lower, acc, notes)?;
+        }
+        if lower.contains("editpair") {
+            self.edit_pair(prompt, acc, notes)?;
         }
         if lower.contains("ponder") {
             self.ponder(acc)?;
@@ -164,6 +168,9 @@ impl Chat {
         }
         if lower.contains("limits") {
             self.plan_limits(notes);
+        }
+        if lower.contains("loginsoon") {
+            self.login_soon(acc, notes);
         }
         Ok(())
     }

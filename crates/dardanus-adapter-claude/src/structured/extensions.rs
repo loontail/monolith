@@ -38,7 +38,7 @@ pub(super) struct McpWatch {
 
 impl McpWatch {
     /// A view opened (or a click read the status) at `at`: the schedule starts over.
-    fn open(&mut self, at: Timestamp) {
+    pub(super) fn open(&mut self, at: Timestamp) {
         self.opened = Some(at);
         self.next = 0;
     }
@@ -88,7 +88,7 @@ pub struct McpViewRead {
 impl ChatShared {
     /// An `mcp_status` answer: the mapper learns the tool lists, the watch whether a server
     /// is pending, and `mcpStatusChanged` goes out when the servers changed.
-    fn mcp_answered(&self, proc: &Proc, reply: &Value, trigger: &str) {
+    pub(super) fn mcp_answered(&self, proc: &Proc, reply: &Value, trigger: &str) {
         let servers = stream::extensions::mcp_status(reply);
         lock(&self.mapper).learn_mcp_status(&servers);
         lock(&proc.mcp_watch).answered(stream::extensions::any_pending(&servers));

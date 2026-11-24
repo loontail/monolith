@@ -98,7 +98,8 @@ export function baseViews(
       { account: { plan: 'team', planAt: now - DAY, kind: 'organization', zdr: false, hipaa: false } },
     ),
     mockView(mockProfile('mockhome', 'Personal', '#c26fd6', true, now), 'signedIn', now, {
-      loginExpiresAt: now + 6 * DAY,
+      // W3-11: in the warning range; with `login-urgent` past "sign in again by".
+      loginExpiresAt: now + (flags.has('login-urgent') ? 2 : 6) * DAY,
       account: { plan: 'max', planAt: now - DAY, kind: null, zdr: null, hipaa: null },
     }),
   ];
@@ -165,6 +166,7 @@ export const accounts: MockArea = {
     accounts: 'accounts in every sign-in state',
     'one-account': 'a single account (no avatars in the sidebar)',
     'work-signedout': 'Work, the default account, is signed out',
+    'login-urgent': "Personal's sign-in may end any time (past its earlier end date; W3-11)",
     'account-rules': 'folder rules: C:\\src\\dardanus\\** to Work (warn), C:\\src\\** to Personal',
     'project-default': 'loontail-launcher uses Personal for every new chat',
     'no-existing': 'no existing CLI sign-in to adopt',

@@ -32,6 +32,29 @@ pub enum SettingKey {
     /// missing from the object is enabled, without format on save.
     #[serde(rename = "editor.languages")]
     EditorLanguages,
+    /// "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
+    /// `false`. A Windows notification when a card opens while the window is not focused.
+    #[serde(rename = "notifications.needsYou")]
+    NotificationsNeedsYou,
+    /// "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
+    /// notification when a turn ends with no background task left, while the window is
+    /// not focused.
+    #[serde(rename = "notifications.finished")]
+    NotificationsFinished,
+    /// "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
+    /// cards that wait for the user, as an overlay on the taskbar button.
+    #[serde(rename = "notifications.badge")]
+    NotificationsBadge,
+    /// The Claude Code version whose "updated: re-verify" note the user dismissed in the
+    /// status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
+    /// shows once per version.
+    #[serde(rename = "attention.cliVersionSeen")]
+    AttentionCliVersionSeen,
+}
+
+/// A boolean setting as stored (unset or invalid: `default`).
+pub fn flag(store: &crate::store::StoreHandle, key: SettingKey, default: bool) -> bool {
+    store.setting_get(key.as_str()).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(default)
 }
 
 /// The "Show thinking summaries" setting as stored (unset or invalid: on).
@@ -53,6 +76,10 @@ impl SettingKey {
             SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
             SettingKey::EditorLanguages => "editor.languages",
+            SettingKey::NotificationsNeedsYou => "notifications.needsYou",
+            SettingKey::NotificationsFinished => "notifications.finished",
+            SettingKey::NotificationsBadge => "notifications.badge",
+            SettingKey::AttentionCliVersionSeen => "attention.cliVersionSeen",
         }
     }
 
@@ -70,7 +97,11 @@ impl SettingKey {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
             },
-            SettingKey::ChatThinkingSummaries | SettingKey::ChatShowCostEstimate => match value {
+            SettingKey::ChatThinkingSummaries
+            | SettingKey::ChatShowCostEstimate
+            | SettingKey::NotificationsNeedsYou
+            | SettingKey::NotificationsFinished
+            | SettingKey::NotificationsBadge => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
@@ -83,6 +114,15 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
+            SettingKey::AttentionCliVersionSeen => match value.as_str() {
+                Some(s)
+                    if (1..=100).contains(&s.len())
+                        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) =>
+                {
+                    Ok(())
+                }
+                _ => Err("expected a version".to_string()),
+            },
         }
     }
 }
@@ -182,6 +222,38 @@ mod tests {
         }
         let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
         assert!(key.validate(&Value::Object(many)).is_err());
+    }
+
+    #[test]
+    fn notification_switches_and_the_seen_version_are_whitelisted() {
+        for (key, name) in [
+            (SettingKey::NotificationsNeedsYou, "notifications.needsYou"),
+            (SettingKey::NotificationsFinished, "notifications.finished"),
+            (SettingKey::NotificationsBadge, "notifications.badge"),
+        ] {
+            assert_eq!(serde_json::to_string(&key).unwrap(), format!("\"{name}\""));
+            assert_eq!(key.as_str(), name);
+            assert!(key.validate(&Value::Bool(false)).is_ok());
+            for bad in [Value::from("off"), Value::from(0), Value::Null] {
+                assert!(key.validate(&bad).is_err(), "{name} {bad}");
+            }
+        }
+        let seen = SettingKey::AttentionCliVersionSeen;
+        assert_eq!(seen.as_str(), "attention.cliVersionSeen");
+        for good in ["2.1.330", "2.2.0-beta.1", "x"] {
+            assert!(seen.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from(""), Value::from("2.1 <b>"), Value::from("x".repeat(101)), Value::from(2), Value::Null]
+        {
+            assert!(seen.validate(&bad).is_err(), "{bad}");
+        }
+        // Unset or invalid switches read as their default (on).
+        let store = crate::store::StoreHandle::memory(false);
+        assert!(flag(&store, SettingKey::NotificationsBadge, true));
+        store.setting_set("notifications.badge", &Value::Bool(false)).unwrap();
+        assert!(!flag(&store, SettingKey::NotificationsBadge, true));
+        store.setting_set("notifications.badge", &Value::from("no")).unwrap();
+        assert!(flag(&store, SettingKey::NotificationsBadge, true));
     }
 
     #[test]

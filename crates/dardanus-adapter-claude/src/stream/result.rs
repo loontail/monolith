@@ -11,6 +11,10 @@
 //! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
 //! `task-notification`, `peer`, `channel`, `auto-continuation`, or a scheduled fire), or
 //! null when the result names none; a scheduled fire takes its job from the schedule.
+//! Both carry `credentialExpiresAt` (ms) when the result has `credential_expires_at`
+//! (2.1.318+, success and error results): like `auth status`'s `loginExpiresAt`, the
+//! latest expected end of the login, which can end up to 3 days earlier (B2 CLN-13; W3-11
+//! keeps it as the profile's login expiry). Absent or unreadable, the key is left out.
 
 use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
@@ -92,6 +96,8 @@ impl StreamMapper {
         let answered = user_message_ids(v);
         let origin = origin(v.get("origin"));
         let answered_ids: Vec<String> = answered.iter().filter_map(Value::as_str).map(str::to_string).collect();
+        // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt` (V1 records it).
+        let credential_expires = v.get("credential_expires_at").and_then(crate::auth::parse_timestamp);
         if failed {
             let errors: Vec<String> = v
                 .get("errors")
@@ -118,6 +124,9 @@ impl StreamMapper {
             p["queuedTurns"] = json!(queued);
             p["userMessageIds"] = Value::Array(answered);
             p["origin"] = origin.clone();
+            if let Some(at) = credential_expires {
+                p["credentialExpiresAt"] = json!(at.0);
+            }
             out.events.push(self.event(ts, EventKind::TurnFailed, p));
         } else {
             let text = s(v, "result").unwrap_or("");
@@ -150,6 +159,9 @@ impl StreamMapper {
             }
             if !rows.is_empty() {
                 p["modelUsage"] = Value::Array(rows);
+            }
+            if let Some(at) = credential_expires {
+                p["credentialExpiresAt"] = json!(at.0);
             }
             out.events.push(self.event(ts, EventKind::TurnCompleted, p));
         }
@@ -273,6 +285,33 @@ mod tests {
         assert!(old.events[0].payload["terminalReason"].is_null());
         assert!(old.events[0].payload.get("modelUsage").is_none());
     }
+    /// W3-11 (B2 CLN-13): `credential_expires_at` on success and error results becomes
+    /// `credentialExpiresAt` in ms; absent or unreadable, the key is left out.
+    #[test]
+    fn results_carry_the_login_expiry_when_the_cli_sends_it() {
+        let mut m = mapper();
+        let iso = m.map(
+            &json!({ "type": "result", "subtype": "success", "result": "x", "credential_expires_at": "2026-12-01T10:00:00.000Z" }),
+            Timestamp(1),
+        );
+        assert_eq!(iso.events[0].payload["credentialExpiresAt"], 1_796_119_200_000_i64);
+        let secs = m.map(
+            &json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["x"], "credential_expires_at": 1_796_119_200 }),
+            Timestamp(2),
+        );
+        assert_eq!(secs.events[0].kind, EventKind::TurnFailed);
+        assert_eq!(secs.events[0].payload["credentialExpiresAt"], 1_796_119_200_000_i64);
+        for absent in [json!(null), json!("soon"), json!(-5)] {
+            let r = m.map(
+                &json!({ "type": "result", "subtype": "success", "result": "x", "credential_expires_at": absent }),
+                Timestamp(3),
+            );
+            assert!(r.events[0].payload.get("credentialExpiresAt").is_none(), "{absent}");
+        }
+        let none = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(4));
+        assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
+    }
+
     /// W3-05: the window of the main conversation's model, for the context ring.
     #[test]
     fn a_turn_names_the_window_of_the_main_model() {

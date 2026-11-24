@@ -1,32 +1,42 @@
 <script lang="ts">
   // A file tab's editor (W3-14), in the lazily loaded editor chunk: the toolbar (the path,
-  // the "edited by" mark, read-only and dirty state), the banners, the editor or Compare,
-  // and the footer. The buffer lives in the open-files store, so hiding the tab (the strip
-  // unmounts it) keeps the text, the undo history and the scroll position.
+  // the "edited by" mark, read-only and dirty state), the banners, and the editor or Compare.
+  // Its footer items (line and column, encoding, line breaks, ...) show in the window's
+  // status bar while the tab is active (W3-11, `activeEditor`). The buffer lives in the
+  // open-files store, so hiding the tab (the strip unmounts it) keeps the text, the undo
+  // history and the scroll position.
   //
   // Size bands (spike-ide recs 16-17): up to 5 MB everything; above that, or with a line
   // over 128 KiB, the plain editor; above 20 MB a placeholder that opens the file outside.
+  //
+  // W4-03: the changes Claude made here that wait for review show in the editor with Keep and
+  // Revert (`editor/review.ts`), and "Review N" in the toolbar opens the chat's review.
   import Bot from '@lucide/svelte/icons/bot';
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { mention, mentionPath } from '$lib/chat/mentions';
+  import { appendBlock, rangeMention, selectedLines } from '$lib/chat/ranges';
   import { i18n } from '$lib/i18n/index.svelte';
   import { shortcutFor } from '$lib/keys';
-  import { layout, notices } from '$lib/stores';
+  import { CHAT_TAB } from '$lib/layout/tabs';
+  import { app, layout, notices, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { loadDoc } from '$lib/workspace/editor/buffer';
-  import { files } from '$lib/workspace/files';
-  import { openTarget } from '$lib/workspace/open';
+  import { normPath } from '$lib/workspace/agents';
+  import { REVIEW_EVENT, type ReviewAction, type ReviewMark, setReview } from '$lib/workspace/editor/review';
+  import { files, review, reviewChatsOf } from '$lib/workspace/files';
+  import { openReview, openTarget } from '$lib/workspace/open';
   import type { TabViewProps } from '../layout/tab-kinds';
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
-  import EditorFooter from './EditorFooter.svelte';
   import CodeActionMenu from './lsp/CodeActionMenu.svelte';
   import EditPreviewDialog from './lsp/EditPreviewDialog.svelte';
   import LspCard from './lsp/LspCard.svelte';
   import OutputDialog from './lsp/OutputDialog.svelte';
+  import { activeEditor } from '$lib/workspace/editor/active.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -39,6 +49,90 @@
     tab.target ? [tab.target.base.split('\\').pop() ?? '', ...tab.target.path.split('/')] : [],
   );
   let edited = $derived(doc ? files.editedBy(layout.key, doc.path) : null);
+
+  // W4-03: the changes of this file that wait for review, as the editor marks them.
+  let key = $derived(doc?.root ? normPath(doc.path) : '');
+  let pending = $derived(key ? review.pendingIn(reviewChatsOf(layout.key), key) : []);
+  let marks = $derived(
+    pending.map((p): ReviewMark => ({
+      change: p.change,
+      label: t('review.inFile', { chat: p.title || t('review.title') }),
+      keep: t('review.keep'),
+      revert: t(p.change.kind === 'created' ? 'review.revertCreated' : 'review.revert'),
+      note: review.errors.has(p.change.id)
+        ? t(`review.error.${review.errors.get(p.change.id) ?? 'failed'}`)
+        : null,
+      busy: review.busy.has(`${p.chatId}|${key}`),
+      canRevert: p.change.kind !== 'opaque' && !doc?.isDirty,
+    })),
+  );
+  /** What the editor was last handed (one dispatch per real change). */
+  let handed = '';
+  let handedTo: Buffer | null = null;
+  $effect(() => {
+    const b = buffer;
+    const list = marks;
+    if (!b) return;
+    const sign = JSON.stringify(list.map((m) => [m.change.id, m.label, m.note, m.busy, m.canRevert]));
+    untrack(() => {
+      if (sign === handed && b === handedTo) return;
+      handed = sign;
+      handedTo = b;
+      b.apply({ effects: setReview.of(list) });
+    });
+  });
+
+  /** Keep and Revert from the editor's marks (clicks only). */
+  function onreview(event: Event): void {
+    const { id, action } = (event as CustomEvent<ReviewAction>).detail;
+    const p = pending.find((x) => x.change.id === id);
+    if (!p) return;
+    if (action === 'keep') review.keep(p.chatId, [p.change]);
+    else void review.revert(p.chatId, p.path, [id]);
+  }
+  let pane: HTMLElement | undefined = $state();
+  $effect(() => {
+    const el = pane;
+    if (!el) return;
+    el.addEventListener(REVIEW_EVENT, onreview);
+    return () => el.removeEventListener(REVIEW_EVENT, onreview);
+  });
+
+  // "Add to chat" and "Edit with Claude…": the file or the selected lines as text in the draft
+  // of the project's chat (C4: nothing is sent).
+  let chatId = $derived(layout.pinnedChat ?? ui.chatId);
+  let target = $derived(chatId ? sessions.get(chatId) : undefined);
+  let selected = $derived((doc?.cursor.selected ?? 0) > 0);
+
+  function reference(): string | null {
+    const id = chatId;
+    if (!id || !doc || !buffer) return null;
+    const chat = app.chat(id);
+    const cwd = target?.init?.cwd ?? (chat ? (app.project(chat.session.projectId)?.path ?? null) : null);
+    const path = mentionPath(doc.path, cwd);
+    return selected ? rangeMention(path, selectedLines(buffer.state)) : mention(path);
+  }
+
+  function addToChat(): void {
+    const text = reference();
+    if (!chatId || !target || !text) return;
+    const draft = target.draft;
+    sessions.editDraft(chatId, `${draft.trim() ? draft.replace(/\s*$/u, ' ') : ''}${text} `);
+    notices.push('info', t('review.added', { text }));
+  }
+
+  function editWithClaude(): void {
+    const text = reference();
+    if (!chatId || !target || !text) return;
+    sessions.editDraft(chatId, appendBlock(target.draft, `Edit ${text}: `));
+    layout.activate(CHAT_TAB);
+  }
+
+  /** "Review N": the chat that made the first waiting change. */
+  function openTheReview(): void {
+    const first = pending[0];
+    if (first) openReview(first.chatId, t('review.title'), { file: key });
+  }
 
   // Read the file the first time, again after a failure when the tab shows, and look at the
   // disk when a loaded tab comes back on screen (the watcher may have been busy).
@@ -57,6 +151,14 @@
         });
       } else if (d.buffer && shown) void d.buffer.diskChanged();
     });
+  });
+
+  // The status bar shows this file's footer items while the tab is on screen (W3-11).
+  $effect(() => {
+    const d = doc;
+    const b = buffer;
+    if (!visible || !d || !b) return;
+    return activeEditor.show({ doc: d, buffer: b, reopen: (encoding) => void reopen(encoding) });
   });
 
   /** The line a link asked for (or the Edit's text), once per request. */
@@ -141,7 +243,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-file-view data-editor-pane>
+<div class="flex h-full min-h-0 flex-col bg-background" data-file-view data-editor-pane bind:this={pane}>
   <div class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-4 text-[12px] text-faint">
     {#each crumbs as crumb, i (i)}
       {#if i > 0}<span aria-hidden="true">›</span>{/if}
@@ -157,6 +259,39 @@
           <Bot class="size-3 shrink-0" />
           <span class="truncate">{t('editor.editedByAgo', { chat: edited.title, ago: ago(edited.at) })}</span>
         </span>
+      {/if}
+      {#if target && buffer}
+        {#if selected}
+          <button
+            type="button"
+            class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+            title={t('review.editWith.title')}
+            data-edit-with-claude
+            onclick={editWithClaude}
+          >
+            {t('review.editWith')}
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          title={t('review.addToChat.title')}
+          data-add-to-chat
+          onclick={addToChat}
+        >
+          {t('review.addToChat')}
+        </button>
+      {/if}
+      {#if pending.length > 0}
+        <button
+          type="button"
+          class="h-5 rounded border border-border-strong px-1.5 text-[11.5px] text-foreground hover:bg-hover"
+          title={t('review.openFile')}
+          data-review-open={pending.length}
+          onclick={openTheReview}
+        >
+          {t('review.open', { count: pending.length })}
+        </button>
       {/if}
       {#if doc?.saving}
         <span class="text-[11.5px]">{t('editor.saving')}</span>
@@ -222,7 +357,6 @@
         {/key}
       {/if}
     </div>
-    <EditorFooter {doc} {buffer} onreopen={(e) => void reopen(e)} />
   {/if}
 </div>
 

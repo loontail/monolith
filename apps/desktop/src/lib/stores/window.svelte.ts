@@ -42,6 +42,12 @@ export class WindowStore {
       .onResized(() => void sync())
       .then((unlisten) => (disposed ? unlisten() : cleanups.push(unlisten)))
       .catch(() => {});
+    // The OS window's focus (W3-11): WebView2 keeps the page's focus while the window is
+    // minimized or another app is in front, so only the window's own events say it.
+    this.#window
+      .onFocusChanged(({ payload }) => (this.focused = payload))
+      .then((unlisten) => (disposed ? unlisten() : cleanups.push(unlisten)))
+      .catch(() => {});
     return () => {
       disposed = true;
       cleanups.forEach((c) => c());

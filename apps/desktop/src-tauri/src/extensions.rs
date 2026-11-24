@@ -9,13 +9,28 @@
 //! - `session_mcp_sign_in` runs the CLI's own `claude mcp login <server>` on the user's
 //!   click, in browser mode or in the embedded console, and reconnects the server when it
 //!   ends with 0, as part of the same click. Dardanus never sees a token.
+//!
+//! Per-chat choices (W3-02b; docs/design/extensions.md "Per-chat choices"):
+//!
+//! - `session_extensions_choose` (and, for MCP servers, `session_mcp_toggle`) changes the
+//!   chat's choices on the user's click: kept in the chat's options for every later launch
+//!   (its generated `--settings`) and applied to the running process where the CLI
+//!   documents it ([`ChatSession::choose`]).
+//! - `session_extensions_plugins` lists the plugins the chat's account has installed
+//!   (`claude plugin list --json` in the chat's trusted folder): an open Extensions view's
+//!   read, so a plugin can be turned on for one chat only when it is installed.
+//! - `session_extensions_reload` (Reload, and "Apply now" in the held-reload dialog) and
+//!   `session_extensions_restart` ("Apply now" for choices only a launch applies) are clicks.
 
 use std::sync::Arc;
 
+use dardanus_adapter_claude::choices::InstalledPlugin;
 use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
-use dardanus_adapter_claude::structured::{McpViewRead, UserAction, ViewOpen};
-use dardanus_core::{ProfileId, SessionHandle, SessionId};
-use serde::Serialize;
+use dardanus_adapter_claude::structured::{
+    CacheImpact, ChoiceResult, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
+};
+use dardanus_core::{ExtensionChange, ExtensionChoices, ProfileId, SessionHandle, SessionId};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -59,8 +74,12 @@ pub async fn session_extensions_view(
     Ok(live.chat.mcp_view(&by, opened).await.into())
 }
 
-/// Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
-/// `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+/// An MCP server off or on for this chat, the user's click (W3-02b): kept in the chat's
+/// choices for every later launch (`deniedMcpServers`, and `disabledMcpjsonServers` for a
+/// project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
+/// writes `.claude.json`), the same click turns it off or on in the running CLI
+/// (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
+/// `unknownServer`, `policyLocked`, `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_mcp_toggle(
@@ -68,11 +87,238 @@ pub async fn session_mcp_toggle(
     session_id: SessionId,
     server: String,
     enabled: bool,
-) -> Result<McpViewReadView, CommandError> {
+) -> Result<ChoiceView, CommandError> {
     let by = UserAction::clicked("session_mcp_toggle");
-    let live = rt.sessions.get(&session_id)?;
-    let done = live.chat.mcp_toggle(&by, &server, enabled).await.map_err(CommandError::from_core)?;
+    let rt = Arc::clone(&rt);
+    let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
+    let change = ExtensionChange::Server { name: server, off: !enabled };
+    let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
+    keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
+}
+
+/// What a choice did (`session_extensions_choose`, `session_mcp_toggle`).
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceView {
+    /// `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
+    /// held: the user picks "Apply now" or "At the next start").
+    pub applied: String,
+    /// The chat's choices after the change.
+    pub choices: ExtensionChoices,
+    /// The running process lacks some of the choices: "Apply now" restarts it.
+    pub pending: bool,
+    /// A held plugin reload's impact.
+    pub cache_impact: Option<CacheImpactView>,
+    /// Plugins turned on that the account does not have installed (not sent).
+    pub skipped: Vec<String>,
+    /// An MCP switch's live toggle: when the open view may read again.
+    pub mcp: Option<McpViewReadView>,
+}
+
+/// What a held plugin reload would change.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheImpactView {
+    pub servers_added: Vec<String>,
+    pub servers_removed: Vec<String>,
+    /// `adds`, `may-add`, `removes` or `may-remove`.
+    pub lsp_tool_change: Option<String>,
+}
+
+impl From<CacheImpact> for CacheImpactView {
+    fn from(c: CacheImpact) -> Self {
+        CacheImpactView {
+            servers_added: c.servers_added,
+            servers_removed: c.servers_removed,
+            lsp_tool_change: c.lsp_tool_change,
+        }
+    }
+}
+
+impl From<ChoiceResult> for ChoiceView {
+    fn from(r: ChoiceResult) -> Self {
+        ChoiceView {
+            applied: r.applied.as_str().to_string(),
+            choices: r.choices,
+            pending: r.pending,
+            cache_impact: r.cache_impact.map(Into::into),
+            skipped: r.skipped,
+            mcp: r.mcp.map(Into::into),
+        }
+    }
+}
+
+/// Keeps the chat's choices with its options (what its next launches use).
+fn keep_choices(rt: &Runtime, id: &SessionId, choices: &ExtensionChoices) {
+    let mut o = crate::sessions::options::load_options(rt, id);
+    o.extensions = (!choices.is_empty()).then(|| choices.clone());
+    crate::sessions::options::save_options(rt, id, &o);
+}
+
+/// One change of the chat's extension choices, the user's click (W3-02b; module docs):
+/// a plugin off or on (on only when installed), a skill's state, every account connector
+/// off, an agent off, the output style. Kept for every later launch; plugins (with the held
+/// reload) and skills go to the running process now. Refused without a write: `invalid`,
+/// `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_extensions_choose(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    change: ExtensionChange,
+) -> Result<ChoiceView, CommandError> {
+    let by = UserAction::clicked("session_extensions_choose");
+    let rt = Arc::clone(&rt);
+    if matches!(change, ExtensionChange::Plugin { on: Some(true), .. }) {
+        // Turning a plugin on runs `plugin list --json` (the CLI): fake-claude only under CDP.
+        rt.check_cdp()?;
+    }
+    let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
+    let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
+    keep_choices(&rt, &session_id, &done.choices);
+    Ok(done.into())
+}
+
+/// What `session_extensions_reload` reloads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ExtensionReload {
+    Plugins,
+    Skills,
+    OutputStyles,
+}
+
+/// What a reload did.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReloadView {
+    /// A plugin reload the CLI held (the dialog asks again).
+    pub held: bool,
+    pub cache_impact: Option<CacheImpactView>,
+    /// Plugin load errors the CLI counted.
+    pub error_count: u32,
+}
+
+impl From<Option<PluginReload>> for ReloadView {
+    fn from(r: Option<PluginReload>) -> Self {
+        let r = r.unwrap_or_default();
+        ReloadView {
+            held: r.held,
+            cache_impact: r.cache_impact.map(Into::into),
+            error_count: u32::try_from(r.error_count).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// Reload plugins, skills or output styles, the user's click (the Extensions tab's Reload,
+/// or "Apply now" in the held-reload dialog: plugins with `hold: false`, which re-reads the
+/// conversation without its cache). Refused: `notRunning`, `controlRequestRefused`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_extensions_reload(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    what: ExtensionReload,
+    hold: bool,
+) -> Result<ReloadView, CommandError> {
+    let by = UserAction::clicked("session_extensions_reload");
+    let live = rt.sessions.get(&session_id)?;
+    let kind = match what {
+        ExtensionReload::Plugins => ReloadKind::Plugins,
+        ExtensionReload::Skills => ReloadKind::Skills,
+        ExtensionReload::OutputStyles => ReloadKind::OutputStyles,
+    };
+    let done = live.chat.reload_extensions(&by, kind, hold).await.map_err(CommandError::from_core)?;
+    Ok(done.into())
+}
+
+/// "Apply now" for choices only a launch applies (agents, the output style, account
+/// connectors), the user's click in the restart dialog, which says approvals given in this
+/// chat will be asked again: the process ends and a new one resumes the conversation with
+/// the chat's choices. Refused without a write: `notRunning`, `chatBusy` (a turn, a card or
+/// background work), and the launch's own refusals.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_extensions_restart(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+) -> Result<(), CommandError> {
+    let by = UserAction::clicked("session_extensions_restart");
+    let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    let live = rt.sessions.get(&session_id)?;
+    let profile = live.chat.profile_id().clone();
+    crate::sessions::lifecycle::check_launchable_profile(&rt, &profile)?;
+    let _op = rt.profile_ops.begin(&profile, crate::ops::ProfileOp::Launch)?;
+    live.chat.restart_for_choices(&by).await.map_err(CommandError::from_core)
+}
+
+/// One plugin the chat's account has installed (`plugin list --json`, reduced).
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledPluginView {
+    /// `name@marketplace`.
+    pub id: String,
+    /// The name part (what the chat's init lists).
+    pub name: String,
+    pub scope: Option<String>,
+    pub version: Option<String>,
+    /// On in the account's and the project's settings.
+    pub enabled: bool,
+    pub errors: u32,
+}
+
+impl From<InstalledPlugin> for InstalledPluginView {
+    fn from(p: InstalledPlugin) -> Self {
+        InstalledPluginView {
+            name: p.name().to_string(),
+            id: p.id,
+            scope: p.scope,
+            version: p.version,
+            enabled: p.enabled,
+            errors: u32::try_from(p.errors).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// The chat's folder once its trust matches (blocking): where `plugin list --json` runs.
+fn trusted_chat_folder(rt: &Runtime, session_id: &SessionId) -> Result<std::path::PathBuf, CommandError> {
+    let db = rt.db()?;
+    let session =
+        db.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
+    let project = db
+        .get_project(&session.project_id)?
+        .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
+    let worktree = session.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
+    crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
+    Ok(worktree.as_ref().map_or_else(|| project.path.clone(), dardanus_core::Worktree::chat_dir))
+}
+
+/// The plugins the chat's account has installed, as its CLI lists them in the chat's
+/// folder (an open Extensions view's read, once per open; `claude plugin list --json` with
+/// the profile's environment, under its CLI lock). Only ids, scopes, versions, the enabled
+/// flag and error counts come back; the plugins' server definitions are dropped unread.
+/// Refused: `trustRequired` (the folder is not trusted now), `authStillRunning`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_extensions_plugins(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+) -> Result<Vec<InstalledPluginView>, CommandError> {
+    let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    let live = rt.sessions.get(&session_id)?;
+    let profile = get_profile(&rt, live.chat.profile_id())?;
+    let folder = {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || trusted_chat_folder(&rt, &id))
+            .await
+            .map_err(CommandError::join)??
+    };
+    let cwd = dardanus_adapter_claude::adapter::normalize_cwd(&folder)?;
+    let list = rt.adapter.installed_plugins(&profile, &cwd).await?;
+    Ok(list.into_iter().map(Into::into).collect())
 }
 
 /// Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`.
@@ -291,6 +537,43 @@ mod tests {
         assert_eq!(server_row(servers.clone(), "docs").unwrap()["status"], "needs-auth");
         assert!(server_row(servers, "nope").is_none());
         assert!(server_row(None, "docs").is_none());
+    }
+
+    /// W3-02b: the UI's `MCP_TOGGLE_LIVE` (whether a server's switch also goes live) mirrors
+    /// the runtime's, so the row never offers what the runtime does not do.
+    #[test]
+    fn the_ui_mirrors_the_mcp_toggle_switch() {
+        let model = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/extensions/model.ts"),
+        )
+        .unwrap();
+        let live = dardanus_adapter_claude::structured::MCP_TOGGLE_LIVE;
+        assert!(model.contains(&format!("export const MCP_TOGGLE_LIVE = {live};")), "model.ts disagrees");
+    }
+
+    #[test]
+    fn choice_views_carry_the_applied_word_and_the_choices() {
+        use dardanus_adapter_claude::structured::{ChoiceApplied, ChoiceResult};
+        let mut choices = ExtensionChoices::default();
+        choices.agents_off.insert("reviewer".into());
+        let v: ChoiceView = ChoiceResult {
+            applied: ChoiceApplied::Held,
+            choices: choices.clone(),
+            pending: true,
+            cache_impact: Some(CacheImpact {
+                servers_added: vec![],
+                servers_removed: vec!["plugin:issue-kit:tracker".into()],
+                lsp_tool_change: None,
+            }),
+            skipped: vec![],
+            mcp: None,
+        }
+        .into();
+        let json = serde_json::to_value(&v).unwrap();
+        assert_eq!(json["applied"], "held");
+        assert_eq!(json["choices"]["agentsOff"], json!(["reviewer"]));
+        assert_eq!(json["cacheImpact"]["serversRemoved"], json!(["plugin:issue-kit:tracker"]));
+        assert_eq!(json["pending"], true);
     }
 
     #[test]

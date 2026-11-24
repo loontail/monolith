@@ -44,9 +44,15 @@
     refused. The child gets the full path. It cannot be combined with -Harness, -ProfileId
     or a claude command.
 
+    FAKE_CLAUDE_<NAME>=value assignments (fake-claude's knobs, crates/fake-claude) are
+    accepted only together with such a checked DARDANUS_DEV_CLAUDE_EXE, so they reach only
+    the dev app with the workspace-built fake-claude (its debug build passes them on to
+    fake-claude); without it they are refused. FAKE_CLAUDE_* names in the user's
+    environment are never passed on.
+
 .NOTES
     Usage (options first; NAME=VALUE pairs right before the command add allowlisted
-    variables, Appendix B.3, or the checked DARDANUS_DEV_CLAUDE_EXE):
+    variables, Appendix B.3, or the checked DARDANUS_DEV_CLAUDE_EXE and FAKE_CLAUDE_* knobs):
 
       powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-env.ps1
           [-ProfileId <id>] [-Harness] [-WorkingDirectory <dir>] [-AllowBelowGate]
@@ -73,6 +79,9 @@
 
 .EXAMPLE
     scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev
+
+.EXAMPLE
+    scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe FAKE_CLAUDE_EXTENSIONS=rich FAKE_CLAUDE_MCP=mixed pnpm dev
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -132,10 +141,14 @@ if ($null -ne $fakeClaudeValue) {
     if ($command -and (Test-IsClaudeCommand $command)) { throw 'DARDANUS_DEV_CLAUDE_EXE is for the dev app (pnpm dev), not for claude.' }
     $fakeClaude = Resolve-DevFakeClaudeExe -Path $fakeClaudeValue -BaseDirectory $callerDirectory
 }
+# FAKE_CLAUDE_* knobs only next to the checked fake-claude above (so never with -Harness,
+# -ProfileId or a claude command, which that check already refuses).
+$split = Split-FakeClaudeKnobs -Assignments $assignments.ToArray() -FakeClaudeAccepted:([bool]$fakeClaude)
 
 if ($profileId) { Assert-DevProfileId $profileId }
-$child = New-DardanusChildEnvironment -ProfileId $profileId -Assignments $assignments.ToArray()
+$child = New-DardanusChildEnvironment -ProfileId $profileId -Assignments $split.Assignments
 if ($fakeClaude) { $child.Variables['DARDANUS_DEV_CLAUDE_EXE'] = $fakeClaude }
+foreach ($knob in $split.Knobs.Keys) { $child.Variables[$knob] = $split.Knobs[$knob] }
 Write-ProviderVariableNotice $child.Removed
 
 if ($showEnvironment) {

@@ -125,6 +125,11 @@ const AUTH_LOGIN: &[Spec] = &[
 // (extensions.md §8 item 8, V2).
 const MCP_LOGIN: &[Spec] = &[flag(&["--no-browser"], "no-browser"), flag(&["-h", "--help"], "help")];
 
+/// Options of `claude plugin list`.
+// shape: `--json` as the W3-02b contract uses it; 2.1.330's `plugin list --help` is not
+// recorded (V2).
+const PLUGIN_LIST: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "--help"], "help")];
+
 /// Options of `claude auth status`.
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
 
@@ -175,8 +180,8 @@ const REAL_UNSIMULATED: &[&str] = &[
     "--worktree",
 ];
 
-/// Real subcommands. `auth`, `agents` and `mcp login` are simulated; the rest exit 1 with
-/// a notice.
+/// Real subcommands. `auth`, `agents`, `mcp login` and `plugin list` are simulated; the
+/// rest exit 1 with a notice.
 const SUBCOMMANDS: &[&str] = &[
     "agents",
     "attach",
@@ -242,6 +247,10 @@ pub enum Invocation {
     /// `mcp login [--no-browser] <name>` (`name` is empty with `--help`).
     McpLogin {
         name: String,
+        parsed: Parsed,
+    },
+    /// `plugin list [--json]` (also `plugins list`).
+    PluginList {
         parsed: Parsed,
     },
     /// A real subcommand (or `auth` action) that fake-claude does not simulate.
@@ -319,6 +328,24 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
             }
             Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("mcp {action}"))),
             _ => Ok(Invocation::NotSimulated("mcp".into())),
+        },
+        "plugin" | "plugins" => match rest.first().map(String::as_str) {
+            Some("list") => {
+                // shape: like `agents` (CLI-H6), an option placed before `plugin` is refused.
+                if let Some(first) = root.typed.first() {
+                    return Err(unknown(first));
+                }
+                let (parsed, _) = parse_opts(&rest[1..], PLUGIN_LIST, false)?;
+                if !parsed.positionals.is_empty() {
+                    return Err(CliError(format!(
+                        "error: too many arguments for 'list'. Expected 0 arguments but got {}.",
+                        parsed.positionals.len()
+                    )));
+                }
+                Ok(Invocation::PluginList { parsed })
+            }
+            Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("{name} {action}"))),
+            _ => Ok(Invocation::NotSimulated(name.to_string())),
         },
         other => Ok(Invocation::NotSimulated(other.to_string())),
     }
@@ -579,6 +606,28 @@ mod tests {
             "error: unknown option '--settings'"
         );
         for other in [&["mcp", "list"][..], &["mcp", "logout", "docs"], &["mcp"], &["mcp", "--help"]] {
+            assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn plugin_list_is_the_only_simulated_plugin_command() {
+        for argv in [&["plugin", "list", "--json"][..], &["plugins", "list", "--json"]] {
+            let Invocation::PluginList { parsed } = parse(&args(argv)).unwrap() else { panic!("not plugin list") };
+            assert!(parsed.flag("json"), "{argv:?}");
+        }
+        let Invocation::PluginList { parsed } = parse(&args(&["plugin", "list"])).unwrap() else {
+            panic!("not plugin list")
+        };
+        assert!(!parsed.flag("json"));
+        assert!(matches!(parse(&args(&["plugin", "list", "--help"])).unwrap(), Invocation::PluginList { .. }));
+        assert!(parse(&args(&["plugin", "list", "x"])).unwrap_err().0.contains("too many arguments"));
+        assert_eq!(parse(&args(&["plugin", "list", "--all"])).unwrap_err().0, "error: unknown option '--all'");
+        assert_eq!(
+            parse(&args(&["--settings", "{}", "plugin", "list", "--json"])).unwrap_err().0,
+            "error: unknown option '--settings'"
+        );
+        for other in [&["plugin", "install", "x@m"][..], &["plugins"], &["plugin", "--help"]] {
             assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
         }
     }
