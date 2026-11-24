@@ -81,6 +81,10 @@ Three layers, each enough alone to stop scripts:
 
 Relative images, style sheets and fonts are inlined as `data:` addresses. `@import` and root-relative addresses are not followed, and links keep their text with the address as a tooltip. Pages with scripts are the browser pane's (W4-08b).
 
+### EPUB chapters and notebook HTML outputs (W5-05)
+
+Both use the `html` page as it is. A chapter is rebuilt as HTML in Rust first (an allow list of elements and attributes, no scripts, handlers, frames, forms or remote addresses), and its resource requests are answered from the book, through the core, by the type of their first bytes. A notebook's HTML output shows on a click, and every resource it asks for gets nothing.
+
 ### Adding a viewer (W5-04, W5-05b)
 
 A folder in `src-viewers/`, a `Page` with its policy in `viewproto.rs`, the page id in `protocol.ts`, the reviewed file list in `scripts/assets.mjs` and `THIRD-PARTY.md`, and a section in the frame probe.
