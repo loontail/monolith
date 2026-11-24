@@ -4,7 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 starting** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at b08e528 (W3-03 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at fdf9bbc (W2-10 merge).
+
+Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W2-10 (fdf9bbc), background work, task controls and the close rules. Gate green (12/12).
+- **Task events:** `task_started`, `task_updated` and `task_notification` map to `taskStarted`, `taskUpdated` and `taskEnded`, keyed by task id with run ids, parent and spawn depth; `task_progress` and `tool_progress` are transient and coalesced into frames at least 16 ms apart. `subagentBackgrounded`, `scheduleChanged` (wakeups, crons), `sessionStateChanged`, and turn `origin` for injected turns.
+- **D7 (1):** `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` joins every structured launch; the Appendix B poisoned-environment test expects it.
+- **Close rules (BT-14, BT-10 automatic part):** `CloseFacts` covers ambient and registry tasks, pending jobs, unknown schedules and the CLI's state. A held idle ceiling gives one `idleCeilingHeld` note per hold. At the profile cap the oldest closable chat of the same account is evicted inside the user's click (`chatEvicted`, with the approvals sentence). `ensure_running` refuses with `backgroundWork` after 2 s.
+- **Controls (click only, or the new `ViewOpen` grant, ADR 0009 updated):** `session_stop_task`, `session_background`, `session_task_output` (a passive tail of the output file, else `get_task_output` at most every 2 s) and `session_cancel_queued`, all in the ACL list. `perTaskStopAffordance` stays behind `PER_TASK_STOP_AFFORDANCE`, off until W3-01a.
+- **UI:** Esc, the composer's Stop and the chat menu's Stop open StopConfirm while background work runs; it lists what ends and writes nothing until Stop all or Cancel. A background agent's block has a minimal Stop; the C5 test covers the new notes.
+- **fake-claude and tests:** task frames, controls, wakeup fires, crons and peer turns; `runtime-tests/tests/structured_tasks.rs`; the `live-bg` ui-snapshot scenario.
 
 Wave 1 merged (30502e6, task/p3-wave1):
 - model catalog from `initialize.models` (Fable listed), stored per profile (`profile_models`);
@@ -232,10 +242,7 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-**Resumed after the PC restart (2026-11-24).** The agents continue from their worktree state:
-- **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
-
-Started early from wave 3, because they don't depend on the rest of wave 2:
+Running, started early from wave 3:
 - **W3-04 (per-chat accounts):** `w3-04`, ports 1483/9283.
 - **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
 - **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
@@ -246,10 +253,7 @@ Rules each resumed agent must get:
 - merge `main` into its branch before reporting;
 - use its own ports and data root (CLAUDE.md dev loop).
 
-Merge order: W2-05, W2-07a, then W2-10 and W3-03. After that wave 2 ends: tell the user and fast-forward `stable`.
-
 Remaining in wave 2:
-- W2-10 (background work), after W2-05.
 - W2-02 (V1 real-CLI spike), which needs the user to sign in to `spike-a` and `spike-b`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
