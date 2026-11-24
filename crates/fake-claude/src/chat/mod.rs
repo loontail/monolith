@@ -45,7 +45,9 @@
 //! `think` (a thinking block with `system/thinking_tokens` frames), `ponder` (a long
 //! thinking block), `slow` (a long streamed reply, interruptible), `read`
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
-//! `agent` (an Explore subagent that reads a file), `todo` (TodoWrite, only with
+//! `agent` (an Explore subagent that reads a file), `background` (an Explore subagent
+//! launched in the background: `async_launched`, later `task_notification` and a
+//! task-notification turn), `todo` (TodoWrite, only with
 //! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
 //! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
 //! `hidden` (a tool input with a bidi control), `apierror` (an API error result), `bye`
@@ -253,6 +255,8 @@ struct Chat {
     /// The `can_use_tool` request waiting for its answer (`pending_permission_requests`).
     open_request: Option<Value>,
     running: Option<Running>,
+    /// Background agents still running (`background`); they end while the chat is idle.
+    background: Vec<scenarios::Background>,
 }
 
 fn emit(v: &Value) {
@@ -305,6 +309,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         flag_effort: None,
         ultracode,
         thinking_omitted: scenarios::thinking_omitted(var("FAKE_CLAUDE_THINKING_DISPLAY").as_deref()),
+        background: Vec::new(),
         rx,
         queue: VecDeque::new(),
         responses: HashMap::new(),
@@ -360,11 +365,22 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
             continue;
         }
         if c.eof {
+            // Background agents end with the input (their notifications, no more turns).
+            c.finish_background(true);
             break;
         }
-        match c.rx.recv() {
-            Ok(input) => c.handle(input),
-            Err(_) => c.eof = true,
+        // Idle: wait for input, or until the next background agent ends.
+        match c.background_due() {
+            Some(due) if due <= Instant::now() => c.finish_background(false),
+            Some(due) => match c.rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+                Ok(input) => c.handle(input),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => c.eof = true,
+            },
+            None => match c.rx.recv() {
+                Ok(input) => c.handle(input),
+                Err(_) => c.eof = true,
+            },
         }
     }
     c.s.end("other");

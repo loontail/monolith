@@ -1,6 +1,8 @@
 <script lang="ts">
   // A subagent ("Agent · Explore · Find the PTY code"): a collapsible block that holds its
   // own rows, with a live count of its tool calls while it runs, and its report at the end.
+  // One launched in the background reads "Running in background" until its task ends, then
+  // its task's status and summary (CU-05; docs/design/activity.md).
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -22,7 +24,12 @@
   let report = $derived(item.result?.text.trim() ?? '');
 </script>
 
-<div class="overflow-hidden rounded-xl border border-border bg-card/60" data-subagent data-phase={item.phase}>
+<div
+  class="overflow-hidden rounded-xl border border-border bg-card/60"
+  data-subagent
+  data-phase={item.phase}
+  data-background={item.background ? (item.taskStatus ?? 'running') : undefined}
+>
   <button
     type="button"
     class="group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-[13px] transition-colors duration-150 hover:bg-hover"
@@ -50,6 +57,23 @@
       {/if}
     </span>
     <span class="flex-1"></span>
+    {#if item.backgrounded}
+      <span
+        class="shrink-0 rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+        title={t('agent.background.hint')}
+      >
+        {t('agent.background')}
+      </span>
+    {:else if item.taskStatus === 'failed' || item.taskStatus === 'stopped'}
+      <span
+        class={cn(
+          'shrink-0 text-[11.5px]',
+          item.taskStatus === 'failed' ? 'text-state-error' : 'text-muted-foreground',
+        )}
+      >
+        {t(item.taskStatus === 'failed' ? 'agent.background.failed' : 'agent.background.stopped')}
+      </span>
+    {/if}
     <span
       class={cn(
         'shrink-0 text-[11.5px] tabular-nums',
@@ -65,11 +89,16 @@
   {#if open}
     <div class="border-t border-border px-3 pt-1.5 pb-2.5">
       {#if rows.length === 0 && item.phase === 'running'}
-        <p class="shimmer px-0.5 py-1.5 text-[12.5px]">{t('agent.running')}</p>
+        <p class="shimmer px-0.5 py-1.5 text-[12.5px]">
+          {t(item.background ? 'agent.background.waiting' : 'agent.running')}
+        </p>
       {/if}
       {#each rows as row (row.key)}
         <ChatRowView {row} {cwd} nested />
       {/each}
+      {#if item.summary}
+        <p class="mt-1.5 px-0.5 text-[12.5px] leading-5 text-muted-foreground select-text">{item.summary}</p>
+      {/if}
       {#if report}
         <div class="mt-2 rounded-lg border border-border bg-code">
           <button

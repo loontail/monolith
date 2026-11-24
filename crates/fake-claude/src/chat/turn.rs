@@ -378,7 +378,7 @@ impl Chat {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn result(
+    pub(super) fn result(
         &mut self,
         acc: &Acc,
         subtype: &str,

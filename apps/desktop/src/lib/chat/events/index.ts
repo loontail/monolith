@@ -16,6 +16,7 @@ import { lifecycleParsers } from './lifecycle';
 import { optionParsers } from './options';
 import { kindName, obj, str } from './read';
 import { parserRegistry, type Base, type EventParsers } from './registry';
+import { taskParsers } from './tasks';
 import { toolParsers } from './tools';
 import { usageParsers } from './usage';
 
@@ -26,7 +27,8 @@ export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';
 export { kindName } from './read';
-export type { Todo, TodoStatus, ToolEvent, ToolKind, ToolResult } from './tools';
+export type { TaskEndStatus, TaskEvent } from './tasks';
+export type { BackgroundLaunch, Todo, TodoStatus, ToolEvent, ToolKind, ToolResult } from './tools';
 export { todosOf } from './tools';
 export type { RateLimit, UsageEvent } from './usage';
 
@@ -35,6 +37,7 @@ const AREAS = {
   lifecycle: lifecycleParsers,
   conversation: conversationParsers,
   tools: toolParsers,
+  tasks: taskParsers,
   cards: cardParsers,
   usage: usageParsers,
   options: optionParsers,

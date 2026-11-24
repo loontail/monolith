@@ -371,9 +371,20 @@ export class SessionsStore {
     return this.#send(session, text, attachments);
   }
 
-  async #send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean> {
+  /**
+   * Sends one message: the composer's draft (`send`), or the user's last message again
+   * (`retry`, which never touches the draft). A refusal that needs the folder's trust opens
+   * the trust gate, which continues exactly this send on "Trust this folder" (CU-13).
+   */
+  async #send(
+    session: LiveSession,
+    text: string,
+    attachments: DraftAttachment[],
+    via: 'send' | 'retry' = 'send',
+  ): Promise<boolean> {
     session.sending = true;
     session.refusal = null;
+    const retry = via === 'retry';
     // The message shows at once and the box clears; a refused send puts both back.
     // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
@@ -382,18 +393,24 @@ export class SessionsStore {
       Date.now(),
       session.working,
     );
-    if (session.draft === text) session.draft = '';
+    if (!retry && session.draft === text) session.draft = '';
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
     try {
       const result = await call(() => this.#rt().sessions.send(session.id, outgoing(text, attachments)));
       if (result.status === 'error') {
         session.timeline.removeLocal(local);
+        if (needsTrust(result.error)) {
+          // The draft stays as the user left it; a send's text goes back to an empty box.
+          if (!retry && session.draft === '') session.draft = text;
+          if (!retry) session.attachments = [...attachments, ...session.attachments];
+          const project = this.#hooks.projectOf(session.id);
+          if (project)
+            this.#askTrust(project, via, () => (retry ? this.#retry(session, text) : this.send(session.id)));
+          return false;
+        }
         if (session.draft === '') session.draft = text;
         session.attachments = [...attachments, ...session.attachments];
-        if (needsTrust(result.error)) {
-          const project = this.#hooks.projectOf(session.id);
-          if (project) this.#askTrust(project, 'send', () => this.send(session.id));
-        } else session.refusal = result.error;
+        session.refusal = result.error;
         return false;
       }
       if (result.data.held) {
@@ -467,9 +484,14 @@ export class SessionsStore {
       if (session.draft.trim() === '') session.draft = last.text;
       return false;
     }
+    return this.#retry(session, last.text);
+  }
+
+  /** Sends `text` again (Retry, or its continuation after the trust gate). */
+  async #retry(session: LiveSession, text: string): Promise<boolean> {
     session.pending = 'retry';
     try {
-      return await this.#send(session, last.text, []);
+      return await this.#send(session, text, [], 'retry');
     } finally {
       session.pending = null;
     }

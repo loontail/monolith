@@ -96,16 +96,18 @@
   let inputOpen = $state(true);
   let inputView = $state<'diff' | 'json'>('diff');
 
+  // What the user types (the form, the free text a deny-kind option carries, the reason box)
+  // is the card's draft in the cards sub-store, so a chat switch or a scroll-out keeps it
+  // (CU-08). The form starts from the request this card was opened for (a card never
+  // changes request).
+  const draft = untrack(() =>
+    sessions.cards.draft(entry.request, () => initialValues(formModel(entry.request.form).fields)),
+  );
+
   // Question and elicitation forms
   let form = $derived(formModel(request.form));
-  // The form starts from the request this card was opened for (a card never changes request).
-  let values = $state(untrack(() => initialValues(formModel(entry.request.form).fields)));
-  let errors = $derived(validate(form.fields, values));
+  let errors = $derived(validate(form.fields, draft.values));
   let showErrors = $state(false);
-
-  // The free text a deny-kind option carries (deny reason, plan feedback, own-words reply).
-  let message = $state('');
-  let reasonOpen = $state(false);
   let denyOption = $derived(groups.main.find((o) => o.carriesMessage && o.option.kind === 'deny') ?? null);
 
   let plan = $derived(kind === 'plan' ? planText(request) : '');
@@ -178,8 +180,8 @@
       showErrors = true;
       return;
     }
-    const formValues = view.carriesForm ? toFormValues(form.fields, values) : null;
-    const ok = await sessions.answer(request.id, answerFor(view, formValues, message, destination));
+    const formValues = view.carriesForm ? toFormValues(form.fields, draft.values) : null;
+    const ok = await sessions.answer(request.id, answerFor(view, formValues, draft.message, destination));
     // A URL-mode elicitation's own option: the address opens only through the confirm
     // dialog (brief 3.2), never directly.
     if (ok && view.option.kind === 'custom' && elicitation?.mode === 'url' && elicitation.url)
@@ -362,7 +364,7 @@
         {:else if form.fields.length > 0}
           <SchemaForm
             fields={form.fields}
-            bind:values
+            bind:values={draft.values}
             {errors}
             {showErrors}
             disabled={sending}
@@ -379,7 +381,7 @@
         <CodeBlock text={prettyJson(request.payload)} label={t('card.fullInput')} />
       {/if}
 
-      {#if denyOption && (kind === 'plan' || kind === 'question' || reasonOpen)}
+      {#if denyOption && (kind === 'plan' || kind === 'question' || draft.reasonOpen)}
         <label class="flex flex-col gap-1">
           <span class="text-[12px] text-muted-foreground">
             {kind === 'plan'
@@ -392,7 +394,7 @@
             class="min-h-[52px] w-full resize-y rounded-md border border-border-strong bg-input px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50 focus-visible:outline-none"
             style="field-sizing: content"
             disabled={sending}
-            bind:value={message}></textarea>
+            bind:value={draft.message}></textarea>
         </label>
       {/if}
 
@@ -509,12 +511,12 @@
               {view.option.label}
             </Button>
           {/each}
-          {#if kind === 'permission' && denyOption && !reasonOpen}
+          {#if kind === 'permission' && denyOption && !draft.reasonOpen}
             <Button
               size="sm"
               variant="ghost"
               disabled={!answerable || sending}
-              onclick={() => (reasonOpen = true)}
+              onclick={() => (draft.reasonOpen = true)}
             >
               {t('card.addReason')}
             </Button>

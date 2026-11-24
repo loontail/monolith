@@ -43,5 +43,5 @@ export const trust = area(['trust.'], {
   'trust.accept': 'Trust this folder',
   'trust.then.start': 'Your message is sent once the chat starts.',
   'trust.then.send': 'Your message is sent right after.',
-  'trust.then.retry': 'Claude Code starts again right after.',
+  'trust.then.retry': 'Your last message is sent again right after.',
 });

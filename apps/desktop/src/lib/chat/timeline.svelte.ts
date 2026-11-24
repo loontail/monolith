@@ -12,6 +12,7 @@ import type {
   ChatEvent,
   MessageAttachment,
   RateLimit,
+  TaskEndStatus,
   Todo,
   TokenUsage,
   ToolKind,
@@ -152,11 +153,27 @@ export class SubagentItem {
   toolCount = $state(0);
   children = $state.raw<ChatItem[]>([]);
   readonly list: ChatItem[] = [];
+  /**
+   * Launched in the background (`async_launched`, `remote_launched`): it runs on after its
+   * call returned and the turn ended, until its task ends (CU-05 = BT-13).
+   */
+  background = $state(false);
+  /** Its task id (the agent id), which a task's end may name instead of the call. */
+  taskId: string | null = null;
+  /** How its background task ended; null while it runs (or when it never had one). */
+  taskStatus = $state<TaskEndStatus | null>(null);
+  /** The task's one-line summary from its end. */
+  summary = $state<string | null>(null);
 
   constructor(key: string, parent: string | null, startedAt: number) {
     this.key = key;
     this.parent = parent;
     this.startedAt = startedAt;
+  }
+
+  /** It runs in the background now (the turn's end does not settle it). */
+  get backgrounded(): boolean {
+    return this.background && this.taskStatus === null && this.phase === 'running';
   }
 }
 
@@ -271,6 +288,8 @@ export class ChatTimeline {
   readonly #root: ChatItem[] = [];
   readonly #byKey = new Map<string, ChatItem>();
   readonly #byItemId = new Map<string, UserItem>();
+  /** Background subagents by their task id (a task's end may name only that). */
+  readonly #byTask = new Map<string, SubagentItem>();
   readonly #dirty = new Set<SubagentItem | null>();
   readonly #pending = new Map<StreamedItem, string>();
   /** The latest output count per API response of the open turn. */
@@ -523,8 +542,15 @@ export class ChatTimeline {
           item.durationMs = e.durationMs ?? Math.max(0, e.ts - item.startedAt);
           if (item.toolKind === 'edit' || item.toolKind === 'write') this.edits = [...this.edits, item];
         } else if (item instanceof SubagentItem) {
-          item.phase = 'done';
-          item.result = e.result;
+          if (e.background) {
+            // Only launched: the result is the CLI's placeholder; the task's end closes it.
+            item.background = true;
+            item.taskId = e.background.taskId;
+            if (item.taskId) this.#byTask.set(item.taskId, item);
+          } else {
+            item.phase = 'done';
+            item.result = e.result;
+          }
         }
         break;
       }
@@ -546,7 +572,19 @@ export class ChatTimeline {
       }
       case 'subagentStopped': {
         const sub = this.#byKey.get(e.toolUseId);
-        if (sub instanceof SubagentItem && sub.phase === 'running') sub.phase = 'done';
+        if (sub instanceof SubagentItem && sub.phase === 'running' && !sub.background) sub.phase = 'done';
+        break;
+      }
+      case 'taskEnded': {
+        const known = e.toolUseId ? this.#byKey.get(e.toolUseId) : undefined;
+        const sub = known instanceof SubagentItem ? known : e.taskId ? this.#byTask.get(e.taskId) : undefined;
+        if (!sub) break;
+        // The task's end is the CLI's word on it, also after a process exit settled it.
+        sub.background = true;
+        sub.taskStatus = e.status;
+        sub.summary = e.summary || null;
+        sub.phase = e.status === 'failed' ? 'failed' : 'done';
+        this.#settleWithin(sub, e.status === 'completed' ? 'done' : 'failed', e.ts);
         break;
       }
       case 'todos':
@@ -560,7 +598,7 @@ export class ChatTimeline {
       case 'turnCompleted': {
         this.flush();
         this.#finishStreaming();
-        this.#settleRunning('done');
+        this.#settleRunning('done', true);
         const answer = this.#turnText.map((t) => t.text).join('\n\n');
         this.#append(
           null,
@@ -595,7 +633,7 @@ export class ChatTimeline {
       case 'turnFailed': {
         this.flush();
         this.#finishStreaming();
-        this.#settleRunning('failed');
+        this.#settleRunning('failed', true);
         const interrupted = e.interrupted || /interrupt/iu.test(e.subtype);
         this.#append(
           null,
@@ -744,15 +782,48 @@ export class ChatTimeline {
     visit(this.#root);
   }
 
-  /** The turn ended: nothing it started runs on. */
-  #settleRunning(phase: 'done' | 'failed'): void {
+  /**
+   * Nothing runs on: at a turn's end (`turnEnd`), everything the turn started except the
+   * subagents it launched in the background and their work (CU-05); at a process exit or
+   * at the end of a replay without a process, everything.
+   */
+  #settleRunning(phase: 'done' | 'failed', turnEnd = false): void {
     for (const item of this.#byKey.values()) {
       if ((item instanceof ToolItem || item instanceof SubagentItem) && item.phase === 'running') {
-        item.phase = phase;
-        if (item instanceof ToolItem && item.durationMs === null)
-          item.durationMs = Math.max(0, this.#lastTs - item.startedAt);
+        if (turnEnd && this.#inBackground(item)) continue;
+        this.#settle(item, phase, this.#lastTs);
       }
     }
+  }
+
+  /** A background subagent ended: its own work still shown as running ends with it. */
+  #settleWithin(sub: SubagentItem, phase: 'done' | 'failed', ts: number): void {
+    const visit = (list: readonly ChatItem[], depth: number) => {
+      if (depth > 32) return;
+      for (const item of list) {
+        if ((item instanceof ToolItem || item instanceof SubagentItem) && item.phase === 'running')
+          this.#settle(item, phase, ts);
+        if (item instanceof SubagentItem) visit(item.list, depth + 1);
+      }
+    };
+    visit(sub.list, 0);
+  }
+
+  #settle(item: ToolItem | SubagentItem, phase: 'done' | 'failed', ts: number): void {
+    item.phase = phase;
+    if (item instanceof ToolItem && item.durationMs === null)
+      item.durationMs = Math.max(0, ts - item.startedAt);
+  }
+
+  /** The item is a running background subagent, or part of one's work. */
+  #inBackground(item: ToolItem | SubagentItem): boolean {
+    let current: ChatItem | undefined = item;
+    for (let guard = 0; current && guard < 32; guard++) {
+      if (current instanceof SubagentItem && current.backgrounded) return true;
+      const parent: string | null = 'parent' in current ? current.parent : null;
+      current = parent === null ? undefined : this.#byKey.get(parent);
+    }
+    return false;
   }
 
   #publish(): void {

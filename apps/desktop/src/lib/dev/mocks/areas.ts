@@ -3,6 +3,7 @@
 // refusal of a start or send wins (session before trust).
 
 import { accounts } from './accounts';
+import { activity } from './activity';
 import { app } from './app';
 import { cards } from './cards';
 import { chat } from './chat';
@@ -20,6 +21,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   session,
   composer,
   chat,
+  activity,
   cards,
   trust,
   settings,

@@ -1,11 +1,31 @@
 //! `user` messages: tool results (bounded for storage) and user text the CLI emits
 //! itself (subagent prompts, synthetic and injected messages).
+//!
+//! An Agent call that returns `tool_use_result.status` `async_launched` (a background
+//! subagent, the `-p` default) or `remote_launched` (a cloud session) has not ended: its
+//! `toolCallFinished` carries `background` and no `subagentStopped` follows; the
+//! subagent ends with its task's `system/task_notification` (`tasks.rs`, `taskEnded`;
+//! W2-13, CU-05 = BT-13).
 
 use dardanus_core::{EventKind, ItemId, Timestamp};
 use serde_json::{Value, json};
 
 use super::tools::is_subagent_tool;
 use super::{MAX_RESULT_BYTES, Mapped, StreamMapper, clean_text, s, truncate};
+
+/// How a background Agent launch reports itself: `(status, task id)`, where the task id is
+/// `agentId` (`async_launched`) or `taskId` (`remote_launched`), or None for any other
+/// result (a `completed` report, no structured result).
+fn background_launch(structured: Option<&Value>) -> Option<(&'static str, Option<String>)> {
+    let r = structured?;
+    let status = match s(r, "status")? {
+        "async_launched" => "async_launched",
+        "remote_launched" => "remote_launched",
+        _ => return None,
+    };
+    let task = s(r, "agentId").or_else(|| s(r, "taskId")).filter(|t| !t.is_empty()).map(clean_text);
+    Some((status, task))
+}
 
 /// The text of a tool result's `content` (a string or text blocks), the number of image
 /// blocks, and the total text size.
@@ -47,10 +67,13 @@ pub fn result_payload(content: Option<&Value>) -> Value {
 }
 
 impl StreamMapper {
-    pub(super) fn tool_result(&mut self, block: &Value, ts: Timestamp, out: &mut Mapped) {
+    /// One `tool_result` block; `structured` is the message's `tool_use_result`.
+    pub(super) fn tool_result(&mut self, block: &Value, structured: Option<&Value>, ts: Timestamp, out: &mut Mapped) {
         let id = s(block, "tool_use_id").unwrap_or("").to_string();
         let call = self.tools.remove(&id);
         let is_error = block.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+        let subagent = call.as_ref().is_some_and(|c| is_subagent_tool(&c.name));
+        let background = if subagent && !is_error { background_launch(structured) } else { None };
         let mut e = if is_error {
             let (text, _) = result_text(block.get("content"));
             let (kept, _) = truncate(&text, MAX_RESULT_BYTES);
@@ -60,11 +83,17 @@ impl StreamMapper {
             if let Some(c) = &call {
                 p["durationMs"] = json!((ts.0 - c.started.0).max(0));
             }
+            if let Some((status, task)) = &background {
+                p["background"] = json!({ "status": status, "taskId": task });
+            }
             self.event(ts, EventKind::ToolCallFinished, p)
         };
         e.item_id = Some(ItemId::new(id.clone()));
-        if let Some(c) = &call
-            && is_subagent_tool(&c.name)
+        if let Some((_, task)) = &background {
+            // Launched, not ended: the subagent runs on until its task's notification.
+            self.background.insert(task.clone().unwrap_or_else(|| id.clone()), id.clone());
+        } else if let Some(c) = &call
+            && subagent
         {
             out.events.push(self.event(
                 ts,
@@ -87,7 +116,7 @@ impl StreamMapper {
             Some(Value::Array(blocks)) => {
                 for b in blocks {
                     match s(b, "type") {
-                        Some("tool_result") => self.tool_result(b, ts, out),
+                        Some("tool_result") => self.tool_result(b, v.get("tool_use_result"), ts, out),
                         Some("text") => texts.push(s(b, "text").unwrap_or("").to_string()),
                         _ => {}
                     }

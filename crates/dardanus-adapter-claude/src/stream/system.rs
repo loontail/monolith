@@ -99,6 +99,7 @@ impl StreamMapper {
                 out.events.push(self.event(ts, EventKind::AgentThinkingProgress, p));
             }
             "background_tasks_changed" => self.background_tasks(v, ts, out),
+            "task_notification" => self.task_notification(v, ts, out),
             other => {
                 let key = format!("system/{}", other.chars().take(64).collect::<String>());
                 if !KNOWN_QUIET.contains(&key.as_str()) {

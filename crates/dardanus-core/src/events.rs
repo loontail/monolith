@@ -64,14 +64,15 @@ pub enum EventKind {
     TurnFailed,
     ProcessExited,
     Warning,
-    // -- Reserved for waves 2-3 (roadmap §2.2, W2-00a). Nothing emits these yet; the
-    // owning work package documents the payload in its area's design doc
-    // (docs/design/<area>.md) and starts emitting it.
+    // -- Reserved for waves 2-3 (roadmap §2.2, W2-00a). Nothing emits these yet but
+    // `TaskEnded` (W2-13); the owning work package documents the payload in its area's
+    // design doc (docs/design/<area>.md) and starts emitting it.
     /// A background task started (`system/task_started`; W2-10, docs/design/activity.md).
     TaskStarted,
     /// A background task changed (`system/task_updated`; W2-10).
     TaskUpdated,
-    /// A background task ended (`system/task_notification`; W2-10).
+    /// A background task ended (`system/task_notification`; emitted since W2-13,
+    /// docs/design/activity.md; W2-10 extends it).
     TaskEnded,
     /// Progress of a background task (`system/task_progress`; W2-10) (*transient*).
     TaskProgress,
