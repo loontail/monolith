@@ -10,6 +10,7 @@
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
+  import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
@@ -92,16 +93,20 @@
   });
 
   // "Show in chat" on an Activity row: the row of its call, or of the block it runs in, or
-  // the group that holds it (a view change only).
+  // the group that holds it (a view change only). The request is used once, so new rows
+  // never pull the view back to it.
   $effect(() => {
-    const reveal = live?.parts.activity.reveal;
-    if (!reveal || !list || !live) return;
+    const activity = live?.parts.activity;
+    const reveal = activity?.reveal;
+    if (!activity || !reveal || !list || !live) return;
+    activity.reveal = null;
     let key = reveal.key;
     for (let item = live.timeline.get(key); item && 'parent' in item && item.parent;) {
       key = item.parent;
       item = live.timeline.get(key);
     }
-    const row = rows.find(
+    const shown = untrack(() => rows);
+    const row = shown.find(
       (r) => r.key === key || (r.kind === 'group' && r.tools.some((tool) => tool.key === key)),
     );
     if (row) list.scrollToKey(row.key);

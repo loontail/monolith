@@ -380,6 +380,16 @@ const SCENARIOS = {
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   }),
+  // Show in chat: the conversation scrolls to the agent's block and stays there while its
+  // progress keeps coming (the request is used once).
+  'activity-show-in-chat': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    const scroller = page.getByRole('log', { name: 'Conversation' });
+    await scroller.evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 400);
+    await page.locator('[data-task-row="a7d03c9e5f21b8640"] [data-task-show]').click();
+    await pause(page, 3000);
+  }),
   // Per-item Stop: the agent's row asks first (it names the agent it started), then it ends.
   // Writes activity-stop-1-ask.png on the way.
   'activity-stop': mock('demo,act,open:m1,panel:activity', async (page) => {
