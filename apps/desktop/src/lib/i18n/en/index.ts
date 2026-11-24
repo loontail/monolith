@@ -14,6 +14,7 @@ import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
 import { home } from './home';
+import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { panel } from './panel';
 import { policy } from './policy';
@@ -45,6 +46,7 @@ export const EN_AREAS = {
   bypass,
   lifecycle,
   terminal,
+  layout,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

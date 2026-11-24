@@ -3,6 +3,7 @@
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import type { TabKind } from '$lib/layout/tabs';
 import type { ProjectId } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
 
@@ -29,7 +30,10 @@ export const SETTINGS_SECTIONS = [
 ] as const satisfies readonly ViewEntry[];
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
 
-/** The chat panel's tabs, in order (components/chat/panel/tabs.ts). */
+/**
+ * The context panel's chat section, in order (components/chat/panel/tabs.ts; W3-13 phase B kept
+ * the name so work packages that register here need no rebase, docs/design/ide-layout.md §14).
+ */
 export const PANEL_TABS = [
   // W3-01a: what runs in the chat, with a Stop on each (components/activity/ActivityTab).
   { id: 'activity', label: 'activity.tab' },
@@ -49,6 +53,31 @@ export const BOTTOM_PANELS = [
   { id: 'terminal', label: 'terminal.panel' },
 ] as const satisfies readonly ViewEntry[];
 export type BottomPanel = (typeof BOTTOM_PANELS)[number]['id'];
+
+/**
+ * The context panel's project section, in order (components/layout/project-views.ts): the
+ * project's files (W3-13 over W3-06a's listing; W3-14 deepens it), its repositories (W4-04)
+ * and find in files (W4-05). A view is listed only while it works (PROJECT_VIEW_SHOWN).
+ */
+export const PROJECT_VIEWS = [
+  { id: 'files', label: 'layout.files' },
+  { id: 'git', label: 'layout.git' },
+  { id: 'search', label: 'layout.search' },
+] as const satisfies readonly ViewEntry[];
+export type ProjectView = (typeof PROJECT_VIEWS)[number]['id'];
+
+/**
+ * The centre's tab kinds, in no order (components/layout/tab-kinds.ts). The chat kind is
+ * W3-13's and pinned; W3-14 fills 'file' with its editor, W4-03 'diff', W4-04 'gitRepo'
+ * (a repository's history) and W4-08b 'browser'.
+ */
+export const CENTER_TAB_KINDS = [
+  { id: 'chat', label: 'layout.kind.chat' },
+  { id: 'file', label: 'layout.kind.file' },
+  { id: 'diff', label: 'layout.kind.diff' },
+  { id: 'gitRepo', label: 'layout.kind.gitRepo' },
+  { id: 'browser', label: 'layout.kind.browser' },
+] as const satisfies readonly ViewEntry<TabKind>[];
 
 /** A registered tab's id, or null (a stale or unknown name). */
 export function panelTabOf(name: string): PanelTab | null {
@@ -142,8 +171,8 @@ export class UiStore {
 
   /** The home composer, in `projectId` when given. */
   newChat(projectId?: ProjectId | null): void {
+    // The context panel stays: its project section belongs to the project (W3-13).
     this.chatId = null;
-    this.panelOpen = false;
     if (projectId !== undefined) this.composerProjectId = projectId;
   }
 
