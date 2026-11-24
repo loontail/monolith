@@ -228,9 +228,10 @@ export const commands = {
 	/**
 	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
 	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
-	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
-	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
-	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 *  (an end of input; nothing is written), all at once, and waits for them to end (the job
+	 *  ends what outlives the grace, F19). The UI then retries its launch once, on the same
+	 *  click. Approvals given in those chats are asked again when they resume (the dialog says
+	 *  so, L21).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**
