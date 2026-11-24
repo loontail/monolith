@@ -21,15 +21,16 @@ use serde::{Deserialize, Serialize};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_specta::Event as _;
 
 use crate::browser::BrowserState;
+use crate::ipc::folders::window_handle;
 use crate::notifications::{self, ATTENTION_FILL, Attention, AttentionFacts};
 use crate::runtime::Runtime;
 use crate::settings::{self, SettingKey, flag};
 use crate::window::MAIN_LABEL;
-use crate::{quit, window};
+use crate::{platform, quit, window};
 
 const TRAY_ID: &str = "main";
 const MENU_OPEN: &str = "open";
@@ -91,7 +92,7 @@ impl TrayState {
 
 #[cfg(windows)]
 fn small_app_icon() -> Option<Image<'static>> {
-    let size = crate::platform::small_icon_size().ok()?;
+    let size = platform::small_icon_size().ok()?;
     Image::from_app_icon_resource(size).ok()
 }
 
@@ -326,13 +327,12 @@ pub fn hide_main(app: &AppHandle, rt: &Arc<Runtime>) {
     }));
 }
 
-/// Shows the main window and gives it the focus, wherever it was: hidden, minimized or behind
-/// another. On the UI thread; from elsewhere [`bring_forward`].
-pub fn show_main(app: &AppHandle) {
+/// Shows the main window, wherever it was: hidden, minimized or behind another. On the UI thread.
+fn show(app: &AppHandle, focus: fn(&WebviewWindow) -> anyhow::Result<()>) {
     let Some(window) = app.get_webview_window(MAIN_LABEL) else { return };
     // The page first: a window that shows gets the focus, and the webview takes it only visible.
     window::set_webview_visible(&window, true);
-    let shown = window.show().and_then(|()| window.unminimize()).and_then(|()| window.set_focus());
+    let shown = window.show().and_then(|()| window.unminimize()).map_err(Into::into).and_then(|()| focus(&window));
     if let Err(e) = shown {
         tracing::warn!(error = %e, "cannot show the window");
     }
@@ -341,12 +341,36 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// [`show_main`] from any thread (a notification's click, the second instance's event).
-pub fn bring_forward(app: &AppHandle) {
+/// Shows the main window and gives it the focus: the user clicked in Monolith (the tray, a
+/// notification) or a quit asks. On the UI thread; from elsewhere [`bring_forward`].
+pub fn show_main(app: &AppHandle) {
+    show(app, |window| Ok(window.set_focus()?));
+}
+
+fn on_ui_thread(app: &AppHandle, show: fn(&AppHandle)) {
     let handle = app.clone();
-    if let Err(e) = app.run_on_main_thread(move || show_main(&handle)) {
+    if let Err(e) = app.run_on_main_thread(move || show(&handle)) {
         tracing::warn!(error = %e, "cannot show the window");
     }
+}
+
+/// [`show_main`] from any thread.
+pub fn bring_forward(app: &AppHandle) {
+    on_ui_thread(app, show_main);
+}
+
+/// A second start asks for the window (instance.rs), from any thread. It comes to the front with the
+/// right the user's click gave the second process. tao's `set_focus` would take the focus anyway,
+/// and any process of the user can signal the event: what the user is typing elsewhere must not land
+/// on a card here.
+pub fn show_on_request(app: &AppHandle) {
+    on_ui_thread(app, |app| {
+        show(app, |window| {
+            let front = platform::to_front(window_handle(window))?;
+            tracing::debug!(front, "a second start asked for the window");
+            Ok(())
+        });
+    });
 }
 
 #[cfg(test)]

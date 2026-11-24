@@ -41,7 +41,7 @@ use windows::Win32::UI::Shell::{
     IFileSaveDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON, SW_SHOWNORMAL, SetForegroundWindow};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 use super::{SettingsPage, StartupKey};
@@ -524,6 +524,14 @@ pub fn small_icon_size() -> io::Result<u32> {
     }
 }
 
+/// Puts a window of this process in the foreground when Windows lets it: the user just acted in this
+/// process, or the one the user acted in passed that on. `false` when another window stays in front;
+/// its taskbar button tells the user then.
+pub fn to_front(window: isize) -> io::Result<bool> {
+    // SAFETY: a plain call; a handle that is gone is refused.
+    Ok(unsafe { SetForegroundWindow(HWND(window as *mut c_void)) }.as_bool())
+}
+
 /// The AppUserModelID this process set for itself, if any (Monolith sets none today; a
 /// later version or a host could).
 pub fn explicit_app_user_model_id() -> Option<String> {
@@ -634,6 +642,11 @@ mod tests {
         assert_eq!(values.binary(approved, "Monolith").unwrap(), None);
         // The user's own keys were never asked.
         assert_eq!(registry_string(run, "number").unwrap(), None);
+    }
+
+    #[test]
+    fn a_window_that_is_gone_is_not_in_front() {
+        assert!(!to_front(0).unwrap());
     }
 
     #[test]

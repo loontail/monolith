@@ -12,8 +12,8 @@
 //! **Showing the window** is the first process's own work: hidden in the tray, the window would
 //! not be found by its title, and showing it from outside would leave tao's own visible flag wrong.
 //! So the first instance waits on a named event ([`ShowEvent`], one per data root) and the second
-//! signals it ([`ask_to_show`]). The event carries nothing: whoever signals it can only bring the
-//! window forward (hard constraint 11). Where it does not exist (another logon session, an older
+//! signals it ([`ask_to_show`]). The event carries nothing: whoever signals it can only show the
+//! window, and take the foreground only with a right Windows gave it (hard constraint 11). Where it does not exist (another logon session, an older
 //! build) the window is still looked for by its title ([`focus_main_window`]).
 
 use std::fs::{File, OpenOptions};
@@ -87,6 +87,10 @@ fn read_pid(_path: &Path) -> Option<u32> {
     None
 }
 
+/// At most this often a request shows the window, whoever signals.
+#[cfg(windows)]
+const SHOW_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// The name of a data root's event (a kernel object of the logon session, not a file). The root is
 /// hashed: names are public to every process of the session, and one spelling is one name.
 pub fn show_event_name(root: &Path) -> String {
@@ -135,7 +139,10 @@ impl ShowEvent {
             .spawn(move || {
                 loop {
                     match self.wait(u32::MAX) {
-                        Ok(true) => show(),
+                        Ok(true) => {
+                            show();
+                            std::thread::sleep(SHOW_EVERY);
+                        }
                         Ok(false) => {}
                         Err(e) => {
                             tracing::warn!(error = %e, "a second start cannot show the window any more");

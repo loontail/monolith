@@ -206,7 +206,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
                 return Ok(());
             }
             let handle = app.handle().clone();
-            if let Err(e) = show_event.and_then(|event| event.listen(move || tray::bring_forward(&handle))) {
+            if let Err(e) = show_event.and_then(|event| event.listen(move || tray::show_on_request(&handle))) {
                 tracing::warn!(error = %e, "a second start cannot show this window");
             }
             tray::follow_setting(app.handle(), &limit_watch);
