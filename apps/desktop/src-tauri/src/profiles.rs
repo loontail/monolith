@@ -344,12 +344,7 @@ pub async fn profile_login_start(
     if is_removed(&rt, &profile_id) {
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
     }
-    if rt.terminals.login_of(&profile_id).is_some() {
-        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
-    }
-    if rt.adapter.locks().running(&profile_id) > 0 {
-        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
-    }
+    sign_in_may_start(&rt, &profile_id)?;
     // Held until the sign-in check after the process is applied (ops.rs).
     let op = Arc::new(std::sync::Mutex::new(Some(rt.profile_ops.begin(&profile_id, ProfileOp::SignIn)?)));
     match mode {
@@ -359,6 +354,28 @@ pub async fn profile_login_start(
 }
 
 type HeldOp = Arc<std::sync::Mutex<Option<crate::ops::OpGuard>>>;
+
+/// Whether an account sign-in may start now. An account's sign-ins never overlap (the lead's
+/// decision on W3-02a): not while another sign-in of the account runs, whether its own
+/// (`signInRunning`) or an MCP server's `claude mcp login` (`mcpSignInRunning`; that one runs
+/// after its chat stopped too, so the running-chats check alone misses it), and not while
+/// the account's chats run (`sessionsRunning`). `session_mcp_sign_in` checks the other
+/// direction.
+fn sign_in_may_start(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+    if rt.terminals.login_of(id).is_some() {
+        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
+    }
+    if rt.terminals.mcp_sign_in_of(id).is_some() {
+        return Err(CommandError::refused(
+            "mcpSignInRunning",
+            "an MCP server's sign-in of this account is running; finish or cancel it first",
+        ));
+    }
+    if rt.adapter.locks().running(id) > 0 {
+        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
+    }
+    Ok(())
+}
 
 /// After a sign-in process ended: the generated folder goes, "Check sign-in" runs, the
 /// terminal entry goes, then the sign-in operation ends.
@@ -685,6 +702,10 @@ fn busy_check(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     if rt.terminals.login_of(id).is_some() {
         return Err(CommandError::refused("signInRunning", "close the sign-in terminal first"));
     }
+    // A logout also deletes the account's MCP sign-ins (amendments 5.4): not while one runs.
+    if rt.terminals.mcp_sign_in_of(id).is_some() {
+        return Err(CommandError::refused("mcpSignInRunning", "finish or cancel the MCP server's sign-in first"));
+    }
     Ok(())
 }
 
@@ -747,6 +768,8 @@ mod tests {
 
     use super::*;
     use crate::store::StoreHandle;
+    use crate::terminals::LoginMode;
+    use dardanus_core::SessionId;
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -870,6 +893,34 @@ mod tests {
         });
         assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
+    }
+
+    /// W3-02b (the open follow-up of W3-02a): an account's sign-ins never overlap. The
+    /// account sign-in is refused while an MCP server's sign-in of the same account runs,
+    /// also when no chat of it runs; another account's MCP sign-in does not block it, and an
+    /// ended one does not either. Logout and removal wait for it too.
+    #[test]
+    fn the_account_sign_in_waits_for_a_running_mcp_sign_in() {
+        let (_tmp, rt) = runtime();
+        let a = ProfileId::new("ab12cd34");
+        let b = ProfileId::new("cd34ef56");
+        assert!(sign_in_may_start(&rt, &a).is_ok());
+        let mcp = rt.terminals.add_mcp_sign_in(&SessionId::new("s1"), &a, "docs", LoginMode::Browser);
+        assert_eq!(rt.adapter.locks().running(&a), 0, "the chat stopped; only the MCP sign-in runs");
+        let err = sign_in_may_start(&rt, &a).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("mcpSignInRunning"));
+        assert_eq!(err.kind, crate::runtime::CommandErrorKind::Refused);
+        assert_eq!(busy_check(&rt, &a).unwrap_err().code.as_deref(), Some("mcpSignInRunning"));
+        assert!(sign_in_may_start(&rt, &b).is_ok(), "another account's MCP sign-in does not block");
+        // It ended: the account sign-in may start.
+        mcp.mark_ended(Some(0));
+        assert!(sign_in_may_start(&rt, &a).is_ok());
+        rt.terminals.remove(&mcp.id);
+        // Its own sign-in still blocks a second one.
+        let login = rt.terminals.add_login(&a, LoginMode::Browser);
+        assert_eq!(sign_in_may_start(&rt, &a).unwrap_err().code.as_deref(), Some("signInRunning"));
+        rt.terminals.remove(&login.id);
+        assert!(sign_in_may_start(&rt, &a).is_ok());
     }
 
     /// W3-01c, D7 (3): "Show Claude's checklist" is off by default, kept per profile, handed
