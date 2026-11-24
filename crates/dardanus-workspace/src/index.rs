@@ -44,6 +44,9 @@ pub const QUERY_CAP: usize = 200;
 pub const QUIET: Duration = Duration::from_millis(150);
 /// … and at least this often while it keeps coming.
 pub const SETTLE_MAX: Duration = Duration::from_secs(1);
+/// An index whose folder could not be watched (a network drive) is built again when a query
+/// finds it older than this.
+pub const UNWATCHED_AGE: Duration = Duration::from_secs(10);
 /// The first walk publishes after this many entries.
 const PUBLISH_EVERY: usize = 4096;
 /// Candidates re-ranked by their file names.
@@ -78,10 +81,18 @@ pub(crate) struct RootIndex {
     /// The index was dropped: walks and updates stop.
     stop: AtomicBool,
     watch: Mutex<Option<WatchId>>,
+    made: Instant,
     used: Mutex<Instant>,
 }
 
 impl RootIndex {
+    /// No watcher keeps it current, and it is old.
+    fn stale(&self) -> bool {
+        self.made.elapsed() > UNWATCHED_AGE
+            && self.watch.lock().is_ok_and(|w| w.is_none())
+            && self.data.read().is_ok_and(|d| d.complete)
+    }
+
     fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
     }
@@ -126,6 +137,13 @@ impl Indexes {
             return Err(FsErrorCode::Invalid);
         }
         let mut list = self.list.lock().map_err(|_| FsErrorCode::Unavailable)?;
+        list.retain(|ix| {
+            let stale = ix.stale();
+            if stale {
+                drop_index(ix, host);
+            }
+            !stale
+        });
         if let Some(ix) = list.iter().find(|ix| ix.comps == source.root.comps && !ix.stopped()) {
             if let Ok(mut u) = ix.used.lock() {
                 *u = Instant::now();
@@ -138,6 +156,7 @@ impl Indexes {
             data: RwLock::new(Data::default()),
             stop: AtomicBool::new(false),
             watch: Mutex::new(None),
+            made: Instant::now(),
             used: Mutex::new(Instant::now()),
         });
         // Watch first, so nothing that changes during the walk is missed.

@@ -2,23 +2,26 @@
 // the project's folder from the core's index (`ws_quick_open`, ranked by frizbee).
 //
 //   main.rs        files, fuzzy; several words must all match
-//   main.rs:42     … and open it at line 42 (`:42:7` adds the column)
+//   main.rs:42     … and open it at line 42 (a column after it, `:42:7`, is ignored)
 //   :42            go to line 42 of the file on screen
+//   @name          go to a definition or heading of the file on screen
 //
 // Opening is a tab only: nothing is written to a chat (C4).
 
 export type QuickQuery =
-  | { kind: 'files'; text: string; line: number | null; column: number | null }
-  | { kind: 'line'; line: number | null; column: number | null };
+  | { kind: 'files'; text: string; line: number | null }
+  | { kind: 'line'; line: number | null }
+  | { kind: 'symbols'; text: string };
 
 /** Reads what was typed; `rootPath` strips a pasted absolute path down to the root's. */
 export function parseQuickQuery(raw: string, rootPath: string | null = null): QuickQuery {
   const s = raw.trim();
   if (s.startsWith(':')) {
-    const m = /^:(\d+)(?::(\d+))?$/u.exec(s);
-    return { kind: 'line', line: m ? Number(m[1]) : null, column: m?.[2] ? Number(m[2]) : null };
+    const m = /^:(\d+)(?::\d*)?$/u.exec(s);
+    return { kind: 'line', line: m ? Number(m[1]) : null };
   }
-  const m = /^(.*?)(?::(\d+)(?::(\d+))?)?$/u.exec(s);
+  if (s.startsWith('@')) return { kind: 'symbols', text: s.slice(1).trim() };
+  const m = /^(.*?)(?::(\d+)(?::\d*)?)?$/u.exec(s);
   let text = (m?.[1] ?? s).replaceAll('\\', '/');
   if (rootPath) {
     const base = `${rootPath.replaceAll('\\', '/').replace(/\/+$/u, '')}/`;
@@ -28,7 +31,6 @@ export function parseQuickQuery(raw: string, rootPath: string | null = null): Qu
     kind: 'files',
     text: text.replace(/^\.\//u, ''),
     line: m?.[2] ? Number(m[2]) : null,
-    column: m?.[3] ? Number(m[3]) : null,
   };
 }
 

@@ -7,25 +7,24 @@ describe('quick open queries (W4-05)', () => {
       kind: 'files',
       text: 'main.rs',
       line: null,
-      column: null,
     });
     expect(parseQuickQuery('src\\main.rs:42')).toEqual({
       kind: 'files',
       text: 'src/main.rs',
       line: 42,
-      column: null,
     });
-    expect(parseQuickQuery('main.rs:42:7')).toMatchObject({ line: 42, column: 7 });
+    expect(parseQuickQuery('main.rs:42:7')).toMatchObject({ line: 42 });
     expect(parseQuickQuery('./a b')).toMatchObject({ kind: 'files', text: 'a b' });
-    expect(parseQuickQuery(':12')).toEqual({ kind: 'line', line: 12, column: null });
-    expect(parseQuickQuery(':12:3')).toEqual({ kind: 'line', line: 12, column: 3 });
-    expect(parseQuickQuery(':')).toEqual({ kind: 'line', line: null, column: null });
-    expect(parseQuickQuery(':x')).toEqual({ kind: 'line', line: null, column: null });
+    expect(parseQuickQuery(':12')).toEqual({ kind: 'line', line: 12 });
+    expect(parseQuickQuery(':12:3')).toEqual({ kind: 'line', line: 12 });
+    expect(parseQuickQuery(':')).toEqual({ kind: 'line', line: null });
+    expect(parseQuickQuery(':x')).toEqual({ kind: 'line', line: null });
+    expect(parseQuickQuery('@ Walk')).toEqual({ kind: 'symbols', text: 'Walk' });
   });
 
   it('turns a pasted absolute path inside the root into the relative one', () => {
     const q = parseQuickQuery('C:\\src\\Proj\\crates\\a.rs:9', 'C:\\src\\proj');
-    expect(q).toEqual({ kind: 'files', text: 'crates/a.rs', line: 9, column: null });
+    expect(q).toEqual({ kind: 'files', text: 'crates/a.rs', line: 9 });
     expect(parseQuickQuery('D:\\other\\a.rs', 'C:\\src\\proj')).toMatchObject({ text: 'D:/other/a.rs' });
   });
 

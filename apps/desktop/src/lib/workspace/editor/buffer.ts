@@ -35,8 +35,10 @@ import {
 import { DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
 import { languageFor, loadLanguage } from './languages';
 import { planReload } from '../reload';
+import type { OutlineItem } from '../outline';
 import type { BufferHandle, FileDoc, FilesStore, SaveOutcome } from '../store.svelte';
 import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';
+import { outlineOf } from './outline';
 import {
   type Band,
   bandFor,
@@ -480,6 +482,11 @@ export class Buffer implements BufferHandle {
     if (!needle) return null;
     const at = this.state.doc.toString().indexOf(needle);
     return at < 0 ? null : this.state.doc.lineAt(at).number;
+  }
+
+  /** The file's definitions and headings, for quick open's `@` (W4-05). */
+  outline(): OutlineItem[] {
+    return outlineOf(this.view?.state ?? this.state);
   }
 
   clearMarks(): void {

@@ -4,7 +4,7 @@ import { area } from './area';
 
 export const search = area(['search.', 'quickOpen.'], {
   'quickOpen.title': 'Go to file',
-  'quickOpen.placeholder': 'Go to file, or :line',
+  'quickOpen.placeholder': 'Go to file, :line or @symbol',
   'quickOpen.recent': 'Recently opened',
   'quickOpen.files': 'Files',
   'quickOpen.empty': 'No file matches.',
@@ -13,9 +13,12 @@ export const search = area(['search.', 'quickOpen.'], {
   'quickOpen.truncated': 'Only the first {count} entries of this folder are indexed.',
   'quickOpen.failed': 'The file list could not be read.',
   'quickOpen.goToLine': 'Go to line {line}',
-  'quickOpen.goToLineColumn': 'Go to line {line}, column {column}',
   'quickOpen.typeLine': 'Type a line number of the file on screen.',
   'quickOpen.noFile': 'Open a file first to go to one of its lines.',
+  'quickOpen.symbols': 'Symbols',
+  'quickOpen.noSymbols': 'No symbols in this file.',
+  'quickOpen.noFileSymbols': 'Open a file first to go to one of its symbols.',
+  'quickOpen.hintSymbol': 'symbol',
   'quickOpen.atLine': 'at line {line}',
   'quickOpen.hintOpen': 'open',
   'quickOpen.hintLine': 'line',

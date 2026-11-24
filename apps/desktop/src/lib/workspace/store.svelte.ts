@@ -14,6 +14,7 @@ import type { TabRef, TabTarget } from '$lib/layout/tabs';
 import { workspace } from '$lib/workspace';
 import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
+import type { OutlineItem } from './outline';
 
 export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'tooLarge';
 
@@ -26,6 +27,8 @@ export interface BufferHandle {
   save(options?: { overwriteReadOnly?: boolean }): Promise<SaveOutcome>;
   /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
   diskChanged(): Promise<void>;
+  /** The file's definitions and headings (W4-05's quick open); none without a grammar. */
+  outline?(): OutlineItem[];
   dispose(): void;
 }
 

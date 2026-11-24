@@ -1,12 +1,14 @@
 <script lang="ts">
   // Quick open (W4-05; Ctrl+P, ide §4.3): files of the project's folder from the core's index
   // (`ws_quick_open`: protected files never indexed, `.gitignore` respected, ranked by
-  // frizbee), the file on screen's lines with `:line`, and `name:line` to open at a line.
+  // frizbee), the file on screen's lines with `:line` and definitions with `@name` (its Lezer
+  // tree), and `name:line` to open at a line.
   // With nothing typed it lists the open files and the ones picked here before. The folder
   // is the one Files starts on (the chat's worktree, else the project). Picking opens a kept
   // tab; nothing is written to a chat (C4).
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import FileText from '@lucide/svelte/icons/file-text';
+  import Hash from '@lucide/svelte/icons/hash';
   import Search from '@lucide/svelte/icons/search';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import { untrack } from 'svelte';
@@ -19,6 +21,7 @@
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
   import { defaultRoot, openAt } from '$lib/workspace/goto';
+  import { filterOutline, type OutlineItem } from '$lib/workspace/outline';
   import { parseQuickQuery, recentFiles, rememberFile, segments, splitPath } from '$lib/workspace/quickOpen';
   import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import Shortcut from '../Shortcut.svelte';
@@ -128,8 +131,24 @@
 
   let rows = $derived(parsed.kind === 'files' && parsed.text ? found : parsed.kind === 'files' ? recent : []);
 
+  // The file on screen's outline, read when `@` is typed.
+  let outline = $derived.by((): OutlineItem[] => {
+    if (parsed.kind !== 'symbols' || !screen) return [];
+    return files.get(screen.id)?.buffer?.outline?.() ?? [];
+  });
+  let symbols = $derived(parsed.kind === 'symbols' ? filterOutline(outline, parsed.text).slice(0, 300) : []);
+  const symbolValue = (item: OutlineItem, i: number) => `s:${item.line}:${i}`;
+
   // The first row is highlighted as the answers change (the arrow keys move it).
-  let selected = $derived(parsed.kind === 'line' ? 'line' : (rows[0]?.value ?? ''));
+  let selected = $derived(
+    parsed.kind === 'line'
+      ? 'line'
+      : parsed.kind === 'symbols'
+        ? symbols[0]
+          ? symbolValue(symbols[0], 0)
+          : ''
+        : (rows[0]?.value ?? ''),
+  );
 
   function close(): void {
     quickOpen.open = false;
@@ -142,6 +161,13 @@
     close();
     rememberFile(projectId, { base: row.base, path: row.path });
     void openAt(target, line, true);
+  }
+
+  function goToSymbol(item: OutlineItem): void {
+    const tab = screen;
+    if (!tab?.target) return;
+    close();
+    void openAt(tab.target, item.line, true);
   }
 
   function goToLine(): void {
@@ -215,9 +241,7 @@
                     <Command.Item value="line" class={item} onSelect={goToLine}>
                       <ArrowRight class="text-faint" />
                       <span class="min-w-0 flex-1 truncate">
-                        {parsed.column
-                          ? t('quickOpen.goToLineColumn', { line: parsed.line, column: parsed.column })
-                          : t('quickOpen.goToLine', { line: parsed.line })}
+                        {t('quickOpen.goToLine', { line: parsed.line })}
                       </span>
                       <span class="truncate text-[12px] text-faint">{screen.title}</span>
                     </Command.Item>
@@ -226,6 +250,33 @@
               {:else}
                 <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
                   {t('quickOpen.typeLine')}
+                </p>
+              {/if}
+            {:else if parsed.kind === 'symbols'}
+              {#if symbols.length > 0}
+                <Command.Group>
+                  <Command.GroupHeading class={heading}>{t('quickOpen.symbols')}</Command.GroupHeading>
+                  <Command.GroupItems>
+                    {#each symbols as symbol, i (symbolValue(symbol, i))}
+                      <Command.Item
+                        value={symbolValue(symbol, i)}
+                        class={item}
+                        onSelect={() => goToSymbol(symbol)}
+                        data-quick-symbol={symbol.name}
+                      >
+                        <Hash
+                          class="text-faint"
+                          style="margin-left: {parsed.text ? 0 : symbol.depth * 14}px"
+                        />
+                        <span class="min-w-0 flex-1 truncate">{symbol.name}</span>
+                        <span class="shrink-0 text-[11.5px] text-faint tabular-nums">{symbol.line}</span>
+                      </Command.Item>
+                    {/each}
+                  </Command.GroupItems>
+                </Command.Group>
+              {:else}
+                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                  {screen ? t('quickOpen.noSymbols') : t('quickOpen.noFileSymbols')}
                 </p>
               {/if}
             {:else if failed}
@@ -268,6 +319,7 @@
       >
         <span class="flex items-center gap-1.5"><Shortcut keys={['Enter']} />{t('quickOpen.hintOpen')}</span>
         <span class="flex items-center gap-1.5"><Shortcut keys={[':']} />{t('quickOpen.hintLine')}</span>
+        <span class="flex items-center gap-1.5"><Shortcut keys={['@']} />{t('quickOpen.hintSymbol')}</span>
         <span class="ml-auto truncate" role="status" data-quick-status>
           {#if result && !result.complete}
             {t('quickOpen.indexing', { count: result.indexed.toLocaleString() })}
