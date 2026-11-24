@@ -7,13 +7,15 @@
 //!   changes a setting.
 //! - **Closing the window** hides it while the icon is really there ([`keeps`]): chats, shells and
 //!   downloads go on. Without the icon (the setting is off, Windows has no notification area now)
-//!   closing is quitting, so the app can never be left running out of reach.
+//!   closing is quitting, so the app can never be left running out of reach. An icon that Windows
+//!   did not take, or lost, is added again before that is decided.
 //! - **Hidden** means hidden for the pages too: the main webview is set invisible, so the page's
 //!   `visibilityState` follows and its polling stops, and the browser pane's pages are off
 //!   ([`hide_main`], [`show_main`]). Both run on the UI thread, in the window's own process: tao
 //!   keeps its own flag, so nobody else may show the window (instance.rs).
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::image::Image;
@@ -33,6 +35,10 @@ const TRAY_ID: &str = "main";
 const MENU_OPEN: &str = "open";
 const MENU_INBOX: &str = "inbox";
 const MENU_QUIT: &str = "quit";
+/// How often an icon that Windows did not take is added again, and how long apart: the shell can be
+/// too busy for it while the user signs in, which is when the app may start.
+const ADD_AGAIN: u32 = 6;
+const ADD_AGAIN_EVERY: Duration = Duration::from_secs(10);
 
 /// Emitted (event name `open-inbox`) when the user picked Inbox in the tray menu.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -132,7 +138,11 @@ pub fn apply(app: &AppHandle, on: bool) {
     }
     if on {
         match build(app) {
-            Ok(()) => tracing::debug!("tray icon added"),
+            Ok(()) if icon_is_there(app) => tracing::debug!("tray icon added"),
+            Ok(()) => {
+                tracing::info!("Windows did not take the tray icon yet");
+                add_later(app);
+            }
             // Closing the window then quits, as with the setting off.
             Err(e) => tracing::warn!(error = %e, "cannot add the tray icon"),
         }
@@ -183,6 +193,29 @@ fn build(app: &AppHandle) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Adds the icon again: Windows has none. `true` when it has one now. On the UI thread.
+fn add_again(app: &AppHandle) -> bool {
+    drop(app.remove_tray_by_id(TRAY_ID));
+    match build(app) {
+        Ok(()) => icon_is_there(app),
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot add the tray icon");
+            false
+        }
+    }
+}
+
+/// Looks at the icon a few more times; [`refresh`] adds it when it is not there.
+fn add_later(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..ADD_AGAIN {
+            tokio::time::sleep(ADD_AGAIN_EVERY).await;
+            redraw(&app);
+        }
+    });
+}
+
 /// The tray menu (registered once, on the app: a tray icon's own listener would stay after it).
 pub fn on_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
@@ -228,11 +261,15 @@ fn refresh_now(app: &AppHandle) {
     let drawn = tray.set_tooltip(Some(&face.tip)).and_then(|()| {
         if before.is_some_and(|b| b.dot == face.dot) { Ok(()) } else { tray.set_icon(state.icon(app, face.dot)) }
     });
+    drop(tray);
     if let Err(e) = drawn {
-        // The notification area is gone for a moment: it is drawn again with the next change, or
-        // when there is a new one ([`redraw`]).
-        tracing::debug!(error = %e, "cannot draw the tray icon");
-        *state.face() = None;
+        let there = add_again(app);
+        tracing::debug!(error = %e, there, "the tray icon was not there; added it again");
+        if !there {
+            // No notification area for a moment: with the next change, or when there is a new one
+            // ([`redraw`]).
+            *state.face() = None;
+        }
     }
 }
 
@@ -241,7 +278,7 @@ fn refresh_now(app: &AppHandle) {
 pub fn keeps(app: &AppHandle, rt: &Runtime) -> bool {
     keeps_with(
         flag(&rt.store, SettingKey::WindowKeepInTray),
-        || icon_is_there(app),
+        || icon_is_there(app) || add_again(app),
         rt.quit_confirmed.load(std::sync::atomic::Ordering::Acquire),
     )
 }
