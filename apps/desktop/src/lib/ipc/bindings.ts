@@ -475,7 +475,18 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 /**  The managed policy that applies to a chat (W2-12, docs/design/policy.md). */
 { type: "policyViewChanged" } | 
 /**  The CLI's version changed between launches (W3-11). */
-{ type: "cliVersionChanged" } | { type: "other"; value: string };
+{ type: "cliVersionChanged" } | 
+/**
+ *  A `system/init` identical to the process's previous one: the same payload as
+ *  `VendorSessionStarted`, which is stored only for a process's first init and when an
+ *  init changes (E11 = protocol.md P8) (*transient*).
+ */
+{ type: "sessionInfo" } | 
+/**
+ *  The CLI sent an API request and waits for its answer (`system/status`
+ *  `requesting`; P26) (*transient*).
+ */
+{ type: "requesting" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
