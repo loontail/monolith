@@ -170,7 +170,11 @@ pub struct ProfileView {
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
-    rt.store.setting_get(&state_key(id)).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    stored_state(&rt.store, id)
+}
+
+fn stored_state(store: &crate::store::StoreHandle, id: &ProfileId) -> ProfileState {
+    store.setting_get(&state_key(id)).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
 fn save_state(rt: &Runtime, id: &ProfileId, state: &ProfileState) -> Result<(), CommandError> {
@@ -226,7 +230,12 @@ pub(crate) fn get_profile(rt: &Runtime, id: &ProfileId) -> Result<Profile, Comma
 }
 
 pub(crate) fn is_removed(rt: &Runtime, id: &ProfileId) -> bool {
-    load_state(rt, id).removed_at.is_some()
+    removed_in(&rt.store, id)
+}
+
+/// [`is_removed`] without the runtime (the browser's sweep at startup).
+pub(crate) fn removed_in(store: &crate::store::StoreHandle, id: &ProfileId) -> bool {
+    stored_state(store, id).removed_at.is_some()
 }
 
 /// Applies a sign-in check to the stored profile. A changed identity replaces the pin
