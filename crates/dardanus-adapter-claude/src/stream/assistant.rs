@@ -20,6 +20,9 @@
 //!   events count the bytes (one at the start, then every [`TOOL_INPUT_STEP`] bytes).
 //! - **Supersedes (P13).** An `assistant` message whose `supersedes` names earlier message
 //!   uuids retracts their items (`messagesRetracted`, reason `superseded`).
+//! - **Reports (W3-05).** The answer to a typed `/context` or `/usage` carries a structured
+//!   copy (`context_usage`, `usage_report`); its text block's `agentText` carries the
+//!   bounded projection as `contextReport` or `usageReport` ([`super::usage`]).
 
 use dardanus_core::{Event, EventKind, EventSource, ItemId, Timestamp};
 use serde_json::{Value, json};
@@ -29,6 +32,16 @@ use super::{
     MAX_TEXT_BYTES, Mapped, OpenToolInput, Signal, StreamMapper, TOOL_INPUT_STEP, clean_text, s, truncate, u, usage,
 };
 
+/// The structured copy of a `/context` (`context_usage`) or `/usage` (`usage_report`)
+/// answer (TS:1763-1771), as the `agentText` field it becomes: `contextReport` or
+/// `usageReport` ([`super::usage`]).
+fn report(v: &Value) -> Option<(&'static str, Value)> {
+    if let Some(c) = v.get("context_usage").filter(|c| c.is_object()) {
+        return Some(("contextReport", super::usage::context_usage(c)));
+    }
+    v.get("usage_report").filter(|r| r.is_object()).map(|r| ("usageReport", super::usage::usage_report(r)))
+}
+
 impl StreamMapper {
     /// `usageUpdated` for one main-conversation API response, when it changed.
     fn usage_updated(&mut self, us: &Value, model: Option<&str>, ts: Timestamp, out: &mut Mapped) {
@@ -37,6 +50,9 @@ impl StreamMapper {
             + u(us, "cache_creation_input_tokens")
             + u(us, "output_tokens");
         self.context_tokens = Some(total);
+        if let Some(m) = model.filter(|m| !m.is_empty()) {
+            self.context_model = Some(m.to_string());
+        }
         let usage = usage(us);
         if self.last_usage.as_ref() != Some(&usage) {
             self.last_usage = Some(usage.clone());
@@ -89,6 +105,9 @@ impl StreamMapper {
         let open = if streamed && blocks.len() == 1 { self.open_block } else { None };
         let mut next = base;
         let mut items: Vec<String> = Vec::new();
+        // The `/context` and `/usage` answers (main conversation only): their structured
+        // copy rides on the message's text block, which shows it as a table (W3-05).
+        let mut report = if parent.is_none() { report(v) } else { None };
         for (i, block) in blocks.iter().enumerate() {
             let index = open.map_or(base + i, |o| usize::try_from(o).unwrap_or(base + i));
             next = next.max(index + 1);
@@ -110,6 +129,9 @@ impl StreamMapper {
                         with_parent(json!({ "messageId": message_id, "blockIndex": index, "text": clean_text(kept) }));
                     if truncated {
                         p["truncated"] = Value::Bool(true);
+                    }
+                    if let Some((key, value)) = report.take() {
+                        p[key] = value;
                     }
                     let mut e = self.event(ts, EventKind::AgentText, p);
                     e.item_id = Some(ItemId::new(item.clone()));
@@ -495,5 +517,38 @@ mod tests {
             Timestamp(3),
         );
         assert!(again.events.is_empty(), "retracted once");
+    }
+    /// W3-05: a typed `/context` or `/usage` answer carries its structured copy on the text
+    /// block (TS:1763-1771); a subagent's message does not, nor does an ordinary one.
+    #[test]
+    fn context_and_usage_answers_carry_their_reports() {
+        let mut m = mapper();
+        let ctx = m.map(&json!({
+            "type": "assistant", "parent_tool_use_id": null,
+            "message": { "id": "m1", "content": [{ "type": "text", "text": "| Category | Tokens |" }] },
+            "context_usage": { "model": "claude-opus-5-5", "total_tokens": 42_000, "raw_max_tokens": 200_000, "percentage": 21,
+                "categories": [{ "name": "Messages", "tokens": 38_000, "kind": "used" }],
+                "mcp_tools": [], "memory_files": [{ "path": r"C:\src\CLAUDE.md", "type": "Project", "tokens": 800 }], "agents": [] }
+        }), Timestamp(1));
+        let p = &ctx.events[0].payload;
+        assert_eq!(p["text"], "| Category | Tokens |", "the text stays for search and copy");
+        assert_eq!(p["contextReport"]["totalTokens"], 42_000);
+        assert_eq!(p["contextReport"]["memoryFiles"][0]["tokens"], 800);
+        let usage = m.map(&json!({
+            "type": "assistant", "message": { "id": "m2", "content": [{ "type": "text", "text": "Session: 34% used" }] },
+            "usage_report": { "session": { "total_cost_usd": 0.5 }, "rate_limits": { "limits": [{ "kind": "session", "group": "session", "percent": 34, "resets_at": null, "severity": "normal", "is_active": true }] } }
+        }), Timestamp(2));
+        assert_eq!(usage.events[0].payload["usageReport"]["limits"][0]["percent"], 34.0);
+        let sub = m.map(&json!({
+            "type": "assistant", "parent_tool_use_id": "toolu_9",
+            "message": { "id": "m3", "content": [{ "type": "text", "text": "x" }] }, "context_usage": { "total_tokens": 1 }
+        }), Timestamp(3));
+        assert!(sub.events[0].payload.get("contextReport").is_none());
+        let plain = m.map(
+            &json!({ "type": "assistant", "message": { "id": "m4", "content": [{ "type": "text", "text": "hi" }] } }),
+            Timestamp(4),
+        );
+        let keys: Vec<&String> = plain.events[0].payload.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["blockIndex", "messageId", "text"]);
     }
 }
