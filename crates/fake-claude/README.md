@@ -52,7 +52,7 @@ Errors, all with exit 1:
 | Bad choice (`--permission-mode`, `--input-format`, `--output-format`) | `... is invalid. Allowed choices are ...` |
 | Bad `--session-id` | `Error: Invalid session ID. Must be a valid UUID.` |
 | `--session-id` whose transcript exists | `Error: Session ID <id> is already in use.` |
-| Unknown `--resume` id | `No conversation found with session ID: <id>` |
+| Unknown `--resume` id | `No conversation found with session ID: <id>`; with `CLAUDE_CODE_STARTUP_FAILURE_RESULTS=1` and stream-json output also a `result` `error_during_execution` with that text in `errors` and no `startup_failure_reason` (V1) |
 | Bad number for `--max-turns` or `--max-budget-usd` | `... is invalid.` |
 | Bad `--setting-sources` entry | `Invalid setting source` |
 

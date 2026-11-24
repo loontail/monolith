@@ -10,6 +10,11 @@
 //! after background work (V1, spike-v1.md F6). It gives no event, only
 //! [`Signal::EmptyResult`].
 //!
+//! A failed result before the process's first init is a refused start (nothing ran):
+//! `turnFailed` says `startFailed`, and `startupFailureReason` is the CLI's
+//! `startup_failure_reason` or, where it sends none (a conversation it does not know, V1
+//! F14), [`start_reason`] of the errors.
+//!
 //! Both turn events carry what the result says about the turn beyond its outcome:
 //! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …; an `aborted_*`
 //! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
@@ -35,6 +40,13 @@ use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, trunc
 /// What starts an internal diagnostic the CLI puts into `errors` (V1, spike-v1.md F5); it is
 /// never shown, stored or logged.
 const DIAGNOSTIC: &str = "[ede_diagnostic]";
+
+/// Why a start was refused, from the errors of a result without `startup_failure_reason`
+/// (V1, a3-resume-missing:2): `conversationNotFound`; `None` for anything else (the errors
+/// are the message).
+fn start_reason(errors: &[String]) -> Option<&'static str> {
+    errors.iter().any(|e| e.starts_with("No conversation found with session ID")).then_some("conversationNotFound")
+}
 
 /// Models listed in `modelUsage` at most.
 const MAX_MODEL_ROWS: usize = 20;
@@ -177,8 +189,13 @@ impl StreamMapper {
             };
             let subtype = if subtype == "success" { "api_error" } else { subtype };
             let mut p = json!({ "subtype": subtype, "message": message, "durationMs": v.get("duration_ms"), "numTurns": v.get("num_turns") });
-            if let Some(reason) = s(v, "startup_failure_reason") {
-                p["startupFailureReason"] = Value::String(reason.to_string());
+            let named = s(v, "startup_failure_reason").map(|r| clean_text(truncate(r, 64).0));
+            let start = self.last_init.is_none() && answered.is_empty() && !aborted;
+            if let Some(reason) = named.or_else(|| start_reason(&errors).filter(|_| start).map(str::to_string)) {
+                p["startupFailureReason"] = Value::String(reason);
+            }
+            if start {
+                p["startFailed"] = Value::Bool(true);
             }
             if let Some(status) = v.get("api_error_status").filter(|x| !x.is_null()) {
                 p["apiErrorStatus"] = status.clone();
@@ -381,6 +398,31 @@ mod tests {
         }
         let none = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(4));
         assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
+    }
+
+    /// F14 (spike-v1.md, a3-resume-missing:2): a refused start names no reason; the errors do.
+    #[test]
+    fn a_refused_start_takes_its_reason_from_the_errors() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a3-resume-missing.ndjson");
+        let frame: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+        let mut m = mapper();
+        let out = m.map(&frame["line"], Timestamp(1));
+        assert_eq!(kinds(&out), vec![EventKind::TurnFailed]);
+        let p = &out.events[0].payload;
+        assert_eq!(p["startupFailureReason"], "conversationNotFound");
+        assert_eq!(p["startFailed"], true);
+        assert!(p["message"].as_str().unwrap().starts_with("No conversation found with session ID"));
+        // The CLI's own reason wins; other errors are the message only.
+        let own = m.map(&json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["x"], "startup_failure_reason": "org_pin_mismatch" }), Timestamp(2));
+        assert_eq!(own.events[0].payload["startupFailureReason"], "org_pin_mismatch");
+        let other = m.map(&json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Disk full"] }), Timestamp(3));
+        assert!(other.events[0].payload.get("startupFailureReason").is_none());
+        assert_eq!(other.events[0].payload["startFailed"], true);
+        // After the first init a failed turn is a failed turn, whatever it says.
+        m.map(&json!({ "type": "system", "subtype": "init", "session_id": "s", "model": "m" }), Timestamp(4));
+        let turn = m.map(&json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["No conversation found with session ID: x"], "user_message_uuids": ["u"] }), Timestamp(5));
+        assert!(turn.events[0].payload.get("startFailed").is_none());
+        assert!(turn.events[0].payload.get("startupFailureReason").is_none());
     }
 
     /// F6 (spike-v1.md, b4-fork:8): the empty result of a resumed conversation is no turn; the

@@ -95,6 +95,9 @@ export type ConversationEvent =
       subtype: string;
       message: string;
       interrupted: boolean;
+      /** The process refused to start (no turn ran); the CLI's reason when it has one. */
+      startFailed: boolean;
+      startReason: string | null;
       queuedTurns: number;
       origin: TurnOrigin | null;
       credentialExpiresAt: number | null;
@@ -237,6 +240,8 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     subtype: text(p.subtype) || 'error',
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
+    startFailed: p.startFailed === true,
+    startReason: str(p.startupFailureReason),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),
     credentialExpiresAt: num(p.credentialExpiresAt),

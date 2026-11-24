@@ -410,6 +410,44 @@ async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_i
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// F14 (V1, a3-resume-missing): a conversation the CLI does not know refuses the start with a
+/// result that names no reason; the errors do, and the chat says so.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resume_of_an_unknown_conversation_says_why_it_did_not_start() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let config = profile.home_dir.clone().unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    // The transcript is in another project's folder: Dardanus finds it, the fake does not.
+    let id = chat.vendor_session().unwrap();
+    let projects = config.join("projects");
+    let old = std::fs::read_dir(&projects)
+        .unwrap()
+        .flatten()
+        .map(|d| d.path().join(format!("{id}.jsonl")))
+        .find(|p| p.is_file())
+        .expect("the transcript");
+    std::fs::create_dir_all(projects.join("elsewhere")).unwrap();
+    std::fs::rename(&old, projects.join("elsewhere").join(format!("{id}.jsonl"))).unwrap();
+
+    let from = rec.mark();
+    let sent = chat.send(text("are you there")).await;
+    let failed = rec.next_kind(from, EventKind::TurnFailed).await;
+    assert_eq!(failed.payload["startFailed"], true, "{}", failed.payload);
+    assert_eq!(failed.payload["startupFailureReason"], "conversationNotFound");
+    assert!(failed.payload["message"].as_str().unwrap().contains(&id));
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["exitCode"], 1);
+    rec.wait_from(from, "error", |e| state(e, "error")).await;
+    assert!(!chat.is_running());
+    drop(sent);
+}
+
 /// F6 (V1, b4-fork): a conversation resumed after background work sends an empty result
 /// before its first turn. It is no turn: no `turnCompleted` (so no footer and no "finished"),
 /// and the chat stays working until the user's own turn ends.

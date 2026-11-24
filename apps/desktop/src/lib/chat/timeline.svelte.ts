@@ -268,6 +268,8 @@ export class FailedItem {
     readonly key: string,
     readonly subtype: string,
     readonly message: string,
+    /** The process refused to start: why, when it is known (F14). */
+    readonly start: { reason: string | null } | null = null,
   ) {}
 }
 
@@ -990,7 +992,12 @@ export class ChatTimeline {
           null,
           interrupted
             ? new NoticeItem(`notice:${e.seq || e.ts}`, 'interrupted')
-            : new FailedItem(`fail:${e.seq || e.ts}`, e.subtype, e.message),
+            : new FailedItem(
+                `fail:${e.seq || e.ts}`,
+                e.subtype,
+                e.message,
+                e.startFailed ? { reason: e.startReason } : null,
+              ),
         );
         this.#turnText = [];
         this.#lastStep = e.ts;
