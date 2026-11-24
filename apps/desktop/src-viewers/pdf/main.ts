@@ -1,4 +1,4 @@
-// The PDF viewer page (W4-01; ADR 0019; ide-program §2.6). pdf.js 6.5.438, pinned, runs here,
+// The PDF viewer page (W4-01; ADR 0020; ide-program §2.6). pdf.js 6.5.438, pinned, runs here,
 // in a frame of the viewer origin with no IPC; the parent sends the bytes (transferred) or,
 // above 64 MiB, a capability URL for this one file, and commands from its toolbar.
 //

@@ -2,7 +2,8 @@
   // The `preview` tab (W3-06b; docs/design/ide-layout.md §2.1): one file of a root in the
   // viewer its kind wants: images and SVG (as <img>, never inline), video and audio with
   // Range, Markdown, a JSON tree, a CSV grid, large texts and logs, bytes in hex, or the
-  // facts of a file only its own app shows (PDF, office, archives: W4-01 and W5-05 later).
+  // facts of a file only its own app shows (office, archives: W5-05 later). PDF and static
+  // HTML show in viewer frames (W4-01).
   // The file is asked for again each time the tab comes on screen. Every viewer is its own
   // chunk, loaded the first time one shows.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';

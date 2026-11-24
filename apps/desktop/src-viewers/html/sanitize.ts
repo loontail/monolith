@@ -1,4 +1,4 @@
-// Prepares a static HTML document for the view (W4-01; ADR 0019; ide I8). The document shows
+// Prepares a static HTML document for the view (W4-01; ADR 0020; ide I8). The document shows
 // in a nested frame sandboxed without scripts (`sandbox=""`), under this page's CSP
 // (no connections, images, fonts and media only as data: and blob:), so nothing it holds can
 // run or reach the network. This pass is the second line, and it makes the page look right:

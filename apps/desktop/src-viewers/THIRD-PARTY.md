@@ -1,6 +1,6 @@
 # Bundled third-party files of the viewer pages
 
-Reviewed by hand (brief 12.4, W4-01, ADR 0019). `scripts/assets.mjs` is the list the build
+Reviewed by hand (brief 12.4, W4-01, ADR 0020). `scripts/assets.mjs` is the list the build
 follows, `scripts/build.mjs` refuses any other pdf.js version, and `verifyDist` fails the build
 on anything outside this table. Every licence is on the allow list of `deny.toml`.
 
@@ -12,7 +12,7 @@ on anything outside this table. Every licence is on the allow list of `deny.toml
 | `pdfjs/wasm/openjpeg.wasm`, `openjpeg_nowasm_fallback.js` | OpenJPEG, built by Mozilla | BSD-2-Clause | `pdfjs/wasm/LICENSE_OPENJPEG`, `LICENSE_PDFJS_OPENJPEG` |
 | `pdfjs/wasm/jbig2.wasm`, `jbig2_nowasm_fallback.js` | PDFium's decoder, built by Mozilla | BSD-3-Clause, Apache-2.0 | `pdfjs/wasm/LICENSE_JBIG2`, `LICENSE_PDFJS_JBIG2` |
 | `pdfjs/wasm/qcms_bg.wasm` | qcms, built by Mozilla | MIT | `pdfjs/wasm/LICENSE_QCMS`, `LICENSE_PDFJS_QCMS` |
-| `pdfjs/iccs/CGATS001Compat-v2-micro.icc` | Compact-ICC-Profiles, in `pdfjs-dist` | CC0-1.0 | `pdfjs/iccs/LICENSE` |
+| `pdfjs/iccs/CGATS001Compat-v2-micro.icc` | a colour profile, in `pdfjs-dist` | CC0-1.0 | `pdfjs/iccs/LICENSE` |
 
 `dist/html/` holds only Dardanus's own code.
 

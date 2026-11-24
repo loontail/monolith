@@ -1,4 +1,4 @@
-// The static HTML view's page (W4-01; ADR 0019). The parent sends the document's bytes; this
+// The static HTML view's page (W4-01; ADR 0020). The parent sends the document's bytes; this
 // page parses them into an inert document (DOMParser runs and loads nothing), prepares it
 // (sanitize.ts: scripts and remote addresses out, the root's own images, style sheets and
 // fonts in as data: addresses, which the parent reads through the guard), and shows the

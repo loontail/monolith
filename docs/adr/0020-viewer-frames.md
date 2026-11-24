@@ -92,7 +92,7 @@ A folder in `src-viewers/`, a `Page` with its policy in `viewproto.rs`, the page
 * Bad, because the safety of the origin rests on `is_local_url` (T24). The gate has a mock-runtime test, and a test that fails when Cargo.lock's Tauri stack differs from the last recorded live probe.
 * Bad, because with the frame's CSP switched off, the ACL-exempt channel fetch still answers (T17); only the CSP keeps a frame from it.
 * Bad, because the viewers' build must run before a build that should have them. `tauri dev` and `tauri build` do it; a plain `cargo build` embeds whatever is in `dist/`.
-* Neutral: the handler runs on the UI thread, from memory.
+* Neutral: the handler runs on the UI thread, from memory. It is Windows-only: elsewhere the install is refused, `viewer_status` says `noHandler`, and the UI offers the file's own app (ADR 0019, "refuse, never approximate").
 
 ### Confirmation
 
