@@ -91,6 +91,41 @@ fn terminate_and_drop_end_the_whole_job() {
     assert!(grand.ended_within(Duration::from_secs(10)), "drop leaves no descendant");
 }
 
+/// What an ended child left running lives on after `finish`, as after a terminal command, and
+/// ends with `end_tree`.
+#[test]
+fn finish_leaves_what_the_child_started_and_end_tree_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = || {
+        let child = PipeChild::spawn(&config(dir.path(), &["leave"])).unwrap();
+        let out = lines(child.take_stdout().unwrap());
+        let line = out.recv_timeout(TIMEOUT).unwrap();
+        let pid: u32 = line.strip_prefix("GRANDCHILD ").and_then(|p| p.trim().parse().ok()).expect(&line);
+        (child, ProcessProbe::open(pid))
+    };
+    let (child, left) = start();
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(0), "the child ended by itself");
+    child.finish();
+    let survived = !left.ended_within(Duration::from_millis(500));
+    left.kill();
+    assert!(survived, "what the child left running ended with its job");
+
+    let (child, left) = start();
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(0));
+    assert!(child.end_tree(Duration::from_secs(10)), "something of the job is left");
+    assert!(left.ended_within(Duration::from_secs(1)));
+}
+
+#[test]
+fn a_below_normal_child_runs_like_any_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = config(dir.path(), &["exit", "5"]);
+    c.below_normal = true;
+    c.quiet = true;
+    let child = PipeChild::spawn(&c).unwrap();
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(5));
+}
+
 #[test]
 fn with_silent_breakaway_only_the_child_ends_with_the_job() {
     // BT-11: the sign-in's job; a browser the CLI starts is a plain CreateProcess child.

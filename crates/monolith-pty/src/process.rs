@@ -44,11 +44,25 @@ pub struct PipeConfig {
     /// default). Only for the no-console sign-in: the browser `claude auth login` starts
     /// must outlive it, also on Cancel (BT-11). Ending the job then ends the child only.
     pub silent_breakaway: bool,
+    /// Below-normal priority (off by default): work nobody waits for.
+    pub below_normal: bool,
+    /// Started many times a minute (git's reads): the spawn is logged at debug level only.
+    pub quiet: bool,
 }
 
 impl PipeConfig {
     pub fn new(program: PathBuf, args: Vec<String>, env: Vec<(String, String)>, cwd: PathBuf) -> PipeConfig {
-        PipeConfig { program, args, env, cwd, job: true, breakaway_ok: false, silent_breakaway: false }
+        PipeConfig {
+            program,
+            args,
+            env,
+            cwd,
+            job: true,
+            breakaway_ok: false,
+            silent_breakaway: false,
+            below_normal: false,
+            quiet: false,
+        }
     }
 }
 
@@ -77,7 +91,11 @@ impl PipeChild {
     pub fn spawn(config: &PipeConfig) -> Result<PipeChild> {
         crate::validate_process(&config.program, &config.args, &config.env, &config.cwd)?;
         let spawned = imp::spawn(config)?;
-        tracing::info!(pid = spawned.pid, job = config.job, "process: spawned on pipes");
+        if config.quiet {
+            tracing::debug!(pid = spawned.pid, job = config.job, "process: spawned on pipes");
+        } else {
+            tracing::info!(pid = spawned.pid, job = config.job, "process: spawned on pipes");
+        }
         Ok(PipeChild {
             pid: spawned.pid,
             inner: spawned.handles,
@@ -115,6 +133,18 @@ impl PipeChild {
     pub fn terminate(&self) {
         self.inner.terminate();
     }
+
+    /// Ends the child and everything in its job, then waits up to `timeout` until none of it
+    /// runs any more. True when the whole tree is gone.
+    pub fn end_tree(&self, timeout: Duration) -> bool {
+        self.inner.end_tree(timeout)
+    }
+
+    /// The child ended by itself: lets its job go without ending what the child left running
+    /// (a build daemon a git hook started lives on, as after a terminal command).
+    pub fn finish(self) {
+        self.inner.release();
+    }
 }
 
 impl Drop for PipeChild {
@@ -130,14 +160,14 @@ mod imp {
     use std::fs::File;
     use std::mem::size_of;
     use std::sync::Mutex;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::Threading::{
-        CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, EXTENDED_STARTUPINFO_PRESENT,
-        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
-        STARTUPINFOEXW,
+        BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
+        EXTENDED_STARTUPINFO_PRESENT, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+        PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
     };
     use windows::core::{PCWSTR, PWSTR};
 
@@ -167,6 +197,33 @@ mod imp {
                         self.process.kill();
                     }
                 }
+            }
+        }
+
+        pub(super) fn end_tree(&self, timeout: Duration) -> bool {
+            let deadline = Instant::now() + timeout;
+            let job = super::lock(&self.job);
+            let Some(job) = job.as_ref() else {
+                self.process.kill();
+                return self.process.wait(Some(timeout)).is_some();
+            };
+            job.terminate();
+            loop {
+                if job.active() == Some(0) {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        pub(super) fn release(&self) {
+            if let Some(job) = super::lock(&self.job).take()
+                && let Err(e) = job.release()
+            {
+                tracing::warn!(error = %e, "process: the job could not be let go of and was ended");
             }
         }
     }
@@ -238,6 +295,10 @@ mod imp {
         si.StartupInfo.hStdError = handle(&child_err);
         si.lpAttributeList = attrs.ptr();
 
+        let mut flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW;
+        if config.below_normal {
+            flags |= BELOW_NORMAL_PRIORITY_CLASS;
+        }
         let mut pi = PROCESS_INFORMATION::default();
         // SAFETY: every pointer is NUL-terminated or sized and outlives the call; only the
         // listed handles are inherited.
@@ -248,7 +309,7 @@ mod imp {
                 None,
                 None,
                 true,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                flags,
                 Some(env_block.as_ptr().cast::<c_void>()),
                 PCWSTR(cwd_w.as_ptr()),
                 &si.StartupInfo,
@@ -286,6 +347,10 @@ mod imp {
             None
         }
         pub(super) fn terminate(&self) {}
+        pub(super) fn end_tree(&self, _timeout: Duration) -> bool {
+            false
+        }
+        pub(super) fn release(&self) {}
     }
 
     pub(super) struct Spawned {
