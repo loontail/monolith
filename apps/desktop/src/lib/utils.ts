@@ -15,7 +15,14 @@ export const twMergeExtension = {
       shadow: ['pop', 'window'],
     },
     classGroups: {
-      'bg-color': ['surface-ground', 'surface-side', 'surface-card', 'surface-detail', 'surface-paper'],
+      'bg-color': [
+        'surface-ground',
+        'surface-side',
+        'surface-card',
+        'surface-detail',
+        'surface-paper',
+        'surface-own',
+      ],
       z: ['z-sticky', 'z-bar', 'z-resize', 'z-float', 'z-window', 'z-dialog', 'z-pop', 'z-notice', 'z-tip'],
     },
   },

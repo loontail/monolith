@@ -4,6 +4,7 @@
   import { mergeProps, Switch } from 'bits-ui';
   import { cn } from '$lib/utils';
   import Pressable from './Pressable.svelte';
+  import { rowLabel } from './row-label';
   import Spinner from './Spinner.svelte';
   import type { SwitchProps } from './types';
 
@@ -21,6 +22,9 @@
     ...rest
   }: SwitchProps = $props();
 
+  // In a settings row it is called as the row, unless it has a name of its own.
+  const row = rowLabel();
+
   function set(next: boolean): void {
     if (onchange) onchange(next);
     else checked = next;
@@ -32,8 +36,8 @@
     <Pressable
       bind:ref
       aria-label={label}
-      aria-labelledby={labelledby}
-      aria-describedby={describedby}
+      aria-labelledby={labelledby ?? (label === undefined ? row?.labelledby : undefined)}
+      aria-describedby={describedby ?? row?.describedby}
       {...mergeProps(props, rest)}
       {why}
       {busy}

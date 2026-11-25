@@ -18,6 +18,7 @@
 
 <script lang="ts">
   import { cn } from '$lib/utils';
+  import { rowLabel } from './row-label';
   import type { InputProps } from './types';
 
   let {
@@ -32,6 +33,9 @@
     'data-measure': measure,
     ...rest
   }: InputProps & { 'data-measure'?: string } = $props();
+
+  // In a settings row it is called as the row, unless it has a name of its own.
+  const row = rowLabel();
 
   /** A press beside the text is a press on it. */
   function focus(event: MouseEvent & { currentTarget: HTMLElement }): void {
@@ -53,6 +57,8 @@
     autocomplete="off"
     spellcheck="false"
     aria-invalid={invalid ? 'true' : undefined}
+    aria-labelledby={rest['aria-label'] === undefined ? row?.labelledby : undefined}
+    aria-describedby={row?.describedby}
     {...rest}
     class={cn(
       'h-full min-w-0 flex-1 bg-transparent text-ellipsis outline-none placeholder:text-faint',
