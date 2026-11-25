@@ -81,6 +81,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.'], {
   'link.account.wrongKind': 'That is an API key sign-in. Monolith needs a subscription.',
   'link.account.refused': 'Your organization does not allow this sign-in',
   'link.account.failed': 'The sign-in could not be checked',
+  'link.account.later': '{account} was not linked. Its sign-in is removed at the next start: {reason}',
   'link.account.looking': 'Looking for {program}',
   'link.account.tooOld': '{program} {version} is too old, {required} or later is needed',
   'link.account.install': 'How to install',

@@ -45,6 +45,8 @@ export interface LinkDeps {
   changed(): Promise<void>;
   /** A new account is there, or an account's sign-in ended in another state than before. */
   done(id: ProfileId, linked: boolean): void;
+  /** A cancelled link's folder could not be signed out or deleted now; the next start does it. */
+  cleanupLater(label: string, reason: string): void;
 }
 
 /** What to do once a new account is linked, besides showing it. */
@@ -192,12 +194,19 @@ export class LinkStore {
     const linkId = this.#linkId;
     const running = this.#running;
     const kind = this.kind;
+    const label = this.label.trim();
     this.#reset();
-    if (kind === 'link' && linkId !== null)
-      this.#closing = call(() => this.#deps.rt().profiles.linkCancel(linkId)).then(() =>
-        this.#deps.changed(),
-      );
+    if (kind === 'link' && linkId !== null) this.#cancelLink(linkId, label);
     else running?.cancel();
+  }
+
+  /** The core ends the link; what it could not clean up now is said. */
+  #cancelLink(linkId: string, label: string): void {
+    this.#closing = call(() => this.#deps.rt().profiles.linkCancel(linkId)).then(async (result) => {
+      if (result.status === 'error' && result.error.code === 'linkCleanupLater')
+        this.#deps.cleanupLater(label, result.error.message);
+      await this.#deps.changed();
+    });
   }
 
   /** After a UI reload: the sign-in that still runs is on screen again. */
@@ -255,12 +264,12 @@ export class LinkStore {
     }
     const { rt } = this.#deps;
     const on = this.#handler(run);
+    const label = this.label.trim();
     let result: Result<SignInRun | LinkRun>;
     if (kind === 'link') {
       await this.#closing;
       if (run !== this.#run) return;
       const linkId = this.#linkId;
-      const label = this.label.trim();
       result = await call<LinkRun>(() =>
         linkId === null
           ? rt().profiles.linkStart(label, mode, on)
@@ -274,7 +283,7 @@ export class LinkStore {
     }
     if (run !== this.#run) {
       // Cancelled, or started anew, while it started.
-      if (result.status === 'ok') this.#drop(kind, result.data);
+      if (result.status === 'ok') this.#drop(kind, label, result.data);
       return;
     }
     if (result.status === 'error') {
@@ -288,11 +297,10 @@ export class LinkStore {
     this.#watch();
   }
 
-  #drop(kind: 'link' | 'again', run: SignInRun | LinkRun): void {
+  #drop(kind: 'link' | 'again', label: string, run: SignInRun | LinkRun): void {
     if (kind === 'link' && 'linkId' in run) {
       // Cancelled before the core said which link it is.
-      if (this.#linkId !== run.linkId)
-        this.#closing = call(() => this.#deps.rt().profiles.linkCancel(run.linkId));
+      if (this.#linkId !== run.linkId) this.#cancelLink(run.linkId, label);
     } else run.cancel();
   }
 

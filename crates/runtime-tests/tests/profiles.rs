@@ -13,7 +13,7 @@ use common::chat::*;
 use common::*;
 use monolith_adapter_claude::ClaudeAdapter;
 use monolith_adapter_claude::adapter::error_code;
-use monolith_adapter_claude::signin::{LINK_MARKER, SignInVerdict};
+use monolith_adapter_claude::signin::{LINK_MARKER, LeftLink, SignInVerdict};
 use monolith_core::{Profile, ProfileId, Timestamp};
 use monolith_pty::PtyEvent;
 
@@ -160,10 +160,12 @@ async fn a_new_profile_is_a_link_until_it_is_stored() {
     let kept: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         kept,
-        serde_json::json!({ "provider": "claude", "label": "Claude Work", "color": "#8457c9", "createdAt": 5 })
+        serde_json::json!({
+            "provider": "claude", "label": "Claude Work", "color": "#8457c9", "createdAt": 5, "cancelled": false
+        })
     );
-    let pending = h.adapter.pending_links();
-    assert_eq!(pending, std::slice::from_ref(&profile));
+    let left = |profile: &Profile, cancelled: bool| vec![LeftLink { profile: profile.clone(), cancelled }];
+    assert_eq!(h.adapter.pending_links(), left(&profile, false));
     assert_eq!(h.adapter.check_sign_in(&profile).await.unwrap().verdict, SignInVerdict::NotSignedIn);
 
     let login = h.adapter.login_process(&profile).unwrap();
@@ -178,7 +180,15 @@ async fn a_new_profile_is_a_link_until_it_is_stored() {
     // Stored: no link any more. Idempotent.
     h.adapter.clear_link_marker(&profile.id).unwrap();
     h.adapter.clear_link_marker(&profile.id).unwrap();
-    assert_eq!(h.adapter.pending_links(), std::slice::from_ref(&other));
+    assert_eq!(h.adapter.pending_links(), left(&other, false));
+    assert!(h.adapter.mark_link_cancelled(&profile.id).is_err(), "no link: nothing to cancel");
+
+    // A cancel is kept in the marker, which keeps the rest.
+    h.adapter.mark_link_cancelled(&other.id).unwrap();
+    assert_eq!(h.adapter.pending_links(), left(&other, true));
+    let root = h.paths.profile_root(&other.id);
+    let names: Vec<_> = std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!names.iter().any(|n| n.to_string_lossy().ends_with(".next")), "{names:?}");
 
     // An API key is no subscription; the folder is signed out and goes.
     let key = h.with_options(knobs().knob("FAKE_CLAUDE_LOGIN_AS", "api_key"));

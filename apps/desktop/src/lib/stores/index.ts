@@ -96,6 +96,8 @@ export const link: LinkStore = new LinkStore({
     if (linked || accounts.view(id)?.signIn === 'identityChanged')
       ui.openSettings('aiAccounts', { account: id });
   },
+  cleanupLater: (label, reason) =>
+    void notices.push('error', i18n.t('link.account.later', { account: label, reason })),
 });
 export const accounts: AccountsStore = new AccountsStore({
   rt: runtime,

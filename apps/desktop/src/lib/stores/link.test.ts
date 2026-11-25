@@ -63,12 +63,14 @@ function world(over: Partial<Runtime['profiles']> = {}) {
   };
   const rt: Runtime = { ...notConnected, available: true, profiles };
   const changed = vi.fn(async () => {});
+  const later: [string, string][] = [];
   const store = new LinkStore({
     rt: () => rt,
     labels: () => ['Claude Personal'],
     view: () => undefined,
     changed,
     done: (id, linked) => void done.push([id, linked]),
+    cleanupLater: (label, reason) => void later.push([label, reason]),
   });
   return {
     store,
@@ -77,6 +79,7 @@ function world(over: Partial<Runtime['profiles']> = {}) {
     cancelled,
     done,
     changed,
+    later,
     setStatus: (s: PendingLinkView | null) => (status = s),
     last: () => started.at(-1) as Started,
   };
@@ -224,6 +227,42 @@ describe('linking an account', () => {
     await w.store.signIn();
     old.on({ type: 'linkEnded', code: 'failed', message: 'late' });
     expect(w.store.state).toBe('browser');
+    expect(w.later).toEqual([]);
+  });
+
+  it('a cancel the core cannot clean up now is said, with the name and the reason', async () => {
+    const w = world({ linkCancel: vi.fn(async () => refused('linkCleanupLater')) });
+    w.store.open();
+    w.store.edit(' Claude Side ');
+    await w.store.signIn();
+    w.store.cancel();
+    await flush();
+    expect(w.later).toEqual([['Claude Side', 'refused: linkCleanupLater']]);
+    expect(w.changed).toHaveBeenCalled();
+    expect(w.store.kind).toBeNull();
+
+    // Cancelled while the core made it: the same.
+    let made: (run: Result<LinkRun>) => void = () => {};
+    const early = world({
+      linkStart: vi.fn(() => new Promise<Result<LinkRun>>((resolve) => (made = resolve))),
+      linkCancel: vi.fn(async () => refused('linkCleanupLater')),
+    });
+    early.store.open();
+    const starting = early.store.signIn();
+    await flush();
+    early.store.cancel();
+    made(ok({ terminal: null, cancel: () => {}, linkId: 'link-1' }));
+    await starting;
+    await flush();
+    expect(early.later).toEqual([['Claude Work', 'refused: linkCleanupLater']]);
+
+    // Any other answer says nothing more.
+    const gone = world({ linkCancel: vi.fn(async () => refused('noLink')) });
+    gone.store.open();
+    await gone.store.signIn();
+    gone.store.cancel();
+    await flush();
+    expect(gone.later).toEqual([]);
   });
 
   it('“Open again” and “Use a console” start over in the same link; the console starts once', async () => {

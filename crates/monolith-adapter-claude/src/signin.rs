@@ -9,7 +9,8 @@
 //! **Linking** (docs/design/redesign/accounts-settings.md 6.4): a new profile's folder carries a
 //! marker ([`LINK_MARKER`]) from its first moment on, and the marker goes once the account is
 //! stored. A folder with a marker and no stored account is a link that did not end: the next start
-//! finds it ([`ClaudeAdapter::pending_links`]).
+//! finds it ([`ClaudeAdapter::pending_links`]). A cancel says so in the marker before it does
+//! anything else ([`ClaudeAdapter::mark_link_cancelled`]): such a folder is never stored.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -90,6 +91,17 @@ struct LinkMarker {
     label: String,
     color: String,
     created_at: Timestamp,
+    /// The user cancelled the link.
+    cancelled: bool,
+}
+
+/// A link that did not end, as the next start finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftLink {
+    /// Not stored; no label when the marker could not be read (nothing was signed in under it).
+    pub profile: Profile,
+    /// The user cancelled it: it is never stored, whatever its sign-in says.
+    pub cancelled: bool,
 }
 
 /// How long `claude auth logout` may run before Monolith stops waiting (never killed).
@@ -120,6 +132,7 @@ impl ClaudeAdapter {
             label,
             color: color.to_string(),
             created_at: now,
+            cancelled: false,
         };
         self.write_link_marker(&id, &marker)?;
         profiles::create_profile(paths, &id, None)?;
@@ -154,6 +167,24 @@ impl ClaudeAdapter {
         file.write_all(&text).and_then(|()| file.sync_all()).map_err(io)
     }
 
+    /// The user cancelled the link: from now on its folder is never stored, whatever its sign-in
+    /// says, also by the next start when the app ends before the folder is gone. The marker is
+    /// replaced as a whole (a new file, synced, renamed over it).
+    pub fn mark_link_cancelled(&self, id: &ProfileId) -> Result<(), AdapterError> {
+        let io = |e: std::io::Error| AdapterError::Io(e.to_string());
+        let path = self.link_marker(id);
+        let text = std::fs::read(&path).map_err(io)?;
+        let mut marker: LinkMarker =
+            serde_json::from_slice(&text).map_err(|e| AdapterError::Io(format!("the link's marker: {e}")))?;
+        marker.cancelled = true;
+        let text = serde_json::to_vec(&marker).map_err(|e| AdapterError::Io(e.to_string()))?;
+        let next = path.with_extension("json.next");
+        let mut file = std::fs::File::create(&next).map_err(io)?;
+        file.write_all(&text).and_then(|()| file.sync_all()).map_err(io)?;
+        drop(file);
+        std::fs::rename(&next, &path).map_err(io)
+    }
+
     /// The account is stored: its folder is no link any more. Idempotent.
     pub fn clear_link_marker(&self, id: &ProfileId) -> Result<(), AdapterError> {
         match std::fs::remove_file(self.link_marker(id)) {
@@ -164,7 +195,7 @@ impl ClaudeAdapter {
 
     /// The links that did not end (blocking): every profile folder with a marker. A marker that
     /// cannot be read gives no label; nothing was signed in under it (it is written first).
-    pub fn pending_links(&self) -> Vec<Profile> {
+    pub fn pending_links(&self) -> Vec<LeftLink> {
         let Ok(entries) = std::fs::read_dir(self.config.paths.profiles()) else { return Vec::new() };
         entries
             .flatten()
@@ -178,8 +209,10 @@ impl ClaudeAdapter {
                     label: String::new(),
                     color: String::new(),
                     created_at: Timestamp(0),
+                    cancelled: false,
                 });
-                Some(self.linking_profile(&id, marker))
+                let cancelled = marker.cancelled;
+                Some(LeftLink { profile: self.linking_profile(&id, marker), cancelled })
             })
             .collect()
     }
