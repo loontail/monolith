@@ -142,7 +142,7 @@ impl GitHostId {
 impl BrowserProfileId {
     /// A new random id, as [`ProfileId::from_random`].
     pub fn from_random(bytes: [u8; 5]) -> BrowserProfileId {
-        BrowserProfileId(ProfileId::from_random(bytes).0)
+        BrowserProfileId(short_id(bytes))
     }
 
     /// The rule of [`ProfileId::is_valid`]: such ids are safe as folder names.

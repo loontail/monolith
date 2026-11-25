@@ -1,4 +1,4 @@
--- 0006 (gp-1; the lead renumbers at merge): Git profiles
+-- 0006 (gp-1): Git profiles
 -- (docs/design/redesign/git-profiles.md 6.3).
 --
 -- No password and no token is ever in these tables: sign-ins are in Windows Credential Manager,
