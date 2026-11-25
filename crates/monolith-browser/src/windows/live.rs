@@ -1124,6 +1124,77 @@ fn private_ends_with_its_last_tab() {
     live.stop();
 }
 
+/// Ending an identity's browser ends what is still being opened as well: from then on no page of
+/// it opens, its browser is gone and its folder is free (a profile that is cleared, moved or
+/// removed while a page of it opens).
+#[test]
+fn stopping_an_identity_ends_what_is_being_opened() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let me = profile("ab12cd34");
+    let dir = data::identity_dir(tmp.path(), &me).unwrap();
+    let opening = || live.on_ui(|| ui(|u| u.opening > 0));
+    let mut stopped = 0;
+    // Its first page, and one beside another; the creation is somewhere else each time.
+    for (beside, ms) in [(false, 0), (false, 20), (false, 60), (false, 150), (true, 0), (true, 10)] {
+        if beside {
+            live.open(me.clone(), "about:blank");
+        }
+        let opened = std::thread::scope(|scope| {
+            let open = scope.spawn(|| live.try_open(me.clone(), "about:blank"));
+            while !open.is_finished() && !opening() {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(ms));
+            live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+            assert!(data::delete_within(&dir, Duration::from_secs(8)), "its files are free ({beside}, {ms} ms)");
+            open.join().unwrap()
+        });
+        // Open a moment before, or not at all; never after.
+        assert!(matches!(opened, Ok(_) | Err(EngineError::Stopped)), "({beside}, {ms} ms): {opened:?}");
+        stopped += usize::from(opened.is_err());
+        assert_eq!(live.engine.tabs().unwrap(), [], "({beside}, {ms} ms)");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!dir.exists(), "nothing fills it again ({beside}, {ms} ms)");
+        let left = live.on_ui(|| ui(|u| (u.slots.len(), u.ending.len(), u.opening)));
+        assert_eq!(left, (0, 0, 0), "({beside}, {ms} ms)");
+    }
+    assert!(stopped > 0, "none was still being opened");
+    // Nobody waits for two that end at once, and the engine's end answers who waits.
+    let ended = std::thread::scope(|scope| {
+        let open = scope.spawn(|| live.try_open(me.clone(), "about:blank"));
+        while !open.is_finished() && !opening() {
+            std::thread::yield_now();
+        }
+        let both = [scope.spawn(|| live.engine.stop_identity(&me, Duration::ZERO)), {
+            scope.spawn(|| live.engine.stop_identity(&me, Duration::ZERO))
+        }];
+        assert!(both.into_iter().all(|stop| stop.join().unwrap().is_ok()));
+        open.join().unwrap()
+    });
+    assert!(matches!(ended, Ok(_) | Err(EngineError::Stopped)), "{ended:?}");
+    // It opens again as ever.
+    let tab = live.open(me.clone(), "about:blank").id;
+    assert!(process::is_browser(live.pid(tab)));
+    let other = profile("ab12cd35");
+    let cut_off = std::thread::scope(|scope| {
+        let open = scope.spawn(|| live.try_open(other.clone(), "about:blank"));
+        while !open.is_finished() && !opening() {
+            std::thread::yield_now();
+        }
+        let asked = Instant::now();
+        live.engine.shutdown(&|_| Duration::ZERO);
+        let result = open.join().unwrap();
+        assert!(asked.elapsed() < Duration::from_secs(20), "long before its deadline");
+        result
+    });
+    assert!(matches!(cut_off, Ok(_) | Err(EngineError::Stopped)), "{cut_off:?}");
+    assert_eq!(live.engine.tabs().unwrap(), []);
+    live.stop();
+}
+
 /// Renames a folder as soon as the engine's ended processes let go of it.
 fn wait_ended_dir(from: &Path, to: &Path) -> bool {
     let start = Instant::now();
@@ -2085,6 +2156,65 @@ fn choices_and_suspended_tabs() {
     let before = frames();
     live.wait("it renders again", || (frames() > before + 3).then_some(()));
     assert_eq!(live.engine.open_dev_tools(TabId(999)), Err(EngineError::NoTab));
+    live.stop();
+}
+
+/// A change of the user's choices also reaches what is being opened: a tab whose choices were read
+/// before it, and a window a page opens. (Nothing is loaded and nothing can be asked: the only
+/// address is `about:blank`, and every request goes to a dead proxy.)
+#[test]
+fn choices_reach_what_is_being_opened() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let (off, on) = (choices(), EngineChoices { smart_screen: true, ..choices() });
+    let checks = |tab: TabId| {
+        live.with_core(tab, |core| unsafe {
+            let s: ICoreWebView2Settings8 = core.Settings().unwrap().cast().unwrap();
+            com::flag(|b| s.IsReputationCheckingRequired(b))
+        })
+    };
+    let open = |identity: &Identity, choices| {
+        let content = TabContent::Page(Url::parse("about:blank").unwrap());
+        live.engine.open_tab(cleared(), OpenTab { identity: identity.clone(), content, choices }).unwrap().id
+    };
+    // Turned off after the host had read "on": the environment starts without it, too.
+    live.engine.set_choices(off).unwrap();
+    let me = profile("ab12cd34");
+    let tab = open(&me, on);
+    assert!(!checks(tab) && !live.engine.runs_with_other(off));
+    let line = process::command_line_of(live.pid(tab)).unwrap();
+    assert!(line.contains("msSmartScreenProtection"), "{line}");
+    live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+
+    // While the tab is being opened, at whatever point.
+    for ms in [0, 20, 60, 150, 250] {
+        live.engine.set_choices(on).unwrap();
+        let tab = std::thread::scope(|scope| {
+            let open = scope.spawn(|| open(&me, on));
+            while !open.is_finished() && !live.on_ui(|| ui(|u| u.opening > 0)) {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(ms));
+            live.engine.set_choices(off).unwrap();
+            assert!(!live.engine.runs_with_other(off), "{ms} ms");
+            open.join().unwrap()
+        });
+        assert!(!checks(tab) && !live.engine.runs_with_other(off), "{ms} ms");
+        live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+    }
+
+    // A window a page opens has the user's choices, not its opener's.
+    live.engine.set_choices(on).unwrap();
+    let tab = open(&me, on);
+    assert!(checks(tab), "the environment started with it");
+    *lock(&live.engine.shared.choices) = Some(off);
+    live.eval_with(tab, "(window.open('about:blank'), 1)", true);
+    let popup = live.wait("the window", || live.engine.tabs().unwrap().into_iter().find(|t| t.opener == Some(tab))).id;
+    assert!(checks(tab) && !checks(popup));
+    live.engine.set_choices(off).unwrap();
+    assert!(!checks(tab) && !checks(popup));
     live.stop();
 }
 
