@@ -3,6 +3,7 @@
 // line. The types are complete records, so nothing can be listed without a view.
 
 import Book from '@lucide/svelte/icons/book';
+import EyeOff from '@lucide/svelte/icons/eye-off';
 import File from '@lucide/svelte/icons/file';
 import Files from '@lucide/svelte/icons/files';
 import GitBranch from '@lucide/svelte/icons/git-branch';
@@ -147,7 +148,10 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   },
   browser: {
     view: BrowserTab,
-    icon: (tab) => (tab.target ? File : Globe),
+    icon: (tab) => {
+      if (tab.target) return File;
+      return browser.page(tab.id)?.identity.kind === 'private' ? EyeOff : Globe;
+    },
     panels: hasPanels('browser'),
     keep: 'never',
     mark: (tab) => {

@@ -27,8 +27,6 @@ pub const MAX_TABS: usize = 12;
 /// The longest address and title handed to the host.
 pub const MAX_SHOWN_URL: usize = 2048;
 pub const MAX_SHOWN_TITLE: usize = 256;
-/// The largest icon handed to the host (PNG bytes).
-pub const MAX_ICON: usize = 64 * 1024;
 
 /// A tab of this run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -60,12 +58,8 @@ pub struct EngineCapabilities {
     pub downloads: bool,
     /// A local page may load from named web sites.
     pub local_web: bool,
-    /// The sites' icons.
-    pub icons: bool,
     /// The page's developer tools in a window of their own.
     pub dev_tools: bool,
-    /// `DNT` on requests.
-    pub do_not_track: bool,
     /// SmartScreen can be turned on.
     pub smart_screen: bool,
     /// The runtime's own downloads (certificate and filter lists) can be turned off.
@@ -225,22 +219,35 @@ pub enum TabContent {
 }
 
 /// The user's choices for the engine (Settings › Browser). They apply when an identity's
-/// environment starts.
+/// environment starts; what of them reaches a running one is [`BrowserEngine::set_choices`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EngineChoices {
-    /// SmartScreen (D4: asked on first use, off by default).
+    /// SmartScreen (D4: off by default).
     pub smart_screen: bool,
     /// The runtime's own services (component downloads). On by default (the lead's default
     /// after spike-s8; the user may turn them off); tests turn them off, so they make no
     /// request.
     pub runtime_services: bool,
-    /// `DNT: 1` on every request. Off by default.
-    pub do_not_track: bool,
 }
 
 impl Default for EngineChoices {
     fn default() -> EngineChoices {
-        EngineChoices { smart_screen: false, runtime_services: true, do_not_track: false }
+        EngineChoices { smart_screen: false, runtime_services: true }
+    }
+}
+
+impl EngineChoices {
+    /// What SmartScreen can be in an environment that started with these choices while the
+    /// user's are `now`: it can be turned off in open pages, but not on in an environment that
+    /// started without it (the start's arguments cannot be taken back).
+    pub fn smart_screen_now(self, now: EngineChoices) -> bool {
+        self.smart_screen && now.smart_screen
+    }
+
+    /// Whether an environment that started with these choices works with others than `now`
+    /// until it ends.
+    pub fn differs_while_running(self, now: EngineChoices) -> bool {
+        self.runtime_services != now.runtime_services || self.smart_screen_now(now) != now.smart_screen
     }
 }
 
@@ -416,11 +423,6 @@ pub enum EngineEvent {
         tab: TabId,
         prompt: PromptId,
     },
-    /// The page's icon changed (PNG as base64); `None` for none.
-    Icon {
-        tab: TabId,
-        png: Option<String>,
-    },
     /// A download the user accepted went on or ended.
     Download {
         download: DownloadInfo,
@@ -443,7 +445,6 @@ impl EngineEvent {
             | EngineEvent::Accelerator { tab, .. }
             | EngineEvent::FocusLeaves { tab, .. }
             | EngineEvent::PromptGone { tab, .. }
-            | EngineEvent::Icon { tab, .. }
             | EngineEvent::Link { tab, .. }
             | EngineEvent::Focused { tab } => *tab,
         }
@@ -511,12 +512,17 @@ pub trait BrowserEngine: Send + Sync {
     /// A PNG of the tab as it is shown.
     fn capture(&self, tab: TabId) -> EngineResult<Vec<u8>>;
 
+    /// Takes the user's choices for the pages that are open: SmartScreen goes off with their
+    /// next navigation, and on again where the environment started with it. The rest waits for
+    /// the identity's next start ([`BrowserEngine::runs_with_other`]).
+    fn set_choices(&self, choices: EngineChoices) -> EngineResult<()>;
+
+    /// An open page works with other choices than these, until it is closed.
+    fn runs_with_other(&self, choices: EngineChoices) -> bool;
+
     /// Closes every tab of an identity and ends its processes, giving them `grace` to write
     /// what is kept.
     fn stop_identity(&self, identity: &Identity, grace: Duration) -> EngineResult<()>;
-
-    /// The identities whose environment was started in this run.
-    fn started(&self) -> BTreeSet<Identity>;
 
     /// Ends everything, on any thread. `grace_for` says how long an identity's processes may
     /// take to write what is kept (zero: end them at once).
@@ -601,7 +607,7 @@ mod tests {
         assert_eq!(event.tab(), TabId(3));
         let tab = TabInfo {
             id: TabId(1),
-            identity: Identity::Clean,
+            identity: Identity::Private,
             opener: None,
             local: false,
             web: Vec::new(),
@@ -634,8 +640,27 @@ mod tests {
         assert_eq!(EngineError::Blocked(BlockReason::Vendor).to_string(), "the address is blocked: vendor");
         assert_eq!(EngineError::Unsupported.code(), "browserUnsupported");
         assert_eq!(EngineError::NoPrompt.code(), "noPrompt");
-        // On by default (the lead's default after spike-s8); the rest is off (D4).
+        // On by default (the lead's default after spike-s8); SmartScreen is off (D4).
         let choices = EngineChoices::default();
-        assert!(choices.runtime_services && !choices.smart_screen && !choices.do_not_track);
+        assert!(choices.runtime_services && !choices.smart_screen);
+    }
+
+    #[test]
+    fn choices_reach_what_runs_as_far_as_they_can() {
+        let of = |smart_screen, runtime_services| EngineChoices { smart_screen, runtime_services };
+        for (started, now, smart_screen, differs) in [
+            (of(false, true), of(false, true), false, false),
+            (of(true, true), of(true, true), true, false),
+            // Off at once.
+            (of(true, true), of(false, true), false, false),
+            // On only from the next start on.
+            (of(false, true), of(true, true), false, true),
+            // The runtime's services, either way, only from the next start on.
+            (of(false, true), of(false, false), false, true),
+            (of(true, false), of(true, true), true, true),
+        ] {
+            assert_eq!(started.smart_screen_now(now), smart_screen, "{started:?} {now:?}");
+            assert_eq!(started.differs_while_running(now), differs, "{started:?} {now:?}");
+        }
     }
 }
