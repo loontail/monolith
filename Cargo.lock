@@ -1157,8 +1157,12 @@ dependencies = [
 name = "fake-git-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
@@ -2780,6 +2784,22 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "monolith-hosts"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "fake-git-tools",
+ "monolith-core",
+ "monolith-git",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
 ]
 
 [[package]]
