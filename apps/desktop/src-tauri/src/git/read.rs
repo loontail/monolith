@@ -109,16 +109,6 @@ impl<'a> Hidden<'a> {
     }
 }
 
-/// Refuses files that may not go into the index: in a denied place, through a link or another
-/// name of one, or a folder that holds one.
-pub fn stageable(view: &GitView, top: &Path, paths: &[String]) -> Result<(), CommandError> {
-    let hidden = Hidden::of(&view.ws, top);
-    if paths.iter().any(|p| hidden.on_disk(p)) {
-        return Err(CommandError::refused("denied", "this file is in a place Monolith does not open"));
-    }
-    Ok(())
-}
-
 fn refuse_protected() -> CommandError {
     CommandError::refused("protected", "this file is never shown here")
 }
