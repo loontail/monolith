@@ -2,6 +2,7 @@
   // The rows of a small diff (a permission card, a step of the transcript). A long file's diff is
   // windowed by Git's `DiffView`, which draws the same rows. Long lines scroll sideways, with their
   // tints. Rows come in pieces, so a diff of some hundred rows never takes a whole frame.
+  import { tick } from 'svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import DiffRow from './DiffRow.svelte';
@@ -25,6 +26,7 @@
   const PIECE = 40;
 
   let all = $state(false);
+  let list = $state<HTMLElement>();
   let shown = $derived(all || cap === undefined ? rows : rows.slice(0, cap));
   let cut = $derived(shown.length < rows.length);
 
@@ -41,6 +43,21 @@
     return () => cancelAnimationFrame(frame);
   });
 
+  /** The button goes, and the focus to the first of the rows that come in its place. */
+  async function showAll(): Promise<void> {
+    const from = shown.length;
+    all = true;
+    await tick();
+    const row = list?.children[from];
+    const to = row?.querySelector('button') ?? row;
+    if (!(to instanceof HTMLElement)) return;
+    if (to === row) {
+      to.tabIndex = -1;
+      to.addEventListener('blur', () => to.removeAttribute('tabindex'), { once: true });
+    }
+    to.focus({ preventScroll: true });
+  }
+
   /** The height of the rows that are still to come, so nothing under them moves. */
   let coming = $derived.by(() => {
     const rest = shown.slice(mounted);
@@ -56,7 +73,7 @@
   class={cn('@container overflow-x-auto', className)}
   style="--diff-gutter: max(24px, {digits}ch); {style ?? ''}"
 >
-  <div class="w-max min-w-full">
+  <div bind:this={list} class="w-max min-w-full">
     {#each shown.slice(0, mounted) as row, i (i)}
       <DiffRow {row} {gutter} {text} onunfold={onunfold ? () => onunfold(i) : undefined} />
     {/each}
@@ -66,7 +83,7 @@
     <Pressable
       inset
       class="sticky left-0 flex h-7 w-full items-center border-t border-line px-[18px] text-left text-label text-faint over:bg-hover over:text-fg"
-      onclick={() => (all = true)}
+      onclick={showAll}
     >
       {t('ui.showAll')}
     </Pressable>
