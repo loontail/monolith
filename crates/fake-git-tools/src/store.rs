@@ -39,7 +39,7 @@ pub struct Folder {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CliState {
     pub keyring: Vec<Keyring>,
-    /// By the folder's path, lower case.
+    /// The user's own folder (`default`); a folder a variable names keeps its own file.
     pub folders: BTreeMap<String, Folder>,
 }
 
@@ -137,11 +137,6 @@ pub fn answer() -> Option<(String, String)> {
     Some((user.to_string(), password.to_string()))
 }
 
-/// The key a config folder is kept under.
-pub fn folder_key(path: &str) -> String {
-    path.replace('/', "\\").trim_end_matches('\\').to_lowercase()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,6 +150,5 @@ mod tests {
         for bad in ["fake-", "fake-sam", "fake-sa m-1", "ghp_x", "fake--1"] {
             assert_eq!(login_of(bad), None, "{bad}");
         }
-        assert_eq!(folder_key("C:/Mono/git/P1/gh/"), "c:\\mono\\git\\p1\\gh");
     }
 }

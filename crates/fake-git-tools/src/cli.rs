@@ -1,13 +1,15 @@
-//! The stand-ins for the GitHub and GitLab command lines (README.md): what they keep is keyed
-//! as the real ones key it. gh keeps a token per host and login, shared by every config folder
-//! signed in with that login, and one slot per host that the last sign-in of any folder fills;
-//! glab keeps one token per host on the computer.
+//! The stand-ins for the GitHub and GitLab command lines (README.md): what they keep is kept as
+//! the real ones keep it. A config folder knows its logins (`hosts.json` in the folder, as gh's
+//! `hosts.yml`; the user's own folder is in the store); the tokens are in the key store. gh keys a
+//! token by host and login, so every folder with that login shares it, and keeps one slot per
+//! host that the last sign-in of any folder fills; glab keeps one token per host.
 
 use std::io::Read;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crate::store::{self, CliState, Keyring, folder_key};
+use crate::store::{self, CliState, Folder, Keyring, Store};
 
 /// Which one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,18 +19,44 @@ pub enum Cli {
 }
 
 impl Cli {
-    fn folder(self) -> String {
+    /// The folder of this run: the one its variable names, else the user's own.
+    fn folder_dir(self) -> Option<PathBuf> {
         let variable = match self {
             Cli::Gh => "GH_CONFIG_DIR",
             Cli::Glab => "GLAB_CONFIG_DIR",
         };
-        std::env::var(variable).ok().filter(|v| !v.is_empty()).map_or_else(|| "default".to_string(), |v| folder_key(&v))
+        std::env::var_os(variable).filter(|v| !v.is_empty()).map(PathBuf::from)
     }
 
-    fn state(self, s: &mut store::Store) -> &mut CliState {
+    fn state(self, s: &mut Store) -> &mut CliState {
         match self {
             Cli::Gh => &mut s.gh,
             Cli::Glab => &mut s.glab,
+        }
+    }
+
+    /// What the folder of this run knows.
+    fn folder(self, s: &mut Store) -> Folder {
+        match self.folder_dir() {
+            Some(dir) => {
+                let text = std::fs::read_to_string(dir.join("hosts.json")).unwrap_or_default();
+                serde_json::from_str(&text).unwrap_or_default()
+            }
+            None => self.state(s).folders.get("default").cloned().unwrap_or_default(),
+        }
+    }
+
+    fn keep_folder(self, s: &mut Store, folder: Folder) {
+        match self.folder_dir() {
+            Some(dir) => {
+                let _ = std::fs::create_dir_all(&dir);
+                if let Ok(text) = serde_json::to_string_pretty(&folder) {
+                    let _ = std::fs::write(dir.join("hosts.json"), text);
+                }
+            }
+            None => {
+                self.state(s).folders.insert("default".into(), folder);
+            }
         }
     }
 
@@ -50,9 +78,10 @@ fn fail(why: &str) -> ExitCode {
     ExitCode::from(1)
 }
 
-/// The token a folder signs in to `host` with, and its login.
-fn token(cli: Cli, state: &CliState, folder: &str, host: &str) -> Option<(String, String)> {
-    let login = state.folders.get(folder).and_then(|f| f.hosts.get(host)).and_then(|l| l.last().cloned());
+/// The token the folder of this run signs in to `host` with, and its login.
+fn token(cli: Cli, s: &mut Store, host: &str) -> Option<(String, String)> {
+    let login = cli.folder(s).hosts.get(host).and_then(|l| l.last().cloned());
+    let state = cli.state(s);
     match (cli, login) {
         (Cli::Gh, Some(login)) => {
             state.keyring.iter().find(|k| k.host == host && k.login == login).map(|k| (login, k.token.clone()))
@@ -60,7 +89,7 @@ fn token(cli: Cli, state: &CliState, folder: &str, host: &str) -> Option<(String
         (Cli::Glab, Some(_)) => {
             state.keyring.iter().find(|k| k.host == host).map(|k| (k.login.clone(), k.token.clone()))
         }
-        // gh answers git with the slot the last sign-in filled, whatever folder it is.
+        // gh answers git with the slot the last sign-in filled, whatever folder it was.
         (Cli::Gh, None) => state
             .keyring
             .iter()
@@ -74,7 +103,6 @@ fn login(cli: Cli, args: &[String]) -> ExitCode {
     let Some(host) = option(args, "--hostname") else {
         return fail("--hostname is required when not running interactively");
     };
-    let folder = cli.folder();
     match cli {
         Cli::Gh => {
             eprintln!("! First copy your one-time code: FAKE-C0DE");
@@ -103,9 +131,11 @@ fn login(cli: Cli, args: &[String]) -> ExitCode {
                 state.keyring.push(Keyring { host: host.clone(), login: user.clone(), token });
             }
         }
-        let logins = state.folders.entry(folder).or_default().hosts.entry(host.clone()).or_default();
+        let mut folder = cli.folder(s);
+        let logins = folder.hosts.entry(host.clone()).or_default();
         logins.retain(|l| *l != user);
         logins.push(user.clone());
+        cli.keep_folder(s, folder);
     });
     if std::env::var("FAKE_GH_PLAIN_TEXT").is_ok_and(|v| v == "1") {
         eprintln!("! Authentication credentials saved in plain text");
@@ -116,29 +146,25 @@ fn login(cli: Cli, args: &[String]) -> ExitCode {
 
 fn status(cli: Cli, args: &[String]) -> ExitCode {
     let Some(host) = option(args, "--hostname") else { return fail("--hostname is required") };
-    let state = cli.state(&mut store::load()).clone();
-    let logins = state.folders.get(&cli.folder()).and_then(|f| f.hosts.get(&host)).cloned().unwrap_or_default();
+    let mut s = store::load();
+    let logins = cli.folder(&mut s).hosts.get(&host).cloned().unwrap_or_default();
     if logins.is_empty() {
-        return fail(&format!("You are not logged into any hosts. To log in, run: auth login (for {host})"));
+        return fail(&format!("You are not logged into any hosts ({host}). To log in, run: auth login"));
     }
     println!("{host}");
     let last = logins.len() - 1;
+    let shown_glab = token(cli, &mut s, &host).map(|t| t.0);
+    let state = cli.state(&mut s).clone();
     for (at, login) in logins.iter().enumerate() {
-        let shown = match cli {
-            Cli::Gh => login.clone(),
-            Cli::Glab => token(cli, &state, &cli.folder(), &host).map(|t| t.0).unwrap_or_default(),
-        };
-        let kept = match cli {
-            Cli::Gh => state.keyring.iter().any(|k| k.host == host && k.login == *login),
-            Cli::Glab => !shown.is_empty(),
-        };
-        match (cli, kept) {
-            (Cli::Gh, true) => {
-                println!("  ✓ Logged in to {host} account {shown} (keyring)\n  - Active account: {}", at == last)
+        match cli {
+            Cli::Gh if state.keyring.iter().any(|k| k.host == host && k.login == *login) => {
+                println!("  ✓ Logged in to {host} account {login} (keyring)\n  - Active account: {}", at == last);
             }
-            (Cli::Gh, false) => println!("  X Failed to log in to {host} account {login} (keyring)"),
-            (Cli::Glab, true) => println!("  ✓ Logged in to {host} as {shown} (keyring)"),
-            (Cli::Glab, false) => println!("  x {host}: no token found"),
+            Cli::Gh => println!("  X Failed to log in to {host} account {login} (keyring)"),
+            Cli::Glab => match &shown_glab {
+                Some(shown) => println!("  ✓ Logged in to {host} as {shown} (keyring)"),
+                None => println!("  x {host}: no token found"),
+            },
         }
     }
     ExitCode::SUCCESS
@@ -146,14 +172,18 @@ fn status(cli: Cli, args: &[String]) -> ExitCode {
 
 fn logout(cli: Cli, args: &[String]) -> ExitCode {
     let Some(host) = option(args, "--hostname") else { return fail("--hostname is required") };
-    let folder = cli.folder();
     let user = option(args, "--user");
     let done = store::change(|s| {
-        let state = cli.state(s);
-        let Some(logins) = state.folders.get_mut(&folder).and_then(|f| f.hosts.get_mut(&host)) else { return false };
+        let mut folder = cli.folder(s);
+        let Some(logins) = folder.hosts.get_mut(&host) else { return false };
         let gone = user.clone().or_else(|| logins.last().cloned()).unwrap_or_default();
         logins.retain(|l| *l != gone);
-        // The token goes from the key store: whoever else had it loses it too.
+        if logins.is_empty() {
+            folder.hosts.remove(&host);
+        }
+        cli.keep_folder(s, folder);
+        // The token leaves the key store: every folder that had it loses it.
+        let state = cli.state(s);
         match cli {
             Cli::Gh => state.keyring.retain(|k| !(k.host == host && k.login == gone)),
             Cli::Glab => state.keyring.retain(|k| k.host != host),
@@ -170,8 +200,7 @@ fn git_credential(cli: Cli, args: &[String]) -> ExitCode {
     let mut text = String::new();
     let _ = std::io::stdin().read_to_string(&mut text);
     let host = text.lines().find_map(|l| l.strip_prefix("host=")).unwrap_or_default().to_string();
-    let state = cli.state(&mut store::load()).clone();
-    match token(cli, &state, &cli.folder(), &host) {
+    match token(cli, &mut store::load(), &host) {
         Some((login, token)) => {
             let user = if login.is_empty() { "x-access-token".to_string() } else { login };
             println!("protocol=https\nhost={host}\nusername={user}\npassword={token}");
@@ -183,8 +212,7 @@ fn git_credential(cli: Cli, args: &[String]) -> ExitCode {
 
 fn api(cli: Cli, args: &[String]) -> ExitCode {
     let host = option(args, "--hostname").unwrap_or_else(|| "github.com".into());
-    let state = cli.state(&mut store::load()).clone();
-    match token(cli, &state, &cli.folder(), &host) {
+    match token(cli, &mut store::load(), &host) {
         Some((login, _)) if !login.is_empty() => {
             println!(r#"{{"login":"{login}","username":"{login}"}}"#);
             ExitCode::SUCCESS
