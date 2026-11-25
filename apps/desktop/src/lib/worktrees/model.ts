@@ -1,8 +1,8 @@
 // Pure helpers of the worktree-chat UI (W2-11; docs/design/worktrees.md): which base a new
-// worktree starts from, when Create and Remove may be clicked, and the order the removal
+// worktree starts from and where it goes, when Remove may be clicked, and the order the removal
 // checks show in. No IO; the store and the dialogs use them.
 
-import type { PortRange, RemovalCheck, RemovalItem, WorktreePlan } from '$lib/runtime/types';
+import type { RemovalCheck, RemovalItem, WorktreePlan } from '$lib/runtime/types';
 
 /** The base a new worktree starts from: the user's pick while the plan offers it, else the
  * plan's default (the project folder's branch). */
@@ -10,14 +10,6 @@ export function baseOf(plan: WorktreePlan | null, picked: string | null): string
   if (!plan) return picked;
   if (picked && plan.bases.some((b) => b.name === picked)) return picked;
   return plan.defaultBase ?? plan.bases[0]?.name ?? null;
-}
-
-/**
- * Create may be clicked: a plan with no problem, the project folder trusted (git runs the
- * repository's hooks, C10), a base, and nothing in flight.
- */
-export function canCreate(plan: WorktreePlan | null, base: string | null, busy: boolean): boolean {
-  return !!plan && plan.problem === null && plan.trusted && !!base && plan.name !== '' && !busy;
 }
 
 /**
@@ -47,15 +39,18 @@ export function toggled(confirmed: readonly string[], id: string, asked: readonl
   return next.filter((c) => asked.includes(c));
 }
 
-/** A port range as text (`41000–41009`), or null. */
-export function portsText(ports: PortRange | null | undefined): string | null {
-  if (!ports || ports.count < 1) return null;
-  const end = ports.start + ports.count - 1;
-  return ports.count === 1 ? `${ports.start}` : `${ports.start}–${end}`;
-}
-
-/** The last segment of a branch for narrow places (`monolith/cedar-3f2` → `cedar-3f2`). */
-export function shortBranch(branch: string): string {
-  const i = branch.lastIndexOf('/');
-  return i >= 0 && i < branch.length - 1 ? branch.slice(i + 1) : branch;
+/**
+ * The folder of a worktree on `branch`: the plan's, with the last part called after it
+ * (`crates/monolith-git/src/location.rs` `slug`).
+ */
+export function folderFor(plan: Pick<WorktreePlan, 'path' | 'branch'>, branch: string): string {
+  if (branch === plan.branch || branch === '') return plan.path;
+  const name = branch
+    .replace(/^monolith\//u, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-/u, '')
+    .slice(0, 40)
+    .replace(/-+$/u, '');
+  return `${plan.path.replace(/[^\\/]+$/u, '')}${name || 'worktree'}`;
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // An account row's sign-in line (the footer, the composer; profiles.md T2-T3): "Signed in"
+  // An account row's sign-in line (the composer; profiles.md T2-T3): "Signed in"
   // or, for any other live state, "Sign in" in the needs-you colour with its icon. It comes
   // from the live view (`profiles_list`) only, never from the pin, and it offers no other
   // account (hard constraint 5).

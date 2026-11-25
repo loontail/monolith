@@ -1,0 +1,38 @@
+<script lang="ts">
+  // The header of a tab (shell.md 2.6, 5.6): what the tab puts there, and at its right end the four
+  // panel buttons, unless a panel is open and has them or the tab stands beside a page.
+  import type { Snippet } from 'svelte';
+  import { Bar } from '$lib/components/ui';
+  import { layout } from '$lib/stores';
+  import PanelButtons from './PanelButtons.svelte';
+
+  interface Props {
+    /** From the left edge to the first thing, px: 22 in a chat, 18 in a file. */
+    pad?: 22 | 18;
+    /** The panels belong beside this tab. */
+    panels?: boolean;
+    children: Snippet;
+    /** At the right, before the buttons. */
+    end?: Snippet;
+  }
+
+  let { pad = 22, panels = true, children, end }: Props = $props();
+
+  let buttons = $derived(panels && layout.panelShown === null && !layout.beside);
+</script>
+
+<Bar
+  inset={pad === 18 ? 'file' : 'chat'}
+  style="padding-right: {buttons ? 8 : 12}px"
+  data-measure="header"
+  data-header
+>
+  {@render children()}
+  <span class="min-w-0 flex-1"></span>
+  {@render end?.()}
+  {#if buttons}
+    <div class="ml-1 border-l border-line pl-2.5">
+      <PanelButtons />
+    </div>
+  {/if}
+</Bar>
