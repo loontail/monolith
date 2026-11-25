@@ -155,6 +155,22 @@ describe('Projects', () => {
       true,
       null,
     ]);
+    // The focus goes back to what started it: the menu's button…
+    expect(document.activeElement).toBe(button('[data-detail-head]', 'More'));
+    // …or the list's row (F2), after Esc too.
+    const tab = all('[data-master] [role="tab"]').find(
+      (t) => t.textContent?.trim() === 'billing',
+    ) as HTMLElement;
+    tab.focus();
+    await press('F2');
+    (await there('[data-detail-head] input')).focus();
+    await press('Escape');
+    expect([all('[data-detail-head] input').length, document.activeElement, isOpen()]).toEqual([
+      0,
+      tab,
+      true,
+    ]);
+    await projects.rename('billing-api', 'billing-api', true);
   });
 });
 
