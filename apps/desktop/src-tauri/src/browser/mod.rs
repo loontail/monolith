@@ -612,3 +612,10 @@ pub async fn browser_focus(
     })
     .await
 }
+
+pub struct TmpProfiles;
+impl BrowserProfiles for TmpProfiles {
+    fn list(&self) -> Result<Vec<monolith_core::GitProfileId>, monolith_store::StoreError> {
+        Ok(["g1", "g2", "g3"].into_iter().map(monolith_core::GitProfileId::new).collect())
+    }
+}
