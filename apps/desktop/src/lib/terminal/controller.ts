@@ -14,6 +14,7 @@ import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
 import { onLook } from '$lib/theme.svelte';
 import { OutputBatcher } from './batch';
+import { fixContrast } from './contrast';
 import type { InputGate } from './input';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
 import { findLinks } from './links';
@@ -209,6 +210,7 @@ export class TerminalController {
     this.#mounted = true;
     if (!this.#opened) {
       this.term.open(this.host);
+      fixContrast(this.term);
       this.#opened = true;
       const textarea = this.term.textarea;
       if (textarea) {
@@ -254,17 +256,25 @@ export class TerminalController {
     if (!this.#disposed) this.term.clear();
   }
 
-  /** Finds `query` in the scrollback, forwards or backwards; false when it is not there. */
+  /**
+   * Finds `query` in the scrollback, forwards or backwards; false when it is not there. Nothing to
+   * look for is the same as a closed find.
+   */
   find(query: string, backwards = false): boolean {
-    if (!this.#search || this.#disposed || query === '') return false;
+    if (!this.#search || this.#disposed) return false;
+    if (query === '') {
+      this.clearFind();
+      return false;
+    }
     this.#setQuery(query);
     return backwards
       ? this.#search.findPrevious(query, findOptions())
       : this.#search.findNext(query, findOptions());
   }
 
+  /** Find is over: the matches go, and selections have the terminal's own colours again. */
   clearFind(): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#query === '') return;
     this.#setQuery('');
     this.#search?.clearDecorations();
     this.term.clearSelection();
