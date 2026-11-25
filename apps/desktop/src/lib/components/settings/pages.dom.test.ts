@@ -97,6 +97,11 @@ describe('Projects', () => {
     await there('[data-project-trust="trusted"]');
     await click(button(row('trust'), 'Review'));
     await there('[data-trust-revoke]');
+    // What it runs is said as it is now: the folder is trusted.
+    expect($('[data-trust-section="now"]').textContent).toContain(
+      'Claude Code runs or loads these in every chat in this folder.',
+    );
+    expect($('[data-trust-dialog]').textContent).not.toContain('once you trust it here');
     expect(revoke).not.toHaveBeenCalled();
     await press('Escape');
     await gone('[data-trust-revoke]');
@@ -155,6 +160,22 @@ describe('Projects', () => {
       true,
       null,
     ]);
+    // The focus goes back to what started it: the menu's button…
+    expect(document.activeElement).toBe(button('[data-detail-head]', 'More'));
+    // …or the list's row (F2), after Esc too.
+    const tab = all('[data-master] [role="tab"]').find(
+      (t) => t.textContent?.trim() === 'billing',
+    ) as HTMLElement;
+    tab.focus();
+    await press('F2');
+    (await there('[data-detail-head] input')).focus();
+    await press('Escape');
+    expect([all('[data-detail-head] input').length, document.activeElement, isOpen()]).toEqual([
+      0,
+      tab,
+      true,
+    ]);
+    await projects.rename('billing-api', 'billing-api', true);
   });
 });
 
@@ -195,6 +216,36 @@ describe('Editor and terminal', () => {
     await trusted(knob());
     expect(port.set).toHaveBeenCalledExactlyOnceWith('typescript', false);
     expect(lsp.language('typescript')?.on).toBe(false);
+  });
+
+  it('a language’s switch moves by the user’s keys too, and a click is not kept for a later key', async () => {
+    await openEditor();
+    const knob = () => language('svelte').querySelector('[role="switch"]') as HTMLElement;
+    const key = async (name: string, isTrusted: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'isTrusted', { value: isTrusted });
+      knob().dispatchEvent(event);
+      await settle();
+    };
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    await key(' ', false);
+    expect(port.set).not.toHaveBeenCalled();
+    await key(' ', true);
+    expect(port.set).toHaveBeenLastCalledWith('svelte', false);
+    expect(knob().getAttribute('aria-checked')).toBe('false');
+    await key('Enter', true);
+    expect(port.set).toHaveBeenLastCalledWith('svelte', true);
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    // The user's click, then a script's key: only the click sets it.
+    await trusted(knob());
+    await key(' ', false);
+    expect(port.set.mock.calls).toEqual([
+      ['svelte', false],
+      ['svelte', true],
+      ['svelte', false],
+    ]);
+    await key('Enter', true);
+    expect(lsp.language('svelte')?.on).toBe(true);
   });
 
   it('Save automatically, Format on save and the shell are settings', async () => {
