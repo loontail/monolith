@@ -182,6 +182,9 @@ pub struct WriteRun<'a> {
     pub cancel: &'a CancelToken,
 }
 
+/// What hears a program's stderr as it prints it.
+pub type StderrSink<'a> = &'a mut dyn FnMut(&[u8]);
+
 /// One run: what to start and how to wait for it.
 pub struct RunSpec<'a> {
     invocation: Invocation,
@@ -193,7 +196,7 @@ pub struct RunSpec<'a> {
     cancel: Option<CancelToken>,
     long: bool,
     progress: Option<&'a mut dyn FnMut(Progress)>,
-    stderr: Option<&'a mut dyn FnMut(&[u8])>,
+    stderr: Option<StderrSink<'a>>,
     breakaway: bool,
     secret: bool,
 }
@@ -260,7 +263,7 @@ impl<'a> RunSpec<'a> {
 
     /// Called with what the program prints on stderr, as it prints it (a sign-in's one-time
     /// code).
-    pub fn on_stderr(mut self, sink: &'a mut dyn FnMut(&[u8])) -> Self {
+    pub fn on_stderr(mut self, sink: StderrSink<'a>) -> Self {
         self.stderr = Some(sink);
         self
     }
@@ -854,7 +857,7 @@ struct Running<'a> {
     stderr: Vec<u8>,
     kind: Kind,
     progress: Option<(ProgressReader, &'a mut dyn FnMut(Progress))>,
-    on_stderr: Option<&'a mut dyn FnMut(&[u8])>,
+    on_stderr: Option<StderrSink<'a>>,
     printed: bool,
     secret: bool,
 }
