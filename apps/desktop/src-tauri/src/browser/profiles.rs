@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use monolith_adapter_claude::session::now;
 use monolith_browser::BrowserClick;
-use monolith_core::browser_profile::{self, BrowserProfile, MAX_LABEL};
+use monolith_core::browser_profile::{self, BrowserProfile, LabelProblem, MAX_LABEL};
 use monolith_core::{BrowserProfileId, ProjectId};
 use monolith_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
@@ -127,8 +127,12 @@ fn color(text: &str) -> Result<String, CommandError> {
 
 /// A label no other of `profiles` has.
 fn free_label(text: &str, profiles: &[BrowserProfile], but: Option<&BrowserProfileId>) -> Result<String, CommandError> {
-    let label = browser_profile::check_label(text)
-        .ok_or_else(|| CommandError::refused("profileLabel", format!("a name has 1 to {MAX_LABEL} characters")))?;
+    let label = browser_profile::check_label(text).map_err(|problem| match problem {
+        LabelProblem::Length => {
+            CommandError::refused("profileLabel", format!("a name has 1 to {MAX_LABEL} characters"))
+        }
+        LabelProblem::Hidden => CommandError::refused("profileLabelHidden", "a name cannot hold hidden characters"),
+    })?;
     if profiles.iter().any(|p| Some(&p.id) != but && browser_profile::same_label(&p.label, &label)) {
         return Err(CommandError::refused("profileLabelTaken", "another browser profile has this name"));
     }

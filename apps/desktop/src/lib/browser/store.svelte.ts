@@ -766,14 +766,18 @@ export class BrowserStore {
     return this.#choose(browserPort().updateProfile(id, { keepData }));
   }
 
-  /** A new profile, the last; what is wrong with it, or null. */
+  /**
+   * A new profile, the last; what is wrong with it, or null. A name goes in Unicode's NFC form, so
+   * that one written in two ways is the same name to the core.
+   */
   async createProfile(label: string, color: string): Promise<PageError | null> {
-    return this.#store(browserPort().createProfile(label, color));
+    return this.#store(browserPort().createProfile(label.normalize('NFC'), color));
   }
 
   /** A profile's name and colour; what is wrong with them, or null. */
   async updateProfile(id: string, change: BrowserProfileChange): Promise<PageError | null> {
-    return this.#store(browserPort().updateProfile(id, change));
+    const label = change.label?.normalize('NFC');
+    return this.#store(browserPort().updateProfile(id, label == null ? change : { ...change, label }));
   }
 
   /** The order is shown at once; what could not be stored goes back by itself. */

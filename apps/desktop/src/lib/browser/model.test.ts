@@ -119,7 +119,7 @@ describe('what was blocked', () => {
     expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
     // What a choice about an identity, or a file that is gone, is refused with.
     for (const code of [
-      ...['profileGone', 'profileLast', 'profileLabel', 'profileLabelTaken'],
+      ...['profileGone', 'profileLast', 'profileLabel', 'profileLabelHidden', 'profileLabelTaken'],
       ...['browserNotCleared', 'browserNotStored', 'fileGone'],
     ])
       expect(en[errorKey(code)], code).not.toBe(en['browser.error.failed']);
