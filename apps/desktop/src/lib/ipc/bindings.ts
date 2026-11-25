@@ -5310,7 +5310,15 @@ export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { 
 } & RemovalCheck_Serialize;
 
 /**  What a finished operation left to say. */
-export type OpNote = { kind: "carryConflict" } | { kind: "autostashConflict" } | { kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | { kind: "stopped" };
+export type OpNote = 
+/**  Changes that were brought along did not fit back: they wait in a stash. */
+{ kind: "carryConflict" } | { kind: "autostashConflict" } | 
+/**  Files that hold an AI sign-in stayed out. */
+{ kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | 
+/**  It stopped on conflicts. */
+{ kind: "stopped" } | 
+/**  An undone commit's message, for an empty draft. */
+{ kind: "draft"; message: string };
 
 export type OpResult = OpResult_Serialize | OpResult_Deserialize;
 

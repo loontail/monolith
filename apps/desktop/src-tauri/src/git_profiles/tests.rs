@@ -11,10 +11,9 @@ use monolith_core::{
     IdentityChoice, IdentityDrift, IdentitySource, RepoIdentity, SignInMethod, Signing, SigningFormat, Timestamp,
     ToolEnv, ToolEnvChange,
 };
+use monolith_git::commit::NewCommit;
 use monolith_git::identity::branch_of;
-use monolith_git::{
-    FailureCode, GitError, HookConsent, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, WriteRun,
-};
+use monolith_git::{FailureCode, GitError, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, WriteRun};
 use monolith_store::path_key;
 
 use super::profiles::{GitProfilePatch, GitProfileView};
@@ -117,22 +116,24 @@ impl Fixture {
         &self,
         repo: &str,
         use_: ProcessUse,
-        run: impl FnOnce(&Opened, &HookConsent, &WriteRun<'_>) -> Result<T, GitError>,
+        run: impl FnOnce(&Opened, &WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, CommandError> {
         let o = self.open(repo)?;
-        let consent = HookConsent::none_present();
         let op = Op { name: "test", repo, roots: &o.checkout.roots, own_locks: false };
-        self.rt.git.write(&o.git, &op, use_, |r| run(&o, &consent, r))
+        self.rt.git.write(&o.git, &op, use_, |r| run(&o, r))
     }
 
     fn app_stage(&self, repo: &str, name: &str) -> Result<(), CommandError> {
         self.write(name, name);
-        self.app(repo, ProcessUse::Write, |o, c, r| o.git.stage(o.dir(), &[name.to_string()], c, r))
+        self.app(repo, ProcessUse::Write, |o, r| o.git.stage(o.dir(), &[name.to_string()], r))
     }
 
     /// A commit by the app of what is staged.
     fn app_commit_staged(&self, repo: &str) -> Result<(), CommandError> {
-        self.app(repo, ProcessUse::Commit, |o, c, r| o.git.commit(o.dir(), "by the app", false, c, r)).map(drop)
+        self.app(repo, ProcessUse::Commit, |o, r| {
+            o.git.commit(o.dir(), &NewCommit { message: "by the app", amend: false, skip_hooks: false }, r)
+        })
+        .map(drop)
     }
 
     fn app_commit(&self, repo: &str, name: &str) -> Result<(), CommandError> {

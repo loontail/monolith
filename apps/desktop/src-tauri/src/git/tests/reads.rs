@@ -87,9 +87,10 @@ fn a_checkouts_changes_come_by_side_with_their_lines() {
     assert_eq!((d.total, d.truncated), (6, false));
     assert!(d.brief.changed && !d.brief.conflicts && !d.brief.upstream && !d.brief.remotes);
     assert_eq!(d.head_message.as_deref(), Some("files\n\nwith a body"));
+    // The commit made in the user's terminal is what Undo would take back.
     assert_eq!(
-        (d.undo_off, d.redo_off, d.push.clone(), d.upstream.clone()),
-        (Some(UndoOff::Nothing), Some(UndoOff::Nothing), None, None)
+        (d.undo.clone().map(|u| (u.kind, u.label)), d.undo_off, d.redo_off, d.push.clone(), d.upstream.clone()),
+        (Some(("commit".to_string(), "files".to_string())), None, Some(UndoOff::Nothing), None, None)
     );
     // Less for the other levels.
     let files = f.detail_at(&id, RepoLevel::Files).unwrap();
