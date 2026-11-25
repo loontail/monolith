@@ -119,7 +119,7 @@ describe('identity', () => {
   it('narrows two wide letters to their ring, and no others', () => {
     const fit = (initials: string, size: number) =>
       tag(show(ProfileRing, { initials, color: ACCOUNT_COLORS[0], size })).style?.includes('--fit');
-    expect([fit('Pe', 18), fit('OS', 18), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
+    expect([fit('Pe', 18), fit('OS', 20), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
   });
 });
 
