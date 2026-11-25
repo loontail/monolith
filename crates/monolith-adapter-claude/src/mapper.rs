@@ -325,6 +325,27 @@ fn request(ctx: &DecisionContext<'_>, kind: InteractionKind, title: String, payl
     }
 }
 
+/// What a permission card asks for, the word its title and body go by (chat.md 2.13): `bash`,
+/// `edit`, `write`, `read`, `search`, `web`, `mcp`, `task`, `skill`, `workflow`; `None` for any
+/// other tool (the card names it).
+fn tool_kind(tool: &str, mcp: bool) -> Option<&'static str> {
+    if mcp || tool.starts_with("mcp__") {
+        return Some("mcp");
+    }
+    Some(match tool {
+        "Bash" | "PowerShell" => "bash",
+        "Edit" | "MultiEdit" | "NotebookEdit" => "edit",
+        "Write" => "write",
+        "Read" => "read",
+        "Grep" | "Glob" => "search",
+        "WebFetch" | "WebSearch" => "web",
+        "Task" | "Agent" => "task",
+        "Skill" => "skill",
+        "Workflow" => "workflow",
+        _ => return None,
+    })
+}
+
 fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInteraction> {
     let tool = s(body, "tool_name")?.to_string();
     let input = body.get("tool_input").cloned().unwrap_or_else(|| json!({}));
@@ -397,6 +418,9 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             Some(PendingInteraction { request: req, origin: Origin::Plan { tool_input: input, mode_options } })
         }
         _ => {
+            if let Some(kind) = tool_kind(&tool, payload.contains_key("mcpServer")) {
+                payload.insert("toolKind".into(), Value::String(kind.into()));
+            }
             let mut req = request(ctx, InteractionKind::Permission, tool, Value::Object(payload));
             req.options.push(option("allow-once", "Allow once".into(), OptionKind::AllowOnce, None, None));
             let mut offered: Vec<(String, Value)> = Vec::new();
@@ -855,6 +879,31 @@ mod tests {
 
     fn pick(id: &str) -> InteractionAnswer {
         InteractionAnswer { option_id: Some(id.into()), ..Default::default() }
+    }
+
+    #[test]
+    fn a_permission_card_says_what_kind_of_thing_it_asks_for() {
+        let kind = |tool: &str, server: Option<Value>| {
+            let mut body = json!({ "tool_name": tool, "tool_input": {} });
+            if let Some(s) = server {
+                body["mcp_server"] = s;
+            }
+            card("PermissionRequest", body).request.payload.get("toolKind").cloned()
+        };
+        assert_eq!(kind("Bash", None), Some(json!("bash")));
+        assert_eq!(kind("PowerShell", None), Some(json!("bash")));
+        assert_eq!(kind("MultiEdit", None), Some(json!("edit")));
+        assert_eq!(kind("Write", None), Some(json!("write")));
+        assert_eq!(kind("Glob", None), Some(json!("search")));
+        assert_eq!(kind("WebSearch", None), Some(json!("web")));
+        assert_eq!(kind("Agent", None), Some(json!("task")));
+        assert_eq!(kind("mcp__tracker__create", None), Some(json!("mcp")));
+        assert_eq!(kind("create_issue", Some(json!({ "name": "tracker" }))), Some(json!("mcp")));
+        assert_eq!(kind("Workflow", None), Some(json!("workflow")));
+        assert_eq!(kind("SomethingNew", None), None);
+        // Questions and plans are cards of their own kind.
+        let q = card("PermissionRequest", json!({ "tool_name": "ExitPlanMode", "tool_input": {} }));
+        assert!(q.request.payload.get("toolKind").is_none());
     }
 
     fn questions() -> PendingInteraction {
