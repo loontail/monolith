@@ -107,34 +107,34 @@
 
     {#if flow}
       {#if flow.phase === 'loading'}
-        <p class="text-[12.5px] text-muted-foreground">{t('library.review.loading')}</p>
+        <p class="text-label text-muted">{t('library.review.loading')}</p>
       {/if}
 
       {#if shown}
         {#if shown.matched === false}
-          <p class="text-[12.5px] text-state-attention" role="alert">{t('library.shownAgain')}</p>
+          <p class="text-label text-attention" role="alert">{t('library.shownAgain')}</p>
         {/if}
         <pre
-          class="max-h-56 overflow-auto rounded-lg border border-border-strong bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+          class="max-h-56 overflow-auto rounded-md border border-line-strong surface-card px-3 py-2 font-mono text-caption leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text"
           dir="ltr"
           data-shown-command>{shown.command}</pre>
         {#if outcome?.message}
-          <p class="text-[12px] leading-4.5 whitespace-pre-wrap text-muted-foreground select-text">
+          <p class="text-caption leading-4.5 whitespace-pre-wrap text-muted select-text">
             {outcome.message}
           </p>
         {/if}
         {#if shown.hiddenCharacters}
-          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownHidden')}</p>
+          <p class="text-label text-error" role="alert">{t('library.shownHidden')}</p>
         {/if}
         {#if shown.truncated}
-          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownTruncated')}</p>
+          <p class="text-label text-error" role="alert">{t('library.shownTruncated')}</p>
         {/if}
       {/if}
 
       {#if preview && flow.phase !== 'loading' && flow.phase !== 'done' && flow.phase !== 'failed' && !shown?.truncated}
         {#if flow.phase === 'review' && flow.action.kind === 'install' && projectId}
-          <fieldset class="flex flex-col gap-1 text-[12.5px] text-body">
-            <legend class="mb-1 text-[12px] text-muted-foreground">{t('library.review.scope')}</legend>
+          <fieldset class="flex flex-col gap-1 text-label text-nav">
+            <legend class="mb-1 text-caption text-muted">{t('library.review.scope')}</legend>
             {#each [['user', t('library.review.scopeUser')], ['local', t( 'library.review.scopeLocal', { project: projectName } )], ['project', t( 'library.review.scopeProject', { project: projectName } )]] as [scope, text] (scope)}
               {#if scope === 'user' || projectId}
                 <label class="flex items-center gap-2">
@@ -150,7 +150,7 @@
               {/if}
             {/each}
             {#if flow.action.scope === 'project'}
-              <label class="mt-1 flex items-start gap-2 text-state-attention">
+              <label class="mt-1 flex items-start gap-2 text-attention">
                 <input type="checkbox" class="mt-0.5" bind:checked={flow.share} data-share />
                 {t('library.review.share')}
               </label>
@@ -158,7 +158,7 @@
           </fieldset>
         {/if}
         {#if flow.phase === 'review' && flow.action.kind === 'uninstall'}
-          <label class="flex items-center gap-2 text-[12.5px] text-body">
+          <label class="flex items-center gap-2 text-label text-nav">
             <input
               type="checkbox"
               checked={flow.action.keepData}
@@ -177,42 +177,42 @@
         {/if}
 
         <div class="flex flex-col gap-1">
-          <p class="text-[12px] text-muted-foreground">
+          <p class="text-caption text-muted">
             {t(shown ? 'library.shownRuns' : 'library.review.runs')},
             {hasProjectScope
               ? t('library.review.project', { path: preview.folderPath ?? '' })
               : t('library.review.account')}:
           </p>
           <pre
-            class="overflow-x-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+            class="overflow-x-auto rounded-md border border-line surface-card px-3 py-2 font-mono text-caption leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text"
             data-command-line>{#each commandWords(preview) as word, i (i)}{i > 0 ? ' ' : ''}<span
                 class="inline-block max-w-full">{word}</span
               >{/each}</pre>
-          <p class="text-[12px] leading-4.5 text-muted-foreground">
+          <p class="text-caption leading-4.5 text-muted">
             {t('library.review.writes', { files: writes })}.
             {#if preview.network}{t('library.review.network')}{/if}
           </p>
         </div>
         {@const warn = WARN[flow.action.kind]}
         {#if warn && flow.phase === 'review'}
-          <p class="flex items-start gap-1.5 text-[12.5px] leading-5 text-body" data-warning>
-            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />{t(warn)}
+          <p class="flex items-start gap-1.5 text-label leading-5 text-nav" data-warning>
+            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />{t(warn)}
           </p>
         {/if}
         {#if preview.policyLocked}
-          <p class="text-[12.5px] text-body" data-policy-locked>{t('library.locked')}</p>
+          <p class="text-label text-nav" data-policy-locked>{t('library.locked')}</p>
         {/if}
       {/if}
 
       {#if flow.phase === 'running'}
-        <p class="flex items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite">
+        <p class="flex items-center gap-2 text-label text-muted" aria-live="polite">
           <LoaderCircle class="size-3.5 shrink-0 animate-spin" />{t('library.running')}
           {t('library.runningNote')}
         </p>
       {/if}
 
       {#if flow.phase === 'done' && outcome}
-        <div class="flex flex-col gap-1 text-[12.5px] leading-5 text-body" data-outcome="ok">
+        <div class="flex flex-col gap-1 text-label leading-5 text-nav" data-outcome="ok">
           <p class="whitespace-pre-wrap select-text">{outcome.message}</p>
           {#if outcome.alreadyInGoalState}<p>{t('library.already')}</p>{/if}
           {#if outcome.keptData}<p>{t('library.keptData')}</p>{/if}
@@ -221,7 +221,7 @@
             <p>{t('library.alsoRemoved', { names: outcome.uninstalled.join(', ') })}</p>
           {/if}
           {#if outcome.unsetOptionCount}
-            <p class="text-state-attention">
+            <p class="text-attention">
               {outcome.unsetOptionCount === 1
                 ? t('library.unset.one')
                 : t('library.unset', { count: outcome.unsetOptionCount })}
@@ -246,7 +246,7 @@
 
       {#if flow.phase === 'failed' || flow.error}
         <div
-          class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error"
+          class="flex items-start gap-1.5 text-label leading-5 text-error"
           role="alert"
           data-outcome="failed"
         >
@@ -259,7 +259,7 @@
             </p>
             {#if outcome?.commandFailed}<p>{t('library.commandFailed')}</p>{/if}
             {#if flow.error?.code ?? outcome?.failureCode}
-              <p class="text-[11.5px] text-muted-foreground">
+              <p class="text-caption text-muted">
                 {t('library.failedCode', { code: flow.error?.code ?? outcome?.failureCode ?? '' })}
               </p>
             {/if}

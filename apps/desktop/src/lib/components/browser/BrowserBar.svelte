@@ -14,9 +14,11 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
+  import { untrack } from 'svelte';
   import {
     addressParts,
     editable,
+    hostOf,
     REASON_LABEL,
     REFUSED_LABEL,
     siteOf,
@@ -38,25 +40,26 @@
 
   let info = $derived(page.info);
   let local = $derived(page.target !== null || info?.local === true);
-  let url = $derived(editable(info?.url ?? page.last));
-  let site = $derived(siteOf(url, local));
+  let url = $derived(page.address);
   let parts = $derived(addressParts(url));
-  let connection = $derived<Connection>(info?.error === 'certificate' ? 'plain' : site.connection);
+  /** Of the page that is there: the address it opens at says nothing about a connection. */
+  let connection = $derived<Connection>(
+    info?.error === 'certificate' ? 'plain' : siteOf(editable(info?.url), local).connection,
+  );
   let blocked = $derived(page.blocked.reduce((n, b) => n + b.count, 0));
 
   let input: HTMLInputElement | undefined = $state();
   let focused = $state(false);
-  /** What the user typed and did not submit; it stays until the page moves on. */
-  let draft = $state<string | null>(null);
-  let shown = $derived(local ? (page.target?.path ?? '') : (page.waiting ?? url));
-  $effect(() => {
-    void shown;
-    draft = null;
-  });
+  /** What was entered and waits; a page's own address is never replaced by it. */
+  let waits = $derived(page.pending ?? page.search ?? '');
+  let shown = $derived(local ? (page.target?.path ?? '') : url || waits);
+  /** The page's address, its site apart from the rest; not while something is typed. */
+  let siteShown = $derived(!focused && page.draft === null && !local && parts.host !== '');
 
-  // A new tab starts in the address bar.
+  // A new tab starts in the address bar, unless something was entered for it already.
   $effect(() => {
-    if (input && page.tab === null && !page.target && !page.last) input.focus();
+    const blank = page.tab === null && !page.target && !page.last;
+    if (input && blank && untrack(() => !waits)) input.focus();
   });
 
   const MARK: Readonly<Record<Connection, { icon: typeof Lock; label: MessageKey } | null>> = {
@@ -70,8 +73,8 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const typed = draft ?? shown;
-    draft = null;
+    const typed = page.draft ?? shown;
+    page.draft = null;
     focused = false;
     input?.blur();
     void browser.go(page.id, typed);
@@ -81,17 +84,14 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      draft = null;
       focused = false;
       input?.blur();
+      browser.drop(page.id);
     }
   }
 </script>
 
-<div
-  class="flex h-8 shrink-0 items-center gap-0.5 border-b border-border px-1.5 text-[12px]"
-  data-browser-bar
->
+<div class="flex h-8 shrink-0 items-center gap-0.5 border-b border-line px-1.5 text-caption" data-browser-bar>
   <IconButton
     label={t('browser.bar.back')}
     size="icon-xs"
@@ -132,22 +132,19 @@
   {/if}
 
   <form
-    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-input px-2 ring-1 ring-border focus-within:ring-border-strong"
+    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line-strong focus-within:ring-fg"
     onsubmit={submit}
     data-browser-connection={connection}
   >
     {#if mark}
       {@const Icon = mark.icon}
       <span
-        class={cn(
-          'flex shrink-0 items-center gap-1 text-faint',
-          connection === 'plain' && 'text-state-attention',
-        )}
+        class={cn('flex shrink-0 items-center gap-1 text-faint', connection === 'plain' && 'text-attention')}
         title={info?.error === 'certificate' ? t('browser.bar.certificate') : t(mark.label)}
       >
         <Icon class="size-3" />
         {#if connection === 'plain' && info?.error !== 'certificate'}
-          <span class="text-[11px]">{t('browser.bar.plainMark')}</span>
+          <span class="text-caption">{t('browser.bar.plainMark')}</span>
         {/if}
       </span>
     {:else}
@@ -156,34 +153,32 @@
     <span class="relative min-w-0 flex-1">
       <input
         bind:this={input}
-        value={draft ?? shown}
-        oninput={(e) => (draft = e.currentTarget.value)}
+        value={page.draft ?? shown}
+        oninput={(e) => (page.draft = e.currentTarget.value)}
         class={cn(
-          'h-5 w-full min-w-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint',
-          !focused && draft === null && !local && url && 'text-transparent',
+          'h-5 w-full min-w-0 bg-transparent text-caption text-fg outline-none placeholder:text-faint',
+          siteShown && 'text-transparent',
         )}
-        placeholder={browser.settings?.search
-          ? t('browser.bar.placeholderSearch')
-          : t('browser.bar.placeholder')}
+        placeholder={t('browser.bar.placeholder')}
         aria-label={t('browser.bar.address')}
         spellcheck="false"
         autocomplete="off"
         onfocus={() => {
           focused = true;
-          if (draft === null) input?.select();
+          if (page.draft === null) input?.select();
         }}
         onblur={() => (focused = false)}
         {onkeydown}
         data-browser-address
       />
-      {#if !focused && draft === null && !local && url}
+      {#if siteShown}
         <!-- The site stands out from the rest of the address. -->
         <span
-          class="pointer-events-none absolute inset-0 truncate text-[12px] leading-5 text-faint"
+          class="pointer-events-none absolute inset-0 truncate text-caption leading-5 text-faint"
           aria-hidden="true"
           data-browser-shown-address
         >
-          {parts.before}<span class="text-foreground">{parts.host}</span>{parts.after}
+          {parts.before}<span class="text-fg">{parts.host}</span>{parts.after}
         </span>
       {/if}
     </span>
@@ -201,27 +196,27 @@
   {#if blocked > 0}
     <Popover.Root>
       <Popover.Trigger
-        class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
         data-browser-blocked={blocked}
       >
         <Ban class="size-3" />
         {blocked === 1 ? t('browser.blocked.one') : t('browser.blocked.count', { count: blocked })}
       </Popover.Trigger>
       <Popover.Content align="end" class="w-80 p-3">
-        <p class="mb-2 text-[12px] font-medium text-foreground">{t('browser.blocked.title')}</p>
-        <ul class="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-[12px]">
+        <p class="mb-2 text-caption font-medium text-fg">{t('browser.blocked.title')}</p>
+        <ul class="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-caption">
           {#each page.blocked as b (`${b.what}|${b.reason}|${b.host}`)}
             <li class="flex flex-col">
-              <span class="flex items-baseline gap-1.5 text-body">
+              <span class="flex items-baseline gap-1.5 text-nav">
                 <span>{t(REFUSED_LABEL[b.what])}</span>
-                {#if b.host}<span class="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">
+                {#if b.host}<span class="min-w-0 truncate font-mono text-caption text-muted">
                     {b.host}
                   </span>{/if}
                 {#if b.count > 1}<span class="text-faint">
                     {t('browser.blocked.times', { count: b.count })}
                   </span>{/if}
               </span>
-              {#if b.reason}<span class="text-[11.5px] text-faint">{t(REASON_LABEL[b.reason])}</span>{/if}
+              {#if b.reason}<span class="text-caption text-faint">{t(REASON_LABEL[b.reason])}</span>{/if}
             </li>
           {/each}
         </ul>
@@ -240,7 +235,7 @@
         <button
           type="button"
           {...props}
-          class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
           aria-label={t('browser.bar.more')}
           data-browser-menu
         >
@@ -250,11 +245,14 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="w-56">
       <DropdownMenu.Item onSelect={() => browser.newTab()}>{t('browser.newTabAction')}</DropdownMenu.Item>
-      {#if url && !local}
+      {#if !local && hostOf(url)}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => void copyText(url)}>{t('browser.bar.copy')}</DropdownMenu.Item>
-        <!-- The system browser always opens through the link dialog (brief 9.2). -->
-        <DropdownMenu.Item onSelect={() => links.request(url)}>{t('browser.bar.system')}</DropdownMenu.Item>
+        <!-- The system browser always opens through the link dialog (brief 9.2), which takes whole
+             addresses: not one that was typed without a scheme and has not opened. -->
+        {#if siteOf(url).host}
+          <DropdownMenu.Item onSelect={() => links.request(url)}>{t('browser.bar.system')}</DropdownMenu.Item>
+        {/if}
       {/if}
       {#if browser.status?.capabilities.devTools}
         <DropdownMenu.Item disabled={page.tab === null} onSelect={() => void browser.devTools(page.id)}>

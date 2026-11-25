@@ -5,11 +5,8 @@ import {
   chatState,
   composerProject,
   defaultProfile,
-  inkOn,
-  initials,
   projectChatCount,
   rowState,
-  safeColor,
   visibleChats,
   VISIBLE_CHATS,
   waitingProjects,
@@ -74,7 +71,7 @@ describe('chatState', () => {
   it('gives each row one state, in order of what the user must do', () => {
     const exited = { status: { state: 'exited' as const } };
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }))).toBe('working');
-    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'dialog' } }))).toBe('attention');
+    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'question' } }))).toBe('attention');
     // An open card needs the user even before the status says so.
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }, 0, { openInteractions: 1 }))).toBe(
       'attention',
@@ -105,24 +102,6 @@ describe('chatState', () => {
 });
 
 describe('profiles', () => {
-  it('derives initials for avatars', () => {
-    expect(initials('Work')).toBe('W');
-    expect(initials('home lab')).toBe('HL');
-    expect(initials('  side-project  x ')).toBe('SP');
-    expect(initials('Серёжа')).toBe('С');
-    expect(initials('   ')).toBe('?');
-  });
-
-  it('only lets #rrggbb colours through and picks readable ink', () => {
-    expect(safeColor('#4F9FD5')).toBe('#4F9FD5');
-    expect(safeColor('red; background: url(https://x)')).toBe('var(--faint)');
-    expect(safeColor('url(x)', '#000000')).toBe('#000000');
-    expect(inkOn('#ffffff')).toBe('#0a0a0a');
-    expect(inkOn('#f5a524')).toBe('#0a0a0a');
-    expect(inkOn('#1f2937')).toBe('#fafafa');
-    expect(inkOn('nope')).toBe('#fafafa');
-  });
-
   it('starts new chats with the saved account unless it was removed (T4)', () => {
     const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
       ...viewFromProfile(profile(id, id)),

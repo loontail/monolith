@@ -39,10 +39,10 @@
           title={label}
           data-policy-badge={kind}
           class={cn(
-            'flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[11px] font-normal transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover',
-            kind === 'blocked' && 'border-state-error/40 text-state-error',
-            kind === 'limited' && 'border-state-attention/40 text-state-attention',
-            kind === 'unknown' && 'border-border text-muted-foreground',
+            'flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-caption font-normal transition-colors hover:bg-hover aria-expanded:bg-hover',
+            kind === 'blocked' && 'border-error/40 text-error',
+            kind === 'limited' && 'border-attention-fill/40 text-attention',
+            kind === 'unknown' && 'border-line text-muted',
           )}
         >
           <Landmark class="size-3" />

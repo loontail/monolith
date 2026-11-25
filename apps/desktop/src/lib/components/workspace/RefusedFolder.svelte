@@ -22,13 +22,13 @@
 
 {#if reason}
   <p
-    class="flex shrink-0 gap-2 px-3 py-2 text-[12.5px] text-muted-foreground select-text"
+    class="flex shrink-0 gap-2 px-3 py-2 text-label text-muted select-text"
     role="status"
     data-refused-folder={reason}
   >
     <FolderX class="mt-0.5 size-3.5 shrink-0 text-faint" aria-hidden="true" />
     <span class="min-w-0">
-      {#if repository}<span class="block truncate text-foreground" title={repository}>{repository}</span>{/if}
+      {#if repository}<span class="block truncate text-fg" title={repository}>{repository}</span>{/if}
       {t((repository === undefined ? FOLDER : REPOSITORY)[reason])}
     </span>
   </p>

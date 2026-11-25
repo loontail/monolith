@@ -43,29 +43,29 @@
 
 {#if library.lists}
   {#if library.lists.installed.length === 0}
-    <p class="py-2 text-[12.5px] text-muted-foreground">{t('library.plugins.none')}</p>
+    <p class="py-2 text-label text-muted">{t('library.plugins.none')}</p>
   {:else}
     <ul
-      class="divide-y divide-border overflow-hidden rounded-lg border border-border"
+      class="divide-y divide-line overflow-hidden rounded-md border border-line"
       aria-label={t('library.tab.plugins')}
     >
       {#each library.lists.installed as p (`${p.id}\n${p.scope}`)}
         {@const changed = library.changes.get(p.id)}
         <li class="flex items-center gap-3 py-1.5 pr-1.5 pl-3" data-plugin-row={p.id}>
           <div class="min-w-0 flex-1">
-            <p class="flex items-baseline gap-1.5 text-[12.5px]">
-              <span class="truncate font-medium text-foreground">{p.name}</span>
-              {#if p.version}<span class="shrink-0 text-[11px] text-faint">{p.version}</span>{/if}
-              <span class="truncate text-[11.5px] text-muted-foreground">{p.origin}</span>
+            <p class="flex items-baseline gap-1.5 text-label">
+              <span class="truncate font-medium text-fg">{p.name}</span>
+              {#if p.version}<span class="shrink-0 text-caption text-faint">{p.version}</span>{/if}
+              <span class="truncate text-caption text-muted">{p.origin}</span>
               {#if changed}
-                <span class="shrink-0 text-[11px] text-state-attention" data-changed>
+                <span class="shrink-0 text-caption text-attention" data-changed>
                   {t(`library.change.${changed}`)}
                 </span>
               {/if}
             </p>
-            <p class="truncate text-[11.5px] leading-4.5 text-muted-foreground">{line(p)}</p>
+            <p class="truncate text-caption leading-4.5 text-muted">{line(p)}</p>
             {#if p.errorCount > 0}
-              <p class="truncate text-[11.5px] leading-4.5 text-state-error" title={p.errors.join('\n')}>
+              <p class="truncate text-caption leading-4.5 text-error" title={p.errors.join('\n')}>
                 {p.errorCount === 1
                   ? t('library.plugin.errors.one')
                   : t('library.plugin.errors', { count: p.errorCount })}: {p.errors[0] ?? ''}
@@ -83,7 +83,7 @@
               <Button
                 variant="ghost"
                 size="sm"
-                class="h-6 px-2 text-[12px]"
+                class="h-6 px-2 text-caption"
                 onclick={(e) => void library.openOptions(p.id, projectOf(p), e)}
                 data-plugin-options={p.id}
               >

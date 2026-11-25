@@ -46,7 +46,7 @@
         <button
           type="button"
           {...props}
-          class="flex h-8 max-w-[160px] min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+          class="flex h-8 max-w-[160px] min-w-0 items-center gap-1.5 rounded-full px-2.5 text-label text-muted transition-colors hover:bg-hover hover:text-fg aria-expanded:bg-hover"
           aria-label={text}
           title={text}
           data-account-chip
@@ -65,14 +65,14 @@
         <div class="flex items-start gap-2.5 px-2 pt-0.5 pb-2" data-chat-account>
           <ProfileAvatar class="mt-0.5" label={account.label} color={account.color} size={22} />
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[13px] leading-5 font-medium text-foreground">{account.label}</p>
+            <p class="truncate text-base leading-5 font-medium text-fg">{account.label}</p>
             <p class="flex min-w-0 items-center gap-1">
-              {#if plan}<span class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">
+              {#if plan}<span class="shrink-0 text-caption leading-4 text-muted">
                   {plan} ·
                 </span>{/if}
               {#if view}<AccountSignIn {view} />{/if}
             </p>
-            <p class="mt-1 text-[11.5px] leading-4 text-faint">
+            <p class="mt-1 text-caption leading-4 text-faint">
               {t('account.chat.folder', { account: account.label })}
             </p>
           </div>
@@ -84,7 +84,7 @@
         <ArrowRightLeft />
         <span class="flex min-w-0 flex-col">
           <span>{t('account.chat.continueElsewhere')}</span>
-          <span class="text-[11.5px] leading-4 text-muted-foreground">{t('account.chat.comingSoon')}</span>
+          <span class="text-caption leading-4 text-muted">{t('account.chat.comingSoon')}</span>
         </span>
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => ui.openSettings('accounts')}>

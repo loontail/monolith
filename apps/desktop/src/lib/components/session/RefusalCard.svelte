@@ -80,24 +80,24 @@
 
 <div
   class={cn(
-    'relative flex items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5',
+    'relative flex items-start gap-3.5 rounded-md border border-line surface-card px-4 py-3.5',
     className,
   )}
   role="alert"
   data-refusal={refusal.kind}
 >
   <span
-    class="grid size-9 shrink-0 place-items-center rounded-lg border border-state-error/30 bg-state-error/10 text-state-error"
+    class="grid size-9 shrink-0 place-items-center rounded-md border border-error/30 bg-error-fill/10 text-error"
   >
     <CircleAlert class="size-4" />
   </span>
   <div class="min-w-0 flex-1">
-    <p class="pr-6 text-[13.5px] leading-5 font-medium text-foreground">
+    <p class="pr-6 text-base leading-5 font-medium text-fg">
       {refusal.kind === 'chatIdentity' && account
         ? t('refusal.chatIdentity.titleNamed', { account })
         : t(refusal.title)}
     </p>
-    <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p class="mt-0.5 text-label leading-5 text-muted">
       {#if refusal.kind === 'cap'}
         {account ? t('refusal.cap.body', { account }) : t('refusal.cap.bodyNoAccount')}
       {:else if refusal.kind === 'chatIdentity' && account}
@@ -110,16 +110,16 @@
       <CapRefusal {account} chats={idle} busy={stopping} onStop={stopIdle} />
     {/if}
     {#if refusal.kind === 'belowGate' && cli.info}
-      <dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-[12.5px]">
-        <dt class="text-muted-foreground">{t('cli.installed')}</dt>
-        <dd class="font-mono text-foreground select-text">{cli.info.version ?? t('cli.unknownVersion')}</dd>
-        <dt class="text-muted-foreground">{t('cli.required')}</dt>
-        <dd class="font-mono text-foreground select-text">{t('cli.atLeast', { version: cli.info.gate })}</dd>
+      <dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-label">
+        <dt class="text-muted">{t('cli.installed')}</dt>
+        <dd class="font-mono text-fg select-text">{cli.info.version ?? t('cli.unknownVersion')}</dd>
+        <dt class="text-muted">{t('cli.required')}</dt>
+        <dd class="font-mono text-fg select-text">{t('cli.atLeast', { version: cli.info.gate })}</dd>
       </dl>
     {/if}
     {#if refusal.detail && refusal.kind !== 'runtimeMissing' && refusal.kind !== 'cap' && refusal.kind !== 'backgroundWork'}
       <p
-        class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
+        class="mt-2 rounded-sm border border-line surface-ground px-2.5 py-1.5 font-mono text-caption leading-[1.55] break-words text-nav select-text"
       >
         {refusal.detail}
       </p>
@@ -155,7 +155,7 @@
   {#if onDismiss}
     <button
       type="button"
-      class="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
       aria-label={t('common.dismiss')}
       onclick={onDismiss}
     >

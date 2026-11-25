@@ -27,10 +27,10 @@
 </script>
 
 {#if offer}
-  <div class="mb-3 flex items-center gap-3 rounded-lg border border-border px-3 py-2" data-official-offer>
+  <div class="mb-3 flex items-center gap-3 rounded-md border border-line px-3 py-2" data-official-offer>
     <div class="min-w-0 flex-1">
-      <p class="text-[12.5px] font-medium text-foreground">{t('library.offer.title')}</p>
-      <p class="text-[12px] leading-4.5 text-muted-foreground">
+      <p class="text-label font-medium text-fg">{t('library.offer.title')}</p>
+      <p class="text-caption leading-4.5 text-muted">
         {t('library.offer.body', { source: OFFICIAL_SOURCE })}
       </p>
     </div>
@@ -51,11 +51,11 @@
 <ListsBar>
   {#if library.lists}
     <label
-      class="flex h-7 w-56 items-center gap-1.5 rounded-md border border-border-strong bg-input px-2 focus-within:border-foreground/50"
+      class="flex h-7 w-56 items-center gap-1.5 rounded-sm border border-line-strong surface-card px-2 focus-within:border-fg"
     >
-      <Search class="size-3.5 shrink-0 text-muted-foreground" />
+      <Search class="size-3.5 shrink-0 text-muted" />
       <input
-        class="min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-faint"
+        class="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-faint"
         placeholder={t('library.search')}
         aria-label={t('library.search')}
         spellcheck="false"
@@ -63,7 +63,7 @@
       />
     </label>
     {#if hidden}
-      <label class="flex items-center gap-1.5 text-[12px] whitespace-nowrap text-body">
+      <label class="flex items-center gap-1.5 text-caption whitespace-nowrap text-nav">
         <input type="checkbox" class="size-3.5" bind:checked={library.showDeprecated} data-show-deprecated />
         {t('library.showDeprecated')}
       </label>
@@ -73,34 +73,34 @@
 
 {#if library.lists}
   {#if rows.length === 0}
-    <p class="py-2 text-[12.5px] text-muted-foreground">
+    <p class="py-2 text-label text-muted">
       {library.lists.marketplaces.length === 0 ? t('library.noMarketplaces') : t('library.none')}
     </p>
   {:else}
     <ul
-      class="divide-y divide-border overflow-hidden rounded-lg border border-border"
+      class="divide-y divide-line overflow-hidden rounded-md border border-line"
       aria-label={t('library.tab.library')}
     >
       {#each rows as entry (entry.pluginId)}
         <li class="flex items-center gap-3 py-1.5 pr-2 pl-3" data-catalog-row={entry.pluginId}>
           <div class="min-w-0 flex-1">
-            <p class="flex items-baseline gap-1.5 text-[12.5px]">
-              <span class="truncate font-medium text-foreground">{entry.name}</span>
-              {#if entry.version}<span class="shrink-0 text-[11px] text-faint">{entry.version}</span>{/if}
-              <span class="truncate text-[11.5px] text-muted-foreground">{entry.marketplace}</span>
+            <p class="flex items-baseline gap-1.5 text-label">
+              <span class="truncate font-medium text-fg">{entry.name}</span>
+              {#if entry.version}<span class="shrink-0 text-caption text-faint">{entry.version}</span>{/if}
+              <span class="truncate text-caption text-muted">{entry.marketplace}</span>
               <span
-                class="shrink-0 rounded-full border border-border px-1.5 text-[10.5px] leading-4 text-muted-foreground"
+                class="shrink-0 rounded-full border border-line px-1.5 text-caption leading-4 text-muted"
                 data-tier={tierOf(entry.marketplace)}
               >
                 {t(TIER_KEY[tierOf(entry.marketplace)])}
               </span>
               {#if entry.deprecated}
-                <span class="shrink-0 text-[11px] text-state-attention">{t('library.deprecated')}</span>
+                <span class="shrink-0 text-caption text-attention">{t('library.deprecated')}</span>
               {/if}
             </p>
-            <p class="flex items-center gap-1.5 text-[11.5px] leading-4.5 text-muted-foreground">
+            <p class="flex items-center gap-1.5 text-caption leading-4.5 text-muted">
               {#if entry.sourceKind === 'command'}
-                <span class="flex shrink-0 items-center gap-1 text-state-attention">
+                <span class="flex shrink-0 items-center gap-1 text-attention">
                   <SquareTerminal class="size-3" />{t('library.runsCommand')}
                 </span>
               {/if}
@@ -108,7 +108,7 @@
             </p>
           </div>
           {#if entry.installCount !== null}
-            <span class="shrink-0 text-[11px] text-faint tabular-nums">
+            <span class="shrink-0 text-caption text-faint tabular-nums">
               {t('library.installs', { count: countLabel(entry.installCount) })}
             </span>
           {/if}
@@ -116,7 +116,7 @@
             <Button
               variant="outline"
               size="sm"
-              class="h-6 px-2 text-[12px]"
+              class="h-6 px-2 text-caption"
               aria-label={t('library.installName', { name: entry.name })}
               onclick={() =>
                 void library.plan({ kind: 'install', id: entry.pluginId, scope: 'user', acceptSha256: null })}

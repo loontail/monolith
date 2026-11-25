@@ -18,6 +18,6 @@
   <Square />
   <span class="flex min-w-0 flex-col">
     <span>{t('chat.stop')}</span>
-    <span class="text-[11.5px] leading-4 text-muted-foreground">{t('chat.stopHint')}</span>
+    <span class="text-caption leading-4 text-muted">{t('chat.stopHint')}</span>
   </span>
 </DropdownMenu.Item>

@@ -11,6 +11,11 @@
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
+//   ... --look=theme:light,text:large,font:consolas   (dev mocks: the look to capture in)
+//   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
+//   ... --focus   (lists controls whose keyboard focus cannot be seen)
+//
+// Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
 // --port picks the CDP port of an app started with MONOLITH_DEV_CDP_PORT (a second app beside
 // the user's, roadmap 2.1); the default is 9222, the user app's.
@@ -30,9 +35,10 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
+import { hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -51,7 +57,11 @@ try {
   process.exit(2);
 }
 const endpoint = `http://127.0.0.1:${cdpPort}`;
-const outDir = join(root, 'target', 'ui');
+const outDir = join(root, option('out') ?? join('target', 'ui'));
+/** Dev-mock flags of the look (theme, text size, code font) added to every mock scenario. */
+const lookFlags = option('look');
+const checkContrast = args.includes('--contrast');
+const checkFocus = args.includes('--focus');
 
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
@@ -531,13 +541,13 @@ const SCENARIOS = {
     await page.getByRole('button', { name: /^Hide sidebar/ }).hover();
     await pause(page, 700);
   },
-  light: async (page) => setTheme(page, 'light'),
+  light: async (page) => setTheme(page, 'fog'),
   'light-settings': async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await openSettings(page);
   },
   'light-menu': async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await page.getByRole('button', { name: 'Account menu' }).click();
     await pause(page);
   },
@@ -1052,9 +1062,6 @@ const SCENARIOS = {
     await page.locator('[data-chat-row-wrap="m7"]').hover();
     await pause(page, 900);
   }),
-  'branch-terminal': mock('demo,open:m6', async (page) => {
-    await pause(page, 900);
-  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -1270,7 +1277,7 @@ const SCENARIOS = {
     await scrollChat(page, 1);
   }),
   'chat-light': mock('demo,open:m1', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await pause(page, 500);
   }),
   'chat-narrow': mock('demo,open:m1,panel:changes', async (page) => {
@@ -1632,7 +1639,7 @@ const SCENARIOS = {
     await pause(page, 300);
   }),
   'settings-window-light': mock('demo,autostart-blocked,notify-off', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await showLifetimeRows(page);
   }),
   'limit-notice': mock('demo,open:m1', async (page) => {
@@ -1656,7 +1663,7 @@ const SCENARIOS = {
     await askQuit(page);
   }),
   'quit-light': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await askQuit(page);
   }),
   'quit-files': mock('demo,open:m1,write-fails', async (page) => {
@@ -2106,7 +2113,7 @@ const SCENARIOS = {
   }),
 
   // Live scenarios: the real core and the structured transport with fake-claude
-  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
+  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native files"), on a
   // throwaway data root. They change that data root; run them in the order listed.
   // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
   // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
@@ -2913,11 +2920,42 @@ const SCENARIOS = {
     await page.keyboard.press('Control+Shift+KeyB');
     await pause(page, 900);
   }),
-  'browser-first-use': mock('demo,open:m1,browser-first', (page) => pause(page, 1600)),
+  // Words that are no address: nothing is sent before an engine is picked. Over a page the bar
+  // keeps the page's own address (writes browser-search-1-page.png).
+  'browser-search': mock('demo,open:m1,browser,browser-search', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: 'Issue tracker' }).click();
+    await pause(page, 500);
+    await page.locator('[data-browser-address]').fill('accounts.example.com secure sign-in');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'browser-search-1-page.png') });
+    await page.getByRole('tab', { name: 'New tab' }).click();
+    await pause(page, 500);
+  }),
+  // What was typed stays while the Git profiles are read.
+  'browser-pending': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('localhost:3000/issues');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+  }),
+  // A site that does not answer: the address stays, and can be copied.
+  'browser-silent': mock('demo,open:m1,browser-silent', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('https://slow.example.org/report');
+    await page.keyboard.press('Enter');
+    await pause(page, 900);
+    await page.locator('[data-browser-menu]').click();
+    await pause(page, 300);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
-  'browser-keep': mock('demo,open:m1,browser-keep', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
   // An HTML file: offline with the popover open (the page is frozen under it).
@@ -2936,6 +2974,8 @@ const SCENARIOS = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
+  // Without a Git profile there is nothing to choose.
+  'browser-private': mock('demo,open:m1,browser,browser-none', (page) => pause(page, 1600)),
   'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
     await page.locator('[data-browser-menu]').click();
@@ -2943,12 +2983,24 @@ const SCENARIOS = {
     await page.getByRole('menuitem', { name: 'Open in system browser…' }).click();
     await pause(page, 600);
   }),
-  'browser-settings': mock('demo,open:m1', async (page) => {
+  'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
     await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator('[data-browser-sites="account:mockwork"]').click();
+    await page.locator('[data-browser-sites="git:g2"]').click();
     await pause(page, 400);
+  }),
+  // The question before a profile's data is cleared, and the row while it is
+  // (writes browser-clear-1-question.png).
+  'browser-clear': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 5200);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-browser-clear="git:g2"]').click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'browser-clear-1-question.png') });
+    await page.locator('[data-browser-confirm]').click();
+    await pause(page, 500);
   }),
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page) => {
@@ -3041,9 +3093,12 @@ const SCENARIOS = {
     await page
       .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
+    // The mock's language server asks at every Rust file, and covers the tree at this size.
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/tests/resize.rs"]')
       .dblclick();
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/src/lib.rs"]')
       .dblclick();
@@ -3598,7 +3653,7 @@ try {
   for (const { prefix, run, mocks } of runs) {
     log.length = 0;
     const target = new URL(home);
-    if (mocks) target.searchParams.set('devMocks', mocks);
+    if (mocks) target.searchParams.set('devMocks', lookFlags ? `${mocks},${lookFlags}` : mocks);
     if (page.url() !== target.href)
       await page
         .goto(target.href, { waitUntil: 'load' })
@@ -3658,12 +3713,23 @@ try {
     } else if (editorStyles.length) {
       console.log(`ui-snapshot: ${prefix.slice(0, -1)}: editor styles apply (.cm-scroller overflow-x: auto)`);
     }
+    const small = await smallText(page);
+    if (small.length) {
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${prefix.slice(0, -1)}: text under 12 px`);
+      for (const line of small) console.log(`    ${line}`);
+    }
+    if (checkContrast)
+      for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${prefix.slice(0, -1)}: ${line}`);
+    // Last: it moves the focus through the page.
+    if (checkFocus)
+      for (const line of await hiddenFocus(page)) console.log(`ui-snapshot: focus ${prefix.slice(0, -1)}: ${line}`);
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),
       lines.length ? `${lines.join('\n')}\n` : '(no messages)\n',
     );
-    console.log(`ui-snapshot: target/ui/${prefix}screenshot.png (${lines.length} console/CSP message(s))`);
+    console.log(`ui-snapshot: ${relative(root, outDir)}/${prefix}screenshot.png (${lines.length} console/CSP message(s))`);
 
     // Leave the shared state as found: the theme is saved, the viewport is emulated.
     if (run && (prefix.startsWith('light') || prefix.startsWith('chat-light'))) {

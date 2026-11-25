@@ -9,8 +9,10 @@
   // pdf.js's worker, S-IDE-1 2.4), a page of the viewer origin only (the main CSP's one
   // `frame-src`), no referrer, no permissions delegated. Messages are routed by source window
   // and origin, then parsed with the schema's caps (frames.svelte.ts).
+  import { untrack } from 'svelte';
   import { layout } from '$lib/stores';
-  import { appTheme, frames, PAGE_URL } from '$lib/viewers/frames.svelte';
+  import { look } from '$lib/theme.svelte';
+  import { frames, PAGE_URL } from '$lib/viewers/frames.svelte';
   import { previewTabs } from '$lib/workspace/previewTabs';
 
   $effect(() => {
@@ -28,13 +30,12 @@
 
   // The app's theme reaches every frame.
   $effect(() => {
-    const observer = new MutationObserver(() => frames.theme(appTheme()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
+    const theme = look.theme;
+    untrack(() => frames.theme(theme));
   });
 </script>
 
-<div class="pointer-events-none absolute inset-0 z-[1] overflow-hidden" data-viewer-frames>
+<div class="pointer-events-none absolute inset-0 overflow-hidden" data-viewer-frames>
   {#each frames.leases as lease (lease.id)}
     {@const box = lease.rect ?? lease.last ?? { x: 0, y: 0, w: 0, h: 0 }}
     <iframe

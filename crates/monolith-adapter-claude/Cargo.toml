@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Claude Code adapter: install detection, spawn environment, profiles, auth check, bridge plugin generator, hook mappers, input gate, session runtime"
+description = "Claude Code adapter: install detection, spawn environment, profiles, sign-in, bridge plugin generator, chats on stream-json, extension library"
 
 [dependencies]
 monolith-core.workspace = true

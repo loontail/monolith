@@ -18,7 +18,7 @@
   let name = $derived(flow?.id.split('@')[0] ?? '');
 
   const field =
-    'h-7 w-full rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50';
+    'h-7 w-full rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg';
   const current = (o: PluginOption) => flow?.typed[o.key] ?? (o.sensitive ? '' : (o.value ?? ''));
   function type(o: PluginOption, value: string): void {
     if (flow) flow.typed = { ...flow.typed, [o.key]: value };
@@ -47,17 +47,17 @@
 
     {#if flow}
       {#if flow.phase === 'loading' || flow.phase === 'saving'}
-        <p class="text-[12.5px] text-muted-foreground" aria-live="polite">{t('library.loading')}</p>
+        <p class="text-label text-muted" aria-live="polite">{t('library.loading')}</p>
       {:else if flow.phase === 'form'}
         {#if options.length === 0}
-          <p class="text-[12.5px] text-muted-foreground">{t('library.options.none')}</p>
+          <p class="text-label text-muted">{t('library.options.none')}</p>
         {/if}
         <div class="flex max-h-[50vh] flex-col gap-3 overflow-y-auto">
           {#each options as o (o.key)}
             <label class="flex flex-col gap-1" data-option={o.key}>
-              <span class="flex items-baseline gap-1.5 text-[12.5px] text-foreground">
+              <span class="flex items-baseline gap-1.5 text-label text-fg">
                 {o.title ?? o.key}
-                <span class="text-[11px] text-faint">
+                <span class="text-caption text-faint">
                   {[
                     o.required ? t('library.options.required') : '',
                     t(o.configured ? 'library.options.set' : 'library.options.unset'),
@@ -66,7 +66,7 @@
                     .join(' · ')}
                 </span>
               </span>
-              {#if o.description}<span class="text-[11.5px] leading-4.5 text-muted-foreground">
+              {#if o.description}<span class="text-caption leading-4.5 text-muted">
                   {o.description}
                 </span>{/if}
               {#if o.kind === 'boolean' && !o.sensitive}
@@ -90,7 +90,7 @@
                 />
               {/if}
               {#if o.sensitive}
-                <span class="text-[11.5px] leading-4.5 text-muted-foreground">
+                <span class="text-caption leading-4.5 text-muted">
                   {t('library.options.secret')}
                 </span>
               {/if}
@@ -98,17 +98,17 @@
           {/each}
         </div>
       {:else if flow.phase === 'saved' && flow.result}
-        <div class="text-[12.5px] leading-5 text-body" data-options-saved>
+        <div class="text-label leading-5 text-nav" data-options-saved>
           <p>{t('library.options.saved', { names: flow.result.saved.join(', ') })}</p>
           {#if flow.result.unconfigured.length > 0}
-            <p class="text-state-attention">
+            <p class="text-attention">
               {t('library.options.missing', { names: flow.result.unconfigured.join(', ') })}
             </p>
           {/if}
-          <p class="text-muted-foreground">{t('library.options.restart')}</p>
+          <p class="text-muted">{t('library.options.restart')}</p>
         </div>
       {:else if flow.phase === 'failed'}
-        <p class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error" role="alert">
+        <p class="flex items-start gap-1.5 text-label leading-5 text-error" role="alert">
           <CircleAlert class="mt-0.5 size-3.5 shrink-0" />
           <span class="select-text">
             {flow.error?.code === 'trustRequired'

@@ -39,7 +39,7 @@ On the click in the create dialog, in this order:
 4. `InRepo` only: the exclude line.
 5. A port block (below), then `git worktree add`. If git fails after making the worktree (a failing `post-checkout`), the worktree is registered anyway with `warning` set, so it can be removed.
 6. `.worktreeinclude` (BG-54): a file at the checkout root in .gitignore syntax. A file is copied when it matches a pattern **and** the repository ignores it (`ls-files --others --ignored --exclude-from`, then `--exclude-standard` over literal pathspecs). Never a §3.2 name (any path component `.credentials.json`, `.claude.json`, `.config.json`, `backups`, `remote-settings*`, `policy-limits*`, `.oauth_refresh.lock`, from `profiles::SKIP_PREFIXES`), never a link or a file reached through a linked folder, never over an existing file, at most 2000 files and 256 MiB.
-7. The registry row (`worktrees`, migration `0004_w2-11_worktrees.sql`).
+7. The registry row (`worktrees`, `0004_w2-11_worktrees.sql`).
 
 Ports (BG-55, a Monolith design): blocks of 10 in 41000-48999, skipping blocks another live worktree holds and blocks with a port that cannot be bound on 127.0.0.1 now (Windows refuses excluded ports, such as Hyper-V and WinNAT reservations, with an access error). Chats get `PORT=<first>` and `MONOLITH_PORT_RANGE=<first>-<last>` (`env::worktree_port_env`; `PORT` joined `env::MONOLITH_ADDITIONS`).
 
@@ -103,7 +103,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
 
 ## Store
 
-Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → projects ON DELETE CASCADE, path, path_key, branch, created_at, removed_at, data)`, a unique index on `path_key` for live rows only, and `sessions_worktree` on `sessions.worktree_id`. API: `upsert_worktree`, `get_worktree`, `list_worktrees(project, include_removed)`, `set_worktree_removed`, `sessions_in_worktree`.
+`0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → projects ON DELETE CASCADE, path, path_key, branch, created_at, removed_at, data)`, a unique index on `path_key` for live rows only, and `sessions_worktree` on `sessions.worktree_id`. API: `upsert_worktree`, `get_worktree`, `list_worktrees(project, include_removed)`, `set_worktree_removed`, `sessions_in_worktree`.
 
 ## UI
 

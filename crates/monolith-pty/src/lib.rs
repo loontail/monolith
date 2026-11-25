@@ -4,11 +4,8 @@
 //! - `PtySession::spawn` starts an absolute program with an explicit environment block
 //!   in a pseudo console from the bundled conpty.dll (absolute path; OpenConsole.exe must
 //!   exist) or the inbox one, inside a kill-on-close Job Object joined at creation.
-//! - A reader thread parses the output in Rust before it reaches the UI: OSC 0/1/2
-//!   titles, BEL, OSC 7501 reports (Program Status Protocol rev 0.4) and the OSC 7501
-//!   capability probe. The probe is answered here with the fixed capability reply and is
-//!   removed from the forwarded bytes (ADR 0003 T7: protocol replies only, never content).
-//!   Other queries (DA1, DSR, OSC 10/11) are forwarded for the terminal emulator to answer.
+//! - The output is never parsed: every byte reaches the terminal emulator unchanged, which
+//!   answers the program's queries itself (ADR 0003 T7).
 //! - Output is coalesced into frames of at least `frame_interval` (default 16 ms) or
 //!   `max_frame_bytes`, then delivered through the callback (brief 6.2).
 //! - A watcher closes the pseudo console when the child exits (ConPTY keeps the output
@@ -16,14 +13,10 @@
 //! - Spawns are serialized with every other process spawn through `spawn_lock()`.
 //!
 //! Implementation notes:
-//! - Threads, buffers and event order: see `session.rs`. In short, a reader thread filters
-//!   and answers the probe, a writer thread performs every input write, a frames thread owns
-//!   the sink, an exit thread closes the console; `Exited` is the last event, sent exactly
-//!   once, after which the sink is dropped.
-//! - The probe is always removed from the output; it is answered only when
-//!   `answer_osc7501` is set (at most a burst of 8, then 8 per second). `StatusProbe` is
-//!   reported either way.
-//! - Within one frame, titles collapse to the latest and `Bell`/`StatusProbe` to one each.
+//! - Threads, buffers and event order: see `session.rs`. In short, a reader thread reads the
+//!   output, a writer thread performs every input write, a frames thread owns the sink, an
+//!   exit thread closes the console; `Exited` is the last event, sent exactly once, after
+//!   which the sink is dropped.
 //! - Win32 details and the Job Object's real boundary: see `conpty.rs`.
 
 use std::path::PathBuf;
@@ -34,16 +27,11 @@ mod frames;
 #[cfg_attr(windows, path = "conpty.rs")]
 #[cfg_attr(not(windows), path = "unsupported.rs")]
 mod host;
-mod osc7501;
 pub mod process;
 pub mod replay;
 mod session;
-mod vt;
 #[cfg(windows)]
 mod win;
-
-/// The fixed reply written to the child when it sends the OSC 7501 capability probe.
-pub use osc7501::PROBE_REPLY as OSC7501_PROBE_REPLY;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PtyError {
@@ -66,7 +54,8 @@ pub type Result<T> = std::result::Result<T, PtyError>;
 pub enum ConptySource {
     /// `conpty.dll` at this absolute path; `OpenConsole.exe` next to it or in `<arch>\`.
     Bundled(PathBuf),
-    /// kernel32 + conhost.exe (fallback only: drops the OSC 7501 reply, S1).
+    /// kernel32 + conhost.exe (fallback only: an older console host, which rewrites some
+    /// sequences, S1).
     Inbox,
 }
 
@@ -98,12 +87,6 @@ pub struct PtyConfig {
     pub breakaway_ok: bool,
     pub frame_interval: Duration,
     pub max_frame_bytes: usize,
-    /// Answer the OSC 7501 capability probe (off when integrations are off).
-    pub answer_osc7501: bool,
-    /// Parse the output for titles, BEL and OSC 7501 (default). Off: the bytes pass
-    /// through untouched and only `Output` and `Exited` are reported (the sign-in
-    /// terminal, whose output is never parsed, brief §3.2).
-    pub parse_output: bool,
 }
 
 impl PtyConfig {
@@ -126,21 +109,7 @@ impl PtyConfig {
             breakaway_ok: false,
             frame_interval: Duration::from_millis(16),
             max_frame_bytes: 1 << 20,
-            answer_osc7501: true,
-            parse_output: true,
         }
-    }
-}
-
-/// A parsed OSC 7501 report: `key=value` pairs separated by `:` (spec rev 0.4).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StatusReport {
-    pub pairs: Vec<(String, String)>,
-}
-
-impl StatusReport {
-    pub fn get(&self, key: &str) -> Option<&str> {
-        self.pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     }
 }
 
@@ -148,11 +117,6 @@ impl StatusReport {
 pub enum PtyEvent {
     /// A coalesced chunk of terminal output for the emulator (raw bytes; never persisted).
     Output(Vec<u8>),
-    Title(String),
-    Bell,
-    Status(StatusReport),
-    /// The child asked for OSC 7501 support (and was answered when configured).
-    StatusProbe,
     Exited(Option<u32>),
 }
 

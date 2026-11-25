@@ -19,7 +19,7 @@
 
 {#snippet autostartNote()}
   {#if windowOptions.autostartError !== null}
-    <span class="text-destructive" role="alert">
+    <span class="text-error" role="alert">
       {t('lifetime.autostart.refused', { reason: windowOptions.autostartError })}
     </span>
   {:else}
@@ -38,8 +38,8 @@
 {/snippet}
 
 <section data-settings-group="window">
-  <h3 class="mb-2 text-[13px] text-foreground">{t('lifetime.window')}</h3>
-  <div class="divide-y divide-border rounded-lg border border-border">
+  <h3 class="mb-2 text-base text-fg">{t('lifetime.window')}</h3>
+  <div class="divide-y divide-line rounded-md border border-line">
     {#if shown}
       <SwitchRow
         id="open-with-windows"

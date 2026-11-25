@@ -435,11 +435,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::pane::browser_download_show,
             crate::browser::pane::browser_local_web,
             crate::browser::choices::browser_set_settings,
-            crate::browser::choices::browser_set_prefs,
+            crate::browser::identities::browser_set_prefs,
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
-            crate::browser::choices::browser_delete_identity,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,

@@ -312,9 +312,9 @@ mod tests {
             .with(&ExtensionChange::Agent { name: "reviewer".into(), off: false }, false)
             .with(&ExtensionChange::OutputStyle { style: None }, false);
         assert!(back.is_empty());
-        // Stored before W3-02b (or partly): still reads.
-        let old: ExtensionChoices = serde_json::from_value(serde_json::json!({ "plugins": {} })).unwrap();
-        assert!(old.is_empty());
+        // What is left out was not chosen.
+        let part: ExtensionChoices = serde_json::from_value(serde_json::json!({ "plugins": {} })).unwrap();
+        assert!(part.is_empty());
         let change: ExtensionChange =
             serde_json::from_value(serde_json::json!({ "kind": "outputStyle", "style": null })).unwrap();
         assert_eq!(change, ExtensionChange::OutputStyle { style: None });

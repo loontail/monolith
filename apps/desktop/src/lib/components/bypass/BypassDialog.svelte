@@ -39,7 +39,7 @@
     {#if prompt}
       <div class="flex items-start gap-3.5 px-6 pt-6 pb-4">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-state-error/60 text-state-error"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-error/60 text-error"
           aria-hidden="true"
         >
           <ShieldOff class="size-[18px]" />
@@ -50,25 +50,25 @@
         </div>
       </div>
 
-      <ul class="mx-6 flex flex-col gap-2 rounded-lg border border-border bg-background/60 px-4 py-3.5">
+      <ul class="mx-6 flex flex-col gap-2 rounded-md border border-line bg-ground/60 px-4 py-3.5">
         {#each DIALOG_POINTS as point (point)}
-          <li class="flex gap-2.5 text-[12.5px] leading-[18px] text-body" data-bypass-point={point}>
-            <span class="mt-[7px] size-1 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true"></span>
+          <li class="flex gap-2.5 text-label leading-[18px] text-nav" data-bypass-point={point}>
+            <span class="mt-[7px] size-1 shrink-0 rounded-full bg-muted" aria-hidden="true"></span>
             <span>{t(point)}</span>
           </li>
         {/each}
       </ul>
 
       {#if !inWorktree}
-        <p class="mx-6 mt-3 text-[12.5px] leading-[18px] text-muted-foreground" data-bypass-worktree>
+        <p class="mx-6 mt-3 text-label leading-[18px] text-muted" data-bypass-worktree>
           {t(DIALOG_WORKTREE)}
         </p>
       {/if}
-      <p class="mx-6 mt-3.5 text-[12.5px] leading-[18px] text-foreground" data-bypass-restart>
+      <p class="mx-6 mt-3.5 text-label leading-[18px] text-fg" data-bypass-restart>
         {t(DIALOG_RESTART)}
       </p>
       {#if prompt.error}
-        <p class="mx-6 mt-3 text-[12.5px] text-state-error select-text" role="alert">
+        <p class="mx-6 mt-3 text-label text-error select-text" role="alert">
           {t('bypass.dialog.error', { message: prompt.error.message })}
         </p>
       {/if}
@@ -77,14 +77,12 @@
         <AlertDialog.Cancel bind:ref={cancel} disabled={prompt.busy}>{t('common.cancel')}</AlertDialog.Cancel>
         <Button
           variant="outline"
-          class="border-state-error/70 text-foreground hover:border-state-error hover:bg-state-error/10"
+          class="border-error/70 text-fg hover:border-error hover:bg-error-fill/10"
           disabled={prompt.busy}
           data-bypass-confirm
           onclick={() => void sessions.bypass.confirm()}
         >
-          {#if prompt.busy}<LoaderCircle class="animate-spin" />{:else}<ShieldOff
-              class="text-state-error"
-            />{/if}
+          {#if prompt.busy}<LoaderCircle class="animate-spin" />{:else}<ShieldOff class="text-error" />{/if}
           {t('bypass.dialog.confirm')}
         </Button>
       </div>

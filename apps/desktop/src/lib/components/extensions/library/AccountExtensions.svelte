@@ -42,17 +42,17 @@
   <div class="mb-2 flex items-center gap-2">
     <button
       type="button"
-      class="-ml-1.5 flex h-7 items-center gap-0.5 rounded-md px-1 text-[12.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="-ml-1.5 flex h-7 items-center gap-0.5 rounded-sm px-1 text-label text-muted hover:bg-hover hover:text-fg"
       onclick={() => library.close()}
       data-library-back
     >
       <ChevronLeft class="size-3.5" />{t('library.back')}
     </button>
-    <h2 class="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground">
+    <h2 class="min-w-0 flex-1 truncate text-title text-fg">
       {t('library.title', { account: label })}
     </h2>
     <select
-      class="mr-8 h-7 max-w-48 shrink-0 rounded-md border border-border bg-input px-1.5 text-[12px] text-foreground outline-none focus-visible:border-foreground/50"
+      class="mr-8 h-7 max-w-48 shrink-0 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg"
       aria-label={t('library.project')}
       value={library.projectId ?? ''}
       onchange={(e) => pickProject(e.currentTarget.value)}
@@ -66,26 +66,23 @@
   </div>
 
   {#if !library.available}
-    <p class="text-[12.5px] text-muted-foreground">{t('library.unavailable')}</p>
+    <p class="text-label text-muted">{t('library.unavailable')}</p>
   {:else}
     {#if locked || restricted}
-      <p class="mb-2 flex items-start gap-1.5 text-[12px] leading-5 text-body" data-library-locked>
-        <Lock class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <p class="mb-2 flex items-start gap-1.5 text-caption leading-5 text-nav" data-library-locked>
+        <Lock class="mt-0.5 size-3.5 shrink-0 text-muted" />
         {[locked ? t('library.locked') : '', restricted ? t('library.mcpRestricted') : '']
           .filter(Boolean)
           .join(' ')}
       </p>
     {/if}
     {#if library.opened?.ownSetup}
-      <p
-        class="mb-2 flex items-start gap-1.5 text-[12px] leading-5 text-muted-foreground"
-        data-own-setup-note
-      >
+      <p class="mb-2 flex items-start gap-1.5 text-caption leading-5 text-muted" data-own-setup-note>
         <Info class="mt-0.5 size-3.5 shrink-0" />{t('library.ownSetup')}
       </p>
     {/if}
     {#if library.openError}
-      <p class="mb-2 text-[12.5px] text-state-error" role="alert">
+      <p class="mb-2 text-label text-error" role="alert">
         {t('library.openFailed', { message: library.openError.message })}
       </p>
     {/if}
@@ -96,11 +93,11 @@
       class="flex min-w-0 flex-col"
     >
       <Tabs.List
-        class="mb-3 gap-0.5 overflow-x-auto border-b border-border pb-1.5"
+        class="mb-3 gap-0.5 overflow-x-auto border-b border-line pb-1.5"
         aria-label={t('library.tabs')}
       >
         {#each LIBRARY_TABS as tab (tab.id)}
-          <Tabs.Trigger value={tab.id} class="h-6 px-1.5 text-[12px]" data-library-tab={tab.id}>
+          <Tabs.Trigger value={tab.id} class="h-6 px-1.5 text-caption" data-library-tab={tab.id}>
             {t(tab.label)}
           </Tabs.Trigger>
         {/each}

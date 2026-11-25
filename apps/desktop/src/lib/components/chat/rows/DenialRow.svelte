@@ -14,15 +14,15 @@
 </script>
 
 <p
-  class="flex h-8 min-w-0 items-center gap-2.5 text-[13px]"
+  class="flex h-8 min-w-0 items-center gap-2.5 text-base"
   role="note"
   title={item.denial.message || t('tool.denied.title')}
   data-denial={item.denial.by}
 >
-  <ShieldX class="size-[15px] shrink-0 text-muted-foreground" aria-hidden="true" />
+  <ShieldX class="size-[15px] shrink-0 text-muted" aria-hidden="true" />
   <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
-    <span class="shrink-0 text-muted-foreground">{t(denialLabel(item.denial))}</span>
-    <span class="shrink-0 text-body">{item.toolName}</span>
+    <span class="shrink-0 text-muted">{t(denialLabel(item.denial))}</span>
+    <span class="shrink-0 text-nav">{item.toolName}</span>
     {#if reason}
       <span class="min-w-0 truncate text-faint" data-denial-reason>· <VisibleText text={reason} /></span>
     {/if}

@@ -12,12 +12,12 @@
   const t = i18n.t;
 
   const HEADINGS = [
-    'text-[24px] font-semibold mt-6 mb-3',
-    'text-[20px] font-semibold mt-5 mb-2.5',
-    'text-[17px] font-semibold mt-4 mb-2',
-    'text-[15.5px] font-semibold mt-4 mb-2',
-    'text-[14.5px] font-semibold mt-3 mb-1.5',
-    'text-[14px] font-semibold mt-3 mb-1.5 text-muted-foreground',
+    'text-hero mt-6 mb-3',
+    'text-page mt-5 mb-2.5',
+    'text-title mt-4 mb-2',
+    'text-title font-normal mt-4 mb-2',
+    'text-base font-semibold mt-3 mb-1.5',
+    'text-base font-semibold mt-3 mb-1.5 text-muted',
   ];
   const ALIGN = { start: '', center: 'text-center', end: 'text-right' } as const;
 </script>
@@ -30,7 +30,7 @@
       run.italic && 'italic',
       run.underline && 'underline',
       run.strike && 'line-through',
-      run.mono && 'font-mono text-[0.92em]',
+      run.mono && 'mono',
     ]}
     {#if run.href}
       {@const href = run.href}
@@ -38,7 +38,7 @@
         type="button"
         class={[
           ...look,
-          'inline cursor-pointer text-left text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground',
+          'inline cursor-pointer text-left text-fg underline decoration-fg/30 underline-offset-[3px] hover:decoration-fg',
         ]}
         title={href}
         data-document-link
@@ -54,7 +54,7 @@
 
 {#each blocks as block, i (i)}
   {#if block.t === 'heading'}
-    <svelte:element this={`h${block.level}`} class={['text-foreground', HEADINGS[block.level - 1]]}>
+    <svelte:element this={`h${block.level}`} class={['text-fg', HEADINGS[block.level - 1]]}>
       {@render runs(block.runs)}
     </svelte:element>
   {:else if block.t === 'paragraph'}
@@ -68,13 +68,13 @@
     </div>
   {:else if block.t === 'table'}
     <div class="my-3 overflow-x-auto">
-      <table class="border-collapse text-[13.5px]">
+      <table class="border-collapse text-base">
         <tbody>
           {#each block.rows as row, r (r)}
             <tr>
               {#each row as cell, c (c)}
                 <td
-                  class="border border-border px-2.5 py-1 align-top"
+                  class="border border-line px-2.5 py-1 align-top"
                   colspan={cell.colspan > 1 ? cell.colspan : undefined}
                   rowspan={cell.rowspan > 1 ? cell.rowspan : undefined}
                 >
@@ -90,7 +90,7 @@
     <DocImage {root} {path} part={block.part} alt={block.alt} width={block.width} height={block.height} />
   {:else if block.t === 'remoteImage'}
     <div
-      class="my-2 inline-flex max-w-full items-center gap-2 rounded-md border border-border px-2.5 py-1 text-[12px] text-faint"
+      class="my-2 inline-flex max-w-full items-center gap-2 rounded-sm border border-line px-2.5 py-1 text-caption text-faint"
       title={block.address}
       data-remote-image
     >
@@ -99,6 +99,6 @@
       <span class="truncate">{block.address}</span>
     </div>
   {:else if block.t === 'pageBreak'}
-    <hr class="my-6 border-dashed border-border" />
+    <hr class="my-6 border-dashed border-line" />
   {/if}
 {/each}

@@ -13,7 +13,7 @@
   import { anyWorking, needsYouCount } from '$lib/attention/model';
   import { quitFlow } from '$lib/quit';
   import { accounts, app, attention, browser, cli, layout, sessions, settings, ui, win } from '$lib/stores';
-  import { effectiveTheme } from '$lib/stores/settings.svelte';
+  import { applyLook } from '$lib/theme.svelte';
   import type { ProjectView } from '$lib/stores/ui.svelte';
   import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
   import AddAccountDialog from './accounts/AddAccountDialog.svelte';
@@ -115,12 +115,9 @@
     );
   });
 
-  // The theme lives in the settings store; no inline script (CSP script-src 'self').
+  // The look the user chose, once it is known: until then the page keeps what it started with.
   $effect(() => {
-    const theme = effectiveTheme(settings.theme, prefersDark);
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    root.dataset.theme = theme;
+    if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
   // A chat that disappeared (deleted elsewhere) returns to the home screen.
@@ -224,7 +221,7 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider delayDuration={300}>
-  <div class="flex h-screen flex-col overflow-hidden bg-background">
+  <div class="flex h-screen flex-col overflow-hidden surface-ground">
     <TitleBar />
     <div class="relative flex min-h-0 flex-1">
       {#if ui.sidebarOpen}
@@ -238,7 +235,7 @@
         <ContextPanel {narrow} />
       {:else if showPanel}
         <!-- Under 1100 px: a card over the centre, under the title bar (ide-layout.md §10). -->
-        <div class="absolute top-2 right-2 bottom-2 z-30 flex" data-context-overlay>
+        <div class="absolute top-2 right-2 bottom-2 z-float flex" data-context-overlay>
           <ContextPanel overlay narrow />
         </div>
       {/if}

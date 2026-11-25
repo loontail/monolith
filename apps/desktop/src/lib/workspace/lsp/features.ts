@@ -329,6 +329,9 @@ function formatCommand(host: FeatureHost): Command {
   return (view) => (host.writable(view) ? formatDocument(view) : false);
 }
 
+/** Nothing in the app is under 12 px; CodeMirror's own panels are in percent. */
+const SMALL = 'var(--fs-caption)';
+
 const theme = EditorView.theme({
   '.cm-lsp-hover': { padding: '0' },
   '.cm-lsp-hover .md': { fontFamily: 'var(--font-sans)' },
@@ -340,9 +343,9 @@ const theme = EditorView.theme({
     textDecorationSkipInk: 'none',
     textUnderlineOffset: '3px',
   },
-  '.cm-lintRange-error': { textDecorationColor: 'var(--state-error)' },
-  '.cm-lintRange-warning': { textDecorationColor: 'var(--state-attention)' },
-  '.cm-lintRange-info, .cm-lintRange-hint': { textDecorationColor: 'var(--faint)' },
+  '.cm-lintRange-error': { textDecorationColor: 'var(--error-text)' },
+  '.cm-lintRange-warning': { textDecorationColor: 'var(--attention-text)' },
+  '.cm-lintRange-info, .cm-lintRange-hint': { textDecorationColor: 'var(--fg-faint)' },
   '.cm-lint-marker': {
     width: '8px',
     height: '8px',
@@ -350,18 +353,46 @@ const theme = EditorView.theme({
     content: 'none',
     margin: '6px 0 0 4px',
   },
-  '.cm-lint-marker-error': { backgroundColor: 'var(--state-error)' },
-  '.cm-lint-marker-warning': { backgroundColor: 'var(--state-attention)' },
-  '.cm-lint-marker-info': { backgroundColor: 'var(--faint)' },
-  '.cm-tooltip-lint': { padding: '2px 0', fontSize: '12px' },
+  '.cm-lint-marker-error': { backgroundColor: 'var(--error-fill)' },
+  '.cm-lint-marker-warning': {
+    backgroundColor: 'var(--attention-fill)',
+    boxShadow: 'inset 0 0 0 1px var(--edge-attention)',
+  },
+  '.cm-lint-marker-info': { backgroundColor: 'var(--fg-faint)' },
+  '.cm-lintRange-active': { backgroundColor: 'var(--editor-flash)' },
+  '.cm-lintPoint:after': { borderBottomColor: 'var(--error-text)' },
+  '.cm-lintPoint-warning:after': { borderBottomColor: 'var(--attention-text)' },
+  '.cm-lintPoint-info:after, .cm-lintPoint-hint:after': { borderBottomColor: 'var(--fg-faint)' },
+  '.cm-tooltip-lint': { padding: '2px 0', fontSize: SMALL, fontFamily: 'var(--font-sans)' },
+  '.cm-diagnosticSource': { fontSize: SMALL, color: 'var(--fg-muted)', opacity: '1' },
+  '.cm-diagnosticAction': {
+    backgroundColor: 'var(--selected-base)',
+    color: 'var(--fg)',
+    borderRadius: '6px',
+    padding: '2px 8px',
+    cursor: 'default',
+  },
+  '.cm-diagnosticAction:hover': { backgroundImage: 'linear-gradient(var(--hover), var(--hover))' },
+  '.cm-diagnosticAction:active': { backgroundImage: 'linear-gradient(var(--pressed), var(--pressed))' },
   '.cm-diagnostic': { padding: '3px 8px', borderLeft: '3px solid transparent' },
-  '.cm-diagnostic-error': { borderLeftColor: 'var(--state-error)' },
-  '.cm-diagnostic-warning': { borderLeftColor: 'var(--state-attention)' },
-  '.cm-diagnostic-info, .cm-diagnostic-hint': { borderLeftColor: 'var(--faint)' },
-  '.cm-lsp-signature-tooltip': { fontFamily: 'var(--font-mono)', fontSize: '12px' },
-  '.cm-panel.cm-lsp-rename-panel': { padding: '6px 10px', fontSize: '12px' },
-  '.cm-lsp-reference-panel': { maxHeight: '200px', fontSize: '12px', fontFamily: 'var(--font-mono)' },
-  '.cm-lsp-message': { fontSize: '12px', padding: '4px 10px' },
+  '.cm-diagnostic-error': { borderLeftColor: 'var(--error-fill)' },
+  '.cm-diagnostic-warning': { borderLeftColor: 'var(--attention-fill)' },
+  '.cm-diagnostic-info, .cm-diagnostic-hint': { borderLeftColor: 'var(--fg-faint)' },
+  '.cm-lsp-signature-tooltip': { fontFamily: 'var(--font-mono)', fontSize: SMALL },
+  '.cm-lsp-signature-tooltip .cm-lsp-documentation': { fontSize: SMALL },
+  '.cm-lsp-signature-tooltip .cm-lsp-signature-num': { fontSize: SMALL, color: 'var(--fg-muted)' },
+  '.cm-panel.cm-lsp-rename-panel': { padding: '6px 38px 6px 10px' },
+  '.cm-panel.cm-lsp-rename-panel label': { fontSize: SMALL },
+  '.cm-lsp-reference-panel': {
+    maxHeight: '200px',
+    padding: '3px 38px 3px 6px',
+    fontSize: SMALL,
+    fontFamily: 'var(--font-mono)',
+  },
+  '.cm-lsp-reference-panel:focus-visible': { outlineOffset: '-2px' },
+  '.cm-lsp-reference-panel .cm-lsp-reference': { cursor: 'default' },
+  '.cm-lsp-reference-panel .cm-lsp-reference[aria-selected]': { backgroundColor: 'var(--selected)' },
+  '.cm-lsp-message': { fontSize: SMALL, padding: '4px 10px' },
 });
 
 /** Everything a server's client adds to the buffers it serves (LSPClient `extensions`). */

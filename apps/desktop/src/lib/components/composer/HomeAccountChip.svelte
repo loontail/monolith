@@ -41,7 +41,7 @@
   let isProjectDefault = $derived(projectDefault === chosen.profile.id);
 
   const chip =
-    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12.5px] text-body transition-colors duration-150 hover:border-border-strong hover:bg-hover hover:text-foreground aria-expanded:bg-hover';
+    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-label text-nav transition-colors hover:border-line-strong hover:bg-hover hover:text-fg aria-expanded:bg-hover';
 
   function toggleProjectDefault(on: boolean): void {
     if (!project) return;
@@ -64,7 +64,7 @@
         <ProfileAvatar label={chosen.profile.label} color={chosen.profile.color} size={16} />
         <span class="truncate">{chosen.profile.label}</span>
         {#if !signedIn}
-          <CircleAlert class="size-3.5 shrink-0 text-state-attention" aria-hidden="true" />
+          <CircleAlert class="size-3.5 shrink-0 text-attention" aria-hidden="true" />
           <span class="sr-only">{t('account.signIn')}</span>
         {/if}
         <ChevronDown class="size-3 shrink-0 text-faint" />
@@ -84,18 +84,18 @@
         >
           <ProfileAvatar class="mt-0.5" label={item.profile.label} color={item.profile.color} size={18} />
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[13px] leading-4 text-foreground">{item.profile.label}</span>
+            <span class="block truncate text-base leading-4 text-fg">{item.profile.label}</span>
             <span class="flex min-w-0 items-center gap-1">
               {#if plan}
-                <span class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">{plan} ·</span>
+                <span class="shrink-0 text-caption leading-4 text-muted">{plan} ·</span>
               {/if}
               <AccountSignIn view={item} />
             </span>
             {#if selected}
-              <span class="block truncate text-[11.5px] leading-4 text-faint" data-reason-line>{why}</span>
+              <span class="block truncate text-caption leading-4 text-faint" data-reason-line>{why}</span>
             {/if}
           </span>
-          {#if selected}<Check class="mt-0.5 text-foreground" />{/if}
+          {#if selected}<Check class="mt-0.5 text-fg" />{/if}
         </DropdownMenu.Item>
       {/each}
     </DropdownMenu.Group>

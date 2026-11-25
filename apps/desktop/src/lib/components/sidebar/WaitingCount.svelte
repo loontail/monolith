@@ -9,7 +9,7 @@
   let label = $derived(t('project.waiting', { count }));
 </script>
 
-<span class="flex items-center gap-1 text-state-attention" title={label}>
+<span class="flex items-center gap-1 text-attention" title={label}>
   <span class="flex items-center gap-1" aria-hidden="true">
     <CircleAlert class="size-3" strokeWidth={2.5} />{count}
   </span>

@@ -178,8 +178,8 @@
   }
 
   const item =
-    "flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[13px] text-body outline-none select-none data-[selected]:bg-hover data-[selected]:text-foreground [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
-  const heading = 'eyebrow px-2.5 pt-2.5 pb-1 text-faint';
+    "flex h-8 cursor-default items-center gap-2.5 rounded-sm px-2.5 text-base text-nav outline-none select-none data-[selected]:bg-hover data-[selected]:text-fg [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
+  const heading = 'text-label px-2.5 pt-2.5 pb-1 text-faint';
 </script>
 
 {#snippet path(row: Row)}
@@ -187,16 +187,16 @@
   <FileText class="text-faint" />
   <span class="shrink-0 truncate" data-quick-name>
     {#each segments(parts.name, row.positions, parts.dir.length) as s, i (i)}<span
-        class={s.hit ? 'font-semibold text-foreground' : ''}
+        class={s.hit ? 'font-semibold text-fg' : ''}
       >
         {s.text}
       </span>{/each}
   </span>
   {#if parts.dir}
-    <span class="min-w-0 truncate text-[12px] text-faint [direction:rtl]">
+    <span class="min-w-0 truncate text-caption text-faint [direction:rtl]">
       <bdi>
         {#each segments(parts.dir.replace(/\/$/u, ''), row.positions) as s, i (i)}<span
-            class={s.hit ? 'text-muted-foreground' : ''}
+            class={s.hit ? 'text-muted' : ''}
           >
             {s.text}
           </span>{/each}
@@ -209,30 +209,30 @@
   <Dialog.Portal>
     <Dialog.Overlay />
     <DialogPrimitive.Content
-      class="fixed top-[14vh] left-1/2 z-50 flex max-h-[min(520px,70vh)] w-[min(600px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-popover text-popover-foreground shadow-popover outline-none duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
+      class="fixed top-[14vh] left-1/2 z-dialog flex max-h-[min(520px,70vh)] w-[min(600px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong surface-card text-fg shadow-window outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
       data-quick-open
     >
       <DialogPrimitive.Title class="sr-only">{t('quickOpen.title')}</DialogPrimitive.Title>
       <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
-        <div class="flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
-          <Search class="size-4 shrink-0 text-muted-foreground" />
+        <div class="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
+          <Search class="size-4 shrink-0 text-muted" />
           <Command.Input
             bind:value={text}
             placeholder={t('quickOpen.placeholder')}
             spellcheck="false"
             autocomplete="off"
-            class="h-full min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-faint focus-visible:outline-none"
+            class="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-faint focus-visible:outline-none"
           />
         </div>
         <Command.List class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
           <Command.Viewport>
             {#if roots && !root}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.noFolder')}
               </p>
             {:else if parsed.kind === 'line'}
               {#if !screen}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {t('quickOpen.noFile')}
                 </p>
               {:else if parsed.line}
@@ -243,12 +243,12 @@
                       <span class="min-w-0 flex-1 truncate">
                         {t('quickOpen.goToLine', { line: parsed.line })}
                       </span>
-                      <span class="truncate text-[12px] text-faint">{screen.title}</span>
+                      <span class="truncate text-caption text-faint">{screen.title}</span>
                     </Command.Item>
                   </Command.GroupItems>
                 </Command.Group>
               {:else}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {t('quickOpen.typeLine')}
                 </p>
               {/if}
@@ -269,18 +269,18 @@
                           style="margin-left: {parsed.text ? 0 : symbol.depth * 14}px"
                         />
                         <span class="min-w-0 flex-1 truncate">{symbol.name}</span>
-                        <span class="shrink-0 text-[11.5px] text-faint tabular-nums">{symbol.line}</span>
+                        <span class="shrink-0 text-caption text-faint tabular-nums">{symbol.line}</span>
                       </Command.Item>
                     {/each}
                   </Command.GroupItems>
                 </Command.Group>
               {:else}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {screen ? t('quickOpen.noSymbols') : t('quickOpen.noFileSymbols')}
                 </p>
               {/if}
             {:else if failed}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.failed')}
               </p>
             {:else if rows.length > 0}
@@ -298,7 +298,7 @@
                     >
                       {@render path(row)}
                       {#if parsed.line}
-                        <span class="ml-auto shrink-0 text-[11.5px] text-faint">
+                        <span class="ml-auto shrink-0 text-caption text-faint">
                           {t('quickOpen.atLine', { line: parsed.line })}
                         </span>
                       {/if}
@@ -307,7 +307,7 @@
                 </Command.GroupItems>
               </Command.Group>
             {:else if parsed.text && result?.complete}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.empty')}
               </p>
             {/if}
@@ -315,7 +315,7 @@
         </Command.List>
       </Command.Root>
       <footer
-        class="flex h-8 shrink-0 items-center gap-4 border-t border-border px-3.5 text-[11.5px] text-faint"
+        class="flex h-8 shrink-0 items-center gap-4 border-t border-line px-3.5 text-caption text-faint"
       >
         <span class="flex items-center gap-1.5"><Shortcut keys={['Enter']} />{t('quickOpen.hintOpen')}</span>
         <span class="flex items-center gap-1.5"><Shortcut keys={[':']} />{t('quickOpen.hintLine')}</span>

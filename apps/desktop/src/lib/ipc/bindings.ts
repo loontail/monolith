@@ -56,7 +56,7 @@ export const commands = {
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
-	/**  Bridge, native helpers, running sessions and runtime warnings. */
+	/**  Bridge, pseudo console, running sessions and runtime warnings. */
 	runtimeStatus: (options?: InvokeOptions) => typedError<RuntimeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("runtime_status", undefined, options)),
 	/**  Every profile with its sign-in state (removed ones included, marked). */
 	profilesList: (options?: InvokeOptions) => typedError<ProfileView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("profiles_list", undefined, options)),
@@ -1016,7 +1016,7 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  "Keep cookies after Monolith closes", and that the question about it was answered. */
+	/**  "Stay signed in". */
 	browserSetPrefs: (identity: Identity, prefs: IdentityPrefs_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_prefs", { identity, prefs }, options)),
 	/**  What the sites of an identity may use (the user's remembered answers). */
 	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
@@ -1027,11 +1027,6 @@ export const commands = {
 	 *  cache and the sites' answers go.
 	 */
 	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
-	/**
-	 *  Deletes an identity: its tabs close and its folder and choices go. The account stays; its
-	 *  next tab starts an empty one.
-	 */
-	browserDeleteIdentity: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_delete_identity", { identity }, options)),
 };
 
 /** Events */
@@ -1437,7 +1432,7 @@ export type BlameView = {
 /**  A file's bytes on one side. */
 export type BlobSide = { kind: "index"; path: string } | { kind: "head"; path: string } | { kind: "commit"; id: string; path: string } | { kind: "stash"; oid: string; path: string };
 
-export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
+export type BlockKind = "permission" | "question" | "auth" | "other";
 
 /**  Why an address is refused. `as_str` is the stable code in events and logs. */
 export type BlockReason = 
@@ -1495,44 +1490,26 @@ export type BrowserSettings = BrowserSettings_Serialize | BrowserSettings_Deseri
 export type BrowserSettings_Deserialize = {
 	/**  SmartScreen in the pane (D4: off by default). */
 	smartScreen?: boolean,
-	/**  The question about it, asked on first use, was answered. */
-	smartScreenAsked?: boolean,
-	/**  `DNT: 1` on every request. */
-	doNotTrack?: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
 	 *  (the lead's default; the user may turn them off).
 	 */
 	componentUpdates?: boolean,
-	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
-	search?: string,
-	/**
-	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
-	 *  still asks).
-	 */
-	linksInPane?: boolean,
+	/**  Where words that are not an address go: nowhere before the user picked an engine. */
+	search?: SearchEngine,
 };
 
 /**  Settings › Browser. */
 export type BrowserSettings_Serialize = {
 	/**  SmartScreen in the pane (D4: off by default). */
 	smartScreen: boolean,
-	/**  The question about it, asked on first use, was answered. */
-	smartScreenAsked: boolean,
-	/**  `DNT: 1` on every request. */
-	doNotTrack: boolean,
 	/**
 	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
 	 *  (the lead's default; the user may turn them off).
 	 */
 	componentUpdates: boolean,
-	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
-	search: string,
-	/**
-	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
-	 *  still asks).
-	 */
-	linksInPane: boolean,
+	/**  Where words that are not an address go: nowhere before the user picked an engine. */
+	search: SearchEngine,
 };
 
 /**  The pane as the UI shows it. */
@@ -1543,7 +1520,7 @@ export type BrowserStatus_Deserialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per account, then the clean one. */
+	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
 	tabs: TabInfo_Deserialize[],
 	/**  What pages ask and nobody answered yet. */
@@ -1553,6 +1530,8 @@ export type BrowserStatus_Deserialize = {
 	/**  Where downloads go. */
 	downloadsFolder?: string | null,
 	settings: BrowserSettings_Deserialize,
+	/**  Pages are open that keep the settings they started with until they are closed. */
+	stale: boolean,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Monolith cannot read. */
@@ -1564,7 +1543,7 @@ export type BrowserStatus_Serialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per account, then the clean one. */
+	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
 	tabs: TabInfo_Serialize[],
 	/**  What pages ask and nobody answered yet. */
@@ -1574,6 +1553,8 @@ export type BrowserStatus_Serialize = {
 	/**  Where downloads go. */
 	downloadsFolder: string | null,
 	settings: BrowserSettings_Serialize,
+	/**  Pages are open that keep the settings they started with until they are closed. */
+	stale: boolean,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Monolith cannot read. */
@@ -2466,12 +2447,8 @@ export type EngineCapabilities = {
 	downloads: boolean,
 	/**  A local page may load from named web sites. */
 	localWeb: boolean,
-	/**  The sites' icons. */
-	icons: boolean,
 	/**  The page's developer tools in a window of their own. */
 	devTools: boolean,
-	/**  `DNT` on requests. */
-	doNotTrack: boolean,
 	/**  SmartScreen can be turned on. */
 	smartScreen: boolean,
 	/**  The runtime's own downloads (certificate and filter lists) can be turned off. */
@@ -2509,8 +2486,6 @@ export type EngineEvent_Deserialize =
 { kind: "prompt"; prompt: Prompt_Deserialize } | 
 /**  The question is gone: answered, or its page was left. */
 { kind: "promptGone"; tab: TabId; prompt: PromptId } | 
-/**  The page's icon changed (PNG as base64); `None` for none. */
-{ kind: "icon"; tab: TabId; png?: string | null } | 
 /**  A download the user accepted went on or ended. */
 { kind: "download"; download: DownloadInfo_Deserialize } | 
 /**  The user followed a link out of a local page. The host asks before it goes anywhere. */
@@ -2535,8 +2510,6 @@ export type EngineEvent_Serialize =
 { kind: "prompt"; prompt: Prompt_Serialize } | 
 /**  The question is gone: answered, or its page was left. */
 { kind: "promptGone"; tab: TabId; prompt: PromptId } | 
-/**  The page's icon changed (PNG as base64); `None` for none. */
-{ kind: "icon"; tab: TabId; png: string | null } | 
 /**  A download the user accepted went on or ended. */
 { kind: "download"; download: DownloadInfo_Serialize } | 
 /**  The user followed a link out of a local page. The host asks before it goes anywhere. */
@@ -2591,7 +2564,7 @@ export type EpubPreview_Serialize = {
 
 export type Event = Event_Serialize | Event_Deserialize;
 
-export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
+export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "statusChanged" } | { type: "userPrompt" } | 
 /**  A streamed piece of assistant text (*transient*: live channel only). */
 { type: "agentTextDelta" } | { type: "agentText" } | 
 /**  A streamed piece of a thinking block (*transient*: live channel only). */
@@ -2656,7 +2629,11 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
  *  anything (hard constraint 11).
  */
-export type EventSource = "hook" | "mod" | "otel" | "statusline" | "osc" | "stream" | "transcript" | "pty" | 
+export type EventSource = 
+/**  A request for a decision: the stdio permission host's or the bridge's hook. */
+"hook" | 
+/**  The chat's own stream. */
+"stream" | 
 /**  Produced by Monolith itself (user actions, lifecycle). */
 "app";
 
@@ -2670,7 +2647,7 @@ export type Event_Deserialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw?: Value | null,
 };
 
@@ -2684,7 +2661,7 @@ export type Event_Serialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw: Value | null,
 };
 
@@ -3564,15 +3541,15 @@ export type Hunk_Serialize = {
 /**  Who a tab browses as. */
 export type Identity = 
 /**
- *  The identity of a Monolith account: a normal profile. Its data goes when Monolith
- *  closes unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
+ *  The identity of a Git profile: a normal profile. Its data goes when Monolith closes
+ *  unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
  */
-{ kind: "account"; id: ProfileId } | 
-/**  No account: InPrivate, never kept. */
-{ kind: "clean" } | 
+{ kind: "git"; id: GitProfileId } | 
+/**  No Git profile: InPrivate, one environment for all Private tabs, never kept. */
+{ kind: "private" } | 
 /**
  *  Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
- *  Never offered as a choice, so a local page sees no account's cookies.
+ *  Never offered as a choice, so a local page sees no profile's cookies.
  */
 { kind: "localPages" } | 
 /**
@@ -3618,23 +3595,19 @@ export type IdentityPrefs = IdentityPrefs_Serialize | IdentityPrefs_Deserialize;
 /**  The user's choices for one identity. */
 export type IdentityPrefs_Deserialize = {
 	/**
-	 *  "Keep cookies after Monolith closes": off by default (D4). Ignored for the InPrivate
-	 *  identities.
+	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
+	 *  the InPrivate identities.
 	 */
 	keepData?: boolean,
-	/**  The one-time question about it was answered (D4). */
-	keepAsked?: boolean,
 };
 
 /**  The user's choices for one identity. */
 export type IdentityPrefs_Serialize = {
 	/**
-	 *  "Keep cookies after Monolith closes": off by default (D4). Ignored for the InPrivate
-	 *  identities.
+	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
+	 *  the InPrivate identities.
 	 */
 	keepData: boolean,
-	/**  The one-time question about it was answered (D4). */
-	keepAsked: boolean,
 };
 
 /**  Where a repository's identity comes from. */
@@ -3655,10 +3628,8 @@ export type IdentityView = {
 	identity: Identity,
 	/**  InPrivate: nothing is written to disk. */
 	inPrivate: boolean,
-	/**  "Keep cookies after Monolith closes". */
+	/**  "Stay signed in". */
 	keepData: boolean,
-	/**  The one-time question about it was answered. */
-	keepAsked: boolean,
 	/**  Its browser runs. */
 	running: boolean,
 };
@@ -3770,7 +3741,7 @@ export type InstalledView = {
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
 
 export type InteractionAnswer_Deserialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId?: string | null,
 	formValues?: Value | null,
 	message?: string | null,
@@ -3788,7 +3759,7 @@ export type InteractionAnswer_Deserialize = {
 };
 
 export type InteractionAnswer_Serialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId: string | null,
 	formValues: Value | null,
 	message: string | null,
@@ -4384,8 +4355,6 @@ export type LineageLink = {
 	/**  It is still in Monolith (a deleted parent's events are gone with it). */
 	exists: boolean,
 	archived: boolean,
-	/**  A chat from the terminal days. */
-	terminal: boolean,
 	/**  The parent's stored events up to this seq belong to the branch's history. */
 	upToSeq: number,
 	/**  When the chat after it in the list was branched from it. */
@@ -5350,39 +5319,6 @@ export type PolicyEffect =
  */
 "unknownManaged";
 
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Deserialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays?: number | null,
-};
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Serialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays: number | null,
-};
-
 /**  One key in force (or possibly in force) and what it turns off. */
 export type PolicyKey = {
 	/**
@@ -5712,7 +5648,6 @@ export type Profile_Deserialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin?: IdentityPin_Deserialize | null,
-	policyFlags: PolicyFlags_Deserialize,
 	createdAt: Timestamp,
 };
 
@@ -5731,7 +5666,6 @@ export type Profile_Serialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin: IdentityPin_Serialize | null,
-	policyFlags: PolicyFlags_Serialize,
 	createdAt: Timestamp,
 };
 
@@ -5754,7 +5688,7 @@ export type ProjectId = string;
 /**  One project as the UI sees it. */
 export type ProjectItem = {
 	id: ProjectId,
-	/**  The display name; never empty (an unnamed project shows its folder name). */
+	/**  The display name; never empty. */
 	name: string,
 	/**  The canonical folder path. */
 	path: string,
@@ -6674,7 +6608,6 @@ export type RuntimeStatus_Deserialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Deserialize[],
 };
@@ -6685,7 +6618,6 @@ export type RuntimeStatus_Serialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Serialize[],
 };
@@ -6719,10 +6651,9 @@ export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deseriali
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Deserialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -6732,10 +6663,9 @@ export type RuntimeWarning_Deserialize = {
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Serialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -6752,6 +6682,14 @@ export type SaveEncoding = {
 	encoding: string,
 	bom: boolean,
 };
+
+/**
+ *  Where words that are not an address go. Their addresses are fixed here: no setting, page or
+ *  IPC call names one.
+ */
+export type SearchEngine = 
+/**  Nowhere before the user picked one (L14). */
+"ask" | "duckduckgo" | "google" | "bing";
 
 /**
  *  What a search sends while it runs: batches of files at least 16 ms apart, then the
@@ -6913,12 +6851,8 @@ export type SendResult_Deserialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason?: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -6933,12 +6867,8 @@ export type SendResult_Serialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -7106,11 +7036,11 @@ export type SessionStarted = {
 };
 
 export type SessionStatus = 
-/**  Process started; the vendor has not confirmed the session yet (pre-SessionStart). */
+/**  Process started; the vendor has not confirmed the session yet. */
 { state: "starting" } | 
-/**  At the prompt. */
+/**  No turn runs. */
 { state: "idle" } | { state: "working" } | 
-/**  Waiting on the user (dialog, approval, question). */
+/**  Waiting on the user (approval, question). */
 { state: "blocked"; kind: BlockKind } | 
 /**  Running in the vendor's background supervisor. */
 { state: "background" } | { state: "exited" } | { state: "failed" };
@@ -7121,7 +7051,6 @@ export type Session_Deserialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId?: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Deserialize[],
 	title: string,
 	status: SessionStatus,
@@ -7131,14 +7060,14 @@ export type Session_Deserialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity?: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
 };
@@ -7149,7 +7078,6 @@ export type Session_Serialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Serialize[],
 	title: string,
 	status: SessionStatus,
@@ -7159,21 +7087,28 @@ export type Session_Serialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
 };
 
 export type SettingKey = 
-/**  "dark" (the default, shown as Black), "light" or "system". */
+/**  "dark" (the default, shown as Black), "light" (shown as Fog) or "system". */
 "ui.theme" | 
+/**  "small", "normal" (the default) or "large": Settings, Appearance, Size. */
+"ui.textSize" | 
+/**
+ *  The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
+ *  "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
+ */
+"ui.codeFont" | 
 /**
  *  The profile new chats start with (an identity choice, never a capacity switch):
  *  a valid profile id.
@@ -7723,13 +7658,6 @@ export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Deserialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -7749,13 +7677,6 @@ export type TerminalEvent_Deserialize =
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -7780,12 +7701,7 @@ export type TerminalInfo = {
 	ended: boolean,
 };
 
-export type TerminalKind = 
-/**
- *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
- *  session UI knows stays valid until that UI is replaced.
- */
-{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
+export type TerminalKind = { type: "login"; profileId: ProfileId; mode: LoginMode } | 
 /**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
 { type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode } | 
 /**  `claude mcp login <server>` from the account's library (W4-07), in either mode. */
@@ -7848,16 +7764,6 @@ export type TipKind =
 "head" | "local" | 
 /**  A local branch checked out in another worktree. */
 "worktree" | "remote" | "tag";
-
-export type TransportKind = 
-/**  The vendor's interactive TUI in a pseudo console (default, brief 4.2). */
-"pty" | 
-/**  Structured stdio JSON (e.g. `claude -p` stream-json; opt-in, brief 4.4). */
-"streamJson" | 
-/**  A long-lived app server (e.g. `codex app-server`, Appendix C). */
-"appServer" | 
-/**  Agent Client Protocol (Appendix C). */
-"acp";
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
@@ -8059,14 +7965,14 @@ export type UsageViewReads = {
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
@@ -8075,8 +7981,8 @@ export type VendorSessionRef_Deserialize = {
 };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,
@@ -8365,10 +8271,10 @@ export type Worktree_Deserialize = {
 	 *  The project folder relative to `main_checkout` (empty at the top level): chats run
 	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
 	 */
-	subdir?: string,
+	subdir: string,
 	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
 	ports?: PortRange | null,
-	createdAt?: Timestamp,
+	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt?: Timestamp | null,
 };

@@ -10,9 +10,10 @@
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsChangeBatch } from '$lib/ipc/bindings';
+  import { look } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
-  import { ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
+  import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
   import { extensionOf } from '$lib/workspace/preview';
   import type { ViewerProps } from './types';
 
@@ -140,44 +141,44 @@
 
 <div class="flex h-full min-h-0 flex-col" data-lines-viewer>
   {#if failed}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{failed}</p>
+    <p class="p-6 text-base text-muted" role="status">{failed}</p>
   {:else}
     <div
       bind:this={scroller}
       bind:clientHeight={height}
-      class="relative min-h-0 flex-1 overflow-auto font-mono text-[12.5px] select-text"
+      class="relative min-h-0 flex-1 overflow-auto font-mono text-code select-text"
       {onscroll}
     >
       <div class="relative min-w-full" style:height="{total * ROW}px">
         {#each shown as i (i)}
           {@const runs = chunks[Math.floor(i / CHUNK)]?.[i % CHUNK]}
           <div
-            class={cn('absolute left-0 flex w-max min-w-full', line === i + 1 && 'bg-white/[0.06]')}
+            class={cn('absolute left-0 flex w-max min-w-full', line === i + 1 && 'bg-selected')}
             style:top="{i * ROW}px"
             style:height="{ROW}px"
             data-line={i + 1}
           >
             <span
-              class="sticky left-0 shrink-0 bg-background pr-4 text-right leading-5 text-faint tabular-nums select-none"
+              class="sticky left-0 shrink-0 surface-ground pr-4 text-right leading-5 text-faint tabular-nums select-none"
               style:width="{gutter}px"
             >
               {i + 1}
             </span>
             <!-- prettier-ignore -->
-            <span class="pr-6 leading-5 whitespace-pre text-body">{#if runs}{#each runs as run, j (j)}<span style:color={run.fg} style:background-color={run.bg} style:font-weight={run.bold ? '600' : undefined} style:opacity={run.dim ? '0.65' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
+            <span class="pr-6 leading-5 whitespace-pre text-fg">{#if runs}{#each runs as run, j (j)}{@const ink = ansiInk(run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} style:font-weight={run.bold ? '600' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
           </div>
         {/each}
       </div>
     </div>
   {/if}
   <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
   >
     <button
       type="button"
       class={cn(
-        'flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-hover hover:text-foreground',
-        follow && 'text-foreground',
+        'flex items-center gap-1 rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg',
+        follow && 'text-fg',
       )}
       aria-pressed={follow}
       title={t('preview.lines.followHint')}

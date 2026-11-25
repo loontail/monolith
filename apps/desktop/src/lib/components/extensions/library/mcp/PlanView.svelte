@@ -13,7 +13,7 @@
   let { plan, warnings = [] }: { plan: McpPlan; warnings?: string[] } = $props();
   const t = i18n.t;
   const code =
-    'overflow-x-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text';
+    'overflow-x-auto rounded-md border border-line surface-card px-3 py-2 font-mono text-caption leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text';
   let writes = $derived(plan.writes.map((w) => t(`mcp.write.${w}` as MessageKey)).join(', '));
   let source = $derived(
     plan.runs?.downloads === 'container' ? t('mcp.source.container') : (plan.runs?.downloads ?? ''),
@@ -32,16 +32,16 @@
 <div class="flex flex-col gap-2" data-mcp-plan>
   {#if plan.blocked}
     <p
-      class="flex items-start gap-1.5 text-[12.5px] leading-5 text-body"
+      class="flex items-start gap-1.5 text-label leading-5 text-nav"
       role="alert"
       data-mcp-blocked={plan.blocked.code}
     >
-      <Lock class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />{t(blockKey(plan.blocked))}
+      <Lock class="mt-0.5 size-3.5 shrink-0 text-muted" />{t(blockKey(plan.blocked))}
     </p>
   {/if}
 
   <div class="flex flex-col gap-1">
-    <p class="text-[12px] text-muted-foreground">
+    <p class="text-caption text-muted">
       {t('library.review.runs')},
       {plan.folderPath
         ? t('library.review.project', { path: plan.folderPath })
@@ -53,13 +53,13 @@
             class="inline-block max-w-full">{word}</span
           >{/each}{/each}</pre>
     {#if plan.stdin}
-      <p class="text-[12px] text-muted-foreground">
+      <p class="text-caption text-muted">
         {t('mcp.review.stdin')}
       </p>
       <pre class="{code} max-h-40 overflow-y-auto" data-mcp-stdin>{plan.stdin}</pre>
     {/if}
     {#if plan.childEnv.length > 0}
-      <p class="text-[12px] text-muted-foreground" data-mcp-child-env>
+      <p class="text-caption text-muted" data-mcp-child-env>
         {t('mcp.review.childEnv', { names: plan.childEnv.join(', ') })}
       </p>
     {/if}
@@ -67,7 +67,7 @@
 
   {#if plan.runs}
     <div class="flex flex-col gap-1" data-mcp-runs={plan.runs.kind}>
-      <p class="text-[12px] text-muted-foreground">
+      <p class="text-caption text-muted">
         {plan.runs.kind === 'url' ? t('mcp.review.connects') : t('mcp.review.starts')}:
       </p>
       <pre class={code}>{#if plan.runs.url}{plan.runs.url}{:else}{#each plan.runs.words as word, i (i)}{i > 0
@@ -77,15 +77,15 @@
   {/if}
 
   {#if plan.fields.length > 0}
-    <div class="flex flex-wrap items-center gap-1.5 text-[12px]" data-mcp-fields>
-      <span class="text-muted-foreground">{t('mcp.review.values')}:</span>
+    <div class="flex flex-wrap items-center gap-1.5 text-caption" data-mcp-fields>
+      <span class="text-muted">{t('mcp.review.values')}:</span>
       {#each plan.fields as f (f.place + f.name)}
         <span
-          class="rounded-full border border-border px-1.5 font-mono text-[11px] leading-4.5 text-body"
+          class="rounded-full border border-line px-1.5 font-mono text-caption leading-4.5 text-nav"
           data-mcp-field={f.name}
         >
           {f.name}
-          <span class="font-sans text-muted-foreground">
+          <span class="font-sans text-muted">
             · {t(
               f.reference
                 ? 'mcp.review.valueReference'
@@ -100,14 +100,14 @@
   {/if}
 
   {#each [...warnings, ...notes] as text (text)}
-    <p class="flex items-start gap-1.5 text-[12.5px] leading-5 text-body" data-warning>
-      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />{text}
+    <p class="flex items-start gap-1.5 text-label leading-5 text-nav" data-warning>
+      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />{text}
     </p>
   {/each}
   {#if plan.policyUnknown}
-    <p class="text-[12px] leading-4.5 text-muted-foreground">{t('mcp.review.policyUnknown')}</p>
+    <p class="text-caption leading-4.5 text-muted">{t('mcp.review.policyUnknown')}</p>
   {/if}
-  <p class="text-[12px] leading-4.5 text-muted-foreground">
+  <p class="text-caption leading-4.5 text-muted">
     {t('mcp.review.writes', { files: writes })}
     {#if kept}{t('mcp.review.kept')}{/if}
   </p>

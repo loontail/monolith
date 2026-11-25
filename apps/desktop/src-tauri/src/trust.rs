@@ -49,18 +49,12 @@ fn mods_key(id: &SessionId) -> String {
     format!("session.trust.mods.{id}")
 }
 
-/// Records written before W2-08 have no scheme: the gate's first canonical form.
-fn legacy_scheme() -> u32 {
-    1
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TrustRecord {
     fingerprint: String,
     accepted_at: Timestamp,
     /// The [`trust::SCHEME`] the fingerprint was computed with.
-    #[serde(default = "legacy_scheme")]
     scheme: u32,
 }
 
@@ -444,9 +438,10 @@ mod tests {
         let folder = tmp.path().join("proj");
         std::fs::create_dir_all(folder.join(".git")).unwrap();
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
-        // A record as the first gate wrote it: no scheme, another fingerprint.
-        let old = serde_json::json!({ "fingerprint": "sha256:old", "acceptedAt": 1 });
-        rt.store.setting_set(&key(&project.id), &old).unwrap();
+        // A record of another canonical form: an earlier scheme, another fingerprint.
+        let old =
+            TrustRecord { fingerprint: "sha256:old".into(), accepted_at: Timestamp(1), scheme: trust::SCHEME - 1 };
+        rt.store.setting_set(&key(&project.id), &serde_json::to_value(&old).unwrap()).unwrap();
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
         assert!(!s.trusted && s.gate_updated);
         // Trusted again: the record carries the current scheme and the note is gone.
@@ -466,9 +461,7 @@ mod tests {
     /// own trust is not enough for them, and other chats are not affected.
     #[test]
     fn session_mods_are_listed_and_trusted_for_their_chat_only() {
-        use monolith_core::{
-            PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, TransportKind, VendorSessionRef,
-        };
+        use monolith_core::{Profile, ProfileId, ProviderId, SessionStatus, VendorSessionRef};
         let tmp = tempfile::tempdir().unwrap();
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -483,7 +476,6 @@ mod tests {
             home_dir: Some(config.clone()),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
@@ -493,7 +485,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: vendor.into(),
                 transcript_path: None,

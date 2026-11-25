@@ -57,12 +57,12 @@
     <span class="tabular-nums">{t('editor.footer.selected', { count: doc.cursor.selected })}</span>
   {/if}
   {#if doc.band === 'plain'}
-    <span class="truncate text-muted-foreground" title={t('editor.largeFile')}>{t('editor.largeFile')}</span>
+    <span class="truncate text-muted" title={t('editor.largeFile')}>{t('editor.largeFile')}</span>
   {/if}
   {#if buffer}
     <button
       type="button"
-      class={cn('rounded px-1 hover:bg-hover hover:text-body', doc.wrap && 'text-body')}
+      class={cn('rounded-xs px-1 hover:bg-hover hover:text-nav', doc.wrap && 'text-nav')}
       aria-pressed={doc.wrap}
       onclick={() => buffer?.setWrap(!doc.wrap)}
     >
@@ -70,7 +70,7 @@
     </button>
     <button
       type="button"
-      class={cn('rounded px-1 hover:bg-hover hover:text-body', doc.whitespace && 'text-body')}
+      class={cn('rounded-xs px-1 hover:bg-hover hover:text-nav', doc.whitespace && 'text-nav')}
       aria-pressed={doc.whitespace}
       onclick={() => buffer?.setWhitespace(!doc.whitespace)}
     >
@@ -82,7 +82,7 @@
           <button
             {...props}
             type="button"
-            class="rounded px-1 hover:bg-hover hover:text-body"
+            class="rounded-xs px-1 hover:bg-hover hover:text-nav"
             data-footer-indent
           >
             {doc.indent}
@@ -90,7 +90,7 @@
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side="top" align="end" class="w-44">
-        <p class="px-2 py-1 text-[11.5px] text-faint">{t('editor.footer.indent')}</p>
+        <p class="px-2 py-1 text-caption text-faint">{t('editor.footer.indent')}</p>
         {#each indents as indent (`${indent.tabs}${indent.size}`)}
           {@const current =
             buffer.indentation.tabs === indent.tabs && buffer.indentation.size === indent.size}
@@ -111,7 +111,7 @@
           <button
             {...props}
             type="button"
-            class="rounded px-1 hover:bg-hover hover:text-body disabled:hover:bg-transparent"
+            class="rounded-xs px-1 hover:bg-hover hover:text-nav disabled:hover:bg-transparent"
             title={t('editor.reopenWith')}
             data-footer-encoding
           >
@@ -122,7 +122,7 @@
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side="top" align="end" class="max-h-80 w-64 overflow-auto">
-        <p class="px-2 py-1 text-[11.5px] text-faint">{t('editor.reopenWith')}</p>
+        <p class="px-2 py-1 text-caption text-faint">{t('editor.reopenWith')}</p>
         {#each ENCODINGS as [label, name] (label)}
           <DropdownMenu.Item onSelect={() => onreopen(label)}>
             <Check class={cn(meta.encoding.toLowerCase() !== label && 'invisible')} />

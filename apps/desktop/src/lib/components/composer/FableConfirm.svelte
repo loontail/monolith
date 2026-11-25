@@ -39,18 +39,18 @@
 </script>
 
 <div
-  class="mb-2 flex items-start gap-3 rounded-xl border border-state-attention/40 bg-card px-3.5 py-3"
+  class="mb-2 flex items-start gap-3 rounded-md border border-attention-fill/40 surface-card px-3.5 py-3"
   role="group"
   aria-labelledby="fable-confirm-title"
   aria-describedby="fable-confirm-body"
   data-fable-confirm
 >
-  <CircleDollarSign class="mt-0.5 size-4 shrink-0 text-state-attention" aria-hidden="true" />
+  <CircleDollarSign class="mt-0.5 size-4 shrink-0 text-attention" aria-hidden="true" />
   <div class="min-w-0 flex-1">
-    <p id="fable-confirm-title" class="text-[13.5px] leading-5 font-medium text-foreground">
+    <p id="fable-confirm-title" class="text-base leading-5 font-medium text-fg">
       {draft ? t('composer.fable.titleDraft', { model }) : t('composer.fable.title', { model })}
     </p>
-    <p id="fable-confirm-body" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p id="fable-confirm-body" class="mt-0.5 text-label leading-5 text-muted">
       {t('composer.fable.body')}
     </p>
     <div class="mt-2.5 flex flex-wrap gap-2">

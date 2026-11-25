@@ -47,8 +47,8 @@
           type="button"
           {...props}
           class={cn(
-            'flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground',
-            fill.warn && 'text-state-attention hover:text-state-attention',
+            'flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-label text-muted transition-colors hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg',
+            fill.warn && 'text-attention hover:text-attention',
           )}
           aria-label={label}
           title={label}
@@ -81,20 +81,15 @@
     </Popover.Trigger>
     <Popover.Content side="top" align="start" class="w-72 gap-2.5 p-3.5" data-context-popover>
       <div>
-        <p class="eyebrow mb-1 text-faint">{t('usage.context')}</p>
+        <p class="text-label mb-1 text-faint">{t('usage.context')}</p>
         <p class="flex items-baseline gap-2">
-          <span class="font-mono text-[15px] text-foreground tabular-nums">
+          <span class="font-mono text-title text-fg tabular-nums">
             {fill.window
               ? t('usage.contextOf', { used: formatTokens(fill.tokens), window: formatTokens(fill.window) })
               : formatTokens(fill.tokens)}
           </span>
           {#if percent !== null}
-            <span
-              class={cn(
-                'ml-auto font-mono tabular-nums',
-                fill.warn ? 'text-state-attention' : 'text-muted-foreground',
-              )}
-            >
+            <span class={cn('ml-auto font-mono tabular-nums', fill.warn ? 'text-attention' : 'text-muted')}>
               {percent}%
             </span>
           {/if}
@@ -102,26 +97,26 @@
         {#if share !== null}
           <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-hover">
             <div
-              class={cn('h-full rounded-full', fill.warn ? 'bg-state-attention' : 'bg-foreground/70')}
+              class={cn('h-full rounded-full', fill.warn ? 'bg-attention-fill' : 'bg-fg/70')}
               style:width="{Math.min(100, Math.max(0, share * 100))}%"
             ></div>
           </div>
         {/if}
         {#if fill.autoCompactAt !== null}
-          <p class="mt-1.5 text-[12px] text-muted-foreground" data-auto-compact>
+          <p class="mt-1.5 text-caption text-muted" data-auto-compact>
             {t('usage.autoCompact', { tokens: formatTokens(fill.autoCompactAt) })}
           </p>
         {/if}
         {#if fill.warn}
-          <p class="mt-1.5 text-[12px] leading-4 text-state-attention">{t('usage.contextNear')}</p>
+          <p class="mt-1.5 text-caption leading-4 text-attention">{t('usage.contextNear')}</p>
         {/if}
       </div>
       <EffortLine {session} />
-      <div class="flex items-center justify-between gap-3 border-t border-border pt-2.5">
-        <p class="text-[11.5px] leading-4 text-faint">{t('usage.ring.note')}</p>
+      <div class="flex items-center justify-between gap-3 border-t border-line pt-2.5">
+        <p class="text-caption leading-4 text-faint">{t('usage.ring.note')}</p>
         <button
           type="button"
-          class="shrink-0 rounded-md px-2 py-1 text-[12px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground"
+          class="shrink-0 rounded-sm px-2 py-1 text-caption text-nav transition-colors hover:bg-hover hover:text-fg"
           onclick={openUsage}
         >
           {t('usage.ring.open')}

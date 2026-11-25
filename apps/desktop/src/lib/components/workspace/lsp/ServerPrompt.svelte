@@ -38,37 +38,37 @@
     role="dialog"
     aria-modal="false"
     aria-labelledby="lsp-prompt-title"
-    class="pointer-events-auto rounded-xl border border-border-strong bg-popover p-3.5 text-[13px] text-body shadow-popover"
+    class="pointer-events-auto rounded-md border border-line-strong surface-card p-3.5 text-base text-nav shadow-pop"
     data-lsp-prompt={prompt.language}
   >
     <div class="flex items-start gap-3">
       <span
-        class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-hover text-muted-foreground"
+        class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-hover text-muted"
         aria-hidden="true"
       >
         <Package class="size-4" />
       </span>
       <div class="min-w-0 flex-1">
-        <p class="eyebrow text-faint">{t('lsp.prompt.label')}</p>
-        <p id="lsp-prompt-title" class="mt-0.5 text-[13px] leading-5 font-medium text-foreground">
+        <p class="text-label text-faint">{t('lsp.prompt.label')}</p>
+        <p id="lsp-prompt-title" class="mt-0.5 text-base leading-5 font-medium text-fg">
           {promptTitle(t, prompt)}
         </p>
-        <p class="mt-1 text-[12px] leading-5 text-muted-foreground">
+        <p class="mt-1 text-caption leading-5 text-muted">
           {t('lsp.prompt.from', { source: server.sourceLabel })}
         </p>
         {#if notice}
           <p
-            class="mt-2 flex items-start gap-2 rounded-lg border border-state-attention/35 bg-state-attention/8 px-2.5 py-1.5 text-[12px] leading-5"
+            class="mt-2 flex items-start gap-2 rounded-md border border-attention-fill/35 bg-attention-fill/8 px-2.5 py-1.5 text-caption leading-5"
             data-lsp-notice
           >
-            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />
+            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />
             <span>{notice}</span>
           </p>
         {/if}
         {#if found}
-          <p class="mt-1.5 text-[12px] leading-5 text-muted-foreground">{t('lsp.prompt.found')}</p>
+          <p class="mt-1.5 text-caption leading-5 text-muted">{t('lsp.prompt.found')}</p>
           <p
-            class="truncate text-left font-mono text-[11.5px] text-muted-foreground select-text [direction:rtl]"
+            class="truncate text-left font-mono text-caption text-muted select-text [direction:rtl]"
             title={found.path}
           >
             <bdi>{found.path}</bdi>
@@ -77,7 +77,7 @@
       </div>
       <button
         type="button"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
         aria-label={t('lsp.prompt.close')}
         onclick={onDismiss}
       >

@@ -6,6 +6,8 @@ decision-makers: lead agent (draft; final at the Phase 0 exit after S2 and S9; t
 
 # Session transport: the interactive TUI in a PTY by default, stream-json only as an opt-in
 
+*Superseded by ADR 0008 (2026-11-22); the terminal transport left the tree on 2026-11-25.*
+
 ## Context and Problem Statement
 
 Monolith needs a way to run Claude Code sessions and show them richly (docs/brief.md §4). Two official surfaces exist: the interactive TUI in a terminal, and `claude -p` with stream-json ("the Agent SDK via the CLI"). The brief chose the PTY as default and stream-json as an opt-in Phase 4 mode (§4.2, §4.4). B2 (docs/research/verification-2026-11-22.md) and S1 (docs/research/s1-conpty-2026-11-22.md) add facts that confirm and sharpen that choice.

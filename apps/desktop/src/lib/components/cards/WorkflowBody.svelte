@@ -41,66 +41,68 @@
 
 <div class="flex flex-col gap-2.5" data-workflow-card={plan.name || 'unnamed'}>
   {#if showName}
-    <p class="flex min-w-0 items-baseline gap-2 text-[13px]">
-      <code class="min-w-0 truncate font-mono text-[12.5px] text-foreground" data-workflow-name>
+    <p class="flex min-w-0 items-baseline gap-2 text-base">
+      <code class="min-w-0 truncate font-mono text-code text-fg" data-workflow-name>
         <VisibleText text={plan.name} />
       </code>
       {#if plan.description}
-        <span class="min-w-0 flex-1 truncate text-body select-text" title={plan.description}>
+        <span class="min-w-0 flex-1 truncate text-nav select-text" title={plan.description}>
           <VisibleText text={plan.description} />
         </span>
       {/if}
     </p>
   {:else if plan.description}
-    <p class="text-[12.5px] leading-[18px] text-body select-text"><VisibleText text={plan.description} /></p>
+    <p class="text-label leading-[18px] text-nav select-text"><VisibleText text={plan.description} /></p>
   {/if}
 
   {#if plan.source === 'name'}
-    <p class="text-[12px] leading-[18px] text-muted-foreground">
+    <p class="text-caption leading-[18px] text-muted">
       {t('card.workflow.saved', { name: plan.name })}
     </p>
   {:else if plan.source === 'scriptPath' && plan.scriptPath}
-    <p class="font-mono text-[12px] leading-[18px] break-all text-muted-foreground select-text">
+    <p class="font-mono text-caption leading-[18px] break-all text-muted select-text">
       {t('card.workflow.file', { path: '' })}<VisibleText text={plan.scriptPath} />
     </p>
   {/if}
   {#if plan.resumeFromRunId}
-    <p class="text-[12px] leading-[18px] text-muted-foreground">
+    <p class="text-caption leading-[18px] text-muted">
       {t('card.workflow.resume', { run: plan.resumeFromRunId })}
     </p>
   {/if}
 
   <div>
-    <p class="mb-1 text-[11px] font-medium tracking-wide text-faint uppercase">{t('card.workflow.phases')}</p>
+    <p class="mb-1 text-label text-faint">{t('card.workflow.phases')}</p>
     {#if plan.phases}
-      <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px]" data-workflow-phases>
+      <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label" data-workflow-phases>
         {#each plan.phases as phase, i (i)}
           {#if i > 0}<li class="text-faint" aria-hidden="true">→</li>{/if}
-          <li class="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5">
-            <span class="text-[11px] text-faint tabular-nums">{i + 1}</span>
-            <span class="text-body"><VisibleText text={phase} /></span>
+          <li class="flex items-center gap-1.5 rounded-sm border border-line surface-ground px-2 py-0.5">
+            <span class="text-caption text-faint tabular-nums">{i + 1}</span>
+            <span class="text-nav"><VisibleText text={phase} /></span>
           </li>
         {/each}
         {#if plan.morePhases > 0}
-          <li class="text-[12px] text-faint">{t('card.workflow.phases.more', { count: plan.morePhases })}</li>
+          <li class="text-caption text-faint">
+            {t('card.workflow.phases.more', { count: plan.morePhases })}
+          </li>
         {/if}
       </ol>
     {:else}
-      <p class="text-[12.5px] text-muted-foreground" data-workflow-phases="none">
+      <p class="text-label text-muted" data-workflow-phases="none">
         {t('card.workflow.phases.none')}
       </p>
     {/if}
   </div>
 
   <p
-    class="flex items-start gap-2 rounded-lg border border-state-attention/30 bg-state-attention/8 px-2.5 py-2 text-[12px] leading-[18px] text-body"
+    class="flex items-start gap-2 rounded-md border border-attention-fill/30 bg-attention-fill/8 px-2.5 py-2 text-caption leading-[18px] text-nav"
     data-workflow-caution
   >
-    <TriangleAlert class="mt-px size-3.5 shrink-0 text-state-attention" />
+    <TriangleAlert class="mt-px size-3.5 shrink-0 text-attention" />
     <span>{t('card.workflow.caution')}</span>
   </p>
   {#if ultracode}
-    <p class="text-[12px] leading-[18px] text-muted-foreground" data-workflow-ultracode>
+    <p class="text-caption leading-[18px] text-muted" data-workflow-ultracode>
       {t('card.workflow.ultracode')}
     </p>
   {/if}
@@ -109,12 +111,12 @@
     <div>
       <button
         type="button"
-        class="mb-1.5 flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+        class="mb-1.5 flex items-center gap-1 rounded-sm py-0.5 pr-1.5 text-caption text-muted hover:text-fg"
         aria-expanded={scriptOpen}
         onclick={() => (scriptOpen = !scriptOpen)}
         data-workflow-script-toggle
       >
-        <ChevronRight class={cn('size-3.5 transition-transform duration-150', scriptOpen && 'rotate-90')} />
+        <ChevronRight class={cn('size-3.5 transition-transform', scriptOpen && 'rotate-90')} />
         {t(plan.script ? 'card.workflow.script' : 'card.workflow.args')}
       </button>
       {#if scriptOpen}

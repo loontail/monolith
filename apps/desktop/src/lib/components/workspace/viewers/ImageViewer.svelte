@@ -97,7 +97,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      'relative min-h-0 flex-1 overflow-hidden bg-code select-none',
+      'relative min-h-0 flex-1 overflow-hidden surface-card select-none',
       !fit && (dragging ? 'cursor-grabbing' : 'cursor-grab'),
     )}
     bind:clientWidth={box.w}
@@ -133,11 +133,11 @@
     {/if}
   </div>
   <footer
-    class="flex h-7 shrink-0 items-center gap-1 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+    class="flex h-7 shrink-0 items-center gap-1 border-t border-line px-3 text-caption text-faint tabular-nums"
   >
     <button
       type="button"
-      class={cn('rounded px-1.5 py-0.5 hover:bg-hover hover:text-foreground', fit && 'text-foreground')}
+      class={cn('rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg', fit && 'text-fg')}
       aria-pressed={fit}
       onclick={fitView}
     >
@@ -145,17 +145,14 @@
     </button>
     <button
       type="button"
-      class={cn(
-        'rounded px-1.5 py-0.5 hover:bg-hover hover:text-foreground',
-        !fit && zoom === 1 && 'text-foreground',
-      )}
+      class={cn('rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg', !fit && zoom === 1 && 'text-fg')}
       onclick={actual}
     >
       1:1
     </button>
     <button
       type="button"
-      class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground"
+      class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
       aria-label={t('preview.image.zoomOut')}
       onclick={() => setZoom(scale / 1.25)}
     >
@@ -164,7 +161,7 @@
     <span class="w-11 text-center" data-zoom>{Math.round(scale * 100)}%</span>
     <button
       type="button"
-      class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground"
+      class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
       aria-label={t('preview.image.zoomIn')}
       onclick={() => setZoom(scale * 1.25)}
     >
@@ -173,8 +170,8 @@
     <button
       type="button"
       class={cn(
-        'ml-1 grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground',
-        checker && 'text-foreground',
+        'ml-1 grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg',
+        checker && 'text-fg',
       )}
       aria-label={t('preview.image.checker')}
       title={t('preview.image.checker')}

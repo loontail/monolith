@@ -11,29 +11,33 @@
 //!   with `monolith_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
 //!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
-//!   choice is not known and account folders are left alone.
-//! - **The user's clicks.** Answering a page, changing a choice, clearing and "Load from the
-//!   web" take a `BrowserClick`, made in the command that bears its name (`choices`, `pane`).
+//!   choice is not known and the Git profiles' folders are left alone (`identities`). Whatever
+//!   deletes a folder has it alone (`folders`).
+//! - **The user's clicks.** Answering a page, changing a choice, clearing and "Load from the web"
+//!   take a `BrowserClick`, made in the command that bears its name (`choices`, `identities`,
+//!   `pane`).
 //! - **Logs** carry tab ids, identity keys and reason codes, never an address or a title.
 
 pub mod choices;
 mod events;
 mod files;
+mod folders;
+pub mod identities;
 pub mod pane;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::policy::{self, PolicyInputs};
 use monolith_browser::data::{self, Retention};
 use monolith_browser::{
-    BrowserClick, BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError,
-    EnvironmentCleared, GuardProof, HistoryAction, Identity, IdentityPrefs, ManagedBrowser, OpenTab, PixelRect, Prompt,
-    SharedPolicy, SiteBook, TabContent, TabId, TabInfo, UrlPolicy, WindowHandle,
+    BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError, EnvironmentCleared, GuardProof,
+    HistoryAction, Identity, ManagedBrowser, OpenTab, PixelRect, Prompt, SharedPolicy, SiteBook, TabContent, TabId,
+    TabInfo, UrlPolicy, WindowHandle,
 };
 use monolith_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
 use monolith_workspace::Workspace;
@@ -43,16 +47,32 @@ use tauri_specta::Event as _;
 
 pub use choices::BrowserSettings;
 pub use events::BrowserChanged;
+pub use identities::{BrowserProfiles, IdentityView, NoProfiles};
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
-use crate::store::{StoreHandle, StoreMode};
+use crate::store::StoreHandle;
 use crate::webview_env::SecondaryEnvironmentCleared;
 use crate::window::MAIN_LABEL;
 
 /// How long a kept identity's browser may take to write its data when the app exits.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
-/// How long the exit waits for the files of an ended browser to become free.
-const WIPE_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long files that something holds are waited for (the processes of a browser that was just
+/// ended, a scanner, a backup).
+#[derive(Clone, Copy, Debug)]
+struct Waits {
+    /// When the user clears an identity or removes its profile: for the files of its ended browser.
+    clear: Duration,
+    /// At the exit, and before a tab opens on what a clear left.
+    exit: Duration,
+}
+
+impl Default for Waits {
+    fn default() -> Waits {
+        Waits { clear: Duration::from_secs(8), exit: Duration::from_secs(2) }
+    }
+}
+
 /// The language the engine asks sites for: the UI's (docs/design/ui-v2.md R12).
 const LANGUAGE: &str = "en-US";
 
@@ -108,6 +128,8 @@ pub struct BrowserState {
     /// `<MONOLITH_HOME>\browser`.
     root: PathBuf,
     store: Arc<StoreHandle>,
+    /// Which Git profiles there are.
+    profiles: Arc<dyn BrowserProfiles>,
     policy: SharedPolicy,
     guard: StartGuard,
     engine: OnceLock<Arc<dyn BrowserEngine>>,
@@ -116,6 +138,15 @@ pub struct BrowserState {
     /// What the sites of each identity may use.
     sites: SiteBook,
     sites_loaded: Mutex<BTreeSet<Identity>>,
+    /// Who uses the identities' folders now.
+    folders: folders::Folders,
+    /// Whose data has to go and has not yet, as far as this run knows (the database knows more).
+    unfinished: Mutex<BTreeSet<Identity>>,
+    /// Whose data the start left alone, because it did not know whether it is kept.
+    unknown: Mutex<BTreeSet<Identity>>,
+    waits: Waits,
+    /// A change of the settings is under way.
+    changing: Mutex<()>,
     /// The last slot given to a local page with web access.
     last_slot: Mutex<u8>,
     /// The start sweep ran (a tab waits for it).
@@ -139,14 +170,20 @@ impl Away {
 
 impl BrowserState {
     /// Nothing is started or read here.
-    pub fn new(paths: &Paths, store: Arc<StoreHandle>) -> BrowserState {
-        BrowserState::with_guard(paths, store, start_guard())
+    pub fn new(paths: &Paths, store: Arc<StoreHandle>, profiles: Arc<dyn BrowserProfiles>) -> BrowserState {
+        BrowserState::with_guard(paths, store, profiles, start_guard())
     }
 
-    fn with_guard(paths: &Paths, store: Arc<StoreHandle>, guard: StartGuard) -> BrowserState {
+    fn with_guard(
+        paths: &Paths,
+        store: Arc<StoreHandle>,
+        profiles: Arc<dyn BrowserProfiles>,
+        guard: StartGuard,
+    ) -> BrowserState {
         BrowserState {
             root: paths.browser(),
             store,
+            profiles,
             policy: SharedPolicy::new(UrlPolicy::default()),
             guard,
             engine: OnceLock::new(),
@@ -154,6 +191,11 @@ impl BrowserState {
             local_sites: files::LocalSites::default(),
             sites: SiteBook::default(),
             sites_loaded: Mutex::default(),
+            folders: folders::Folders::default(),
+            unfinished: Mutex::default(),
+            unknown: Mutex::default(),
+            waits: Waits::default(),
+            changing: Mutex::default(),
             last_slot: Mutex::default(),
             swept: Mutex::new(false),
             away: Mutex::default(),
@@ -176,73 +218,25 @@ impl BrowserState {
         }
         *swept = true;
         let retention = self.retention();
-        match data::sweep(&self.root, retention, SystemTime::now()) {
-            Ok(report) if report != data::SweepReport::default() => {
-                tracing::info!(
-                    wiped = report.wiped,
-                    kept = report.kept,
-                    skipped = report.skipped,
-                    failed = report.failed,
-                    "browser: swept the identities' folders"
-                );
-            }
-            Ok(_) => {}
-            Err(e) => tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
+        let report = match data::sweep(&self.root, &retention, SystemTime::now()) {
+            Ok(report) => report,
+            Err(e) => return tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
+        };
+        if report != data::SweepReport::default() {
+            tracing::info!(
+                wiped = report.wiped,
+                removed = report.removed,
+                kept = report.kept,
+                skipped = report.skipped.len(),
+                failed = report.failed.len(),
+                "browser: swept the identities' folders"
+            );
         }
-    }
-
-    /// What happens to each identity's folder. Unknown (left alone) when the database cannot
-    /// say; an account that is gone is not kept.
-    fn retention(&self) -> impl Fn(&Identity) -> Retention + use<> {
-        let known: Option<Vec<(Identity, IdentityPrefs)>> = (self.store.mode() == StoreMode::Sqlite)
-            .then(|| self.store.list_profiles().ok())
-            .flatten()
-            .map(|profiles| {
-                profiles
-                    .into_iter()
-                    .filter(|p| !self.is_removed(&p.id))
-                    .map(|p| Identity::Account(p.id))
-                    .map(|i| (i.clone(), self.prefs(&i)))
-                    .collect()
-            });
-        move |identity| match &known {
-            _ if identity.in_private() => Retention::Wipe,
-            None => Retention::Unknown,
-            Some(known) => match known.iter().find(|(i, _)| i == identity) {
-                Some((i, prefs)) if prefs.keeps(i) => Retention::Keep,
-                Some(_) | None => Retention::Wipe,
-            },
+        // No page opens on what could not be deleted, whatever is kept from now on.
+        for identity in report.failed.iter().filter(|i| retention(i) == Retention::Wipe) {
+            let _ = self.has_to_go(identity);
         }
-    }
-
-    fn is_removed(&self, id: &ProfileId) -> bool {
-        crate::profiles::removed_in(&self.store, id)
-    }
-
-    fn prefs_key(identity: &Identity) -> String {
-        format!("browser.identity.{}", identity.key())
-    }
-
-    /// The user's choices for an identity (nothing kept unless they said so).
-    pub fn prefs(&self, identity: &Identity) -> IdentityPrefs {
-        self.store
-            .setting_get(&Self::prefs_key(identity))
-            .ok()
-            .flatten()
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default()
-    }
-
-    /// Stores the user's choices for an identity ("Keep cookies after Monolith closes"); only
-    /// from their click.
-    pub fn set_prefs(
-        &self,
-        _click: &BrowserClick,
-        identity: &Identity,
-        prefs: IdentityPrefs,
-    ) -> Result<(), CommandError> {
-        let value = serde_json::to_value(prefs).map_err(|e| CommandError::invalid(e.to_string()))?;
-        Ok(self.store.setting_set(&Self::prefs_key(identity), &value)?)
+        lock(&self.unknown).extend(report.skipped);
     }
 
     /// The engine, when it was started.
@@ -299,40 +293,62 @@ impl BrowserState {
         content: TabContent,
     ) -> Result<TabInfo, CommandError> {
         self.sweep_once();
+        let _used = self.use_folder(&identity)?;
         // The last thing before the engine: what it proves is how things are now.
         let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
         let engine = engine()?;
-        self.load_sites(&identity);
+        if let Err(e) = self.read_sites(&identity) {
+            // Its sites are asked about; the next answer reads them again before it is stored.
+            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sites' answers");
+        }
         let choices = self.settings().engine();
         engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
     }
 
     /// What the user typed, as an address (or their search engine's).
     fn typed(&self, text: &str) -> Result<tauri::Url, CommandError> {
-        monolith_browser::parse_input(text, self.settings().search())
+        monolith_browser::parse_input(text, self.settings().search.template())
             .map_err(|reason| engine_error(EngineError::Blocked(reason)))
     }
 
-    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. A
-    /// folder that is still held is emptied by the next start.
+    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted, also of
+    /// an identity that was not opened in this run (the user may have stopped keeping it). What is
+    /// still held, or still being cleared, is left to the next start.
     pub fn shutdown(&self) {
         self.events.close();
-        let Some(engine) = self.running() else { return };
-        let retention = self.retention();
-        engine.shutdown(&|identity| match retention(identity) {
-            Retention::Wipe => Duration::ZERO,
-            Retention::Keep | Retention::Unknown => EXIT_GRACE,
-        });
-        for identity in engine.started() {
+        if let Some(engine) = self.running() {
+            let retention = self.retention();
+            engine.shutdown(&|identity| match retention(identity) {
+                Retention::Wipe | Retention::Remove => Duration::ZERO,
+                Retention::Keep | Retention::Unknown => EXIT_GRACE,
+            });
+        }
+        let identities = match data::identities(&self.root) {
+            Ok(identities) => identities,
+            Err(e) => return tracing::warn!(error = %e, "browser: cannot look after the identities' folders"),
+        };
+        let until = Instant::now() + self.waits.exit;
+        let left = || until.saturating_duration_since(Instant::now());
+        for identity in identities {
             let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
-            if retention(&identity) != Retention::Wipe {
+            let free = self.folders.alone_within(&identity.key(), left());
+            if free.is_none() || !self.leave(&identity, &dir, left()) {
+                tracing::warn!(identity = %identity.key(), "browser: the next start looks after its data");
+            }
+        }
+    }
+
+    /// What becomes of an identity's data when the app exits, as things are now: the choice may
+    /// have changed while the browser ended. `false`: not all of it could be deleted.
+    fn leave(&self, identity: &Identity, dir: &Path, within: Duration) -> bool {
+        match (self.retention())(identity) {
+            Retention::Keep | Retention::Unknown => {
                 // What is kept keeps no more than its share of crash reports.
-                data::prune_crash_reports(&dir, SystemTime::now());
-                continue;
+                data::prune_crash_reports(dir, SystemTime::now());
+                true
             }
-            if !data::wipe_within(&dir, WIPE_WITHIN) {
-                tracing::warn!(identity = %identity.key(), "browser: the data is emptied at the next start");
-            }
+            Retention::Wipe => data::wipe_within(dir, within) && self.has_gone(identity).is_ok(),
+            Retention::Remove => data::delete_within(dir, within),
         }
     }
 
@@ -373,6 +389,11 @@ impl BrowserState {
     fn with_engine(self, engine: Arc<dyn BrowserEngine>) -> BrowserState {
         let _ = self.engine.set(engine);
         self
+    }
+
+    #[cfg(all(test, windows))]
+    fn with_waits(self, waits: Waits) -> BrowserState {
+        BrowserState { waits, ..self }
     }
 }
 
@@ -443,23 +464,6 @@ fn guard_error(refusals: &[String]) -> CommandError {
     CommandError::refused("browserGuard", refusals.join("; "))
 }
 
-/// An identity the UI may name: the clean one, or an account that exists.
-fn check_identity(rt: &Runtime, identity: &Identity) -> Result<(), CommandError> {
-    match identity {
-        Identity::Clean => Ok(()),
-        Identity::LocalPages | Identity::LocalWeb(_) => {
-            Err(CommandError::invalid("local pages have their own identity"))
-        }
-        Identity::Account(id) => {
-            crate::profiles::get_profile(rt, id)?;
-            if crate::profiles::is_removed(rt, id) {
-                return Err(CommandError::refused("profileRemoved", "the profile was removed"));
-            }
-            Ok(())
-        }
-    }
-}
-
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
@@ -468,21 +472,6 @@ async fn blocking<T: Send + 'static>(
 
 // ---- IPC ---------------------------------------------------------------------------------
 
-/// One identity the user can pick.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct IdentityView {
-    pub identity: Identity,
-    /// InPrivate: nothing is written to disk.
-    pub in_private: bool,
-    /// "Keep cookies after Monolith closes".
-    pub keep_data: bool,
-    /// The one-time question about it was answered.
-    pub keep_asked: bool,
-    /// Its browser runs.
-    pub running: bool,
-}
-
 /// The pane as the UI shows it.
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -490,7 +479,7 @@ pub struct BrowserStatus {
     pub capabilities: EngineCapabilities,
     /// Why the pane will not start now (the start guard's reasons); empty when it will.
     pub refusals: Vec<String>,
-    /// One per account, then the clean one.
+    /// One per Git profile, then Private.
     pub identities: Vec<IdentityView>,
     pub tabs: Vec<TabInfo>,
     /// What pages ask and nobody answered yet.
@@ -500,6 +489,8 @@ pub struct BrowserStatus {
     /// Where downloads go.
     pub downloads_folder: Option<String>,
     pub settings: BrowserSettings,
+    /// Pages are open that keep the settings they started with until they are closed.
+    pub stale: bool,
     /// The managed keys in force.
     pub managed: ManagedBrowser,
     /// Managed settings may apply that Monolith cannot read.
@@ -533,35 +524,17 @@ pub async fn browser_status(
         // A list the engine cannot give now is empty: this is a view.
         let prompts = engine.and_then(|e| e.prompts().ok()).unwrap_or_default();
         let downloads = engine.and_then(|e| e.downloads().ok()).unwrap_or_default();
-        let mut identities: Vec<Identity> = rt
-            .store
-            .list_profiles()?
-            .into_iter()
-            .filter(|p| !crate::profiles::is_removed(&rt, &p.id))
-            .map(|p| Identity::Account(p.id))
-            .collect();
-        identities.push(Identity::Clean);
+        let settings = browser.settings();
         Ok(BrowserStatus {
             capabilities: monolith_browser::platform_capabilities(),
             refusals: (browser.guard)().err().unwrap_or_default(),
-            identities: identities
-                .into_iter()
-                .map(|identity| {
-                    let prefs = browser.prefs(&identity);
-                    IdentityView {
-                        in_private: identity.in_private(),
-                        keep_data: prefs.keeps(&identity),
-                        keep_asked: prefs.keep_asked,
-                        running: tabs.iter().any(|t| t.identity == identity),
-                        identity,
-                    }
-                })
-                .collect(),
+            identities: browser.identity_views(&tabs),
             tabs,
             prompts,
             downloads,
             downloads_folder: app.path().download_dir().ok().map(|p| p.to_string_lossy().into_owned()),
-            settings: browser.settings(),
+            stale: engine.is_some_and(|e| e.runs_with_other(settings.engine())),
+            settings,
             managed: managed_browser(&view),
             managed_unknown: view.may_apply_unknown,
         })
@@ -583,7 +556,7 @@ pub async fn browser_open(
 ) -> Result<TabInfo, CommandError> {
     let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
     blocking(move || {
-        check_identity(&rt, &identity)?;
+        browser.check(&identity)?;
         let url = browser.typed(address.as_deref().unwrap_or("about:blank"))?;
         refresh_policy(&app, &rt, &browser);
         browser.open(|| browser.engine(&app), identity, TabContent::Page(url))

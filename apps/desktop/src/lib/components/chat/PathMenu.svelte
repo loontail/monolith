@@ -91,7 +91,7 @@
       {/if}
       <DropdownMenu.Item onSelect={() => void copyText(name)}>{t('paths.menu.copyName')}</DropdownMenu.Item>
     {:else if item}
-      <p class="px-2 py-1.5 text-[11.5px] text-faint">{t('paths.menu.outside')}</p>
+      <p class="px-2 py-1.5 text-caption text-faint">{t('paths.menu.outside')}</p>
       {#if canPick}
         <DropdownMenu.Item onSelect={() => void pick()} data-path-pick>
           {t('paths.menu.pick')}

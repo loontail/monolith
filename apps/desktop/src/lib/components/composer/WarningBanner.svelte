@@ -24,18 +24,18 @@
 </script>
 
 <div
-  class="mb-2 flex items-start gap-3 rounded-xl border border-state-error/40 bg-card px-3.5 py-3"
+  class="mb-2 flex items-start gap-3 rounded-md border border-error/40 surface-card px-3.5 py-3"
   role="alert"
   data-warning-banner={code}
 >
-  <ShieldAlert class="mt-0.5 size-4 shrink-0 text-state-error" aria-hidden="true" />
+  <ShieldAlert class="mt-0.5 size-4 shrink-0 text-error" aria-hidden="true" />
   <div class="min-w-0 flex-1">
-    <p class="text-[13.5px] leading-5 font-medium text-foreground">
+    <p class="text-base leading-5 font-medium text-fg">
       {code === 'internalError'
         ? t('composer.banner.internalError.title')
         : t('composer.banner.runtimeFilesChanged.title')}
     </p>
-    <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p class="mt-0.5 text-label leading-5 text-muted">
       {code === 'internalError'
         ? t('composer.banner.internalError.body')
         : t('composer.banner.runtimeFilesChanged.body')}

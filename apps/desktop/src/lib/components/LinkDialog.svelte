@@ -1,8 +1,7 @@
 <script lang="ts">
   // The confirm step in front of every external link (brief 3.2, 9.2): the full address and
   // its site, then the system browser only after a click on "Open in browser", or Monolith's
-  // own (W4-08b) after a click on "Open in Monolith". The system browser comes first unless
-  // the user picked the pane in Settings › Browser.
+  // own (W4-08b) after a click on "Open in Monolith".
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import Globe from '@lucide/svelte/icons/globe';
   import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
@@ -11,7 +10,7 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { LinkRefusal } from '$lib/links';
-  import { accounts, browser, links } from '$lib/stores';
+  import { browser, links } from '$lib/stores';
 
   const t = i18n.t;
   const reasonText: Record<LinkRefusal, MessageKey> = {
@@ -29,13 +28,6 @@
     if (links.pending) void browser.ensure();
   });
   let pane = $derived(browser.available);
-  let paneFirst = $derived(pane && browser.settings?.linksInPane === true);
-  let identityName = $derived.by(() => {
-    const identity = browser.defaultIdentity();
-    return identity.kind === 'account'
-      ? (accounts.view(identity.id)?.profile.label ?? identity.id)
-      : t('browser.identity.clean');
-  });
   let problemText = $derived.by(() => {
     const p = links.problem;
     if (!p) return null;
@@ -55,30 +47,27 @@
     <Dialog.Header>
       <Dialog.Title class="flex items-center gap-2.5">
         {#if links.pending}
-          <Globe class="size-4 text-muted-foreground" />
+          <Globe class="size-4 text-muted" />
         {:else}
-          <TriangleAlert class="size-4 text-state-attention" />
+          <TriangleAlert class="size-4 text-attention" />
         {/if}
         {t('link.title')}
       </Dialog.Title>
       {#if links.pending}
-        <Dialog.Description>
-          {t('link.body')}
-          {#if pane}{t('browser.link.as', { name: identityName })}{/if}
-        </Dialog.Description>
+        <Dialog.Description>{t('link.body')}</Dialog.Description>
       {/if}
     </Dialog.Header>
 
     {#if links.pending}
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 select-text">
-        <dt class="text-[12.5px] text-muted-foreground">{t('link.site')}</dt>
-        <dd class="font-semibold text-foreground">
+        <dt class="text-label text-muted">{t('link.site')}</dt>
+        <dd class="font-semibold text-fg">
           {links.pending.host}
-          {#if !links.pending.secure}<span class="font-normal text-state-attention"> (http)</span>{/if}
+          {#if !links.pending.secure}<span class="font-normal text-attention"> (http)</span>{/if}
         </dd>
-        <dt class="text-[12.5px] text-muted-foreground">{t('link.address')}</dt>
+        <dt class="text-label text-muted">{t('link.address')}</dt>
         <dd
-          class="max-h-36 overflow-y-auto rounded-md border border-border bg-background px-2.5 py-2 font-mono text-[12px] break-all text-body"
+          class="max-h-36 overflow-y-auto rounded-sm border border-line surface-ground px-2.5 py-2 font-mono text-caption break-all text-nav"
         >
           {links.pending.url}
         </dd>
@@ -86,30 +75,19 @@
     {/if}
 
     {#if problemText}
-      <p class="text-[13px] text-state-attention select-text" role="alert">{problemText}</p>
+      <p class="text-base text-attention select-text" role="alert">{problemText}</p>
     {/if}
 
     <Dialog.Footer>
       {#if links.pending}
         <Button variant="ghost" onclick={() => links.cancel()}>{t('link.cancel')}</Button>
         {#if pane}
-          <Button
-            variant={paneFirst ? 'default' : 'outline'}
-            class={paneFirst ? 'order-last' : undefined}
-            disabled={links.busy}
-            onclick={() => links.confirmPane()}
-            data-link-pane
-          >
+          <Button variant="outline" disabled={links.busy} onclick={() => links.confirmPane()} data-link-pane>
             <PanelsTopLeft />
             {t('browser.link.pane')}
           </Button>
         {/if}
-        <Button
-          variant={paneFirst ? 'outline' : 'default'}
-          disabled={links.busy}
-          onclick={() => links.confirm()}
-          data-link-system
-        >
+        <Button disabled={links.busy} onclick={() => links.confirm()} data-link-system>
           <ExternalLinkIcon />
           {t('link.open')}
         </Button>

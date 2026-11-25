@@ -13,7 +13,7 @@ use monolith_core::{Paths, Profile, Project, ProjectId};
 use monolith_store::{GitFolder, ProjectRepo, SessionFilter, SessionRow, Store, StoreError};
 use serde_json::Value;
 
-/// The switch: `true` opens `<MONOLITH_HOME>\db\monolith.sqlite` through monolith-store.
+/// The switch: `true` opens the database in `<MONOLITH_HOME>\db` through monolith-store.
 pub const SQLITE_STORE_ENABLED: bool = true;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub struct GitMemory {
 impl StoreHandle {
     pub fn open(paths: &Paths) -> StoreHandle {
         if SQLITE_STORE_ENABLED {
-            match Store::open(&paths.database_file()) {
+            match Store::open_in(&paths.db()) {
                 Ok(store) => return StoreHandle::Sqlite(store),
                 Err(e) => {
                     tracing::error!(error = %e, "cannot open the database; using the in-memory fallback");
@@ -69,6 +69,15 @@ impl StoreHandle {
     #[cfg(test)]
     pub fn sqlite_in_memory() -> Result<StoreHandle, StoreError> {
         Ok(StoreHandle::Sqlite(Store::open_in_memory()?))
+    }
+
+    /// Whether the database can be written (tests: a full disk).
+    #[cfg(test)]
+    pub fn set_writable(&self, writable: bool) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.set_writable(writable),
+            StoreHandle::Memory { .. } => Ok(()),
+        }
     }
 
     pub fn mode(&self) -> StoreMode {
@@ -303,5 +312,19 @@ mod tests {
         assert_eq!(store.mode(), expected);
         store.setting_set("ui.theme", &Value::from("light")).unwrap();
         assert_eq!(store.setting_get("ui.theme").unwrap(), Some(Value::from("light")));
+    }
+
+    /// A data root that another build ran on: whatever its database is, this one works.
+    #[test]
+    fn a_database_of_another_build_does_not_stop_this_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().to_path_buf() };
+        std::fs::create_dir_all(paths.db()).unwrap();
+        let other = paths.db().join("monolith.sqlite");
+        std::fs::write(&other, b"another layout").unwrap();
+        let store = StoreHandle::open(&paths);
+        assert_eq!(store.mode(), StoreMode::Sqlite);
+        assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
+        assert_eq!(std::fs::read(&other).unwrap(), b"another layout");
     }
 }

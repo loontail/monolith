@@ -50,14 +50,14 @@
 {#snippet bar(kind: 'warn' | 'info', text: string)}
   <div
     class={cn(
-      'flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-4 py-1 text-[12.5px] text-body',
-      kind === 'warn' && 'bg-[rgb(245_165_36/0.08)]',
+      'flex min-h-9 shrink-0 items-center gap-2 border-b border-line px-4 py-1 text-label text-nav',
+      kind === 'warn' && 'bg-attention-fill/8',
     )}
     role={kind === 'warn' ? 'alert' : 'status'}
     data-editor-banner={kind}
   >
     {#if kind === 'warn'}
-      <AlertTriangle class="size-3.5 shrink-0 text-[var(--state-attention)]" />
+      <AlertTriangle class="size-3.5 shrink-0 text-attention" />
     {:else}
       <Info class="size-3.5 shrink-0 text-faint" />
     {/if}

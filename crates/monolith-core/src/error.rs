@@ -8,8 +8,6 @@ pub enum CoreError {
     NotFound(String),
     #[error("refused by policy: {0}")]
     Policy(String),
-    #[error("not supported by this provider: {0}")]
-    Unsupported(String),
     #[error("vendor CLI error: {0}")]
     Vendor(String),
     #[error("io: {0}")]
