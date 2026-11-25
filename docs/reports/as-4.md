@@ -78,3 +78,5 @@ Nine findings, all confirmed against the code and fixed (none rejected):
 | `pnpm -C apps/desktop exec vitest run` | 2122 passed |
 | `cargo test -p monolith-desktop --lib`; `-p monolith-lsp-manager` | 490 + 2 timing tests of Git (launcher hook, write identity) that failed under the machine's load and pass alone; 56 |
 | scenes over Vite: `settings-projects-unread`, `settings-project-{running,remove,remove-refused,removed,rename-refused}`, `settings-editor-{states,found,removed,shell-gone(-light)}` | all ran; looked at the unread, running, states and shell-gone pictures |
+
+`main` 32815627 (SH-2) merged after the review: the old side bar files main deleted stay deleted, main's in-place rename in the old `ProjectsSection` goes with that file, `chatCounts` and `projectChatCount` lost their last users and went, the projects list keeps the core's order with this package's read error, `ui-debt.json` is 183. After the merge: `check.ps1 -Fast` 8 passed; vitest 2189 passed; `node --test scripts/*.test.mjs` 79 passed; `cargo test -p monolith-desktop --lib` 532 passed (1 ignored); `-p monolith-lsp-manager -p monolith-store -p monolith-adapter-claude` all passed.
