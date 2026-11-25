@@ -90,3 +90,11 @@ export async function loadLanguage(desc: LanguageDescription): Promise<LanguageS
     return null;
   }
 }
+
+/** A language by the name `languageNames` lists it under. */
+export const languageNamed = (name: string): LanguageDescription | null =>
+  languages.find((l) => l.name === name) ?? null;
+
+/** Every language the editor colours, by name. */
+export const languageNames = (): string[] =>
+  languages.map((l) => l.name).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));

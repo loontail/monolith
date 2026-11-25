@@ -85,7 +85,7 @@ function same(what, is, should) {
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
 const activeTab = (page) =>
-  page.locator('[role="tab"][aria-selected="true"]').first().getAttribute('data-tab-id');
+  page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
 const focus = (page) =>
   page.evaluate(() => {
@@ -244,7 +244,8 @@ export const scenes = {
     async (page) => {
       await pause(page, 900);
       // Unsaved text, behind another tab.
-      await page.locator('[data-untitled] textarea').fill('notes');
+      await page.locator('[data-untitled] .cm-content').click();
+      await page.keyboard.type('notes');
       await page.locator('[data-tab-kind="file"]').first().click();
       await pause(page, 900);
     },
@@ -271,7 +272,7 @@ export const scenes = {
       await press(page, 'End', ' ');
       same('End and Space', await activeTab(page), ids[2]);
       // The editor takes the focus when it shows.
-      await page.locator('[role="tab"][aria-selected="true"]').focus();
+      await page.locator('[data-tab-strip] [role="tab"][aria-selected="true"]').focus();
       await press(page, 'Delete');
       same('Delete', [await activeTab(page), await focus(page)], [ids[1], `tab ${ids[1]}`]);
       await press(page, 'Shift+F10');
@@ -404,7 +405,7 @@ export const scenes = {
     same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
   }),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
-  'git-first-press': checked('git-first-press', 'ref,open:done,git-fails', async (page) => {
+  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
     same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');

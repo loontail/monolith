@@ -695,21 +695,25 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The editors `open_external` can hand a file to: those this computer has, known for the run. */
+	externalApps: (options?: InvokeOptions) => typedError<ExternalApp[], CommandError_Serialize>(__TAURI_INVOKE("external_apps", undefined, options)),
 	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
 	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
 	/**
 	 *  Whether the editor may save the file: writable, read-only by its attribute (a save asks
-	 *  first), in a read-only root, view-only (it changes what Claude runs), or reached through
-	 *  a link (writes never pass links).
+	 *  first), in a read-only root, guarded (agents read it as they start: only the user's own
+	 *  save), managed (never), or reached through a link (writes never pass links).
 	 */
 	fsAccess: (root: RootId, path: string, options?: InvokeOptions) => typedError<FileAccess, CommandError_Serialize>(__TAURI_INVOKE("fs_access", { root, path }, options)),
 	/**
 	 *  Saves `text` with the file's encoding and BOM, line breaks exactly as the text carries
 	 *  them. `expected` is the version the text was edited from (null: the file must not exist);
 	 *  another version on disk is `conflict` and nothing is written. `overwriteReadOnly` only
-	 *  after the user agreed to overwrite a read-only file. Returns the version now on disk.
+	 *  after the user agreed to overwrite a read-only file; `guardedOk` only for the user's own
+	 *  save (Ctrl+S, a Save they clicked), never autosave, replace or a language server: a
+	 *  guarded file is `denied` without it. Returns the version now on disk.
 	 */
-	fsWriteText: (root: RootId, path: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize | null, overwriteReadOnly: boolean, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_write_text", { root, path, text, encoding, expected, overwriteReadOnly }, options)),
+	fsWriteText: (root: RootId, path: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize | null, overwriteReadOnly: boolean, guardedOk: boolean, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_write_text", { root, path, text, encoding, expected, overwriteReadOnly, guardedOk }, options)),
 	/**  New File or New Folder (`exists` when the name is taken). */
 	fsCreate: (root: RootId, path: string, isDir: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_create", { root, path, isDir }, options)),
 	/**  Rename, or move inside the root (`exists` when the target is taken). */
@@ -721,6 +725,22 @@ export const commands = {
 	 *  back); refused on a volume without one. The UI confirms first.
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
+	/**
+	 *  Saves an unsaved new file (files-editor.md 2.13): the system's save dialog, modal to the
+	 *  window, opens in `root`'s folder (a root of `project`) with `name` suggested and asks
+	 *  before it replaces a file. The place must lie in a writable folder of the project
+	 *  (`outside` otherwise; nothing is written and the text stays in its tab); then the normal
+	 *  write path. Null when the user cancels. Only the user's Ctrl+S or Save starts it.
+	 */
+	wsSaveAs: (project: ProjectId, root: RootId, name: string, text: string, encoding: SaveEncoding, options?: InvokeOptions) => typedError<SavedAs_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("ws_save_as", { project, root, name, text, encoding }, options)),
+	/**  Keeps a draft of unsaved text (the editor, 500 ms after an edit, and at a quit). */
+	draftPut: (draft: DraftPut_Deserialize, options?: InvokeOptions) => typedError<DraftInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("draft_put", { draft }, options)),
+	/**  The drafts kept, without their text; old ones and those of removed projects go first. */
+	draftList: (options?: InvokeOptions) => typedError<DraftInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("draft_list", undefined, options)),
+	/**  One draft with its text. */
+	draftRead: (id: string, options?: InvokeOptions) => typedError<Draft_Serialize, CommandError_Serialize>(__TAURI_INVOKE("draft_read", { id }, options)),
+	/**  Deletes drafts: their text was saved or discarded. */
+	draftDelete: (ids: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("draft_delete", { ids }, options)),
 	/**
 	 *  The best `limit` (at most 200) paths of the root's index for `query`; `dirs` adds folders
 	 *  (the composer's `@` picker). An empty query lists the root's own entries.
@@ -781,19 +801,6 @@ export const commands = {
 	officeConvert: (root: RootId, path: string, options?: InvokeOptions) => typedError<RootInfo, CommandError_Serialize>(__TAURI_INVOKE("office_convert", { root, path }, options)),
 	/**  The tab with the PDF closed. */
 	officeDiscard: (root: RootId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("office_discard", { root }, options)),
-	/**
-	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
-	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
-	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
-	 *  review view. Returns the version now on disk.
-	 */
-	reviewWrite: (chat: SessionId, file: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("review_write", { chat, file, text, encoding, expected }, options)),
-	/**
-	 *  Reverts a file an agent created (W4-03): moves it to the Recycle Bin, only while the disk
-	 *  has `expected`, the version the review read, and only for a file the chat's own Write
-	 *  named. Only from the user's click in a review view.
-	 */
-	reviewTrash: (chat: SessionId, file: string, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("review_trash", { chat, file, expected }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -2450,6 +2457,125 @@ export type DownloadState = "running" | "done" |
 /**  It stopped, or the user cancelled it. */
 "failed";
 
+/**  A kept draft with its text (`draft_read`). */
+export type Draft = Draft_Serialize | Draft_Deserialize;
+
+/**  One kept draft, without its text. */
+export type DraftInfo = DraftInfo_Serialize | DraftInfo_Deserialize;
+
+/**  One kept draft, without its text. */
+export type DraftInfo_Deserialize = {
+	/**  16 hex digits, made by the core. */
+	id: string,
+	/**  When it was written, ms since 1970. */
+	savedAt: number,
+	of: DraftOf_Deserialize,
+	/**  The text's length in UTF-8 bytes. */
+	bytes: number,
+};
+
+/**  One kept draft, without its text. */
+export type DraftInfo_Serialize = {
+	/**  16 hex digits, made by the core. */
+	id: string,
+	/**  When it was written, ms since 1970. */
+	savedAt: number,
+	of: DraftOf_Serialize,
+	/**  The text's length in UTF-8 bytes. */
+	bytes: number,
+};
+
+/**  Whose text a draft is. */
+export type DraftOf = DraftOf_Serialize | DraftOf_Deserialize;
+
+/**  Whose text a draft is. */
+export type DraftOf_Deserialize = {
+	project: ProjectId,
+	/**  The chat whose folders the file was opened from; none: the project's. */
+	chat?: SessionId | null,
+	/**  An unsaved new file's number (`file:untitled:<n>`); none: a file of a root. */
+	untitled?: number | null,
+	/**  The tab's name: a file's name, or the name an unsaved new file is suggested to get. */
+	name: string,
+	/**  The root's folder and the path in it, with `/` (none for an unsaved new file). */
+	base?: string | null,
+	path?: string | null,
+};
+
+/**  Whose text a draft is. */
+export type DraftOf_Serialize = {
+	project: ProjectId,
+	/**  The chat whose folders the file was opened from; none: the project's. */
+	chat: SessionId | null,
+	/**  An unsaved new file's number (`file:untitled:<n>`); none: a file of a root. */
+	untitled: number | null,
+	/**  The tab's name: a file's name, or the name an unsaved new file is suggested to get. */
+	name: string,
+	/**  The root's folder and the path in it, with `/` (none for an unsaved new file). */
+	base: string | null,
+	path: string | null,
+};
+
+/**
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded
+ *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ */
+export type DraftPut = DraftPut_Serialize | DraftPut_Deserialize;
+
+/**
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded
+ *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ */
+export type DraftPut_Deserialize = {
+	/**  The draft this one replaces; none: a new one. */
+	id?: string | null,
+	of: DraftOf_Deserialize,
+	encoding: string,
+	bom: boolean,
+	/**
+	 *  The version of the file the edits were made on (none for an unsaved new file, or a file
+	 *  that was not on disk).
+	 */
+	baseVersion?: FileVersion_Deserialize | null,
+	text: string,
+};
+
+/**
+ *  Text a save does not hold yet, kept on this computer until it is saved or discarded
+ *  (files-editor.md 2.13, 6.2): what `draft_put` writes.
+ */
+export type DraftPut_Serialize = {
+	/**  The draft this one replaces; none: a new one. */
+	id: string | null,
+	of: DraftOf_Serialize,
+	encoding: string,
+	bom: boolean,
+	/**
+	 *  The version of the file the edits were made on (none for an unsaved new file, or a file
+	 *  that was not on disk).
+	 */
+	baseVersion: FileVersion_Serialize | null,
+	text: string,
+};
+
+/**  A kept draft with its text (`draft_read`). */
+export type Draft_Deserialize = {
+	info: DraftInfo_Deserialize,
+	encoding: string,
+	bom: boolean,
+	baseVersion?: FileVersion_Deserialize | null,
+	text: string,
+};
+
+/**  A kept draft with its text (`draft_read`). */
+export type Draft_Serialize = {
+	info: DraftInfo_Serialize,
+	encoding: string,
+	bom: boolean,
+	baseVersion: FileVersion_Serialize | null,
+	text: string,
+};
+
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
 
@@ -2891,6 +3017,12 @@ export type ExtensionFile_Serialize = {
 /**  What `session_extensions_reload` reloads. */
 export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 
+/**  An editor a file can be handed to, and whether this computer has it. */
+export type ExternalApp = {
+	target: ExternalTarget,
+	installed: boolean,
+};
+
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 
 /**  The user's FreeCAD, for CAD files (W5-04). */
@@ -2905,10 +3037,16 @@ export type FileAccess =
 /**  The root is read-only (attachments, a picked file). */
 "readOnlyRoot" | 
 /**
- *  The file changes what Claude runs (`.mcp.json`, `.claude/settings*.json`, managed
- *  settings): it is never written here.
+ *  The machine's managed settings (by name, or in the managed-settings folder): never
+ *  written here.
  */
 "viewOnly" | 
+/**
+ *  Agents read the file as they start (`.mcp.json`, `.claude/settings.json`,
+ *  `.claude/settings.local.json`): only the user's own save writes it, never autosave,
+ *  replace in files, a language server or a file operation (files-editor.md 2.13).
+ */
+"guarded" | 
 /**
  *  The file is reached through a symbolic link or a junction. Writes never pass through
  *  links, so it opens read-only.
@@ -3297,7 +3435,11 @@ export type FsErrorCode =
 /**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
 "invalid" | 
 /**  The system call failed for another reason. */
-"unavailable";
+"unavailable" | 
+/**  A place a file is saved to lies outside the writable folders of its project. */
+"outside" | 
+/**  A store of its own is full (drafts: their number or their size in all). */
+"full";
 
 /**  A folder listing. */
 export type FsListing = FsListing_Serialize | FsListing_Deserialize;
@@ -7249,6 +7391,34 @@ export type SaveEncoding = {
 	/**  A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
 	encoding: string,
 	bom: boolean,
+};
+
+/**
+ *  Where an unsaved new file was saved (`ws_save_as`): the root it lies in now, and its path
+ *  there.
+ */
+export type SavedAs = SavedAs_Serialize | SavedAs_Deserialize;
+
+/**
+ *  Where an unsaved new file was saved (`ws_save_as`): the root it lies in now, and its path
+ *  there.
+ */
+export type SavedAs_Deserialize = {
+	root: RootInfo,
+	/**  Relative to the root, with `/`. */
+	path: string,
+	version: FileVersion_Deserialize,
+};
+
+/**
+ *  Where an unsaved new file was saved (`ws_save_as`): the root it lies in now, and its path
+ *  there.
+ */
+export type SavedAs_Serialize = {
+	root: RootInfo,
+	/**  Relative to the root, with `/`. */
+	path: string,
+	version: FileVersion_Serialize,
 };
 
 /**

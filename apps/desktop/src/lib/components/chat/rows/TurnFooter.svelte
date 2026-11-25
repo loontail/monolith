@@ -4,15 +4,17 @@
   // turn the CLI started itself says why, from its `origin` (W3-01a, G13): "After Agent
   // Explore finished", "Started by a wakeup", "Started by a scheduled job" (the runtime takes
   // these two from the turn's lifecycle frame, V1), "From another session". A turn that
-  // changed files says how many, with "Review N" for the ones that wait (W4-03).
+  // changed files says how many; one opens in Diff, several open as a menu of them.
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import { formatDuration, formatTokens } from '$lib/chat/format';
   import type { TurnItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { baseName } from '$lib/chat/tools';
+  import { buildTurns } from '$lib/chat/turnFiles';
+  import { Menu } from '$lib/components/ui';
+  import { File } from '$lib/components/ui/icons';
   import { sessions } from '$lib/stores';
-  import { review } from '$lib/workspace/files';
-  import { openReview } from '$lib/workspace/open';
   import { KIND_LABEL } from '../../activity/kinds';
   import { chatPaths } from '../paths';
 
@@ -24,14 +26,17 @@
   let duration = $derived(formatDuration(item.durationMs));
 
   // What the turn changed, of this chat's own turns (a branch also shows its parents').
-  const chatId = chatPaths()?.chatId ?? null;
+  const paths = chatPaths();
   let changed = $derived.by(() => {
-    if (!chatId || !item.owner || sessions.get(chatId)?.timeline !== item.owner) return null;
-    return review.turns(chatId).find((x) => x.turn === item.turn) ?? null;
+    const own = paths ? sessions.get(paths.chatId)?.timeline : undefined;
+    if (!own || !item.owner || own !== item.owner) return null;
+    return buildTurns(own.edits.filter((edit) => (edit.turn ?? 0) === item.turn))[0] ?? null;
   });
-  let waiting = $derived(
-    changed && chatId ? changed.files.reduce((n, f) => n + review.pendingOf(chatId, f.changes).length, 0) : 0,
-  );
+
+  async function openDiff(path: string): Promise<void> {
+    const resolved = await paths?.resolve(path);
+    if (resolved) paths?.open(resolved, null, { mode: 'diff', keep: true });
+  }
 
   /** The task whose end started the turn (by its run), in whichever chat knows it. */
   function taskName(runId: string | null): string | null {
@@ -117,30 +122,47 @@
       {/if}
     {/if}
   </span>
-  {#if changed && chatId}
+  {#if changed}
+    {@const [only] = changed.files}
     <span
       class="ml-2 flex shrink-0 items-center gap-1.5 tabular-nums"
       data-turn-changes={changed.files.length}
     >
       <span aria-hidden="true">·</span>
-      <span class="text-muted">
-        {t(changed.files.length === 1 ? 'review.turnSummary.one' : 'review.turnSummary', {
-          count: changed.files.length,
-        })}
-      </span>
+      {#if changed.files.length === 1 && only}
+        <button
+          type="button"
+          class="h-6 rounded-sm px-1.5 text-muted transition-colors hover:bg-hover hover:text-fg"
+          onclick={() => void openDiff(only.path)}
+        >
+          {t('turn.changed.one')}
+        </button>
+      {:else}
+        <Menu.Root kind="action">
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                class="h-6 rounded-sm px-1.5 text-muted transition-colors hover:bg-hover hover:text-fg"
+              >
+                {t('turn.changed', { count: changed.files.length })}
+              </button>
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content width={330} label={t('turn.changed', { count: changed.files.length })}>
+            {#each changed.files as file (file.key)}
+              <Menu.Item icon={File} iconSize={16} onselect={() => void openDiff(file.path)}>
+                {baseName(file.path)}
+              </Menu.Item>
+            {/each}
+          </Menu.Content>
+        </Menu.Root>
+      {/if}
       <span class="font-mono text-caption">
         <span class="text-ok">+{changed.added}</span>
         <span class="text-error">−{changed.removed}</span>
       </span>
-      <button
-        type="button"
-        class="h-6 rounded-sm px-1.5 text-muted transition-colors hover:bg-hover hover:text-fg"
-        title={t('review.openTitle')}
-        data-turn-review={waiting}
-        onclick={() => openReview(chatId, t('review.title'), { turn: item.turn })}
-      >
-        {waiting > 0 ? t('review.open', { count: waiting }) : t('review.done')}
-      </button>
     </span>
   {/if}
 </div>

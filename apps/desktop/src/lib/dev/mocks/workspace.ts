@@ -11,8 +11,14 @@
 //
 // W4-05: quick open (subsequence matches), find in files (literal, case-insensitive unless
 // asked; include and exclude globs as plain substrings) and replace over the same tree.
+//
+// FE-3: guarded files written only with the user's own save, the save of an unsaved new file (the
+// suggested name in the project's folder, as if the dialog took it), and drafts in memory.
 
 import type {
+  Draft,
+  DraftPut,
+  FileAccess,
   FsChangeBatch,
   FsEntry,
   QuickOpenItem,
@@ -139,6 +145,14 @@ const TREES: Record<string, Record<string, string | null>> = {
     'src/main.ts': 'console.log("launcher");\n',
     'README.md': '# loontail-launcher\n',
   },
+  // The app's licences (Settings › About, ./settings.ts): a read-only root that is one file.
+  licenses: {
+    '':
+      'Monolith includes the following third-party software.\n\n' +
+      '== serde 1.0.219 ==\nLicense: MIT OR Apache-2.0\n\n' +
+      '== svelte 5.38.6 ==\nLicense: MIT\n\n' +
+      '== xterm 5.5.0 ==\nLicense: MIT\n',
+  },
 };
 
 const IGNORED = new Set(['target']);
@@ -195,6 +209,96 @@ function changed(root: string, path: string, kind: 'created' | 'removed' | 'chan
 
 const fail = (code: string) =>
   ({ status: 'error' as const, error: { kind: 'refused', code, message: code } }) as never;
+
+/** What another program does to a file a while after it was read (`file-changes`, `file-deleted`). */
+const touchedOnce = new Set<string>();
+function later(world: MockWorld, root: string, path: string): void {
+  const change = world.flags.has('file-changes');
+  if ((!change && !world.flags.has('file-deleted')) || touchedOnce.has(`${root}|${path}`)) return;
+  touchedOnce.add(`${root}|${path}`);
+  setTimeout(() => {
+    const tree = treeOf(root);
+    if (change) {
+      tree[path] = `// Changed by another program.\n${tree[path] ?? ''}`;
+      versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+    } else Reflect.deleteProperty(tree, path);
+    changed(root, path, change ? 'changed' : 'removed');
+  }, 1500);
+}
+
+/** Agents read these as they start: only the user's own save writes them. */
+const GUARDED = /(^|\/)(\.mcp\.json|\.claude\/settings(\.local)?\.json)$/iu;
+
+/** How a file may be written: managed ones never, agents' own by the user, linked ones neither. */
+function accessOf(world: MockWorld, path: string): FileAccess {
+  if (path.endsWith('managed-settings.json')) return 'viewOnly';
+  if (GUARDED.test(path)) return 'guarded';
+  if (world.flags.has('file-linked')) return 'linked';
+  return world.flags.has('file-readonly') ? 'readOnlyAttribute' : 'writable';
+}
+
+/** The drafts of this world, by id. */
+const DRAFTS = new Map<string, Draft>();
+let nextDraft = 1;
+
+/** A kept draft of `<project>/<path>` (`draft:` flag): its text with a line typed last time. */
+export function seedDraft(world: MockWorld, arg: string): void {
+  const [project = '', ...rest] = arg.split('/');
+  const path = rest.join('/');
+  const root = `root-${project}`;
+  const base = world.project(project)?.path;
+  if (!base) return;
+  const id = (nextDraft++).toString(16).padStart(16, '0');
+  const now = Date.now();
+  if (path === 'untitled') {
+    const text = 'Notes from last time.' + CRLF;
+    DRAFTS.set(id, {
+      info: {
+        id,
+        savedAt: now,
+        bytes: text.length,
+        of: { project, chat: null, untitled: 1, name: '', base: null, path: null },
+      },
+      encoding: 'UTF-8',
+      bom: false,
+      baseVersion: null,
+      text,
+    });
+    return;
+  }
+  const disk = treeOf(root)[path];
+  if (typeof disk !== 'string') return;
+  const version = versionOf(root, path, disk);
+  const text = `${disk}// Typed last time, not saved yet.${LF}`;
+  const stale = world.flags.has('draft-stale');
+  DRAFTS.set(id, {
+    info: {
+      id,
+      savedAt: now,
+      bytes: text.length,
+      of: { project, chat: null, untitled: null, name: path.split('/').pop() ?? path, base, path },
+    },
+    encoding: 'UTF-8',
+    bom: false,
+    baseVersion: stale ? { ...version, tag: 'v-old', sha256: 'old' } : version,
+    text,
+  });
+}
+
+function putDraft(world: MockWorld, put: DraftPut) {
+  if (world.flags.has('drafts-full')) return fail('full');
+  if (put.id && !DRAFTS.has(put.id)) return fail('notFound');
+  const id = put.id ?? (nextDraft++).toString(16).padStart(16, '0');
+  const draft: Draft = {
+    info: { id, savedAt: Date.now(), bytes: put.text.length, of: put.of },
+    encoding: put.encoding,
+    bom: put.bom,
+    baseVersion: put.baseVersion ?? null,
+    text: put.text,
+  };
+  DRAFTS.set(id, draft);
+  return okData(draft.info) as never;
+}
 
 /** Writes a file as another program would (the dev mocks' "agent" edits, for scenarios). */
 export function mockDiskWrite(projectId: string, path: string, text: string): void {
@@ -485,6 +589,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     fsOpenText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
       if (typeof text !== 'string') return fail('notFound');
+      later(world, root, path);
       return okData(
         openedTextBody({
           text,
@@ -494,27 +599,31 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
             bom: false,
             eol: text.includes(CRLF) ? 'crlf' : text.includes(LF) ? 'lf' : 'none',
             finalNewline: text.endsWith(LF),
-            lossy: false,
+            lossy: world.flags.has('file-lossy'),
           },
           version: versionOf(root, path, text),
-          access: path.endsWith('.mcp.json') ? 'viewOnly' : 'writable',
+          access: accessOf(world, path),
         }),
       ) as never;
     },
     fsAccess: async (root: string, path: string) =>
-      path in treeOf(root)
-        ? (okData(path.endsWith('.mcp.json') ? 'viewOnly' : 'writable') as never)
-        : fail('notFound'),
+      path in treeOf(root) ? (okData(accessOf(world, path)) as never) : fail('notFound'),
     fsWriteText: async (
       root: string,
       path: string,
       text: string,
       _encoding: unknown,
       expected: { tag: string } | null,
+      _overwrite?: boolean,
+      guardedOk?: boolean,
     ) => {
       const tree = treeOf(root);
       const now = tree[path];
+      const access = accessOf(world, path);
+      if (access === 'viewOnly' || (access === 'guarded' && (!guardedOk || expected === null)))
+        return fail('denied');
       if (world.flags.has('write-fails')) return fail('inUse');
+      if (world.flags.has('file-readonly') && !_overwrite) return fail('readOnly');
       if (
         expected === null
           ? typeof now === 'string'
@@ -525,6 +634,31 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
       queueMicrotask(() => changed(root, path, 'changed'));
       return okData(versionOf(root, path, text)) as never;
+    },
+    // The dialog takes the suggested name in the folder it opens in.
+    wsSaveAs: async (project: string, _root: string, name: string, text: string) => {
+      if (world.flags.has('save-as-outside')) return fail('outside');
+      if (world.flags.has('save-as-cancel')) return okData(null) as never;
+      const root = rootOf(world, project);
+      if (!root) return fail('outside');
+      const path = name.trim() || 'Untitled.txt';
+      if (GUARDED.test(path)) return fail('denied');
+      const tree = treeOf(root.id);
+      const created = !(path in tree);
+      tree[path] = text;
+      versions.set(`${root.id}|${path}`, (versions.get(`${root.id}|${path}`) ?? 0) + 1);
+      queueMicrotask(() => changed(root.id, path, created ? 'created' : 'changed'));
+      return okData({ root, path, version: versionOf(root.id, path, text) }) as never;
+    },
+    draftPut: async (put: DraftPut) => putDraft(world, put),
+    draftList: async () => okData([...DRAFTS.values()].map((d) => d.info)) as never,
+    draftRead: async (id: string) => {
+      const draft = DRAFTS.get(id);
+      return draft ? (okData(draft) as never) : fail('notFound');
+    },
+    draftDelete: async (ids: string[]) => {
+      for (const id of ids) DRAFTS.delete(id);
+      return okData(null) as never;
     },
     fsCreate: async (root: string, path: string, isDir: boolean) => {
       const tree = treeOf(root);
@@ -566,34 +700,6 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
       return okData(null) as never;
     },
-    // W4-03: the review queue's writes, over the version the review read.
-    reviewWrite: async (
-      chat: string,
-      file: string,
-      text: string,
-      _encoding: unknown,
-      expected: { tag: string },
-    ) => {
-      const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(world, project) : null;
-      const path = root ? relativeTo(root, file) : null;
-      const now = root && path !== null ? treeOf(root.id)[path] : undefined;
-      if (!root || path === null || typeof now !== 'string') return fail('outside');
-      if (versionOf(root.id, path, now).tag !== expected.tag) return fail('conflict');
-      treeOf(root.id)[path] = text;
-      versions.set(`${root.id}|${path}`, (versions.get(`${root.id}|${path}`) ?? 0) + 1);
-      queueMicrotask(() => changed(root.id, path, 'changed'));
-      return okData(versionOf(root.id, path, text)) as never;
-    },
-    reviewTrash: async (chat: string, file: string) => {
-      const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(world, project) : null;
-      const path = root ? relativeTo(root, file) : null;
-      if (!root || path === null) return fail('outside');
-      Reflect.deleteProperty(treeOf(root.id), path);
-      queueMicrotask(() => changed(root.id, path, 'removed'));
-      return okData(null) as never;
-    },
     watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
       const id = nextWatch++;
       watchers.set(id, { root, on });
@@ -604,6 +710,12 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       return okData(null) as never;
     },
     openExternal: async () => okData(null) as never,
+    externalApps: async () =>
+      okData([
+        { target: 'vscode', installed: true },
+        { target: 'cursor', installed: false },
+        { target: 'zed', installed: false },
+      ]) as never,
     cadStatus: async () => okData({ installed: true, version: '1.0' }) as never,
   };
 }
@@ -616,6 +728,20 @@ export function mockFileUrls(root: { id: string }, path: string): string | null 
 export const workspace: MockArea = {
   flags: {
     'write-fails': 'saving a file fails (another program holds it)',
+    'file-readonly': 'files have the read-only attribute: a save asks first',
+    'file-lossy': 'files read with decode errors, so they are read-only',
+    'file-linked': 'files are reached through a link, so they are read-only',
+    'file-changes': 'another program changes a file 1.5 s after it was read',
+    'file-deleted': 'another program deletes a file 1.5 s after it was read',
+    'save-as-outside': 'the save dialog of an unsaved new file names a place outside the project',
+    'save-as-cancel': 'the save dialog of an unsaved new file is cancelled',
+    'draft-stale': 'a seeded draft was made on another version of its file (it opens as a conflict)',
+    'drafts-full': 'no draft can be kept (the folder is full)',
+  },
+  // Each load is a fresh start: no draft of another world comes back.
+  init: () => {
+    DRAFTS.clear();
+    nextDraft = 1;
   },
   reference: () => {
     for (const [id, tree] of Object.entries(REFERENCE_TREES)) TREES[id] = { ...tree };

@@ -68,12 +68,6 @@ export const shell = area(['shell.'], {
   'shell.plus.noScreen': 'No file is on screen',
   'shell.plus.noSymbols': 'No symbol matches',
 
-  // An unsaved new file, until the editor takes it (FE-3).
-  'shell.untitled.name': 'Name',
-  'shell.untitled.discardTitle': 'Discard the new file?',
-  'shell.untitled.discardText': 'The text of {names} is in no file.',
-  'shell.untitled.discard': 'Discard',
-
   // The chat's header (2.1a), until CH-4 draws its menu.
   'shell.chat.title': 'Chat title',
   'shell.chat.menu': 'Chat menu',
@@ -110,11 +104,4 @@ export const shell = area(['shell.'], {
   'shell.command.reopenTab': 'Reopen closed tab',
   'shell.command.openLogs': 'Open logs',
   'shell.command.quit': 'Quit Monolith',
-
-  // Git, until its area draws the tab (GT-2).
-  'shell.git.loading': 'Looking for a repository…',
-  'shell.git.failed': 'Git could not read the project.',
-  'shell.git.none': 'No repository in this folder',
-  'shell.git.again': 'Try again',
-  'shell.git.repositories': 'Repository',
 });

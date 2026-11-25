@@ -161,6 +161,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    "external_apps",
     "cad_status",
     "fs_access",
     "fs_write_text",
@@ -168,6 +169,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    "ws_save_as",
+    "draft_put",
+    "draft_list",
+    "draft_read",
+    "draft_delete",
     // W4-05 (workspace/search.rs): quick open, find in files, replace.
     "ws_quick_open",
     "ws_search",
@@ -190,9 +196,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "office_status",
     "office_convert",
     "office_discard",
-    // ---- Review (workspace/review.rs; W4-03) ----
-    "review_write",
-    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",

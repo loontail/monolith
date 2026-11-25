@@ -17,13 +17,14 @@
 //! webview never names one.
 
 use std::path::Path;
+use std::sync::OnceLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub mod freecad;
 
 /// Where to open a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ExternalTarget {
     Vscode,
@@ -45,6 +46,36 @@ impl ExternalTarget {
             ExternalTarget::Explorer | ExternalTarget::Default | ExternalTarget::Freecad => None,
         }
     }
+}
+
+/// An editor a file can be handed to, and whether this computer has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalApp {
+    pub target: ExternalTarget,
+    pub installed: bool,
+}
+
+/// The editors, looked for once per run (the registry is read, nothing starts).
+pub fn apps() -> Result<Vec<ExternalApp>, ExternalError> {
+    static FOUND: OnceLock<Vec<ExternalApp>> = OnceLock::new();
+    if let Some(found) = FOUND.get() {
+        return Ok(found.clone());
+    }
+    let mut out = Vec::new();
+    for target in [ExternalTarget::Vscode, ExternalTarget::Cursor, ExternalTarget::Zed] {
+        if let Some(scheme) = target.scheme() {
+            out.push(ExternalApp { target, installed: handler_registered(scheme)? });
+        }
+    }
+    Ok(FOUND.get_or_init(|| out).clone())
+}
+
+fn handler_registered(scheme: &str) -> Result<bool, ExternalError> {
+    platform::url_handler_registered(scheme).map_err(|e| match e.kind() {
+        std::io::ErrorKind::Unsupported => ExternalError::Unsupported,
+        _ => ExternalError::System(e.to_string()),
+    })
 }
 
 /// Never opened with the default app (ide §5.6, plus script interpreters): a cloned
@@ -173,7 +204,6 @@ pub enum ExternalError {
     #[error("FreeCAD is offered for STEP, IGES and BREP files only")]
     NotCad,
     /// Only other platforms say it (portability rule: an error, never an empty answer).
-    #[cfg_attr(windows, allow(dead_code))]
     #[error("not ported to this platform yet")]
     Unsupported,
     #[error("a folder opens in Explorer")]
@@ -246,7 +276,7 @@ pub fn open(
         }
         editor => {
             let scheme = editor.scheme().unwrap_or("vscode");
-            if !platform::url_handler_registered(scheme) {
+            if !handler_registered(scheme)? {
                 return Err(ExternalError::NotInstalled);
             }
             let (line, column) = if is_dir { (None, None) } else { (line, column) };
@@ -269,8 +299,9 @@ pub mod platform {
         CoTaskMemFree, CoUninitialize,
     };
     use windows::Win32::UI::Shell::{
-        AssocIsDangerous, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FileOpenDialog, IFileOpenDialog,
-        ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+        AssocIsDangerous, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_OVERWRITEPROMPT,
+        FOS_PATHMUSTEXIST, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, ILCreateFromPathW, ILFree,
+        IShellItem, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCreateItemFromParsingName, SHELLEXECUTEINFOW,
         SHOpenFolderAndSelectItems, SIGDN_FILESYSPATH, ShellExecuteExW,
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -306,11 +337,12 @@ pub mod platform {
 
     /// Whether `<scheme>:` has a handler (`HKCU` or `HKLM` `Software\Classes\<scheme>` with
     /// a `URL Protocol` value). Read only.
-    pub fn url_handler_registered(scheme: &str) -> bool {
+    pub fn url_handler_registered(scheme: &str) -> io::Result<bool> {
         let key = format!(r"Software\Classes\{scheme}");
-        [Hive::CurrentUser, Hive::LocalMachine]
+        // A hive that cannot be read does not hide what the other one holds.
+        Ok([Hive::CurrentUser, Hive::LocalMachine]
             .into_iter()
-            .any(|h| registry_value_exists(h, &key, "URL Protocol").unwrap_or(false))
+            .any(|h| registry_value_exists(h, &key, "URL Protocol").unwrap_or(false)))
     }
 
     /// `AssocIsDangerous(".<ext>")`.
@@ -425,6 +457,39 @@ pub mod platform {
             Ok(Some(path))
         }
     }
+
+    /// The system's save dialog, modal to `owner`, opened in `folder` with `name` suggested;
+    /// it asks before it names a file that exists. Only file-system places are offered.
+    /// Blocking with its own message loop: call it on a blocking-pool thread.
+    pub fn save_file(owner: isize, folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+        let _com = Com::enter()?;
+        // SAFETY: COM is initialized on this thread for the guard's lifetime; every
+        // interface is released before it.
+        unsafe {
+            let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            let options = dialog.GetOptions()?;
+            dialog.SetOptions(
+                options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST,
+            )?;
+            // A folder that cannot be named leaves the dialog where Windows would open it.
+            if let Ok(start) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder.as_os_str()), None)
+            {
+                dialog.SetFolder(&start)?;
+            }
+            if !name.is_empty() {
+                dialog.SetFileName(&HSTRING::from(name))?;
+            }
+            let owner = (owner != 0).then_some(HWND(owner as *mut std::ffi::c_void));
+            if let Err(e) = dialog.Show(owner) {
+                return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };
+            }
+            let item = dialog.GetResult()?;
+            let raw = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+            CoTaskMemFree(Some(raw.0.cast_const().cast()));
+            Ok(Some(path))
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -435,8 +500,8 @@ pub mod platform {
     fn unsupported() -> io::Error {
         io::Error::new(io::ErrorKind::Unsupported, "not ported to this platform yet")
     }
-    pub fn url_handler_registered(_scheme: &str) -> bool {
-        false
+    pub fn url_handler_registered(_scheme: &str) -> io::Result<bool> {
+        Err(unsupported())
     }
     pub fn assoc_is_dangerous(_ext: &str) -> bool {
         true
@@ -454,6 +519,9 @@ pub mod platform {
         Err(unsupported())
     }
     pub fn pick_file(_owner: isize, _title: &str) -> io::Result<Option<PathBuf>> {
+        Err(unsupported())
+    }
+    pub fn save_file(_owner: isize, _folder: &Path, _name: &str) -> io::Result<Option<PathBuf>> {
         Err(unsupported())
     }
 }
@@ -516,6 +584,26 @@ mod tests {
         );
         assert_eq!(ExternalTarget::Vscode.scheme(), Some("vscode"));
         assert_eq!(ExternalTarget::Explorer.scheme(), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_editors_are_listed_once_each_and_the_answer_stays() {
+        let found = apps().unwrap();
+        let targets: Vec<_> = found.iter().map(|a| a.target).collect();
+        assert_eq!(targets, [ExternalTarget::Vscode, ExternalTarget::Cursor, ExternalTarget::Zed]);
+        assert_eq!(apps().unwrap(), found);
+        for app in found {
+            let there = platform::url_handler_registered(app.target.scheme().unwrap()).unwrap();
+            assert_eq!(app.installed, there, "{:?}", app.target);
+        }
+        assert!(!platform::url_handler_registered("monolith-no-such-handler").unwrap());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_editors_are_not_looked_for_where_it_is_not_ported() {
+        assert_eq!(apps(), Err(ExternalError::Unsupported));
     }
 
     #[test]

@@ -152,9 +152,9 @@ export const rules = new RulesStore({
   rt: runtime,
   ownSetup: (id) => ownSetup.allows(id),
   openFile: ({ root, path }, id) => {
-    void import('$lib/workspace/open').then(({ openTarget }) => {
-      openTarget({ scope: { kind: 'project', id }, base: root.path, path }, null, {
-        asText: true,
+    void import('$lib/workspace/open').then(({ openFile }) => {
+      openFile({ scope: { kind: 'project', id }, base: root.path, path }, null, {
+        mode: 'edit',
         keep: true,
       });
       ui.closeSettings();

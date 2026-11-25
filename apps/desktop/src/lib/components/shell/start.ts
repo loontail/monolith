@@ -1,8 +1,9 @@
-// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
-// and the chats that still run after a reload. Reads only.
+// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards,
+// the chats that still run after a reload, and the unsaved text kept from last time. Reads only.
 
 import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
+import { drafts } from '$lib/workspace/files';
 
 /** What is read beside the chats and projects. */
 const readAccounts = () => Promise.all([accounts.load(), limits.load(), cli.load(), cli.loadRuntime()]);
@@ -26,6 +27,8 @@ export async function start(): Promise<void> {
   quitFlow.listen();
   void keymap.load();
   await app.load();
+  // The edits no save held come back in their tabs (files-editor.md 2.13).
+  void drafts.reopen();
   // Notification clicks open their chat or card from now on.
   attention.listen();
   // The chats may be read later, with "Try again": until then no card has a place.

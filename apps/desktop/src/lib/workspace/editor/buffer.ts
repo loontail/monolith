@@ -7,11 +7,19 @@
 //   with the file's encoding and BOM and the version it was read at. The core refuses a
 //   lossy encode, and returns `conflict` and writes nothing when the disk changed.
 // - Disk changes (the watcher): a clean buffer reloads by diff (`reload.ts`) with the
-//   changed lines marked; a dirty one keeps its text and raises the banner (Keep mine,
-//   Take disk, Compare). Keep mine is a version-checked write, only on the click.
+//   changed lines lit for a moment; a dirty one keeps its text and raises the strip (Keep mine,
+//   Use the disk version, Compare). Keep mine is a version-checked write, only on the click.
+// - Drafts (FE-3, drafts.svelte.ts): last time's edits come back over the file as it is now
+//   (strip 5), or as a conflict when it changed in between. A guarded file is written only by
+//   the user's own save (`byUser`).
+// - An unsaved new file has no file: the user's save asks the system's save dialog for a place
+//   in its project (`ws_save_as`), and the tab becomes that file's.
 
+import { isolateHistory } from '@codemirror/commands';
 import {
+  type ChangeSpec,
   countColumn,
+  EditorSelection,
   EditorState,
   type StateEffect,
   type Text,
@@ -19,11 +27,16 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import type { FileVersion, TextFile, TextMeta } from '$lib/ipc/bindings';
-import { layout } from '$lib/stores';
+import type { LanguageDescription } from '@codemirror/language';
+import { i18n } from '$lib/i18n/index.svelte';
+import type { FileAccess, FileVersion, SaveEncoding, SavedAs, TextFile, TextMeta } from '$lib/ipc/bindings';
+import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
+import { app, layout, notices, worktrees } from '$lib/stores';
 import { onLook } from '$lib/theme.svelte';
 import { parseOpenedText, workspace } from '$lib/workspace';
+import { defaultRoot } from '../goto';
 import {
+  convertEols,
   type EolKind,
   eolExtension,
   eolField,
@@ -31,22 +44,22 @@ import {
   sameBreaks,
   serialize,
   summarize,
-  summaryLabel,
 } from '../eol';
-import { DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
-import { languageFor, loadLanguage } from './languages';
+import { convertedIndent, DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
+import { languageFor, languageNamed, loadLanguage } from './languages';
 import { planReload } from '../reload';
 import type { OutlineItem } from '../outline';
-import type { BufferHandle, FileDoc, FilesStore, SaveOptions, SaveOutcome } from '../store.svelte';
-import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';
+import type { BufferHandle, FileDoc, FilesStore, KeptText, SaveOptions, SaveOutcome } from '../store.svelte';
+import { findField } from './find';
+import { changedLines, FLASH_MS, flashLines } from './flash';
 import { outlineOf } from './outline';
 import { BUFFER_SERVICES } from './services';
+import { darkExtension } from './theme';
 import {
   type Band,
   bandFor,
   compartments,
   type Compartments,
-  darkExtension,
   EDIT_MAX_BYTES,
   indentExtension,
   languageExtension,
@@ -61,21 +74,58 @@ import {
 const fallbackEol = (meta: TextMeta): EolKind | undefined =>
   meta.eol === 'lf' || meta.eol === 'crlf' || meta.eol === 'cr' ? meta.eol : undefined;
 
-const indentLabel = (i: Indentation) => (i.tabs ? `Tab size: ${i.size}` : `Spaces: ${i.size}`);
+/** A text as a buffer starts from: a file as read, or nothing yet (no version). */
+type Start = Omit<TextFile, 'version'> & { version: FileVersion | null };
 
-/** Reads a tab's file into a buffer (or sets why it cannot be edited). */
+/** A text without a file (an unsaved new file, a file deleted under kept edits): empty. */
+function blank(kept: KeptText | null): Start {
+  return {
+    text: '',
+    meta: {
+      encoding: kept?.encoding ?? 'UTF-8',
+      source: 'requested',
+      bom: kept?.bom ?? false,
+      eol: 'none',
+      finalNewline: false,
+      lossy: false,
+    },
+    version: kept?.baseVersion ?? null,
+  };
+}
+
+function begin(doc: FileDoc, store: FilesStore, file: Start, access: FileAccess): Buffer {
+  doc.access = access;
+  doc.buffer?.dispose();
+  const buffer = new Buffer(doc, store, file);
+  doc.buffer = buffer;
+  doc.status = 'ready';
+  return buffer;
+}
+
+/**
+ * Reads a tab's file into a buffer (or sets why it cannot be edited), with last time's draft of it
+ * over the text when there is one.
+ */
 export async function loadDoc(
   doc: FileDoc,
   store: FilesStore,
   encoding: string | null = null,
 ): Promise<void> {
   doc.status = 'loading';
-  const root = await store.rootOf(doc.target);
+  const draft = await store.drafts.find(doc);
+  if (doc.untitled !== null) {
+    const buffer = begin(doc, store, blank(draft?.kept ?? null), 'writable');
+    if (draft) {
+      buffer.restore(draft.kept.text);
+      store.drafts.claim(doc, draft.id, false);
+    }
+    return;
+  }
+  const root = await store.place(doc);
   if (!root) {
     doc.status = 'gone';
     return;
   }
-  doc.root = root;
   const path = doc.target.path;
   try {
     // One call, with the text as a raw body (no JSON for 5 MB of text); files over the
@@ -83,6 +133,15 @@ export async function loadDoc(
     const opened = await workspace.fsOpenText(root.id, path, encoding, EDIT_MAX_BYTES);
     if (opened.status !== 'ok') {
       const code = opened.error.code ?? '';
+      if (code === 'notFound' && draft) {
+        // Deleted while its edits were kept: they come back, and Save again writes them.
+        const buffer = begin(doc, store, blank(draft.kept), 'writable');
+        buffer.restore(draft.kept.text);
+        doc.deleted = true;
+        doc.conflict = 'deleted';
+        store.drafts.claim(doc, draft.id, false);
+        return;
+      }
       if (code === 'tooLarge') {
         const stat = await workspace.fsStat(root.id, [path]);
         doc.bytes = stat.status === 'ok' ? (stat.data[0]?.stat?.size ?? 0) : 0;
@@ -94,19 +153,29 @@ export async function loadDoc(
             ? 'gone'
             : code === 'tooLarge'
               ? 'tooLarge'
-              : 'failed';
+              : code === 'denied'
+                ? 'refused'
+                : 'failed';
       return;
     }
     const file = parseOpenedText(opened.data);
     doc.bytes = file.version.size;
-    doc.access = file.access;
-    doc.buffer?.dispose();
-    doc.buffer = new Buffer(doc, store, file);
-    doc.status = 'ready';
-    store.track(doc);
+    const buffer = begin(doc, store, file, file.access);
+    if (!draft) return;
+    const came = buffer.restoreDraft(draft.kept, file);
+    store.drafts.claim(doc, draft.id, came === 'restored');
+    // The file says what the draft said: nothing to bring back.
+    if (came === 'same') store.drafts.drop(doc);
   } catch {
     doc.status = 'failed';
   }
+}
+
+/** The folder an unsaved new file's save dialog opens in: the chat's worktree, else the project's. */
+function placeOf(projectId: string): string | undefined {
+  const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
+  if (chat?.session.projectId !== projectId || !chat.session.worktreeId) return undefined;
+  return worktrees.get(chat.session.worktreeId)?.path;
 }
 
 export class Buffer implements BufferHandle {
@@ -115,8 +184,8 @@ export class Buffer implements BufferHandle {
   state: EditorState;
   view: EditorView | null = null;
   readonly c: Compartments = compartments();
-  /** The disk as last read or written. */
-  disk: { version: FileVersion; meta: TextMeta };
+  /** The disk as last read or written; no version for a text that has no file. */
+  disk: { version: FileVersion | null; meta: TextMeta };
   /** The disk's text while a conflict waits for the user. */
   pending: TextFile | null = null;
   #savedDoc: Text;
@@ -131,7 +200,7 @@ export class Buffer implements BufferHandle {
   #disposed = false;
   #unlook: () => void;
 
-  constructor(doc: FileDoc, store: FilesStore, file: TextFile) {
+  constructor(doc: FileDoc, store: FilesStore, file: Start) {
     this.doc = doc;
     this.store = store;
     this.disk = { version: file.version, meta: file.meta };
@@ -148,13 +217,12 @@ export class Buffer implements BufferHandle {
           readOnly,
           indent: this.indentation,
           language: null,
-          wrap: false,
-          whitespace: false,
+          wrap: doc.wrap,
+          whitespace: doc.whitespace,
           name: doc.name,
           nonce: pageNonce(),
         }),
         eolExtension(map),
-        marks(),
       ],
     });
     this.#savedDoc = this.state.doc;
@@ -162,11 +230,12 @@ export class Buffer implements BufferHandle {
     doc.meta = file.meta;
     doc.lossy = file.meta.lossy;
     doc.band = this.band;
-    doc.indent = indentLabel(this.indentation);
+    doc.indentation = this.indentation;
     doc.isDirty = false;
-    this.#footer(true);
+    doc.find = this.state.field(findField);
+    this.#facts(true);
     this.#unlook = onLook(() => this.#relook());
-    void this.#language(text);
+    void this.#detectLanguage(text.slice(0, 200));
     for (const service of BUFFER_SERVICES) service.attach(this);
   }
 
@@ -177,19 +246,27 @@ export class Buffer implements BufferHandle {
   }
 
   #canWrite(meta: TextMeta): boolean {
+    if (this.doc.untitled !== null) return true;
     const a = this.doc.access;
     return (
-      !meta.lossy && (a === 'writable' || a === 'readOnlyAttribute') && !(this.doc.root?.readOnly ?? false)
+      !meta.lossy &&
+      (a === 'writable' || a === 'readOnlyAttribute' || a === 'guarded') &&
+      !(this.doc.root?.readOnly ?? false)
     );
   }
 
-  async #language(text: string): Promise<void> {
-    const firstLine = text.slice(0, Math.min(text.length, 200)).split(/\r\n?|\n/u)[0] ?? '';
-    const desc = languageFor(this.doc.name, firstLine);
+  /** The language its name and its first line say. */
+  async #detectLanguage(start: string): Promise<void> {
+    const firstLine = start.slice(0, 200).split(/\r\n?|\n/u)[0] ?? '';
+    await this.#useLanguage(languageFor(this.doc.name, firstLine));
+  }
+
+  async #useLanguage(desc: LanguageDescription | null): Promise<void> {
     this.doc.language = desc?.name ?? null;
-    if (!desc || this.band !== 'full') return;
-    const support = await loadLanguage(desc);
-    if (this.#disposed || !support) return;
+    if (this.band !== 'full') return;
+    const support = desc ? await loadLanguage(desc) : null;
+    // Another one was picked while this one loaded.
+    if (this.#disposed || this.doc.language !== (desc?.name ?? null)) return;
     this.apply({ effects: this.c.language.reconfigure(languageExtension(this.band, support)) });
   }
 
@@ -229,15 +306,22 @@ export class Buffer implements BufferHandle {
     let changed = false;
     let moved = false;
     for (const tr of trs) {
-      if (tr.docChanged) changed = true;
+      // A converted line break is an edit of the file, though the text stays.
+      const breaks = tr.startState.field(eolField, false) !== tr.state.field(eolField, false);
+      if (tr.docChanged || breaks) changed = true;
       if (tr.selection) moved = true;
-      if (tr.docChanged && !tr.isUserEvent('reload')) edited = true;
+      if ((tr.docChanged || breaks) && !tr.isUserEvent('reload')) edited = true;
     }
-    if (changed) this.#refreshDirty();
-    if (changed || moved) this.#footer(changed);
+    if (changed) {
+      this.doc.edits++;
+      this.#refreshDirty();
+    }
+    if (changed || moved) this.#facts(changed);
+    const find = this.state.field(findField);
+    if (find !== this.doc.find) this.doc.find = find;
     if (edited) {
       // Editing a preview tab keeps it (as a double click does).
-      const tab = layout.set.tabs.find((t) => t.id === this.doc.key);
+      const tab = layout.tabs.find((t) => t.id === this.doc.key);
       if (tab?.preview) layout.keep(tab.id);
       if (this.doc.saveError) this.doc.saveError = null;
       if (this.doc.isDirty) this.store.autosave.edited(this.doc);
@@ -250,7 +334,8 @@ export class Buffer implements BufferHandle {
     this.doc.isDirty = !same;
   }
 
-  #footer(eols: boolean): void {
+  /** What the file popover shows. */
+  #facts(eols: boolean): void {
     const state = this.state;
     const sel = state.selection;
     const main = sel.main;
@@ -261,7 +346,7 @@ export class Buffer implements BufferHandle {
       ranges: sel.ranges.length,
       selected: sel.ranges.reduce((n, r) => n + (r.to - r.from), 0),
     };
-    if (eols) this.doc.eol = summaryLabel(summarize(state.field(eolField)));
+    if (eols) this.doc.eolKind = summarize(state.field(eolField));
   }
 
   /** The first line on screen (kept by a crude reload). */
@@ -276,13 +361,16 @@ export class Buffer implements BufferHandle {
 
   async save(options: SaveOptions = {}): Promise<SaveOutcome> {
     const doc = this.doc;
+    if (doc.untitled !== null) return this.#saveAs(options);
     if (this.#disposed || !doc.root || !this.#canWrite(this.disk.meta)) return 'skipped';
+    // A guarded file changes only by the user's own save.
+    if (doc.guarded && options.byUser !== true) return 'skipped';
     if (doc.saving) {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // A save the user asked for (not autosave): format on save, where it is on (W4-10). What fails
-    // there costs the formatting, never the save.
+    // A save the user asked for (not autosave): format on save, where it is on. What fails there
+    // costs the formatting, never the save.
     if (options.explicit)
       for (const service of BUFFER_SERVICES)
         try {
@@ -308,6 +396,7 @@ export class Buffer implements BufferHandle {
         { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom },
         expected,
         options.overwriteReadOnly === true,
+        options.byUser === true && doc.guarded,
       );
       doc.saving = false;
       if (r.status === 'ok') {
@@ -320,6 +409,8 @@ export class Buffer implements BufferHandle {
         this.pending = null;
         if (options.overwriteReadOnly) doc.access = 'writable';
         this.#refreshDirty();
+        // The text is on disk: the draft that held it goes.
+        if (!doc.isDirty && doc.draft) this.store.drafts.drop(doc);
         outcome = 'saved';
       } else {
         const code = r.error.code ?? 'unavailable';
@@ -350,7 +441,136 @@ export class Buffer implements BufferHandle {
     return outcome;
   }
 
-  /** Keep mine: write the buffer over the disk version the banner showed (a click only). */
+  /**
+   * An unsaved new file, on the user's save: the system's save dialog opens in the project's folder
+   * (the chat's worktree when it runs in one of the project's) with the name the tab suggests. A
+   * place outside the project's writable folders is refused with a notice and the text stays.
+   */
+  async #saveAs(options: SaveOptions): Promise<SaveOutcome> {
+    const doc = this.doc;
+    if (this.#disposed || options.byUser !== true || doc.saving) return 'skipped';
+    const project = doc.projectId;
+    const root = defaultRoot(await this.store.roots({ kind: 'project', id: project }), placeOf(project));
+    if (!root) {
+      notices.push('error', i18n.t('file.notice.noPlace'));
+      return 'failed';
+    }
+    const state = this.state;
+    const text = serialize(state);
+    const savedDoc = state.doc;
+    const savedBreaks = state.field(eolField).breaks;
+    const encoding = { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom };
+    doc.saving = true;
+    doc.saveError = null;
+    try {
+      const r = await workspace.wsSaveAs(project, root.id, doc.title, text, encoding);
+      doc.saving = false;
+      if (this.#disposed) return 'skipped';
+      if (r.status !== 'ok') {
+        const code = r.error.code ?? 'unavailable';
+        if (code === 'outside') notices.push('error', i18n.t('file.notice.outside'));
+        else doc.saveError = code;
+        return 'failed';
+      }
+      // The dialog was cancelled.
+      if (r.data === null) return 'skipped';
+      this.#became(r.data, savedDoc, savedBreaks);
+      return 'saved';
+    } catch {
+      doc.saving = false;
+      doc.saveError = 'unavailable';
+      return 'failed';
+    }
+  }
+
+  /** The unsaved new file was saved: its tab becomes the file's tab, with its text and history. */
+  #became(saved: SavedAs, savedDoc: Text, savedBreaks: Uint8Array): void {
+    const doc = this.doc;
+    const oldKey = doc.key;
+    const target: TabTarget = {
+      scope: { kind: 'project', id: doc.projectId },
+      base: saved.root.path,
+      path: saved.path,
+    };
+    const id = targetId('file', target);
+    this.disk = { version: saved.version, meta: this.disk.meta };
+    this.#savedDoc = savedDoc;
+    this.#savedBreaks = savedBreaks;
+    this.store.drafts.drop(doc);
+    // The file is open in another tab already: that one shows it, this one goes.
+    if (layout.tabs.some((t) => t.id === id)) {
+      this.#refreshDirty();
+      layout.forceClose([oldKey]);
+      layout.activate(id);
+      void this.store.get(id)?.buffer?.diskChanged();
+      return;
+    }
+    const title = saved.path.split('/').pop() ?? saved.path;
+    const tab: TabRef = { id, kind: 'file', title, projectId: doc.projectId, target };
+    doc.untitled = null;
+    doc.title = '';
+    doc.root = saved.root;
+    doc.access = 'writable';
+    this.store.retarget(oldKey, tab);
+    layout.retarget(oldKey, tab);
+    this.store.track(doc);
+    this.#refreshDirty();
+    this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
+    this.renamed(oldKey);
+    // What follows a file's buffer (its language server) starts now that there is a file.
+    for (const service of BUFFER_SERVICES) service.attach(this);
+  }
+
+  /** Text kept from last time comes back over what was read: one undoable edit. */
+  restore(text: string): void {
+    this.apply(planReload(this.state, text, { restore: true }).spec);
+  }
+
+  /**
+   * Last time's edits of this file come back over it: as they were when the file is still the one
+   * they were made on, else as a conflict with the file as it is now. `same`: there was nothing
+   * to bring back.
+   */
+  restoreDraft(kept: KeptText, file: TextFile): 'same' | 'restored' | 'conflict' {
+    if (kept.text === file.text) return 'same';
+    const base = kept.baseVersion;
+    const hashes = base?.sha256 && file.version.sha256;
+    const unchanged =
+      base !== null && (hashes ? base.sha256 === file.version.sha256 : base.tag === file.version.tag);
+    this.restore(kept.text);
+    if (unchanged) return 'restored';
+    this.pending = file;
+    this.doc.conflict = 'changed';
+    return 'conflict';
+  }
+
+  /** Strip 5's Discard: the file as it is on disk again (an undo brings the edits back). */
+  async discardRestored(): Promise<void> {
+    const doc = this.doc;
+    const root = doc.root;
+    if (!root || this.#disposed) return;
+    try {
+      const encoding = this.disk.meta.source === 'requested' ? this.disk.meta.encoding : null;
+      const opened = await workspace.fsOpenText(root.id, doc.target.path, encoding, null);
+      if (opened.status !== 'ok' || this.#disposed) return;
+      this.#reload(parseOpenedText(opened.data), true);
+    } catch {
+      return;
+    }
+    this.store.drafts.drop(doc);
+  }
+
+  /** The text as a draft keeps it, with the version its edits were made on. */
+  kept(): KeptText {
+    return {
+      text: serialize(this.state),
+      encoding: this.disk.meta.encoding,
+      bom: this.disk.meta.bom,
+      baseVersion: this.disk.version,
+    };
+  }
+
+  /** Keep mine: write the buffer over the disk version the strip showed (a click only). */
   async keepMine(): Promise<SaveOutcome> {
     const doc = this.doc;
     if (doc.conflict === 'changed' && this.pending)
@@ -358,10 +578,10 @@ export class Buffer implements BufferHandle {
     if (doc.conflict === 'deleted') doc.deleted = true;
     doc.conflict = null;
     this.pending = null;
-    return this.save();
+    return this.save({ byUser: true });
   }
 
-  /** Take disk: the disk's text replaces the buffer's (an undo brings the edits back). */
+  /** The disk's text replaces the buffer's (an undo brings the edits back). */
   takeDisk(): void {
     const file = this.pending;
     if (!file) return;
@@ -408,13 +628,13 @@ export class Buffer implements BufferHandle {
         }
         return;
       }
-      if (!afterConflict && !doc.deleted && item.stat.version.tag === this.disk.version.tag) return;
+      if (!afterConflict && !doc.deleted && item.stat.version.tag === this.disk.version?.tag) return;
       const encoding = this.disk.meta.source === 'requested' ? this.disk.meta.encoding : null;
       const opened = await workspace.fsOpenText(root.id, doc.target.path, encoding, null);
       if (opened.status !== 'ok' || this.#disposed) return;
       const file = { data: parseOpenedText(opened.data) };
       doc.deleted = false;
-      const same = !!file.data.version.sha256 && file.data.version.sha256 === this.disk.version.sha256;
+      const same = !!file.data.version.sha256 && file.data.version.sha256 === this.disk.version?.sha256;
       if (same) {
         this.disk = { version: file.data.version, meta: this.disk.meta };
         if (doc.conflict === 'deleted') doc.conflict = null;
@@ -441,10 +661,7 @@ export class Buffer implements BufferHandle {
       : plan.spec;
     this.apply(spec);
     if (!plan.crude && plan.changed.length && !undoable)
-      this.apply({
-        effects: markChanged.of(changedLineStarts(this.state.doc, plan.changed)),
-        annotations: Transaction.addToHistory.of(false),
-      });
+      this.#flash(changedLines(this.state.doc, plan.changed));
     this.disk = { version: file.version, meta: file.meta };
     this.#savedDoc = this.state.doc;
     this.#savedBreaks = this.state.field(eolField).breaks;
@@ -453,7 +670,7 @@ export class Buffer implements BufferHandle {
     doc.lossy = file.meta.lossy;
     doc.isDirty = false;
     this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
-    this.#footer(true);
+    this.#facts(true);
   }
 
   #readOnlyExt() {
@@ -474,8 +691,55 @@ export class Buffer implements BufferHandle {
 
   setIndent(indent: Indentation): void {
     this.indentation = indent;
-    this.doc.indent = indentLabel(indent);
+    this.doc.indentation = indent;
     this.apply({ effects: this.c.indent.reconfigure(indentExtension(indent)) });
+  }
+
+  /** Every line's indentation as `to` writes it, as one undoable edit. */
+  convertIndent(to: Indentation): void {
+    const { doc, tabSize, readOnly } = this.state;
+    if (readOnly) return;
+    const changes: ChangeSpec[] = [];
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      const next = convertedIndent(line.text, tabSize, to);
+      if (next === null) continue;
+      const own = /^[ \t]*/u.exec(line.text)?.[0].length ?? 0;
+      changes.push({ from: line.from, to: line.from + own, insert: next });
+    }
+    this.setIndent(to);
+    if (changes.length > 0)
+      this.apply({
+        changes,
+        annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.indent')],
+      });
+  }
+
+  /** Every line break of the file, as one undoable edit. */
+  setEol(kind: EolKind): void {
+    if (!this.state.readOnly) this.apply(convertEols(this.state, kind));
+  }
+
+  /** For this tab; null: plain text. */
+  setLanguage(name: string | null): Promise<void> {
+    return this.#useLanguage(name === null ? null : languageNamed(name));
+  }
+
+  /** Saves the file in another encoding (a pick of the user's); what it cannot hold is refused. */
+  async saveWith(encoding: SaveEncoding): Promise<SaveOutcome> {
+    const before = this.disk.meta;
+    const meta: TextMeta = { ...before, ...encoding, source: 'requested' };
+    this.disk = { ...this.disk, meta };
+    const outcome = await this.save({ explicit: true, byUser: true });
+    if (outcome !== 'saved') this.disk = { ...this.disk, meta: before };
+    this.doc.meta = this.disk.meta;
+    return outcome;
+  }
+
+  /** Its file has another name or place: its language follows, and what serves it. */
+  renamed(oldKey: string): void {
+    void this.#detectLanguage(this.state.sliceDoc(0, 200));
+    for (const service of BUFFER_SERVICES) service.renamed?.(this, oldKey);
   }
 
   /** The access changed (Overwrite cleared the read-only attribute). */
@@ -483,19 +747,33 @@ export class Buffer implements BufferHandle {
     this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
   }
 
-  /** Puts the cursor at the start of `line` and marks it for a moment (a path link). */
-  reveal(line: number): void {
+  /** Puts the caret at a line, or selects a part of it, and lights the line for a moment. */
+  reveal(at: { line: number; from?: number; to?: number }): void {
     const doc = this.state.doc;
-    const at = doc.line(Math.min(Math.max(1, line), doc.lines)).from;
+    const line = doc.line(Math.min(Math.max(1, at.line), doc.lines));
+    const within = (n: number) => line.from + Math.min(Math.max(0, n), line.length);
+    const from = within(at.from ?? 0);
+    const to = at.to === undefined ? from : Math.max(from, within(at.to));
     this.apply({
-      selection: { anchor: at },
-      effects: [EditorView.scrollIntoView(at, { y: 'center' }), flashLine.of(at)],
+      selection: EditorSelection.single(from, to),
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
       annotations: Transaction.addToHistory.of(false),
     });
-    setTimeout(() => this.apply({ effects: flashLine.of(null) }), 1600);
+    this.#flash([line.from]);
   }
 
-  /** The first line holding `text` (an Edit's new text), 1-based, or null. */
+  #unlit: ReturnType<typeof setTimeout> | null = null;
+
+  #flash(starts: readonly number[]): void {
+    if (starts.length === 0) return;
+    if (this.#unlit !== null) clearTimeout(this.#unlit);
+    const light = (value: readonly number[] | null) =>
+      this.apply({ effects: flashLines.of(value), annotations: Transaction.addToHistory.of(false) });
+    light(starts);
+    this.#unlit = setTimeout(() => light(null), FLASH_MS);
+  }
+
+  /** The first line holding `text`, 1-based, or null. */
   find(text: string): number | null {
     const needle = text
       .trim()
@@ -506,18 +784,15 @@ export class Buffer implements BufferHandle {
     return at < 0 ? null : this.state.doc.lineAt(at).number;
   }
 
-  /** The file's definitions and headings, for quick open's `@` (W4-05). */
+  /** The file's definitions and headings. */
   outline(): OutlineItem[] {
     return outlineOf(this.view?.state ?? this.state);
-  }
-
-  clearMarks(): void {
-    this.apply({ effects: clearChanged.of(null) });
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    if (this.#unlit !== null) clearTimeout(this.#unlit);
     this.#unlook();
     this.store.autosave.cancel(this.doc.key);
     for (const service of BUFFER_SERVICES) service.detach(this);

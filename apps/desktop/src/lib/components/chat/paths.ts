@@ -10,6 +10,7 @@
 
 import { getContext, setContext } from 'svelte';
 import type { Resolved } from '$lib/workspace/links';
+import type { OpenOptions } from '$lib/workspace/open';
 
 export interface PathMenuItem {
   /** The path as written. */
@@ -20,18 +21,14 @@ export interface PathMenuItem {
 }
 
 export interface ChatPaths {
-  /** The chat whose roots these are (Review opens its edits of a file). */
+  /** The chat whose roots these are. */
   readonly chatId: string;
   /** The file `path` names in this chat's folders, through the core; null when none. */
   resolve(path: string): Promise<Resolved | null>;
   /** What is known about `path` without asking (undefined: not asked yet). */
   peek(path: string): Resolved | null | undefined;
   /** Opens a resolved file in a tab: a preview, or kept (Ctrl+click), at `line`. */
-  open(
-    resolved: Resolved,
-    line: number | null,
-    options: { keep: boolean; background: boolean; find?: string | null },
-  ): void;
+  open(resolved: Resolved, line: number | null, options: OpenOptions): void;
   /** The path's menu at the pointer (a right click, Shift+F10). */
   menu(event: MouseEvent | KeyboardEvent, item: PathMenuItem): void;
 }

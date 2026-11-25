@@ -222,7 +222,7 @@ describe('File', () => {
     expect(layout.active).toMatchObject({
       kind: 'file',
       title: 'session.rs',
-      line: 42,
+      reveal: { line: 42 },
       preview: false,
       projectId: 'p1',
     });
@@ -241,7 +241,7 @@ describe('File', () => {
     await settle();
     await type('report:3');
     await press('Enter');
-    expect(layout.active).toMatchObject({ kind: 'file', line: 3 });
+    expect(layout.active).toMatchObject({ kind: 'file', mode: 'edit', reveal: { line: 3 } });
     expect(page).toHaveBeenCalledOnce();
   });
 
@@ -270,7 +270,7 @@ describe('File', () => {
     await settle();
     expect(rows()).toEqual(['Go to line 7 x.rs']);
     await press('Enter');
-    expect(layout.active.line).toBe(7);
+    expect(layout.active).toMatchObject({ mode: 'edit', reveal: { line: 7 } });
     layout.activate('chat');
     ui.openPlus('file', null, '@main');
     await settle();

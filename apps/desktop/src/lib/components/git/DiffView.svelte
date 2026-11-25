@@ -1,0 +1,669 @@
+<script lang="ts">
+  // A file's diff (docs/design/redesign/git.md 2.4, 2.7): the changed lines with three around each change,
+  // longer runs folded into a row that opens, unified or the two sides beside each other. Lines are picked
+  // on their numbers; the picked lines, else the current run of changes, are staged, unstaged or
+  // discarded from the Git tab's line strip (`tools: 'strip'`) or from a small bar over the picked lines
+  // (`tools: 'bar'`, the file tab). Windowed: some 120 rows are in the page, the tints reach the end of
+  // the longest line. The text is the repository's: hidden characters show as tokens.
+  import { untrack } from 'svelte';
+  import {
+    Button,
+    ContextMenu,
+    DiffRow,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    Pressable,
+  } from '$lib/components/ui';
+  import type { DiffLine as RowLine } from '$lib/components/ui';
+  import { Maximize2 } from '$lib/components/ui/icons';
+  import { isHidden, visibleText } from '$lib/cards/visibleText';
+  import { git } from '$lib/git';
+  import { gitApi, type DiffSource } from '$lib/git/api';
+  import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
+  import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
+  import { blockAt, editLine, nextBlock } from '$lib/git/diff/selection';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { TabTarget } from '$lib/layout/strip';
+  import { copyText } from '$lib/workspace/external';
+  import VisibleText from '../cards/VisibleText.svelte';
+  import ImageDiff from './ImageDiff.svelte';
+  import LineStrip from './LineStrip.svelte';
+  import SubmoduleDiff from './SubmoduleDiff.svelte';
+
+  interface Props {
+    repoId: string;
+    source: DiffSource;
+    layout?: 'unified' | 'split';
+    tools?: 'strip' | 'bar' | 'none';
+    visible?: boolean;
+    /** The file in a root, for the work tree's side of a picture. */
+    target?: TabTarget | null;
+    /** Opens Edit at a line of the file as it is now. */
+    onopen?: (line: number) => void;
+    /** Another diff of the same file is asked for ("Show unstaged"). */
+    onsource?: (source: DiffSource) => void;
+  }
+
+  let {
+    repoId,
+    source,
+    layout = 'unified',
+    tools = 'none',
+    visible = true,
+    target = null,
+    onopen,
+    onsource,
+  }: Props = $props();
+  const t = i18n.t;
+  const id = $props.id();
+
+  /** Rows drawn above and below what shows, and the most there are. */
+  const OVER = 20;
+  const MOST = 120;
+  /** The pane's padding above and below the rows, px. */
+  const PAD = 10;
+  /** A fold's and a note's height, px. */
+  const BAND = 28;
+
+  let repo = $derived(git.repo(repoId) ?? null);
+  const doc = new DiffDoc({
+    api: gitApi,
+    repo: () => repo,
+    source: () => source,
+    visible: () => visible,
+  });
+  doc.follow();
+
+  // The checkout is kept fresh while its diff shows.
+  $effect(() => {
+    if (visible && repo) return repo.look('panel');
+  });
+
+  let diff = $derived(doc.diff);
+  let all = $derived(
+    diff && diff.what === 'text' ? rowsOf(diff, doc.lines, { layout, open: doc.open, whole: doc.whole }) : [],
+  );
+  /** The rows of the list; the notes stand above and below it. */
+  let rows = $derived(all.filter((r): r is Exclude<Row, { kind: 'note' }> => r.kind !== 'note'));
+  let notes = $derived(all.filter((r) => r.kind === 'note').map((r) => r.note));
+  let actions = $derived(doc.actions());
+
+  // ---- Geometry ----
+
+  let scroller = $state<HTMLElement>();
+  let lh = $state(21);
+  let top = $state(0);
+  let height = $state(600);
+  $effect(() => {
+    if (!scroller) return;
+    const value = parseFloat(getComputedStyle(scroller).getPropertyValue('--lh-code'));
+    if (value > 0) lh = value;
+  });
+
+  const tall = (row: Row) => (row.kind === 'line' || row.kind === 'pair' ? lh : BAND);
+  let offsets = $derived.by(() => {
+    const at = new Float64Array(rows.length + 1);
+    for (let i = 0; i < rows.length; i++) at[i + 1] = (at[i] ?? 0) + tall(rows[i] as Row);
+    return at;
+  });
+  let total = $derived(offsets[rows.length] ?? 0);
+
+  /** The row at a height of the list. */
+  function rowAt(y: number): number {
+    let [lo, hi] = [0, rows.length - 1];
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((offsets[mid] ?? 0) <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    return Math.max(0, lo);
+  }
+
+  /** The notes above the rows (a rename, a mode), px. */
+  let lead = $derived(notes.filter((n) => n !== 'truncated').length * BAND);
+  let from = $derived(Math.max(0, rowAt(top - lead - PAD) - OVER));
+  let to = $derived(Math.min(rows.length, rowAt(top - lead + height) + OVER + 1, from + MOST));
+  let shown = $derived(rows.slice(from, to).map((row, k) => ({ row, i: from + k })));
+
+  /** How wide the numbers are. */
+  let digits = $derived(String(doc.lines.reduce((n, l) => Math.max(n, l.old ?? 0, l.new ?? 0), 0)).length);
+  const gutter = (n: number) => `max(24px, ${n}ch)`;
+  /** Columns of the widest line of a side. */
+  const widest = (side: 'old' | 'new' | 'both') =>
+    widthOf(
+      side === 'both'
+        ? doc.lines
+        : doc.lines.filter((l) => l.kind === 'context' || l.kind === (side === 'old' ? 'del' : 'add')),
+      isHidden,
+    );
+  let width = $derived.by(() => {
+    const g = gutter(digits);
+    if (layout === 'unified') return `max(100%, calc(56px + 2 * ${g} + ${widest('both')}ch))`;
+    return `max(100%, calc(92px + 2 * ${g} + ${widest('old') + widest('new')}ch))`;
+  });
+  let columns = $derived.by(() => {
+    const g = gutter(digits);
+    const side = (n: number) => `minmax(calc(46px + ${g} + ${n}ch), 1fr)`;
+    return `${side(widest('old'))} ${side(widest('new'))}`;
+  });
+
+  // ---- What a row is ----
+
+  const rowLine = (line: Line): RowLine => ({
+    kind: line.kind,
+    old: line.old,
+    new: line.new,
+    text: line.text,
+  });
+
+  /** The line of a row a click or a key means; a split row's side by its number. */
+  function lineOf(row: Row | undefined, side: 'old' | 'new' | null = null): Line | null {
+    if (!row) return null;
+    if (row.kind === 'line') return row.line;
+    if (row.kind !== 'pair') return null;
+    if (side === 'old') return row.left;
+    if (side === 'new') return row.right;
+    // The changed side first: that is what is picked.
+    if (row.left?.kind === 'del') return row.left;
+    return row.right ?? row.left;
+  }
+
+  /** A line has the bar at its edge: picked, or, while none is, of the current run in the Git tab. */
+  const marked = (line: Line | null) =>
+    line !== null &&
+    (doc.picked.has(line.at) ||
+      (tools === 'strip' && doc.picked.size === 0 && line.block >= 0 && line.block === doc.current));
+
+  const picked = (row: Row) =>
+    row.kind === 'line'
+      ? doc.picked.has(row.line.at)
+      : row.kind === 'pair' &&
+        ((row.left !== null && doc.picked.has(row.left.at)) ||
+          (row.right !== null && doc.picked.has(row.right.at)));
+
+  // ---- The cursor of the keys ----
+
+  let cursor = $state(-1);
+  /** The first row of the current run, where the keys start. */
+  function start(): number {
+    const block = doc.current === null ? undefined : doc.blocks[doc.current];
+    const at = block ? rows.findIndex((r) => lineOf(r)?.at === block.from) : -1;
+    return Math.max(0, at);
+  }
+
+  function reveal(i: number): void {
+    if (!scroller) return;
+    const y = lead + PAD + (offsets[i] ?? 0);
+    const h = tall(rows[i] as Row);
+    if (y < scroller.scrollTop) scroller.scrollTop = y - PAD;
+    else if (y + h > scroller.scrollTop + scroller.clientHeight)
+      scroller.scrollTop = y + h - scroller.clientHeight + PAD;
+  }
+
+  function go(i: number, extend = false): void {
+    if (rows.length === 0) return;
+    const next = Math.max(0, Math.min(rows.length - 1, i));
+    // Shift and an arrow pick from the line the cursor leaves.
+    const was = lineOf(rows[cursor < 0 ? next : cursor]);
+    cursor = next;
+    reveal(next);
+    const line = lineOf(rows[next]);
+    if (extend && line) {
+      if (doc.anchor === null && was) doc.anchor = was.at;
+      doc.pick(line.at, true);
+    }
+  }
+
+  /** The next or the last run of changes becomes current, and shows. */
+  function block(step: 1 | -1): void {
+    const next = nextBlock(doc.blocks, doc.current, step);
+    if (!next) return;
+    doc.current = next.id;
+    const i = rows.findIndex(
+      (r) => lineOf(r)?.at === next.from || (r.kind === 'pair' && r.right?.at === next.from),
+    );
+    if (i >= 0) {
+      cursor = i;
+      reveal(i);
+    }
+  }
+
+  /** The fold a row is opens or closes. */
+  function unfold(row: Row): void {
+    if (row.kind !== 'fold' || !row.openable) return;
+    if (!doc.open.delete(row.id)) doc.open.add(row.id);
+  }
+
+  // ---- Acting on lines ----
+
+  function act(op: LineOp, lines?: number[]): void {
+    void doc.act(op, lines);
+  }
+
+  /** The strip's and Enter's way: the picked lines, else the current run. */
+  function primary(): void {
+    if (actions === 'work') act('stage');
+    else if (actions === 'staged') act('unstage');
+  }
+
+  function showUnstaged(): void {
+    if (source.kind === 'work')
+      onsource?.({ kind: 'unstaged', path: source.path, from: source.from ?? null });
+  }
+
+  function open(line: Line | null): void {
+    if (!line || !onopen) return;
+    const n = editLine(doc.lines, line.at);
+    if (n !== null) onopen(n);
+  }
+
+  // ---- The pointer: numbers pick lines, rows pick their run ----
+
+  let dragging = $state<'old' | 'new' | null>(null);
+
+  function sideOf(target: EventTarget | null): 'old' | 'new' | null {
+    const cell = target instanceof Element ? target.closest<HTMLElement>('[data-diff-number]') : null;
+    const side = cell?.dataset.diffNumber;
+    return side === 'old' || side === 'new' ? side : null;
+  }
+
+  const indexOf = (target: EventTarget | null): number => {
+    const el = target instanceof Element ? target.closest<HTMLElement>('[data-row]') : null;
+    return el ? Number(el.dataset.row) : -1;
+  };
+
+  function onpointerdown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    const i = indexOf(event.target);
+    const row = rows[i];
+    if (!row) return;
+    if (row.kind === 'fold') return;
+    const side = sideOf(event.target);
+    cursor = i;
+    if (side === null) {
+      // A click on the text: its run of changes is the current one; text is selected as usual.
+      const line = lineOf(row);
+      const own = line ? blockAt(doc.blocks, doc.lines, line.at) : null;
+      if (own) doc.current = own.id;
+      return;
+    }
+    const line = lineOf(row, layout === 'split' ? side : null);
+    if (!line) return;
+    event.preventDefault();
+    // The pointer's focus: no ring, the bars say what is picked.
+    scroller?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+    doc.pick(line.at, event.shiftKey);
+    dragging = side;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function onpointermove(event: PointerEvent): void {
+    if (dragging === null || !scroller) return;
+    const box = scroller.getBoundingClientRect();
+    const y = event.clientY - box.top + scroller.scrollTop - lead - PAD;
+    const i = rowAt(Math.max(0, y));
+    const line = lineOf(rows[i], layout === 'split' ? dragging : null);
+    if (line) doc.pick(line.at, true);
+  }
+
+  function onpointerup(): void {
+    dragging = null;
+  }
+
+  /** The menu of lines: the line under the pointer is picked unless it is one of the picked. */
+  function oncontextmenucapture(event: MouseEvent): void {
+    const row = rows[indexOf(event.target)];
+    const line =
+      row && row.kind !== 'fold' ? lineOf(row, layout === 'split' ? sideOf(event.target) : null) : null;
+    if (!line) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!doc.picked.has(line.at) && line.kind !== 'context') doc.pick(line.at);
+    else if (line.kind === 'context' && doc.picked.size === 0) contextLine = line.at;
+  }
+
+  /** An unchanged line the menu was opened on: Copy copies it. */
+  let contextLine: number | null = null;
+
+  const NEWLINE = String.fromCharCode(10);
+
+  /** The text of some lines, one under the other. */
+  function textOf(lines: readonly number[]): string {
+    const picked = lines.length > 0 ? lines : contextLine === null ? [] : [contextLine];
+    contextLine = null;
+    return picked.map((at) => doc.lines[at]?.text ?? '').join(NEWLINE);
+  }
+
+  function ondblclick(event: MouseEvent): void {
+    const row = rows[indexOf(event.target)];
+    if (row && row.kind !== 'fold') open(lineOf(row, layout === 'split' ? sideOf(event.target) : null));
+  }
+
+  // ---- Keys (2.13) ----
+
+  function onkeydown(event: KeyboardEvent): void {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const plain = !ctrl && !event.altKey;
+    const page = Math.max(1, Math.floor(height / lh) - 1);
+    const here = cursor < 0 ? start() : cursor;
+    const line = lineOf(rows[here]);
+    switch (true) {
+      case event.key === 'ArrowDown' && event.altKey:
+      case event.key === 'F7' && !event.shiftKey:
+      case (event.key === 'j' || event.key === 'J') && plain && !event.shiftKey:
+        block(1);
+        break;
+      case event.key === 'ArrowUp' && event.altKey:
+      case event.key === 'F7' && event.shiftKey:
+      case (event.key === 'k' || event.key === 'K') && plain && !event.shiftKey:
+        block(-1);
+        break;
+      case event.key === 'ArrowDown' && !ctrl:
+        go(cursor < 0 ? here : here + 1, event.shiftKey);
+        break;
+      case event.key === 'ArrowUp' && !ctrl:
+        go(cursor < 0 ? here : here - 1, event.shiftKey);
+        break;
+      case event.key === 'PageDown':
+        go(here + page, event.shiftKey);
+        break;
+      case event.key === 'PageUp':
+        go(here - page, event.shiftKey);
+        break;
+      case event.key === 'Home' && plain:
+        go(0);
+        break;
+      case event.key === 'End' && plain:
+        go(rows.length - 1);
+        break;
+      case event.key === ' ' && plain: {
+        const row = rows[here];
+        if (row?.kind === 'fold') unfold(row);
+        else if (line) doc.toggle(line.at);
+        cursor = here;
+        break;
+      }
+      case ctrl && !event.shiftKey && event.code === 'KeyA': {
+        const own = line ? blockAt(doc.blocks, doc.lines, line.at) : null;
+        if (own) doc.current = own.id;
+        doc.pickBlock();
+        break;
+      }
+      case event.key === 'Enter' && plain: {
+        const row = rows[here];
+        if (row?.kind === 'fold') unfold(row);
+        else if (tools === 'strip' && actions !== 'none') primary();
+        else open(line);
+        break;
+      }
+      case event.key === 'Delete' && plain:
+        if (actions === 'work' && (tools === 'strip' || doc.picked.size > 0)) act('discard');
+        break;
+      case event.key === 'Escape' && plain:
+        // Picked lines go first; then the view goes back (the Git tab's Esc).
+        if (!doc.clear()) return;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onfocus(): void {
+    if (cursor < 0 && rows.length > 0) cursor = start();
+  }
+
+  let active = $derived(cursor >= from && cursor < to ? `${id}-r${cursor}` : undefined);
+
+  // A new file or side starts at the top.
+  let before: DiffSource | null = null;
+  $effect(() => {
+    const next = source;
+    untrack(() => {
+      if (before !== null && (before.kind !== next.kind || before.path !== next.path) && scroller)
+        scroller.scrollTop = 0;
+      before = next;
+      cursor = -1;
+    });
+  });
+
+  // ---- The bar over picked lines ----
+
+  let firstPicked = $derived.by(() => {
+    if (tools !== 'bar' || doc.picked.size === 0) return -1;
+    const lowest = Math.min(...doc.picked);
+    return rows.findIndex((r) => r.kind !== 'fold' && picked(r) && (lineOf(r)?.at ?? -1) >= lowest);
+  });
+  let barTop = $derived(
+    firstPicked < 0 ? 0 : Math.max(4, lead + PAD + (offsets[firstPicked] ?? 0) - top - 40),
+  );
+  let busy = $derived(doc.busy);
+  let label = $derived(t('git.diff.label', { file: visibleText(source.path) }));
+</script>
+
+{#snippet text(value: string)}<VisibleText text={value} />{/snippet}
+
+{#snippet lineButtons(strip: boolean)}
+  {#if actions === 'work'}
+    <Button
+      variant="ghost"
+      size="sm"
+      busy={busy === 'discard'}
+      disabled={busy !== null}
+      onclick={() => act('discard', strip ? undefined : [...doc.picked])}
+      data-git-lines="discard"
+    >
+      {t('git.lines.discard')}
+    </Button>
+    <Button
+      variant="quiet"
+      size="sm"
+      busy={busy === 'stage'}
+      disabled={busy !== null}
+      onclick={() => act('stage', strip ? undefined : [...doc.picked])}
+      data-git-lines="stage"
+    >
+      {t('git.lines.stage')}
+    </Button>
+  {:else if actions === 'staged'}
+    <Button
+      variant="quiet"
+      size="sm"
+      busy={busy === 'unstage'}
+      disabled={busy !== null}
+      onclick={() => act('unstage', strip ? undefined : [...doc.picked])}
+      data-git-lines="unstage"
+    >
+      {t('git.lines.unstage')}
+    </Button>
+  {:else if actions === 'showUnstaged' && onsource}
+    <Button variant="quiet" size="sm" onclick={showUnstaged} data-git-lines="unstaged">
+      {t('git.lines.showUnstaged')}
+    </Button>
+  {/if}
+{/snippet}
+
+<div
+  class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+  data-git-diff={source.path}
+  data-measure="git-diff"
+>
+  {#if tools === 'strip' && actions !== 'none' && (actions !== 'showUnstaged' || onsource)}
+    <LineStrip>{@render lineButtons(true)}</LineStrip>
+  {/if}
+  {#if diff === null && doc.error}
+    <div class="px-[18px] py-2.5">
+      <ErrorState
+        scale="row"
+        text={t('git.diff.failed', { reason: doc.error.message })}
+        actions={[{ label: t('git.tryAgain'), onclick: () => void doc.read() }]}
+      />
+    </div>
+  {:else if diff === null}
+    {#if doc.late}
+      <div class="px-[18px] py-2.5"><LoadingState scale="row" text={t('git.diff.loading')} /></div>
+    {/if}
+  {:else if diff.what === 'binary' && diff.image}
+    <ImageDiff {repoId} {source} {diff} {target} />
+  {:else if diff.what === 'submodule'}
+    <SubmoduleDiff {repoId} {diff} />
+  {:else if diff.what !== 'text' || rows.length === 0}
+    <div class="px-[18px] py-2.5">
+      {#if diff.what === 'binary'}
+        <EmptyState scale="row" text={t('git.diff.binary')} />
+      {:else if diff.what === 'protected'}
+        <EmptyState scale="row" text={t('git.diff.protected')} />
+      {:else if diff.what === 'notDownloaded'}
+        <EmptyState
+          scale="row"
+          text={t('git.diff.notDownloaded')}
+          actions={[
+            { label: t('git.diff.download'), onclick: () => void repo?.act({ op: 'download', source }) },
+          ]}
+        />
+      {:else if diff.from !== null && diff.from !== diff.path}
+        <EmptyState scale="row" text={t('git.diff.renamed', { path: visibleText(diff.from) })} />
+      {:else if diff.oldMode !== null && diff.newMode !== null && diff.oldMode !== diff.newMode}
+        <EmptyState scale="row" text={t('git.diff.mode', { from: diff.oldMode, to: diff.newMode })} />
+      {:else}
+        <EmptyState scale="row" text={t('git.diff.empty')} />
+      {/if}
+    </div>
+  {:else}
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <div
+            {...props}
+            bind:this={scroller}
+            bind:clientHeight={height}
+            class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
+            style="--diff-gutter: {gutter(digits)}"
+            tabindex="0"
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label={label}
+            aria-activedescendant={active}
+            onscroll={(e) => (top = e.currentTarget.scrollTop)}
+            {onkeydown}
+            {onfocus}
+            {oncontextmenucapture}
+            data-git-diff-rows={rows.length}
+          >
+            {#each notes.filter((n) => n !== 'truncated') as note (note)}
+              <div
+                class="flex h-7 items-center px-[18px] font-sans text-label text-muted"
+                data-git-note={note}
+              >
+                {note === 'renamed'
+                  ? t('git.diff.renamed', { path: visibleText(diff.from ?? '') })
+                  : t('git.diff.mode', { from: diff.oldMode ?? '', to: diff.newMode ?? '' })}
+              </div>
+            {/each}
+            <!-- svelte-ignore a11y_no_static_element_interactions (the pointer picks lines on their numbers) -->
+            <div
+              class="relative"
+              style="height: {total + 2 * PAD}px; width: {width}"
+              {onpointerdown}
+              {onpointermove}
+              {onpointerup}
+              onpointercancel={onpointerup}
+              {ondblclick}
+            >
+              {#each shown as { row, i } (row.kind === 'line' ? `l${row.line.at}` : row.kind === 'pair' ? `p${row.left?.at ?? ''}:${row.right?.at ?? ''}` : `f${row.id}`)}
+                <div
+                  id="{id}-r{i}"
+                  role="option"
+                  aria-selected={picked(row)}
+                  class={[
+                    'absolute inset-x-0',
+                    i === cursor &&
+                      'group-focus-visible/diff:outline-2 group-focus-visible/diff:-outline-offset-2 group-focus-visible/diff:outline-primary',
+                  ]}
+                  style="top: {PAD + (offsets[i] ?? 0)}px"
+                  data-row={i}
+                >
+                  {#if row.kind === 'line'}
+                    <DiffRow row={rowLine(row.line)} selected={marked(row.line)} {text} />
+                  {:else if row.kind === 'pair'}
+                    <div class="grid" style="grid-template-columns: {columns}">
+                      {#each [row.left, row.right] as half, side (side)}
+                        {#if half}
+                          <DiffRow
+                            row={rowLine(half)}
+                            gutter={side === 0 ? 'old' : 'new'}
+                            selected={marked(half)}
+                            {text}
+                          />
+                        {:else}
+                          <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
+                        {/if}
+                      {/each}
+                    </div>
+                  {:else if row.openable}
+                    <div class="border-y border-line">
+                      <Pressable
+                        inset
+                        tabindex={-1}
+                        aria-expanded={row.open}
+                        class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint over:bg-hover over:text-fg"
+                        onclick={() => unfold(row)}
+                        data-git-fold={row.count}
+                      >
+                        <Maximize2 size={13} />
+                        {row.open ? t('git.diff.hideUnchanged') : t('git.diff.showUnchanged')}
+                      </Pressable>
+                    </div>
+                  {:else}
+                    <DiffRow row={{ kind: 'fold', from: row.id, count: row.count, text: '' }} />
+                  {/if}
+                </div>
+              {/each}
+            </div>
+            {#if notes.includes('truncated')}
+              <div
+                class="sticky left-0 flex h-7 items-center gap-3 px-[18px] font-sans text-label text-muted"
+              >
+                {t('git.diff.truncated')}
+                {#if onopen}
+                  <Button variant="link" size="sm" onclick={() => onopen?.(1)}>
+                    {t('git.diff.openFile')}
+                  </Button>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Content label={t('git.lines.menu')}>
+        {#if actions === 'work'}
+          <ContextMenu.Item onselect={() => act('stage')}>{t('git.lines.stage')}</ContextMenu.Item>
+        {:else if actions === 'staged'}
+          <ContextMenu.Item onselect={() => act('unstage')}>{t('git.lines.unstage')}</ContextMenu.Item>
+        {/if}
+        <ContextMenu.Item keys="Ctrl C" onselect={() => void copyText(textOf(doc.these()))}>
+          {t('git.lines.copy')}
+        </ContextMenu.Item>
+        {#if actions === 'work'}
+          <ContextMenu.Divider />
+          <ContextMenu.Item danger keys="Del" onselect={() => act('discard')}>
+            {t('git.lines.discard')}
+          </ContextMenu.Item>
+        {/if}
+      </ContextMenu.Content>
+    </ContextMenu.Root>
+    {#if firstPicked >= 0 && actions !== 'none'}
+      <div
+        class="absolute right-[18px] z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"
+        style="top: {barTop}px"
+        data-git-linebar-float
+      >
+        {@render lineButtons(false)}
+      </div>
+    {/if}
+  {/if}
+</div>

@@ -1,0 +1,118 @@
+<script lang="ts">
+  // The one strip under a file's header (files-editor.md 2.7): what keeps the file from being saved,
+  // read or shown as it is, and what can be done about it. It never closes by itself, and nothing is
+  // written without a click.
+  import { Button, Strip } from '$lib/components/ui';
+  import { CircleX, Info, TriangleAlert } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { FileMode, TabRef } from '$lib/layout/strip';
+  import { layout } from '$lib/stores';
+  import type { Buffer } from '$lib/workspace/editor/buffer';
+  import { openWith } from '$lib/workspace/external';
+  import type { FileDoc } from '$lib/workspace/store.svelte';
+  import { fileStrip, type StripAction } from '$lib/workspace/strips';
+  import { filePopover } from './popover.svelte';
+
+  let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
+  const t = i18n.t;
+
+  let strip = $derived(
+    fileStrip({
+      status: doc.status,
+      isDirty: doc.isDirty,
+      conflict: doc.conflict,
+      deleted: doc.deleted,
+      askOverwrite: doc.askOverwrite,
+      saveError: doc.saveError,
+      restored: doc.draft?.restored ?? false,
+      lossy: doc.lossy,
+      access: doc.access,
+      comparing: doc.comparing && mode === 'edit',
+      encoding: doc.meta?.encoding ?? '',
+      readOnlyRoot: doc.root?.readOnly ?? false,
+      fileRoot: doc.root?.isFile ?? false,
+      mode,
+    }),
+  );
+  let text = $derived.by(() => {
+    if (!strip) return '';
+    const reason = strip.reason ? t(strip.reason, strip.params) : '';
+    return t(strip.text, { ...strip.params, reason });
+  });
+  let buffer = $derived(doc.buffer as Buffer | null);
+
+  /** Leaves Compare; its right side becomes the text unless the disk's does. */
+  function leaveCompare(keep: boolean): void {
+    if (!doc.comparing) return;
+    const mine = doc.compared?.();
+    doc.comparing = false;
+    if (keep && mine !== undefined) buffer?.applyText(mine);
+  }
+
+  async function overwrite(): Promise<void> {
+    if ((await buffer?.save({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
+  }
+
+  async function saveAgain(): Promise<void> {
+    if (doc.conflict) await buffer?.keepMine();
+    else await buffer?.save({ explicit: true, byUser: true });
+  }
+
+  /** The user's own save, from the strip. */
+  const save = () => void buffer?.save({ explicit: true, byUser: true });
+
+  function away(target: 'explorer' | 'default'): void {
+    if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
+  }
+
+  const DO: Readonly<Record<StripAction, () => void>> = {
+    compare: () => {
+      // Both texts show where the file is edited.
+      if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
+      doc.comparing = true;
+    },
+    back: () => leaveCompare(true),
+    takeDisk: () => {
+      leaveCompare(false);
+      buffer?.takeDisk();
+    },
+    keepMine: () => {
+      leaveCompare(true);
+      void buffer?.keepMine();
+    },
+    closeTab: () => layout.forceClose([tab.id]),
+    saveAgain: () => void saveAgain(),
+    notNow: () => (doc.askOverwrite = false),
+    overwrite: () => void overwrite(),
+    retry: save,
+    reopen: () => filePopover.ask(tab.id, 'reopen'),
+    reveal: () => away('explorer'),
+    openDefault: () => away('default'),
+    discard: () => void buffer?.discardRestored(),
+    save,
+  };
+</script>
+
+{#if strip}
+  {@const all = strip.actions}
+  <Strip
+    icon={strip.tone === 'error' ? CircleX : strip.tone === 'attention' ? TriangleAlert : Info}
+    tone={strip.tone ?? 'muted'}
+    role={strip.tone === null ? 'status' : 'alert'}
+    data-file-strip={strip.id}
+  >
+    {text}
+    {#snippet actions()}
+      {#each all as action, i (action)}
+        <Button
+          size="strip"
+          variant={i === all.length - 1 ? 'quiet' : 'ghost'}
+          onclick={DO[action]}
+          data-strip-do={action}
+        >
+          {t(`file.do.${action}`)}
+        </Button>
+      {/each}
+    {/snippet}
+  </Strip>
+{/if}

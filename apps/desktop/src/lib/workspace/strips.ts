@@ -1,0 +1,139 @@
+// The one strip under a file's header (files-editor.md 2.7): the first of the table that applies, and
+// what can be done about it. Pure; components/file/FileStrip.svelte draws it and acts.
+
+import type { MessageKey } from '$lib/i18n/index.svelte';
+import type { FileAccess } from '$lib/ipc/bindings';
+import type { FileMode } from '$lib/layout/strip';
+import type { DocStatus } from './store.svelte';
+
+/** What a strip is decided from; `FileDoc` is one. */
+export interface StripState {
+  status: DocStatus;
+  isDirty: boolean;
+  conflict: null | 'changed' | 'deleted';
+  deleted: boolean;
+  askOverwrite: boolean;
+  saveError: string | null;
+  /** Edits of last time came back from their draft (an unsaved new file's come back silently). */
+  restored: boolean;
+  lossy: boolean;
+  access: FileAccess;
+  comparing: boolean;
+  /** The encoding it was read in. */
+  encoding: string;
+  /** Its root is read-only. */
+  readOnlyRoot: boolean;
+  /** Its root is the file itself (one the user picked, the app's licences). */
+  fileRoot: boolean;
+  /** What the tab shows. */
+  mode: FileMode;
+}
+
+export type StripAction =
+  | 'compare'
+  | 'back'
+  | 'takeDisk'
+  | 'keepMine'
+  | 'closeTab'
+  | 'saveAgain'
+  | 'notNow'
+  | 'overwrite'
+  | 'retry'
+  | 'reopen'
+  | 'reveal'
+  | 'openDefault'
+  | 'discard'
+  | 'save';
+
+export interface FileStripModel {
+  id:
+    | 'changed'
+    | 'deleted'
+    | 'readOnly'
+    | 'notSaved'
+    | 'restored'
+    | 'lossy'
+    | 'guarded'
+    | 'managed'
+    | 'linked'
+    | 'root'
+    | 'large'
+    | 'unsaved';
+  tone: 'attention' | 'error' | null;
+  text: MessageKey;
+  params?: Record<string, string>;
+  /** Why a save failed, where the text has a place for it. */
+  reason?: MessageKey;
+  /** The last one is the one that is meant. */
+  actions: readonly StripAction[];
+}
+
+const REASONS: Readonly<Record<string, MessageKey>> = {
+  inUse: 'file.reason.inUse',
+  lossy: 'file.reason.lossy',
+  denied: 'file.reason.denied',
+  notFound: 'file.reason.notFound',
+  readOnly: 'file.reason.readOnly',
+};
+
+/** The strip that shows; null: there is nothing to say. */
+export function fileStrip(s: StripState): FileStripModel | null {
+  if (s.conflict === 'changed')
+    return {
+      id: 'changed',
+      tone: 'attention',
+      text: 'file.strip.changed',
+      actions: [s.comparing ? 'back' : 'compare', 'takeDisk', 'keepMine'],
+    };
+  if (s.conflict === 'deleted' || (s.deleted && s.status === 'ready'))
+    return {
+      id: 'deleted',
+      tone: 'attention',
+      text: 'file.strip.deleted',
+      actions: ['closeTab', 'saveAgain'],
+    };
+  if (s.askOverwrite)
+    return {
+      id: 'readOnly',
+      tone: 'attention',
+      text: 'file.strip.readOnly',
+      actions: ['notNow', 'overwrite'],
+    };
+  if (s.saveError)
+    return {
+      id: 'notSaved',
+      tone: 'error',
+      text: 'file.strip.notSaved',
+      reason: REASONS[s.saveError] ?? 'file.reason.other',
+      params: { encoding: s.encoding },
+      actions: ['retry'],
+    };
+  if (s.restored && s.isDirty)
+    return { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] };
+  if (s.mode !== 'edit')
+    return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
+  if (s.status === 'tooLarge')
+    return { id: 'large', tone: null, text: 'file.strip.large', actions: ['openDefault'] };
+  if (s.status !== 'ready') return null;
+  if (s.lossy)
+    return {
+      id: 'lossy',
+      tone: null,
+      text: 'file.strip.lossy',
+      params: { encoding: s.encoding },
+      actions: ['reopen'],
+    };
+  if (s.access === 'guarded') return { id: 'guarded', tone: null, text: 'file.strip.guarded', actions: [] };
+  if (s.access === 'viewOnly')
+    return { id: 'managed', tone: null, text: 'file.strip.managed', actions: ['reveal'] };
+  if (s.access === 'linked')
+    return { id: 'linked', tone: null, text: 'file.strip.linked', actions: ['reveal'] };
+  if (s.access === 'readOnlyRoot' || s.readOnlyRoot)
+    return {
+      id: 'root',
+      tone: null,
+      text: s.fileRoot ? 'file.strip.rootFile' : 'file.strip.root',
+      actions: [],
+    };
+  return null;
+}

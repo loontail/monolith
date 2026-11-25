@@ -36,7 +36,6 @@ export const viewers = area(['frame.', 'model3d.'], {
   'frame.pdf.findNext': 'Next match',
   'frame.pdf.matches': '{current} of {total}',
   'frame.pdf.noMatch': 'No match',
-  'frame.pdf.wrapped': 'Continued from the start',
   'frame.pdf.password': 'This PDF is protected by a password.',
   'frame.pdf.wrongPassword': 'That password is not right.',
   'frame.pdf.passwordLabel': 'Password',

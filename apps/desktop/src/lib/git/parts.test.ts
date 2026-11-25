@@ -1,0 +1,290 @@
+// The pure parts of the Git views (docs/design/redesign/git.md 2.0, 2.1, 2.9, 5.1, 5.6).
+
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { longAge, shortAge } from '$lib/age';
+import { git as strings } from '$lib/i18n/en/git';
+import { i18n } from '$lib/i18n/index.svelte';
+import type { GitFailure, GitOp, RepoDetail } from './api';
+import { groupsOf, letterOf, withMoves } from './changes';
+import { change, repoBrief, repoDetail } from './fake';
+import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
+import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
+import { stripOf } from './strip';
+import { FAILURES, failureCode, failureText, runText } from './words';
+
+const t = i18n.t;
+const fail = (code: string, over: Partial<GitFailure> = {}): GitFailure => ({
+  code,
+  subject: null,
+  files: [],
+  line: '',
+  output: false,
+  op: 1,
+  ...over,
+});
+
+describe('the lists of changed files', () => {
+  const files = [
+    change('a.rs', { group: 'staged' }),
+    change('b.rs'),
+    change('c.rs', { letter: 'A', untracked: true }),
+    change('d.rs', { group: 'staged', letter: 'A' }),
+  ];
+  const names = (list: readonly { path: string }[]) => list.map((e) => e.path);
+
+  it('moves what a click stages at once, as git will have it', () => {
+    const moved = groupsOf(withMoves(files, [{ to: 'staged', paths: ['b.rs', 'c.rs'] }]));
+    expect(names(moved.staged)).toEqual(['a.rs', 'b.rs', 'c.rs', 'd.rs']);
+    expect(names(moved.changes)).toEqual([]);
+    // Untracked is A once staged.
+    const c = moved.staged.find((e) => e.path === 'c.rs');
+    expect(c && [letterOf(c), c.untracked]).toEqual(['A', false]);
+    // A new file that is unstaged is untracked again.
+    const back = groupsOf(withMoves(files, [{ to: 'unstaged', paths: ['d.rs'] }]));
+    expect(back.changes.find((e) => e.path === 'd.rs')?.untracked).toBe(true);
+  });
+
+  it('joins a file changed on both sides, and drops one that was added and deleted again', () => {
+    const both = [
+      change('x.rs', { group: 'staged', added: 2, removed: 1 }),
+      change('x.rs', { added: 3, removed: 4 }),
+    ];
+    const joined = groupsOf(withMoves(both, [{ to: 'staged', paths: ['x.rs'] }]));
+    expect(joined.staged.map((e) => [e.path, e.added, e.removed])).toEqual([['x.rs', 5, 5]]);
+    const gone = [change('y.rs', { group: 'staged', letter: 'A' }), change('y.rs', { letter: 'D' })];
+    expect(withMoves(gone, [{ to: 'staged', paths: ['y.rs'] }])).toEqual([]);
+  });
+
+  it('is what the core said again once the move is taken back', () => {
+    expect(withMoves(files, [])).toEqual(files);
+    // A move of what is not there changes nothing.
+    expect(withMoves(files, [{ to: 'staged', paths: ['nowhere.rs'] }])).toEqual(files);
+  });
+
+  it('leaves out what is only work inside a submodule', () => {
+    const inside = change('lib/sub', { submodule: { from: 'a', to: 'a', dirty: true } });
+    const moved = change('lib/other', { submodule: { from: 'a', to: 'b', dirty: true } });
+    expect(names(groupsOf([inside, moved]).changes)).toEqual(['lib/other']);
+  });
+});
+
+describe('names and addresses as they are typed', () => {
+  it('takes what git takes as a name', () => {
+    for (const good of ['main', 'feature/x', 'fix-1.2', 'a@b']) expect(validName(good), good).toBe(true);
+    for (const bad of [
+      '',
+      '@',
+      'HEAD',
+      '-x',
+      '/x',
+      'x/',
+      'x.',
+      'a..b',
+      'a//b',
+      'a@{1}',
+      'a b',
+      'a~',
+      'a^',
+      'a:b',
+      'a?',
+      'a*',
+      'a[',
+      'a\\b',
+      '.x',
+      'x/.y',
+      'x.lock',
+      'x/y.lock/z',
+    ])
+      expect(validName(bad), bad).toBe(false);
+    expect(dashed('fix the  rounding')).toBe('fix-the--rounding');
+  });
+
+  it('says what is wrong with an address, and never takes a password in it', () => {
+    expect(addressProblem('')).toBeNull();
+    expect(addressProblem('https://github.com/sreed/atlas.git')).toBeNull();
+    expect(addressProblem('git@github.com:sreed/atlas.git')).toBeNull();
+    expect(addressProblem('ssh://git@host/x')).toBeNull();
+    expect(addressProblem('file:///C:/src/atlas')).toBeNull();
+    expect(addressProblem('https://me:secret@github.com/sreed/atlas')).toBe('secret');
+    expect(addressProblem('ext::sh -c touch% /tmp/x')).toBe('kind');
+    expect(addressProblem('ftp://host/x')).toBe('kind');
+    expect(addressProblem('-uhttps://x')).toBe('notAnAddress');
+    expect(addressProblem('https://')).toBe('notAnAddress');
+    expect(isPlainHttp(' http://host/x')).toBe(true);
+    expect(isPlainHttp('https://host/x')).toBe(false);
+    expect(cloneName('https://github.com/sreed/atlas.git/')).toBe('atlas');
+    expect(cloneName('git@github.com:sreed/billing-sdk')).toBe('billing-sdk');
+  });
+});
+
+describe('the strip: one thing at a time, the most pressing first (2.9)', () => {
+  const op: GitOp = { op: 'push' };
+  const failure = { failure: fail('behind'), op };
+  const run = { slow: true } as never;
+  const busy: RepoDetail = repoDetail({
+    op: {
+      kind: 'rebase',
+      branch: 'main',
+      onto: 'origin/main',
+      step: 1,
+      total: 3,
+      subject: null,
+      conflicts: false,
+    },
+    submodulesBehind: ['proto'],
+    brief: repoBrief({
+      head: { kind: 'detached', label: 'v2.3.1', oid: 'a', branch: null } as RepoDetail['brief']['head'],
+    }),
+  });
+  const facts = { failure: null, running: [], detail: null, note: null, closed: '' };
+
+  it('takes them in order', () => {
+    expect(stripOf({ ...facts, failure, running: [run], detail: busy })?.kind).toBe('failed');
+    expect(stripOf({ ...facts, running: [run], detail: busy })?.kind).toBe('running');
+    // An operation that is not slow yet is not told.
+    expect(stripOf({ ...facts, running: [{ slow: false } as never], detail: busy })?.kind).toBe('unfinished');
+    const calm = { ...busy, op: null };
+    expect(stripOf({ ...facts, detail: calm, note: { kind: 'carryConflict' } })?.kind).toBe('waiting');
+    expect(stripOf({ ...facts, detail: calm, note: { kind: 'keptOut', files: ['.env'] } })).toEqual({
+      kind: 'keptOut',
+      files: ['.env'],
+    });
+    expect(stripOf({ ...facts, detail: calm })).toEqual({ kind: 'submodules', paths: ['proto'] });
+    expect(stripOf({ ...facts, detail: calm, closed: 'proto' })).toEqual({
+      kind: 'detached',
+      label: 'v2.3.1',
+    });
+    expect(stripOf({ ...facts, detail: repoDetail() })).toBeNull();
+  });
+});
+
+describe('what the Git views keep (5.1)', () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      data,
+    };
+  };
+
+  it('writes once, after the last change, and reads it back', () => {
+    vi.useFakeTimers();
+    try {
+      const store = memory();
+      const kept = new GitStorage(store);
+      kept.setPicked('p1', 'c:\\src\\atlas\\.git');
+      kept.setDraft('c:\\src\\atlas\\.git', 'Update the README');
+      expect(store.data.size).toBe(0);
+      vi.advanceTimersByTime(SAVE_MS);
+      expect(JSON.parse(store.data.get(GIT_KEY) ?? '{}').v).toBe(1);
+      const again = new GitStorage(store);
+      expect(again.picked('p1')).toBe('c:\\src\\atlas\\.git');
+      expect(again.draft('c:\\src\\atlas\\.git')).toBe('Update the README');
+      // An empty draft is forgotten.
+      again.setDraft('c:\\src\\atlas\\.git', '');
+      again.flush();
+      expect(new GitStorage(store).draft('c:\\src\\atlas\\.git')).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the last 500, and starts empty from anything else', () => {
+    const store = memory();
+    const kept = new GitStorage(store);
+    for (let i = 0; i < 520; i++) kept.setDraft(`k${i}`, `m${i}`);
+    kept.flush();
+    const back = new GitStorage(store);
+    expect(back.draft('k19')).toBe('');
+    expect(back.draft('k20')).toBe('m20');
+    expect(back.draft('k519')).toBe('m519');
+    for (const text of ['not json', '{"v":2,"drafts":{"k":"m"}}', '[]']) {
+      store.data.set(GIT_KEY, text);
+      expect(new GitStorage(store).draft('k'), text).toBe('');
+    }
+    // A storage that throws is no storage.
+    const broken = {
+      getItem: () => {
+        throw new Error('closed');
+      },
+      setItem: () => {
+        throw new Error('closed');
+      },
+    };
+    const none = new GitStorage(broken);
+    none.setDraft('k', 'm');
+    expect(() => none.flush()).not.toThrow();
+    expect(none.draft('k')).toBe('m');
+  });
+});
+
+describe('the words of Git (5.6)', () => {
+  it('has a sentence for every failure the core reports', () => {
+    const errors = readFileSync(
+      new URL('../../../../../crates/monolith-git/src/errors.rs', import.meta.url),
+      'utf8',
+    );
+    const codes = [...errors.matchAll(/FailureCode::\w+ => "(\w+)"/gu)].map((m) => m[1]);
+    expect(codes.length).toBeGreaterThan(30);
+    expect(Object.keys(FAILURES).sort()).toEqual([...new Set(codes)].sort());
+    for (const code of Object.keys(FAILURES)) {
+      const text = failureText(fail(code, { subject: 'x', line: 'fatal: x' }), { op: 'push' }, null);
+      expect(text, code).not.toMatch(/\{|\}|^$/u);
+    }
+    expect(failureCode('gitBusy')).toBe('indexLocked');
+    expect(failureCode('somethingNew')).toBe('failed');
+    expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
+  });
+
+  it('says what runs for every operation, without a hole', () => {
+    const bindings = readFileSync(new URL('../ipc/bindings.ts', import.meta.url), 'utf8');
+    const line = /export type GitOp_Serialize = ([\s\S]*?);\r?\n/u.exec(bindings)?.[1] ?? '';
+    const ops = [...new Set([...line.matchAll(/\{ op: "(\w+)"/gu)].map((m) => m[1]))];
+    expect(ops.length).toBeGreaterThan(50);
+    const repo = { detail: repoDetail() };
+    const fields = {
+      paths: ['a.rs'],
+      files: [],
+      name: 'main',
+      onto: 'main',
+      remote: 'origin',
+      from: 'old',
+      to: { kind: 'branch', name: 'main' },
+      commit: 'abc1234',
+      message: 'm',
+      path: 'C:/src/atlas-wt',
+      source: { kind: 'work', path: 'a.rs', staged: false },
+    };
+    for (const op of ops) {
+      const text = runText({ op, ...fields } as unknown as GitOp, repo);
+      expect(typeof text, op).toBe('string');
+      expect(text, op).not.toMatch(/^$|\{|\}/u);
+    }
+  });
+
+  it('names no AI vendor, product or account', () => {
+    for (const [key, text] of Object.entries(strings.strings))
+      expect(text, key).not.toMatch(/claude|anthropic|openai|codex|chatgpt|gpt-|gemini|copilot|\baccount/iu);
+  });
+
+  it('says an age in as few letters as a column has', () => {
+    const now = Date.UTC(2026, 10, 25, 19, 30);
+    const ago = (ms: number) => shortAge(now - ms, now);
+    const [MIN, H, D] = [60_000, 3_600_000, 86_400_000];
+    expect([
+      ago(0),
+      ago(-MIN),
+      ago(12 * MIN),
+      ago(3 * H),
+      ago(3 * D),
+      ago(13 * D),
+      ago(5 * 7 * D),
+      ago(120 * D),
+      ago(800 * D),
+    ]).toEqual(['now', 'now', '12 min', '3 h', '3 d', '13 d', '5 w', '3 mo', '2 y']);
+    expect(longAge(now - 12 * MIN, now)).toBe(t('git.age.ago', { age: '12 min' }));
+    expect(longAge(now, now)).toBe('now');
+  });
+});

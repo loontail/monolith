@@ -91,8 +91,6 @@ describe('tabs', () => {
       tab('doc', { chatId: 'c1', title: 'Plan' }),
       tab('file', { title: hostile, target }),
       tab('browser', { title: hostile, target }),
-      tab('diff', { title: hostile, target }),
-      tab('review', { title: hostile }),
       tab('git', { projectId: 'p1' }),
     ].map((t) => `${tabTitle(t)} ${tabTip(t)}`);
     for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
@@ -263,10 +261,10 @@ describe('what keys do', () => {
     expect(layout.tabs).toHaveLength(3);
   });
 
-  it('leave the chat’s own keys and Save to their areas', () => {
-    for (const id of ['chat.send', 'chat.newLine', 'card.allow', 'card.deny', 'chat.stop', 'save'] as const)
-      expect(runAction(id), id).toBe(false);
-    for (const id of ACTION_IDS.filter((a) => !/^(?:chat\.|card\.|save)/u.test(a))) {
+  it('leave the chat’s own keys and the file tab’s to their areas', () => {
+    const theirs = /^(?:chat\.|card\.|save|mode[A-Z]|jump)/u;
+    for (const id of ACTION_IDS.filter((a) => theirs.test(a))) expect(runAction(id), id).toBe(false);
+    for (const id of ACTION_IDS.filter((a) => !theirs.test(a))) {
       closeAll();
       expect(runAction(id), id).toBe(true);
     }

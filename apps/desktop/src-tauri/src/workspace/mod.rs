@@ -11,9 +11,13 @@
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
 //! - **Reads** (`fs_*`, `fs.rs`) take a root id and a relative path; the protocol
 //!   (`fsproto.rs`) serves the same files by URL. **`open_external`** (also `fs.rs`) hands a
-//!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`).
-//! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
-//!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
+//!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`);
+//!   `external_apps` says which of the editors this computer has.
+//! - **Writes** (`ops.rs`, W3-14): the editor's save, the save of an unsaved new file into a
+//!   folder of its project, and the Files view's New, Rename and move, Duplicate and Delete to
+//!   the Recycle Bin, through the crate's write path.
+//! - **Drafts** (`drafts.rs`, FE-3): text no save holds yet, in the protected data folder
+//!   `drafts`, which no `fs_*` read reaches.
 //! - **Previews** (`preview.rs`, W5-05): tables, documents, notebooks, archives and fonts as
 //!   plain models; `monolith-preview` parses, the crate's guard opens.
 //! - **Quick open and find in files** (`search.rs`, W4-05): the file index, the streamed
@@ -36,10 +40,10 @@ use crate::external;
 use crate::ipc::AppState;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
+pub mod drafts;
 pub mod fs;
 pub mod ops;
 pub mod preview;
-pub mod review;
 pub mod search;
 
 /// The deny rules for this user and data root.
@@ -88,6 +92,8 @@ pub fn fs_error(code: FsErrorCode) -> CommandError {
         FsErrorCode::Unsupported => (CommandErrorKind::Refused, "this variant of the format is not read here"),
         FsErrorCode::Invalid => (CommandErrorKind::InvalidValue, "invalid request"),
         FsErrorCode::Unavailable => (CommandErrorKind::Platform, "the file system call failed"),
+        FsErrorCode::Outside => (CommandErrorKind::Refused, "the place is not in a writable folder of the project"),
+        FsErrorCode::Full => (CommandErrorKind::Refused, "there is no more room for it"),
     };
     CommandError::new(kind, Some(code.as_str()), message)
 }

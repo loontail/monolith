@@ -1,0 +1,121 @@
+<script lang="ts">
+  // The files of a commit or a stash (docs/design/redesign/git.md 2.6, 2.9b): a click shows the diff in
+  // place of the graph.
+  import { CardList, ContextMenu, EmptyState } from '$lib/components/ui';
+  import type { ChangeEntry, DiffSource } from '$lib/git/api';
+  import { entryKey, sameSource } from '$lib/git/changes';
+  import { fileTarget, fullPath, openFile } from '$lib/git/open';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { copyText } from '$lib/workspace/external';
+  import FileList from './FileList.svelte';
+
+  interface Props {
+    projectId: string;
+    repo: RepoState;
+    files: readonly ChangeEntry[];
+    truncated: boolean;
+    source: (entry: ChangeEntry) => DiffSource;
+    /** The commit a version can be restored from. */
+    commit: string;
+  }
+
+  let { projectId, repo, files, truncated, source, commit }: Props = $props();
+  const t = i18n.t;
+
+  let list = $state<HTMLElement>();
+  const selected = (e: ChangeEntry) => repo.centre !== null && sameSource(source(e), repo.centre.source);
+  const open = (e: ChangeEntry) => repo.open(source(e));
+
+  function edit(e: ChangeEntry) {
+    const target = e.letter === 'D' ? null : fileTarget(projectId, repo.view, e.path);
+    if (target) openFile(target);
+  }
+
+  const rows = () => [...(list?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
+  function onkeydown(event: KeyboardEvent) {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
+    if (!row) return;
+    const all = rows();
+    const at = all.indexOf(row);
+    const to =
+      event.key === 'ArrowDown'
+        ? at + 1
+        : event.key === 'ArrowUp'
+          ? at - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? all.length - 1
+              : null;
+    if (to === null) return;
+    event.preventDefault();
+    all[Math.max(0, Math.min(all.length - 1, to))]?.querySelector<HTMLElement>('button')?.focus();
+  }
+  function onfocusin(event: FocusEvent) {
+    const on = event.target instanceof Element ? event.target.closest('[data-file-row]') : null;
+    if (!on) return;
+    for (const row of rows())
+      for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+  }
+
+  let menu = $state.raw<ChangeEntry | null>(null);
+  function oncontextmenucapture(event: MouseEvent) {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
+    menu = files.find((e) => entryKey(e) === row?.dataset.fileRow) ?? null;
+    if (menu) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+</script>
+
+{#if files.length === 0}
+  <CardList label={t('git.details.files')}>
+    <EmptyState scale="row" text={t('git.details.noFiles')} />
+  </CardList>
+{:else}
+  <ContextMenu.Root>
+    <ContextMenu.Trigger>
+      {#snippet child({ props })}
+        <div {...props} bind:this={list} {oncontextmenucapture} {onkeydown} {onfocusin}>
+          <FileList
+            label={t('git.details.files')}
+            entries={files}
+            {selected}
+            onopen={open}
+            ondblclick={edit}
+            more={truncated ? t('git.files.more') : undefined}
+            first
+          />
+        </div>
+      {/snippet}
+    </ContextMenu.Trigger>
+    <ContextMenu.Content label={menu?.path}>
+      {#if menu}
+        {@const entry = menu}
+        {@const target = fileTarget(projectId, repo.view, entry.path)}
+        {#if target && entry.letter !== 'D'}
+          <ContextMenu.Item onselect={() => openFile(target)}>{t('git.menu.openFile')}</ContextMenu.Item>
+        {/if}
+        <ContextMenu.Item keys="Enter" onselect={() => open(entry)}>
+          {t('git.menu.openDiff')}
+        </ContextMenu.Item>
+        {#if entry.submodule === null}
+          <ContextMenu.Item onselect={() => repo.open(source(entry), 'history')}>
+            {t('git.menu.history')}
+          </ContextMenu.Item>
+        {/if}
+        <ContextMenu.Item onselect={() => void repo.act({ op: 'restoreFrom', commit, path: entry.path })}>
+          {t('git.menu.restore')}
+        </ContextMenu.Item>
+        <ContextMenu.Divider />
+        <ContextMenu.Item onselect={() => void copyText(fullPath(repo.view, entry.path))}>
+          {t('git.menu.copyPath')}
+        </ContextMenu.Item>
+        <ContextMenu.Item onselect={() => void copyText(entry.path)}>
+          {t('git.menu.copyRelative')}
+        </ContextMenu.Item>
+      {/if}
+    </ContextMenu.Content>
+  </ContextMenu.Root>
+{/if}

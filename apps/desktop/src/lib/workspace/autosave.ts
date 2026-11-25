@@ -6,7 +6,10 @@
 // when the agent did change the file the save returns a conflict instead of overwriting it.
 // While a quit asks about unsaved files it is held: the user's answer decides about them, and
 // nothing that waited (an agent's write is over, the window lost the focus) saves before it.
-// The switch to turn autosave off ships with W4-02's drafts.
+// What it does not save (switched off, an unsaved new file, a guarded file, text from last time)
+// a draft holds (drafts.svelte.ts, files-editor.md 2.13).
+
+import { SvelteMap } from 'svelte/reactivity';
 
 /** Why a buffer may not autosave now. */
 export type AutosaveBlock =
@@ -14,12 +17,20 @@ export type AutosaveBlock =
   | 'agent'
   /** A save is running: check again after it. */
   | 'saving'
-  /** The disk changed under unsaved edits: only the user's choice in the banner writes. */
+  /** The disk changed under unsaved edits: only the user's choice in its strip writes. */
   | 'conflict'
   /** Read-only here (view-only, linked, decode errors, a read-only root or attribute). */
   | 'readOnly'
   /** The last save failed: wait for the next edit or an explicit save. */
-  | 'failed';
+  | 'failed'
+  /** Save automatically is off (Settings): the user saves. */
+  | 'off'
+  /** Agents read the file as they start: only the user's own save writes it. */
+  | 'guarded'
+  /** An unsaved new file: it has no place until the user gives it one. */
+  | 'untitled'
+  /** Edits from last time came back with the file: the user saves or discards them. */
+  | 'restored';
 
 export interface AutosaveTarget {
   readonly key: string;
@@ -43,8 +54,8 @@ export class Autosave {
   readonly #idle: number;
   readonly #retry: number;
   readonly #pending = new Map<string, unknown>();
-  /** Off only in tests and, from W4-02, by the user's switch. */
-  enabled = true;
+  /** The switch, as state: whether a file saves itself shows in its strips and drafts. */
+  readonly #switch = new SvelteMap<'on', boolean>();
   /** A quit asks ([`hold`]). */
   #held = false;
 
@@ -59,6 +70,15 @@ export class Autosave {
     this.#timers = timers;
     this.#idle = idleMs;
     this.#retry = retryMs;
+  }
+
+  /** The user's switch (Settings, Save automatically); on until it is set. */
+  get enabled(): boolean {
+    return this.#switch.get('on') ?? true;
+  }
+
+  set enabled(on: boolean) {
+    if (this.#switch.get('on') !== on) this.#switch.set('on', on);
   }
 
   /** The buffer changed: save it once it has been idle for a second. */

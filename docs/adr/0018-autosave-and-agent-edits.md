@@ -30,10 +30,12 @@ On by default: 1 s after the last edit, and at once when the editor loses focus 
 
 * across a conflict (only the user's choice in the banner writes);
 * while an agent writes the same file: a write tool started and not finished in a chat whose turn runs, or an open permission card for a write of that path. It checks again every 500 ms and saves once the write is over. If the agent did change the file, the version check turns that save into a conflict instead of an overwrite;
-* for a read-only file (view-only, linked, decoding errors, a read-only root; the read-only attribute asks in the banner);
+* for a read-only file (managed settings, linked, decoding errors, a read-only root; the read-only attribute asks in the banner);
+* for a guarded file (`.mcp.json`, `.claude/settings*.json`): only the user's own save writes it (ADR 0035);
+* for an unsaved new file, which has no place until the user's save gives it one, and for edits that came back from a draft until the user saves or discards them;
 * after a failed save, until the next edit or an explicit save.
 
-The switch to turn autosave off ships with W4-02's drafts, so an unsaved buffer always has a copy.
+Settings › Editor and terminal turns it off ("Save automatically"); then only the user saves, and closing an edited tab asks. Whatever it does not save, a draft holds (ADR 0035): written 500 ms after the last change and at a quit, back after a restart, deleted once the text is saved or discarded.
 
 ### Outside changes
 
@@ -51,16 +53,9 @@ CodeMirror stores lines without their breaks. An EOL map, a state field holding 
 
 A file whose bytes did not all decode (`meta.lossy`) opens read-only with "Reopen with encoding…": saving its replacement characters would change the file. Reopening with an encoding that decodes cleanly makes it editable, and saves use that encoding.
 
-### Reverting an agent's change (W4-03)
+### Reverting an agent's change (superseded)
 
-The review queue lists a chat's finished edits by turn and file. Each change is a hunk of the CLI's own patch (`structuredPatch`), or the Edit's own strings when the log has no patch. **Keep** marks a change reviewed and touches no file. **Revert** runs only on a click:
-
-* **What it finds.** The hunk's context and added lines must be in the file once, or exactly where the patch put them. With no such match, up to two context lines at each end may differ, if some context is left and the match is the only one; a deletion needs all its context. Anything else is "no longer in the file as Claude left it", and nothing is written. The nearest of several matches is never taken.
-* **What it writes.** The old lines in place of the new ones, in the file's encoding and BOM. Context lines keep their own breaks, restored lines take the majority break, the final newline changes only if the hunk changed it. Several changes of a file are one write, all or none.
-* **What it may write.** `review_write` takes only a file that one of the chat's own finished Edit, Write, MultiEdit or NotebookEdit calls named, inside the chat's roots, over exactly the version it read. Another chat's edits do not count, nor a branch's parent's. `review_trash` takes only a file the chat's own Write reported creating, while the disk has the version the review read and the text is still the one Claude wrote.
-* **Refused before any read or write:** unsaved edits in an open tab, and an agent's write in flight.
-
-The decisions are in the webview's storage (a convenience: losing them only brings changes back into the queue).
+The review queue of W4-03 is gone (docs/design/redesign/files-editor.md 3.1, package FE-1): reverting an agent's change is Git's Discard of files or lines, and outside a repository there is none. The chat keeps the list of files a turn changed and the CLI's own patches. Line breaks are converted only by the user's pick in the file popover, as one undoable edit.
 
 ### Consequences
 
