@@ -199,6 +199,14 @@ impl Store {
         )?;
         Ok(())
     }
+    /// The keys that start with `prefix`.
+    pub fn setting_keys(&self, prefix: &str) -> Result<Vec<String>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare_cached("SELECT key FROM settings WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
+        let keys = stmt.query_map([prefix], |row| row.get(0))?;
+        Ok(keys.collect::<rusqlite::Result<_>>()?)
+    }
     /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
     pub fn setting_delete(&self, key: &str) -> Result<()> {
         self.lock().execute("DELETE FROM settings WHERE key = ?1", [key])?;
