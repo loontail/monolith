@@ -6023,7 +6023,6 @@ export type ProfileView = ProfileView_Serialize | ProfileView_Deserialize;
 /**  One profile as the UI shows it. */
 export type ProfileView_Deserialize = {
 	profile: Profile_Deserialize,
-	isDefault: boolean,
 	signIn: SignInState,
 	/**  Why the sign-in is not usable, or what changed. */
 	message?: string | null,
@@ -6048,11 +6047,6 @@ export type ProfileView_Deserialize = {
 	 *  `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
 	 */
 	pendingIdentity?: string | null,
-	/**
-	 *  Signing in again replaces the login the user's own terminal and editor use (the
-	 *  adopted default login): the UI asks before it opens the sign-in terminal.
-	 */
-	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan?: AccountPlan | null,
 };
@@ -6060,7 +6054,6 @@ export type ProfileView_Deserialize = {
 /**  One profile as the UI shows it. */
 export type ProfileView_Serialize = {
 	profile: Profile_Serialize,
-	isDefault: boolean,
 	signIn: SignInState,
 	/**  Why the sign-in is not usable, or what changed. */
 	message: string | null,
@@ -6085,11 +6078,6 @@ export type ProfileView_Serialize = {
 	 *  `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
 	 */
 	pendingIdentity: string | null,
-	/**
-	 *  Signing in again replaces the login the user's own terminal and editor use (the
-	 *  adopted default login): the UI asks before it opens the sign-in terminal.
-	 */
-	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI last named (accounts.rs). */
 	plan: AccountPlan | null,
 };

@@ -56,7 +56,6 @@ export function mockView(
 ): ProfileView {
   return {
     profile,
-    isDefault: profile.id === 'default',
     signIn,
     message: null,
     wrongKind: false,
@@ -67,7 +66,6 @@ export function mockView(
     runningSessions: 0,
     loginTerminal: null,
     pendingIdentity: null,
-    reloginReplacesSystemLogin: profile.id === 'default',
     plan: null,
     ...extra,
   };
@@ -91,7 +89,6 @@ export function baseViews(
   if (!accounts) return views;
   return [
     ...views,
-    mockView(mockProfile('default', 'Terminal', '#108178', true, now), 'signedIn', now),
     mockView(mockProfile('mockold1', 'Old laptop', '#8457c9', true, now), 'signedOut', now),
     mockView(mockProfile('mockapi1', 'Console', '#5a5fd0', true, now), 'mismatch', now, {
       wrongKind: true,

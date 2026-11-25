@@ -122,7 +122,7 @@ export class AccountsStore {
     this.#deps.link().open(then);
   }
 
-  /** The account's sign-in; with running chats, and for the terminal's own, after a question. */
+  /** The account's sign-in; with running chats after a question. */
   async signInAgain(id: ProfileId, place: 'dialog' | 'card' = 'dialog'): Promise<void> {
     const link = this.#deps.link();
     if (!link.busy(id)) {
@@ -130,7 +130,7 @@ export class AccountsStore {
       await this.reload();
       const view = this.view(id);
       if (!view || view.removed) return;
-      if (view.runningSessions > 0 || view.reloginReplacesSystemLogin) {
+      if (view.runningSessions > 0) {
         this.ask('signInAgain', id, place);
         return;
       }

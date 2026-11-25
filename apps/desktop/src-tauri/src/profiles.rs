@@ -10,8 +10,9 @@
 //!   for a sign-out that cannot happen). Removing an account signs it out, then deletes the
 //!   folders Monolith created and
 //!   what is kept of it. An account with chats keeps its store row (read-only history, brief §5.4)
-//!   and is marked removed; one without is deleted. The login of the user's own terminal (the
-//!   profile `default`) is only forgotten: it is never signed out or deleted.
+//!   and is marked removed; one without is deleted. Nothing makes the profile `default` (the
+//!   login of the user's own terminal) any more; the guards stay: it is never signed out, and
+//!   its folder is never deleted.
 //!
 //! The sign-in state lives next to the profile in the settings table (`profile.state.<id>`); the
 //! store has no column for it yet.
@@ -77,7 +78,6 @@ pub(crate) fn state_key(id: &ProfileId) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct ProfileView {
     pub profile: Profile,
-    pub is_default: bool,
     pub sign_in: SignInState,
     /// Why the sign-in is not usable, or what changed.
     pub message: Option<String>,
@@ -98,9 +98,6 @@ pub struct ProfileView {
     /// to now (a hash of organization and e-mail hash, never the e-mail). Pass it to
     /// `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
     pub pending_identity: Option<String>,
-    /// Signing in again replaces the login the user's own terminal and editor use (the
-    /// adopted default login): the UI asks before it opens the sign-in terminal.
-    pub relogin_replaces_system_login: bool,
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
 }
@@ -136,7 +133,6 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         SignInState::NeedsSignIn
     });
     ProfileView {
-        is_default: profile.id.is_default(),
         sign_in,
         message: st.message,
         wrong_kind: sign_in == SignInState::Mismatch && st.wrong_kind,
@@ -147,7 +143,6 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         running_sessions: u32::try_from(rt.adapter.locks().running(&profile.id)).unwrap_or(u32::MAX),
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
-        relogin_replaces_system_login: profile.id.is_default(),
         plan: crate::accounts::load_meta(rt, &profile.id).plan,
         profile,
     }
@@ -847,8 +842,9 @@ mod tests {
         assert!(rt.db().unwrap().get_profile(&id).unwrap().unwrap().identity_pin.is_none());
     }
 
-    /// Review findings 14 and 15: the default login is never logged out (only forgotten),
-    /// shows the re-login warning flag, and a removal waits for running operations.
+    /// Review findings 14 and 15: the guards stay although nothing makes a `default` profile
+    /// any more: it is never logged out (only forgotten), and a removal waits for running
+    /// operations.
     #[test]
     fn the_default_login_is_forgotten_never_logged_out() {
         let (_tmp, rt) = runtime();
@@ -857,11 +853,6 @@ mod tests {
         p.label = "Existing login".into();
         rt.db().unwrap().upsert_profile(&p).unwrap();
         std::fs::create_dir_all(rt.adapter.config().paths.profile_tmp_dir(&default)).unwrap();
-        let v = view_of(&rt, &default).unwrap();
-        assert!(v.is_default && v.relogin_replaces_system_login);
-        let other = profile("ab12cd34", None);
-        rt.db().unwrap().upsert_profile(&other).unwrap();
-        assert!(!view_of(&rt, &other.id).unwrap().relogin_replaces_system_login);
 
         assert_eq!(begin_logout(&rt, &default).unwrap_err().code.as_deref(), Some("sharedLogin"));
         // A running check blocks the removal.

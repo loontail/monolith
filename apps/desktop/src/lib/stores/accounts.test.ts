@@ -15,7 +15,6 @@ const view = (id: string, over: Partial<ProfileView> = {}) =>
     signIn: 'signedIn',
     removed: false,
     runningSessions: 0,
-    reloginReplacesSystemLogin: false,
     ...over,
   }) as ProfileView;
 
@@ -85,12 +84,8 @@ describe('the account dialogs', () => {
     expect(w.store.busy).toBe(false);
   });
 
-  it('ask before signing in again over running chats, or over the terminal’s login', async () => {
-    const w = world([
-      view('work1234', { runningSessions: 1 }),
-      view('shared', { reloginReplacesSystemLogin: true }),
-      view('home5678'),
-    ]);
+  it('ask before signing in again over running chats, and only then', async () => {
+    const w = world([view('work1234', { runningSessions: 1 }), view('home5678')]);
     await w.store.load();
     await w.store.signInAgain('home5678', 'card');
     expect(w.link.again).toHaveBeenCalledExactlyOnceWith('home5678', 'card');
@@ -100,10 +95,6 @@ describe('the account dialogs', () => {
     expect(w.link.again).toHaveBeenCalledOnce();
     await w.store.confirm();
     expect(w.link.again).toHaveBeenLastCalledWith('work1234', 'dialog', true);
-
-    await w.store.signInAgain('shared');
-    expect(w.store.dialog?.kind).toBe('signInAgain');
-    w.store.dismiss();
     expect(w.link.again).toHaveBeenCalledTimes(2);
   });
 });

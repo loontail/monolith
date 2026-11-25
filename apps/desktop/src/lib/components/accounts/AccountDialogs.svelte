@@ -12,7 +12,6 @@
   let view = $derived(accounts.view(asked?.id));
   let account = $derived(view?.profile.label ?? '');
   let running = $derived(view?.runningSessions ?? 0);
-  let terminal = $derived(view?.isDefault === true);
   let danger = $derived(asked?.kind === 'signOut' || asked?.kind === 'remove');
 
   let title = $derived.by(() => {
@@ -34,7 +33,7 @@
       case 'remove': {
         const what = asked.kind === 'signOut' ? t('account.signOut.text') : t('account.remove.text');
         const stops = running === 1 ? t('account.stops.one') : t('account.stops.many', { count: running });
-        return [terminal ? t('account.remove.terminal') : what, ...(running > 0 ? [stops] : [])];
+        return [what, ...(running > 0 ? [stops] : [])];
       }
       case 'useIt':
         return [t('account.useIt.text', { account })];
@@ -43,7 +42,7 @@
           running === 1
             ? t('account.again.one', { account })
             : t('account.again.many', { account, count: running });
-        return [...(terminal ? [t('account.again.terminal')] : []), ...(running > 0 ? [stops] : [])];
+        return running > 0 ? [stops] : [];
       }
       default:
         return [];
