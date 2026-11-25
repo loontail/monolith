@@ -4,8 +4,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
-
 use monolith_adapter_claude::adapter::{AdapterConfig, BaseEnv, ClaudeAdapter};
 use monolith_core::{Paths, PolicyFlags, Profile, ProfileId, ProviderId, Timestamp};
 
@@ -36,7 +34,7 @@ fn a_poisoned_process_environment_never_reaches_a_child_built_from_the_user_defa
     }
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths { root: tmp.path().join("dh") };
-    let mut config = AdapterConfig::new(paths.clone(), "0.1.0-test", PathBuf::from(r"C:\x\relay.exe"), "salt".into());
+    let mut config = AdapterConfig::new(paths.clone(), "0.1.0-test", "salt".into());
     config.base_env = BaseEnv::UserDefault;
     let adapter = ClaudeAdapter::new(config, Err("no bridge".into()));
     let profile = Profile {

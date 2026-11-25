@@ -183,8 +183,6 @@ mod tests {
             permission_mode: None,
             model: None,
             effort: None,
-            cols: 80,
-            rows: 24,
         }
     }
 

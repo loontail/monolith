@@ -224,11 +224,9 @@ function Invoke-ScanSensitive {
 }
 
 function Invoke-PluginValidate {
-    # Brief 12.7 and A.4: validate the bridge template with an at-gate CLI. Runs only the
+    # Brief 12.7: validate the bridge template with an at-gate CLI. Runs only the
     # `plugin validate` subcommand (never a session) with the Appendix B environment, the
     # never-signed-in sandbox profile and a cwd under the dev scratch folder (brief 10.1).
-    # The A.4 allowlist check of the JSON report (hooks, calls, env reads) arrives with the
-    # bridge template; until then only exit code and `success` are checked.
     $plugin = Join-Path $repo 'plugins\claude-bridge'
     if (-not (Test-Path -LiteralPath $plugin -PathType Container)) {
         return (New-Result 'SKIP' 'no bridge plugin template at plugins/claude-bridge yet')

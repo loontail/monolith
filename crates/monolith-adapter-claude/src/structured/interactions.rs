@@ -5,7 +5,7 @@
 //!
 //! An MCP elicitation comes on the chat's own stdin and stdout (the `elicitation` control
 //! request) when no hook settled it: always where the structured plugin registers no
-//! `Elicitation` hook (`SessionOptions::chat_elicitation_hook` off, or the managed policy's
+//! `Elicitation` hook (`AdapterConfig::elicitation_hook` off, or the managed policy's
 //! `noHookRoute`), and otherwise whenever the bridge's hook did not answer. It is answered
 //! `{action, content?}` on a click; expiry, a changed runtime folder and an internal error
 //! decline it; `elicitation_complete` closes an open URL card without an answer.
@@ -40,6 +40,9 @@ pub(super) struct Card {
     pub(super) generation: u64,
     pub(super) expires_at: Option<Timestamp>,
 }
+
+/// How often a card's traffic re-checks the generated runtime files (ADR 0003 T2).
+const FILES_CHECK_MS: i64 = 2_000;
 
 impl ChatShared {
     /// Re-checks the generated runtime files (rate-limited, or at once with `force`). On a
@@ -329,7 +332,7 @@ impl ChatShared {
                     return;
                 }
                 let ts = now();
-                let timeout = i64::try_from(self.options.decision_timeout.as_millis()).unwrap_or(i64::MAX);
+                let timeout = i64::try_from(self.adapter.config().hook_hold.as_millis()).unwrap_or(i64::MAX);
                 let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
                 let version = lock(&self.cli_version).clone();
                 let ctx = DecisionContext {

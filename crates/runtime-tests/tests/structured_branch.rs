@@ -342,15 +342,12 @@ async fn a_fork_needs_the_parents_transcript_in_the_accounts_own_folder() {
 async fn a_terminal_era_conversation_continues_as_a_chat_through_a_branch() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    let config = profile.home_dir.clone().unwrap();
-    let pty = h.session(&profile);
-    assert_eq!(pty.transport, TransportKind::Pty);
-    let pty_id = pty.vendor_sessions[0].vendor_session_id.clone();
-    let (s, mut prec) = h.launch_with(&h.adapter, &profile, pty.clone(), None).await.unwrap();
-    ready(&mut prec).await;
-    s.stop().await.unwrap();
+    // A row stored before the structured chats, whose conversation ran in the CLI's own screen.
+    let (terminal, mut prec, pty_id, pty_file) = parent(&h, &profile).await;
+    terminal.stop().await.unwrap();
     prec.wait_kind(EventKind::ProcessExited).await;
-    let pty_file = transcript(&config, &pty_id).expect("the TUI wrote its transcript at SessionStart");
+    let mut pty = parent_session(&h, &profile, &terminal);
+    pty.transport = TransportKind::Pty;
     let before = sha256(&pty_file);
 
     let (chat, mut rec) = open(&h, &profile, branch_of(&h, &profile, &pty, &pty_id));

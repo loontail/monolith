@@ -10,9 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use monolith_core::{
-    AuthStatus, CommandSpec, IdentityPin, LoginFlow, PolicyFlags, Profile, ProfileId, ProviderId, Timestamp,
-};
+use monolith_core::{AuthStatus, CommandSpec, IdentityPin, PolicyFlags, Profile, ProfileId, ProviderId, Timestamp};
 
 use crate::adapter::{AdapterError, ClaudeAdapter};
 use crate::auth::{self, IdentityMismatch};
@@ -124,19 +122,16 @@ impl ClaudeAdapter {
     /// stays (hard constraint 1). The environment is the profile's, without the bridge.
     ///
     /// Plain `claude` ends at the TUI prompt, where the user could start an agent, so it
-    /// gets a generated `--settings` file in `runtime\login-<id>\` (no hooks, plugin,
-    /// statusline or bridge; the provider guard, the retention pin and the deny rules for
+    /// gets a generated `--settings` file in `runtime\login-<id>\` (no hooks, plugin or
+    /// bridge; the provider guard, the retention pin and the deny rules for
     /// other profiles and accounts) and the deny rules on `--disallowedTools`. The caller
     /// removes the folder when the terminal ends ([`Self::remove_login_runtime`]; the
     /// startup sweep catches leftovers). `claude auth login` runs no agent and gets none.
     pub fn login_command(&self, profile: &Profile, relogin: bool) -> Result<CommandSpec, AdapterError> {
         let cli = self.resolve_cli_blocking()?;
         let base = self.base_env()?;
-        let LoginFlow::Terminal(mut spec) =
-            profiles::login_flow(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?
-        else {
-            return Err(AdapterError::Invalid("no terminal login".into()));
-        };
+        let mut spec =
+            profiles::login_spec(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?;
         if relogin {
             spec.args = vec!["auth".into(), "login".into()];
             return Ok(spec);
@@ -159,12 +154,9 @@ impl ClaudeAdapter {
             other_profiles: &others,
             other_account_dirs: &other_account_dirs,
             other_account_files: &other_account_files,
-            relay_exe: &self.config.relay_exe,
             bridge_port: None,
-            otel_port: None,
             managed_cleanup: false,
             decision_timeout_s: crate::plugin::DEFAULT_DECISION_TIMEOUT_S,
-            structured: false,
             ultracode: false,
             checklist: false,
             choices: None,
@@ -192,11 +184,7 @@ impl ClaudeAdapter {
     pub fn login_process(&self, profile: &Profile) -> Result<LoginProcess, AdapterError> {
         let cli = self.resolve_cli_blocking()?;
         let base = self.base_env()?;
-        let LoginFlow::Terminal(spec) =
-            profiles::login_flow(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?
-        else {
-            return Err(AdapterError::Invalid("no terminal login".into()));
-        };
+        let spec = profiles::login_spec(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?;
         let cwd = spec.cwd.ok_or_else(|| AdapterError::Invalid("the sign-in needs a working folder".into()))?;
         let config = login_pipe_config(spec.program, spec.env, cwd);
         let child = monolith_pty::process::PipeChild::spawn(&config).map_err(|e| AdapterError::Spawn(e.to_string()))?;

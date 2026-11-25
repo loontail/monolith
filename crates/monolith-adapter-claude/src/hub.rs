@@ -8,12 +8,11 @@
 //! content). Rejected requests carry no session and go to the fault channel.
 //!
 //! Each route is a [`SessionQueue`]: bounded for observations ([`ROUTE_OBSERVATIONS`]
-//! queued at most; more are dropped and counted, and the session reports the count as a
-//! `bridgeDropped` warning), unbounded for decisions and their closes, which are never
-//! dropped (the bridge caps open decisions itself). One queue keeps the bridge's order.
+//! queued at most; more are dropped), unbounded for decisions and their closes, which are
+//! never dropped (the bridge caps open decisions itself). One queue keeps the bridge's order.
 //!
-//! Nothing that arrives here writes to a PTY, answers a decision or changes settings: the
-//! messages are observations handed to the session runtime.
+//! Nothing that arrives here prompts, answers a decision or changes settings: the messages
+//! are observations handed to the session runtime.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -22,7 +21,7 @@ use monolith_bridge::{Bridge, BridgeConfig, BridgeError, BridgeMessage, Decision
 use monolith_core::{RequestId, SessionId};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use crate::plugin::DECISION_EVENTS;
+use crate::plugin::HOOK_EVENTS;
 
 /// Observation messages one session's route holds before it drops new ones.
 pub const ROUTE_OBSERVATIONS: usize = 4096;
@@ -39,7 +38,6 @@ pub struct SessionQueue {
 struct QueueInner {
     items: VecDeque<BridgeMessage>,
     observations: usize,
-    dropped: u64,
     closed: bool,
 }
 
@@ -56,8 +54,8 @@ impl SessionQueue {
         self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Queues `msg`; an observation beyond the capacity is dropped and counted. Returns
-    /// false once the queue is closed.
+    /// Queues `msg`; an observation beyond the capacity is dropped. Returns false once the
+    /// queue is closed.
     pub fn push(&self, msg: BridgeMessage) -> bool {
         let mut q = self.lock();
         if q.closed {
@@ -66,7 +64,7 @@ impl SessionQueue {
         if is_decision(&msg) {
             q.items.push_back(msg);
         } else if q.observations >= self.capacity {
-            q.dropped += 1;
+            tracing::debug!("bridge observation dropped: the session is behind");
             return true;
         } else {
             q.observations += 1;
@@ -98,11 +96,6 @@ impl SessionQueue {
             }
             self.notify.notified().await;
         }
-    }
-
-    /// Observations dropped since the last call.
-    pub fn take_dropped(&self) -> u64 {
-        std::mem::take(&mut self.lock().dropped)
     }
 
     pub fn close(&self) {
@@ -140,13 +133,10 @@ impl std::fmt::Debug for BridgeHub {
     }
 }
 
-/// The bridge configuration the runtime uses: the defaults, with every decision event the
-/// generated plugin registers held (PermissionRequest and Elicitation).
+/// The bridge configuration the runtime uses: the defaults, with the events the generated
+/// plugin registers held open for the user's decision ([`HOOK_EVENTS`]).
 pub fn bridge_config() -> BridgeConfig {
-    BridgeConfig {
-        decision_events: DECISION_EVENTS.iter().map(|e| (*e).to_string()).collect(),
-        ..BridgeConfig::default()
-    }
+    BridgeConfig { decision_events: HOOK_EVENTS.iter().map(|e| (*e).to_string()).collect(), ..BridgeConfig::default() }
 }
 
 /// The session a message is attributed to (by its token); `None` for rejections and
@@ -155,10 +145,7 @@ fn session_of(msg: &BridgeMessage) -> Option<&SessionId> {
     match msg {
         BridgeMessage::Hook { session, .. }
         | BridgeMessage::Decision { session, .. }
-        | BridgeMessage::DecisionClosed { session, .. }
-        | BridgeMessage::Relay { session, .. }
-        | BridgeMessage::ModBatch { session, .. }
-        | BridgeMessage::Otlp { session, .. } => Some(session),
+        | BridgeMessage::DecisionClosed { session, .. } => Some(session),
         BridgeMessage::Rejected { .. } | BridgeMessage::Dropped { .. } => None,
     }
 }
@@ -282,8 +269,8 @@ mod tests {
         BridgeMessage::Hook { session: SessionId::new("s"), event: format!("e{n}"), body: serde_json::json!({}) }
     }
 
-    /// Review finding 10: a route holds a bounded number of observations, counts what it
-    /// drops, never drops a decision and keeps the order.
+    /// Review finding 10: a route holds a bounded number of observations, never drops a
+    /// decision and keeps the order.
     #[tokio::test]
     async fn session_queues_are_bounded_but_never_drop_decisions() {
         let q = SessionQueue::new(3);
@@ -298,8 +285,6 @@ mod tests {
         };
         assert!(q.push(decision));
         assert!(q.push(BridgeMessage::DecisionClosed { session: SessionId::new("s"), request: RequestId::new("r") }));
-        assert_eq!(q.take_dropped(), 2);
-        assert_eq!(q.take_dropped(), 0);
         let mut seen = Vec::new();
         while let Some(m) = q.try_recv() {
             seen.push(match m {
@@ -349,6 +334,6 @@ mod tests {
         let token = ca.hook_token.expose().to_string();
         let code = tokio::task::spawn_blocking(move || post(port, "/hooks/Stop", Some(&token), "{}")).await.unwrap();
         assert_eq!(code, 404);
-        assert!(bridge_config().is_decision_event("Elicitation"));
+        assert_eq!(bridge_config().decision_events, ["Elicitation"], "no other hook is ever held");
     }
 }

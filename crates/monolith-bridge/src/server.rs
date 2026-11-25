@@ -8,24 +8,21 @@
 //!    missing Origin checks, brief 9.7), and no `Upgrade`;
 //! 4. a known route;
 //! 5. `Authorization: Bearer <token>` matched in constant time against every registered
-//!    session's token for the route's role: the hook token for `/hooks`, `/relay` and
-//!    `/mod`, the OTLP token for `/v1/*`. The matching token names the session; ids in
-//!    the body are never used for attribution.
+//!    session's token. The matching token names the session; ids in the body are never used
+//!    for attribution.
 //!
 //! Any failure of 1-5 is answered 404 with an empty body, so an unauthenticated caller
 //! learns nothing, not even which routes exist (no 405, no CORS headers, no GET routes).
 //! After authentication: exactly one Content-Type, `application/json` (optionally
-//! `; charset=utf-8`) or exactly `application/x-protobuf` for OTLP, else 415; identity
-//! Content-Encoding else 415; the body cap, declared or streamed (chunked), else 413; a
-//! body slot of the session (`max_session_bodies`) and the whole body within
-//! `body_timeout`, else 503 or 408; a body that is not JSON or not the expected protobuf
-//! message gets 400. A session unregistered while its request was in flight gets 404.
+//! `; charset=utf-8`), else 415; identity Content-Encoding else 415; the body cap, declared
+//! or streamed (chunked), else 413; a body slot of the session (`max_session_bodies`) and the
+//! whole body within `body_timeout`, else 503 or 408; a body that is not JSON gets 400. A
+//! session unregistered while its request was in flight gets 404.
 //!
 //! Same-user rule (brief 3.11): everything that arrives is observation and is passed on as
 //! a `BridgeMessage`. The only answer with content is the body `Bridge::answer` hands to
-//! an open decision hook. Observation hooks are answered at once with an empty 200, so
-//! `MessageDisplay` (which holds the CLI's output until the hook returns) and `SessionEnd`
-//! (1.5 s budget) never wait on Monolith.
+//! an open decision hook. Observation hooks are answered at once with an empty 200, so none
+//! ever waits on Monolith.
 //!
 //! Locking: the session table's lock is taken before the queue's (messages of a session
 //! are queued under the table lock, so a registration change is ordered with them), never
@@ -51,82 +48,34 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
 use crate::limiter::{Admit, RejectLimiter};
 use crate::queue::{Push, Queue};
 use crate::token::{self, Token};
-use crate::{BridgeConfig, BridgeError, BridgeMessage, DecisionResponse, Result, SessionCredentials, otlp};
+use crate::{BridgeConfig, BridgeError, BridgeMessage, DecisionResponse, Result, SessionCredentials};
 
 const JSON: &str = "application/json";
-const PROTOBUF: &str = "application/x-protobuf";
-
-/// Weight counted per OTLP digest item in the message queue.
-const OTLP_ITEM_WEIGHT: usize = 128;
 
 pub(crate) type HttpResponse = Response<Full<Bytes>>;
 
-/// Which token a route takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Role {
-    Hook,
-    Otlp,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Route {
-    Hook(String),
-    Relay(String),
-    ModBatch,
-    Metrics,
-    Logs,
-}
-
 /// True for names accepted as a path segment: ASCII letters only, 1 to 64 characters
-/// (hook event names such as `SessionStart`, and `statusline`).
+/// (hook event names such as `Elicitation`).
 fn is_event_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
-impl Route {
-    fn parse(path: &str) -> Option<Route> {
-        match path {
-            "/mod/batch" => return Some(Route::ModBatch),
-            "/v1/metrics" => return Some(Route::Metrics),
-            "/v1/logs" => return Some(Route::Logs),
-            _ => {}
-        }
-        if let Some(e) = path.strip_prefix("/hooks/") {
-            return is_event_name(e).then(|| Route::Hook(e.to_string()));
-        }
-        if let Some(k) = path.strip_prefix("/relay/") {
-            return is_event_name(k).then(|| Route::Relay(k.to_string()));
-        }
-        None
-    }
-
-    fn role(&self) -> Role {
-        match self {
-            Route::Metrics | Route::Logs => Role::Otlp,
-            _ => Role::Hook,
-        }
-    }
-
-    fn cap(&self, config: &BridgeConfig) -> usize {
-        match self {
-            Route::Hook(_) | Route::Relay(_) => config.max_hook_body,
-            Route::ModBatch => config.max_mod_body,
-            Route::Metrics | Route::Logs => config.max_otlp_body,
-        }
-    }
+/// The event of `/hooks/{event}`, the only route.
+fn hook_event(path: &str) -> Option<&str> {
+    path.strip_prefix("/hooks/").filter(|e| is_event_name(e))
 }
 
-/// Exact media type check. JSON may carry `charset=utf-8` (whether the CLI appends a
-/// charset is undocumented, B2 HOOK-51); OTLP takes no parameters.
-fn content_type_ok(value: &str, want: &str, allow_charset: bool) -> bool {
+/// Exact media type check: JSON, which may carry `charset=utf-8` (whether the CLI appends a
+/// charset is undocumented, B2 HOOK-51).
+fn content_type_ok(value: &str) -> bool {
     let mut parts = value.split(';');
     let media = parts.next().unwrap_or_default().trim();
-    if !media.eq_ignore_ascii_case(want) {
+    if !media.eq_ignore_ascii_case(JSON) {
         return false;
     }
     parts.all(|p| {
         let p = p.trim();
-        p.is_empty() || (allow_charset && p.replace(' ', "").eq_ignore_ascii_case("charset=utf-8"))
+        p.is_empty() || p.replace(' ', "").eq_ignore_ascii_case("charset=utf-8")
     })
 }
 
@@ -209,8 +158,7 @@ enum Outcome {
 }
 
 struct Registration {
-    hook: Token,
-    otlp: Token,
+    token: Token,
     generation: u64,
     /// Body slots (`max_session_bodies`).
     bodies: Arc<Semaphore>,
@@ -338,12 +286,10 @@ impl Shared {
     }
 
     pub(crate) fn register(&self, session: &SessionId) -> Result<SessionCredentials> {
-        let hook = Token::generate().map_err(|e| BridgeError::Random(e.to_string()))?;
-        let otlp = Token::generate().map_err(|e| BridgeError::Random(e.to_string()))?;
-        let credentials = SessionCredentials { hook_token: hook.to_secret(), otlp_token: otlp.to_secret() };
+        let token = Token::generate().map_err(|e| BridgeError::Random(e.to_string()))?;
+        let credentials = SessionCredentials { hook_token: token.to_secret() };
         let registration = Registration {
-            hook,
-            otlp,
+            token,
             generation: self.generation.fetch_add(1, Ordering::Relaxed),
             bodies: Arc::new(Semaphore::new(self.config.max_session_bodies.max(1))),
             rejections: RejectLimiter::new(Instant::now()),
@@ -449,20 +395,16 @@ impl Shared {
         self.queue.push_observation(BridgeMessage::Rejected { reason: r.reason.to_string(), session }, 0);
     }
 
-    /// The session whose token for `role` equals `presented`. Every registration is
-    /// compared, each in constant time.
-    fn authenticate(&self, role: Role, presented: &[u8]) -> Option<Auth> {
+    /// The session whose token equals `presented`. Every registration is compared, each in
+    /// constant time.
+    fn authenticate(&self, presented: &[u8]) -> Option<Auth> {
         let t = self.table();
         if t.closed {
             return None;
         }
         let mut found = None;
         for (session, reg) in &t.sessions {
-            let token = match role {
-                Role::Hook => &reg.hook,
-                Role::Otlp => &reg.otlp,
-            };
-            if token.matches(presented) {
+            if reg.token.matches(presented) {
                 found = Some(Auth { session: session.clone(), generation: reg.generation, bodies: reg.bodies.clone() });
             }
         }
@@ -531,14 +473,14 @@ impl Shared {
 /// The service: every request, every method, every path.
 pub(crate) async fn dispatch(sh: &Arc<Shared>, req: Request<Incoming>) -> HttpResponse {
     let (parts, body) = req.into_parts();
-    let (route, auth) = match admit(sh, &parts) {
+    let (event, auth) = match admit(sh, &parts) {
         Ok(admitted) => admitted,
         Err(r) => {
             sh.reject(&r, None);
             return empty(r.status);
         }
     };
-    match serve(sh, &parts, body, route, &auth).await {
+    match serve(sh, &parts, body, event, &auth).await {
         Ok(response) => response,
         Err(r) => {
             sh.reject(&r, Some(&auth));
@@ -548,7 +490,7 @@ pub(crate) async fn dispatch(sh: &Arc<Shared>, req: Request<Incoming>) -> HttpRe
 }
 
 /// Checks 1-5: everything before authentication.
-fn admit(sh: &Shared, parts: &Parts) -> std::result::Result<(Route, Auth), Reject> {
+fn admit(sh: &Shared, parts: &Parts) -> std::result::Result<(String, Auth), Reject> {
     // 1. Target and method.
     if parts.uri.query().is_some() {
         return Err(Reject::hidden("query"));
@@ -571,11 +513,11 @@ fn admit(sh: &Shared, parts: &Parts) -> std::result::Result<(Route, Auth), Rejec
         return Err(Reject::hidden("upgrade"));
     }
     // 4. Route.
-    let route = Route::parse(parts.uri.path()).ok_or(Reject::hidden("path"))?;
+    let event = hook_event(parts.uri.path()).ok_or(Reject::hidden("path"))?;
     // 5. Token: names the session.
     let presented = bearer(&parts.headers).map_err(Reject::hidden)?;
-    let auth = sh.authenticate(route.role(), presented).ok_or(Reject::hidden("wrong-token"))?;
-    Ok((route, auth))
+    let auth = sh.authenticate(presented).ok_or(Reject::hidden("wrong-token"))?;
+    Ok((event.to_string(), auth))
 }
 
 /// Everything after authentication.
@@ -583,15 +525,11 @@ async fn serve(
     sh: &Arc<Shared>,
     parts: &Parts,
     body: Incoming,
-    route: Route,
+    event: String,
     auth: &Auth,
 ) -> std::result::Result<HttpResponse, Reject> {
-    let (want, charset) = match route.role() {
-        Role::Hook => (JSON, true),
-        Role::Otlp => (PROTOBUF, false),
-    };
     match single_header(&parts.headers, &header::CONTENT_TYPE) {
-        Ok(Some(ct)) if content_type_ok(ct, want, charset) => {}
+        Ok(Some(ct)) if content_type_ok(ct) => {}
         _ => return Err(Reject::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "content-type")),
     }
     match single_header(&parts.headers, &header::CONTENT_ENCODING) {
@@ -599,7 +537,7 @@ async fn serve(
         Ok(Some(e)) if e.trim().eq_ignore_ascii_case("identity") => {}
         _ => return Err(Reject::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "content-encoding")),
     }
-    let cap = route.cap(&sh.config);
+    let cap = sh.config.max_hook_body;
     let declared = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
     if declared.is_some_and(|n| n > cap as u64) {
         return Err(Reject::new(StatusCode::PAYLOAD_TOO_LARGE, "too-large"));
@@ -616,41 +554,14 @@ async fn serve(
         return Err(Reject::hidden("revoked"));
     }
     let weight = bytes.len();
-
-    let response = match route {
-        Route::Hook(event) => {
-            let body = parse_json(&bytes)?;
-            drop(bytes);
-            if sh.config.is_decision_event(&event) {
-                return Ok(decision(sh, auth, event, body, slot).await);
-            }
-            sh.emit(auth, BridgeMessage::Hook { session: auth.session.clone(), event, body }, weight)?;
-            empty(StatusCode::OK)
-        }
-        Route::Relay(kind) => {
-            let body = parse_json(&bytes)?;
-            sh.emit(auth, BridgeMessage::Relay { session: auth.session.clone(), kind, body }, weight)?;
-            empty(StatusCode::OK)
-        }
-        Route::ModBatch => {
-            let body = parse_json(&bytes)?;
-            sh.emit(auth, BridgeMessage::ModBatch { session: auth.session.clone(), body }, weight)?;
-            empty(StatusCode::OK)
-        }
-        Route::Metrics | Route::Logs => {
-            let (signal, digested) = match route {
-                Route::Metrics => ("metrics", otlp::digest_metrics(&bytes)),
-                _ => ("logs", otlp::digest_logs(&bytes)),
-            };
-            let (digest, items) = digested.map_err(|_| Reject::new(StatusCode::BAD_REQUEST, "bad-protobuf"))?;
-            let message = BridgeMessage::Otlp { session: auth.session.clone(), signal: signal.into(), digest };
-            sh.emit(auth, message, weight.saturating_add(items.saturating_mul(OTLP_ITEM_WEIGHT)))?;
-            // An empty Export*ServiceResponse encodes to zero bytes.
-            response(StatusCode::OK, Some(PROTOBUF), Bytes::new())
-        }
-    };
+    let body = parse_json(&bytes)?;
+    drop(bytes);
+    if sh.config.is_decision_event(&event) {
+        return Ok(decision(sh, auth, event, body, slot).await);
+    }
+    sh.emit(auth, BridgeMessage::Hook { session: auth.session.clone(), event, body }, weight)?;
     drop(slot);
-    Ok(response)
+    Ok(empty(StatusCode::OK))
 }
 
 /// Takes one of the session's body slots and reads the whole body, chunked or not,
@@ -802,38 +713,28 @@ mod tests {
 
     #[test]
     fn routes() {
-        assert_eq!(Route::parse("/hooks/PreToolUse"), Some(Route::Hook("PreToolUse".into())));
-        assert_eq!(Route::parse("/hooks/Pre-ToolUse"), None);
-        assert_eq!(Route::parse("/hooks/"), None);
-        assert_eq!(Route::parse("/hooks/a/b"), None);
-        assert_eq!(Route::parse("/hooks/.."), None);
-        assert_eq!(Route::parse(&format!("/hooks/{}", "a".repeat(65))), None);
-        assert_eq!(Route::parse("/relay/statusline"), Some(Route::Relay("statusline".into())));
-        assert_eq!(Route::parse("/mod/batch"), Some(Route::ModBatch));
-        assert_eq!(Route::parse("/mod/batch/"), None);
-        assert_eq!(Route::parse("/v1/metrics").map(|r| r.role()), Some(Role::Otlp));
-        assert_eq!(Route::parse("/v1/logs").map(|r| r.role()), Some(Role::Otlp));
-        assert_eq!(Route::parse("/v1/traces"), None);
-        assert_eq!(Route::parse("/"), None);
-        let c = BridgeConfig::default();
-        assert_eq!(Route::Hook("Stop".into()).cap(&c), 32 << 20);
-        assert_eq!(Route::Relay("statusline".into()).cap(&c), 32 << 20);
-        assert_eq!(Route::ModBatch.cap(&c), 4 << 20);
-        assert_eq!(Route::Logs.cap(&c), 2 << 20);
+        assert_eq!(hook_event("/hooks/PreToolUse"), Some("PreToolUse"));
+        assert_eq!(hook_event("/hooks/Pre-ToolUse"), None);
+        assert_eq!(hook_event("/hooks/"), None);
+        assert_eq!(hook_event("/hooks/a/b"), None);
+        assert_eq!(hook_event("/hooks/.."), None);
+        assert_eq!(hook_event(&format!("/hooks/{}", "a".repeat(65))), None);
+        // The hook route is the only one.
+        for path in ["/", "/hooks", "/relay/statusline", "/mod/batch", "/v1/metrics", "/v1/logs"] {
+            assert_eq!(hook_event(path), None, "{path}");
+        }
     }
 
     #[test]
     fn content_types() {
-        assert!(content_type_ok("application/json", JSON, true));
-        assert!(content_type_ok("Application/JSON; charset=UTF-8", JSON, true));
-        assert!(content_type_ok("application/json;charset=utf-8", JSON, true));
-        assert!(!content_type_ok("application/json; charset=latin1", JSON, true));
-        assert!(!content_type_ok("application/json; boundary=x", JSON, true));
-        assert!(!content_type_ok("text/plain", JSON, true));
-        assert!(!content_type_ok("application/jsonx", JSON, true));
-        assert!(content_type_ok("application/x-protobuf", PROTOBUF, false));
-        assert!(!content_type_ok("application/x-protobuf; charset=utf-8", PROTOBUF, false));
-        assert!(!content_type_ok("application/protobuf", PROTOBUF, false));
+        assert!(content_type_ok("application/json"));
+        assert!(content_type_ok("Application/JSON; charset=UTF-8"));
+        assert!(content_type_ok("application/json;charset=utf-8"));
+        assert!(!content_type_ok("application/json; charset=latin1"));
+        assert!(!content_type_ok("application/json; boundary=x"));
+        assert!(!content_type_ok("text/plain"));
+        assert!(!content_type_ok("application/jsonx"));
+        assert!(!content_type_ok("application/x-protobuf"));
     }
 
     #[test]
@@ -872,7 +773,7 @@ mod tests {
         let sh = Shared::new(1, BridgeConfig::default(), q);
         let session = SessionId::new("s");
         let creds = sh.register(&session).unwrap();
-        let old = sh.authenticate(Role::Hook, creds.hook_token.expose().as_bytes()).unwrap();
+        let old = sh.authenticate(creds.hook_token.expose().as_bytes()).unwrap();
         let message = || BridgeMessage::Hook { session: session.clone(), event: "Stop".into(), body: Value::Null };
         assert_eq!(sh.emit(&old, message(), 0), Ok(()));
         sh.register(&session).unwrap();

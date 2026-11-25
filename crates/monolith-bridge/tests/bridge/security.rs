@@ -16,7 +16,6 @@ struct Ctx {
     port: u16,
     host: String,
     hook: String,
-    otlp: String,
 }
 
 fn pre_tool_use() -> Vec<u8> {
@@ -30,7 +29,7 @@ fn assert_no_cors(r: &Response, name: &str) {
 /// Runs one request on a fresh bridge and checks the answer and the reported reason.
 async fn case(name: &str, config: BridgeConfig, build: impl Fn(&Ctx) -> Vec<u8>, status: u16, reason: &str) {
     let mut h = Harness::with_config(config).await;
-    let ctx = Ctx { port: h.port, host: h.host(), hook: h.hook_auth(), otlp: h.otlp_auth() };
+    let ctx = Ctx { port: h.port, host: h.host(), hook: h.hook_auth() };
     let r = h.send(&build(&ctx)).await;
     assert!(r.is_empty_status(status), "{name}: got {} with {} body bytes, want {status}", r.status, r.body.len());
     assert_no_cors(&r, name);
@@ -52,7 +51,7 @@ async fn reject(name: &str, build: impl Fn(&Ctx) -> Vec<u8>, status: u16, reason
 /// Runs one request that must pass and produce exactly one `Hook` message.
 async fn accept(name: &str, build: impl Fn(&Ctx) -> Vec<u8>) {
     let mut h = Harness::start().await;
-    let ctx = Ctx { port: h.port, host: h.host(), hook: h.hook_auth(), otlp: h.otlp_auth() };
+    let ctx = Ctx { port: h.port, host: h.host(), hook: h.hook_auth() };
     let r = h.send(&build(&ctx)).await;
     assert!(r.is_empty_status(200), "{name}: got {} with {} body bytes", r.status, r.body.len());
     assert_no_cors(&r, name);
@@ -127,41 +126,6 @@ async fn authentication_failures_are_404() {
         "multiple-auth",
     )
     .await;
-    reject(
-        "OTLP token on a hook route",
-        |c| post("/hooks/PreToolUse", &c.host, &[("Authorization", &c.otlp), JSON_CT], &pre_tool_use()),
-        404,
-        "wrong-token",
-    )
-    .await;
-    reject(
-        "OTLP token on the relay route",
-        |c| post("/relay/statusline", &c.host, &[("Authorization", &c.otlp), JSON_CT], b"{}"),
-        404,
-        "wrong-token",
-    )
-    .await;
-    reject(
-        "OTLP token on the mod route",
-        |c| post("/mod/batch", &c.host, &[("Authorization", &c.otlp), JSON_CT], b"{}"),
-        404,
-        "wrong-token",
-    )
-    .await;
-    reject(
-        "hook token on /v1/metrics",
-        |c| post("/v1/metrics", &c.host, &[("Authorization", &c.hook), PROTOBUF_CT], b""),
-        404,
-        "wrong-token",
-    )
-    .await;
-    reject(
-        "hook token on /v1/logs",
-        |c| post("/v1/logs", &c.host, &[("Authorization", &c.hook), PROTOBUF_CT], b""),
-        404,
-        "wrong-token",
-    )
-    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -210,13 +174,6 @@ async fn host_origin_and_upgrade_are_404() {
     reject(
         "Origin of the bridge itself",
         |c| req(&c.host, c, &[("Origin", &format!("http://{}", c.host))]),
-        404,
-        "origin",
-    )
-    .await;
-    reject(
-        "Origin on OTLP",
-        |c| post("/v1/metrics", &c.host, &[("Authorization", &c.otlp), PROTOBUF_CT, ("Origin", "null")], b""),
         404,
         "origin",
     )
@@ -283,16 +240,13 @@ async fn methods_paths_and_targets_are_404() {
     reject("root path", |c| authed("/", c), 404, "path").await;
     reject("empty event", |c| authed("/hooks/", c), 404, "path").await;
     reject("event with a dash", |c| authed("/hooks/Pre-ToolUse", c), 404, "path").await;
-    reject("dot segments", |c| authed("/hooks/../mod/batch", c), 404, "path").await;
+    reject("dot segments", |c| authed("/hooks/../hooks/Stop", c), 404, "path").await;
     reject("percent-encoded event", |c| authed("/hooks/Pre%54oolUse", c), 404, "path").await;
-    reject("trailing slash", |c| authed("/mod/batch/", c), 404, "path").await;
-    reject(
-        "traces are not served",
-        |c| post("/v1/traces", &c.host, &[("Authorization", &c.otlp), PROTOBUF_CT], b""),
-        404,
-        "path",
-    )
-    .await;
+    reject("trailing slash", |c| authed("/hooks/Stop/", c), 404, "path").await;
+    // The hook route is the only one: no relay, mod or OTLP endpoint.
+    for path in ["/relay/statusline", "/mod/batch", "/v1/metrics", "/v1/logs", "/v1/traces"] {
+        reject(path, |c| authed(path, c), 404, "path").await;
+    }
     reject("query string", |c| authed("/hooks/PreToolUse?x=1", c), 404, "query").await;
     reject("empty query string", |c| authed("/hooks/PreToolUse?", c), 404, "query").await;
     reject(
@@ -333,27 +287,6 @@ async fn content_type_and_encoding_are_415() {
         "content-encoding",
     )
     .await;
-    let otlp = |c: &Ctx, headers: &[(&str, &str)]| {
-        let mut all = vec![("Authorization", c.otlp.as_str())];
-        all.extend_from_slice(headers);
-        post("/v1/metrics", &c.host, &all, b"")
-    };
-    reject("OTLP with application/json", |c| otlp(c, &[JSON_CT]), 415, "content-type").await;
-    reject(
-        "OTLP with a charset",
-        |c| otlp(c, &[("Content-Type", "application/x-protobuf; charset=utf-8")]),
-        415,
-        "content-type",
-    )
-    .await;
-    reject(
-        "OTLP with application/protobuf",
-        |c| otlp(c, &[("Content-Type", "application/protobuf")]),
-        415,
-        "content-type",
-    )
-    .await;
-    reject("OTLP with gzip", |c| otlp(c, &[PROTOBUF_CT, ("Content-Encoding", "gzip")]), 415, "content-encoding").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -373,8 +306,7 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
         "too-large",
     )
     .await;
-    let small =
-        BridgeConfig { max_hook_body: 1024, max_mod_body: 1024, max_otlp_body: 1024, ..BridgeConfig::default() };
+    let small = BridgeConfig { max_hook_body: 1024, ..BridgeConfig::default() };
     let chunked = |path: &str, auth: &str, ct: &str, host: &str, chunks: &[usize]| {
         let mut r = format!(
             "POST {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: {auth}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
@@ -395,34 +327,9 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
     )
     .await;
     case(
-        "chunked OTLP body over the cap",
-        small.clone(),
-        |c| chunked("/v1/logs", &c.otlp, "application/x-protobuf", &c.host, &[4096]),
-        413,
-        "too-large",
-    )
-    .await;
-    case(
-        "declared mod batch over the cap",
-        small.clone(),
-        |c| post("/mod/batch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
-        413,
-        "too-large",
-    )
-    .await;
-    case(
-        "declared relay body over the hook cap",
+        "declared body over a small cap",
         small,
-        |c| post("/relay/statusline", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
-        413,
-        "too-large",
-    )
-    .await;
-    // The mod route keeps its own, smaller cap.
-    case(
-        "mod batch over the mod cap but under the hook cap",
-        BridgeConfig { max_mod_body: 1024, ..BridgeConfig::default() },
-        |c| post("/mod/batch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
+        |c| post("/hooks/PostToolBatch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
         413,
         "too-large",
     )
@@ -435,17 +342,10 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
     )
     .await;
     reject(
-        "relay body that is not JSON",
-        |c| post("/relay/statusline", &c.host, &[("Authorization", &c.hook), JSON_CT], b""),
+        "empty body",
+        |c| post("/hooks/Stop", &c.host, &[("Authorization", &c.hook), JSON_CT], b""),
         400,
         "bad-json",
-    )
-    .await;
-    reject(
-        "body that is not an OTLP message",
-        |c| post("/v1/metrics", &c.host, &[("Authorization", &c.otlp), PROTOBUF_CT], b"\xff\xff\xff\xff"),
-        400,
-        "bad-protobuf",
     )
     .await;
 }
@@ -493,26 +393,19 @@ async fn revoked_and_replaced_tokens_are_404() {
     assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
     assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
 
-    // Registering the same session again replaces both tokens.
+    // Registering the same session again replaces its token.
     let old = h.hook_auth();
-    let old_otlp = h.otlp_auth();
     h.creds = h.bridge.register_session(&h.session).expect("registers again");
     assert_ne!(old, h.hook_auth());
     let r = h.send(&post("/hooks/Stop", &h.host(), &[("Authorization", &old), JSON_CT], b"{}")).await;
     assert!(r.is_empty_status(404));
     assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
-    let r = h.send(&post("/v1/logs", &h.host(), &[("Authorization", &old_otlp), PROTOBUF_CT], b"")).await;
-    assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
     assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
     assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
 
-    // Unregistering revokes them.
+    // Unregistering revokes it.
     h.bridge.unregister_session(&h.session);
     let r = h.post_json("/hooks/Stop", &body).await;
-    assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
-    let r = h.post_otlp("/v1/metrics", b"").await;
     assert!(r.is_empty_status(404));
     assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
 
@@ -542,12 +435,7 @@ async fn tokens_are_fresh_and_never_in_messages() {
     let mut h = Harness::start().await;
     let other = SessionId::new("session-b");
     let b = h.bridge.register_session(&other).expect("registers");
-    let tokens = [
-        h.creds.hook_token.expose().to_string(),
-        h.creds.otlp_token.expose().to_string(),
-        b.hook_token.expose().to_string(),
-        b.otlp_token.expose().to_string(),
-    ];
+    let tokens = [h.creds.hook_token.expose().to_string(), b.hook_token.expose().to_string()];
     for t in &tokens {
         assert_eq!(t.len(), 64);
         assert!(t.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)));
@@ -555,11 +443,8 @@ async fn tokens_are_fresh_and_never_in_messages() {
     let mut unique = tokens.to_vec();
     unique.sort();
     unique.dedup();
-    assert_eq!(unique.len(), 4);
-    assert_eq!(
-        format!("{:?}", h.creds),
-        "SessionCredentials { hook_token: SecretToken([redacted]), otlp_token: SecretToken([redacted]) }"
-    );
+    assert_eq!(unique.len(), 2);
+    assert_eq!(format!("{:?}", h.creds), "SessionCredentials { hook_token: SecretToken([redacted]) }");
 
     // A body that quotes a token is passed on as-is (it is the sender's own data), but
     // nothing the bridge adds carries one: the Rejected reasons below never do.

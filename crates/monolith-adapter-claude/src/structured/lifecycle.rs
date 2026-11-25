@@ -477,7 +477,7 @@ impl ChatShared {
         extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
-        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode, Some(&choices)).await?;
+        let prepared = self.adapter.prepare(&req, &extra, settings_ultracode, Some(&choices)).await?;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
         // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
         // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
@@ -682,11 +682,10 @@ impl ChatShared {
         (mode.to_string(), events)
     }
 
-    /// Managed `allowManagedPermissionRulesOnly` (configured, or in the policy of the latest
-    /// launch): cards offer no rule-saving options (B2 HOOK-37, SET-25).
+    /// Managed `allowManagedPermissionRulesOnly` in the policy of the latest launch: cards
+    /// offer no rule-saving options (B2 HOOK-37, SET-25).
     pub(super) fn rules_only(&self) -> bool {
-        self.options.managed_rules_only
-            || lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
+        lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
     }
 
     pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {

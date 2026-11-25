@@ -52,7 +52,7 @@ export const commands = {
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
-	/**  Bridge, native helpers, running sessions and runtime warnings. */
+	/**  Bridge, pseudo console, running sessions and runtime warnings. */
 	runtimeStatus: (options?: InvokeOptions) => typedError<RuntimeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("runtime_status", undefined, options)),
 	/**  Every profile with its sign-in state (removed ones included, marked). */
 	profilesList: (options?: InvokeOptions) => typedError<ProfileView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("profiles_list", undefined, options)),
@@ -5793,7 +5793,6 @@ export type RuntimeStatus_Deserialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Deserialize[],
 };
@@ -5804,7 +5803,6 @@ export type RuntimeStatus_Serialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Serialize[],
 };
@@ -5838,10 +5836,9 @@ export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deseriali
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Deserialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -5851,10 +5848,9 @@ export type RuntimeWarning_Deserialize = {
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Serialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -6899,9 +6895,12 @@ export type TextMeta = {
 export type Timestamp = number;
 
 export type TransportKind = 
-/**  The vendor's interactive TUI in a pseudo console (default, brief 4.2). */
+/**
+ *  A chat in the vendor's TUI (before the structured chats): stored rows only, read-only,
+ *  continued as a branch.
+ */
 "pty" | 
-/**  Structured stdio JSON (e.g. `claude -p` stream-json; opt-in, brief 4.4). */
+/**  Structured stdio JSON (e.g. `claude -p` stream-json, ADR 0008). */
 "streamJson" | 
 /**  A long-lived app server (e.g. `codex app-server`, Appendix C). */
 "appServer" | 

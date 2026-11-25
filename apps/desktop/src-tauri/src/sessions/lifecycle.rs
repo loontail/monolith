@@ -135,8 +135,6 @@ pub(super) fn start_request(
         permission_mode: o.permission_mode.clone(),
         model: o.model.clone(),
         effort: o.effort.clone(),
-        cols: 120,
-        rows: 30,
     }
 }
 

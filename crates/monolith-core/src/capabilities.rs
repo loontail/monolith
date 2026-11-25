@@ -8,9 +8,10 @@ use crate::ids::ProviderId;
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum TransportKind {
-    /// The vendor's interactive TUI in a pseudo console (default, brief 4.2).
+    /// A chat in the vendor's TUI (before the structured chats): stored rows only, read-only,
+    /// continued as a branch.
     Pty,
-    /// Structured stdio JSON (e.g. `claude -p` stream-json; opt-in, brief 4.4).
+    /// Structured stdio JSON (e.g. `claude -p` stream-json, ADR 0008).
     StreamJson,
     /// A long-lived app server (e.g. `codex app-server`, Appendix C).
     AppServer,
@@ -54,23 +55,10 @@ pub struct Capabilities {
     pub background_work: bool,
     pub interactions: bool,
     /// A chat can continue in a new linked chat of the same account ("Branch chat", W3-12).
-    /// Continuing in another account is `AgentAdapter::fork_into` (W4-09).
     pub fork: bool,
     pub resume: bool,
     pub rate_limits: bool,
     pub structured_chat: bool,
-}
-
-/// Side channels that are live for one session (every channel is optional, brief 4.2).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct LiveChannels {
-    pub hooks: bool,
-    pub mod_events: bool,
-    pub statusline: bool,
-    pub otel: bool,
-    pub osc7501: bool,
 }
 
 /// Vendor policy encoded per provider (brief 6.3, Appendix C).

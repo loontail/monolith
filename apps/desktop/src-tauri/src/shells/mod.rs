@@ -5,8 +5,7 @@
 //! [`shell_env`] (the user's default block plus `TERM_PROGRAM=Monolith`, nothing from
 //! Monolith's own environment) and a kill-on-close job, so closing the app ends every
 //! shell and everything it started. The bundled ConPTY is used when it is there, with the
-//! inbox one as the fallback; the output is never parsed (`parse_output: false`) and the
-//! OSC 7501 probe is never answered: a shell is not a chat.
+//! inbox one as the fallback; the output is never parsed: a shell is not a chat.
 //!
 //! - **Not a chat.** Nothing here knows about chats, profiles or sign-in, and no session
 //!   module knows about shells (a source check in the tests). Chats keep no terminal
@@ -292,8 +291,6 @@ fn sink(shell: Arc<Shell>) -> EventSink {
     Box::new(move |event| match event {
         PtyEvent::Output(bytes) => shell.push_output(&bytes),
         PtyEvent::Exited(code) => shell.exited(code),
-        // Not reported with `parse_output: false`.
-        PtyEvent::Title(_) | PtyEvent::Bell | PtyEvent::Status(_) | PtyEvent::StatusProbe => {}
     })
 }
 
@@ -425,10 +422,6 @@ impl ShellHost {
         config.rows = rows;
         config.job = true;
         config.breakaway_ok = false;
-        // A shell's output is the user's: never parsed, and the OSC 7501 probe of a
-        // `claude` run there is not answered (it is not a Monolith chat).
-        config.parse_output = false;
-        config.answer_osc7501 = false;
         if let Some(dll) = &self.config.bundled_conpty {
             config.conpty = ConptySource::Bundled(dll.clone());
             match PtySession::spawn(config.clone(), sink(Arc::clone(shell))) {

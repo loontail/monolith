@@ -574,10 +574,6 @@ pub(crate) async fn start_sign_in(
                                     let _ = tx.send(code);
                                 }
                             }
-                            monolith_pty::PtyEvent::Title(_)
-                            | monolith_pty::PtyEvent::Bell
-                            | monolith_pty::PtyEvent::Status(_)
-                            | monolith_pty::PtyEvent::StatusProbe => {}
                         })
                     };
                     let adapter = Arc::clone(&rt.adapter);

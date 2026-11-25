@@ -29,8 +29,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use monolith_core::{
-    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, RateLimit, Session, SessionId, SessionStatus,
-    Timestamp, Worktree, WorktreeId,
+    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, Session, SessionId, SessionStatus, Timestamp,
+    Worktree, WorktreeId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -655,61 +655,6 @@ impl Store {
                 .collect::<rusqlite::Result<_>>()?,
         };
         requests.iter().map(|data| Ok(serde_json::from_str(data)?)).collect()
-    }
-
-    // Rate limits: latest value per profile and window wins (brief 8.6).
-    /// Stores `limit` unless a later observation (`observed_at`) is already stored. The
-    /// profile must exist.
-    pub fn upsert_rate_limit(&self, limit: &RateLimit) -> Result<()> {
-        if !limit.used_pct.is_finite() {
-            return Err(StoreError::Invalid(format!("used_pct {}", limit.used_pct)));
-        }
-        let window = enum_text(&limit.window)?;
-        self.write(|conn| {
-            let profile_exists: Option<i64> = conn
-                .query_row("SELECT 1 FROM profiles WHERE id = ?1", [limit.profile_id.as_str()], |row| row.get(0))
-                .optional()?;
-            if profile_exists.is_none() {
-                return Err(StoreError::NotFound(format!("profile {}", limit.profile_id)));
-            }
-            conn.execute(
-                "INSERT INTO rate_limits (profile_id, rate_window, used_pct, resets_at, observed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (profile_id, rate_window) DO UPDATE SET used_pct = excluded.used_pct,
-                     resets_at = excluded.resets_at, observed_at = excluded.observed_at
-                 WHERE excluded.observed_at >= rate_limits.observed_at",
-                params![
-                    limit.profile_id.as_str(),
-                    window,
-                    limit.used_pct,
-                    limit.resets_at.map(|t| t.0),
-                    limit.observed_at.0
-                ],
-            )?;
-            Ok(())
-        })
-    }
-    /// The latest value per window of a profile (five-hour, seven-day, other).
-    pub fn rate_limits(&self, profile: &ProfileId) -> Result<Vec<RateLimit>> {
-        let conn = self.lock();
-        let mut stmt = conn.prepare_cached(
-            "SELECT rate_window, used_pct, resets_at, observed_at FROM rate_limits WHERE profile_id = ?1
-             ORDER BY CASE rate_window WHEN 'fiveHour' THEN 0 WHEN 'sevenDay' THEN 1 ELSE 2 END, rate_window",
-        )?;
-        let rows = stmt.query_map([profile.as_str()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?, row.get::<_, Option<i64>>(2)?, row.get::<_, i64>(3)?))
-        })?;
-        rows.map(|row| {
-            let (window, used_pct, resets_at, observed_at) = row?;
-            Ok(RateLimit {
-                profile_id: profile.clone(),
-                window: enum_from_text(&window)?,
-                used_pct,
-                resets_at: resets_at.map(Timestamp),
-                observed_at: Timestamp(observed_at),
-            })
-        })
-        .collect()
     }
 
     // Search (FTS5 over prompts and agent text across all sessions and profiles).

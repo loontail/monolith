@@ -82,7 +82,7 @@ impl Chat {
                 c.env(k, v);
             }
         }
-        c.env("CLAUDE_CONFIG_DIR", &dirs.config).env("FAKE_CLAUDE_STEP_MS", "0").current_dir(&dirs.cwd);
+        c.env("CLAUDE_CONFIG_DIR", &dirs.config).current_dir(&dirs.cwd);
         c.args(ARGS).args(extra).envs(env.iter().copied());
         c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = c.spawn().unwrap();

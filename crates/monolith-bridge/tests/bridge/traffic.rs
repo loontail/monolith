@@ -1,4 +1,4 @@
-//! Valid traffic: relay and mod routes, attribution by token, keep-alive, many sessions at
+//! Valid traffic: attribution by token, keep-alive, many sessions at
 //! once, and the rejection rate limit under a flood.
 
 use std::collections::HashMap;
@@ -10,26 +10,6 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::client::{Harness, JSON_CT, find, hook_body, parse_response, post, send_raw};
-
-#[tokio::test(flavor = "multi_thread")]
-async fn relay_and_mod_routes_emit_their_messages() {
-    let mut h = Harness::start().await;
-    let start = hook_body("SessionStart", json!({ "source": "startup" }));
-    assert!(h.post_json("/relay/SessionStart", &start).await.is_empty_status(200));
-    assert_eq!(
-        h.next().await,
-        BridgeMessage::Relay { session: h.session.clone(), kind: "SessionStart".into(), body: start }
-    );
-    let status = json!({ "session_id": "vendor-session-1", "model": { "id": "m" }, "cost": { "total_cost_usd": 0.1 } });
-    assert!(h.post_json("/relay/statusline", &status).await.is_empty_status(200));
-    assert_eq!(
-        h.next().await,
-        BridgeMessage::Relay { session: h.session.clone(), kind: "statusline".into(), body: status }
-    );
-    let batch = json!({ "instance": "i", "seq": 1, "events": [{ "name": "turn.step", "extra": { "usage": { "input_tokens": 1 } } }] });
-    assert!(h.post_json("/mod/batch", &batch).await.is_empty_status(200));
-    assert_eq!(h.next().await, BridgeMessage::ModBatch { session: h.session.clone(), body: batch });
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn attribution_is_by_token_not_by_body() {

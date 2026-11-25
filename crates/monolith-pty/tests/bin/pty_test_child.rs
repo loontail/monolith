@@ -4,9 +4,9 @@
 //! - `echo`: prints `READY`, reads one line (cooked input), prints `got:<line>`, exits 7.
 //! - `size`: prints `READY`; for each input line `size` prints `SIZE <cols>x<rows>`;
 //!   `quit` exits 0.
-//! - `osc`: raw VT input; sends the OSC 7501 probe split over two writes, prints
-//!   `REPLIES:<what arrived on stdin, escaped>`, then titles, BEL and OSC 7501 reports,
-//!   then `DONE`; exits 0.
+//! - `osc`: raw VT input; sends an OSC query split over two writes, prints
+//!   `REPLIES:<what arrived on stdin within 500 ms, escaped>`, then titles, BEL and OSC
+//!   reports, then `DONE`; exits 0.
 //! - `env NAME...`: prints `ENV NAME=<value>` or `ENV NAME unset` for each name; exits 0.
 //! - `grandchild`: starts `sleep` detached (no console), prints `GRANDCHILD <pid>`, sleeps.
 //! - `sleep`: sleeps forever.
@@ -15,8 +15,6 @@
 //! - `count <bytes>`: prints `READY`, reads raw input until `<bytes>` bytes arrived, prints
 //!   `COUNT <n> <checksum>`; exits 0.
 //! - `exit <code>`: prints `bye`, exits with `<code>`.
-//! - `probe-wait`: raw input; prints `PROBING`, sends the probe and exits 0 once the
-//!   OSC 7501 reply arrived on stdin, 3 after 10 s without it.
 //! - `breakaway <secs>`: starts `sleep-for <secs>` detached with CREATE_BREAKAWAY_FROM_JOB,
 //!   prints `BREAKAWAY <pid>` or `BREAKAWAY failed <os error>`, then sleeps.
 //! - `sleep-for <secs>`: sleeps that long, then exits 0.
@@ -67,7 +65,6 @@ mod win {
                 say("bye");
                 arg(1).parse().unwrap_or(0)
             }
-            "probe-wait" => probe_wait(),
             "pipes" => pipes(),
             "breakaway" => breakaway(arg(1)),
             "sleep-for" => {
@@ -186,13 +183,13 @@ mod win {
                 }
             }
         });
-        // The probe, split over two writes.
+        // A query no terminal here answers, split over two writes.
         raw(b"\x1b]75");
         std::thread::sleep(Duration::from_millis(30));
         raw(b"01;?\x1b\\");
         let mut got = Vec::new();
-        let deadline = Instant::now() + Duration::from_millis(1500);
-        while Instant::now() < deadline && !got.ends_with(b"auth\x1b\\") {
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(20)) {
                 got.extend(chunk);
             }
@@ -239,33 +236,6 @@ mod win {
                 71
             }
         }
-    }
-
-    fn probe_wait() -> i32 {
-        raw_input();
-        say("PROBING");
-        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
-        std::thread::spawn(move || {
-            let mut stdin = std::io::stdin();
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = stdin.read(&mut buf) {
-                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
-        raw(b"\x1b]7501;?\x1b\\");
-        let mut got = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < deadline {
-            if got.windows(6).any(|w| w == b"auth\x1b\\") {
-                return 0;
-            }
-            if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(20)) {
-                got.extend(chunk);
-            }
-        }
-        3
     }
 
     fn breakaway(secs: &str) -> i32 {

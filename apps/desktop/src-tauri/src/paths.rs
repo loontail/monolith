@@ -43,8 +43,8 @@ pub fn all_dirs(paths: &Paths) -> Vec<PathBuf> {
 }
 
 /// Folders that get the protected DACL: the brief 9.4 list plus the UI webview data and
-/// the logs, which 9.5 also treats as sensitive, `bin\`, which holds the relay every
-/// session runs, and `lsp\`, which holds the language servers Monolith starts (ADR 0014).
+/// the logs, which 9.5 also treats as sensitive, `bin\`, the place of native helpers, and
+/// `lsp\`, which holds the language servers Monolith starts (ADR 0014).
 /// (Proposed for `Paths::protected_dirs`.)
 pub fn protected_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = paths.protected_dirs();

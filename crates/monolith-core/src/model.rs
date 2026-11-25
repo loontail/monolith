@@ -543,27 +543,6 @@ pub struct Usage {
     pub context_used_pct: Option<f64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub enum RateWindow {
-    FiveHour,
-    SevenDay,
-    Other,
-}
-
-/// Account-level plan usage, stored per profile; the latest value wins (brief 8.6).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct RateLimit {
-    pub profile_id: ProfileId,
-    pub window: RateWindow,
-    pub used_pct: f64,
-    pub resets_at: Option<Timestamp>,
-    pub observed_at: Timestamp,
-}
-
 /// The result of the vendor CLI's own status command (never read from credential files).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -596,17 +575,4 @@ pub struct Installation {
     /// The install Monolith launches: the first one at or above the gate.
     pub selected: Option<PathBuf>,
     pub gate: String,
-}
-
-/// A resumable vendor conversation found in a profile (history, sidebar import).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct SessionSummary {
-    pub vendor_session_id: String,
-    pub profile_id: ProfileId,
-    pub cwd: Option<PathBuf>,
-    pub title: Option<String>,
-    pub transcript_path: Option<PathBuf>,
-    pub updated_at: Option<Timestamp>,
 }

@@ -41,9 +41,8 @@ use std::time::Duration;
 use monolith_bridge::BridgeMessage;
 use monolith_core::{
     BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind,
-    InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, PtyHandle, RequestId,
-    SendOutcome, SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, UserInput,
-    VendorSessionRef,
+    InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, RequestId, SendOutcome,
+    SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
 };
 use monolith_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
@@ -56,7 +55,7 @@ use crate::hub::SessionQueue;
 use crate::locks::LaunchGuard;
 use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
 use crate::plugin::GeneratedSession;
-use crate::session::{EventBus, FILES_CHECK_MS, SessionOptions, now, remove_runtime_dir};
+use crate::session::{EventBus, SessionOptions, app_event, now, remove_runtime_dir, warning};
 use crate::stream::{self, ControlIn, Signal, StreamMapper};
 use crate::{trust, vendor};
 
@@ -131,14 +130,6 @@ fn policy(code: &str, message: impl std::fmt::Display) -> CoreError {
 
 fn invalid(message: impl std::fmt::Display) -> CoreError {
     CoreError::Invalid(format!("invalid: {message}"))
-}
-
-fn app_event(session: &SessionId, kind: EventKind, payload: Value) -> Event {
-    Event::new(session.clone(), now(), kind, EventSource::App, payload)
-}
-
-fn warning(session: &SessionId, code: &str, message: &str) -> Event {
-    app_event(session, EventKind::Warning, json!({ "code": code, "message": message }))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -774,17 +765,6 @@ impl SessionHandle for ChatSession {
 
     fn events(&self) -> EventStream {
         self.shared.bus.subscribe()
-    }
-
-    fn pty(&self) -> Option<PtyHandle> {
-        None
-    }
-
-    async fn send_input(&self, input: UserInput) -> monolith_core::Result<SendOutcome> {
-        let text = match input {
-            UserInput::Typed(t) | UserInput::Paste(t) => t,
-        };
-        self.send(ChatMessage { text, attachments: Vec::new() }).await
     }
 
     /// The user's answer on a card ([`ChatSession::answer_card`]).

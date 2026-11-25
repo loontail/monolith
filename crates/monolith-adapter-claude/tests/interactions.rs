@@ -1,5 +1,5 @@
-//! Interaction cards from decision-hook fixtures and the exact response bodies of each
-//! answer (brief §8.4, A.2; B2 HOOK-34, HOOK-37, HOOK-40, HOOK-101, CLN-49, CLN-53).
+//! Interaction cards from decision payloads and the exact response bodies of each answer
+//! (brief §8.4, A.2; B2 HOOK-34, HOOK-37, HOOK-40, HOOK-101, CLN-49, CLN-53).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -7,9 +7,8 @@ use std::path::Path;
 
 use monolith_adapter_claude::mapper::{
     AnswerError, DecisionContext, MAX_FREE_TEXT, MapContext, PendingInteraction, answer_body, check_response_body,
-    decision_response, map_decision,
+    map_decision,
 };
-use monolith_bridge::DecisionResponse;
 use monolith_core::{EventKind, InteractionAnswer, InteractionKind, OptionKind, RequestId, SessionId, Timestamp};
 use serde_json::{Value, json};
 
@@ -129,10 +128,6 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
     assert!(answer(&p, &sneaky)["hookSpecificOutput"]["decision"].get("updatedInput").is_none());
     assert_eq!(answer_body(&p, &pick("always-3")), Err(AnswerError::UnknownOption("always-3".into())));
     assert_eq!(answer_body(&p, &InteractionAnswer::hand_back()), Ok(None));
-    assert_eq!(
-        decision_response(answer_body(&p, &InteractionAnswer::hand_back()).unwrap()),
-        DecisionResponse::HandBack
-    );
 
     // Bypass is offered only when the user enabled it for the session and policy allows it.
     let with_bypass = card("PermissionRequest-bash", &c.decision(false, true));
@@ -196,9 +191,9 @@ fn structured_cards_let_the_user_pick_where_an_allow_rule_is_saved() {
         ),
         "no re-scoping where the card offered no picker"
     );
-    // Outside structured chats a destination is never taken.
-    let pty = card("PermissionRequest-bash", &c.decision(false, false));
-    assert!(matches!(answer_body(&pty, &with(Some("userSettings"))), Err(AnswerError::Invalid(_))));
+    // Without the scope picker a destination is never taken.
+    let plain = card("PermissionRequest-bash", &c.decision(false, false));
+    assert!(matches!(answer_body(&plain, &with(Some("userSettings"))), Err(AnswerError::Invalid(_))));
 
     // A session-only suggestion (the user's real Read card) can be saved for the project.
     let read = json!({ "hook_event_name": "PermissionRequest", "tool_name": "Read", "tool_input": { "file_path": "C:\\x\\a.txt" },

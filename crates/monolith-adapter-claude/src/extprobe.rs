@@ -119,8 +119,6 @@ impl ClaudeAdapter {
                 permission_mode: None,
                 model: None,
                 effort: None,
-                cols: 80,
-                rows: 24,
             },
             trusted_fingerprint: Some(trusted),
             resume: false,

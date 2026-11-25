@@ -1,20 +1,18 @@
 //! monolith-bridge: Monolith's loopback endpoints for the vendor CLI (brief 9.3, A.1-A.6).
 //!
 //! CONTRACT (owned by the lead; implemented in Phase 2 from spikes/bridge-probe):
-//! - One HTTP/1.1 server per app on 127.0.0.1:0. Routes: POST /hooks/{event}, POST
-//!   /relay/{kind} (exec-form SessionStart hook and statusline from monolith-relay), POST
-//!   /mod/batch, POST /v1/metrics and /v1/logs (OTLP http/protobuf).
+//! - One HTTP/1.1 server per app on 127.0.0.1:0, with one route: POST /hooks/{event} (the
+//!   HTTP hooks of the generated plugin).
 //! - Every request: exact Host `127.0.0.1:<port>` or `localhost:<port>`; any Origin header
 //!   is rejected; bearer token compared in constant time; exact Content-Type; body-size
 //!   caps; anything unauthenticated gets 404; no GET data routes; no CORS.
-//! - Tokens: 256-bit from the OS CSPRNG, one hook token and one OTLP token per session,
-//!   regenerated each launch, rejected after `unregister_session`. They exist only in
-//!   memory and in the child environment; `SecretToken` never prints its value.
+//! - Tokens: 256-bit from the OS CSPRNG, one hook token per session, regenerated each
+//!   launch, rejected after `unregister_session`. They exist only in memory and in the child
+//!   environment; `SecretToken` never prints its value.
 //! - Same-user rule (hard constraint 11): everything arriving here is observation. The
 //!   only thing that leaves is the HTTP response to an open decision hook
 //!   (`PermissionRequest`, `Elicitation`), produced by `answer` after a user click; the
-//!   default answer on timeout or shutdown is an empty 2xx (hand back to the terminal).
-//! - The OTLP receiver keeps an allowlist of attributes and never stores identity values.
+//!   default answer on timeout or shutdown is an empty 2xx (hand back to the CLI).
 //! - Messages reach the app through a bounded queue ([`BridgeReceiver`]); observations are
 //!   dropped (and reported as `Dropped`) when the app falls behind, decisions never are.
 //!
@@ -29,28 +27,21 @@
 //!   closes the listener and every connection at once, without answers.
 //! - The request checks and their order are documented in `server.rs`. Rejections before
 //!   authentication are 404; after it 415 (Content-Type, Content-Encoding other than
-//!   identity), 413 (declared or streamed body over the cap), 400 (not JSON, not the
-//!   expected protobuf message), 408 (body slower than `body_timeout`), 503 (more than
-//!   `max_session_bodies` bodies of one session in flight for longer than
-//!   `body_timeout`). Each rejection is reported as `BridgeMessage::Rejected` with a
+//!   identity), 413 (declared or streamed body over the cap), 400 (not JSON), 408 (body
+//!   slower than `body_timeout`), 503 (more than `max_session_bodies` bodies of one session
+//!   in flight for longer than `body_timeout`). Each rejection is reported as `BridgeMessage::Rejected` with a
 //!   stable reason code and, after authentication, the session; at most 20 per second
 //!   for unauthenticated requests together and 20 per second per session after it. The
 //!   first one after a suppressed burst is preceded by `Rejected { reason:
 //!   "suppressed:<n>" }` for the same bucket. Reason codes: query, absolute-target,
 //!   method, host, origin, upgrade, path, no-auth, multiple-auth, not-bearer,
 //!   empty-bearer, wrong-token, revoked, content-type, content-encoding, too-large,
-//!   body-read, body-timeout, busy, bad-json, bad-protobuf, too-many-decisions.
-//! - Body caps: `/hooks` and `/relay` take `max_hook_body` (32 MiB: decision and tool
-//!   hooks carry whole tool inputs and a 413 silently loses the event; the relay's stdin
-//!   cap is the same), `/mod/batch` `max_mod_body` (4 MiB, the mod's own `$.http.fetch`
-//!   limit), OTLP `max_otlp_body` (2 MiB). Real export sizes are unverified until spike
-//!   S2: the CLI exports logs every 2 s and metrics every 10 s (A.6) and the OTel JS SDK
-//!   batches at most 512 log records, so 2 MiB leaves room; a batch over it is refused
-//!   with 413 and lost, so raise the cap if S2 shows larger ones.
-//! - Attribution is by token only: the hook token authorizes /hooks, /relay and /mod, the
-//!   OTLP token only /v1/*. A request whose session is unregistered (or registered again)
-//!   before its message is queued gets 404 and only `Rejected { reason: "revoked" }`: the
-//!   registration is checked again under the session table's lock when the message is
+//!   body-read, body-timeout, busy, bad-json, too-many-decisions.
+//! - Body cap: `max_hook_body` (32 MiB: decision hooks carry whole tool inputs and a 413
+//!   silently loses the event).
+//! - Attribution is by token only. A request whose session is unregistered (or registered
+//!   again) before its message is queued gets 404 and only `Rejected { reason: "revoked" }`:
+//!   the registration is checked again under the session table's lock when the message is
 //!   queued, so no message of an old registration follows `unregister_session` or a new
 //!   `register_session`.
 //! - Decision hooks (`BridgeConfig::decision_events`, default `PermissionRequest` and
@@ -65,9 +56,6 @@
 //!   with an empty 200 at once and reported as `Rejected { reason: "too-many-decisions" }`.
 //!   If the message receiver is gone, decisions are handed back at once. Every other hook
 //!   gets an empty 200 at once and `Hook`.
-//! - OTLP: `Otlp { signal: "metrics" | "logs", digest }`; the digest format, its item cap
-//!   and the allowlist are documented in `otlp.rs`. The reply is 200 with an empty export
-//!   response and `Content-Type: application/x-protobuf`.
 //! - Nothing here logs a body, a header value or a token; tracing events carry counts,
 //!   session ids and reason codes only. hyper's own (unstable) tracing is refused at
 //!   compile time, and tests/bridge/logging.rs fails on any event from another crate.
@@ -81,7 +69,6 @@ compile_error!("monolith-bridge must not be built with hyper_unstable_tracing: h
 
 mod limiter;
 mod listener;
-mod otlp;
 mod queue;
 mod server;
 mod token;
@@ -92,14 +79,10 @@ use std::time::Duration;
 
 use monolith_core::{RequestId, SessionId};
 
-pub use otlp::{OTLP_MAX_ITEMS, PRESENT};
 pub use queue::BridgeReceiver;
 
-/// Environment variable that carries the session's hook token into the child (brief 9.3).
+/// Environment variable that carries the session's token into the child (brief 9.3).
 pub const ENV_BRIDGE_TOKEN: &str = "MONOLITH_BRIDGE_TOKEN";
-/// Environment variable that carries the bridge port into the child (not secret). The
-/// relay takes its port from its command line and refuses a different value here.
-pub const ENV_BRIDGE_PORT: &str = "MONOLITH_BRIDGE_PORT";
 
 /// Extra time `shutdown` allows the server task beyond `shutdown_grace` before it aborts
 /// it outright.
@@ -129,7 +112,7 @@ impl SecretToken {
         SecretToken(value)
     }
 
-    /// For the spawn environment only (MONOLITH_BRIDGE_TOKEN, OTEL_EXPORTER_OTLP_HEADERS).
+    /// For the spawn environment only (MONOLITH_BRIDGE_TOKEN).
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -144,19 +127,12 @@ impl std::fmt::Debug for SecretToken {
 #[derive(Debug)]
 pub struct SessionCredentials {
     pub hook_token: SecretToken,
-    pub otlp_token: SecretToken,
 }
 
 #[derive(Clone, Debug)]
 pub struct BridgeConfig {
-    /// Body cap of `/hooks/{event}` and `/relay/{kind}`; monolith-relay's stdin cap is the
-    /// same value.
+    /// Body cap of `/hooks/{event}`.
     pub max_hook_body: usize,
-    /// Body cap of `/mod/batch` (the mod's `$.http.fetch` limit, brief A.4).
-    pub max_mod_body: usize,
-    /// Body cap of `/v1/metrics` and `/v1/logs` (2 MiB; unverified against real exports
-    /// until spike S2, see the crate notes).
-    pub max_otlp_body: usize,
     /// How long a decision hook is held open before the empty hand-back answer; it must
     /// stay below the generated hooks' per-handler timeout (600 s, the CLI's default).
     pub decision_timeout: Duration,
@@ -196,8 +172,6 @@ impl Default for BridgeConfig {
     fn default() -> Self {
         BridgeConfig {
             max_hook_body: 32 << 20,
-            max_mod_body: 4 << 20,
-            max_otlp_body: 2 << 20,
             decision_timeout: Duration::from_secs(590),
             decision_events: vec!["PermissionRequest".to_string(), "Elicitation".to_string()],
             max_session_decisions: 16,
@@ -216,56 +190,24 @@ impl Default for BridgeConfig {
 #[derive(Clone, Debug, PartialEq)]
 pub enum BridgeMessage {
     /// A hook event that needs no answer (answered 2xx with an empty body at once).
-    Hook {
-        session: SessionId,
-        event: String,
-        body: serde_json::Value,
-    },
+    Hook { session: SessionId, event: String, body: serde_json::Value },
     /// A decision hook held open until `answer` or the timeout. Never dropped.
-    Decision {
-        session: SessionId,
-        request: RequestId,
-        event: String,
-        body: serde_json::Value,
-    },
+    Decision { session: SessionId, request: RequestId, event: String, body: serde_json::Value },
     /// A decision hook ended without an answer from the app (timeout, disconnect,
     /// unregister, re-register, shutdown). Exactly one per such decision; never dropped.
-    DecisionClosed {
-        session: SessionId,
-        request: RequestId,
-    },
-    Relay {
-        session: SessionId,
-        kind: String,
-        body: serde_json::Value,
-    },
-    ModBatch {
-        session: SessionId,
-        body: serde_json::Value,
-    },
-    /// Allowlisted OTLP attributes and values (no identity values).
-    Otlp {
-        session: SessionId,
-        signal: String,
-        digest: serde_json::Value,
-    },
+    DecisionClosed { session: SessionId, request: RequestId },
     /// Rejected requests are counted, never logged with their bodies. `session` is the
     /// token's session for rejections after authentication, `None` before it.
-    Rejected {
-        reason: String,
-        session: Option<SessionId>,
-    },
+    Rejected { reason: String, session: Option<SessionId> },
     /// `count` observation messages were dropped at this point of the stream because the
     /// receiver fell behind (`message_capacity`, `message_bytes`).
-    Dropped {
-        count: u64,
-    },
+    Dropped { count: u64 },
 }
 
 /// The answer to an open decision hook; built only from a user click (brief 8.4, A.2).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DecisionResponse {
-    /// Empty 2xx: the terminal answers ("Answer in terminal").
+    /// Empty 2xx: no decision; the CLI answers on its own.
     HandBack,
     /// A complete `hookSpecificOutput` JSON body produced by the adapter's mapper.
     Body(serde_json::Value),

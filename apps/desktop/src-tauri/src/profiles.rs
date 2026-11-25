@@ -503,10 +503,6 @@ async fn login_console(
                 let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
                 tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
             }
-            monolith_pty::PtyEvent::Title(_)
-            | monolith_pty::PtyEvent::Bell
-            | monolith_pty::PtyEvent::Status(_)
-            | monolith_pty::PtyEvent::StatusProbe => {}
         })
     };
     let adapter = Arc::clone(&rt.adapter);

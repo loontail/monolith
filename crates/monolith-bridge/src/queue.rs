@@ -1,6 +1,6 @@
 //! The bounded message queue between the bridge and the app.
 //!
-//! Observation messages (`Hook`, `Relay`, `ModBatch`, `Otlp`, `Rejected`) are capped twice:
+//! Observation messages (`Hook`, `Rejected`) are capped twice:
 //! by count (`BridgeConfig::message_capacity`) and by weight (`message_bytes`, the raw
 //! request size plus a fixed overhead per message). One that does not fit is dropped and
 //! counted; the gap is reported in place, as `BridgeMessage::Dropped { count }`, so the

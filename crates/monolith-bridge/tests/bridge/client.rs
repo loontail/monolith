@@ -198,10 +198,6 @@ impl Harness {
         format!("Bearer {}", self.creds.hook_token.expose())
     }
 
-    pub fn otlp_auth(&self) -> String {
-        format!("Bearer {}", self.creds.otlp_token.expose())
-    }
-
     pub async fn send(&self, request: &[u8]) -> Response {
         send_raw(self.port, request).await.expect("a response")
     }
@@ -210,12 +206,6 @@ impl Harness {
     pub async fn post_json(&self, path: &str, body: &Value) -> Response {
         let auth = self.hook_auth();
         self.send(&post(path, &self.host(), &[("Authorization", &auth), JSON_CT], body.to_string().as_bytes())).await
-    }
-
-    /// An authenticated protobuf POST with the session's OTLP token.
-    pub async fn post_otlp(&self, path: &str, body: &[u8]) -> Response {
-        let auth = self.otlp_auth();
-        self.send(&post(path, &self.host(), &[("Authorization", &auth), PROTOBUF_CT], body)).await
     }
 
     /// The next message; fails the test after `WAIT`.

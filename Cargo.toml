@@ -61,8 +61,6 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"
 http-body-util = "0.1.5"
 bytes = "1.12.2"
 subtle = "2.6.1"
-prost = "0.14.6"
-opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
 tempfile = "3.27.0"
 # The workspace service (W3-06a; ide 4-5): one watcher per root on notify's raw
 # ReadDirectoryChangesW watcher (no debouncer: its Windows file-ID cache walks every root

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use monolith_core::{
     BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind,
-    PolicyFlags, ProviderId, RateWindow, RepoInfo, RequestId, TransportKind, TurnId, VendorSessionRef,
+    PolicyFlags, ProviderId, RepoInfo, RequestId, TransportKind, TurnId, VendorSessionRef,
 };
 use serde_json::json;
 
@@ -82,16 +82,6 @@ fn request(id: &str, session: &str) -> InteractionRequest {
         }],
         form: None,
         expires_at: None,
-    }
-}
-
-fn rate(profile: &str, window: RateWindow, used_pct: f64, observed: i64) -> RateLimit {
-    RateLimit {
-        profile_id: ProfileId::new(profile),
-        window,
-        used_pct,
-        resets_at: Some(Timestamp(observed + 18_000_000)),
-        observed_at: Timestamp(observed),
     }
 }
 
@@ -338,7 +328,11 @@ fn profile_crud() -> TestResult {
 fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> TestResult {
     let store = seeded()?;
     let alpha = ProfileId::new("alpha");
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
+    // A row of a version that still recorded limits there.
+    store.lock().execute(
+        "INSERT INTO rate_limits (profile_id, rate_window, used_pct, resets_at, observed_at) VALUES ('alpha', 'fiveHour', 10.0, NULL, 1)",
+        [],
+    )?;
     assert!(matches!(store.delete_profile(&alpha), Err(StoreError::Invalid(_))));
     assert!(store.get_profile(&alpha)?.is_some());
 
@@ -346,7 +340,6 @@ fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> Tes
     store.delete_session(&sid("s2"))?;
     store.delete_profile(&alpha)?;
     assert_eq!(store.get_profile(&alpha)?, None);
-    assert!(store.rate_limits(&alpha)?.is_empty());
     assert_eq!(count(&store, "SELECT count(*) FROM rate_limits"), 0);
     store.delete_profile(&alpha)?;
     assert_eq!(store.list_profiles()?.len(), 1);
@@ -825,41 +818,6 @@ fn interactions_projection() -> TestResult {
     assert!(matches!(store.upsert_interaction(&moved, InteractionState::Open), Err(StoreError::Invalid(_))));
     assert!(matches!(
         store.upsert_interaction(&request("r-x", "nope"), InteractionState::Open),
-        Err(StoreError::NotFound(_))
-    ));
-    Ok(())
-}
-
-// Rate limits
-
-#[test]
-fn rate_limits_keep_the_latest_observation() -> TestResult {
-    let store = seeded()?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::SevenDay, 50.0, 1000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 20.0, 3000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 15.0, 2000))?; // older, arrives late
-    assert_eq!(
-        store.rate_limits(&ProfileId::new("alpha"))?,
-        vec![rate("alpha", RateWindow::FiveHour, 20.0, 3000), rate("alpha", RateWindow::SevenDay, 50.0, 1000)]
-    );
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 30.0, 3000))?; // same instant: the later write wins
-    store.upsert_rate_limit(&RateLimit { resets_at: None, ..rate("alpha", RateWindow::Other, 1.5, 10) })?;
-    let limits = store.rate_limits(&ProfileId::new("alpha"))?;
-    assert_eq!(
-        limits.iter().map(|l| l.window).collect::<Vec<_>>(),
-        [RateWindow::FiveHour, RateWindow::SevenDay, RateWindow::Other]
-    );
-    assert_eq!(limits[0].used_pct, 30.0);
-    assert_eq!(limits[2].resets_at, None);
-    assert!(store.rate_limits(&ProfileId::new("beta"))?.is_empty());
-
-    assert!(matches!(
-        store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, f64::NAN, 9000)),
-        Err(StoreError::Invalid(_))
-    ));
-    assert!(matches!(
-        store.upsert_rate_limit(&rate("ghost", RateWindow::FiveHour, 1.0, 1)),
         Err(StoreError::NotFound(_))
     ));
     Ok(())
