@@ -95,6 +95,7 @@ Found on the way: opened at a step by a key, the + menu gave the focus to the st
 |---|---|
 | `check.ps1` (full) | 11 of 12 at once. js-test failed in `dev/mocks/scenes.test.ts`, which ran past vitest's 5 s while it imported every scene file under load. It passed alone three times (0.7 s, 0.8 s, 0.9 s), and a rerun of the step passed (2145 and 92). The test now has a 30 s timeout with the same assertions. |
 | `pnpm -C apps/desktop exec vitest run` | 2145 pass |
+| `check.ps1` (full) on 2b76dd15 with the timeout | 12 of 12 passed (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate) |
 
 ## Deviations
 
