@@ -1,64 +1,55 @@
-# Permissions view and the elicitation route
+# Permission rules and the elicitation route
 
-Date: 2026-11-24. Status: built in W3-07 (roadmap W3-07; L2, D1, L20). ADRs: 0009 (control-request classes, D1) and 0016 (elicitation route, proposed until V2 Q17).
+Date: 2026-11-25. §1 is CT-3's ([ADR 0032](../adr/0032-settings-files-edited-on-a-click.md), [redesign/context-tools.md](redesign/context-tools.md) 2.9, 6.8, 6.9); §2 was built in W3-07 (L20, ADR 0016, proposed until V2 Q17).
 
-Hard constraints: C4 (only the user's click answers a card; a view reads only while it is open), C8 (`noHookRoute` degrades the elicitation route), C9 (the bridge template only loses a hook), C11 (one network route less), brief §9.4 (Monolith adds no allow rules).
+Hard constraints: C4 (a rule is removed by a click, a card is answered by one), C8 (the organization's rules are listed and never written; `noHookRoute` degrades the elicitation route), C9 (the bridge template only loses a hook), C11 (nothing from a bridge, a hook or the agent reaches a writing command), brief §9.4 (Monolith adds no allow rules).
 
-## 1. The Permissions view (read-only)
+## 1. Settings, Permissions
 
-**What it shows.** The rules a chat's CLI applies, as `list_permission_rules` reports them (protocol.md §1.8; sdk.d.ts:5125-5137, 5350-5373, 6141-6175): every rule with its behavior (allow, ask, deny), source and editability; the workspace folders; managed-only; the settings files the CLI skipped; and whether the CLI cut the answer (`withheld`).
+**What it lists.** The rules of the files, not of a process: the organization's (`policy::managed_rules`, the managed sources in force), the account's `settings.json`, and `.claude\settings.json` and `.claude\settings.local.json` of every project whose folder exists (at most 100). No chat, no CLI process and no sign-in is needed. Not listed: the grants of a running chat and Monolith's own launch protections, which end with the process. Nothing asks the CLI for its rules any more (`list_permission_rules` has no request, no call and no fake).
 
-**No write path (roadmap L2).** Monolith never writes a permission rule. A rule reaches a settings file only through the user's answer on a card, which the CLI saves itself (chat-structured.md §3). No IPC command, typed control request or UI control changes a rule: `FlagSettings` refuses `permissions`, `update_settings` has no variant, and two tests pin the command list (`sessions::permissions::tests::no_app_command_writes_a_permission_rule`, vitest "no save IPC").
+**Order.** Organization, all projects, the projects by name (the shared file before the user's own), each as its file has it; at most 2,000 rules, then `truncated` and one line under the list.
 
-**When it reads (D1, ADR 0009).** Only while a Permissions view is open and on screen, and the chat's process is ready:
-- when the view opens (the panel's Permissions tab is the shown tab; Settings › Permissions is the shown section; another chat; a new process);
-- on its Refresh click.
+**X and Undo.** X takes that one list entry out of the file it came from ([ADR 0032](../adr/0032-settings-files-edited-on-a-click.md)); the row stays where it stood, struck, with "Removed" and Undo, until the page or the account changes. Undo writes the rule back between its old neighbours, byte for byte where nothing else changed. A file that changed since it was read is `settingsChanged`: nothing is written, the list is read again and the row says "The file changed. Try again." The organization's rows have the X in its place, disabled ("Set by your organization"). Under `allowManagedPermissionRulesOnly` the other rows are faint with "Not used"; their X works.
 
-No timer, no hidden chat, no always-visible chip. The runtime adds the subtype's 1 s floor (`ControlSubtype::min_interval`): a faster call is refused before a write (`tooSoon`), and the UI keeps the list it has.
+**Elsewhere rules are written by the CLI alone**: the user's answer on a card ("Always allow"), chat-structured.md §3. `FlagSettings` still refuses `permissions`, and no command adds a rule: `only_the_settings_page_removes_rules` pins the command list.
 
-### 1.1 Adapter and IPC
+### 1.1 Core and IPC
+
+| Part | Where |
+|---|---|
+| `RuleRow`, `RulesView`, `RuleRef` | `monolith_core::permissions` |
+| `SettingsPlace` (user, project, local, managed), `ToolScope`, `FileProblem` | `monolith_core::tools` (shared with Tools and Context) |
+| the list | `monolith_adapter_claude::rules::list` |
+| the writer | `settings_edit`, `json_edit`, `monolith_workspace::held` |
+| around an edit: the file a page means, Git's exclude line, the trust record, `tools-changed` | desktop `settings_files.rs` (`edit`) |
+| the commands and the removals of this run | desktop `permission_rules.rs` |
 
 ```rust
-// crates/monolith-adapter-claude/src/structured/permissions.rs
-pub async fn ChatSession::permission_rules(&self, by: &ViewOpen) -> Result<Option<PermissionRules>, CoreError>
-// apps/desktop/src-tauri/src/sessions/permissions.rs (in ipc/acl_commands.rs)
-#[tauri::command] async fn session_permission_rules(session_id: SessionId)
-    -> Result<Option<PermissionRules>, CommandError>   // ts: commands.sessionPermissionRules(sessionId)
+permission_rules_list(profile_id) -> RulesView
+permission_rule_remove(profile_id, rule: RuleRef, own_setup_confirmed) -> RuleRemoved { etag, undo }
+permission_rule_restore(profile_id, undo, own_setup_confirmed) -> RuleRestored { before, etag, index }
+tools_show_file(profile_id, file: SettingsPlace) -> Option<ShownFile { root, path }>
 ```
 
-- `None`: the chat has no ready process; nothing was asked.
-- Refusals: `tooSoon` (nothing written), `controlRequestRefused` (the CLI does not offer it, or answered with an error; a `controlRequestRefused {subtype: "list_permission_rules", direction: "toCli", reason}` event follows), `controlFailed` (no answer in time).
-- The handler is the only place that creates `ViewOpen::visible("session_permission_rules")` (`user_actions_come_only_from_click_handlers`).
+- A rule's `raw` is verbatim, at most 4,000 characters, hidden characters included (the UI shows them as tokens).
+- `undo` is the core's name for a removal of this run: at most 500, the account's own, gone with the app. The rule's text and place stay in the core.
+- `before` tells the page that something else changed the file: it reads the list again.
+- Codes: `settingsChanged`, `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsReadOnly`, `settingsLink`, `settingsBusy`, `settingsVerify`, `managed`, `notFound`, `ownSetup`, `denied`; and `signInRunning`, `profileOperationRunning`, `devCdpActive`, `quitting` as elsewhere.
+- `tools-changed {profileId, projectId}` after every edit, without content.
+- Logs carry the operation's kind, the account and the code; counts for a read. No rule, path or parser message.
 
-### 1.2 `PermissionRules` (`monolith_core::permissions`, built by `stream::permissions::rules`)
+### 1.2 UI
 
-| Field | Type | Notes |
-|---|---|---|
-| `rules` | `PermissionRule[]` | at most 500; a row without a known behavior or a rule is dropped |
-| `rules[].behavior` | `allow` \| `ask` \| `deny` | |
-| `rules[].source` | string | the CLI's: `session`, `cliArg`, `localSettings`, `projectSettings`, `userSettings`, `policySettings`, `flagSettings`, `command`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a newer one (kept, 32 bytes) |
-| `rules[].rule` | string | verbatim, capped at 1000 bytes; hidden characters stay (the UI shows them as tokens) |
-| `rules[].description` | `{prefix, emphasis?, suffix?}` \| null | the CLI's reading; `emphasis` verbatim, the rest cleaned |
-| `rules[].editability` | `persistent` \| `session` \| `readonly` | an unknown value reads as `readonly` |
-| `rules[].notInEffect` | bool | managed-only ignores this rule |
-| `workspaceDirectories` | `{path, source}[]` | at most 100; `cliArg` are the chat's `--add-dir` folders |
-| `originalCwd` | string \| null | `null` when withheld |
-| `managedOnly` | bool | managed `allowManagedPermissionRulesOnly` |
-| `errors` | `{file?, path, message}[]` | at most 50; skipped settings files |
-| `withheld` | bool | the CLI cut the answer |
-| `truncated` | bool | Monolith's caps dropped entries |
-| `readAt` | ms | when the answer came |
+`components/settings/permissions/PermissionsPage.svelte`, `RuleRow.svelte`; `stores/rules.svelte.ts` (read when the page opens or its account changes, nothing on a timer), `lib/permissions/model.ts` (the list over removals, Undo and a read in between), `lib/permissions/describe.ts` (a rule in words: only forms whose meaning the words keep, the rest as written; the tooltip has the rule and its file). `lib/tools/file.ts` says which file and why not. Shared with Tools: `AccountPick.svelte` with `stores/settingsAccount.svelte.ts` (the open chat's account when Settings opens, else the last one picked, else the first) and `OwnSetup.svelte` with `stores/ownSetup.svelte.ts`.
 
-Logs carry counts only (rules may name paths).
+A file that cannot be read is a row of the first card: its reason, and "Open" (a project's, in the editor, which cannot save it) or "Show in folder" (the account's). No accounts: "No AI accounts", "Add an account".
 
-### 1.3 UI
+### 1.3 Mocks, fakes and scenes
 
-- **Settings › Permissions** (hosted in `components/settings/hosted/`, `components/permissions/PermissionsSection.svelte`: a picker among this window's running chats, the open chat first) renders `PermissionsView.svelte`. The chat panel's tab of the same view is gone (SH-1).
-- **Groups:** Allow, Ask, Deny, each by scope in this order: this chat (`session`), this chat's command line (`cliArg`), this project for you (`localSettings`), this project for everyone (`projectSettings`), all your projects (`userSettings`), your organization (`policySettings`), Monolith's launch settings (`flagSettings`, the restriction-only rules that keep Claude Code out of Monolith's own data), granted by a command (`command`), then the others.
-- **Read-only marks:** "Managed by your organization", "Ends when Claude Code restarts", "Keeps Claude Code out of Monolith's own data", "Saved in <file>". Under managed-only a banner, and "Not in effect" on the rows it ignores.
-- **Notes:** the read time and Refresh; the filter ("Filter by tool or rule"; `N of M rules match`); "Claude Code left part of this list out" (withheld); the truncation note; "Settings files Claude Code skipped"; the Folders section (the CLI's workspace folders with their source and the chat's Folders list, "from the next start" for one not passed yet); the footnote that Monolith never changes rules.
-- **"View rules…" on a permission card** opens Settings › Permissions filtered to the card's tool (`permissions.openFor`). The roadmap's label was "Edit rules…"; the view is read-only (L2), so the label says what it does.
-- **Store and reads:** `stores/permissions.svelte.ts` (`PermissionsStore`: per chat the last answer, error, loading, not running; the filter); `lib/permissions/reads.ts` (`PermissionReads`) and `components/permissions/permissionReads.svelte.ts` are the only callers of `permissions.read`. Labels in `lib/i18n/en/permissions.ts`; grouping and filter in `lib/permissions/model.ts`.
+- Dev mocks `dev/mocks/rules.ts`: `rules-none`, `rules-slow`, `rules-refused`, `rules-problem`, `rules-managed`, `rules-hidden`, `rules-many`, `rules-changed`, `rules-read-only`.
+- Scenes `scripts/ui/permissions.mjs`: `ref:sperm`, `sperm-*` (both themes).
+- fake-claude reads the rules of the settings files at every Bash call with `FAKE_CLAUDE_SETTINGS_RULES=1` (`src/chat/rules.rs`), as the CLI does; `runtime-tests/settings_rules.rs` removes one under a running chat.
 
 ## 2. The elicitation route (ADR 0016)
 
@@ -69,19 +60,18 @@ Logs carry counts only (rules may name paths).
 - **Completion:** `system/elicitation_complete {mcp_server_name, elicitation_id}` → stored `elicitationCompleted {mcpServerName, elicitationId}`; a URL card still open for it closes with `interactionClosed {reason: "completed"}` and nothing is written. An answered URL card shows "Waiting for <server> to confirm" until that event, then "confirmed".
 - **The hook switch.** `AdapterConfig::elicitation_hook` (default `plugin::ELICITATION_HOOK = true` until V2 Q17). Off, or under the managed `noHookRoute` (W2-12), a structured chat passes no `--plugin-dir`, writes no `enabledPlugins` or `disableAllHooks`, gets no bridge token or `CLAUDE_CODE_PLUGIN_DIR_WATCH`, and cancels any bridge `Elicitation` call. `processStarted.elicitationHook` records it. Debug builds only: `MONOLITH_DEV_ELICITATION_HOOK=0` (allowlisted in `scripts/lib/MonolithDev.psm1`) turns the hook off for the dev app, with a `devElicitationHookOff` runtime warning, so the stdio route can be tried before V2.
 
-## 3. fake-claude
+## 3. fake-claude (elicitation)
 
-- `list_permission_rules` (`crates/fake-claude/src/chat/rules.rs`): `--settings` `permissions` as `flagSettings`, `--disallowedTools` as `cliArg`, the host's card grants (`updatedPermissions`; `session` grants as `session`, other destinations as saved), `--add-dir` folders as `cliArg`. `FAKE_CLAUDE_PERMISSION_RULES=<items>`: `managed`, `errors`, `withheld`, `hidden`, `many` (600 rules), `refuse`.
-- `elicit` (`scenarios/elicit.rs`): the Elicitation hook first, then the stdio host's `elicitation` control request (form: `color`, `shade`, `property_order: ["shade","color"]`; with `link`, URL mode with a display title and description); without either, decline. After an accepted URL request, `system/elicitation_complete`. `FAKE_CLAUDE_ELICIT_COMPLETE=early` sends it while the request is open and stops waiting. Logged: `list_permission_rules`, `elicitation_answer {action, route, keys, content_keys, content}`, `elicitation_complete`, `elicitation_cancelled`.
+- `elicit` (`scenarios/elicit.rs`): the Elicitation hook first, then the stdio host's `elicitation` control request (form: `color`, `shade`, `property_order: ["shade","color"]`; with `link`, URL mode with a display title and description); without either, decline. After an accepted URL request, `system/elicitation_complete`. `FAKE_CLAUDE_ELICIT_COMPLETE=early` sends it while the request is open and stops waiting. Logged: `elicitation_answer {action, route, keys, content_keys, content}`, `elicitation_complete`, `elicitation_cancelled`.
 
-## 4. Dev mocks and snapshots
+## 4. Dev mocks and snapshots (elicitation)
 
-- Flags: `perm-rules`, `perm-managed`, `perm-errors` (skipped files, withheld, truncated), `perm-refuse` (`dev/mocks/permissions.ts`); `card-elicitation-stdio` (a URL card with display copy, a form card with `propertyOrder`, a completed one; `dev/mocks/cards.ts`).
-- Live scenes of `scripts/ui/live.mjs` (fake-claude, after `live-start`; the dev app with `MONOLITH_DEV_ELICITATION_HOOK=0` and `MONOLITH_DEV_CAPTURE=1`): `live-perm-card`, `live-perm-view-rules`, `live-perm-always`, `live-elicit`, `live-elicit-answer`, `live-elicit-link`, `live-elicit-decline`.
-- Scenes: `permissions`, `permissions-filtered`, `permissions-managed`, `permissions-errors`, `permissions-refused`, `permissions-settings-none` (`scripts/ui/context.mjs`); `card-elicitation-stdio`, `card-elicitation-stdio-answered`, `card-view-rules` (`scripts/ui/cards.mjs`).
+- Flag `card-elicitation-stdio` (a URL card with display copy, a form card with `propertyOrder`, a completed one; `dev/mocks/cards.ts`).
+- Live scenes of `scripts/ui/live.mjs` (fake-claude, after `live-start`; the dev app with `MONOLITH_DEV_ELICITATION_HOOK=0` and `MONOLITH_DEV_CAPTURE=1`): `live-perm-card`, `live-perm-always`, `live-elicit`, `live-elicit-answer`, `live-elicit-link`, `live-elicit-decline`.
+- Scenes: `card-elicitation-stdio`, `card-elicitation-stdio-answered` (`scripts/ui/cards.mjs`).
 
 ## 5. V2 must confirm (W3-09)
 
-- `list_permission_rules` on 2.1.330: the answer's shape, with session grants present (cli-features §9 item 9), the source names, and whether `--settings` rules report as `flagSettings`.
+- That a running CLI picks up a rule removed from a settings file (the documentation says it watches them).
 - Q17: with and without the plugin's hook, whether the CLI sends `elicitation` control requests to a stdio host; the request's fields (`property_order`, the display copy); what the CLI does with its open request on `elicitation_complete` (Monolith writes nothing); whether a hook that times out lets the control request through.
 - Then `STRUCTURED_ELICITATION_HOOK = false` (ADR 0016).
