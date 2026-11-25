@@ -22,7 +22,6 @@ pub struct Profile {
     /// Non-secret variables the user added for this profile (Appendix B.3).
     pub env_allowlist: Vec<(String, String)>,
     pub identity_pin: Option<IdentityPin>,
-    pub policy_flags: PolicyFlags,
     pub created_at: Timestamp,
 }
 
@@ -37,24 +36,6 @@ pub struct IdentityPin {
     /// Salted hash of the account e-mail, only if the CLI reports one.
     pub email_hash: Option<String>,
     pub pinned_at: Timestamp,
-}
-
-/// Effects of managed policy on a profile (brief A.10); features are off when set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct PolicyFlags {
-    /// Managed keys that limit Monolith features, by name only.
-    pub managed_keys: Vec<String>,
-    pub no_sideload_flags: bool,
-    pub no_mods: bool,
-    pub no_http_hooks: bool,
-    pub terminal_only: bool,
-    pub no_otel: bool,
-    pub no_bypass: bool,
-    pub no_agent_view: bool,
-    /// Retention imposed by the organization, in days.
-    pub retention_days: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

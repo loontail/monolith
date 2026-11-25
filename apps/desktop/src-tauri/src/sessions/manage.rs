@@ -191,7 +191,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: monolith_core::PolicyFlags::default(),
             created_at: ts,
         };
         db.upsert_profile(&profile).unwrap();

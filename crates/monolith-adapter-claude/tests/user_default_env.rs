@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use monolith_adapter_claude::adapter::{AdapterConfig, BaseEnv, ClaudeAdapter};
-use monolith_core::{Paths, PolicyFlags, Profile, ProfileId, ProviderId, Timestamp};
+use monolith_core::{Paths, Profile, ProfileId, ProviderId, Timestamp};
 
 const POISON: &[(&str, &str)] = &[
     ("CLAUDECODE", "1"),
@@ -45,7 +45,6 @@ fn a_poisoned_process_environment_never_reaches_a_child_built_from_the_user_defa
         home_dir: Some(paths.profile_config_dir(&ProfileId::new("ab12cd34"))),
         env_allowlist: vec![],
         identity_pin: None,
-        policy_flags: PolicyFlags::default(),
         created_at: Timestamp(1),
     };
     for env in [adapter.neutral_env().unwrap(), adapter.profile_env(&profile).unwrap()] {

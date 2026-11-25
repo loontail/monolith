@@ -461,7 +461,7 @@ mod tests {
     /// own trust is not enough for them, and other chats are not affected.
     #[test]
     fn session_mods_are_listed_and_trusted_for_their_chat_only() {
-        use monolith_core::{PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, VendorSessionRef};
+        use monolith_core::{Profile, ProfileId, ProviderId, SessionStatus, VendorSessionRef};
         let tmp = tempfile::tempdir().unwrap();
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -476,7 +476,6 @@ mod tests {
             home_dir: Some(config.clone()),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };

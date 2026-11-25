@@ -486,7 +486,6 @@ mod tests {
             home_dir: home.map(std::path::PathBuf::from),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: Default::default(),
             created_at: Timestamp(1),
         };
         rt.db().unwrap().upsert_profile(&p).unwrap();

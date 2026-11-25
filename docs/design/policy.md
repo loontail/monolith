@@ -119,4 +119,4 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 - Which keys the CLI reads "from every admin source" under first-wins (SET-40) is undocumented; the reader applies first-wins to all of them.
 - Whether `allowedMcpServers` / `deniedMcpServers` and `disableBrowserExternalNavigation` count from non-managed scopes; read as managed-only for now.
 - Whether a mid-session policy change (server-managed polled hourly, MDM re-checked every 30 min) should end or warn a running chat; today the next launch picks it up and the badge follows within seconds.
-- The profile's `PolicyFlags` in the store are not written yet; key names and effects persist in the `policyViewChanged` events.
+- Nothing of a policy is stored with a profile; key names and effects persist in the `policyViewChanged` events.

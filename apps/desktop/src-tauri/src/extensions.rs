@@ -616,7 +616,6 @@ mod tests {
             home_dir: home.map(std::path::PathBuf::from),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: Default::default(),
             created_at: monolith_core::Timestamp(1),
         }
     }

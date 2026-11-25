@@ -392,7 +392,7 @@ pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{IdentityPin, Paths, PolicyFlags};
+    use monolith_core::{IdentityPin, Paths};
 
     struct World {
         _tmp: tempfile::TempDir,
@@ -431,7 +431,6 @@ mod tests {
             home_dir: Some(config.clone()),
             env_allowlist: vec![],
             identity_pin: Some(pin()),
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };

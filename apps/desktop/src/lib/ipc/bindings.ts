@@ -4862,39 +4862,6 @@ export type PolicyEffect =
  */
 "unknownManaged";
 
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Deserialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays?: number | null,
-};
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Serialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays: number | null,
-};
-
 /**  One key in force (or possibly in force) and what it turns off. */
 export type PolicyKey = {
 	/**
@@ -5186,7 +5153,6 @@ export type Profile_Deserialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin?: IdentityPin_Deserialize | null,
-	policyFlags: PolicyFlags_Deserialize,
 	createdAt: Timestamp,
 };
 
@@ -5205,7 +5171,6 @@ export type Profile_Serialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin: IdentityPin_Serialize | null,
-	policyFlags: PolicyFlags_Serialize,
 	createdAt: Timestamp,
 };
 

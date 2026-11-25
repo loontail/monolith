@@ -58,17 +58,6 @@ export function profile(id: string, label: string, pinned = true): Profile_Seria
           pinnedAt: 1,
         }
       : null,
-    policyFlags: {
-      managedKeys: [],
-      noSideloadFlags: false,
-      noMods: false,
-      noHttpHooks: false,
-      terminalOnly: false,
-      noOtel: false,
-      noBypass: false,
-      noAgentView: false,
-      retentionDays: null,
-    },
     createdAt: 0,
   };
 }
