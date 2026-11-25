@@ -13,9 +13,9 @@
 //! - [`Git::execute`] and [`Git::stream`] run it through the app's [`launch::Launcher`], with
 //!   limits, caps, progress and cancel. [`errors`] says what a failure means, [`locks`]
 //!   removes what a killed run left.
-//! - Writes happen on the user's click only (hard constraint 4). A write that may run the
-//!   repository's hooks (`core.hooksPath` may point into the repository) takes a
-//!   [`HookConsent`].
+//! - Writes happen on the user's click only (hard constraint 4). What a repository would run for
+//!   one (hooks, programs its settings name) is [`programs`]'s to say and the caller's to have
+//!   accepted before it starts.
 //!
 //! **Reading.** A read changes no byte of the git folder, asks no remote and never runs a program
 //! the repository's own settings name; where these or its links lead to another computer, git is
@@ -27,6 +27,14 @@
 //!   ones; nothing is decoded that line picks need as bytes.
 //! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
 //!   a walk with no git process; [`remote_url`]: addresses, pure.
+//!
+//! **Operations** (docs/design/redesign/git.md 6.4, 6.7). Each is one or a few git commands that
+//! change nothing when they refuse.
+//! - [`index`] (stage, unstage, restore), [`patch`] (lines), [`commit`], [`branch`] (and tags),
+//!   [`sequence`] (merge, rebase, cherry-pick, revert, reset, conflicts), [`stash`], [`remotes`],
+//!   [`worktree`].
+//! - [`snapshot`] keeps files as they are before something replaces them; [`undo`] takes
+//!   operations back.
 //!
 //! **Identity** (docs/design/redesign/git-profiles.md; ADR 0029).
 //! - [`keys`]: what a Git profile writes into a repository's own settings, pure;
@@ -45,8 +53,10 @@
 
 pub mod blame;
 pub mod blob;
+pub mod branch;
 pub mod checkout;
 pub mod checks;
+pub mod commit;
 pub mod config;
 pub mod conflicts;
 pub mod diff;
@@ -58,6 +68,7 @@ pub mod history;
 pub mod hosts;
 pub mod identity;
 pub mod includes;
+pub mod index;
 pub mod invocation;
 pub mod keys;
 pub mod launch;
@@ -65,16 +76,22 @@ pub mod lfs;
 pub mod links;
 pub mod location;
 pub mod locks;
+pub mod patch;
 pub mod porcelain;
 pub mod ports;
+pub mod programs;
 pub mod progress;
 pub mod reach;
 pub mod refs;
 pub mod remote_url;
+pub mod remotes;
 mod repo;
 pub mod risky;
 mod run;
+pub mod sequence;
 pub mod settings_file;
+pub mod snapshot;
+pub mod stash;
 pub mod state;
 pub mod status;
 pub mod submodule;
@@ -82,10 +99,11 @@ pub mod submodule;
 pub(crate) mod testing;
 pub mod text;
 pub mod tools;
+pub mod undo;
 mod upkeep;
 #[cfg(feature = "watch")]
 pub mod watch;
-pub mod write;
+pub mod worktree;
 
 use std::path::{Path, PathBuf};
 
@@ -99,24 +117,11 @@ pub use keys::ActAs;
 pub use porcelain::{Branch, BranchHeader, ChangedFile, FileChange, Status, SubmoduleState, WorktreeEntry};
 pub use risky::{RiskUse, RiskyKey};
 pub use run::{
-    CancelToken, FolderRules, Git, GitVersion, HookConsent, LONG_READ_TIMEOUT, MAX_STDOUT, MIN_VERSION, READ_TIMEOUT,
+    CancelToken, FolderRules, Git, GitVersion, LONG_READ_TIMEOUT, Listener, MAX_STDOUT, MIN_VERSION, READ_TIMEOUT,
     RunOut, RunSpec, WriteRun, locate, locate_in,
 };
 pub use settings_file::{SettingsEdit, SettingsError};
 pub use tools::Tools;
-pub use write::WriteOp;
-
-/// The hooks `git worktree add -b <branch> <path> <commit>` can run, in the order git
-/// runs them: creating the branch runs `reference-transaction`, the checkout runs
-/// `post-checkout`.
-pub const ADD_HOOKS: &[&str] = &["reference-transaction", "post-checkout"];
-
-/// A hook `git worktree add` would run: its name and the file git would execute.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HookFile {
-    pub name: String,
-    pub path: PathBuf,
-}
 
 /// A repository as seen from one folder inside it.
 #[derive(Clone, Debug, PartialEq, Eq)]

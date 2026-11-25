@@ -22,12 +22,14 @@ use monolith_git::graph::{GraphCommit, GraphQuery};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
 use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
+use monolith_git::undo::Head;
 use monolith_git::{BranchHeader, Checkout, Git, GitError, Probe, blob, discover, native_path, path_within, same_path};
 use monolith_store::CommitOrder;
 use monolith_workspace::{Below, RootSpec, Workspace, kinds};
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 
+use super::journal;
 use super::registry::{self, Access, GitView, Opened, access, folder_state, read_for_views, without_git};
 use super::state::{options, set_options};
 use super::views::{
@@ -35,7 +37,7 @@ use super::views::{
     ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
     HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PrLabel, PrList,
     PrState, PublishOptions, PushInfo, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
-    StashRef, SubState, TagRef, Tip, TipKind, UndoOff, Upstream, WorktreeRef,
+    StashRef, SubState, TagRef, Tip, TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -71,29 +73,29 @@ fn count(n: usize) -> u32 {
 // ---- What is never shown ----
 
 /// Which files of a checkout are never shown.
-struct Hidden<'a> {
+pub(super) struct Hidden<'a> {
     ws: &'a Workspace,
     below: Below,
     top: PathBuf,
 }
 
 impl<'a> Hidden<'a> {
-    fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
+    pub(super) fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
         Hidden { ws, below: ws.below(top), top: top.to_path_buf() }
     }
 
     /// By its name or its place. No IO.
-    fn named(&self, path: &str) -> bool {
+    pub(super) fn named(&self, path: &str) -> bool {
         protected(path) || self.below.denies(path)
     }
 
     /// Also through a link, or as a folder that holds a denied place.
-    fn touched(&self, path: &str) -> bool {
+    pub(super) fn touched(&self, path: &str) -> bool {
         protected(path) || self.below.touches_denied(path)
     }
 
     /// Also as another name (a hard link) of a denied file: for what is read from the work tree.
-    fn on_disk(&self, path: &str) -> bool {
+    pub(super) fn on_disk(&self, path: &str) -> bool {
         if self.touched(path) {
             return true;
         }
@@ -419,6 +421,14 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             RepoLevel::Brief => None,
             _ => o.git.in_progress(&o.checkout.roots)?.map(|op| in_progress(op, conflicts)),
         };
+        let pushed_head = pushed?;
+        let (undo, undo_off, redo, redo_off) = match full {
+            true => {
+                let head = Head { branch: header.head.clone(), oid: header.oid.clone() };
+                journal::state(rt, &o.git, &o.checkout, &head, op.is_some(), pushed_head)
+            }
+            false => (None, None, None, None),
+        };
         // A hint, which must not take the state with it.
         let submodules_behind = match o.git.submodules_behind(&o.checkout, if full { &behind } else { &[] }) {
             Ok(behind) => behind,
@@ -438,11 +448,11 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             op,
             stashes: header.stashes,
             identity: rt.git_identities.identity(&o.git, &o.checkout, header.head.as_deref()),
-            undo: None,
-            undo_off: Some(UndoOff::Nothing),
-            redo: None,
-            redo_off: Some(UndoOff::Nothing),
-            pushed_head: pushed?,
+            undo,
+            undo_off,
+            redo,
+            redo_off,
+            pushed_head,
             head_message: head_text?,
             pending_message: if full { pending_message(&view.ws, o) } else { None },
             submodules_behind,

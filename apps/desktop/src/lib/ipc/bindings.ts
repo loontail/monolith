@@ -582,11 +582,12 @@ export const commands = {
 	worktreePlan: (projectId: ProjectId, repo: string | null, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId, repo }, options)),
 	/**
 	 *  Makes the worktree (the user's click in the create dialog): on a new branch from `base`, or
-	 *  on a branch that is there (`base` is not used then). Refused with `trustRequired` until the
-	 *  project folder is trusted, with `worktreeExists` when the branch is there already, with
-	 *  `branchInUse` when another checkout has it, and with git's codes.
+	 *  on a branch that is there (`base` is not used then). `hooks`: the `sha` of each hook the plan
+	 *  showed. Refused with `trustRequired` until the project folder is trusted, with `hooksChanged`
+	 *  when a hook is new or another one since the plan, with `worktreeExists` when the branch is
+	 *  there already, with `branchInUse` when another checkout has it, and with git's codes.
 	 */
-	worktreeCreate: (projectId: ProjectId, repo: string | null, branch: WorktreeBranch, base: string, options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, repo, branch, base }, options)),
+	worktreeCreate: (projectId: ProjectId, repo: string | null, branch: WorktreeBranch, base: string, hooks: string[], options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, repo, branch, base, hooks }, options)),
 	/**
 	 *  Monolith worktrees (of one project, or all), removed ones included (their chats still
 	 *  show the branch).
@@ -973,7 +974,7 @@ export const commands = {
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
 	/**
 	 *  The hooks each write may run here and the folder's trust (reads only). The write commands
-	 *  take back the names the user confirmed.
+	 *  take back the SHA-256 of each hook the user confirmed, as this showed it.
 	 */
 	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
 	/**  Stages files (the user's click). */
@@ -3556,6 +3557,8 @@ export type GitHookView = {
 	name: string,
 	/**  The file git runs (`core.hooksPath` resolved). */
 	path: string,
+	/**  SHA-256 of what it holds: the write confirms exactly this. */
+	sha: string,
 };
 
 /**  A host a profile signs in to. */
@@ -3916,6 +3919,8 @@ export type HookView = {
 	name: string,
 	/**  The file git runs (resolved through `core.hooksPath`). */
 	path: string,
+	/**  SHA-256 of what it holds: `worktree_create` takes it back as the user's acceptance. */
+	sha: string,
 };
 
 /**  How a hosted server ended or failed (the second channel next to the messages). */
@@ -5446,7 +5451,15 @@ export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { 
 } & RemovalCheck_Serialize;
 
 /**  What a finished operation left to say. */
-export type OpNote = { kind: "carryConflict" } | { kind: "autostashConflict" } | { kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | { kind: "stopped" };
+export type OpNote = 
+/**  Changes that were brought along did not fit back: they wait in a stash. */
+{ kind: "carryConflict" } | { kind: "autostashConflict" } | 
+/**  Files that hold an AI sign-in stayed out. */
+{ kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | 
+/**  It stopped on conflicts. */
+{ kind: "stopped" } | 
+/**  An undone commit's message, for an empty draft. */
+{ kind: "draft"; message: string };
 
 export type OpResult = OpResult_Serialize | OpResult_Deserialize;
 

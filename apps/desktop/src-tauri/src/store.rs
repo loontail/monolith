@@ -9,8 +9,8 @@ use std::sync::Mutex;
 
 use std::path::Path;
 
-use monolith_core::{Paths, Profile, Project, ProjectId};
-use monolith_store::{GitFolder, ProjectRepo, SessionFilter, SessionRow, Store, StoreError, path_key};
+use monolith_core::{Paths, Profile, Project, ProjectId, Timestamp};
+use monolith_store::{GitFolder, JournalRow, ProjectRepo, SessionFilter, SessionRow, Store, StoreError, path_key};
 use serde_json::Value;
 
 /// The switch: `true` opens the database in `<MONOLITH_HOME>\db` through monolith-store.
@@ -40,6 +40,14 @@ pub enum StoreHandle {
 pub struct GitMemory {
     folders: Mutex<BTreeMap<String, GitFolder>>,
     repos: Mutex<BTreeMap<ProjectId, Vec<ProjectRepo>>>,
+    /// Undo and Redo, by checkout.
+    journal: Mutex<Vec<(String, JournalRow)>>,
+}
+
+impl GitMemory {
+    fn next_id(journal: &[(String, JournalRow)]) -> i64 {
+        journal.iter().map(|(_, r)| r.id).max().unwrap_or(0) + 1
+    }
 }
 
 impl StoreHandle {
@@ -226,6 +234,94 @@ impl StoreHandle {
         }
     }
 
+    /// Adds an operation that can be taken back (or done again) in a checkout.
+    pub fn add_git_journal(
+        &self,
+        checkout: &str,
+        kind: &str,
+        at: Timestamp,
+        done: bool,
+        data: &str,
+    ) -> Result<i64, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.add_git_journal(checkout, kind, at, done, data),
+            StoreHandle::Memory { git, .. } => {
+                let mut journal = lock(&git.journal);
+                let id = GitMemory::next_id(&journal);
+                let row = JournalRow { id, kind: kind.to_string(), at, done, data: data.to_string() };
+                journal.push((checkout.to_string(), row));
+                Ok(id)
+            }
+        }
+    }
+
+    /// The operation of a checkout that was done last, or the one that was taken back last.
+    pub fn git_journal_top(&self, checkout: &str, done: bool) -> Result<Option<JournalRow>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.git_journal_top(checkout, done),
+            StoreHandle::Memory { git, .. } => {
+                let journal = lock(&git.journal);
+                let of = journal.iter().filter(|(c, r)| c == checkout && r.done == done).map(|(_, r)| r);
+                Ok(of.max_by_key(|r| r.id).cloned())
+            }
+        }
+    }
+
+    /// An operation was taken back, or done again.
+    pub fn move_git_journal(&self, id: i64, done: bool, data: Option<&str>) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.move_git_journal(id, done, data),
+            StoreHandle::Memory { git, .. } => {
+                let mut journal = lock(&git.journal);
+                let next = GitMemory::next_id(&journal);
+                if let Some((_, row)) = journal.iter_mut().find(|(_, r)| r.id == id) {
+                    (row.id, row.done) = (next, done);
+                    if let Some(data) = data {
+                        row.data = data.to_string();
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Forgets an operation.
+    pub fn delete_git_journal(&self, id: i64) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.delete_git_journal(id),
+            StoreHandle::Memory { git, .. } => {
+                lock(&git.journal).retain(|(_, r)| r.id != id);
+                Ok(())
+            }
+        }
+    }
+
+    /// Forgets what was taken back in a checkout.
+    pub fn forget_undone(&self, checkout: &str) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.forget_undone(checkout),
+            StoreHandle::Memory { git, .. } => {
+                lock(&git.journal).retain(|(c, r)| c != checkout || r.done);
+                Ok(())
+            }
+        }
+    }
+
+    /// Forgets operations of a checkout past the newest `keep`, and everything older than `before`.
+    pub fn trim_git_journal(&self, checkout: &str, keep: u32, before: Timestamp) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.trim_git_journal(checkout, keep, before),
+            StoreHandle::Memory { git, .. } => {
+                let mut journal = lock(&git.journal);
+                let mut ids: Vec<i64> = journal.iter().filter(|(c, _)| c == checkout).map(|(_, r)| r.id).collect();
+                ids.sort_unstable_by(|a, b| b.cmp(a));
+                let old: Vec<i64> = ids.into_iter().skip(keep as usize).collect();
+                journal.retain(|(_, r)| r.at >= before && !old.contains(&r.id));
+                Ok(())
+            }
+        }
+    }
+
     /// The repositories the last walk of a project found.
     pub fn project_repos(&self, project: &ProjectId) -> Result<Vec<ProjectRepo>, StoreError> {
         match self {
@@ -300,6 +396,30 @@ mod tests {
         assert_eq!(store.project_repos(&id).unwrap(), repos);
         store.delete_project(&id).unwrap();
         assert!(store.project_repos(&id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn memory_fallback_keeps_the_git_journal_for_the_run() {
+        for store in [StoreHandle::memory(true), StoreHandle::sqlite_in_memory().unwrap()] {
+            let add = |kind: &str, at: i64| store.add_git_journal("a", kind, Timestamp(at), true, "{}").unwrap();
+            let top = |done: bool| store.git_journal_top("a", done).unwrap().map(|r| (r.kind, r.data));
+            let named = |kind: &str, data: &str| Some((kind.to_string(), data.to_string()));
+            let first = add("commit", 10);
+            let second = add("switch", 20);
+            store.move_git_journal(second, false, Some("[1]")).unwrap();
+            assert_eq!((top(true), top(false)), (named("commit", "{}"), named("switch", "[1]")));
+            store.move_git_journal(first, false, None).unwrap();
+            assert_eq!((top(true), top(false)), (None, named("commit", "{}")));
+            assert_eq!(store.git_journal_top("b", false).unwrap(), None);
+            store.forget_undone("a").unwrap();
+            assert_eq!(top(false), None);
+            let ids: Vec<i64> = (0..4).map(|n| add(&format!("n{n}"), 100 + n)).collect();
+            store.trim_git_journal("a", 3, Timestamp(102)).unwrap();
+            store.delete_git_journal(ids[3]).unwrap();
+            assert_eq!(top(true), named("n2", "{}"));
+            store.delete_git_journal(ids[2]).unwrap();
+            assert_eq!(top(true), None);
+        }
     }
 
     #[test]
