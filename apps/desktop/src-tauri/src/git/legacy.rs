@@ -14,7 +14,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_core::{Project, WorktreeId};
 use monolith_git::checks::plain_path;
-use monolith_git::{CancelToken, GitError, HookConsent, WriteOp, path_within};
+use monolith_git::{GitError, HookConsent, WriteOp, WriteRun, path_within};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -194,7 +194,7 @@ fn write<T>(
     op: WriteOp,
     hooks: &[String],
     check: impl FnOnce(&Opened) -> Result<(), CommandError>,
-    run: impl FnOnce(&Opened, &HookConsent, &CancelToken) -> Result<T, GitError>,
+    run: impl FnOnce(&Opened, &HookConsent, &WriteRun<'_>) -> Result<T, GitError>,
 ) -> Result<(T, RepoDetail), CommandError> {
     let o = view.open(rt, repo)?;
     let classes: &[Class] = match op {
@@ -204,9 +204,9 @@ fn write<T>(
     let busy = rt.git.begin(&o.checkout.roots, classes)?;
     check(&o)?;
     let consent = gate(rt, &o, op, hooks)?;
-    let done = rt.git.write(op.code(), repo, &o.checkout.roots, |cancel| run(&o, &consent, cancel));
+    let done = rt.git.write(op.code(), repo, &o.checkout.roots, |r| run(&o, &consent, r));
     drop(busy);
-    let out = done.map_err(git_error)?;
+    let out = done?;
     rt.git.upkeep_later(&o.git, &o.checkout.roots);
     // A write may have changed what the checkout is.
     let o = view.open(rt, repo)?;
@@ -230,8 +230,7 @@ pub(super) fn stage(
         return Err(CommandError::refused("protected", "credential files are never staged from here"));
     }
     let check = |o: &Opened| stageable(view, o.dir(), paths);
-    write(rt, view, repo, WriteOp::Stage, hooks, check, |o, c, cancel| o.git.stage(o.dir(), paths, c, cancel))
-        .map(|(_, d)| d)
+    write(rt, view, repo, WriteOp::Stage, hooks, check, |o, c, r| o.git.stage(o.dir(), paths, c, r)).map(|(_, d)| d)
 }
 
 pub(super) fn unstage(
@@ -244,7 +243,7 @@ pub(super) fn unstage(
     if paths.is_empty() || paths.iter().any(|p| !plain_path(p)) {
         return Err(invalid("not a file of the repository"));
     }
-    let run = |o: &Opened, c: &HookConsent, cancel: &CancelToken| o.git.unstage(o.dir(), paths, c, cancel);
+    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.unstage(o.dir(), paths, c, r);
     write(rt, view, repo, WriteOp::Unstage, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 
@@ -270,7 +269,7 @@ pub(super) fn commit(
         }
         Ok(())
     };
-    let run = |o: &Opened, c: &HookConsent, cancel: &CancelToken| o.git.commit(o.dir(), message, amend, c, cancel);
+    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.commit(o.dir(), message, amend, c, r);
     let (commit, detail) = write(rt, view, repo, op, hooks, check, run)?;
     Ok(CommitDone { commit, detail })
 }
@@ -282,7 +281,7 @@ pub(super) fn switch(
     branch: &str,
     hooks: &[String],
 ) -> Result<RepoDetail, CommandError> {
-    let run = |o: &Opened, c: &HookConsent, cancel: &CancelToken| o.git.switch_branch(o.dir(), branch, c, cancel);
+    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.switch_branch(o.dir(), branch, c, r);
     write(rt, view, repo, WriteOp::Switch, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 
@@ -294,9 +293,8 @@ pub(super) fn branch_create(
     and_switch: bool,
     hooks: &[String],
 ) -> Result<RepoDetail, CommandError> {
-    let run = |o: &Opened, c: &HookConsent, cancel: &CancelToken| {
-        o.git.create_branch(o.dir(), name, start, and_switch, c, cancel)
-    };
+    let run =
+        |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.create_branch(o.dir(), name, start, and_switch, c, r);
     write(rt, view, repo, WriteOp::BranchCreate, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 

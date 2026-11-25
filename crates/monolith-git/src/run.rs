@@ -4,7 +4,8 @@
 //! never blocks on a full pipe. A read whose output passes its cap is stopped and answers
 //! [`GitError::TooMuchOutput`]; a write keeps the end of what it printed and runs on (a hook may
 //! print a lot). After the process ended the pipes get [`PIPE_GRACE`] to reach their end: a
-//! background child a hook left behind must not hold the operation.
+//! background child a hook left behind must not hold the operation. What the process itself
+//! printed is always handed on, however long its consumer takes.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -30,8 +31,13 @@ pub const MIN_VERSION: GitVersion = GitVersion { major: 2, minor: 38, patch: 0 }
 pub const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// The same for reads that look at every file or every commit of one (status, blame, history).
 pub const LONG_READ_TIMEOUT: Duration = Duration::from_secs(120);
-/// What the pipes get to reach their end after the process ended.
+/// What the pipes get to reach their end after the process ended, counted while nothing comes.
 pub const PIPE_GRACE: Duration = Duration::from_millis(300);
+/// The same for a read: it leaves nothing running that could hold them.
+const READ_GRACE: Duration = Duration::from_secs(5);
+/// Taken after the process ended at most. The pipes and the queue hold less, so whatever comes
+/// past it is printed by something the process left behind.
+const AFTER_EXIT: usize = 4 << 20;
 
 /// Largest stdout kept (a read past it is stopped).
 pub const MAX_STDOUT: usize = 64 << 20;
@@ -143,6 +149,13 @@ impl CancelToken {
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
+}
+
+/// How the runs of one write go: as whom, and how they are stopped.
+#[derive(Clone, Copy, Debug)]
+pub struct WriteRun<'a> {
+    pub identity: &'a ProcessIdentity,
+    pub cancel: &'a CancelToken,
 }
 
 /// One run: what to start and how to wait for it.
@@ -393,9 +406,29 @@ impl Git {
         lock(&self.shared.checkouts)
     }
 
-    /// The home folder git sees.
+    /// The home folder git sees (Git for Windows: `HOME`, else the home drive's folder, else the
+    /// profile).
     pub fn home(&self) -> Option<PathBuf> {
-        ["HOME", "USERPROFILE"].iter().find_map(|name| self.variable(name)).map(PathBuf::from)
+        let of_drive = || {
+            let path = PathBuf::from(format!("{}{}", self.variable("HOMEDRIVE")?, self.variable("HOMEPATH")?));
+            path.is_dir().then_some(path)
+        };
+        self.variable("HOME")
+            .map(PathBuf::from)
+            .or_else(of_drive)
+            .or_else(|| self.variable("USERPROFILE").map(PathBuf::from))
+    }
+
+    /// Where the user's own settings are, or would be.
+    pub(crate) fn own_settings(&self) -> Vec<PathBuf> {
+        if let Some(file) = self.variable("GIT_CONFIG_GLOBAL") {
+            return vec![PathBuf::from(file)];
+        }
+        let home = self.home();
+        let xdg = self.variable("XDG_CONFIG_HOME").map(PathBuf::from);
+        let xdg = xdg.or_else(|| home.as_ref().map(|h| h.join(".config")));
+        let xdg = xdg.map(|x| x.join("git").join("config"));
+        xdg.into_iter().chain(home.map(|h| h.join(".gitconfig"))).collect()
     }
 
     /// Replaces what the app adds to git's command line per folder. What git said of checkouts
@@ -471,7 +504,7 @@ impl Git {
         let _slot = match kind {
             Kind::Read => match self.shared.slots.take(&cwd, cancel.as_ref()) {
                 Some(slot) => Some(slot),
-                None => return Err(GitError::Cancelled(command)),
+                None => return Err(GitError::Cancelled { command, gone: true }),
             },
             _ => None,
         };
@@ -522,7 +555,7 @@ impl Git {
             End::Cancelled => {
                 let gone = proc.kill();
                 tracing::info!(command = %command, gone, "git was cancelled");
-                return Err(GitError::Cancelled(name()));
+                return Err(GitError::Cancelled { command, gone });
             }
         };
         let code = exit.and_then(|e| e.code);
@@ -559,16 +592,16 @@ impl Git {
             .map(drop)
     }
 
-    /// [`Git::write`] that can be cancelled, with bytes on stdin when there are any.
-    pub(crate) fn write_until<S: AsRef<std::ffi::OsStr>>(
+    /// [`Git::write`] as somebody, with bytes on stdin when there are any; it can be cancelled.
+    pub(crate) fn write_as<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,
         args: &[S],
         stdin: Option<&[u8]>,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
-        let invocation = self.invocation(dir, args, Kind::Write, &ProcessIdentity::none());
-        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(cancel);
+        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
+        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
         if let Some(bytes) = stdin {
             spec = spec.stdin(bytes.to_vec());
         }
@@ -657,18 +690,29 @@ impl Running<'_> {
         cancel: Option<&CancelToken>,
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> End {
-        let mut exited: Option<(Exit, Instant)> = None;
+        let mut exited: Option<Exit> = None;
+        let grace = if self.kind == Kind::Read { READ_GRACE } else { PIPE_GRACE };
+        // After the end: how long nothing came, and how much did.
+        let (mut waited, mut came) = (Duration::ZERO, 0usize);
         // A child the process left behind may print without a pause: the exit is looked for
         // by the clock, not only when the pipes are quiet.
         let mut looked = Instant::now();
         loop {
-            if let Some((exit, at)) = exited
-                && (!self.out_open && !self.err_open || at.elapsed() >= PIPE_GRACE)
+            if let Some(exit) = exited
+                && (!self.out_open && !self.err_open || waited >= grace || came > AFTER_EXIT)
             {
                 return End::Exited(exit);
             }
             let quiet = if self.out_open || self.err_open {
-                match self.rx.recv_timeout(TICK) {
+                let asked = Instant::now();
+                let msg = self.rx.recv_timeout(TICK);
+                if exited.is_some() {
+                    waited += asked.elapsed();
+                    if let Ok(Msg::Out(bytes) | Msg::Err(bytes)) = &msg {
+                        came += bytes.len();
+                    }
+                }
+                match msg {
                     Ok(Msg::Out(bytes)) => {
                         self.printed = true;
                         if sink(&bytes).is_break() {
@@ -703,7 +747,7 @@ impl Running<'_> {
                 let wait = if self.out_open || self.err_open { Duration::ZERO } else { TICK };
                 looked = Instant::now();
                 match self.proc.wait(wait) {
-                    Ok(Some(exit)) => exited = Some((exit, Instant::now())),
+                    Ok(Some(exit)) => exited = Some(exit),
                     Ok(None) => {}
                     Err(e) => return End::Failed(e),
                 }
@@ -713,10 +757,15 @@ impl Running<'_> {
             {
                 sink(p);
             }
+            let cancelled = cancel.is_some_and(CancelToken::is_cancelled);
             if exited.is_some() {
+                // A write that ended by itself is done, however late somebody changed their mind.
+                if cancelled && self.kind == Kind::Read {
+                    return End::Cancelled;
+                }
                 continue;
             }
-            if cancel.is_some_and(CancelToken::is_cancelled) {
+            if cancelled {
                 return End::Cancelled;
             }
             let slow = limit.is_some_and(|l| started.elapsed() > l)
@@ -864,7 +913,7 @@ mod tests {
         });
         let err = git.execute(slow(Kind::Write).cancel(&token)).unwrap_err();
         canceller.join().unwrap();
-        assert!(matches!(err, GitError::Cancelled(_)), "{err}");
+        assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err}");
         assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
     }
 
@@ -881,6 +930,48 @@ mod tests {
         assert!(out.success(), "{out:?}");
         assert_eq!(out.text(), "started");
         assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_background_child_that_goes_on_printing_does_not_hold_the_run_either() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        for (name, noise) in
+            [("slow", "for i in $(seq 1 300); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
+        {
+            alias(&git, &repo, name, &format!("echo started; (cd /; {noise}) & exit 0"));
+            let started = Instant::now();
+            let invocation = git.invocation(&repo, &[name], Kind::Write, &ProcessIdentity::none());
+            let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
+            assert!(out.success() && out.stdout.starts_with(b"started"), "{name}");
+            assert!(started.elapsed() < Duration::from_secs(6), "{name}: {:?}", started.elapsed());
+        }
+    }
+
+    #[test]
+    fn what_the_process_printed_is_handed_on_however_slow_the_consumer_is() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
+        git_ok(&git, &repo, &["add", "-A"]);
+        for kind in [Kind::Read, Kind::Write] {
+            let invocation = git.invocation(&repo, &["cat-file", "blob", ":big.txt"], kind, &ProcessIdentity::none());
+            let (mut seen, mut slow) = (0usize, 0);
+            let out = git
+                .stream(RunSpec::new(invocation, kind), &mut |chunk| {
+                    seen += chunk.len();
+                    if slow < 12 {
+                        slow += 1;
+                        std::thread::sleep(PIPE_GRACE / 4);
+                    }
+                    ControlFlow::Continue(())
+                })
+                .unwrap();
+            assert!(out.success());
+            assert_eq!(seen, 16 * (64 << 10), "{kind:?}");
+        }
     }
 
     #[test]
@@ -985,7 +1076,7 @@ mod tests {
             token.cancel();
             let started = Instant::now();
             let err = git.execute(git.read_spec(tmp.path(), &["rev-parse", "HEAD"]).cancel(&token)).unwrap_err();
-            assert!(matches!(err, GitError::Cancelled(_)), "{err}");
+            assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err}");
             assert!(started.elapsed() < Duration::from_millis(100));
         });
         assert!(lock(&git.shared.slots.taken).is_empty(), "nothing is kept for a folder that is not read");

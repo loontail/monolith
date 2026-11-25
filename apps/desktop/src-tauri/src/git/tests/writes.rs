@@ -1,9 +1,11 @@
 //! The W4-04 view's writes on the new engine, and what `git_op` answers until its operations are
 //! built.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use monolith_core::GitProfileId;
+use monolith_git::{IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, RepoRoots};
 
 use super::*;
 use crate::git::legacy::{self, GitWrite, TrustScope};
@@ -183,6 +185,51 @@ fn a_write_can_be_cancelled_and_leaves_nothing_behind() {
     assert_eq!(staged(&f.detail(&id)), ["x.txt"]);
     f.write("y.txt", "y\n");
     assert!(f.stage(&id, &["y.txt"]).is_ok());
+}
+
+/// Acts as Sam, or as nobody.
+struct Sam {
+    nobody: bool,
+    asked: Mutex<Vec<(PathBuf, ProcessUse)>>,
+}
+
+impl ProcessIdentities for Sam {
+    fn process(&self, repo: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
+        crate::git::lock(&self.asked).push((repo.top_level.clone(), use_));
+        if self.nobody {
+            return Err(IdentityRefusal::NoIdentity);
+        }
+        let named = |name: &str, value: &str| (name.to_string(), value.to_string());
+        Ok(ProcessIdentity {
+            env: vec![named("GIT_AUTHOR_NAME", "Sam"), named("GIT_AUTHOR_EMAIL", "sam@x.invalid")],
+            ..ProcessIdentity::none()
+        })
+    }
+}
+
+#[test]
+fn a_write_acts_as_the_repositorys_identity_and_a_refusal_starts_nothing() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.git(&f.repo, &["config", "user.name", "Of the repository"]);
+    f.write("x.txt", "x\n");
+    let sam = Arc::new(Sam { nobody: false, asked: Mutex::default() });
+    f.rt.git.set_identities(Arc::clone(&sam) as Arc<dyn ProcessIdentities>);
+    f.detail(&id);
+    assert!(crate::git::lock(&sam.asked).is_empty(), "a read is nobody's");
+    f.stage(&id, &["x.txt"]).unwrap();
+    let done = legacy::commit(&f.rt, &f.view, &id, "as Sam", false, &[]).unwrap();
+    let commit = read::commit_view(&f.open(&id).unwrap(), &done.commit).unwrap();
+    assert_eq!((commit.author.name.as_str(), commit.author.email.as_str()), ("Sam", "sam@x.invalid"));
+    let asked = std::mem::take(&mut *crate::git::lock(&sam.asked));
+    assert_eq!(asked.len(), 2, "once per write");
+    assert!(asked.iter().all(|(top, u)| monolith_git::same_path(top, &f.repo) && *u == ProcessUse::Write));
+
+    f.rt.git.set_identities(Arc::new(Sam { nobody: true, asked: Mutex::default() }));
+    f.write("y.txt", "y\n");
+    let runs = f.runs.of(|| assert_eq!(code(f.stage(&id, &["y.txt"])).as_deref(), Some("noIdentity")));
+    assert!(runs <= 1, "looking for hooks at most: {runs}");
+    assert_eq!(unstaged(&f.detail(&id)), ["y.txt"]);
 }
 
 #[test]

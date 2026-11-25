@@ -14,7 +14,7 @@ use std::path::Path;
 use crate::checks::{is_commit_id, plain_path};
 use crate::invocation::Kind;
 use crate::locks;
-use crate::run::{CancelToken, Git, GitError, HookConsent};
+use crate::run::{Git, GitError, HookConsent, WriteRun};
 use crate::{HookFile, native_path};
 
 /// A write the Git view offers.
@@ -120,13 +120,13 @@ impl Git {
         dir: &Path,
         paths: &[String],
         _consent: &HookConsent,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         check_paths(paths)?;
         for chunk in paths.chunks(256) {
             let mut args = os(&["--literal-pathspecs", "add", "-A", "--"]);
             args.extend(chunk.iter().map(OsString::from));
-            locks::retry(|| self.write_until(dir, &args, None, cancel))?;
+            locks::retry(|| self.write_as(dir, &args, None, run))?;
         }
         Ok(())
     }
@@ -138,7 +138,7 @@ impl Git {
         dir: &Path,
         paths: &[String],
         _consent: &HookConsent,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         check_paths(paths)?;
         let unborn = !self.run(dir, &["rev-parse", "--verify", "--quiet", "HEAD"], Kind::Read)?.success();
@@ -149,7 +149,7 @@ impl Git {
                 os(&["--literal-pathspecs", "restore", "--staged", "--"])
             };
             args.extend(chunk.iter().map(OsString::from));
-            locks::retry(|| self.write_until(dir, &args, None, cancel))?;
+            locks::retry(|| self.write_as(dir, &args, None, run))?;
         }
         Ok(())
     }
@@ -162,7 +162,7 @@ impl Git {
         message: &str,
         amend: bool,
         _consent: &HookConsent,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<String, GitError> {
         if message.trim().is_empty() {
             return Err(GitError::Invalid("a commit needs a message".into()));
@@ -175,7 +175,7 @@ impl Git {
             args.push("--amend".into());
         }
         args.extend(os(&["-F", "-"]));
-        locks::retry(|| self.write_until(dir, &args, Some(message.as_bytes()), cancel))?;
+        locks::retry(|| self.write_as(dir, &args, Some(message.as_bytes()), run))?;
         let head = self.read(dir, &["rev-parse", "HEAD"])?;
         Ok(String::from_utf8_lossy(&head).trim().to_string())
     }
@@ -186,12 +186,12 @@ impl Git {
         dir: &Path,
         branch: &str,
         _consent: &HookConsent,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         if !self.branch_exists(dir, branch)? || branch.starts_with('-') {
             return Err(GitError::Invalid(format!("no local branch {branch:?}")));
         }
-        locks::retry(|| self.write_until(dir, &["switch", "--no-guess", "--quiet", branch], None, cancel))
+        locks::retry(|| self.write_as(dir, &["switch", "--no-guess", "--quiet", branch], None, run))
     }
 
     /// Creates branch `name` at `start` (a commit id), and switches to it when asked.
@@ -203,7 +203,7 @@ impl Git {
         start: &str,
         switch: bool,
         _consent: &HookConsent,
-        cancel: &CancelToken,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         if !self.valid_branch_name(dir, name)? {
             return Err(GitError::Invalid(format!("not a valid branch name: {name:?}")));
@@ -219,7 +219,7 @@ impl Git {
         } else {
             os(&["branch", "--no-track", name, start])
         };
-        locks::retry(|| self.write_until(dir, &args, None, cancel))
+        locks::retry(|| self.write_as(dir, &args, None, run))
     }
 
     /// The folder git keeps a worktree's or the main checkout's index in (`--absolute-git-dir`).
@@ -244,15 +244,12 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use crate::testing::{git, git_ok, init_repo};
+    use crate::identity::ProcessIdentity;
+    use crate::run::CancelToken;
+    use crate::testing::{git, git_ok, go, init_repo};
 
     fn none() -> HookConsent {
         HookConsent::none_present()
-    }
-
-    /// Nobody cancels.
-    fn go() -> CancelToken {
-        CancelToken::new()
     }
 
     #[test]
@@ -264,19 +261,19 @@ mod tests {
         std::fs::write(repo.join("new file.txt"), "n\n").unwrap();
         std::fs::remove_file(repo.join("README.md")).unwrap();
 
-        git.stage(&repo, &["new file.txt".into(), "README.md".into()], &none(), &go()).unwrap();
+        git.stage(&repo, &["new file.txt".into(), "README.md".into()], &none(), &go().run()).unwrap();
         let s = git.status(&repo).unwrap();
         let code = |p: &str| s.changed.iter().find(|c| c.path == p).map(|c| c.code.clone());
         assert_eq!(code("new file.txt").as_deref(), Some("A."));
         assert_eq!(code("README.md").as_deref(), Some("D."), "a deleted file stages as deleted");
         assert_eq!(code("src/lib.rs").as_deref(), Some(".M"), "only what was asked");
 
-        git.unstage(&repo, &["README.md".into()], &none(), &go()).unwrap();
+        git.unstage(&repo, &["README.md".into()], &none(), &go().run()).unwrap();
         let s = git.status(&repo).unwrap();
         assert_eq!(s.changed.iter().find(|c| c.path == "README.md").unwrap().code, ".D");
         assert!(!repo.join("README.md").exists(), "unstaging never touches the work tree");
 
-        let head = git.commit(&repo, "add a file\n\nwith a body", false, &none(), &go()).unwrap();
+        let head = git.commit(&repo, "add a file\n\nwith a body", false, &none(), &go().run()).unwrap();
         assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD"]), head);
         let commit = git.commit_read(&repo, &head).unwrap();
         assert_eq!((commit.subject.as_str(), commit.body.as_str()), ("add a file", "with a body"));
@@ -285,14 +282,14 @@ mod tests {
         assert!(s.changed.iter().all(|c| c.code.starts_with('.')), "nothing staged is left: {s:?}");
 
         // Amend keeps the parent and replaces the message.
-        let amended = git.commit(&repo, "add one file", true, &none(), &go()).unwrap();
+        let amended = git.commit(&repo, "add one file", true, &none(), &go().run()).unwrap();
         let commit = git.commit_read(&repo, &amended).unwrap();
         assert_eq!((commit.subject.as_str(), commit.parents.len()), ("add one file", 1));
         assert_eq!(git_ok(&git, &repo, &["rev-list", "--count", "HEAD"]), "2");
 
-        assert!(git.commit(&repo, "  \n", false, &none(), &go()).is_err(), "an empty message is refused");
-        assert!(git.stage(&repo, &["../outside".into()], &none(), &go()).is_err());
-        assert!(git.stage(&repo, &[], &none(), &go()).is_err());
+        assert!(git.commit(&repo, "  \n", false, &none(), &go().run()).is_err(), "an empty message is refused");
+        assert!(git.stage(&repo, &["../outside".into()], &none(), &go().run()).is_err());
+        assert!(git.stage(&repo, &[], &none(), &go().run()).is_err());
     }
 
     #[test]
@@ -303,8 +300,8 @@ mod tests {
         std::fs::create_dir_all(&repo).unwrap();
         git_ok(&git, &repo, &["init", "-q", "-b", "main"]);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
-        git.stage(&repo, &["a.txt".into()], &none(), &go()).unwrap();
-        git.unstage(&repo, &["a.txt".into()], &none(), &go()).unwrap();
+        git.stage(&repo, &["a.txt".into()], &none(), &go().run()).unwrap();
+        git.unstage(&repo, &["a.txt".into()], &none(), &go().run()).unwrap();
         let s = git.status(&repo).unwrap();
         assert_eq!(s.untracked, ["a.txt"]);
         assert!(repo.join("a.txt").is_file());
@@ -321,18 +318,18 @@ mod tests {
         }
         assert!(git.valid_branch_name(&repo, "feature/x-1").unwrap());
 
-        git.create_branch(&repo, "feature/x", &head, false, &none(), &go()).unwrap();
+        git.create_branch(&repo, "feature/x", &head, false, &none(), &go().run()).unwrap();
         assert!(git.branch_exists(&repo, "feature/x").unwrap());
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("main"), "not switched");
-        assert!(git.create_branch(&repo, "feature/x", &head, false, &none(), &go()).is_err(), "exists");
-        assert!(git.create_branch(&repo, "y", "main", false, &none(), &go()).is_err(), "a commit id only");
+        assert!(git.create_branch(&repo, "feature/x", &head, false, &none(), &go().run()).is_err(), "exists");
+        assert!(git.create_branch(&repo, "y", "main", false, &none(), &go().run()).is_err(), "a commit id only");
 
-        git.create_branch(&repo, "topic", &head, true, &none(), &go()).unwrap();
+        git.create_branch(&repo, "topic", &head, true, &none(), &go().run()).unwrap();
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("topic"));
-        git.switch_branch(&repo, "feature/x", &none(), &go()).unwrap();
+        git.switch_branch(&repo, "feature/x", &none(), &go().run()).unwrap();
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("feature/x"));
-        assert!(git.switch_branch(&repo, "nope", &none(), &go()).is_err());
-        assert!(git.switch_branch(&repo, "--orphan", &none(), &go()).is_err());
+        assert!(git.switch_branch(&repo, "nope", &none(), &go().run()).is_err());
+        assert!(git.switch_branch(&repo, "--orphan", &none(), &go().run()).is_err());
         let refs = git.refs_read(&git.checkout(&repo).unwrap()).unwrap();
         assert!(refs.locals.iter().all(|b| b.upstream.is_none()));
     }
@@ -354,8 +351,8 @@ mod tests {
         assert_eq!(found.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["pre-commit"]);
         assert!(git.hooks_present(&repo, WriteOp::Switch.hooks()).unwrap().1.is_empty());
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        git.stage(&repo, &["x.txt".into()], &none(), &go()).unwrap();
-        git.commit(&repo, "with a hook", false, &HookConsent::after_trust_and_click(), &go()).unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
+        git.commit(&repo, "with a hook", false, &HookConsent::after_trust_and_click(), &go().run()).unwrap();
         assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "pre-commit", "the user's hook ran once");
     }
 
@@ -366,10 +363,10 @@ mod tests {
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let head = git.commit_of(&repo, "HEAD").unwrap();
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        git.stage(&repo, &["x.txt".into()], &none(), &go()).unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
         std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
         std::fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nsleep 30\n").unwrap();
-        let token = go();
+        let token = CancelToken::new();
         let other = token.clone();
         let stopper = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(500));
@@ -377,11 +374,34 @@ mod tests {
         });
         let started = std::time::Instant::now();
         let consent = HookConsent::after_trust_and_click();
-        let err = git.commit(&repo, "never made", false, &consent, &token).unwrap_err();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &token };
+        let err = git.commit(&repo, "never made", false, &consent, &run).unwrap_err();
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
         assert!(started.elapsed() < std::time::Duration::from_secs(20));
         assert_eq!(git.commit_of(&repo, "HEAD").unwrap(), head);
+    }
+
+    #[test]
+    fn a_commit_is_made_by_whom_its_run_says() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["config", "user.name", "Of the repository"]);
+        std::fs::write(repo.join("x.txt"), "x\n").unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
+        let who = |role: &str| {
+            [(format!("GIT_{role}_NAME"), "Sam".to_string()), (format!("GIT_{role}_EMAIL"), "sam@x.invalid".into())]
+        };
+        let identity = ProcessIdentity {
+            env: who("AUTHOR").into_iter().chain(who("COMMITTER")).collect(),
+            ..ProcessIdentity::none()
+        };
+        let run = WriteRun { identity: &identity, cancel: &CancelToken::new() };
+        let id = git.commit(&repo, "as Sam", false, &none(), &run).unwrap();
+        let commit = git.commit_read(&repo, &id).unwrap();
+        assert_eq!((commit.author.as_str(), commit.email.as_str()), ("Sam", "sam@x.invalid"));
+        assert_eq!(commit.committer, "Sam");
     }
 
     #[test]
@@ -392,9 +412,9 @@ mod tests {
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
         let lock = git.git_dir(&repo).unwrap().join("index.lock");
         std::fs::write(&lock, "").unwrap();
-        let err = git.stage(&repo, &["x.txt".into()], &none(), &go()).unwrap_err();
+        let err = git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap_err();
         assert!(locks::is_locked(&err), "{err}");
         std::fs::remove_file(&lock).unwrap();
-        git.stage(&repo, &["x.txt".into()], &none(), &go()).unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
     }
 }

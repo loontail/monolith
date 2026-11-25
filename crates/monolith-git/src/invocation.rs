@@ -69,6 +69,9 @@ pub const SCRUBBED_VARIABLES: &[&str] = &[
     "GIT_QUARANTINE_PATH",
     "GIT_ATTR_SOURCE",
     "GIT_CONFIG",
+    // Programs that would ask, or stand between git and a host.
+    "GIT_ASKPASS",
+    "GIT_PROXY_COMMAND",
     // What paths, diffs and reflog lines look like.
     "GIT_LITERAL_PATHSPECS",
     "GIT_GLOB_PATHSPECS",
@@ -281,13 +284,22 @@ mod tests {
             ("GIT_LITERAL_PATHSPECS", "1"),
             ("LC_ALL", "de_DE.UTF-8"),
             ("GIT_EDITOR", "notepad"),
+            ("GIT_ASKPASS", "ask.exe"),
+            ("GIT_PROXY_COMMAND", "proxy.exe"),
             ("KEEP_ME", "yes"),
             ("GIT_SSH_COMMAND", "ssh -i key"),
         ]) else {
             return;
         };
         let inv = git.invocation(Path::new("C:\\x"), &["status"], Kind::Read, &ProcessIdentity::none());
-        for gone in ["GIT_DIR", "GIT_TRACE_CURL", "GCM_TRACE_SECRETS", "GIT_LITERAL_PATHSPECS"] {
+        for gone in [
+            "GIT_DIR",
+            "GIT_TRACE_CURL",
+            "GCM_TRACE_SECRETS",
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_ASKPASS",
+            "GIT_PROXY_COMMAND",
+        ] {
             assert_eq!(get(&inv, gone), None, "{gone}");
         }
         for (name, value) in [

@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use sha2::{Digest, Sha256};
 
+use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
 use crate::launch::{Launcher, Proc, ProcSpec, StdLauncher};
-use crate::run::Git;
+use crate::run::{CancelToken, Git, WriteRun};
 
 /// The environment of the tests' git: no global or system configuration (so a user's
 /// `core.hooksPath` or signing setup never leaks in).
@@ -49,11 +50,11 @@ pub fn git() -> Option<Git> {
     with_env(&[])
 }
 
-/// [`git`] with more variables in its environment block.
+/// [`git`] with more variables in its environment block; an empty value takes one away.
 pub fn with_env(more: &[(&str, &str)]) -> Option<Git> {
     let mut env = isolated();
     env.retain(|(k, _)| !more.iter().any(|(m, _)| m.eq_ignore_ascii_case(k)));
-    env.extend(more.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
+    env.extend(more.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| ((*k).to_string(), (*v).to_string())));
     found(Git::discover(env))
 }
 
@@ -94,6 +95,23 @@ pub fn counting() -> Option<(Git, Runs)> {
     let runs = Runs::default();
     let git = found(Git::discover_with(isolated(), Box::new(Counting(runs.clone()))))?;
     Some((git, runs))
+}
+
+/// A write as git's own identity that nobody cancels.
+#[derive(Default)]
+pub struct Go {
+    identity: ProcessIdentity,
+    cancel: CancelToken,
+}
+
+impl Go {
+    pub fn run(&self) -> WriteRun<'_> {
+        WriteRun { identity: &self.identity, cancel: &self.cancel }
+    }
+}
+
+pub fn go() -> Go {
+    Go::default()
 }
 
 /// Runs a git command that must succeed (test setup only).

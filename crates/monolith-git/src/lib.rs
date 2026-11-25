@@ -80,7 +80,7 @@ pub use invocation::{Invocation, Kind, SCRUBBED_VARIABLES};
 pub use porcelain::{Branch, BranchHeader, ChangedFile, FileChange, Status, SubmoduleState, WorktreeEntry};
 pub use run::{
     CancelToken, FolderRules, Git, GitVersion, HookConsent, LONG_READ_TIMEOUT, MAX_STDOUT, MIN_VERSION, READ_TIMEOUT,
-    RunOut, RunSpec, locate, locate_in,
+    RunOut, RunSpec, WriteRun, locate, locate_in,
 };
 pub use write::WriteOp;
 
@@ -134,6 +134,13 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
         if cfg!(windows) { s.to_lowercase() } else { s }
     };
     norm(a) == norm(b)
+}
+
+/// [`same_path`], or two spellings of one folder that is there (git prints the real path of what
+/// it was pointed at).
+pub fn same_folder(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    same_path(a, b) || real(a).is_some_and(|a| real(b).is_some_and(|b| same_path(&a, &b)))
 }
 
 /// True when `path` is `root` or inside it (the same normalization as [`same_path`]).

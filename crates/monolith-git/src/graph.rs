@@ -174,7 +174,7 @@ impl Git {
         match out {
             Ok(out) if out.stopped || out.success() => Ok(read),
             Ok(out) => Err(out.failure()),
-            Err(GitError::Cancelled(_)) => Ok(GraphRead { stopped: true, more: true, ..read }),
+            Err(GitError::Cancelled { .. }) => Ok(GraphRead { stopped: true, more: true, ..read }),
             Err(e) => Err(e),
         }
     }

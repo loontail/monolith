@@ -26,8 +26,9 @@ pub enum GitError {
     Timeout(String),
     #[error("git {0} printed more than Monolith reads and was stopped")]
     TooMuchOutput(String),
-    #[error("git {0} was cancelled")]
-    Cancelled(String),
+    /// `gone`: nothing the run started runs any more.
+    #[error("git {command} was cancelled")]
+    Cancelled { command: String, gone: bool },
     #[error("git {command} printed output Monolith cannot read: {detail}")]
     Parse { command: String, detail: String },
     #[error("{0}")]
@@ -45,7 +46,7 @@ impl GitError {
             GitError::Version(_) | GitError::Spawn(_) => "gitUnusable",
             GitError::Timeout(_) => "gitTimeout",
             GitError::TooMuchOutput(_) => "tooMuchOutput",
-            GitError::Cancelled(_) => "cancelled",
+            GitError::Cancelled { .. } => "cancelled",
             GitError::Invalid(_) => "invalid",
             GitError::Failed { .. } => match self.cause() {
                 Some(FailureCode::NotTrusted) => "notTrusted",
@@ -285,7 +286,7 @@ fn host_of(text: &str) -> Option<String> {
     })
 }
 
-/// What a transport (HTTPS, SSH) or the credentials said. Asked before anything else.
+/// What a transport (HTTPS, SSH) or the credentials said. Asked before what git says itself.
 fn transport(text: &str) -> Option<FailureCode> {
     let known: &[(FailureCode, &[&str])] = &[
         (FailureCode::NotTrusted, &["detected dubious ownership in repository"]),
@@ -300,21 +301,14 @@ fn transport(text: &str) -> Option<FailureCode> {
                 "could not read Password for",
                 "terminal prompts disabled",
                 "unable to get password from user",
-                "Cannot prompt because user interactivity has been disabled",
+                "user interactivity has been disabled",
+                "Authentication failed for",
+                "The requested URL returned error: 401",
             ],
         ),
         (
             FailureCode::AuthDenied,
-            &[
-                "Authentication failed for",
-                "The requested URL returned error: 401",
-                "The requested URL returned error: 403",
-                "HTTP Basic: Access denied",
-                "Invalid username or token",
-                "Invalid username or password",
-                "You are not allowed to push code",
-                "not allowed to upload code",
-            ],
+            &["The requested URL returned error: 403", "not allowed to push", "not allowed to upload code"],
         ),
         (
             FailureCode::RepoNotFound,
@@ -432,15 +426,16 @@ pub fn classify(ran: &Ran<'_>) -> Verdict {
     {
         return fail(FailureCode::LfsMissing, None);
     }
+    // A remote that answers per ref took the sign-in; what its hooks say is the reason.
+    if let Some((code, subject)) = push(&text) {
+        return fail(code, subject);
+    }
     if let Some(code) = transport(&text) {
         let subject = match code {
             FailureCode::NotTrusted => between(&text, "repository at '", "'").map(str::to_string),
             FailureCode::ConfigLocked | FailureCode::SignFailed | FailureCode::NoIdentity => None,
             _ => host_of(&text),
         };
-        return fail(code, subject);
-    }
-    if let Some((code, subject)) = push(&text) {
         return fail(code, subject);
     }
     if text.contains("index.lock") && text.contains("File exists") || text.contains("Another git process") {
@@ -569,8 +564,18 @@ mod tests {
             ),
             (
                 "remote: Invalid username or token. Password authentication is not supported for Git operations.\nfatal: Authentication failed for 'https://github.com/o/r.git/'",
-                FailureCode::AuthDenied,
+                FailureCode::AuthNeeded,
                 Some("github.com"),
+            ),
+            (
+                "remote: HTTP Basic: Access denied. If a password was provided for Git authentication, the password was incorrect.\nfatal: Authentication failed for 'https://gitlab.com/g/r.git/'",
+                FailureCode::AuthNeeded,
+                Some("gitlab.com"),
+            ),
+            (
+                "remote: You are not allowed to push code to this project.\nfatal: unable to access 'https://gitlab.com/g/r.git/': The requested URL returned error: 403",
+                FailureCode::AuthDenied,
+                Some("gitlab.com"),
             ),
             (
                 "remote: Permission to o/r.git denied to sam.\nfatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403",
@@ -646,6 +651,14 @@ mod tests {
             let Verdict::Failed(f) = classify(&Ran { stdout: text, ..Ran::default() }) else { panic!("{text}") };
             assert_eq!((f.code, f.subject.as_deref()), (code, subject), "{text}");
         }
+        // The remote's words about a protected branch are no refused sign-in.
+        let protected = classify(&Ran {
+            stdout: "!\trefs/heads/main:refs/heads/main\t[remote rejected] (pre-receive hook declined)\nDone",
+            stderr: "remote: GitLab: You are not allowed to push code to protected branches on this project.\nerror: failed to push some refs to 'https://gitlab.com/g/r.git'",
+            ..Ran::default()
+        });
+        let Verdict::Failed(f) = protected else { panic!("{protected:?}") };
+        assert_eq!((f.code, f.subject.as_deref()), (FailureCode::RefusedByRemote, Some("pre-receive hook declined")));
     }
 
     #[test]

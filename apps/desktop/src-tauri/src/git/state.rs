@@ -5,11 +5,14 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::session::now;
-use monolith_git::{CancelToken, FolderRules, Git, GitError, RepoRoots, locks, text};
+use monolith_git::{
+    CancelToken, FolderRules, Git, GitError, IdentityRefusal, NoIdentities, ProcessIdentities, ProcessIdentity,
+    ProcessUse, RepoRoots, WriteRun, locks, text,
+};
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
 
 use super::launcher::launcher;
@@ -27,6 +30,8 @@ pub enum Class {
     Net,
     /// Branches, tags, stashes and remotes of a repository.
     Refs,
+    /// The settings of a repository.
+    Config,
 }
 
 /// Kept of an operation's output, and how many outputs.
@@ -40,13 +45,27 @@ const UPKEEP_AFTER: Duration = Duration::from_secs(5);
 const UPKEEP_HOOKS: &[&str] = &["pre-auto-gc", "reference-transaction"];
 
 /// The user's git and what runs with it.
-#[derive(Default)]
 pub struct GitState {
     git: Mutex<Option<Arc<Git>>>,
+    /// Who the app's own git acts as.
+    identities: RwLock<Arc<dyn ProcessIdentities>>,
     busy: Mutex<HashSet<(Class, String)>>,
     ops: Ops,
     /// When the housekeeping of a repository last began.
     kept_up: Mutex<HashMap<String, Instant>>,
+}
+
+impl Default for GitState {
+    /// Git's own identity everywhere.
+    fn default() -> GitState {
+        GitState {
+            git: Mutex::default(),
+            identities: RwLock::new(Arc::new(NoIdentities)),
+            busy: Mutex::default(),
+            ops: Ops::default(),
+            kept_up: Mutex::default(),
+        }
+    }
 }
 
 /// Lets the classes go when dropped.
@@ -101,6 +120,20 @@ impl GitState {
         *lock(&self.git) = Some(Arc::new(git));
     }
 
+    #[cfg(test)]
+    pub fn set_identities(&self, identities: Arc<dyn ProcessIdentities>) {
+        *self.identities.write().unwrap_or_else(PoisonError::into_inner) = identities;
+    }
+
+    /// Who git acts as in a repository, or why a run must not start.
+    fn identity(&self, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, CommandError> {
+        let identities = Arc::clone(&self.identities.read().unwrap_or_else(PoisonError::into_inner));
+        identities.process(roots, use_).map_err(|refusal| match refusal {
+            IdentityRefusal::NoIdentity => CommandError::refused("noIdentity", "choose a Git profile first"),
+            IdentityRefusal::HostNotConnected { .. } => CommandError::refused("hostNotConnected", refusal.to_string()),
+        })
+    }
+
     /// The choices per folder changed.
     pub fn reload_rules(&self, rt: &Runtime) {
         if let Some(git) = lock(&self.git).as_ref() {
@@ -114,7 +147,7 @@ impl GitState {
             .iter()
             .map(|class| match class {
                 Class::Index | Class::Net => (*class, path_key(&roots.git_dir)),
-                Class::Refs => (*class, path_key(&roots.common_dir)),
+                Class::Refs | Class::Config => (*class, path_key(&roots.common_dir)),
             })
             .collect();
         let mut busy = lock(&self.busy);
@@ -129,24 +162,26 @@ impl GitState {
         &self.ops
     }
 
-    /// Runs one write as an operation of this run: it can be cancelled, its output is kept, and
-    /// what a killed run locked is free again.
+    /// Runs one write as an operation of this run, as whom the repository's identity says: it
+    /// can be cancelled, its output is kept, and what a killed run locked is free again.
     pub fn write<T>(
         &self,
         name: &'static str,
         repo: &str,
         roots: &RepoRoots,
-        run: impl FnOnce(&CancelToken) -> Result<T, GitError>,
-    ) -> Result<T, GitError> {
+        run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, CommandError> {
+        let identity = self.identity(roots, ProcessUse::Write)?;
         let op = self.ops.start();
         // File times have coarse steps on some file systems.
         let since = SystemTime::now() - Duration::from_millis(50);
         let started = Instant::now();
-        let out = run(&op.token);
+        let out = run(&WriteRun { identity: &identity, cancel: &op.token });
         let code = out.as_ref().err().map_or("ok", GitError::code);
         tracing::info!(op = name, repo, code, ms = started.elapsed().as_millis() as u64, "git operation");
         if let Err(e) = &out {
-            if matches!(e, GitError::Cancelled(_) | GitError::Timeout(_)) {
+            // While something of a stopped run may go on, its locks are its own.
+            if matches!(e, GitError::Cancelled { gone: true, .. }) {
                 let removed = locks::sweep(roots, since);
                 tracing::info!(op = name, repo, locks = removed.len(), "git operation was stopped");
             }
@@ -155,7 +190,7 @@ impl GitState {
                 e => e.to_string(),
             });
         }
-        out
+        out.map_err(git_error)
     }
 
     /// Git's housekeeping for a repository something was written in, in the background.
@@ -304,10 +339,12 @@ mod tests {
         // Another checkout has its own index, and another class is free.
         let other = state.begin(&linked, &[Class::Index]).unwrap();
         let refs = state.begin(&main, &[Class::Refs, Class::Net]).unwrap();
-        // Refs belong to the repository; all or nothing.
+        // Refs and settings belong to the repository; all or nothing.
         assert!(state.begin(&linked, &[Class::Net, Class::Refs]).is_err());
         assert!(state.begin(&linked, &[Class::Net]).is_ok(), "the refused one held nothing");
-        drop((index, other, refs));
+        let config = state.begin(&linked, &[Class::Config]).unwrap();
+        assert!(state.begin(&main, &[Class::Config]).is_err());
+        drop((index, other, refs, config));
         assert!(state.begin(&linked, &[Class::Index, Class::Net, Class::Refs]).is_ok());
         assert!(lock(&state.busy).is_empty());
     }
@@ -388,22 +425,28 @@ mod tests {
         let theirs = repo.join(".git").join("packed-refs.lock");
         let held = std::fs::OpenOptions::new().create_new(true).write(true).share_mode(1 | 2).open(&theirs).unwrap();
         let mine = repo.join(".git").join("index.lock");
-        let err = state
-            .write("test", "r", &roots, |token| {
-                std::fs::write(&mine, "").unwrap();
-                token.cancel();
-                Err::<(), _>(GitError::Cancelled("commit".into()))
-            })
-            .unwrap_err();
-        assert_eq!(err.code(), "cancelled");
+        let stopped = |gone: bool| {
+            let err = state
+                .write("test", "r", &roots, |run| {
+                    std::fs::write(&mine, "").unwrap();
+                    run.cancel.cancel();
+                    Err::<(), _>(GitError::Cancelled { command: "commit".into(), gone })
+                })
+                .unwrap_err();
+            assert_eq!(err.code.as_deref(), Some("cancelled"));
+        };
+        stopped(true);
         assert!(!mine.exists() && theirs.exists());
         assert!(state.ops().output(1).is_some_and(|t| t.contains("cancelled")));
+        // Something of it may still run: its lock is not touched.
+        stopped(false);
+        assert!(mine.exists());
         drop(held);
         // A failure that is none of a stop touches no lock.
         std::fs::write(&mine, "").unwrap();
         let failed = GitError::Failed { command: "add".into(), code: "1".into(), stderr: "fatal: no".into() };
         assert!(state.write("test", "r", &roots, |_| Err::<(), _>(failed)).is_err());
         assert!(mine.exists());
-        assert_eq!(state.ops().output(2).as_deref(), Some("fatal: no"));
+        assert_eq!(state.ops().output(3).as_deref(), Some("fatal: no"));
     }
 }

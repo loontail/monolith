@@ -241,15 +241,16 @@ impl GitOp {
             GitOp::Publish => &[Class::Net, Class::Refs],
             GitOp::Pull | GitOp::SubmoduleUpdate { .. } => &[Class::Index, Class::Net],
             GitOp::Switch { to: SwitchTarget::Pr { .. } } => &[Class::Index, Class::Net, Class::Refs],
+            // They change the repository's settings too.
             GitOp::BranchRename { .. }
             | GitOp::BranchDelete { .. }
-            | GitOp::BranchForward { .. }
-            | GitOp::TagCreate { .. }
-            | GitOp::TagDelete { .. }
             | GitOp::RemoteAdd { .. }
             | GitOp::RemoteAddress { .. }
             | GitOp::RemoteRename { .. }
-            | GitOp::RemoteRemove { .. }
+            | GitOp::RemoteRemove { .. } => &[Class::Refs, Class::Config],
+            GitOp::BranchForward { .. }
+            | GitOp::TagCreate { .. }
+            | GitOp::TagDelete { .. }
             | GitOp::StashDrop { .. }
             | GitOp::StashRename { .. }
             | GitOp::WorktreeLock { .. }
@@ -505,7 +506,8 @@ mod tests {
     fn what_reaches_a_remote_and_what_moves_files_is_held() {
         assert_eq!(GitOp::Pull.classes(), [Class::Index, Class::Net]);
         assert_eq!(GitOp::Push.classes(), [Class::Net]);
-        assert_eq!(GitOp::BranchDelete { name: "x".into() }.classes(), [Class::Refs]);
+        assert_eq!(GitOp::TagDelete { name: "x".into() }.classes(), [Class::Refs]);
+        assert_eq!(GitOp::BranchDelete { name: "x".into() }.classes(), [Class::Refs, Class::Config]);
         assert_eq!(GitOp::StageAll.classes(), [Class::Index]);
         assert_eq!(GitOp::StashPop { oid: id() }.classes(), [Class::Index, Class::Refs]);
     }

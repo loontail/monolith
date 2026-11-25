@@ -14,7 +14,7 @@ use crate::checks::{is_commit_id, plain_path};
 use crate::config::Config;
 use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
-use crate::run::{Git, GitError, LONG_READ_TIMEOUT, RunOut, RunSpec};
+use crate::run::{Git, GitError, LONG_READ_TIMEOUT, MAX_STDOUT, RunOut, RunSpec};
 
 /// Lines blamed at most; a longer file answers `truncated`.
 pub const MAX_LINES: usize = 200_000;
@@ -37,7 +37,7 @@ pub struct Blame {
     pub commits: Vec<BlameCommit>,
     /// The index in `commits` of each line.
     pub lines: Vec<u32>,
-    /// The file has more than [`MAX_LINES`] lines.
+    /// The file has more than [`MAX_LINES`] lines, or git printed more than is read.
     pub truncated: bool,
 }
 
@@ -55,6 +55,7 @@ pub enum BlameError {
 #[derive(Default)]
 struct Parser {
     partial: Vec<u8>,
+    taken: usize,
     blame: Blame,
     known: HashMap<String, u32>,
     current: u32,
@@ -62,6 +63,11 @@ struct Parser {
 
 impl Parser {
     fn feed(&mut self, bytes: &[u8]) -> ControlFlow<()> {
+        self.taken += bytes.len();
+        if self.taken > MAX_STDOUT {
+            self.blame.truncated = true;
+            return ControlFlow::Break(());
+        }
         for piece in bytes.split_inclusive(|b| *b == b'\n') {
             self.partial.extend_from_slice(piece);
             if piece.last() != Some(&b'\n') {
@@ -378,6 +384,11 @@ mod tests {
         }
         assert!(p.feed(raw.as_bytes()).is_break());
         assert!(p.blame.truncated && p.blame.lines.len() == MAX_LINES);
+        // A line without an end.
+        let mut p = Parser::default();
+        let chunk = vec![b'x'; 1 << 20];
+        assert!((0..MAX_STDOUT >> 20).all(|_| p.feed(&chunk).is_continue()));
+        assert!(p.feed(b"x").is_break() && p.blame.truncated);
     }
 
     #[test]

@@ -71,7 +71,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use monolith_git::{CancelToken, Git, HookConsent};
+    use monolith_git::{CancelToken, Git, HookConsent, ProcessIdentity, WriteRun};
 
     use crate::git::tests::{isolated_env, plain_repo};
 
@@ -83,7 +83,8 @@ mod tests {
         let repo = tmp.path().join("repo");
         plain_repo(&git, tmp.path(), &repo);
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        git.stage(&repo, &["x.txt".into()], &HookConsent::none_present(), &CancelToken::new()).unwrap();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
+        git.stage(&repo, &["x.txt".into()], &HookConsent::none_present(), &run).unwrap();
         Some((tmp, git, repo))
     }
 
@@ -116,7 +117,8 @@ mod tests {
         hook(&repo, "pre-commit", &format!("(sleep 2; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
         let started = Instant::now();
         let consent = HookConsent::after_trust_and_click();
-        git.commit(&repo, "with a background child", false, &consent, &CancelToken::new()).unwrap();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
+        git.commit(&repo, "with a background child", false, &consent, &run).unwrap();
         assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
         assert!(appears(&done, Duration::from_secs(10)), "the child was ended with the commit");
     }
@@ -135,7 +137,8 @@ mod tests {
             other.cancel();
         });
         let consent = HookConsent::after_trust_and_click();
-        let err = git.commit(&repo, "never made", false, &consent, &token).unwrap_err();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &token };
+        let err = git.commit(&repo, "never made", false, &consent, &run).unwrap_err();
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");
