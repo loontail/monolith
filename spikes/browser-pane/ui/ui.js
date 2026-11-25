@@ -23,6 +23,13 @@ window.s8 = {
     // Report after layout so Rust samples the right pixels.
     requestAnimationFrame(() => invoke('ui_report', { kind: 'overlay', value: { on, rect: overlayRect() } }));
   },
+  // Row 5.14: the overlay exactly over a rectangle (CSS px), or gone.
+  overlayAt(r) {
+    overlay.classList.toggle('on', !!r);
+    if (r) Object.assign(overlay.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    else overlay.removeAttribute('style');
+    requestAnimationFrame(() => invoke('ui_report', { kind: 'overlayAt', value: { on: !!r, rect: overlayRect() } }));
+  },
   freeze(dataUrl) {
     freeze.onload = () => requestAnimationFrame(() => invoke('ui_report', { kind: 'freeze', value: { loaded: true, w: freeze.naturalWidth, h: freeze.naturalHeight } }));
     freeze.onerror = () => invoke('ui_report', { kind: 'freeze', value: { loaded: false } });
