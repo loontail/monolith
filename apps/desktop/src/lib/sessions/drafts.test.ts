@@ -173,7 +173,7 @@ describe('card drafts (CU-08)', () => {
 });
 
 describe('Retry through the trust gate (CU-13)', () => {
-  it('sends the retried message on "Trust this folder" and leaves the draft', async () => {
+  it('sends the retried message on "Trust" and leaves the draft', async () => {
     const { rt, emit, send } = runtime();
     const store = new SessionsStore(
       () => rt,

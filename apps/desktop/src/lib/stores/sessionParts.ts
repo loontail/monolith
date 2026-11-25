@@ -57,7 +57,7 @@ export interface SessionsContext {
   /** Sends a message from the user's Enter or click (a refused one goes back to the draft). */
   send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
   /**
-   * Opens the trust gate; `resume` runs only on the user's "Trust this folder". With the
+   * Opens the trust gate; `resume` runs only on the user's "Trust". With the
    * chat a send or retry continues, the gate also lists its session mods; with a worktree
    * (a new chat in it), the gate looks at the worktree's own folder (W2-11).
    */

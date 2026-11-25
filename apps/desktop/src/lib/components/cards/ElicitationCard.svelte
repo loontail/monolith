@@ -96,6 +96,7 @@
   class="min-h-0"
   aria-describedby={id}
   data-decision="elicitation"
+  data-measure="decision"
 >
   <div {id} class="grid gap-3">
     {#if e.message}

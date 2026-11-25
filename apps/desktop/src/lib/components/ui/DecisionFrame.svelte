@@ -2,7 +2,8 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4',
+    // It takes the focus to be read, as a dialog does: its border says where it is.
+    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4 outline-none',
     variants: { tone: { attention: 'border-attention-fill', plain: 'border-line-strong' } },
   });
 </script>
@@ -22,6 +23,7 @@
     class: className,
     before,
     after,
+    sub,
     children,
     actions,
     ...rest
@@ -38,6 +40,7 @@
     {#if context}<span class="max-w-[50%] shrink-0 truncate text-muted" use:fullText>{context}</span>{/if}
     {@render after?.()}
   </div>
+  {#if sub}<div class="-mt-2.5 grid shrink-0 gap-0.5 text-label wrap-anywhere">{@render sub()}</div>{/if}
   <div class="flex min-h-0 flex-col gap-3 overflow-y-auto">{@render children()}</div>
   <div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
 </section>

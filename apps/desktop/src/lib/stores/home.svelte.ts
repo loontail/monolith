@@ -162,7 +162,7 @@ export class HomeStore {
       options: this.options,
       text,
       attachments: sent,
-      // Also after the trust gate, when the user's "Trust this folder" continued it.
+      // Also after the trust gate, when the user's "Trust" continued it.
       onStarted: (id) => {
         if (this.draft === text) this.draft = '';
         this.attachments = this.attachments.filter((a) => !sent.includes(a));

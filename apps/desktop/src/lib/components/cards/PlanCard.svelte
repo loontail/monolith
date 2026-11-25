@@ -120,6 +120,7 @@
   class="min-h-0"
   aria-describedby={id}
   data-decision="plan"
+  data-measure="decision"
 >
   <div {id} class="relative grid gap-2" data-plan-excerpt>
     <div

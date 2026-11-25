@@ -31,6 +31,7 @@ export const PRIMITIVE_SIZES = {
   radio: { w: 16, h: 16, inner: '[data-box]' },
   segmented: { h: 30, radius: 6 },
   chips: { h: 22 },
+  tag: { h: 22, radius: 4 },
   select: { h: 26, radius: 8 },
   'input-md': { h: 32, radius: 8 },
   'input-sm': { h: 30, radius: 8 },

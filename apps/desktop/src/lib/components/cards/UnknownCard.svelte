@@ -50,6 +50,7 @@
   class="min-h-0"
   aria-describedby={id}
   data-decision="unknown"
+  data-measure="decision"
 >
   <div {id}>
     <CodeBlock code={visibleText(json)} runs={visibleRuns(json)} language="json" data-card-json />

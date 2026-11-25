@@ -140,7 +140,7 @@
     aria-label={t('card.question.own')}
     maxlength={question.ownMax ?? undefined}
     disabled={sending}
-    class="min-w-0 flex-1"
+    class="-ml-[11px] min-w-0 flex-1"
     oninput={(e: Event) => set(typeOwn(question, d, (e.currentTarget as HTMLInputElement).value))}
     data-question-own
   />
@@ -157,6 +157,7 @@
   class="min-h-0"
   aria-describedby={id}
   data-decision="question"
+  data-measure="decision"
 >
   {#if q}
     {#key q.key}
@@ -181,7 +182,7 @@
                 </div>
               {/each}
               {#if q.own}
-                <div class="flex min-h-[38px] items-center gap-2.5 px-[13px] py-[5px]" data-choice="own">
+                <div class="flex min-h-[38px] items-center px-[13px] py-[5px]" data-choice="own">
                   <Radio value={OWN} class="w-auto shrink-0">
                     <span class="sr-only">{t('card.question.own')}</span>
                   </Radio>

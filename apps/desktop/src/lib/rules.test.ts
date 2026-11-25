@@ -276,8 +276,9 @@ describe('the focus', () => {
     );
     // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the one field of a search
     // dialog, the name box of the file tree and `Textarea` (their border is in the next string),
-    // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
-    // whose highlighted row says where its keys go, and an edge whose line shows.
+    // two lists that scripts focus, the panels of a dialog, of a card in place of the composer (its
+    // border says where it is) and of the settings window, a pick list whose highlighted row says
+    // where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'CommandPalette.svelte',
       'browser/BrowserBar.svelte',
@@ -286,6 +287,7 @@ describe('the focus', () => {
       'extensions/library/mcp/RegistryBrowser.svelte',
       'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
+      'ui/DecisionFrame.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',

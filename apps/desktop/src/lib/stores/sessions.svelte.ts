@@ -190,7 +190,7 @@ export interface TrustPrompt {
   error: CommandError | null;
   busy: boolean;
   /**
-   * What the user was doing; it continues after "Trust this folder" (the same click).
+   * What the user was doing; it continues after "Trust" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
    * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
@@ -529,7 +529,7 @@ export class SessionsStore {
   /**
    * Sends one message: the composer's draft (`send`), or the user's last message again
    * (`retry`, which never touches the draft). A refusal that needs the folder's trust opens
-   * the trust gate, which continues exactly this send on "Trust this folder" (CU-13).
+   * the trust gate, which continues exactly this send on "Trust" (CU-13).
    */
   async #send(
     session: LiveSession,
@@ -888,7 +888,7 @@ export class SessionsStore {
 
   /**
    * Opens the trust gate from a user action outside a start or send (the worktree dialog's
-   * "Review folder…", W2-11); `resume` runs only on "Trust this folder".
+   * "Review folder…", W2-11); `resume` runs only on "Trust".
    */
   askTrust(
     projectId: ProjectId,
@@ -924,7 +924,7 @@ export class SessionsStore {
   }
 
   /**
-   * "Trust this folder": records the trust for exactly the fingerprint the user saw, then
+   * "Trust": records the trust for exactly the fingerprint the user saw, then
    * continues what they were doing (the start, the send), as part of this click.
    */
   async acceptTrust(): Promise<boolean> {

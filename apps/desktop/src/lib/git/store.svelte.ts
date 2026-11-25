@@ -55,7 +55,7 @@ export type GitFocus =
 
 export interface GitDeps {
   api: GitApi;
-  /** Opens the folder's trust review; `resume` runs after "Trust this folder". */
+  /** Opens the folder's trust review; `resume` runs after "Trust". */
   askTrust: (projectId: ProjectId, worktreeId: WorktreeId | null, resume: () => Promise<unknown>) => void;
   /** A channel for what a watch sends. */
   channel: () => ReturnType<typeof gitChannel<GitEvent>>;

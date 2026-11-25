@@ -151,6 +151,17 @@
   const id = $props.id();
 </script>
 
+{#snippet lineRows()}
+  {#each lines as line, i (i)}
+    <p
+      class={line.kind === 'outside' || line.kind === 'guard' ? 'text-attention' : 'text-muted'}
+      data-card-line={line.kind}
+    >
+      <VisibleText text={lineText(line)} />
+    </p>
+  {/each}
+{/snippet}
+
 {#snippet box(text: string, max = 240)}
   <DecisionBox {max} data-card-box><VisibleText {text} /></DecisionBox>
 {/snippet}
@@ -160,25 +171,15 @@
   {context}
   {before}
   {after}
+  sub={lines.length > 0 ? lineRows : undefined}
   role="group"
   tabindex={-1}
   class="min-h-0"
   aria-describedby={id}
   data-decision="permission"
+  data-measure="decision"
   data-ask={kind}
 >
-  {#if lines.length > 0}
-    <div class="-mt-1.5 grid gap-0.5 text-label wrap-anywhere select-text" data-card-lines>
-      {#each lines as line, i (i)}
-        <p
-          class={line.kind === 'outside' || line.kind === 'guard' ? 'text-attention' : 'text-muted'}
-          data-card-line={line.kind}
-        >
-          <VisibleText text={lineText(line)} />
-        </p>
-      {/each}
-    </div>
-  {/if}
   <div {id} class="grid gap-3">
     {#if kind === 'bash'}
       {@render box(commandText(p.tool, p.input))}

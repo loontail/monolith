@@ -950,6 +950,8 @@ export interface DecisionFrameProps extends Plain {
   before?: Snippet;
   /** In the title's row, after the context: the time left. */
   after?: Snippet;
+  /** Lines right under the title, 12.5: who asks, why. */
+  sub?: Snippet;
   children: Snippet;
   actions: Snippet;
 }

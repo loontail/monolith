@@ -1,71 +1,174 @@
-// Scenes of the cards in a chat: permissions, questions, plans, elicitations, trust and refusals.
+// Scenes of the cards in a chat (docs/design/redesign/chat.md 2.13, 2.16, 2.18): the permission card
+// as the reference draws it, every kind of card in place of the composer, "Always allow…", a reason,
+// a question walked through, a plan and its document, a server's form; the trust dialog; refusals.
 
-import { mock, pause, scrollToTop, startFromHome, typeInComposer } from './lib.mjs';
+import { mock, pause, ref, scrollToTop, startFromHome, typeInComposer } from './lib.mjs';
+
+/** A card takes a click or a key only after it was on screen this long (chat.md H6). */
+const SETTLED = 800;
+/** The card is there, and was on screen long enough to take an answer. */
+const settled = async (page) => {
+  await page.locator('[data-decision]').first().waitFor();
+  await pause(page, SETTLED);
+};
+
+/** The card as drawn: 700 wide, 151 high for the drawn command. */
+const DECISION = {
+  'the column': {
+    at: '[role="log"][aria-label="Conversation"] [data-key] > div',
+    w: 700,
+  },
+  decision: { w: 700, h: 151, radius: 14 },
+};
+
+/** The card "Review hook responses" waits on, by its flag, in both themes. */
+const kinds = (flag) => ({
+  [`card-${flag}`]: mock(`ref,chat-${flag},open:decide`, (page) => settled(page)),
+  [`card-${flag}-light`]: mock(`ref,chat-${flag},open:decide,theme:light`, (page) => settled(page)),
+});
 
 export const scenes = {
-  // Interaction cards inline (spec 3, brief 8.4)
-  'card-permission': mock('card-permission,open:m2', (page) => pause(page, 600)),
-  'card-edit': mock('card-edit,open:m2', (page) => pause(page, 600)),
-  'card-edit-json': mock('card-edit,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'JSON' }).click();
-    await pause(page);
-  }),
-  'card-write': mock('card-write,open:m2', (page) => pause(page, 600)),
-  'card-question': mock('card-question,open:m2', (page) => pause(page, 600)),
-  'card-question-errors': mock('card-question,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Submit answers' }).click();
-    await pause(page);
-  }),
-  'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
-  'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
+  ...ref('dec', { sizes: DECISION, run: (page) => settled(page) }),
+  ...kinds('question'),
+  ...kinds('plan'),
+  ...kinds('elicitation'),
+  ...kinds('diff-card'),
+  ...kinds('mcp-card'),
+  ...kinds('guard'),
 
-  // W3-07: an elicitation on the chat's own channel (URL mode, the server's display copy),
-  // with earlier ones answered, confirmed and completed while open; then "View rules…" on a
-  // permission card, which opens the Permissions tab filtered to the card's tool.
-  'card-elicitation-stdio': mock('card-elicitation-stdio,open:m2', (page) => pause(page, 700)),
-  'card-elicitation-stdio-answered': mock('card-elicitation-stdio,open:m2', async (page) => {
-    await pause(page, 700);
-    await page.getByRole('button', { name: 'Open in browser' }).click();
-    await pause(page, 500);
-  }),
-  'card-view-rules': mock('card-permission,perm-rules,open:m2', async (page) => {
-    await pause(page, 700);
-    await page.locator('[data-card-view-rules]').click();
-    await pause(page, 900);
-  }),
-  'card-deny-reason': mock('card-permission,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Deny with a note' }).click();
-    await page
-      .getByRole('textbox')
-      .filter({ hasNot: page.locator('[aria-label="Message to Claude Code"]') })
-      .first()
-      .click();
-    await page.keyboard.type('Run only the unit tests');
+  // "Always allow…": the scopes the request offered; "for everyone" asks once more.
+  'card-always': mock('ref,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-always]').click();
     await pause(page);
   }),
-  'card-answered': mock('card-permission,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Allow once' }).click();
-    await pause(page, 2200);
-  }),
-  'card-answered-working': mock('card-permission,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Allow once' }).click();
-    await pause(page, 2400);
-  }),
-  'card-scope-picker': mock('card-permission,open:m2', async (page) => {
-    await page.locator('[data-scope-picker]').click();
+  'card-always-everyone': mock('ref,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-always]').click();
     await pause(page);
-  }),
-  'card-scope-confirm': mock('card-permission,open:m2', async (page) => {
-    await page.locator('[data-scope-picker]').click();
-    await pause(page);
-    await page.locator('[data-scope="projectSettings"]').click();
-    await pause(page);
-    await page.locator('[data-always-option="always-0"] > button').first().click();
+    await page.getByRole('menuitem', { name: 'In this project, for everyone' }).click();
     await pause(page, 400);
   }),
-  'card-read-scope': mock('card-read,open:m2', (page) => pause(page, 600)),
+  'card-reason': mock('ref,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-card-reason]').fill('Run only the unit tests of the bridge');
+    await pause(page);
+  }),
+  // The smallest window with a panel beside the chat: the reason takes a row of its own.
+  'card-narrow': mock('ref,bare,open:decide,panel:changes', async (page, { resize }) => {
+    await resize(900, 560);
+    await settled(page);
+  }),
+  'card-answered': mock('ref,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-card-allow]').click();
+    await pause(page, 2400);
+  }),
+  // A question walked through: the user's own words go with Answer; a skipped one stays out.
+  'card-question-own': mock('ref,chat-question,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-choice="Permission requests"] button').click();
+    await page.locator('[data-question-own]').fill('Pre-compact hooks');
+    await pause(page);
+  }),
+  'card-question-next': mock('ref,chat-question,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-choice="Elicitations"] button').click();
+    await page.locator('[data-card-allow]').click();
+    await pause(page, 400);
+  }),
+  'card-question-answered': mock('ref,chat-question,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-choice="Elicitations"] button').click();
+    await page.locator('[data-card-allow]').click();
+    await pause(page, 300);
+    await page.locator('[data-question-own]').fill('Refuse it and log the field');
+    await page.locator('[data-card-allow]').click();
+    await pause(page, 2400);
+  }),
+  // A plan: its mode menu, feedback, and the document a click on it opens.
+  'card-plan-mode': mock('ref,chat-plan,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-plan-mode]').click();
+    await pause(page);
+  }),
+  'card-plan-feedback': mock('ref,chat-plan,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-card-reason]').fill('Check the Stop hook too');
+    await pause(page);
+  }),
+  'plan-document': mock('ref,chat-plan,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-plan-open]').click();
+    await pause(page, 700);
+  }),
+  'plan-document-light': mock('ref,chat-plan,open:decide,theme:light', async (page) => {
+    await settled(page);
+    await page.locator('[data-plan-open]').click();
+    await pause(page, 700);
+  }),
+  'plan-document-approved': mock('plan-approved,open:m2,tabs:doc=m2', (page) => pause(page, 900)),
+  // A server's form with its errors, and an address it waits on.
+  'card-elicitation-errors': mock('ref,chat-elicitation,open:decide', async (page) => {
+    await settled(page);
+    await page.locator('[data-card-allow]').click();
+    await pause(page);
+  }),
+  'card-elicitation-url': mock('card-elicitation-stdio,open:m2', (page) => settled(page)),
+  'card-elicitation-waiting': mock('card-elicitation-stdio,open:m2', async (page) => {
+    await settled(page);
+    await page.locator('[data-card-allow]').click();
+    await pause(page, 900);
+  }),
+
+  // Cards of the demo world: why they ask, hidden characters, big diffs, folders, subagents, two at
+  // once, the Inbox.
+  'card-rule': mock('card-rule,open:m2', (page) => settled(page)),
+  'card-interaction': mock('card-interaction,open:m2', (page) => settled(page)),
+  'card-hidden': mock('card-hidden,open:m2', async (page) => {
+    // Opened from the Inbox: the focus lands on Deny.
+    await pause(page, 300);
+    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await pause(page);
+    await page.locator('[data-inbox-row]').first().click();
+    await pause(page, 1000);
+  }),
+  'card-edit': mock('card-edit,open:m2', (page) => settled(page)),
+  'card-write': mock('card-write,open:m2', (page) => settled(page)),
+  'card-read-scope': mock('card-read,open:m2', (page) => settled(page)),
+  'card-write-big': mock('card-write-big,open:m2', async (page) => {
+    await settled(page);
+    await scrollToTop(page, '[data-decision="permission"]');
+  }),
+  'card-edit-huge': mock('card-edit-huge,open:m2', async (page) => {
+    // The long-task check (CU-21): nothing on the main thread runs 50 ms or more while the
+    // 5000 × 5000 card renders and shows all 10,000 rows.
+    await page.evaluate(() => {
+      window.__longTasks = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__longTasks.push(Math.round(e.duration));
+      }).observe({ type: 'longtask' });
+    });
+    await settled(page);
+    const all = page.locator('[data-decision] [data-diff-show-all]').first();
+    if ((await all.count()) > 0) await all.click();
+    await pause(page, 2500);
+    const tasks = await page.evaluate(() => window.__longTasks);
+    console.log(`card-edit-huge: long tasks (ms) ${JSON.stringify(tasks)}`);
+  }),
+  'card-folder': mock('card-folder,open:m2', async (page) => {
+    await settled(page);
+    await page.locator('[data-always]').click();
+    await pause(page);
+  }),
+  'card-subagent': mock('card-subagent,open:m2', (page) => settled(page)),
+  'card-stack': mock('card-permission,card-question,open:m2', async (page) => {
+    await settled(page);
+    await page.getByRole('button', { name: 'Next request' }).click();
+    await pause(page, 400);
+  }),
   'cards-closed': mock('cards-closed,open:m2', (page) => pause(page, 600)),
-  'card-stack': mock('card-permission,card-question,open:m2', (page) => pause(page, 600)),
+  'card-session-ended': mock('card-session-ended,open:m2', (page) => pause(page, 600)),
   'inbox-cards': mock('card-permission', async (page) => {
     await pause(page, 300);
     await page.getByRole('button', { name: /^Inbox/ }).click();
@@ -77,67 +180,19 @@ export const scenes = {
     await page.locator('[data-inbox-row]').filter({ hasText: 'issue-tracker' }).first().click();
     await pause(page, 1200);
   }),
+  'policy-card': mock('policy,card-permission,open:m2', (page) => settled(page)),
 
-  // W2-06: cards that say why they ask, show hidden characters, never stall on a big diff.
-  'card-rule': mock('card-rule,open:m2', (page) => pause(page, 600)),
-  'card-interaction': mock('card-interaction,open:m2', (page) => pause(page, 600)),
-  'card-hidden': mock('card-hidden,open:m2', async (page) => {
-    // Opened from the Inbox: the focus lands on Deny.
-    await pause(page, 300);
-    await page.getByRole('button', { name: /^Inbox/ }).click();
-    await pause(page);
-    await page.locator('[data-inbox-row]').first().click();
-    await pause(page, 1000);
-  }),
-  'card-write-big': mock('card-write-big,open:m2', async (page) => {
-    await page.locator('[data-diff-open]').first().click();
-    await pause(page, 500);
-    await scrollToTop(page, '[data-card-kind="permission"]');
-  }),
-  'card-edit-huge': mock('card-edit-huge,open:m2', async (page) => {
-    // The long-task check (CU-21): nothing on the main thread runs 50 ms or more while the
-    // 5000 × 5000 card renders, opens its diff and shows all 10,000 rows.
-    await page.evaluate(() => {
-      window.__longTasks = [];
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) window.__longTasks.push(Math.round(e.duration));
-      }).observe({ type: 'longtask' });
-    });
-    await page.locator('[data-diff-open]').first().click();
-    await pause(page, 400);
-    await page.locator('[data-diff-show-all]').first().click();
-    await pause(page, 2500);
-    const tasks = await page.evaluate(() => window.__longTasks);
-    const shown = await page.locator('section[data-diff-rows]').first().getAttribute('data-diff-shown');
-    console.log(`card-edit-huge: rows shown ${shown}; long tasks (ms) ${JSON.stringify(tasks)}`);
-  }),
-  'card-plan-mode': mock('card-plan,open:m2', async (page) => {
-    await page.locator('[data-plan-mode="acceptEdits"]').click();
-    await pause(page, 300);
-  }),
-  'plan-tab': mock('plan-approved,open:m2,tabs:doc=m2', (page) => pause(page, 900)),
-  'card-folder': mock('card-folder,open:m2', (page) => pause(page, 600)),
-  'card-subagent': mock('card-subagent,open:m2', (page) => pause(page, 600)),
-
-  // Trust gate (spec 1)
+  // The trust gate (chat.md 2.16): what the folder runs, and Trust after its settle time.
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-dialog-light': mock('trust,theme:light', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-changed': mock('trust-changed', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-empty': mock('trust-empty', (page) => startFromHome(page, 'Add a Usage pane', 900)),
-
-  // W2-08: skills with hooks, injected commands and pre-approved tools, in both sections.
+  'trust-blocking': mock('trust-blocking', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-extensions': mock('trust-extensions', (page) => startFromHome(page, 'Add a Usage pane', 900)),
-  'trust-extensions-skills': mock('trust-extensions', async (page) => {
-    await startFromHome(page, 'Add a Usage pane', 900);
-    await scrollToTop(page, '[data-trust-section="now"] [data-trust-group="skill"]');
-  }),
   'trust-extensions-cli': mock('trust-extensions', async (page) => {
     await startFromHome(page, 'Add a Usage pane', 900);
     await scrollToTop(page, '[data-trust-section="cliTrust"]');
   }),
-
-  // The one-time note when a new gate asks again (the fingerprint scheme changed).
-  'trust-updated': mock('trust-updated', (page) => startFromHome(page, 'Add a Usage pane', 900)),
-
   // A send in a chat whose resume loads mods from its own mods folder (SDK-30).
   'trust-mods': mock('trust,trust-mods,open:m3', async (page) => {
     await typeInComposer(page, 'Continue');
@@ -146,7 +201,7 @@ export const scenes = {
   }),
   'trust-accepted': mock('trust', async (page) => {
     await startFromHome(page, 'Add a Usage pane', 900);
-    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await page.getByRole('button', { name: 'Trust', exact: true }).click();
     await pause(page, 1800);
   }),
 
@@ -159,7 +214,7 @@ export const scenes = {
   'home-refusal': mock('refusal-signin', (page) => startFromHome(page, 'Add a Usage pane', 700)),
 
   // The profile cap (W2-03, BT-10): idle chats of the same account to stop, or none; a chat
-  // whose account signed in as someone else (T10); a card whose process ended (BT-16).
+  // whose account signed in as someone else (T10).
   'refusal-cap': mock('refusal-cap,open:m1', async (page) => {
     await typeInComposer(page, 'Continue');
     await pause(page, 400);
@@ -178,7 +233,5 @@ export const scenes = {
   'refusal-identity-changed': mock('refusal-identity-changed,open:m1', (page) =>
     typeInComposer(page, 'Continue'),
   ),
-  'card-session-ended': mock('card-session-ended,open:m2', (page) => pause(page, 600)),
-  'policy-card': mock('policy,card-permission,open:m2', (page) => pause(page, 700)),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 };

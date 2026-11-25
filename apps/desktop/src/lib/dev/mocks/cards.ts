@@ -3,8 +3,14 @@
 // what follows an answer. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import { folderSuggestion } from '$lib/cards/model';
-import type { InteractionOption, InteractionRequest, OptionKind } from '$lib/runtime/types';
+import { folderSuggestion, ruleText, suggestedMode } from '$lib/cards/model';
+import { questionsOf } from '$lib/cards/question';
+import type {
+  InteractionAnswer,
+  InteractionOption,
+  InteractionRequest,
+  OptionKind,
+} from '$lib/runtime/types';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import { initScript } from './session';
@@ -706,6 +712,74 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
   return s;
 }
 
+/**
+ * What the runtime stores with an answer (crates/monolith-adapter-claude mapper `answer_record`,
+ * chat.md 6.1): how it was answered, never what was typed into a server's form.
+ */
+export function mockRecord(asked: InteractionRequest, answer: InteractionAnswer): Value {
+  const option = asked.options.find((o) => o.id === answer.optionId) ?? null;
+  const note = answer.message?.trim() || null;
+  switch (asked.kind.type) {
+    case 'question': {
+      const values = (answer.formValues ?? {}) as Record<string, Value>;
+      const submitted = option?.kind === 'allowOnce';
+      const answers = questionsOf(asked).map((q) => {
+        const v = submitted ? values[q.key] : undefined;
+        const chosen = (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter(
+          (c): c is string => typeof c === 'string',
+        );
+        return {
+          question: q.text,
+          header: q.header,
+          chosen: chosen.map((text) => ({ text, own: !q.choices.some((c) => c.value === text) })),
+        };
+      });
+      return {
+        kind: 'question',
+        answers,
+        skipped: answers.every((a) => a.chosen.length === 0),
+        note: submitted ? null : note,
+      };
+    }
+    case 'planApproval': {
+      const approved = option !== null && option.kind !== 'deny';
+      const mode = option ? suggestedMode(option) : null;
+      return { kind: 'plan', approved, mode, note: approved ? null : note };
+    }
+    case 'elicitation': {
+      const outcome =
+        option?.id === 'accept'
+          ? 'accepted'
+          : option?.id === 'open-url'
+            ? 'opened'
+            : option?.id === 'decline'
+              ? 'declined'
+              : 'cancelled';
+      return { kind: 'elicitation', outcome, server: asked.title };
+    }
+    default: {
+      const deny = option === null || option.kind === 'deny';
+      const always = option?.kind === 'allowAlways' || option?.kind === 'allowSession';
+      const scope = always ? (answer.destination ?? option?.scope ?? null) : null;
+      const folders = option ? folderSuggestion(option) : null;
+      return {
+        kind: 'permission',
+        outcome: deny
+          ? 'deny'
+          : always
+            ? scope === 'session'
+              ? 'allowSession'
+              : 'allowAlways'
+            : 'allowOnce',
+        rule:
+          always && option ? (ruleText(option.detail) ?? folders?.join(', ') ?? suggestedMode(option)) : null,
+        scope,
+        note: deny ? note : null,
+      };
+    }
+  }
+}
+
 export const cards: MockArea = {
   flags: {
     'card-permission': 'm2 waits on a Bash permission card',
@@ -823,7 +897,11 @@ export const cards: MockArea = {
         await wait(250);
         const asked = s.cards.find((c) => c.id === requestId);
         const option = asked?.options.find((o) => o.id === answer.optionId);
-        s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+        s.emit('interactionAnswered', {
+          requestId,
+          optionId: answer.optionId,
+          record: asked ? mockRecord(asked, answer) : null,
+        });
         const payload = (asked?.payload ?? null) as Record<string, Value> | null;
         if (answer.optionId === 'open-url' && payload?.route === 'elicitation' && payload.elicitationId)
           // The user finishes in the browser; the server confirms (system/elicitation_complete).
@@ -839,21 +917,6 @@ export const cards: MockArea = {
           const folders = [...new Set([...(s.options.addDirs ?? []), ...added])];
           s.options = { ...s.options, addDirs: folders };
           s.emit('foldersChanged', { folders });
-        }
-        if (answer.interrupt && s.cards.length === 0) {
-          // "Deny and stop": the call is denied and the turn ends (`interrupt: true`).
-          const started = [...s.events]
-            .reverse()
-            .find(
-              (e) =>
-                e.kind.type === 'toolCallStarted' ||
-                (e.kind as { value?: string }).value === 'toolCallStarted',
-            );
-          const toolUseId = (started?.payload as Record<string, Value> | null)?.toolUseId ?? null;
-          if (toolUseId) s.emit('toolCallFailed', { toolUseId, error: 'Denied by the user in Monolith.' });
-          s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
-          s.emit('statusChanged', { state: 'idle' });
-          return ok(null);
         }
         if (s.cards.length === 0) {
           s.emit('statusChanged', { state: 'working' });

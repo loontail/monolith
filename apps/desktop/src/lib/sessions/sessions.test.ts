@@ -416,7 +416,7 @@ describe('SessionsStore', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('asks for trust; only "Trust this folder" records it, and then the start continues', async () => {
+  it('asks for trust; only "Trust" records it, and then the start continues', async () => {
     const start = vi
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))
