@@ -380,6 +380,7 @@
             />
           {/if}
           <FactRow
+              choice={false}
             name={t('file.pop.language')}
             value={languageText(doc.language, doc.band === 'plain')}
             onclick={() => void goTo('language')}
