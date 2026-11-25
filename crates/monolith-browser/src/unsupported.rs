@@ -9,7 +9,8 @@ use std::time::Duration;
 use url::Url;
 
 use crate::engine::{
-    BrowserEngine, EngineCapabilities, EngineError, EngineResult, HistoryAction, OpenTab, PixelRect, TabId, TabInfo,
+    BrowserEngine, Chord, EngineCapabilities, EngineError, EngineResult, HistoryAction, OpenTab, PixelRect, TabId,
+    TabInfo,
 };
 use crate::grant::{BrowserClick, EnvironmentCleared};
 use crate::identity::Identity;
@@ -55,6 +56,9 @@ impl BrowserEngine for UnsupportedEngine {
     fn focus(&self, _tab: TabId) -> EngineResult<()> {
         Err(EngineError::Unsupported)
     }
+
+    /// No page can have a key here.
+    fn set_chords(&self, _chords: Vec<Chord>) {}
 
     fn suspend(&self, _tab: TabId, _suspended: bool) -> EngineResult<()> {
         Err(EngineError::Unsupported)

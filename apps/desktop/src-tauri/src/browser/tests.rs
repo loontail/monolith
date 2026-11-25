@@ -25,6 +25,7 @@ struct Counting {
     tabs: Mutex<Vec<TabInfo>>,
     choices: Mutex<Vec<EngineChoices>>,
     ended: Mutex<Vec<Identity>>,
+    chords: Mutex<Vec<Chord>>,
     /// Refuses every tab above this many (0: no limit).
     limit: AtomicU32,
 }
@@ -82,6 +83,9 @@ impl BrowserEngine for Counting {
     fn window_minimized(&self, _minimized: bool) {}
     fn focus(&self, _tab: TabId) -> EngineResult<()> {
         Ok(())
+    }
+    fn set_chords(&self, chords: Vec<Chord>) {
+        *lock(&self.chords) = chords;
     }
     fn suspend(&self, _tab: TabId, _suspended: bool) -> EngineResult<()> {
         Ok(())
@@ -441,33 +445,108 @@ fn the_apps_own_hosts_are_blocked() {
     assert!(seen >= 4, "{seen} sources");
 }
 
-/// The pane keeps every chord the UI acts on (`src/lib/keys.ts`).
+/// A chord as `src/lib/keys/actions.ts` writes it.
+fn ui_chord(text: &str) -> Chord {
+    let mut parts: Vec<&str> = text.split('+').collect();
+    let code = parts.pop().unwrap();
+    let key = match code {
+        "Backspace" => 0x08,
+        "Tab" => 0x09,
+        "Enter" => 0x0D,
+        "PageUp" => 0x21,
+        "PageDown" => 0x22,
+        "F4" => 0x73,
+        "Comma" => 0xBC,
+        "Period" => 0xBE,
+        "Backquote" => 0xC0,
+        _ if code.starts_with("Key") || code.starts_with("Digit") => u16::from(*code.as_bytes().last().unwrap()),
+        _ => panic!("{text}"),
+    };
+    Chord { ctrl: parts.contains(&"Ctrl"), shift: parts.contains(&"Shift"), alt: parts.contains(&"Alt"), key }
+}
+
+/// The app's chords at the start are the defaults of the UI's actions that act everywhere, the
+/// fixed ones and the aliases; none of them is the chat's, and the chat's are never handed over.
 #[test]
 fn the_kept_chords_cover_the_ui_shortcuts() {
-    let keys = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/keys.ts")).unwrap();
-    let chords = app_chords();
-    let table = keys.split("const CTRL_SHIFT").nth(1).unwrap().split("};").next().unwrap();
-    let mut found = 0;
-    for line in table.lines() {
-        let code = line.trim().split(':').next().unwrap_or("");
-        let key = match code.strip_prefix("Key") {
-            Some(letter) => u16::from(letter.as_bytes()[0]),
-            None if code == "Tab" => 0x09,
-            None => continue,
-        };
-        found += 1;
-        assert!(chords.contains(&Chord { ctrl: true, shift: true, alt: false, key }), "Ctrl+Shift+{code}");
-    }
-    assert!(found >= 6, "{found}");
-    for line in keys.split("export function shortcutFor").nth(1).unwrap().lines() {
-        let Some(code) = line.split("e.code === 'Key").nth(1).and_then(|r| r.chars().next()) else { continue };
-        // Ctrl+S saves a file tab, which is not on screen while the pane is.
-        if code == 'S' {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/keys/actions.ts");
+    let file = std::fs::read_to_string(file).unwrap();
+    let mut wanted: BTreeSet<Chord> = ('2'..='9').map(|c| ctrl(letter(c))).collect();
+    let mut of_the_chat = 0;
+    for entry in file.split("id: '").skip(1) {
+        let quoted = |text: &str| text.split('\'').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
+        let id = entry.split('\'').next().unwrap();
+        let key = entry.split("chord: '").nth(1).and_then(|r| r.split('\'').next()).unwrap();
+        let aliases = entry.split("aliases: [").nth(1).map(|r| quoted(r.split(']').next().unwrap()));
+        if entry.contains("group: 'chat'") {
+            of_the_chat += 1;
+            assert!(!may_hand(&ui_chord(key)), "{id}");
             continue;
         }
-        let key = u16::try_from(u32::from(code)).unwrap();
-        assert!(chords.iter().any(|c| c.ctrl && c.key == key), "Ctrl+{code}");
+        // A page may save with Ctrl+S: it is the editor's, which is not on screen then.
+        if entry.split('}').next().unwrap().contains("pageKeeps: true") {
+            assert_eq!(id, "save");
+            continue;
+        }
+        wanted.insert(ui_chord(key));
+        wanted.extend(aliases.unwrap_or_default().iter().map(|alias| ui_chord(alias)));
     }
+    assert_eq!(of_the_chat, 5);
+    let kept: BTreeSet<Chord> = app_chords().into_iter().collect();
+    assert_eq!(kept, wanted);
+    assert!(kept.contains(&ctrl(letter('N'))) && kept.contains(&ctrl(letter('J'))));
+    assert!(kept.iter().chain(&pane_chords()).all(may_hand));
+    assert!(kept.len() < MAX_CHORDS);
+}
+
+#[test]
+fn the_chords_follow_the_user_and_the_pane_keeps_its_own() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = BrowserState::with_guard(&paths(tmp.path()), store_with(&[]), guard(&[], &[]));
+    assert!(state.chords.contains(&ctrl(letter('K'))), "the defaults until the UI sends them");
+    // Before the engine starts: what it will start with.
+    state.set_chords(vec![ctrl(letter('M'))]).unwrap();
+    assert!(state.chords.contains(&ctrl(letter('M'))) && !state.chords.contains(&ctrl(letter('K'))));
+    assert!(pane_chords().iter().all(|c| state.chords.contains(c)), "the pane's own stay");
+    // While it runs: it is told, at once.
+    let engine = Arc::new(Counting::default());
+    let state = state.with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    let f9 = Chord { ctrl: false, shift: true, alt: false, key: 0x78 };
+    state.set_chords(vec![f9]).unwrap();
+    let told: BTreeSet<Chord> = lock(&engine.chords).iter().copied().collect();
+    assert_eq!(told, pane_chords().into_iter().chain([f9]).collect());
+    assert!(state.chords.contains(&f9) && !state.chords.contains(&ctrl(letter('M'))));
+}
+
+/// A key pressed in a page never sends, stops or answers a card in the chat beside it.
+#[test]
+fn chords_of_the_chat_and_plain_keys_are_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Counting::default());
+    let state = BrowserState::with_guard(&paths(tmp.path()), store_with(&[]), guard(&[], &[]))
+        .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    let refused = |chord: Chord| {
+        // Not even beside chords that are fine.
+        let e = state.set_chords(vec![ctrl(letter('K')), chord]).unwrap_err();
+        assert_eq!(e.kind, CommandErrorKind::InvalidValue, "{chord:?}");
+    };
+    // Backspace, Enter, Escape, Space, Delete, the numeric period and the period.
+    for key in [0x08, 0x0D, 0x1B, 0x20, 0x2E, 0x6E, 0xBE] {
+        for bits in 0..8 {
+            refused(Chord { ctrl: bits & 1 != 0, shift: bits & 2 != 0, alt: bits & 4 != 0, key });
+        }
+    }
+    for key in [letter('A'), letter('1'), 0x09, 0x25] {
+        refused(Chord { ctrl: false, shift: false, alt: false, key });
+        refused(Chord { ctrl: false, shift: true, alt: false, key });
+    }
+    refused(ctrl(0));
+    refused(ctrl(0xFF));
+    assert!(lock(&engine.chords).is_empty(), "nothing of a refused list is taken");
+    assert!(state.chords.contains(&Chord { alt: true, ..ctrl(letter('B')) }), "the chords before stay");
+    let many = |n: u16| (0..n).map(|i| Chord { shift: i % 2 == 1, ..ctrl(0x30 + i / 2) }).collect::<Vec<_>>();
+    assert_eq!(state.set_chords(many(65)).unwrap_err().kind, CommandErrorKind::InvalidValue);
+    state.set_chords(many(64)).unwrap();
 }
 
 #[test]

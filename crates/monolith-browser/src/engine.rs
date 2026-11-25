@@ -163,8 +163,9 @@ pub struct EngineConfig {
     pub policy: SharedPolicy,
     /// The UI language the engine asks sites for (`en-US`).
     pub language: String,
-    /// Key chords the host keeps for itself ([`EngineEvent::Accelerator`]).
-    pub chords: Vec<Chord>,
+    /// Key chords the host keeps for itself ([`EngineEvent::Accelerator`]), at the start;
+    /// [`BrowserEngine::set_chords`] replaces them.
+    pub chords: SharedChords,
     /// The user's remembered answers to sites ("Always allow", "Never").
     pub sites: SiteBook,
     /// Where downloads go; without it every download is refused.
@@ -192,6 +193,25 @@ impl SharedPolicy {
     /// host sets this before the first tab.
     pub fn set_app_ports(&self, ports: BTreeSet<u16>) {
         self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).app_ports = ports;
+    }
+}
+
+/// The chords the host keeps: read at every key press in a page, replaced when the user binds
+/// others. Tabs that are open follow at once.
+#[derive(Clone, Debug, Default)]
+pub struct SharedChords(Arc<RwLock<BTreeSet<Chord>>>);
+
+impl SharedChords {
+    pub fn new(chords: impl IntoIterator<Item = Chord>) -> SharedChords {
+        SharedChords(Arc::new(RwLock::new(chords.into_iter().collect())))
+    }
+
+    pub fn contains(&self, chord: &Chord) -> bool {
+        self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).contains(chord)
+    }
+
+    pub fn set(&self, chords: impl IntoIterator<Item = Chord>) {
+        *self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner) = chords.into_iter().collect();
     }
 }
 
@@ -463,6 +483,9 @@ pub trait BrowserEngine: Send + Sync {
     /// Moves the keyboard focus into a tab (a user action in the host's UI).
     fn focus(&self, tab: TabId) -> EngineResult<()>;
 
+    /// Replaces the chords the host keeps ([`EngineConfig::chords`]), in open tabs too.
+    fn set_chords(&self, chords: Vec<Chord>);
+
     /// Frees a hidden tab's resources (its page is paused), and starts it again. The tab on
     /// screen is never suspended.
     fn suspend(&self, tab: TabId, suspended: bool) -> EngineResult<()>;
@@ -541,6 +564,18 @@ mod tests {
             assert_eq!(PixelRect::from_css([0.0, 0.0, 10.0, 10.0], scale, client), None, "{scale}");
         }
         assert_eq!(PixelRect::from_css([0.0, 0.0, 10.0, 10.0], 1.0, (0, 0)), None);
+    }
+
+    #[test]
+    fn shared_chords_are_replaced_for_every_holder() {
+        let chord = |key: u16| Chord { ctrl: true, shift: false, alt: false, key };
+        let kept = SharedChords::new([chord(0x4B)]);
+        let seen = kept.clone();
+        assert!(seen.contains(&chord(0x4B)) && !seen.contains(&chord(0x4A)));
+        kept.set([chord(0x4A)]);
+        assert!(seen.contains(&chord(0x4A)) && !seen.contains(&chord(0x4B)));
+        kept.set([]);
+        assert!(!seen.contains(&chord(0x4A)));
     }
 
     #[test]

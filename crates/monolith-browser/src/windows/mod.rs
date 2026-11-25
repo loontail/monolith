@@ -43,7 +43,7 @@ use windows::core::{Interface, PCWSTR};
 
 use crate::data;
 use crate::engine::{
-    BrowserEngine, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
+    BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
     EngineResult, HistoryAction, MAX_SHOWN_TITLE, MAX_SHOWN_URL, MAX_TABS, OpenTab, PixelRect, TabContent, TabId,
     TabInfo, shown_text,
 };
@@ -946,6 +946,10 @@ impl BrowserEngine for WebView2Engine {
             // SAFETY: COM call on the UI thread.
             unsafe { controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }.map_err(|e| com::os(&e))
         })
+    }
+
+    fn set_chords(&self, chords: Vec<Chord>) {
+        self.shared.config.chords.set(chords);
     }
 
     fn suspend(&self, tab: TabId, suspended: bool) -> EngineResult<()> {

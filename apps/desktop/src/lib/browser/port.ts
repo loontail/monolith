@@ -9,6 +9,7 @@ import { commands, events } from '$lib/ipc/bindings';
 import type {
   Answer,
   BrowserSettings_Serialize,
+  Chord,
   CommandError_Serialize,
   HistoryAction,
   Identity,
@@ -36,6 +37,8 @@ export interface BrowserPort {
   place(rect: PaneRect | null, active: number | null): Promise<BrowserResult<null>>;
   /** The page, or (null) the app's own UI. */
   focus(tab: number | null): Promise<BrowserResult<null>>;
+  /** The app's chords a page hands over; they replace the last ones (browser.md 6.4). */
+  setChords(chords: Chord[]): Promise<BrowserResult<null>>;
   answer(tab: number, prompt: number, answer: Answer): Promise<BrowserResult<null>>;
   capture(tab: number): Promise<BrowserResult<string>>;
   suspend(tab: number, suspended: boolean): Promise<BrowserResult<null>>;
@@ -75,6 +78,7 @@ export const ipcBrowser: BrowserPort = {
   history: (tab, action) => run(() => commands.browserHistory(tab, action)),
   place: (rect, active) => run(() => commands.browserPlace(rect, active)),
   focus: (tab) => run(() => commands.browserFocus(tab)),
+  setChords: (chords) => run(() => commands.browserSetChords(chords)),
   answer: (tab, prompt, answer) => run(() => commands.browserAnswer(tab, prompt, answer)),
   capture: (tab) => run(() => commands.browserCapture(tab)),
   suspend: (tab, suspended) => run(() => commands.browserSuspend(tab, suspended)),
@@ -116,6 +120,7 @@ export const notConnectedBrowser: BrowserPort = {
   history: refuse,
   place: refuse,
   focus: refuse,
+  setChords: refuse,
   answer: refuse,
   capture: refuse,
   suspend: refuse,
