@@ -15,11 +15,13 @@
     id,
     disabled = false,
     why,
+    busy = false,
     children,
     ...rest
   }: Omit<HTMLButtonAttributes, 'value' | 'title' | 'children'> & {
     value: string;
     why?: string;
+    busy?: boolean;
     children: Snippet<[{ checked: boolean }]>;
   } = $props();
 
@@ -33,7 +35,7 @@
 
 <RadioGroup.Item id={id ?? uid} value={toKey(value)} disabled={disabled === true && !why}>
   {#snippet child({ props, checked })}
-    <Pressable {...mergeProps(why ? unchosen(props) : props, rest)} {why}>
+    <Pressable {...mergeProps(why || busy ? unchosen(props) : props, rest)} {why} {busy}>
       {@render children({ checked })}
     </Pressable>
   {/snippet}

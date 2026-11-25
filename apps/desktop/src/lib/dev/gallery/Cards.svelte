@@ -75,6 +75,7 @@
         level={2}
         bars={[true]}
         last
+        data-measure="kid-2"
         onclick={nothing}
       />
       <KidRow mark="failed" title="Count them" value="2k" last onclick={nothing} />
@@ -90,6 +91,8 @@
   <CardList label="Background" busy>
     <ItemRow mark="working" title="npm run dev" mono data-measure="row-one" onclick={nothing} />
     <ItemRow icon={Clock} title="Check the build" value="20:15" selected onclick={nothing} />
+    <ItemRow icon={Clock} title="Cancel the schedule" value="20:30" busy onclick={nothing} />
+    <ItemRow title="Read again" busy onclick={nothing} />
     <ItemRow
       mark="failed"
       title="Draft the fix"
@@ -177,6 +180,18 @@
     />
     <FileRow status="!" name="logo.png" path="assets" binary onclick={nothing} />
   </CardList>
+  <CardList label="Files">
+    <FileRow
+      status="M"
+      name="session.rs"
+      path="crates/runtime/src"
+      added={42}
+      removed={7}
+      data-measure="file-row-plain"
+      onclick={nothing}
+    />
+    <FileRow status="A" name="resize.rs" path="crates/runtime/tests" added={31} onclick={nothing} />
+  </CardList>
   <CardList label="Context">
     <KeyValueRow name="Tokens" value="48.1k" data-measure="kv-row" />
     <KeyValueRow name="Parent" value="4f2a91c" mono />
@@ -187,7 +202,13 @@
     <KeyValueRow name="Author">
       <ProfileRing initials="Pe" color={RINGS[0]} size={20} /><span>Sam Reed</span>
     </KeyValueRow>
-    <BarRow name="Messages" percent={14} value="22.1k" data-measure="bar-row" />
+    <BarRow
+      name="Messages"
+      percent={14}
+      value="22.1k"
+      title="22,140 of 158,000 tokens"
+      data-measure="bar-row"
+    />
     <BarRow name="Used" percent={91} value="91%" />
     <BarRow name="Skills" percent={null} value="2.1k" />
   </CardList>
@@ -320,6 +341,8 @@
     </MasterRow>
     <MasterRow icon={Folder} label="atlas" onclick={nothing} />
     <MasterRow add label="Link account" data-measure="master-add" onclick={nothing} />
+    <MasterRow icon={Folder} label="billing-api" busy onclick={nothing} />
+    <MasterRow add label="Link account" busy onclick={nothing} />
   </div>
 </div>
 
@@ -332,6 +355,7 @@
   <TreeRow depth={2} kind="file" name="old.rs" status="D" onclick={nothing} />
   <TreeRow depth={2} kind="file" name="moved.rs" status="R" onclick={nothing} />
   <TreeRow depth={2} kind="file" name="merge.rs" status="!" onclick={nothing} />
+  <TreeRow depth={1} kind="file" name="build.rs" selected onclick={nothing} />
   <TreeRow depth={1} kind="folder" name="target" ignored busy onclick={nothing} />
   <TreeRow depth={0} kind="file" name="README.md" dirty onclick={nothing} />
   <TreeRow depth={0} kind="file" name="new file" onclick={nothing}>
