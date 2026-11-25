@@ -120,7 +120,7 @@ enum Folder {
     /// It is not there: the project is not listed.
     Gone,
     /// Its shared file and its user's own.
-    Files([FileRead; 2]),
+    Files(Box<[FileRead; 2]>),
 }
 
 /// Looks at a project's folder and reads its two files (blocking; it may block for long).
@@ -131,10 +131,10 @@ fn look(p: &ProjectFolder) -> Folder {
     let scope = |kind| ToolScope::project(kind, p.id.clone(), &p.name);
     let shared = SettingsPlace::Project { project_id: p.id.clone() };
     let local = SettingsPlace::Local { project_id: p.id.clone() };
-    Folder::Files([
+    Folder::Files(Box::new([
         read_file(&SettingsFile::shared(p.path.clone()), shared, scope(ToolScopeKind::Project)),
         read_file(&SettingsFile::local(p.path.clone()), local, scope(ToolScopeKind::Local)),
-    ])
+    ]))
 }
 
 /// Every folder looked at on a thread of its own, in their order; `None` where none answered in
@@ -240,7 +240,11 @@ where
         }
         listed += 1;
         match folder {
-            Some(Folder::Files(files)) => files.into_iter().for_each(|file| add_file(&mut view, file)),
+            Some(Folder::Files(files)) => {
+                let [shared, local] = *files;
+                add_file(&mut view, shared);
+                add_file(&mut view, local);
+            }
             Some(Folder::Gone) => {}
             None => view.problems.push(unavailable(p)),
         }
