@@ -68,6 +68,17 @@ describe('colours', () => {
   });
 });
 
+describe('the base rules', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+
+  it('give placeholders and native controls the tokens, so no field or box needs a class for it', () => {
+    expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
+    expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
+    expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
+  });
+});
+
 describe('the look', () => {
   it('is read with lookNow() outside components, so building a view does not depend on it', () => {
     const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');

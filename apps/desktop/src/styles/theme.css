@@ -244,6 +244,16 @@
     color: var(--fg);
   }
 
+  ::placeholder {
+    color: var(--fg-faint);
+    opacity: 1;
+  }
+
+  /* Radios, checkboxes and sliders the browser draws. */
+  :root {
+    accent-color: var(--primary);
+  }
+
   .lucide-icon,
   .ui-icon {
     stroke-width: 1.6;
