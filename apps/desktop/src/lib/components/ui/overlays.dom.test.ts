@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { overlays } from '$lib/overlays.svelte';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Layers from './fixtures/Layers.svelte';
+import Nested from './fixtures/Nested.svelte';
 
 let seen: string[] = [];
 
@@ -113,12 +114,92 @@ describe('the focus', () => {
     expect(focused()).toBe('context-trigger');
   });
 
-  it('comes back into the popover a dialog was opened from', async () => {
+  it('comes back to the trigger of the popover a dialog was opened from', async () => {
     await click('#popover-trigger');
     await click('#in-popover');
-    expect(kinds()).toContain('dialog');
+    expect(kinds()).toEqual(['dialog']);
     await press('Escape');
-    expect(['in-popover', 'popover-trigger']).toContain(focused());
+    expect(kinds()).toEqual([]);
+    expect(focused()).toBe('popover-trigger');
+  });
+
+  it('comes back from a dialog whose field takes it at once', async () => {
+    $('#outside').focus();
+    await press('k', { ctrlKey: true });
+    expect(focused()).toBe('Search');
+    await press('Escape');
+    expect(focused()).toBe('outside');
+  });
+});
+
+describe('a dialog or the window', () => {
+  it.each([
+    ['#menu-trigger', 'k', 'dialog'],
+    ['#popover-trigger', 'k', 'dialog'],
+    ['#menu-trigger', ',', 'sheet'],
+    ['#popover-trigger', ',', 'sheet'],
+  ])('that a key opens over %s closes it first', async (trigger, key, kind) => {
+    await click(trigger);
+    await press(key, { ctrlKey: true });
+    expect(kinds()).toEqual([kind]);
+    expect($(`[data-overlay="${kind}"]`).contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    expect(kinds()).toEqual([]);
+    expect(`#${focused()}`).toBe(trigger);
+    expect(seen).toEqual([kind === 'dialog' ? 'search esc' : 'settings esc']);
+  });
+
+  it('that a key opens over a context menu closes it first', async () => {
+    const row = $('#context-trigger');
+    row.tabIndex = 0;
+    row.focus();
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await settle();
+    await press('k', { ctrlKey: true });
+    expect(kinds()).toEqual(['dialog']);
+    await press('Escape');
+    expect(focused()).toBe('context-trigger');
+  });
+
+  it('throws where it stands in a menu or popover, which would close with it', () => {
+    expect(() => show(Nested, { inner: 'dialog' })).toThrow(/stands beside/);
+  });
+});
+
+describe('the right button of the mouse', () => {
+  const pressRight = async (target: string | Element) => {
+    const el = typeof target === 'string' ? $(target) : target;
+    const init = { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...init, pointerType: 'mouse', pointerId: 1 }));
+    el.dispatchEvent(new MouseEvent('contextmenu', init));
+    await settle();
+  };
+
+  it.each(['#menu-trigger', '#popover-trigger'])('outside closes %s', async (trigger) => {
+    await click(trigger);
+    await pressRight('#outside');
+    expect(kinds()).toEqual([]);
+  });
+
+  it('opens a context menu in the place of what was open', async () => {
+    await click('#menu-trigger');
+    await pressRight('#context-trigger');
+    expect(kinds()).toEqual(['menu']);
+    expect(all('[role="menu"]').map((m) => m.getAttribute('aria-label'))).toEqual(['Row']);
+    await pressRight('#context-trigger');
+    expect(kinds()).toEqual(['menu']);
+    await press('Escape');
+    expect(kinds()).toEqual([]);
+  });
+
+  it('inside a popover closes nothing, also in a menu over it', async () => {
+    await click('#popover-trigger');
+    await pressRight('#in-popover');
+    expect(kinds()).toEqual(['popover']);
+    await pressRight('#in-popover-row');
+    expect(kinds()).toEqual(['popover', 'menu']);
+    await pressRight('#in-popover');
+    expect(kinds()).toEqual(['popover']);
   });
 });
 
@@ -136,6 +217,21 @@ describe('closeFloating', () => {
     await settle();
     expect(kinds()).toEqual([]);
     expect(seen).toEqual(['dialog esc']);
+  });
+});
+
+describe('a field in a layer of a settings row', () => {
+  it('has its own name, not the row’s', async () => {
+    await cleanup();
+    show(Nested, { inner: 'layers' });
+    await settle();
+    for (const words of ['In the row', 'In the popover', 'In the dialog']) {
+      const label = all('label').find((l) => l.textContent === words);
+      const input = document.getElementById(label?.getAttribute('for') ?? '');
+      expect(input?.tagName, words).toBe('INPUT');
+      expect(input?.hasAttribute('aria-labelledby'), words).toBe(false);
+    }
+    for (const id of ['#loose', '#switch']) expect($(id).hasAttribute('aria-describedby')).toBe(false);
   });
 });
 

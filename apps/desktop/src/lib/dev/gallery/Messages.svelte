@@ -123,6 +123,42 @@
   </Strip>
 </div>
 
+<!-- Beside a chat a page is as narrow as this; so is a panel. -->
+<div class="grid w-[360px] gap-3" data-narrow>
+  <div class="border border-line">
+    <QuestionStrip icon={Video} tone="attention" bind:remember data-measure="strip-narrow">
+      <span><span class="font-semibold">localhost:5173</span> wants to use your camera</span>
+      {#snippet actions(gate)}
+        <Button size="strip">Block</Button>
+        <Button size="strip" variant="primary" disabled={!gate.armed}>Allow</Button>
+      {/snippet}
+    </QuestionStrip>
+    <QuestionStrip icon={Shield} tone="attention" progress={0.4} data-measure="strip-narrow">
+      <span class="font-semibold">setup.exe</span><span class="text-muted">18 MB from example.org</span><span
+        class="text-attention"
+      >
+        It can run a program on this computer
+      </span>
+      {#snippet actions(gate)}
+        <Button size="strip" variant="ghost" disabled={!gate.armed}>Save anyway</Button>
+        <Button size="strip">Cancel</Button>
+      {/snippet}
+    </QuestionStrip>
+    <Strip icon={Check} tone="ok" onclose={nothing} data-measure="strip-narrow">
+      <span class="font-semibold">trace.zip</span><span class="text-muted">saved to Downloads</span>
+      {#snippet actions()}<Button size="strip">Show in folder</Button>{/snippet}
+    </Strip>
+  </div>
+  <Notice icon={GitBranch} tone="attention" data-measure="notice-narrow">
+    Rebasing <CodeText>task/usage-ring</CodeText> onto main
+    {#snippet actions()}
+      <Button variant="ghost" size="sm">Abort</Button>
+      <Button variant="ghost" size="sm">Skip</Button>
+      <Button size="sm">Continue</Button>
+    {/snippet}
+  </Notice>
+</div>
+
 <DecisionFrame title="Run this command?" context="atlas" class="max-w-[700px]" data-measure="decision">
   <DecisionBox>cargo test -p bridge -- --nocapture</DecisionBox>
   {#snippet actions()}

@@ -3,6 +3,8 @@
   import type { Snippet } from 'svelte';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
+  import { setFloating } from '../around';
+  import { otherPress } from '../other-press';
   import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
   import { menuAround } from './state';
@@ -12,6 +14,7 @@
 
   const menu = menuAround('Content');
   const find = typeahead();
+  setFloating();
 </script>
 
 <ContextMenu.Portal>
@@ -28,6 +31,7 @@
     data-overlay="menu"
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}
+    {@attach otherPress(menu.close)}
   >
     {@render children()}
   </ContextMenu.Content>

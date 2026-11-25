@@ -3,8 +3,8 @@
   // could not be saved goes back by itself.
   import { mergeProps, Switch } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { rowLabel } from './around';
   import Pressable from './Pressable.svelte';
-  import { rowLabel } from './row-label';
   import Spinner from './Spinner.svelte';
   import type { SwitchProps } from './types';
 
