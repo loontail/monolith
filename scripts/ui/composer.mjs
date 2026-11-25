@@ -7,7 +7,6 @@ import {
   mock,
   openChatMenu,
   openModeMenu,
-  openSessionDetails,
   openWork,
   pause,
   pickChip,
@@ -121,11 +120,6 @@ export const scenes = {
     await pause(page, 700);
   }),
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
-  'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
-    await pause(page, 900);
-    await openSessionDetails(page);
-    await pause(page, 800);
-  }),
   'home-ready': mock('demo', (page) => pause(page, 300)),
   'home-typed': mock('demo', async (page) => {
     await page.getByRole('textbox', { name: 'Task description' }).click();

@@ -1,7 +1,7 @@
 // Scenes of agents and background work: "Started agents" and the live line in the chat, the Agents
 // panel, workflows, schedules and what Stop does to them (docs/design/activity.md).
 
-import { framesP95, mock, openChatMenu, openSettings, pause, typeInComposer } from './lib.mjs';
+import { framesP95, mock, openSettings, pause, typeInComposer } from './lib.mjs';
 
 export const scenes = {
   // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its

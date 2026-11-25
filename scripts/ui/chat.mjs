@@ -186,13 +186,6 @@ export const scenes = {
     await pause(page, 600);
     await openChatMenu(page);
   }),
-  // An empty chat: Branch, Open in terminal and Export say why they wait.
-  'chat-menu-new': mock('demo,open:m6', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Branch/ }).hover();
-    await pause(page, 900);
-  }),
   'chat-menu-archived': mock('demo,archived,open:m3', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
