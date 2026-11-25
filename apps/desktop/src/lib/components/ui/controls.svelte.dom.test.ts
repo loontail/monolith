@@ -697,7 +697,7 @@ describe('fields', () => {
         render: () => '<div></div>',
         setup: (el) => {
           mounted.push(
-            mount(Select as Component<Record<string, unknown>>, {
+            mount(Select as unknown as Component<Record<string, unknown>>, {
               target: el,
               props: { id: args().id, label: 'Host', items: CHOICES, value: 'a' },
             }),
