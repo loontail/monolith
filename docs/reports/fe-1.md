@@ -1,6 +1,6 @@
 # FE-1: cleanup, file tab, editor (report)
 
-Date: 2026-11-25. Branch `task/fe-1` from `main` 48e57236 with `task/ds-3` and `task/sh-2` merged; `main` (b79d66a9: GT-1a, SH-1, R28) and `task/ds-3` (0a5163a3) merged again before the end. Spec: [redesign/files-editor.md](../design/redesign/files-editor.md) FE-1 (3.1, 3.2, 5.1, 5.3, 5.4, 2.5 to 2.8, 2.12, 2.13 closing).
+Date: 2026-11-25. Branch `task/fe-1` from `main` 48e57236 with `task/ds-3` and `task/sh-2` merged; `main` (b79d66a9: GT-1a, SH-1, R28) and `task/ds-3` (dd585968) merged again before the end. Spec: [redesign/files-editor.md](../design/redesign/files-editor.md) FE-1 (3.1, 3.2, 5.1, 5.3, 5.4, 2.5 to 2.8, 2.12, 2.13 closing).
 
 ## What is built
 
