@@ -31,6 +31,7 @@ mod paths;
 mod platform;
 mod policy;
 mod profiles;
+mod programs;
 mod projects;
 mod quit;
 mod registry;
@@ -43,6 +44,7 @@ mod terminals;
 mod termio;
 mod tray;
 mod trust;
+mod updates;
 mod viewproto;
 mod webview_env;
 mod window;
@@ -188,6 +190,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&lsp))
         // MCP registries (W4-07): off until the user turns one on; a request is a click.
         .manage(Arc::new(registry::Registries::default()))
+        // "Check for updates": only where the build has a feed, only on a click.
+        .manage(Arc::new(updates::Updates::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())

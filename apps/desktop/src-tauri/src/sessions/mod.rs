@@ -447,6 +447,8 @@ mod tests {
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",
             "registries.search(",
+            // "Check for updates": the one request to a feed.
+            "updates.check(",
             "start_sign_in(&rt",
         ];
         let sources = production_sources();

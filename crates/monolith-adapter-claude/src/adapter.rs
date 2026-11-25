@@ -305,12 +305,12 @@ pub struct ClaudeAdapter {
     pub(crate) cli_locks: Arc<CliLocks>,
     /// Each profile's last reported CLI version and capabilities ([`crate::reports`]).
     pub(crate) cli_reports: CliReports,
-    /// The "Show thinking summaries" setting (default on; [`thinking_display_args`]).
+    /// The "Thinking summaries" setting ([`thinking_display_args`]). Read at every launch, so a
+    /// change applies from a chat's next start; the app hands both over at its own.
     thinking_summaries: AtomicBool,
-    /// The profiles whose "Show Claude's checklist" switch is on (D7 (3), L17; off by
-    /// default): their structured launches carry [`plugin::CHECKLIST_ENV`] in the settings
-    /// env. Read at every launch, so a change applies from the next start.
-    checklist: std::sync::Mutex<std::collections::HashSet<ProfileId>>,
+    /// The "Checklist" setting, for every account: structured launches carry
+    /// [`plugin::CHECKLIST_ENV`] in the settings env while it is on.
+    checklist: AtomicBool,
     /// The marketplace-declared commands the UI was given to show (W4-06).
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
@@ -350,8 +350,8 @@ impl ClaudeAdapter {
             locks,
             cli_locks: Arc::new(CliLocks::default()),
             cli_reports: CliReports::default(),
-            thinking_summaries: AtomicBool::new(true),
-            checklist: std::sync::Mutex::new(std::collections::HashSet::new()),
+            thinking_summaries: AtomicBool::new(false),
+            checklist: AtomicBool::new(false),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
         }
@@ -369,7 +369,7 @@ impl ClaudeAdapter {
         self.cli_reports.get(profile)
     }
 
-    /// The "Show thinking summaries" setting, for every later launch.
+    /// The "Thinking summaries" setting, for every later launch.
     pub fn set_thinking_summaries(&self, on: bool) {
         self.thinking_summaries.store(on, Ordering::Release);
     }
@@ -378,19 +378,14 @@ impl ClaudeAdapter {
         self.thinking_summaries.load(Ordering::Acquire)
     }
 
-    /// The profile's "Show Claude's checklist" switch (D7 (3)), for its later chat launches.
-    pub fn set_checklist(&self, profile: &ProfileId, on: bool) {
-        let mut set = self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if on {
-            set.insert(profile.clone());
-        } else {
-            set.remove(profile);
-        }
+    /// The "Checklist" setting, for every later launch of a chat.
+    pub fn set_checklist(&self, on: bool) {
+        self.checklist.store(on, Ordering::Release);
     }
 
-    /// Whether `profile`'s chats start with Claude's task tools (off unless switched on).
-    pub fn checklist(&self, profile: &ProfileId) -> bool {
-        self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(profile)
+    /// Whether chats start with the agent's task tools.
+    pub fn checklist(&self) -> bool {
+        self.checklist.load(Ordering::Acquire)
     }
 
     pub fn config(&self) -> &AdapterConfig {
@@ -813,8 +808,8 @@ impl ClaudeAdapter {
         let hook_route =
             !structured || (self.config.session.chat_elicitation_hook && !policy.has(PolicyEffect::NoHookRoute));
         let bridge_port = hook_route.then(|| hub.port());
-        // D7 (3): only structured chats, only while the profile's switch is on.
-        let checklist = structured && self.checklist(&profile.id);
+        // Only structured chats, only while the setting is on.
+        let checklist = structured && self.checklist();
         // W3-02b: a plugin the chat turned on is written `true` only when the CLI lists it as
         // installed now (a `true` would make the CLI fetch it): `plugin list --json` with
         // the profile's environment in the chat's folder, under the CLI lock this launch
@@ -1124,7 +1119,7 @@ pub(crate) struct Prepared {
     /// The launch registered the plugin's hooks (always for the pseudo-console transport;
     /// for a structured chat its `Elicitation` hook, W3-07).
     pub hook_route: bool,
-    /// The settings env carries [`plugin::CHECKLIST_ENV`] (D7 (3)).
+    /// The settings env carries [`plugin::CHECKLIST_ENV`].
     pub checklist: bool,
 }
 
