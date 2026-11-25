@@ -24,11 +24,7 @@ export interface BrowserProfiles {
 
 export const noProfiles: BrowserProfiles = {
   ensure: async () => {},
-  list: () => [
-    { id: 'g1', label: 'Personal', color: '#8457c9' },
-    { id: 'g2', label: 'Work', color: '#2f6fd0' },
-    { id: 'g3', label: 'Open source', color: '#12877d' },
-  ],
+  list: () => [],
   ofProject: () => null,
   ofHost: () => null,
 };

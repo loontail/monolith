@@ -19,7 +19,7 @@ const policy = devServerCsp(tauriConf.app.security.csp, hmrSources(ports, host))
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [devCsp(policy), tailwindcss(), sveltekit(), { name: 'br1', configureServer(server) { server.ws.on('br1:report', (d) => console.log('REPORT ' + JSON.stringify(d))); } }],
+  plugins: [devCsp(policy), tailwindcss(), sveltekit()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
