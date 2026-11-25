@@ -47,8 +47,8 @@
     if (owner && task) void sessions.stopTask(owner.id, task.taskId);
   }
   // The call's result, or the answer a background agent's task ended with.
-  let report = $derived(item.result?.text.trim() || (task?.report ? (item.summary ?? '') : ''));
-  let note = $derived(item.summary && !task?.report ? item.summary : '');
+  let report = $derived(item.result?.text.trim() || (item.report ? (item.summary ?? '') : ''));
+  let note = $derived(item.report ? '' : item.summary);
 
   // A background agent's tokens and time from its task (display only; the clock ticks
   // while it runs).

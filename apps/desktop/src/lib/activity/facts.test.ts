@@ -5,6 +5,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
+import SubagentBlock from '$lib/components/chat/rows/SubagentBlock.svelte';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { modelName } from '$lib/chat/models';
 import { ChatTimeline, SubagentItem } from '$lib/chat/timeline.svelte';
@@ -290,6 +291,63 @@ describe('an agent task', () => {
     // An ended task waits for nothing.
     emit(beat({ attempt: 5, maxRetries: 10 }));
     expect(task()?.retry).toBeNull();
+  });
+});
+
+describe('the block of an agent in the chat', () => {
+  const ANSWER = '## Found it\n\n1. `a` in **b**';
+  /** What the open block reads (it opens by itself only while its agent works). */
+  const block = (item: SubagentItem): string => {
+    const open = new SubagentItem(item.key, null, item.startedAt);
+    Object.assign(open, { background: item.background, taskStatus: item.taskStatus });
+    Object.assign(open, { summary: item.summary, report: item.report, result: item.result });
+    return render(SubagentBlock, { props: { item: open, cwd: null } })
+      .body.replace(/<!--[\s\S]*?-->/gu, '')
+      .replace(/<[^>]+>/gu, ' ')
+      .replace(/\s+/gu, ' ');
+  };
+  const REPORT = 'Report';
+
+  it('shows its answer as a report, whether or not its chat runs or the agent goes on', async () => {
+    const { session, emit } = await chat();
+    emit(...launch());
+    const item = session.timeline.get('call1') as SubagentItem;
+    expect([item.report, block(item)]).toEqual([false, expect.not.stringContaining(REPORT)]);
+    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', summary: ANSWER, report: true }));
+    const answered = () => {
+      expect([item.report, item.summary]).toEqual([true, ANSWER]);
+      expect(block(item)).toContain(REPORT);
+      expect(block(item)).not.toContain('## Found it');
+    };
+    answered();
+    // Its process ends; it is resumed: the task starts over, the block keeps its answer.
+    emit(ev('taskStarted', { taskId: 'a1', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }));
+    expect(session.parts.activity.tasks.get('a1')).toMatchObject({ report: false, summary: null });
+    answered();
+    emit(ev('processExited', { exitCode: 0 }));
+    answered();
+    // Without an owner chat (a branch shows its parent's history): the timeline alone.
+    const history = new ChatTimeline((run) => run());
+    const rows = [
+      ...launch(),
+      ev('taskEnded', { toolUseId: 'call1', status: 'completed', summary: ANSWER, report: true }),
+    ];
+    history.apply(rows.map(parse).filter((e): e is ChatEvent => e !== null));
+    const inherited = history.get('call1') as SubagentItem;
+    expect(block(inherited)).toContain(REPORT);
+    expect(block(inherited)).not.toContain('## Found it');
+  });
+
+  it('shows the CLI’s line about its end as a line, and no report for an answer of nothing', async () => {
+    const { session, emit } = await chat();
+    emit(...launch());
+    const item = session.timeline.get('call1') as SubagentItem;
+    emit(ev('taskEnded', { taskId: 'a1', status: 'stopped', summary: 'Agent was stopped', report: false }));
+    expect(block(item)).toContain('Agent was stopped');
+    expect(block(item)).not.toContain(REPORT);
+    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', summary: ' ', report: true }));
+    expect([item.report, item.summary]).toEqual([false, null]);
+    expect(block(item)).not.toContain(REPORT);
   });
 });
 

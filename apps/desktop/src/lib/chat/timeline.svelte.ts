@@ -219,8 +219,10 @@ export class SubagentItem {
   launch = $state.raw<StructuredResult | null>(null);
   /** How its background task ended; null while it runs (or when it never had one). */
   taskStatus = $state<TaskEndStatus | null>(null);
-  /** The task's one-line summary from its end. */
+  /** What its task's end said: the CLI's line about it, or the agent's own answer. */
   summary = $state<string | null>(null);
+  /** The summary is the agent's own answer (Markdown). */
+  report = $state(false);
 
   constructor(key: string, parent: string | null, startedAt: number) {
     this.key = key;
@@ -924,6 +926,7 @@ export class ChatTimeline {
         sub.background = true;
         sub.taskStatus = e.status;
         sub.summary = e.summary || null;
+        sub.report = e.report && e.summary !== '';
         sub.phase = e.status === 'failed' ? 'failed' : 'done';
         this.#settleWithin(sub, e.status === 'completed' ? 'done' : 'failed', e.ts);
         break;
