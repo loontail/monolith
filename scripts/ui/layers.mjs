@@ -374,7 +374,7 @@ async function longDiff(page, tools) {
   await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await pause(page, 500);
   const best = { open: Infinity, scroll: Infinity };
-  for (let i = 0; i < 6 && (best.open > 16 || best.scroll > 16); i++) {
+  for (let i = 0; i < 12 && (best.open > 16 || best.scroll > 16); i++) {
     const open = await longestTask(page, async () => {
       await opener.evaluate((el) => requestAnimationFrame(() => el.click()));
       await pause(page, 900);

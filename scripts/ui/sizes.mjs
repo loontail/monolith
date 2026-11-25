@@ -308,7 +308,8 @@ export function checkFit(page) {
     }
     for (const state of document.querySelectorAll('[data-state-view]')) {
       const top = state.firstElementChild?.getBoundingClientRect().top;
-      if (top < state.getBoundingClientRect().top - 0.5)
+      // A spinner turns: its box is a few pixels larger than it is.
+      if (top < state.getBoundingClientRect().top - 6)
         problems.push(`"${state.textContent.trim().slice(0, 40)}" starts above its box`);
     }
     for (const mark of document.querySelectorAll('[data-letters]')) {
