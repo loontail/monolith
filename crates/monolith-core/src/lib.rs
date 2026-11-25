@@ -4,6 +4,7 @@
 //! redaction. No IO: callers pass in environment values, time and randomness.
 
 pub mod adapter;
+pub mod browser_profile;
 pub mod error;
 pub mod events;
 pub mod extensions;
@@ -22,13 +23,18 @@ pub mod search;
 pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
+pub use browser_profile::BrowserProfile;
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
-pub use git_profile::{HostKind, IdentityDrift, IdentitySource, RemoteProtocol, RepoIdentity, RepoRemote, SignInNeed};
+pub use git_profile::{
+    ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostKind, HostState,
+    IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol, RepoIdentity, RepoRemote,
+    SignInMethod, SignInNeed, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef, ToolEnv, ToolEnvChange, Written,
+};
 pub use ids::{
-    GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp,
-    TurnId, WorktreeId,
+    BrowserProfileId, GitHostId, GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId,
+    TaskId, Timestamp, TurnId, WorktreeId,
 };
 pub use interaction::{
     AnswerRecord, ChosenAnswer, ElicitationOutcome, InteractionAnswer, InteractionKind, InteractionOption,

@@ -89,16 +89,21 @@ pub fn git_dir(dir: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
-/// What `info/exclude` of the repository at `dir` ignores, when its git folder is on this computer.
-fn excludes(dir: &Path) -> Option<Gitignore> {
+/// The git folder the checkout at `dir` shares with the other worktrees of its repository, as its
+/// own `.git` says, when it is on this computer. Git is not asked.
+pub fn common_dir(dir: &Path) -> Option<PathBuf> {
     let near = reach::real(dir);
     let git_dir = reach::follow(&git_dir(dir)?, &near)?;
-    let common = match crate::state::small(&git_dir.join("commondir")) {
-        Some(text) => reach::follow(&git_dir.join(crate::native_path(text.trim())), &near)?,
-        None => git_dir,
-    };
+    match crate::state::small(&git_dir.join("commondir")) {
+        Some(text) => reach::follow(&git_dir.join(crate::native_path(text.trim())), &near),
+        None => Some(git_dir),
+    }
+}
+
+/// What `info/exclude` of the repository at `dir` ignores, when its git folder is on this computer.
+fn excludes(dir: &Path) -> Option<Gitignore> {
     let mut builder = GitignoreBuilder::new(dir);
-    builder.add(reach::follow(&common.join("info").join("exclude"), &near)?);
+    builder.add(reach::follow(&common_dir(dir)?.join("info").join("exclude"), &reach::real(dir))?);
     builder.build().ok().filter(|rules| !rules.is_empty())
 }
 
@@ -313,6 +318,8 @@ mod tests {
         let asked = |dir: &Path| git.checkout(dir).unwrap().roots.git_dir.clone();
         for dir in [&repo, &linked] {
             assert!(crate::same_path(&git_dir(dir).unwrap(), &asked(dir)), "{dir:?}");
+            let common = git.checkout(dir).unwrap().roots.common_dir.clone();
+            assert!(crate::same_path(&common_dir(dir).unwrap(), &common), "{dir:?}");
         }
         // Relative, as a submodule's is.
         let sub = repo.join("vendor").join("lib");
@@ -352,6 +359,7 @@ mod tests {
         lead("target/n", ".git", "gitdir: //192.0.2.124/share/x\n");
         assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common", "de/e/e/e/e/e/ep"]);
         let started = std::time::Instant::now();
+        assert!(["[n]", ".hid/den", "common"].iter().all(|rel| common_dir(&repo.join(rel)).is_none()));
         let paths = |changes: Vec<String>| changes.into_iter().filter(|p| !p.starts_with("near/")).collect::<Vec<_>>();
         for coarse in [false, true] {
             let read = git.status_read(&repo, coarse).unwrap();

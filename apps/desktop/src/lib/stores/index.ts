@@ -4,7 +4,6 @@ import { needsYouChats, nextNeedsYou, waitingCard } from '$lib/attention/inbox';
 import { errorKey } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
-import { browserProfiles } from '$lib/browser/profiles.svelte';
 import { BrowserStore } from '$lib/browser/store.svelte';
 import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -123,11 +122,7 @@ export const browser = new BrowserStore({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
-  project: () => layout.projectId,
-  loadProfiles: () => browserProfiles().ensure(),
-  profiles: () => browserProfiles().list(),
-  profileOfProject: (projectId) => browserProfiles().ofProject(projectId),
-  profileOfHost: (host) => browserProfiles().ofHost(host),
+  project: () => layout.key || null,
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools) leave the focus in it.
