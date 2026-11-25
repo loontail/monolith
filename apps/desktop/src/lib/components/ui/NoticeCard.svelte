@@ -1,0 +1,49 @@
+<script lang="ts">
+  // The outcome of something that has no place of its own ("Archived …", with Undo). An error stays
+  // until it is closed; who shows it decides how long the others stay.
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { overlay } from '$lib/overlays.svelte';
+  import { cn } from '$lib/utils';
+  import Button from './Button.svelte';
+  import IconButton from './IconButton.svelte';
+  import { X } from './icons';
+  import { fullText } from './text';
+  import { toneText } from './tone';
+  import type { NoticeCardProps } from './types';
+
+  let {
+    icon: Icon,
+    tone = 'fg',
+    action,
+    onclose,
+    class: className,
+    children,
+    ...rest
+  }: NoticeCardProps = $props();
+
+  const t = i18n.t;
+  const RADIUS = 8;
+
+  let failed = $derived(tone === 'error');
+</script>
+
+<div
+  role={failed ? 'alert' : 'status'}
+  data-overlay="notice"
+  class={cn(
+    'flex min-w-0 items-center gap-2.5 rounded-md border surface-card py-[9px] pr-1.5 pl-3 text-row',
+    failed ? 'border-line-strong' : 'border-line',
+    className,
+  )}
+  {...rest}
+  {@attach overlay('notice', RADIUS)}
+>
+  <Icon size={15} class={cn('shrink-0', toneText[tone])} />
+  <span class="line-clamp-4 min-w-0 flex-1 wrap-anywhere select-text" use:fullText>
+    {@render children()}
+  </span>
+  {#if action}
+    <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
+  {/if}
+  <IconButton label={t('ui.close')} icon={X} size="sm" tip="top" onclick={onclose} />
+</div>

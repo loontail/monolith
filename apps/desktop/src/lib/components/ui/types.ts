@@ -14,10 +14,13 @@ import type {
   HTMLInputAttributes,
   HTMLTextareaAttributes,
 } from 'svelte/elements';
+import type { Gate, UserEvent } from '$lib/gate.svelte';
+import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
+export type Align = 'start' | 'center' | 'end';
 /** A mark means one thing (2.1 rule 6). */
 export type MarkState =
   'working' | 'needsYou' | 'result' | 'done' | 'failed' | 'stopped' | 'available' | 'off' | 'none';
@@ -362,4 +365,594 @@ export interface SkeletonProps extends Root {
   lines: number;
   /** What is loading, for screen readers. */
   label: string;
+}
+
+// ---- Menus and popovers ----
+
+export interface MenuRootProps {
+  open?: boolean;
+  /** `pick`: it only picks; a part that does something else throws in development. */
+  kind: 'pick' | 'action';
+  children: Snippet;
+}
+
+export interface MenuTriggerProps {
+  /** The id of what opens it. */
+  id?: string;
+  disabled?: boolean;
+  /** Spread `props` on what opens the menu. */
+  child: Snippet<[{ props: Record<string, unknown> }]>;
+}
+
+export interface MenuContentProps {
+  /** Px; without it as wide as its rows, at least 200. */
+  width?: number;
+  /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
+  maxPicks?: number;
+  side?: Side;
+  align?: Align;
+  offset?: number;
+  alignOffset?: number;
+  /** Its name, where the trigger does not say it. */
+  label?: string;
+  class?: string;
+  children: Snippet;
+}
+
+export interface MenuItemProps {
+  icon?: IconComponent;
+  /** 17; files 16, repositories 18. */
+  iconSize?: number;
+  /** A mark (an avatar, a ring): its row is higher. */
+  leading?: Snippet;
+  children: Snippet;
+  /** A second line, in `tone`. */
+  detail?: string;
+  tone?: Tone | 'faint';
+  /** The keys that do the same: "Ctrl F". */
+  keys?: string;
+  /** It leads to a next step. */
+  more?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  /** Off, with the reason: it stays reachable and says it. */
+  why?: string;
+  busy?: boolean;
+  onselect: (event: Event) => void;
+}
+
+export interface MenuPicksProps {
+  value?: string | null;
+  /** Names the group where no `Menu.Label` stands before it. */
+  label?: string;
+  onchange?: (value: string) => void;
+  children: Snippet;
+}
+
+export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> {
+  value: string;
+  mark?: MarkState;
+  /** Also when the current one is picked again. */
+  onselect?: () => void;
+}
+
+export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {
+  checked?: boolean;
+  onchange?: (on: boolean) => void;
+}
+
+export interface MenuStepperProps {
+  label: string;
+  value: string;
+  /** The names of its two buttons. */
+  less: string;
+  more: string;
+  onless: () => void;
+  onmore: () => void;
+  /** The value is a button that puts it back (100 %). */
+  reset?: { label: string; onselect: () => void };
+  disabled?: boolean;
+}
+
+export interface MenuAddProps {
+  onselect: () => void;
+  children: Snippet;
+}
+
+export interface MenuEmptyProps {
+  /** "Nothing to choose" */
+  text?: string;
+}
+
+export interface MenuFailedProps {
+  text: string;
+  onretry: () => void;
+}
+
+export interface PopoverRootProps {
+  open?: boolean;
+  children: Snippet;
+}
+
+export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** Px, or as wide as what it hangs from. */
+  width?: number | 'anchor';
+  pad?: 'list' | 'info';
+  side?: Side;
+  align?: Align;
+  offset?: number;
+  alignOffset?: number;
+  label: string;
+  /** `none`: the focus stays where it is (a field outside that the rows belong to). */
+  initialFocus?: 'first' | 'none';
+  /** What it hangs from, where that is not the trigger. */
+  anchor?: HTMLElement | null;
+  ref?: HTMLElement | null;
+  children: Snippet;
+}
+
+export interface PopoverHeadProps {
+  title: string;
+  /** The way back to the step before. */
+  onback?: () => void;
+  right?: Snippet;
+}
+
+// ---- Pick lists ----
+
+export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** What is typed. */
+  value?: string;
+  label: string;
+  /** `none`: no row is highlighted until an arrow asks for one, Enter stays the field's. */
+  highlight?: 'first' | 'none';
+  /** For a field outside the list: it takes `{@attach control.field}`. */
+  control?: PickControl;
+  children: Snippet;
+}
+
+export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'type' | 'value'> {
+  ref?: HTMLInputElement | null;
+  placeholder: string;
+  toggles?: Snippet;
+  busy?: boolean;
+}
+
+export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** It scrolls from this height, px; null: as high as there is room. */
+  max?: number | null;
+  children: Snippet;
+}
+
+export interface PickGroupProps {
+  label: string;
+  /** A heading (Search) instead of a faint label. */
+  strong?: boolean;
+  right?: Snippet;
+  children: Snippet;
+}
+
+export interface PickItemProps {
+  value: string;
+  label: string;
+  /** The parts of the label that match what is typed, [start, end): in weight 600. */
+  match?: readonly (readonly [number, number])[];
+  /** After the label, faint: an argument, an engine. */
+  hint?: string;
+  /** After the label, muted: a branch, a description. */
+  detail?: string;
+  /** After the label, faint: a folder. */
+  path?: string;
+  /** A second line. */
+  sub?: string | Snippet;
+  icon?: IconComponent;
+  /** 16; 17 in the + menu's first step. */
+  iconSize?: number;
+  leading?: Snippet;
+  right?: Snippet;
+  /** It leads to a next step. */
+  more?: boolean;
+  disabled?: boolean;
+  onselect: () => void;
+}
+
+export interface PickAddProps {
+  /** Must differ from the rows' values. */
+  value?: string;
+  label: string;
+  onselect: () => void;
+}
+
+// ---- Dialogs and the window ----
+
+/** What asked an overlay to close: Esc, a click outside it, or a button of its own. */
+export type CloseReason = 'esc' | 'outside' | 'button';
+
+export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
+  open: boolean;
+  title: string;
+  /** 440, 500, 520, 640, 820 px. */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'terminal';
+  /** An alert: a click outside does nothing. */
+  kind?: 'dialog' | 'alert';
+  /** `top`: 96 px under the window's edge, without a title of its own (Search). */
+  placement?: 'centre' | 'top';
+  /**
+   * The first control of the content; the safe button (`data-safe`, else the footer's first), also
+   * where the content has no control; or the footer's last.
+   */
+  initialFocus?: 'first' | 'safe' | 'primary';
+  /** Nothing closes it. */
+  busy?: boolean;
+  /** How long the action must be on screen before it takes a click, ms. */
+  settleMs?: number;
+  children: Snippet;
+  actions?: Snippet<[Gate]>;
+  /** Left in the footer. */
+  aside?: Snippet;
+  onclose: (reason: CloseReason) => void;
+}
+
+export interface ConfirmDialogProps {
+  /** May be bound; only the parent changes it, on `oncancel` or after `onconfirm`. */
+  open: boolean;
+  title: string;
+  text?: string;
+  confirm: { label: string; danger?: boolean; busy?: boolean; why?: string };
+  cancelLabel?: string;
+  settleMs?: number;
+  onconfirm: (event: UserEvent) => void;
+  oncancel: () => void;
+  children?: Snippet;
+}
+
+export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
+  open: boolean;
+  title: string;
+  label: string;
+  nav: Snippet;
+  children: Snippet;
+  onclose: (reason: CloseReason) => void;
+}
+
+// ---- Cards and rows ----
+
+type Plain = Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> & {
+  class?: string;
+};
+
+export interface CardListProps extends Plain {
+  label?: string;
+  /** Strong in panels and the Inbox, plain in settings (as drawn). */
+  labelTone?: 'strong' | 'plain';
+  /** Right of the label: a ghost small button. */
+  action?: Snippet;
+  /** Right of the label: the head of a column ("tokens"). */
+  hint?: string;
+  /** The label folds the card away. */
+  fold?: boolean;
+  open?: boolean;
+  onfold?: (open: boolean) => void;
+  mark?: MarkState;
+  /** The rows are read again: they stay, and the label row has a spinner. */
+  busy?: boolean;
+  density?: 'panel' | 'page' | 'settings';
+  children: Snippet;
+}
+
+export interface SettingRowProps extends Plain {
+  label: string;
+  detail?: string | Snippet;
+  detailTone?: Tone;
+  icon?: IconComponent;
+  leading?: Snippet;
+  value?: string;
+  mono?: boolean;
+  disabled?: boolean;
+  why?: string;
+  onclick?: (event: MouseEvent) => void;
+  /** The controls, in a row without `onclick`; one without a name of its own is called as the row. */
+  children?: Snippet;
+}
+
+export interface ItemRowProps extends Plain {
+  size?: 'two' | 'one' | 'compact';
+  mark?: MarkState;
+  icon?: IconComponent;
+  iconSize?: number;
+  leading?: Snippet;
+  title: string | Snippet;
+  mono?: boolean;
+  /** Where it comes from, after the title. */
+  source?: string;
+  detail?: string | Snippet;
+  detailTone?: Tone;
+  value?: string;
+  status?: { text: string; tone: Tone };
+  /** Marks at the right; controls only in a row without `onclick`. */
+  trailing?: Snippet;
+  chevron?: 'right' | 'down';
+  selected?: boolean;
+  /** Children hang off it (`KidList`). */
+  hasKids?: boolean;
+  /** One of a `RadioGroup`, which has to be around it: the value it stands for. */
+  option?: string;
+  disabled?: boolean;
+  why?: string;
+  busy?: boolean;
+  onclick?: (event: MouseEvent) => void;
+}
+
+export interface KidRowProps extends Plain {
+  mark?: MarkState;
+  title: string | Snippet;
+  value?: string;
+  /** 1 hangs off the card's row, 2 off a kid, … */
+  level?: number;
+  /** For each level above its own: that line goes on below. */
+  bars?: readonly boolean[];
+  /** The last of its level. */
+  last?: boolean;
+  hasKids?: boolean;
+  selected?: boolean;
+  disabled?: boolean;
+  onclick?: (event: MouseEvent) => void;
+}
+
+export interface TreeLinesProps {
+  level: number;
+  bars: readonly boolean[];
+  last: boolean;
+}
+
+export interface KidListProps extends Plain {
+  children: Snippet;
+}
+
+export interface DetailRowProps extends Plain {
+  children: Snippet;
+}
+
+export interface KeyValueRowProps extends Plain {
+  name: string;
+  value?: string;
+  mono?: boolean;
+  tone?: Tone;
+  children?: Snippet;
+}
+
+export interface BarRowProps extends Plain {
+  name: string;
+  /** Null: no bar. */
+  percent: number | null;
+  value: string;
+  tone?: 'muted' | 'attention';
+  /** The tooltip of the row. */
+  title?: string;
+}
+
+export interface FileRowProps extends Plain {
+  status: FileStatus;
+  /** Where a renamed or copied file came from. */
+  from?: string;
+  name: string;
+  path?: string;
+  added?: number | null;
+  removed?: number | null;
+  binary?: boolean;
+  selected?: boolean;
+  action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
+  onclick: (event: MouseEvent) => void;
+}
+
+export interface LogRowProps extends Plain {
+  time: string;
+  kind: string;
+  text: string | Snippet;
+  tone?: Tone;
+}
+
+export interface AddRowProps extends Plain {
+  label: string;
+  busy?: boolean;
+  disabled?: boolean;
+  why?: string;
+  onclick: () => void;
+}
+
+export interface NavRowProps extends Plain {
+  icon?: IconComponent;
+  /** 16; 15 in the settings menu. */
+  iconSize?: number;
+  mark?: MarkState;
+  leading?: Snippet;
+  label: string;
+  trailing?: Snippet;
+  /** The keys that go there: "Ctrl K". */
+  keys?: string;
+  /** Only the Inbox counts. */
+  count?: number;
+  selected?: boolean;
+  /** Px from the row's left edge to its first thing. */
+  indent?: number;
+  strong?: boolean;
+  disclosure?: 'open' | 'closed';
+  tone?: 'nav' | 'muted' | 'faint' | 'error';
+  why?: string;
+  onclick: (event: MouseEvent) => void;
+}
+
+export interface MasterRowProps extends Omit<
+  NavRowProps,
+  'indent' | 'strong' | 'disclosure' | 'keys' | 'count'
+> {
+  detail?: string;
+  /** The last row, which adds one. */
+  add?: boolean;
+  busy?: boolean;
+}
+
+export interface TreeRowProps extends Plain {
+  depth: number;
+  kind: 'folder' | 'file';
+  open?: boolean;
+  name: string;
+  status?: 'M' | 'A' | 'D' | 'R' | '!' | null;
+  selected?: boolean;
+  /** It has the tree's focus, where that is not the document's. */
+  focused?: boolean;
+  ignored?: boolean;
+  /** Unsaved edits. */
+  dirty?: boolean;
+  icon?: IconComponent;
+  /** Its children are read. */
+  busy?: boolean;
+  /** The name box, in place of the name. */
+  edit?: Snippet;
+  trailing?: Snippet;
+  onclick: (event: MouseEvent) => void;
+}
+
+// ---- Panels, pages, bars ----
+
+export interface PanelBodyProps extends Plain {
+  ref?: HTMLElement | null;
+  children: Snippet;
+}
+
+export interface PageBodyProps extends PanelBodyProps {
+  /** Of its column, px. */
+  width: number;
+}
+
+export interface StickyFootProps extends Plain {
+  children: Snippet;
+}
+
+export interface BarProps extends Plain {
+  inset: 'chat' | 'file' | 'panel' | 'browser';
+  /** Under another bar it has no line above. */
+  top?: boolean;
+  gap?: number;
+  title?: string;
+  subtitle?: string;
+  children?: Snippet;
+}
+
+export interface TabsProps<V extends string> extends Root {
+  value?: V;
+  label: string;
+  items: readonly Choice<V>[];
+  /** The id of what they switch. */
+  controls?: string;
+  onchange?: (value: V) => void;
+}
+
+export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
+  axis: 'x' | 'y';
+  value: number;
+  min: number;
+  max: number;
+  default: number;
+  label: string;
+  /** The part it sizes stands after it: dragging towards the start makes it larger. */
+  reverse?: boolean;
+  onchange?: (value: number) => void;
+  /** After a drag, a key or a double click that changed it: the value to keep. */
+  onend?: (value: number) => void;
+}
+
+// ---- States and messages ----
+
+export interface StateViewProps extends Plain {
+  scale?: 'page' | 'panel' | 'row';
+  title?: string;
+  text?: string | Snippet;
+  /** The raw message, unfolded on request. */
+  details?: string;
+  actions?: readonly { label: string; busy?: boolean; why?: string; onclick: () => void }[];
+}
+
+export interface NoticeProps extends Plain {
+  icon: IconComponent;
+  tone?: Tone;
+  action?: { label: string; busy?: boolean; onclick: () => void };
+  /** Several actions: small buttons. */
+  actions?: Snippet;
+  onclose?: () => void;
+  role?: 'status' | 'alert';
+  children: Snippet;
+}
+
+export interface NoticeCardProps extends Omit<NoticeProps, 'actions' | 'role'> {
+  onclose: () => void;
+}
+
+export interface StripProps extends Plain {
+  icon: IconComponent;
+  tone?: Tone;
+  role?: 'status' | 'alert' | 'alertdialog';
+  actions?: Snippet;
+  onclose?: () => void;
+  children: Snippet;
+}
+
+export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'> {
+  /** Not given: nothing to remember. */
+  remember?: boolean;
+  settleMs?: number;
+  /** 0 to 1: a hairline at the bottom. */
+  progress?: number | null;
+  actions: Snippet<[Gate]>;
+}
+
+export interface DecisionFrameProps extends Plain {
+  title: string;
+  context?: string;
+  tone?: 'attention' | 'plain';
+  children: Snippet;
+  actions: Snippet;
+}
+
+export interface DecisionBoxProps extends Plain {
+  mono?: boolean;
+  children: Snippet;
+}
+
+// ---- Code and diffs ----
+
+export interface CodeBlockProps extends Plain {
+  code: string;
+  language?: string;
+  /** The code's lines in coloured runs; their text is the code. */
+  runs?: readonly (readonly { text: string; cls: string | null }[])[];
+  /** Copies it; without it the block does. */
+  oncopy?: () => void;
+}
+
+export type DiffLine =
+  | { kind: 'context' | 'add' | 'del'; old: number | null; new: number | null; text: string }
+  | { kind: 'hunk' | 'note'; text: string }
+  /** `count` unchanged lines from `from` are folded away. */
+  | { kind: 'fold'; from: number; count: number; text?: string };
+
+export interface DiffRowProps {
+  row: DiffLine;
+  gutter?: 'both' | 'none';
+  selected?: boolean;
+  /** Renders the text of a line (hidden characters shown). */
+  text?: Snippet<[string]>;
+  onunfold?: () => void;
+}
+
+export interface DiffRowsProps extends Plain {
+  rows: readonly DiffLine[];
+  label: string;
+  gutter?: 'both' | 'none';
+  /** So many rows, then "Show all". */
+  cap?: number;
+  text?: Snippet<[string]>;
+  onunfold?: (row: number) => void;
 }

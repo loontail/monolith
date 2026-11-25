@@ -3,11 +3,13 @@
   // the description it is handed: `{#snippet children({ id, describedby, invalid })}<Input {id}
   // aria-describedby={describedby} {invalid} …/>{/snippet}`.
   import { cn } from '$lib/utils';
+  import { noRowLabel } from './around';
   import type { FieldProps } from './types';
 
   let { label, error = null, hint, class: className, children, ...rest }: FieldProps = $props();
 
   const uid = $props.id();
+  noRowLabel();
   let hintId = $derived(hint ? `${uid}-hint` : undefined);
   let errorId = $derived(error ? `${uid}-error` : undefined);
 </script>
