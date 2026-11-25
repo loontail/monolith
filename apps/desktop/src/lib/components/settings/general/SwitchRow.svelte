@@ -1,7 +1,7 @@
 <script lang="ts">
   // One switch of a settings group: its name, and a second line only when there is something to say.
   import type { Snippet } from 'svelte';
-  import { cn } from '$lib/utils';
+  import { Switch } from '$lib/components/ui';
 
   let {
     id,
@@ -9,6 +9,7 @@
     on,
     onset,
     disabled = false,
+    busy = false,
     note,
   }: {
     id: string;
@@ -16,6 +17,8 @@
     on: boolean;
     onset: (on: boolean) => void;
     disabled?: boolean;
+    /** A change of it is on its way. */
+    busy?: boolean;
     /** The second line. */
     note?: Snippet | undefined;
   } = $props();
@@ -30,21 +33,12 @@
       </div>
     {/if}
   </div>
-  <button
-    type="button"
-    role="switch"
-    aria-checked={on}
-    aria-labelledby="{id}-label"
-    aria-describedby={note ? `${id}-note` : undefined}
+  <Switch
+    checked={on}
+    labelledby="{id}-label"
+    describedby={note ? `${id}-note` : undefined}
     {disabled}
-    class={cn(
-      'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
-      on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
-    )}
-    onclick={() => onset(!on)}
-  >
-    <span
-      class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
-    ></span>
-  </button>
+    {busy}
+    onchange={onset}
+  />
 </div>
