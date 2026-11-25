@@ -469,7 +469,7 @@ export class GitProjects {
       const lost = event.repo ?? null;
       if (lost !== null) this.#repos.get(lost)?.lost();
     } else if (event.kind === 'changed') this.#repos.get(event.repo)?.changed(event.what);
-    else this.#repos.get(event.repo)?.changed(['fetch', 'refs']);
+    else this.#repos.get(event.repo)?.fetched();
   }
 
   /** The window has the focus again. */

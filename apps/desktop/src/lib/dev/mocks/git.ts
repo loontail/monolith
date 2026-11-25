@@ -5,7 +5,7 @@
 //
 // With `ref` the project has one repository; `git-repos` adds five. The flags put it into each state.
 // `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
-// `git-prs:<state>` says what the pull requests are like.
+// `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for`n// what reaches a remote, and `git-publish:<none|failed>` says where a repository can be published.
 
 import { useGitApi } from '$lib/git/api';
 import type {
@@ -429,8 +429,11 @@ const big = (now: number, count: number): Commit[] =>
     };
   });
 
-/** Values of `git-error:<code>`, `git-need:<kind>` and `git-prs:<state>`, per load. */
-export const gitMockValues = { error: '', need: '', prs: '' };
+/** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>`, `git-prompt:<kind>` and`n * `git-publish:<state>`, per load. */
+export const gitMockValues = { error: '', need: '', prs: '', prompt: '', publish: '' };
+
+/** The operations that reach a remote, where SSH may ask something. */
+const NETWORK: readonly GitOp['op'][] = ['fetch', 'pull', 'push', 'forcePush', 'publish'];
 
 class MockGit {
   readonly repos: Repo[];
@@ -441,6 +444,9 @@ class MockGit {
   #watch = 0;
   #op = 0;
   #running = new Map<number, (result: 'cancelled') => void>();
+  /** What SSH asks, waiting for the dialog's answer. */
+  #asking = new Map<number, (answer: string | null) => void>();
+  #prompt = 0;
   #outputs = new Map<number, string>();
 
   constructor(world: MockWorld) {
@@ -843,10 +849,40 @@ class MockGit {
   ): Promise<OpResult> {
     const id = ++this.#op;
     send({ kind: 'started', id, cancellable: true });
-    const { need, error } = gitMockValues;
+    const { need, error, prompt } = gitMockValues;
     if (need && answer === null && op.op !== 'stage') {
       const asked = this.#need(need, repo);
       if (asked) return { kind: 'need', need: asked };
+    }
+    if (prompt && NETWORK.includes(op.op) && (op.op !== 'publish' || answer !== null)) {
+      const asked = ++this.#prompt;
+      const kind =
+        prompt === 'host'
+          ? {
+              kind: 'hostKey' as const,
+              host: 'github.com',
+              key: 'ED25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU',
+            }
+          : { kind: prompt === 'pin' ? ('pin' as const) : ('passphrase' as const), key: 'id_ed25519' };
+      send({ kind: 'prompt', id: asked, prompt: kind });
+      const given = await new Promise<string | null>((resolve) => this.#asking.set(asked, resolve));
+      this.#asking.delete(asked);
+      send({ kind: 'promptEnded', id: asked });
+      if (given === null) {
+        this.#outputs.set(id, 'git@github.com: Permission denied (publickey).\n');
+        return {
+          kind: 'failed',
+          failure: {
+            code: prompt === 'host' ? 'hostKeyUnknown' : 'sshDenied',
+            subject: 'github.com',
+            files: [],
+            line: 'git@github.com: Permission denied (publickey).',
+            output: true,
+            op: id,
+          },
+          detail: this.detail(repo),
+        };
+      }
     }
     if (error) {
       this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
@@ -1281,16 +1317,36 @@ class MockGit {
       gitPrs: async (id) => {
         const { prs } = gitMockValues;
         if (prs === 'loading') await wait(60_000);
-        return at(id, (repo) =>
-          prs === 'error'
-            ? {
-                ...NO_PRS,
-                state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
-              }
-            : prs === 'none'
-              ? NO_PRS
-              : repo.prs,
-        );
+        return at(id, (repo): PrList => {
+          if (prs === 'error')
+            return {
+              ...NO_PRS,
+              state: { kind: 'failed', message: 'github.example.invalid could not be reached.' },
+            };
+          if (prs === 'signin') return { ...NO_PRS, state: { kind: 'signIn', host: 'GitHub' } };
+          if (prs === 'scope')
+            return { ...NO_PRS, label: 'mergeRequests', state: { kind: 'scope', host: 'GitLab' } };
+          return prs === 'none' ? NO_PRS : repo.prs;
+        });
+      },
+      gitPublishOptions: async (id) => {
+        await wait(60);
+        const { publish } = gitMockValues;
+        if (publish === 'failed') return refused('hostUnreachable', 'github.com could not be reached');
+        return at(id, (repo) => ({
+          hosts:
+            publish === 'none'
+              ? []
+              : [
+                  { hostId: 'h-github', name: 'GitHub', login: 'sreed', owners: ['sreed', 'atlas-dev'] },
+                  { hostId: 'h-gitlab', name: 'GitLab', login: 'sam.reed', owners: ['sam.reed'] },
+                ],
+          name: repo.view.name,
+        }));
+      },
+      gitPromptAnswer: async (asked, answer) => {
+        this.#asking.get(asked)?.(answer);
+        return ok(null);
       },
       gitOp: async (id, op, answer, channel) => {
         const repo = this.#find(id);
@@ -1407,6 +1463,8 @@ export const git: MockArea = {
     gitMockValues.error = '';
     gitMockValues.need = '';
     gitMockValues.prs = '';
+    gitMockValues.prompt = '';
+    gitMockValues.publish = '';
     if (!world.flags.has('ref')) {
       useGitApi(
         fakeGitApi({

@@ -161,7 +161,13 @@
     onclose={dismiss}
   />
 {:else if need.kind === 'publish'}
-  <PublishDialog {open} {repo} onpublish={(to) => answer({ kind: 'publish', to })} onclose={dismiss} />
+  <PublishDialog
+    {open}
+    {repo}
+    tried={ask.tried}
+    onpublish={(to) => answer({ kind: 'publish', to })}
+    onclose={dismiss}
+  />
 {:else if need.kind === 'unmerged'}
   <ConfirmDialog
     {open}

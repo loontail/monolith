@@ -17,9 +17,11 @@
     cursor: boolean;
     onclick: () => void;
     ondblclick: () => void;
+    /** The host says merge requests (GitLab). */
+    merges?: boolean;
   }
 
-  let { id, row, selected, cursor, onclick, ondblclick }: Props = $props();
+  let { id, row, selected, cursor, onclick, ondblclick, merges = false }: Props = $props();
   const t = i18n.t;
 
   let current = $derived(row.kind === 'local' && row.branch.current);
@@ -38,7 +40,7 @@
     selected || current ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg',
     row.kind === 'addRemote' && 'text-muted',
     (row.kind === 'more' || row.kind === 'prsLoading') && 'text-faint',
-    row.kind === 'prsFailed' && 'text-error',
+    (row.kind === 'prsFailed' || row.kind === 'prsSignIn') && 'text-error',
   )}
   {onclick}
   {ondblclick}
@@ -54,6 +56,17 @@
   {:else if row.kind === 'prsLoading'}
     <Spinner />
     <span class="min-w-0 flex-1 truncate">{t('git.pr.loading')}</span>
+  {:else if row.kind === 'prsSignIn'}
+    {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
+    {#if row.scope}
+      <Tip text={t(merges ? 'git.pr.scopeMerges' : 'git.pr.scopePulls')}>
+        {#snippet children({ props })}
+          <span {...props} class="min-w-0 flex-1 truncate">{words}</span>
+        {/snippet}
+      </Tip>
+    {:else}
+      <span class="min-w-0 flex-1 truncate">{words}</span>
+    {/if}
   {:else if row.kind === 'prsFailed'}
     <Tip text={visibleText(row.message)}>
       {#snippet children({ props })}

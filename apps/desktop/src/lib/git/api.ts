@@ -62,6 +62,7 @@ export type GitApi = Pick<
   | 'gitOp'
   | 'gitOpCancel'
   | 'gitOutput'
+  | 'gitPromptAnswer'
   | 'gitInit'
   | 'gitClone'
   | 'gitTrustFolder'
@@ -161,6 +162,7 @@ export type {
   PrItemState,
   PrLabel,
   PrState,
+  PromptKind,
   PublishHost,
   PublishOptions,
   PublishTo,

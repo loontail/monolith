@@ -20,6 +20,8 @@ export type RefRow = { readonly key: string; readonly label: string } & (
   | { kind: 'addRemote' }
   | { kind: 'prsLoading' }
   | { kind: 'prsFailed'; message: string }
+  /** Not signed in to the host, or the sign-in may not list them (`scope`). */
+  | { kind: 'prsSignIn'; host: string; scope: boolean }
   /** "Show all" of a group. */
   | { kind: 'more'; group: GroupId }
   | { kind: 'pr'; pr: PrItem; /** It is of the second remote. */ upstream: boolean }
@@ -89,6 +91,16 @@ function prs({ list, loading, connected }: Prs): RefRow[] {
   if (list === null && loading && connected) return [{ kind: 'prsLoading', key: 'prsLoading', label: '' }];
   if (list?.state.kind === 'failed' && list.items.length === 0)
     return [{ kind: 'prsFailed', key: 'prsFailed', label: '', message: list.state.message }];
+  if (list?.state.kind === 'signIn' || list?.state.kind === 'scope')
+    return [
+      {
+        kind: 'prsSignIn',
+        key: 'prsSignIn',
+        label: '',
+        host: list.state.host,
+        scope: list.state.kind === 'scope',
+      },
+    ];
   const sign = list?.label === 'mergeRequests' ? '!' : '#';
   return (list?.items ?? []).map((pr) => ({
     kind: 'pr',

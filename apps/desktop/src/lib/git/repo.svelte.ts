@@ -450,6 +450,16 @@ export class RepoState implements OpTarget {
     this.#deps.onstale();
   }
 
+  dismissed(): void {
+    this.failure = null;
+  }
+
+  /** A fetch in the background brought something: names, and the pull requests with them. */
+  fetched(): void {
+    this.changed(['fetch', 'refs']);
+    if (this.#tabs > 0) void this.#read('prs', true);
+  }
+
   /** The strip's close mark. */
   dismiss(): void {
     if (this.failure) this.failure = null;

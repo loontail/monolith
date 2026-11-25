@@ -109,6 +109,13 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-prs': (state) => {
     gitMockValues.prs = state;
   },
+  /** `git-prompt:host`: SSH asks that of what reaches a remote; `git-publish:none`. */
+  'git-prompt': (kind) => {
+    gitMockValues.prompt = kind;
+  },
+  'git-publish': (state) => {
+    gitMockValues.publish = state;
+  },
   /** `settings:<section>`. */
   settings: (id) =>
     queueMicrotask(() => ui.openSettings(SETTINGS_SECTIONS.find((section) => section.id === id)?.id)),

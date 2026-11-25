@@ -214,6 +214,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitOp: () => refused('notBuilt'),
     gitOpCancel: () => ok(null),
     gitOutput: () => refused('gone'),
+    gitPromptAnswer: () => ok(null),
     gitInit: () => ok(repoList()),
     gitClone: () => refused('notBuilt'),
     gitTrustFolder: () => ok(repoList()),
