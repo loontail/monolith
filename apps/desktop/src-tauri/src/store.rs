@@ -134,6 +134,16 @@ impl StoreHandle {
         }
     }
 
+    /// The keys that start with `prefix`.
+    pub fn setting_keys(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.setting_keys(prefix),
+            StoreHandle::Memory { settings, .. } => {
+                Ok(lock(settings).keys().filter(|key| key.starts_with(prefix)).cloned().collect())
+            }
+        }
+    }
+
     pub fn list_profiles(&self) -> Result<Vec<Profile>, StoreError> {
         match self {
             StoreHandle::Sqlite(store) => store.list_profiles(),
@@ -371,6 +381,19 @@ mod tests {
         assert!(store.list_profiles().unwrap().is_empty());
         assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
         assert!(store.search_chats("settings", 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keys_are_found_by_their_start() {
+        for store in [StoreHandle::memory(false), StoreHandle::sqlite_in_memory().unwrap()] {
+            for key in ["project.trust.p1", "project.trust.p2", "Project.x", "projectx", "chat.options.p1", "project%"]
+            {
+                store.setting_set(key, &Value::from(1)).unwrap();
+            }
+            assert_eq!(store.setting_keys("project.").unwrap(), ["project.trust.p1", "project.trust.p2"]);
+            assert_eq!(store.setting_keys("project%").unwrap(), ["project%"], "a prefix is no pattern");
+            assert!(store.setting_keys("nothing.").unwrap().is_empty());
+        }
     }
 
     #[test]

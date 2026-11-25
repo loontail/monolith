@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Language-server manager: the pinned catalog, click-only downloads from official sources, verification, the store, detection, update checks and the stdio host"
+description = "Language-server manager: the pinned catalog, click-only downloads from official sources, verification, the store, detection and the stdio host"
 autobins = false
 
 [features]

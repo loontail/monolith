@@ -53,8 +53,8 @@ export interface SettingValues {
   'git.pull': Pull;
   'git.backgroundFetch': boolean;
   'terminal.defaultShell': ShellSetting;
-  /** Read and written by workspace/lsp/settings.svelte.ts. */
-  'editor.languages': Value;
+  'editor.autosave': boolean;
+  'editor.formatOnSave': boolean;
   'notifications.needsYou': boolean;
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
@@ -90,7 +90,8 @@ const SETTINGS: {
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },
   'git.backgroundFetch': { unset: false, read: flag },
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
-  'editor.languages': { unset: {}, read: (value) => record<Value>(value) },
+  'editor.autosave': { unset: true, read: flag },
+  'editor.formatOnSave': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
   'notifications.finished': { unset: false, read: flag },
   'notifications.limitResets': { unset: true, read: flag },

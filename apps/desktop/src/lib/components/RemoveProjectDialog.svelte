@@ -1,44 +1,106 @@
 <script lang="ts">
-  // Confirms "Remove from Monolith": only Monolith's record goes, never the folder.
-  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
+  // "Remove atlas?" (docs/design/redesign/accounts-settings.md 2.7): the folder stays, its chats go
+  // from Monolith when the dialog says so. While one of them runs there is nothing to remove: what
+  // runs is the core's notion (a turn, a card, a background task, a watcher, a schedule), read when
+  // the dialog opens and again when a removal is refused for it.
+  import { chatMark } from '$lib/attention/marks';
+  import { Button, Dialog } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, projects } from '$lib/stores';
+  import type { ProjectId } from '$lib/ipc/client';
+  import { app, projects, sessions } from '$lib/stores';
 
   const t = i18n.t;
-  let project = $derived(projects.removing ? app.project(projects.removing) : undefined);
-  let open = $derived(project !== undefined);
+  const id = $props.id();
 
-  async function confirm(): Promise<void> {
-    const id = projects.removing;
+  let project = $derived(projects.removing ? app.project(projects.removing) : undefined);
+  let chats = $derived(app.sessions.filter((c) => c.session.projectId === project?.id));
+  /** Those the side bar shows working or waiting for the user: seen at once, before the core says. */
+  let working = $derived(
+    chats.filter((c) => {
+      const mark = chatMark(c, sessions.get(c.session.id), false);
+      return mark === 'working' || mark === 'needsYou';
+    }).length,
+  );
+  /** What the core counts. */
+  let held = $state(0);
+  let running = $derived(Math.max(working, held));
+  let busy = $state(false);
+  let failed = $state<string | null>(null);
+
+  async function count(of: ProjectId, least = 0): Promise<void> {
+    const n = await projects.running(of);
+    if (projects.removing === of) held = Math.max(n ?? 0, least);
+  }
+
+  // Asked anew when the dialog opens, and when a chat starts or stops working.
+  $effect(() => {
+    const of = project?.id;
+    void working;
+    if (of) void count(of);
+    else held = 0;
+  });
+
+  function close(): void {
+    if (busy) return;
+    failed = null;
     projects.removing = null;
-    if (id) await projects.remove(id);
+  }
+
+  async function remove(): Promise<void> {
+    if (!project || busy) return;
+    const of = project.id;
+    const gone = chats.map((c) => c.session.id);
+    busy = true;
+    const not = await projects.remove(of, gone.length > 0);
+    if (not?.running) await count(of, 1);
+    busy = false;
+    failed = not && !not.running ? not.reason : null;
+    if (not) return;
+    for (const chat of gone) sessions.forget(chat);
+    projects.removing = null;
   }
 </script>
 
-<AlertDialog.Root
-  {open}
-  onOpenChange={(next) => {
-    if (!next) projects.removing = null;
-  }}
+<Dialog
+  open={project !== undefined}
+  title={t('settings.projects.remove.title', { name: project?.name ?? '' })}
+  initialFocus="safe"
+  {busy}
+  onclose={close}
+  aria-describedby="{id}-text"
+  data-remove-project
 >
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>{t('project.removeTitle', { name: project?.name ?? '' })}</AlertDialog.Title>
-      <AlertDialog.Description>{t('project.removeBody')}</AlertDialog.Description>
-    </AlertDialog.Header>
-    {#if project}
-      <p
-        class="truncate rounded-sm border border-line bg-hover px-2.5 py-1.5 text-left font-mono text-caption text-muted select-text [direction:rtl]"
-        title={project.path}
-      >
-        <bdi>{project.path}</bdi>
+  <div id="{id}-text" class="grid gap-1 text-muted">
+    {#if running > 0}
+      <p>
+        {running === 1
+          ? t('settings.projects.remove.runningOne')
+          : t('settings.projects.remove.running', { count: running })}
       </p>
+    {:else}
+      <p>{t('settings.projects.remove.stays')}</p>
+      {#if chats.length > 0}
+        <p>
+          {chats.length === 1
+            ? t('settings.projects.remove.chatsOne')
+            : t('settings.projects.remove.chats', { count: chats.length })}
+        </p>
+      {/if}
     {/if}
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-      <AlertDialog.Action variant="destructive" onclick={() => void confirm()}>
-        {t('project.removeConfirm')}
-      </AlertDialog.Action>
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
+  </div>
+  {#if failed !== null && running === 0}
+    <p class="text-error wrap-anywhere select-text" role="alert">
+      {t('settings.projects.notRemoved', { reason: failed })}
+    </p>
+  {/if}
+  {#snippet actions()}
+    {#if running > 0}
+      <Button variant="ghost" data-safe onclick={close}>{t('ui.close')}</Button>
+    {:else}
+      <Button variant="ghost" data-safe disabled={busy} onclick={close}>{t('ui.cancel')}</Button>
+      <Button variant="danger" {busy} onclick={() => void remove()}>
+        {failed === null ? t('settings.projects.remove') : t('ui.tryAgain')}
+      </Button>
+    {/if}
+  {/snippet}
+</Dialog>

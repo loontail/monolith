@@ -33,7 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use monolith_adapter_claude::structured::{CloseFacts, EXIT_GRACE, UserAction, end_all};
+use monolith_adapter_claude::structured::{ChatSession, CloseFacts, EXIT_GRACE, UserAction, end_all};
 use monolith_core::SessionId;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -179,6 +179,11 @@ fn busy_of(starting: bool, facts: Option<CloseFacts>) -> Vec<Busy> {
     out
 }
 
+/// What `chat` would lose if its process ended now.
+pub(crate) fn busy_now(chat: &ChatSession) -> Vec<Busy> {
+    busy_of(chat.state() == "starting", chat.close_facts())
+}
+
 /// The chats that would lose work.
 pub fn busy_sessions(rt: &Runtime) -> Vec<BusySession> {
     let mut out: Vec<BusySession> = rt
@@ -186,7 +191,7 @@ pub fn busy_sessions(rt: &Runtime) -> Vec<BusySession> {
         .all()
         .into_iter()
         .filter_map(|s| {
-            let busy = busy_of(s.chat.state() == "starting", s.chat.close_facts());
+            let busy = busy_now(&s.chat);
             if busy.is_empty() {
                 return None;
             }

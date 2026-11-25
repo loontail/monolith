@@ -2,14 +2,12 @@
   // Outcomes without a place of their own (shell.md 2.15): at the foot of the side bar, over its line;
   // without a side bar at the foot of the centre, where they cover neither the composer nor a commit
   // button nor the terminal, and the browser's page makes room. An info goes after a while that does
-  // not pass while the pointer or the focus is on it; an error stays until it is closed. Cards that
-  // wait for an answer (NOTICE_CARDS) stand above them.
+  // not pass while the pointer or the focus is on it; an error stays until it is closed.
   import { NoticeCard } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
   import { layout, notices } from '$lib/stores';
   import { expires, NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
   import { cn } from '$lib/utils';
-  import { NOTICE_CARDS } from '../notices/slots';
   import { keepClear, NOTICE_EDGE, NOTICE_WIDTH, noticeBottom } from './notices';
 
   let { floating = false }: { floating?: boolean } = $props();
@@ -52,9 +50,6 @@
   style:bottom={floating ? `${bottom}px` : undefined}
   data-notices={floating ? 'floating' : 'side'}
 >
-  {#each NOTICE_CARDS as card (card.id)}
-    <card.component />
-  {/each}
   {#each notices.items as notice (notice.id)}
     <div class="animate-in fade-in-0 slide-in-from-bottom-2" {@attach goes(notice)}>
       <NoticeCard

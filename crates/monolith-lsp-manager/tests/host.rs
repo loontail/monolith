@@ -1,5 +1,5 @@
 //! The stdio host with the test server (lsp-test-server): framing, order, caps, stderr, the
-//! environment, and the Installed and Custom sources found on a fixture PATH.
+//! environment, and a server found on a fixture PATH.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,7 +13,6 @@ use common::*;
 use monolith_lsp_manager::grant::UserClick;
 use monolith_lsp_manager::host::{Host, HostEvent, HostKey, HostSink};
 use monolith_lsp_manager::launch::{LaunchSource, ServerLaunch, server_env};
-use monolith_lsp_manager::state::Choice;
 
 struct Sink {
     messages: Mutex<mpsc::Sender<Vec<u8>>>,
@@ -43,7 +42,7 @@ fn launch(program: std::path::PathBuf) -> ServerLaunch {
         args: vec![],
         env_additions: vec![],
         version: None,
-        source: LaunchSource::Custom,
+        source: LaunchSource::Found,
     }
 }
 
@@ -169,10 +168,9 @@ fn an_exit_is_reported() {
     assert_eq!(host.ended(), Some(HostEvent::Exited { code: Some(3) }));
 }
 
-/// W4-12 acceptance: the Installed and Custom sources start a fake server found on a fixture
-/// PATH.
+/// A server found on this PC starts once its language was switched on.
 #[test]
-fn installed_and_custom_sources_start_a_fake_server_from_a_fixture_path() {
+fn a_found_server_starts_from_a_fixture_path() {
     let fx = Fixture::https();
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
@@ -181,52 +179,16 @@ fn installed_and_custom_sources_start_a_fake_server_from_a_fixture_path() {
     let mut e = Entry::zip("mark", &[("mark.exe", b"MZ")], "mark.exe");
     e.detect = vec!["mark.exe".into()];
     let m = manager(&fx, dir.path(), &catalog_toml(&fx, &[&e]));
-    let mut env: Vec<(String, String)> =
-        process_env().into_iter().filter(|(k, _)| !k.eq_ignore_ascii_case("PATH")).collect();
+    let mut env = path_env(&bin);
+    env.retain(|(k, _)| k != "PATH");
     env.push(("PATH".into(), format!(r"relative\bin;{}", bin.display())));
 
-    // Detection found it; it is used only once the user picks it.
-    let overview = m.overview(&env);
-    let found = &overview.servers[0].found;
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(m.resolve("mark-lang", dir.path(), &env).unwrap_err().code(), "notConfigured");
-    let path = found[0].path.to_string_lossy().into_owned();
-    m.set_choice(
-        &UserClick::clicked("test"),
-        "mark-lang",
-        Some(Choice::Installed { server: "mark".into(), path }),
-        &env,
-    )
-    .unwrap();
-    let installed = m.resolve("mark-lang", dir.path(), &env).unwrap();
-    assert_eq!(installed.source, LaunchSource::Installed);
-    assert_eq!(installed.args, ["--stdio"]);
-    echo_once(installed, &env);
-
-    // A path detection does not find is refused as "installed".
-    let other = dir.path().join("other.exe");
-    std::fs::copy(test_server(), &other).unwrap();
-    let refused = m.set_choice(
-        &UserClick::clicked("test"),
-        "mark-lang",
-        Some(Choice::Installed { server: "mark".into(), path: other.to_string_lossy().into_owned() }),
-        &env,
-    );
-    assert_eq!(refused.unwrap_err().code(), "invalidChoice");
-
-    // Custom: the user's program and arguments. A .cmd shim is refused.
-    let cmd = dir.path().join("server.cmd");
-    std::fs::write(&cmd, "@echo off").unwrap();
-    let shim = Choice::Custom { program: cmd.to_string_lossy().into_owned(), args: vec![] };
-    assert_eq!(
-        m.set_choice(&UserClick::clicked("test"), "mark-lang", Some(shim), &env).unwrap_err().code(),
-        "invalidChoice"
-    );
-    let custom = Choice::Custom { program: other.to_string_lossy().into_owned(), args: vec!["--stdio".into()] };
-    m.set_choice(&UserClick::clicked("test"), "mark-lang", Some(custom), &env).unwrap();
-    let launch = m.resolve("mark-lang", dir.path(), &env).unwrap();
-    assert_eq!(launch.source, LaunchSource::Custom);
-    echo_once(launch, &env);
+    assert_eq!(m.resolve("mark-lang", dir.path(), &env).unwrap_err().code(), "switchedOff");
+    m.set_on(&UserClick::clicked("test"), "mark-lang", true, &env).unwrap();
+    let found = m.resolve("mark-lang", dir.path(), &env).unwrap();
+    assert_eq!(found.source, LaunchSource::Found);
+    assert_eq!(found.args, ["--stdio"]);
+    echo_once(found, &env);
     assert_eq!(fx.requests(), 0);
 }
 

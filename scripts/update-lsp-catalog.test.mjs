@@ -26,6 +26,10 @@ test('reads every entry of the shipped catalog', () => {
   assert.equal(entries.find((e) => e.id === 'tinymist').updates.tag, 'v{version}');
   assert.equal(entries.find((e) => e.id === 'yaml-language-server').npm, true);
   assert.equal(entries.find((e) => e.id === 'jdtls').updates, null);
+  assert.equal(entries.find((e) => e.id === 'svelte-language-server').npm, true);
+  const gopls = entries.find((e) => e.id === 'gopls');
+  assert.equal(gopls.updates.kind, 'goProxy');
+  assert.deepEqual([gopls.npm, gopls.assets], [false, []]);
 });
 
 test('names and URLs follow a new version', () => {
@@ -43,7 +47,9 @@ test('the shipped lockfiles are reviewed: off-list licences, registry, scripts',
   assert.deepEqual(bash.offRegistry, []);
   const extracted = reviewLockfile(lock('vscode-langservers-extracted'), allowSet);
   assert.deepEqual(extracted.offList, []);
-  assert.deepEqual(extracted.scripts, ['node_modules/core-js'], 'skipped by npm ci --ignore-scripts');
+  assert.deepEqual(extracted.scripts, ['node_modules/core-js'], 'listed; Monolith never runs it');
+  const svelte = reviewLockfile(lock('svelte-language-server'), allowSet);
+  assert.deepEqual([svelte.offRegistry, svelte.scripts], [[], []]);
   const synthetic = reviewLockfile(
     { packages: { '': {}, 'node_modules/x': { license: 'GPL-3.0', resolved: 'https://evil.example/x.tgz' } } },
     allowSet,
