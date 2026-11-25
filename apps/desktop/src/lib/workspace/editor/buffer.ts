@@ -37,6 +37,7 @@ import {
   serialize,
   summarize,
 } from '../eol';
+import { chosenEncoding } from '../fileFacts';
 import { convertedIndent, DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
 import { languageFor, languageNamed, loadLanguage } from './languages';
 import { planReload } from '../reload';
@@ -425,8 +426,12 @@ export class Buffer implements BufferHandle {
         return;
       }
       if (!afterConflict && !doc.deleted && item.stat.version.tag === this.disk.version.tag) return;
-      const encoding = this.disk.meta.source === 'requested' ? this.disk.meta.encoding : null;
-      const opened = await workspace.fsOpenText(root.id, doc.target.path, encoding, null);
+      const opened = await workspace.fsOpenText(
+        root.id,
+        doc.target.path,
+        chosenEncoding(this.disk.meta),
+        null,
+      );
       if (opened.status !== 'ok' || this.#disposed) return;
       const file = { data: parseOpenedText(opened.data) };
       doc.deleted = false;

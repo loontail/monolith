@@ -10,6 +10,7 @@
   import { blameRows, type BlameRow } from '$lib/workspace/diffLines';
   import { GitFile } from '$lib/workspace/gitFile.svelte';
   import { openFile } from '$lib/workspace/open';
+  import { chosenEncoding } from '$lib/workspace/fileFacts';
   import type { FileBodyProps } from './FileTab.svelte';
   import GitState from './GitState.svelte';
 
@@ -28,8 +29,7 @@
       const blame = await gitApi.gitBlame(repo, path, null);
       if (blame.status === 'error') return blame;
       const root = doc.root?.id ?? '';
-      const encoding = doc.meta?.source === 'requested' ? doc.meta.encoding : null;
-      const opened = await workspace.fsOpenText(root, doc.target.path, encoding, MAX_BYTES);
+      const opened = await workspace.fsOpenText(root, doc.target.path, chosenEncoding(doc.meta), MAX_BYTES);
       if (opened.status === 'error') return opened;
       const text = parseOpenedText(opened.data).text.split(/\r\n|\r|\n/u);
       // The end of the last line starts no other one.

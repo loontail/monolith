@@ -24,6 +24,7 @@
   import { copyText, installedApps, openWith } from '$lib/workspace/external';
   import {
     breaksText,
+    chosenEncoding,
     encodingText,
     ENCODINGS,
     indentText,
@@ -205,7 +206,7 @@
 
   function reload(): void {
     open = false;
-    if (mode === 'edit' || doc.buffer) void reopenDoc(doc, null);
+    if (mode === 'edit' || doc.buffer) void reopenDoc(doc, chosenEncoding(doc.meta));
     else doc.touched += 1;
   }
 </script>
