@@ -10,6 +10,7 @@ mod chat;
 mod cli;
 mod commands;
 mod console;
+mod hook_frames;
 mod hooks;
 mod http;
 mod knobs;

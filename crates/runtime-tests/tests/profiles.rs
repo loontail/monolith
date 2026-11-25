@@ -295,6 +295,12 @@ async fn an_auth_status_timeout_keeps_the_cli_lock_until_the_cli_exits() {
     let before = auth_runs();
     let err = slow.check_sign_in(&profile).await.unwrap_err();
     assert_eq!(err.code(), "authStillRunning", "{err}");
+    // On a busy machine the wait ends before the CLI logs its start.
+    let deadline = Instant::now() + TIMEOUT;
+    while auth_runs() == before {
+        assert!(Instant::now() < deadline, "the CLI never started");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     let err = slow.check_sign_in(&profile).await.unwrap_err();
     assert_eq!(err.code(), "authStillRunning");
     assert_eq!(launch_code(&h, &slow, &profile).await, "authStillRunning");

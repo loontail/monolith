@@ -8,7 +8,7 @@ use std::io::{BufRead, Read, Write};
 use serde_json::{Value, json};
 
 use crate::cli::Parsed;
-use crate::hooks::{self, Outcome, PermDecision, PreDecision, Status};
+use crate::hooks::{self, Outcome, PermDecision, PreDecision};
 use crate::log::log;
 use crate::session::Session;
 use crate::turn::{self, ToolPlan};
@@ -213,43 +213,23 @@ struct PrintMode {
     cost_total: f64,
 }
 
+/// One line of stream-json output (nothing with another output format).
+fn write_frame(stream: bool, v: &Value) {
+    if stream {
+        let mut o = std::io::stdout().lock();
+        let _ = writeln!(o, "{v}");
+        let _ = o.flush();
+    }
+}
+
 impl PrintMode {
     fn emit(&self, v: &Value) {
-        if self.stream {
-            let mut o = std::io::stdout().lock();
-            let _ = writeln!(o, "{v}");
-            let _ = o.flush();
-        }
+        write_frame(self.stream, v);
     }
 
     fn fire(&mut self, event: &str, extra: Value) -> Vec<Outcome> {
-        let outs = self.s.fire(event, extra);
-        if self.hook_events {
-            for o in &outs {
-                let hook_id = self.s.uuid();
-                let base = json!({ "type": "system", "hook_id": hook_id, "hook_name": format!("{event}:{}", o.source), "hook_event": event, "session_id": self.s.session_id });
-                let mut started = base.clone();
-                started["subtype"] = json!("hook_started");
-                started["uuid"] = json!(self.s.uuid());
-                self.emit(&started);
-                let mut resp = base;
-                resp["subtype"] = json!("hook_response");
-                resp["uuid"] = json!(self.s.uuid());
-                resp["output"] = json!(o.stdout);
-                resp["stdout"] = json!(o.stdout);
-                resp["stderr"] = json!(o.stderr);
-                if let Some(c) = o.exit_code {
-                    resp["exit_code"] = json!(c);
-                }
-                resp["outcome"] = json!(match o.status {
-                    Status::Success => "success",
-                    Status::Cancelled | Status::Timeout => "cancelled",
-                    _ => "error",
-                });
-                self.emit(&resp);
-            }
-        }
-        outs
+        let stream = self.stream;
+        self.s.fire_reported(event, extra, self.hook_events, &|v| write_frame(stream, v))
     }
 
     fn emit_init(&mut self) {

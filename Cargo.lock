@@ -3933,6 +3933,7 @@ dependencies = [
  "monolith-bridge",
  "monolith-core",
  "monolith-pty",
+ "monolith-store",
  "regex",
  "serde_json",
  "tempfile",
