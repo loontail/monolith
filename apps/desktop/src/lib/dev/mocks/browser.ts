@@ -76,8 +76,8 @@ type Block =
 
 interface Site {
   title: string;
-  /** The bar at the top: the brand, the links (the first is the page's), dark or light. */
-  nav?: { brand: string; links: readonly string[]; dark?: boolean };
+  /** The bar at the top: the brand, the links (the first is the page's), dark (deep) or light. */
+  nav?: { brand: string; links: readonly string[]; deep?: boolean };
   blocks: readonly Block[];
 }
 
@@ -112,7 +112,7 @@ const SITES: Readonly<Record<string, Site>> = {
   'localhost:5173': SESSIONS,
   'tracker.example.org': {
     title: 'Issue 214',
-    nav: { brand: 'Tracker', links: ['Issues', 'Boards'], dark: true },
+    nav: { brand: 'Tracker', links: ['Issues', 'Boards'], deep: true },
     blocks: [
       { small: 'atlas / 214' },
       { h: 'Terminal freezes above 1000 columns' },
@@ -231,20 +231,20 @@ function mockPort(world: MockWorld): BrowserPort {
     };
     const page = el('div', `zoom: ${info.zoom}%`);
     if (site.nav) {
-      const { dark } = site.nav;
+      const { deep } = site.nav;
       const nav = el(
         'div',
-        `display:flex;align-items:center;gap:22px;height:56px;padding:0 32px;color:${dark ? '#b9c7d9' : '#5a6470'};${dark ? 'background:#22344d' : 'border-bottom:1px solid #e3e6ea'}`,
+        `display:flex;align-items:center;gap:22px;height:56px;padding:0 32px;color:${deep ? '#b9c7d9' : '#5a6470'};${deep ? 'background:#22344d' : 'border-bottom:1px solid #e3e6ea'}`,
         el(
           'b',
-          `color:${dark ? '#fff' : '#1b1f24'};font-size:17px;margin-right:12px`,
+          `color:${deep ? '#fff' : '#1b1f24'};font-size:17px;margin-right:12px`,
           ...text(site.nav.brand),
         ),
         ...site.nav.links.map((link, i) =>
-          el('span', i === 0 ? `color:${dark ? '#fff' : '#1b1f24'};font-weight:600` : '', ...text(link)),
+          el('span', i === 0 ? `color:${deep ? '#fff' : '#1b1f24'};font-weight:600` : '', ...text(link)),
         ),
       );
-      if (!dark)
+      if (!deep)
         nav.append(el('i', 'margin-left:auto;width:28px;height:28px;border-radius:50%;background:#cfd6de'));
       page.append(nav);
     }
@@ -649,9 +649,9 @@ function mockPort(world: MockWorld): BrowserPort {
         g.fillRect(0, 0, canvas.width, canvas.height);
         let y = 0;
         if (site.nav) {
-          g.fillStyle = site.nav.dark ? '#22344d' : '#e3e6ea';
-          g.fillRect(0, site.nav.dark ? 0 : 55, canvas.width, site.nav.dark ? 56 : 1);
-          g.fillStyle = site.nav.dark ? '#fff' : '#1b1f24';
+          g.fillStyle = site.nav.deep ? '#22344d' : '#e3e6ea';
+          g.fillRect(0, site.nav.deep ? 0 : 55, canvas.width, site.nav.deep ? 56 : 1);
+          g.fillStyle = site.nav.deep ? '#fff' : '#1b1f24';
           g.font = 'bold 17px "Segoe UI", Arial, sans-serif';
           g.fillText(site.nav.brand, 32, 34);
           y = 56;
