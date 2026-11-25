@@ -26,6 +26,7 @@ import { PROJECT_COUNTS, projectCounts } from './slots';
 const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
   render(SlotHarness, { props: { component, props } }).body;
 const stateOf = (html: string) => /data-state="([a-z]+)"/.exec(html)?.[1];
+const markOf = (html: string) => /data-mark="([a-zA-Z]+)"/.exec(html)?.[1];
 
 const working = { status: { state: 'working' as const } };
 const blocked = { status: { state: 'blocked' as const, kind: 'permission' as const } };
@@ -77,17 +78,27 @@ describe('project counts (W2-07b)', () => {
 });
 
 describe('chat row states (UX-P1-done, ux-audit P1-5)', () => {
+  it('has one mark per state (design-system.md 2.10), an idle chat none', () => {
+    const marks = [working, blocked, failed, {}].map((extra, n) =>
+      markOf(show(ChatRow, { item: chat(`m${n}`, 'p1', extra) })),
+    );
+    expect(marks).toEqual(['working', 'needsYou', 'failed', 'none']);
+  });
+
   it('shows an exited chat as idle, not done', () => {
     const html = show(ChatRow, { item: chat('x1', 'p1', exited) });
     expect(stateOf(html)).toBe('idle');
-    expect(html).toContain('aria-label="Idle"');
+    expect(markOf(html)).toBe('none');
+    // No mark, so its state is in the row's name only.
+    expect(html).toContain('Chat x1, Work, Idle');
     expect(html).not.toContain('Done');
   });
 
   it('shows a chat an app exit cut as interrupted', () => {
     const html = show(ChatRow, { item: chat('i1', 'p1', exited, 0, { interrupted: true }) });
     expect(stateOf(html)).toBe('interrupted');
-    expect(html).toContain('aria-label="Interrupted"');
+    expect(markOf(html)).toBe('failed');
+    expect(html).toContain('aria-label="Interrupted: Monolith closed during its turn.');
   });
 
   it('marks a result not yet seen until the chat opens', () => {
@@ -96,6 +107,7 @@ describe('chat row states (UX-P1-done, ux-audit P1-5)', () => {
     ui.resultArrived('r1');
     const html = show(ChatRow, { item });
     expect(stateOf(html)).toBe('result');
+    expect(markOf(html)).toBe('result');
     expect(html).toContain('aria-label="New result"');
     ui.openChat('r1', 'p1');
     expect(stateOf(show(ChatRow, { item }))).toBe('idle');

@@ -521,7 +521,8 @@ describe('the Session popover and the account chip', () => {
     }).body;
     expect(markup).toContain('This chat runs under Work');
     // One button: the chip, which opens its menu (the menu renders only when open).
-    expect(buttons(markup)).toEqual(['W Work']);
+    expect(buttons(markup)).toEqual(['Work']);
+    expect(markup).toContain('data-letters="W"');
     expect(markup).toContain('aria-haspopup="menu"');
     expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
   });
