@@ -77,11 +77,18 @@
     else go('file', added.id);
   }
 
+  /** A row leads to another step. */
+  function leads(row: string | undefined): boolean {
+    if (step === 'root') return row === 'file' || (row === 'git' && app.projects.length !== 1);
+    return step === 'project';
+  }
+
   /** Right enters the step a row leads to, Left and Backspace go back. */
-  function keys(event: KeyboardEvent & { currentTarget: HTMLElement }, leads: boolean): void {
+  function keys(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-    if (event.key === 'ArrowRight' && leads) {
-      event.currentTarget.querySelector<HTMLElement>('[data-pick-row][aria-selected="true"]')?.click();
+    if (event.key === 'ArrowRight') {
+      const row = event.currentTarget.querySelector<HTMLElement>('[data-pick-row][aria-selected="true"]');
+      if (leads(row?.dataset.value)) row?.click();
     } else if ((event.key === 'ArrowLeft' || event.key === 'Backspace') && step !== 'root') go(before);
     else return;
     event.preventDefault();
@@ -97,7 +104,7 @@
       </Button>
     </div>
   {:else}
-    <PickList.Root label={t('shell.plus.project')} onkeydown={(e) => keys(e, step === 'project')}>
+    <PickList.Root label={t('shell.plus.project')} onkeydown={keys}>
       <PickList.List>
         {#each app.projects as project (project.id)}
           <PickList.Item
@@ -141,7 +148,7 @@
     data-plus-step={step}
   >
     {#if step === 'root'}
-      <PickList.Root label={t('shell.plus.open')} onkeydown={(e) => keys(e, true)}>
+      <PickList.Root label={t('shell.plus.open')} onkeydown={keys}>
         <PickList.List max={null}>
           <PickList.Item
             value="file"

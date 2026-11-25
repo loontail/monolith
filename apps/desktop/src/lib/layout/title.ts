@@ -25,7 +25,7 @@ export interface NamedFile {
 
 /**
  * The folder that tells files of one name apart, for those that need one: the nearest that no other
- * file of the name has at that distance.
+ * file of the name has at that distance, else as much of the end of its path as no other has.
  */
 export function folderHints(files: readonly NamedFile[]): ReadonlyMap<string, string> {
   const key = (text: string) => text.toLocaleLowerCase();
@@ -35,13 +35,15 @@ export function folderHints(files: readonly NamedFile[]): ReadonlyMap<string, st
     if (same.length < 2) continue;
     for (const file of same) {
       const others = same.filter((other) => other !== file);
-      const up = (f: NamedFile, distance: number) => f.folders.at(-1 - distance);
-      for (let distance = 0; distance < file.folders.length; distance++) {
-        const folder = up(file, distance) ?? '';
-        if (others.some((other) => key(up(other, distance) ?? '') === key(folder))) continue;
-        hints.set(file.id, folder);
-        break;
-      }
+      const alone = (hint: (f: NamedFile) => string) =>
+        others.every((other) => key(hint(other)) !== key(hint(file)));
+      const depths = file.folders.map((_folder, i) => i + 1);
+      const folder = (n: number) => (f: NamedFile) => f.folders.at(-n) ?? '';
+      const path = (n: number) => (f: NamedFile) => f.folders.slice(-n).join('/');
+      const n = depths.find((d) => alone(folder(d)));
+      const end = depths.find((d) => alone(path(d)));
+      if (n !== undefined) hints.set(file.id, folder(n)(file));
+      else if (end !== undefined) hints.set(file.id, path(end)(file));
     }
   }
   return hints;

@@ -9,7 +9,7 @@
   import type { TabRef } from '$lib/layout/strip';
   import { app, layout } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import { files } from '$lib/workspace/files';
+  import { files, untitled } from '$lib/workspace/files';
   import { TABS, tabTip, tabTitle } from './registry';
 
   interface Props {
@@ -29,7 +29,7 @@
   let mark = $derived(entry.mark?.(tab) ?? null);
   let title = $derived(tabTitle(tab));
   let closable = $derived(layout.closable(tab.id));
-  let dirty = $derived(files.isDirty(tab.id));
+  let dirty = $derived(files.isDirty(tab.id) || untitled.isDirty(tab.id));
   let chat = $derived(tab.kind === 'chat' && tab.chatId ? app.chat(tab.chatId) : undefined);
   /** The name with what its marks say. */
   let name = $derived.by(() => {

@@ -6,10 +6,11 @@ export type AppApi = Pick<Api, 'appInfo' | 'listProfiles' | 'listSessions' | 'pr
 
 export class AppStore {
   info = $state<AppInfo | null>(null);
-  profiles = $state<Profile[]>([]);
-  projects = $state<ProjectItem[]>([]);
+  // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
+  profiles = $state.raw<Profile[]>([]);
+  projects = $state.raw<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
-  sessions = $state<SessionListItem[]>([]);
+  sessions = $state.raw<SessionListItem[]>([]);
   /** True when the core could not be reached at all (e.g. the UI runs outside the app). */
   unreachable = $state(false);
   /** The chats or the projects could not be read. */

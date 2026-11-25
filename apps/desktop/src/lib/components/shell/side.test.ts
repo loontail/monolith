@@ -14,7 +14,7 @@ import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
 import SideBar from './SideBar.svelte';
-import { sideGroups, sideRows } from './side';
+import { ROW_PX, rowsInView, sideGroups, sideRows } from './side';
 
 const working = { status: { state: 'working' as const } };
 const blocked = { status: { state: 'blocked' as const, kind: 'permission' as const } };
@@ -94,8 +94,9 @@ describe('what the side bar lists', () => {
     expect(groups([chat('gone', 'p1', { archived: true })])[0]?.empty).toBe(true);
   });
 
-  it('walks its rows in the order they stand', () => {
-    expect(sideRows(groups(many(6)))).toEqual([
+  it('is rows of one height, in the order they stand', () => {
+    const ids = (list: ReturnType<typeof groups>) => sideRows(list).map((row) => row.id);
+    expect(ids(groups(many(6)))).toEqual([
       'project:p1',
       'chat:c1',
       'chat:c2',
@@ -105,8 +106,19 @@ describe('what the side bar lists', () => {
       'more:p1',
       'project:p2',
       'missing:p2',
+      'empty:p2',
     ]);
-    expect(sideRows(groups(many(6), { expanded: [] }))).toEqual(['project:p1', 'project:p2']);
+    expect(ids(groups(many(6), { expanded: [] }))).toEqual(['project:p1', 'project:p2']);
+  });
+
+  it('draws the rows in view and a few around them', () => {
+    expect(rowsInView(400, 0, 620)).toEqual([0, 28]);
+    expect(rowsInView(400, 100 * ROW_PX, 620)).toEqual([92, 128]);
+    expect(rowsInView(400, 399 * ROW_PX, 620)).toEqual([391, 400]);
+    expect(rowsInView(3, 0, 620)).toEqual([0, 3]);
+    // A list that became shorter than it was scrolled.
+    expect(rowsInView(3, 100 * ROW_PX, 620)).toEqual([3, 3]);
+    expect(rowsInView(0, 0, 620)).toEqual([0, 0]);
   });
 });
 

@@ -241,15 +241,15 @@ function check(id, pass, observed, info = false) {
 }
 
 async function openLiveChat() {
-  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
+  const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
-    await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
+    await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
     await sleep(300);
   }
   await rows.first().click();
   await sleep(500);
   // The chat's own tab (a preview tab may be in front).
-  await page.locator('[data-center-tab="chat"]').first().click();
+  await page.locator('[data-tab-kind="chat"]').first().click();
   await sleep(1000);
 }
 

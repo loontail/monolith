@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TITLE, plainTitle } from './title';
+import { folderHints, MAX_TITLE, plainTitle } from './title';
 
 const char = (...codes: number[]) => String.fromCodePoint(...codes);
 
@@ -20,5 +20,43 @@ describe('titles', () => {
     const cut = plainTitle(wide.repeat(MAX_TITLE + 1));
     expect([...cut]).toHaveLength(MAX_TITLE);
     expect(cut.endsWith(`${wide}…`)).toBe(true);
+  });
+});
+
+describe('files of one name', () => {
+  const file = (id: string, title: string, folders: string) => ({ id, title, folders: folders.split('/') });
+  const hints = (...files: ReturnType<typeof file>[]) => Object.fromEntries(folderHints(files));
+
+  it('are told apart by the nearest folder that differs', () => {
+    expect(hints(file('a', 'lib.rs', 'C:/src/pty'), file('b', 'lib.rs', 'C:/src/bridge'))).toEqual({
+      a: 'pty',
+      b: 'bridge',
+    });
+    expect(hints(file('a', 'lib.rs', 'x/pty/src'), file('b', 'LIB.rs', 'x/bridge/src'))).toEqual({
+      a: 'pty',
+      b: 'bridge',
+    });
+  });
+
+  it('need no folder when the name is the only one', () => {
+    expect(hints(file('a', 'lib.rs', 'x'), file('b', 'main.rs', 'x'))).toEqual({});
+  });
+
+  it('of three differ from both others', () => {
+    const three = hints(
+      file('a', 'mod.rs', 'one/src'),
+      file('b', 'mod.rs', 'two/src'),
+      file('c', 'mod.rs', 'two/tests'),
+    );
+    expect(three).toEqual({ a: 'one', b: 'two/src', c: 'tests' });
+  });
+
+  it('have one at the top, too', () => {
+    expect(
+      hints(file('a', 'README.md', 'C:/src/atlas'), file('b', 'README.md', 'C:/src/atlas/docs')),
+    ).toEqual({
+      a: 'atlas',
+      b: 'docs',
+    });
   });
 });
