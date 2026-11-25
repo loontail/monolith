@@ -110,7 +110,8 @@
   const finders = places.map((projectId) => ({
     projectId,
     finder: new FileFinder(() => ({
-      projectId: looksIn('files') ? projectId : null,
+      // Nothing of the files shows while nothing is typed in everything.
+      projectId: looksIn('files') && !(empty && scope === 'all') ? projectId : null,
       rootPath: worktreeOf(projectId),
       text,
       ...(scope === 'files' ? { limit: SCOPE_ROWS } : {}),
@@ -186,6 +187,8 @@
 
   function openChat({ session }: SessionListItem): void {
     ui.closeSearch();
+    // Where an earlier pick asked for a message, this one asks for none.
+    sessions.revealing = null;
     ui.openChat(session.id, session.projectId);
   }
 
