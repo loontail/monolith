@@ -8,7 +8,7 @@
 //                                [--type=<text>] [--select=<css>::<value>] ...
 //   node scripts/ui-snapshot.mjs --scenario=<name>[,<name>...] | --scenario=all | --list
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
-//   node scripts/ui-snapshot.mjs --scenario=ref:*   (every scenario whose name starts so; design:*)
+//   node scripts/ui-snapshot.mjs --scenario=ref:*   (every scenario whose name starts so)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=build --scenario=...   (a headless Edge of its own over a
 //       development build of the UI: dev-mock captures without a Tauri build or a dev server)

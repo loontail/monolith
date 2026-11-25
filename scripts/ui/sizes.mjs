@@ -4,9 +4,9 @@
 //
 // An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at? }`: the element's border
 // box, its top left corner and its padding, or with `inner` those of the first element inside it that
-// matches. `text` marks a width that its words make and `lines` a height that they make, which hold
-// at the normal text size only; `edges` is how many 1 px lines stand in it, where they are more than
-// two. `at` is a selector for what has no `data-measure`.
+// matches. `text` marks a width that its words make and `lines` a height that they make, which hold at
+// the normal text size only; `edges` is how many 1 px lines stand in it, where they are more than two.
+// `at` is a selector for what has no `data-measure`.
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {

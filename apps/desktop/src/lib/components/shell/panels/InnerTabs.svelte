@@ -4,6 +4,7 @@
   // strip's height comes from the parent (the context panel's 32 px section headers). Tabs
   // that do not fit scroll inside the row, over the app's scroll bar (the section's menu lists
   // them all); the active tab and a focused one scroll into view.
+  import { Pressable } from '$lib/components/ui';
   import { cn } from '$lib/utils';
 
   let {
@@ -40,12 +41,12 @@
 >
   {#each items as item (item.id)}
     {@const on = item.id === active}
-    <button
-      type="button"
+    <Pressable
       role="tab"
+      inset
       aria-selected={on}
       class={cn(
-        'relative flex shrink-0 items-center gap-1 text-caption whitespace-nowrap text-muted transition-colors focus-inset hover:text-fg',
+        'relative flex shrink-0 items-center gap-1 text-caption whitespace-nowrap text-muted transition-colors hover:text-fg',
         on && 'text-fg',
       )}
       onclick={() => onselect(item.id)}
@@ -57,8 +58,8 @@
         <span class="text-caption text-faint tabular-nums">{item.count}</span>
       {/if}
       {#if on}
-        <span class="absolute inset-x-0 bottom-0 h-[1.5px] rounded-full bg-fg/75" aria-hidden="true"></span>
+        <span class="absolute inset-x-0 bottom-0 h-[1.5px] rounded-xs bg-fg/75" aria-hidden="true"></span>
       {/if}
-    </button>
+    </Pressable>
   {/each}
 </div>

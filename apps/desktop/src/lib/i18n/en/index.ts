@@ -84,9 +84,9 @@ export const EN_AREAS = {
   search,
   viewers,
   browser,
-  ui,
   shell,
   mark,
+  ui,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
