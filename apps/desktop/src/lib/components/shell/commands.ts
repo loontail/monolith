@@ -24,17 +24,7 @@ import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
-import {
-  addAccount,
-  app,
-  attention,
-  browser,
-  layout,
-  notices,
-  projects,
-  settings,
-  ui,
-} from '$lib/stores';
+import { addAccount, app, attention, browser, layout, notices, projects, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { findFile, openGit } from './actions';
 import { PANELS, type Icon } from './registry';

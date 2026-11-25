@@ -146,6 +146,7 @@ impl SettingKey {
             SettingKey::UiTheme
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
+            | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
             | SettingKey::TerminalDefaultShell
             | SettingKey::EditorLanguages => None,
