@@ -1,6 +1,6 @@
 // Scenes of the window's life (ADR 0027, docs/design/attention.md): "Window" and "Notify when" in
 // Settings with what Windows says, a limit's notice, the tray's Inbox, Quit among the commands, and
-// the quit dialog with chats, with a file that cannot be saved, and with both.
+// the quit dialog with chats, with a file that neither a save nor a draft holds, and with both.
 
 import { mock, openFiles, openPalette, openSettings, pause } from './lib.mjs';
 
@@ -28,7 +28,7 @@ const askQuit = async (page, sessions) => {
   await pause(page, 400);
 };
 
-/** A file with an edit that no save takes (flag `write-fails`). */
+/** A file with an edit that no save takes (`write-fails`) and no draft keeps (`drafts-full`). */
 const dirtyFile = async (page) => {
   await pause(page, 600);
   await openFiles(page);
@@ -67,11 +67,11 @@ export const scenes = {
     await pause(page, 900);
     await askQuit(page);
   }),
-  'quit-files': mock('demo,open:m1,write-fails', async (page) => {
+  'quit-files': mock('demo,open:m1,write-fails,drafts-full', async (page) => {
     await dirtyFile(page);
     await askQuit(page, []);
   }),
-  'quit-both': mock('demo,act,run,attach:mr1,open:m1,write-fails', async (page) => {
+  'quit-both': mock('demo,act,run,attach:mr1,open:m1,write-fails,drafts-full', async (page) => {
     await dirtyFile(page);
     await askQuit(page);
     await page.locator('[data-quit-confirm]').click();
