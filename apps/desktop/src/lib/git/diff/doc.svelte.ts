@@ -254,7 +254,8 @@ export class DiffDoc {
     } finally {
       this.busy = null;
     }
-    if (result?.kind === 'done') this.anchor = null;
+    // Done: what was picked is gone from this side, or is not to be acted on twice.
+    if (result?.kind === 'done') this.clear();
     // The lines on screen are not the ones git has now.
     if (result?.kind === 'failed' && result.failure.code === 'stale') await this.read();
     return result;

@@ -43,7 +43,7 @@
 {/snippet}
 
 <div
-  class="mx-[18px] my-1.5 overflow-hidden rounded-md border border-line surface-ground font-sans text-base text-fg"
+  class="mx-[18px] my-1.5 overflow-hidden rounded-md border border-line surface-ground font-sans text-base whitespace-normal text-fg"
   data-git-conflict-block={index}
 >
   {@render head(t('git.conflict.current', { name: visibleText(current) }), () =>

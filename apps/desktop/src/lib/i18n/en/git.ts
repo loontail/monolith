@@ -268,6 +268,8 @@ export const git = area(['git.'], {
   'git.lines.stage': 'Stage these lines',
   'git.lines.unstage': 'Unstage these lines',
   'git.lines.showUnstaged': 'Show unstaged',
+  'git.lines.menu': 'Changed lines',
+  'git.lines.copy': 'Copy',
 
   // Blame and a file's history.
   'git.blame.label': 'Blame of {file}',
