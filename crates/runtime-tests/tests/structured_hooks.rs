@@ -157,16 +157,26 @@ async fn a_flood_is_counted_and_every_failure_is_kept() {
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
 
-    // 200 runs at once: the first fifty of each second are kept, one row counts the rest.
+    // 200 runs at once: the first fifty of each second are kept, one row counts the rest, at
+    // the latest when its second is over.
     let from = rec.mark();
     turn(&chat, &mut rec, "hookflood").await;
-    rec.wait_from(from, "the skipped runs", |e| e.kind == EventKind::HookRun && !e.payload["skipped"].is_null()).await;
-    let runs = of(&rec.seen[from..], EventKind::HookRun);
-    let skipped: u64 = runs.iter().filter_map(|p| p["skipped"].as_u64()).sum();
-    let kept = runs.iter().filter(|p| p["hookId"].is_string()).count();
-    assert_eq!(kept as u64 + skipped, 200, "every run is kept or counted");
-    let seconds = runs.iter().filter(|p| p["skipped"].is_u64()).count();
-    assert!(seconds >= 1 && kept <= 50 * (seconds + 1), "{kept} kept, {seconds} counts");
+    let (kept, counts) = loop {
+        let runs = rec.seen[from..].iter().filter(|e| e.kind == EventKind::HookRun);
+        let (counts, kept): (Vec<&Event>, Vec<&Event>) = runs.partition(|e| e.payload["hookId"].is_null());
+        let skipped: u64 = counts.iter().map(|e| e.payload["skipped"].as_u64().unwrap()).sum();
+        let all = kept.len() as u64 + skipped;
+        assert!(all <= 200, "{all} runs are kept or counted");
+        if all == 200 {
+            break (kept, counts.len());
+        }
+        let next = rec.mark();
+        rec.wait_from(next, "every run, kept or counted", |e| e.kind == EventKind::HookRun).await;
+    };
+    // However many seconds the 200 took on this machine.
+    let ms = usize::try_from(kept[kept.len() - 1].ts.0 - kept[0].ts.0).unwrap();
+    let seconds = ms / 1000 + 1;
+    assert!(kept.len() <= 50 * seconds && counts <= seconds, "{} kept, {counts} counts in {ms} ms", kept.len());
 
     // Failures are kept whatever their number.
     let from = rec.mark();
