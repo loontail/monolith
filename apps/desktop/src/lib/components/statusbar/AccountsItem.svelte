@@ -66,7 +66,7 @@
 
   function settingsLink(): void {
     open = null;
-    ui.openSettings('accounts');
+    ui.openSettings('aiAccounts');
   }
 </script>
 
@@ -119,13 +119,13 @@
   </Popover.Root>
 {/each}
 {#if signedIn.length > SHOWN}
-  <StatusButton onclick={() => ui.openSettings('accounts')} class="text-faint">
+  <StatusButton onclick={() => ui.openSettings('aiAccounts')} class="text-faint">
     {t('attention.account.more', { count: signedIn.length - SHOWN })}
   </StatusButton>
 {/if}
 {#if signedOut > 0}
   <StatusButton
-    onclick={() => ui.openSettings('accounts')}
+    onclick={() => ui.openSettings('aiAccounts')}
     class="text-faint"
     data-status-signed-out={signedOut}
     title={t('attention.account.signedOutTitle')}

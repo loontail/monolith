@@ -5,15 +5,14 @@
 // - A tab uses the sign-ins of a Git profile, or none (Private). Nothing is sent to a search
 //   engine before the user picked one.
 // - A web page's address and title live here for this run only. They are never put in the
-//   layout's storage (lib/layout/tabs.ts `storable`): where the user browsed stays in the
+//   layout's storage (lib/layout/strip.ts `storable`): where the user browsed stays in the
 //   identity's own folder.
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
 //   answers by itself (C4), and no error offers another identity or account (C5).
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
-import { targetId, type TabRef, type TabTarget } from '$lib/layout/tabs';
-import type { OpenOptions } from '$lib/layout/tabs';
+import { targetId, type OpenOptions, type TabRef, type TabTarget } from '$lib/layout/strip';
 import {
   addBlocked,
   chordEvent,
@@ -35,6 +34,7 @@ import {
 } from './model';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings, type SiteRule } from './port';
 import type { BrowserProfile } from './profiles.svelte';
+import type { TabInput } from '$lib/stores/layout.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
@@ -101,9 +101,8 @@ export class Page {
 
 export interface BrowserDeps {
   layout: {
-    open(tab: TabRef, options?: OpenOptions): void;
+    open(tab: TabInput, options?: OpenOptions): void;
     close(id: string): void;
-    readonly active: TabRef;
   };
   /** The root that holds a file's tab now. */
   rootOf(target: TabTarget): Promise<{ id: string } | null>;
@@ -147,6 +146,8 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
+  /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
+  readonly pageKeys = new WeakSet<Event>();
   /** Identities whose data is being cleared. */
   readonly #clearing = new SvelteSet<string>();
 
@@ -307,7 +308,7 @@ export class BrowserStore {
       // Unless the user entered something else meanwhile, or nothing after all.
       if (entered !== null && page.pending === entered) void this.go(id, entered);
     });
-    this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
+    this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
     return id;
   }
 
@@ -663,7 +664,7 @@ export class BrowserStore {
       const popup = this.#create(id, info.identity, null);
       popup.tab = info.id;
       this.#update(popup, info);
-      this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
+      this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
       return;
     }
     if (this.#opening > 0) this.#unclaimed.set(info.id, info);
@@ -830,6 +831,11 @@ export class BrowserStore {
     const page = this.pages.get(id);
     if (!page) return '';
     return page.info?.title || (page.target ? '' : hostOf(page.address));
+  }
+
+  /** Where the page is, or opens; null while it is nowhere yet. */
+  address(id: string): string | null {
+    return this.pages.get(id)?.address || null;
   }
 }
 

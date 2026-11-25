@@ -5,7 +5,6 @@
   // rename, find, clear and kill are the user's clicks; the panel never types into a
   // shell. It is never a chat view: chats keep no terminal (ADR 0008).
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import Eraser from '@lucide/svelte/icons/eraser';
   import Info from '@lucide/svelte/icons/info';
@@ -17,8 +16,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { SHORTCUT_KEYS } from '$lib/keys';
-  import { layout, ui } from '$lib/stores';
+  import { keymap, layout } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
   import type { TerminalController } from '$lib/terminal/controller';
   import { MAX_PANES, type ShellTab } from '$lib/terminal/panel.svelte';
@@ -246,20 +244,11 @@
         <Trash2 />
       </IconButton>
       <span class="mx-1 h-3.5 w-px bg-line" aria-hidden="true"></span>
-      <!-- W3-13: the panel fills the centre, and back. -->
-      <IconButton
-        label={layout.bottomMaximized ? t('terminal.restore') : t('terminal.maximize')}
-        size="icon-xs"
-        aria-pressed={layout.bottomMaximized}
-        onclick={() => (layout.bottomMaximized = !layout.bottomMaximized)}
-      >
-        {#if layout.bottomMaximized}<ChevronDown />{:else}<ChevronUp />{/if}
-      </IconButton>
       <IconButton
         label={t('terminal.hide')}
         size="icon-xs"
-        keys={SHORTCUT_KEYS.terminal}
-        onclick={() => ui.toggleBottom('terminal')}
+        keys={keymap.caps('terminal')}
+        onclick={() => layout.toggleTerminal()}
       >
         <X />
       </IconButton>

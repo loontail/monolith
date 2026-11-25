@@ -12,6 +12,7 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- App shell (ipc/app.rs) ----
     "app_info",
     "settings_get",
+    "settings_get_all",
     "settings_set",
     "list_profiles",
     "list_sessions",
@@ -24,7 +25,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_reveal",
     // ---- Folders and dialogs (ipc/folders.rs) ----
     "open_logs_folder",
+    "open_data_folder",
+    "open_licenses",
     "pick_folder",
+    // ---- Programs and updates (programs.rs, updates.rs) ----
+    "programs_status",
+    "app_update_check",
     // ---- Runtime (runtime.rs) ----
     "cli_status",
     "runtime_status",
@@ -36,7 +42,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "profile_adopt_default_detect",
     "profile_adopt_default",
     "profile_update",
-    "profile_set_feature",
     "profile_logout",
     "profile_remove",
     // ---- Terminals (terminals.rs) ----
@@ -244,6 +249,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_history",
     "browser_place",
     "browser_focus",
+    "browser_set_chords",
     "browser_answer",
     "browser_capture",
     "browser_suspend",

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Language servers › by language (W4-10): per language, code intelligence on or
+  // Settings › Editor and terminal › by language (W4-10): per language, code intelligence on or
   // off, format on save (off by default), and which server runs (W4-12's choice: Automatic,
   // a downloaded server, an installed one detection found, or a custom program). Every change
   // is a click; nothing here downloads or starts anything.

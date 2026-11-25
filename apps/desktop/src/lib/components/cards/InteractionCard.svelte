@@ -58,7 +58,7 @@
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { scrollBehavior } from '$lib/motion';
-  import { accounts, app, links, permissions, policy, sessions, ui } from '$lib/stores';
+  import { accounts, app, layout, links, permissions, policy, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -338,8 +338,7 @@
   }
 
   function openPlanTab(): void {
-    ui.panelTab = 'plan';
-    ui.panelOpen = true;
+    layout.openDoc(request.sessionId, 'plan', t('shell.tab.plan'));
   }
 
   const Icon = $derived(variant.icon);
@@ -737,7 +736,7 @@
             type="button"
             class="text-muted hover:text-fg"
             title={t('card.viewRules.title', { tool: perm.tool })}
-            onclick={() => permissions.openFor(request.sessionId, perm.tool)}
+            onclick={() => permissions.openFor(perm.tool)}
             data-card-view-rules
           >
             {t('card.viewRules')}

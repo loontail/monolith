@@ -140,6 +140,7 @@
 :root,
 [data-theme] {
   --selected: var(--selected-base);
+  --surface: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
   --on-attention: #1c1303;

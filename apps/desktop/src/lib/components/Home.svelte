@@ -13,7 +13,7 @@
   const t = i18n.t;
   // Only accounts that were not removed count, from the live list (profiles.md T4).
   let step = $derived(
-    app.loaded && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
+    app.projectsRead && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
   );
 
   /** A refused start's "Sign in": the account that start was for, never another (C5). */
@@ -22,7 +22,7 @@
     const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
     if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    else ui.openSettings('aiAccounts');
   }
 
   async function chooseFolder(): Promise<void> {
@@ -70,7 +70,7 @@
         onSignIn={signIn}
         onOpenCli={() => {
           sessions.dismissStartError();
-          ui.openSettings('commandLine');
+          ui.openSettings('about');
         }}
         onDismiss={() => sessions.dismissStartError()}
       />

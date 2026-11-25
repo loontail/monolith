@@ -12,12 +12,15 @@ export const menuRow = tv({
   base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 data-highlighted:bg-hover data-why:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
   variants: {
     tall: { true: 'py-2' },
+    /** In a context menu: one size for every area. */
+    compact: { true: 'min-h-8 py-[5px] text-row' },
     danger: { true: 'text-error data-highlighted:bg-error/10' },
     /** The last row: "Link an AI account". */
     add: {
       true: 'mt-1.5 min-h-10 rounded-none border-t border-line pt-[11px] pb-2 text-muted data-highlighted:text-fg',
     },
   },
+  compoundVariants: [{ tall: true, compact: true, class: 'min-h-8 py-[5px]' }],
 });
 
 /** The words over a group of rows: "Continue in". */

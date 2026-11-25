@@ -1,10 +1,10 @@
-// W2-07b: the sidebar's states and counts, the expand-once rule, the "•" for a result not
-// yet seen, and honest account rows (roadmap W2-07b "Accept").
+// W2-07b: the sidebar's states and counts, the "•" for a result not yet seen, and honest account
+// rows (roadmap W2-07b "Accept").
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { rowSignIn } from '$lib/accounts/model';
-import { rowState, waitingProjects } from '$lib/chats';
+import { rowState } from '$lib/chats';
 import AccountMenu from '$lib/components/AccountMenu.svelte';
 import ChatRow from '$lib/components/ChatRow.svelte';
 import Composer from '$lib/components/Composer.svelte';
@@ -118,40 +118,6 @@ describe('chat row states (UX-P1-done, ux-audit P1-5)', () => {
   });
 });
 
-describe('a waiting chat expands its project once (ux-audit P0-6)', () => {
-  it('expands on the start of a waiting episode; a user collapse then stays', () => {
-    const store = new UiStore();
-    const calm = [chat('a', 'p1'), chat('b', 'p1'), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(calm))).toEqual([]);
-    expect(store.expanded.has('p1')).toBe(false);
-
-    // Chat a starts waiting: its collapsed project opens itself.
-    const waiting = [chat('a', 'p1', blocked), chat('b', 'p1'), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual(['p1']);
-    expect(store.expanded.has('p1')).toBe(true);
-
-    // The user collapses it while a still waits: it stays collapsed, also when b waits too.
-    store.toggleExpanded('p1');
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual([]);
-    const both = [chat('a', 'p1', blocked), chat('b', 'p1', {}, 0, { openInteractions: 1 }), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(both))).toEqual([]);
-    expect(store.expanded.has('p1')).toBe(false);
-
-    // The episode ends when nothing waits; the next wait opens it once more.
-    store.expandWaiting(waitingProjects(calm));
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual(['p1']);
-    expect(store.expanded.has('p1')).toBe(true);
-    expect(store.expanded.has('p2')).toBe(false);
-  });
-
-  it('leaves an expanded project as it is', () => {
-    const store = new UiStore();
-    store.toggleExpanded('p1');
-    expect(store.expandWaiting(new Set(['p1']))).toEqual(['p1']);
-    expect([...store.expanded]).toEqual(['p1']);
-  });
-});
-
 describe('a result not yet seen (ux-patterns 1 item 5)', () => {
   let seq = 0;
   const ev = (kind: string, payload: Record<string, Value> = {}, extra: Partial<SessionEvent> = {}) => {
@@ -237,11 +203,11 @@ describe('honest account rows (profiles.md T2-T4)', () => {
   });
   const label = (id: string) => views.find((v) => v.profile.id === id)?.profile.label ?? id;
 
-  it('never lists a removed account or makes it the default', () => {
+  it('never lists a removed account or makes it the default', async () => {
     expect(app.profiles.some((p) => p.id === 'mockgone')).toBe(true);
     expect(accounts.live.map((v) => v.profile.id)).not.toContain('mockgone');
     expect(accounts.defaultView('mockgone')?.profile.id).toBe('mockwork');
-    settings.defaultProfile = 'mockgone';
+    await settings.set('ui.defaultProfile', 'mockgone');
     const footer = show(AccountMenu);
     expect(footer).toContain('Default for new chats');
     expect(footer).toContain(label('mockwork'));
@@ -249,11 +215,11 @@ describe('honest account rows (profiles.md T2-T4)', () => {
     expect(show(Composer)).not.toContain(label('mockgone'));
   });
 
-  it('reads an expired or signed-out account as "Sign in", from the live view', () => {
+  it('reads an expired or signed-out account as "Sign in", from the live view', async () => {
     // The pinned "Old laptop" is signed out now: its pin does not make it "Signed in".
     const old = views.find((v) => v.profile.id === 'mockold1');
     expect(old?.profile.identityPin).not.toBeNull();
-    settings.defaultProfile = 'mockold1';
+    await settings.set('ui.defaultProfile', 'mockold1');
     const footer = show(AccountMenu);
     expect(footer).toContain(label('mockold1'));
     expect(footer).toContain('data-sign-in="signIn"');
@@ -262,12 +228,12 @@ describe('honest account rows (profiles.md T2-T4)', () => {
     for (const state of ['needsSignIn', 'signedOut', 'mismatch', 'identityChanged'] as const)
       expect(rowSignIn({ signIn: state, removed: false })).toBe('signIn');
     expect(rowSignIn({ signIn: 'signedIn', removed: false })).toBe('signedIn');
-    settings.defaultProfile = 'mockwork';
+    await settings.set('ui.defaultProfile', 'mockwork');
     expect(show(AccountMenu)).toContain('data-sign-in="signedIn"');
   });
 
-  it('names no other account on a state', () => {
-    settings.defaultProfile = 'mockold1';
+  it('names no other account on a state', async () => {
+    await settings.set('ui.defaultProfile', 'mockold1');
     const footer = show(AccountMenu);
     for (const other of views.filter((v) => v.profile.id !== 'mockold1'))
       expect(footer).not.toContain(other.profile.label);

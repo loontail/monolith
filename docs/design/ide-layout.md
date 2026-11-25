@@ -1,5 +1,7 @@
 # IDE layout: the chat as the default tab, the title bar as the tab strip
 
+Superseded by the redesign: the strip, the panels, the terminal panel, the stores and the keys are [redesign/shell.md](redesign/shell.md) and [ADR 0030](../adr/0030-one-strip-and-keymap.md) (SH-1 the model, SH-2 the look). Kept for the reasons it records.
+
 Date: 2026-11-24. Status: accepted. The user approved A2's three recommendations, and phase B built the layout (branch `task/w3-13c`; see "Phase B, as built" below and [the report](../reports/w3-13b.md)). The rest of this note is the A2 proposal as approved.
 
 Inputs:

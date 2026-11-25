@@ -189,7 +189,7 @@ pub struct LanguageView {
     pub prompt: Option<PromptAnswer>,
 }
 
-/// Everything Settings › Language servers shows. Reading it makes no request.
+/// Everything Settings › Editor and terminal shows. Reading it makes no request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -364,7 +364,7 @@ impl Manager {
         }
     }
 
-    /// Settings › Language servers. `env` is the user's default environment block (for
+    /// Settings › Editor and terminal. `env` is the user's default environment block (for
     /// detection). Local only.
     pub fn overview(&self, env: &[(String, String)]) -> Overview {
         self.overview_with(env, &RealFiles)

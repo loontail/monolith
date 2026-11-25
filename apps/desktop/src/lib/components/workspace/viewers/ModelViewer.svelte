@@ -19,7 +19,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { cn } from '$lib/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { readResource, readWhole, viewerStatus } from '$lib/viewers/files';

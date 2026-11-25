@@ -8,7 +8,7 @@
   import { PLAN_MODES, planText, type PlanMode } from '$lib/cards/model';
   import { autoAvailable, findModel } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { app, policy, sessions, ui } from '$lib/stores';
+  import { app, layout, policy, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardBodyProps } from './variants';
@@ -49,8 +49,7 @@
   }
 
   function openTab(): void {
-    ui.panelTab = 'plan';
-    ui.panelOpen = true;
+    layout.openDoc(request.sessionId, 'plan', t('shell.tab.plan'));
   }
 </script>
 

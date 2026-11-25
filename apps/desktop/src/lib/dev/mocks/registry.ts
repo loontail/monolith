@@ -31,8 +31,13 @@ export interface MockArea {
   readonly flags: Readonly<Record<string, string>>;
   /** Sets the world up from the flags (accounts, chats, trusted folders). */
   init?(world: MockWorld): void;
-  /** Stores the seeded chats' histories (not with `empty`). */
+  /** Stores the seeded chats' histories (not with `empty` or `ref`). */
   seed?(world: MockWorld): void;
+  /**
+   * With `ref`, in place of `seed`: what the area shows of the approved picture. The projects,
+   * accounts and chats are reference.ts's, which comes first.
+   */
+  reference?(world: MockWorld): void;
   /** Live behaviour after the chat view attached to a session (a reply that streams). */
   afterAttach?(world: MockWorld, session: MockSession): void;
   /** A refusal of a start or send in a project, asked in registry order; null passes. */

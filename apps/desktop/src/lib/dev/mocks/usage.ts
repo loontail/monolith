@@ -274,8 +274,11 @@ export const usage: MockArea = {
         });
         return ok(fresh);
       },
-      limits: async () =>
-        ok(world.flags.has('usage-past') || world.flags.has('usage-none') ? [] : windows(world)),
+      limits: async (profileId) =>
+        ok(
+          world.limits.get(profileId) ??
+            (world.flags.has('usage-past') || world.flags.has('usage-none') ? [] : windows(world)),
+        ),
     },
   }),
 };

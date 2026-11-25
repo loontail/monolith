@@ -15,9 +15,8 @@
   import { planLabel, rowSignIn } from '$lib/accounts/model';
   import { accountActivity } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { SHORTCUT_KEYS } from '$lib/keys';
   import type { ProfileId } from '$lib/runtime/types';
-  import { accounts, app, settings, ui, addAccount } from '$lib/stores';
+  import { accounts, addAccount, app, keymap, settings, ui } from '$lib/stores';
   import AccountSignIn from './accounts/AccountSignIn.svelte';
   import IconButton from './IconButton.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
@@ -83,7 +82,7 @@
             <DropdownMenu.Item
               class="h-auto min-h-11 py-1.5"
               data-account-row={view.profile.id}
-              onSelect={() => ui.openSettings('accounts')}
+              onSelect={() => ui.openSettings('aiAccounts')}
             >
               <ProfileAvatar label={view.profile.label} color={view.profile.color} size={22} />
               <span class="min-w-0 flex-1">
@@ -117,7 +116,7 @@
                 <DropdownMenu.Item
                   class="h-10"
                   data-default-row={view.profile.id}
-                  onSelect={() => void settings.setDefaultProfile(view.profile.id)}
+                  onSelect={() => void settings.set('ui.defaultProfile', view.profile.id)}
                 >
                   <ProfileAvatar label={view.profile.label} color={view.profile.color} size={18} />
                   <span class="min-w-0 flex-1">
@@ -143,7 +142,7 @@
         <DropdownMenu.Item onSelect={() => ui.openSettings()}>
           <Settings />
           {t('account.settings')}
-          <DropdownMenu.Shortcut><Shortcut keys={SHORTCUT_KEYS.settings} /></DropdownMenu.Shortcut>
+          <DropdownMenu.Shortcut><Shortcut keys={keymap.caps('settings')} /></DropdownMenu.Shortcut>
         </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => ui.openSettings('about')}>
           <Info />
@@ -169,7 +168,7 @@
         size="icon"
         class="size-9"
         label={t('account.settings')}
-        keys={SHORTCUT_KEYS.settings}
+        keys={keymap.caps('settings')}
         side="top"
         onclick={() => ui.openSettings()}
       >

@@ -17,19 +17,37 @@ pub enum SettingKey {
     /// "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
     #[serde(rename = "ui.codeFont")]
     UiCodeFont,
+    /// The chords the user changed (Settings, Keyboard): `{ "<action>": "<chord>" | null }`,
+    /// null for none. An action missing from the object has its default
+    /// (src/lib/keys/actions.ts).
+    #[serde(rename = "ui.keymap")]
+    UiKeymap,
     /// The profile new chats start with (an identity choice, never a capacity switch):
     /// a valid profile id.
     #[serde(rename = "ui.defaultProfile")]
     UiDefaultProfile,
-    /// "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+    /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
+    /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
+    #[serde(rename = "chat.defaultPermission")]
+    ChatDefaultPermission,
+    /// "Thinking summaries": `false` (the default) or `true`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     #[serde(rename = "chat.thinkingSummaries")]
     ChatThinkingSummaries,
-    /// "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
-    /// turn footer shows the API-equivalent estimate, with its label, only while it is on.
-    #[serde(rename = "chat.showCostEstimate")]
-    ChatShowCostEstimate,
+    /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
+    /// task tools while it is on.
+    #[serde(rename = "chat.checklist")]
+    ChatChecklist,
+    /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
+    #[serde(rename = "chat.archiveAfterDays")]
+    ChatArchiveAfterDays,
+    /// "Pull": "rebase" (the default) or "merge".
+    #[serde(rename = "git.pull")]
+    GitPull,
+    /// "Fetch in the background": `false` (the default) or `true`.
+    #[serde(rename = "git.backgroundFetch")]
+    GitBackgroundFetch,
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     #[serde(rename = "terminal.defaultShell")]
@@ -59,9 +77,34 @@ pub enum SettingKey {
     WindowKeepInTray,
 }
 
+/// Every key, in the order above.
+pub const ALL: [SettingKey; 17] = [
+    SettingKey::UiTheme,
+    SettingKey::UiTextSize,
+    SettingKey::UiCodeFont,
+    SettingKey::UiKeymap,
+    SettingKey::UiDefaultProfile,
+    SettingKey::ChatDefaultPermission,
+    SettingKey::ChatThinkingSummaries,
+    SettingKey::ChatChecklist,
+    SettingKey::ChatArchiveAfterDays,
+    SettingKey::GitPull,
+    SettingKey::GitBackgroundFetch,
+    SettingKey::TerminalDefaultShell,
+    SettingKey::EditorLanguages,
+    SettingKey::NotificationsNeedsYou,
+    SettingKey::NotificationsFinished,
+    SettingKey::NotificationsLimitResets,
+    SettingKey::WindowKeepInTray,
+];
+
 const THEMES: [&str; 3] = ["dark", "light", "system"];
 const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
+/// What a new chat may start in; bypass is never among them.
+const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
+const PULLS: [&str; 2] = ["merge", "rebase"];
+const ARCHIVE_DAYS: [u64; 4] = [0, 7, 30, 90];
 
 /// One of the words `allowed` lists, exactly as written.
 fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -91,6 +134,13 @@ pub fn flag(store: &crate::store::StoreHandle, key: SettingKey) -> bool {
         .unwrap_or(key.default_flag().unwrap_or(false))
 }
 
+/// Hands the adapter what chats take from the settings at their next start (at the app's start, and
+/// when one of them changes).
+pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapter_claude::adapter::ClaudeAdapter) {
+    adapter.set_thinking_summaries(flag(store, SettingKey::ChatThinkingSummaries));
+    adapter.set_checklist(flag(store, SettingKey::ChatChecklist));
+}
+
 /// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).
 const TRAY_NOTICED: &str = "window.trayNoticed";
 
@@ -106,20 +156,20 @@ pub fn note_tray(store: &crate::store::StoreHandle) {
     }
 }
 
-/// The "Show thinking summaries" setting as stored (unset or invalid: on).
-pub fn thinking_summaries(store: &crate::store::StoreHandle) -> bool {
-    flag(store, SettingKey::ChatThinkingSummaries)
-}
-
 impl SettingKey {
     pub fn as_str(self) -> &'static str {
         match self {
             SettingKey::UiTheme => "ui.theme",
             SettingKey::UiTextSize => "ui.textSize",
             SettingKey::UiCodeFont => "ui.codeFont",
+            SettingKey::UiKeymap => "ui.keymap",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
+            SettingKey::ChatDefaultPermission => "chat.defaultPermission",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
-            SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
+            SettingKey::ChatChecklist => "chat.checklist",
+            SettingKey::ChatArchiveAfterDays => "chat.archiveAfterDays",
+            SettingKey::GitPull => "git.pull",
+            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
             SettingKey::EditorLanguages => "editor.languages",
             SettingKey::NotificationsNeedsYou => "notifications.needsYou",
@@ -132,15 +182,21 @@ impl SettingKey {
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {
-            SettingKey::ChatThinkingSummaries
-            | SettingKey::NotificationsNeedsYou
-            | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished => Some(false),
+            SettingKey::ChatChecklist | SettingKey::NotificationsNeedsYou | SettingKey::NotificationsLimitResets => {
+                Some(true)
+            }
+            SettingKey::ChatThinkingSummaries | SettingKey::GitBackgroundFetch | SettingKey::NotificationsFinished => {
+                Some(false)
+            }
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
+            | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
+            | SettingKey::ChatDefaultPermission
+            | SettingKey::ChatArchiveAfterDays
+            | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell
             | SettingKey::EditorLanguages => None,
         }
@@ -152,12 +208,20 @@ impl SettingKey {
             SettingKey::UiTheme => one_of(value, &THEMES),
             SettingKey::UiTextSize => one_of(value, &TEXT_SIZES),
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
+            SettingKey::UiKeymap => validate_keymap(value),
             SettingKey::UiDefaultProfile => match value.as_str() {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
             },
+            SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
+            SettingKey::ChatArchiveAfterDays => match value.as_u64() {
+                Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
+                _ => Err("expected 0, 7, 30 or 90 days".to_string()),
+            },
+            SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
-            | SettingKey::ChatShowCostEstimate
+            | SettingKey::ChatChecklist
+            | SettingKey::GitBackgroundFetch
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
@@ -174,6 +238,61 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
+        }
+    }
+}
+
+/// The actions whose chord the user may change.
+const BINDABLE: [&str; 14] = [
+    "newChat",
+    "search",
+    "leftSide",
+    "rightSide",
+    "terminal",
+    "git",
+    "browser",
+    "findFile",
+    "nextNeedsYou",
+    "chat.send",
+    "chat.newLine",
+    "card.allow",
+    "card.deny",
+    "chat.stop",
+];
+
+fn validate_keymap(value: &Value) -> Result<(), String> {
+    let map = value.as_object().ok_or("expected an object of actions")?;
+    if map.len() > 40 {
+        return Err("too many actions".to_string());
+    }
+    for (id, chord) in map {
+        if !BINDABLE.contains(&id.as_str()) {
+            return Err(format!("not an action: {id:?}"));
+        }
+        match chord {
+            Value::Null => {}
+            Value::String(text) if is_chord(text) => {}
+            _ => return Err(format!("{id}: expected a chord or null")),
+        }
+    }
+    Ok(())
+}
+
+/// `Ctrl+Alt+Shift+KeyG`: the modifiers, each at most once and in this order, then a key.
+fn is_chord(text: &str) -> bool {
+    let key = ["Ctrl+", "Alt+", "Shift+"].iter().fold(text, |rest, m| rest.strip_prefix(m).unwrap_or(rest));
+    let one = |rest: &str, of: fn(&u8) -> bool| rest.len() == 1 && rest.as_bytes().iter().all(of);
+    let f_key = |rest: &str| {
+        let digits = !rest.starts_with('0') && rest.bytes().all(|b| b.is_ascii_digit());
+        digits && rest.parse::<u8>().is_ok_and(|n| (1..=12).contains(&n))
+    };
+    match key {
+        "Backquote" | "Comma" | "Period" | "Slash" | "Backspace" | "Enter" | "Space" => true,
+        "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" => true,
+        _ => {
+            key.strip_prefix("Key").is_some_and(|rest| one(rest, u8::is_ascii_uppercase))
+                || key.strip_prefix("Digit").is_some_and(|rest| one(rest, u8::is_ascii_digit))
+                || key.strip_prefix('F').is_some_and(f_key)
         }
     }
 }
@@ -221,6 +340,24 @@ mod tests {
     }
 
     #[test]
+    fn every_key_is_listed_once_under_its_own_name() {
+        let mut names: Vec<&str> = ALL.iter().map(|k| k.as_str()).collect();
+        for (key, name) in ALL.iter().zip(&names) {
+            assert_eq!(serde_json::to_value(key).unwrap(), Value::from(*name));
+            assert_eq!(serde_json::from_value::<SettingKey>(Value::from(*name)).unwrap(), *key);
+        }
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), ALL.len());
+        // A switch's default is a value it takes.
+        for key in ALL {
+            if let Some(on) = key.default_flag() {
+                assert!(key.validate(&Value::Bool(on)).is_ok(), "{}", key.as_str());
+            }
+        }
+    }
+
+    #[test]
     fn values_are_whitelisted() {
         assert!(SettingKey::UiTheme.validate(&Value::from("light")).is_ok());
         assert!(SettingKey::UiTheme.validate(&Value::from("neon")).is_err());
@@ -264,11 +401,22 @@ mod tests {
         for bad in [Value::from("true"), Value::from(1), Value::Null] {
             assert!(thinking.validate(&bad).is_err(), "{bad}");
         }
-        let cost = SettingKey::ChatShowCostEstimate;
-        assert_eq!(serde_json::to_string(&cost).unwrap(), "\"chat.showCostEstimate\"");
-        assert_eq!(cost.as_str(), "chat.showCostEstimate");
-        assert!(cost.validate(&Value::Bool(true)).is_ok());
-        assert!(cost.validate(&Value::from("yes")).is_err());
+        let mode = SettingKey::ChatDefaultPermission;
+        for good in ["default", "acceptEdits", "plan", "auto"] {
+            assert!(mode.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("bypassPermissions"), Value::from("Plan"), Value::from(""), Value::Null] {
+            assert!(mode.validate(&bad).is_err(), "{bad}");
+        }
+        let days = SettingKey::ChatArchiveAfterDays;
+        for good in [0, 7, 30, 90] {
+            assert!(days.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
+            assert!(days.validate(&bad).is_err(), "{bad}");
+        }
+        assert!(SettingKey::GitPull.validate(&Value::from("merge")).is_ok());
+        assert!(SettingKey::GitPull.validate(&Value::from("squash")).is_err());
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
@@ -277,6 +425,77 @@ mod tests {
         for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_keymap_takes_known_actions_and_chords() {
+        let key = SettingKey::UiKeymap;
+        assert_eq!(serde_json::to_string(&key).unwrap(), "\"ui.keymap\"");
+        assert_eq!(key.as_str(), "ui.keymap");
+        for good in [
+            "Ctrl+KeyN",
+            "Ctrl+Alt+Shift+Digit0",
+            "Alt+ArrowLeft",
+            "F1",
+            "Shift+F12",
+            "Enter",
+            "Shift+Enter",
+            "Ctrl+Backspace",
+            "Ctrl+Period",
+            "Ctrl+Comma",
+            "Ctrl+Slash",
+            "Ctrl+Space",
+            "Ctrl+Backquote",
+        ] {
+            assert!(key.validate(&serde_json::json!({ "newChat": good })).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "Ctrl+",
+            "Ctrl+Ctrl+KeyN",
+            "Shift+Ctrl+KeyN",
+            "ctrl+KeyN",
+            "Meta+KeyN",
+            "Ctrl+Keyn",
+            "Ctrl+KeyNN",
+            "Ctrl+Key",
+            "Ctrl+Digit10",
+            "F0",
+            "F13",
+            "F01",
+            "F+1",
+            "F",
+            "Ctrl+Escape",
+            "Tab",
+            "Delete",
+            "Ctrl+KeyN ",
+            "<b>",
+        ] {
+            assert!(key.validate(&serde_json::json!({ "newChat": bad })).is_err(), "{bad}");
+        }
+        assert!(key.validate(&serde_json::json!({})).is_ok());
+        assert!(key.validate(&serde_json::json!({ "chat.send": null, "card.allow": "Ctrl+Enter" })).is_ok());
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!("Ctrl+KeyN"),
+            Value::Null,
+            serde_json::json!({ "settings": "Ctrl+KeyN" }),
+            serde_json::json!({ "": null }),
+            serde_json::json!({ "newChat": 1 }),
+            serde_json::json!({ "newChat": ["Ctrl+KeyN"] }),
+        ] {
+            assert!(key.validate(&bad).is_err(), "{bad}");
+        }
+    }
+
+    /// The UI's table and this list name the same actions.
+    #[test]
+    fn the_bindable_actions_are_the_ones_of_the_ui() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/keys/actions.ts");
+        let file = std::fs::read_to_string(file).unwrap();
+        let table = file.split("export type BindableId =").nth(1).unwrap().split(';').next().unwrap();
+        let ids: Vec<&str> = table.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(ids, BINDABLE);
     }
 
     #[test]
@@ -345,13 +564,24 @@ mod tests {
         assert!(tray_noticed(&store));
     }
 
+    /// Both are read from the store at start, and again when one changes; unset, thinking summaries
+    /// are off and the checklist is on.
     #[test]
-    fn thinking_summaries_default_to_on() {
-        let store = crate::store::StoreHandle::memory(false);
-        assert!(thinking_summaries(&store));
-        store.setting_set("chat.thinkingSummaries", &Value::Bool(false)).unwrap();
-        assert!(!thinking_summaries(&store));
+    fn chats_take_thinking_summaries_and_the_checklist_from_the_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
+        let store = std::sync::Arc::new(crate::store::StoreHandle::memory(false));
+        let rt = crate::runtime::Runtime::for_tests(&paths, std::sync::Arc::clone(&store));
+        let taken = || {
+            hand_to_chats(&store, &rt.adapter);
+            (rt.adapter.thinking_summaries(), rt.adapter.checklist())
+        };
+        assert_eq!(taken(), (false, true));
+        store.setting_set("chat.thinkingSummaries", &Value::Bool(true)).unwrap();
+        store.setting_set("chat.checklist", &Value::Bool(false)).unwrap();
+        assert_eq!(taken(), (true, false));
         store.setting_set("chat.thinkingSummaries", &Value::from("nope")).unwrap();
-        assert!(thinking_summaries(&store), "an invalid value reads as the default");
+        store.setting_set("chat.checklist", &Value::from(0)).unwrap();
+        assert_eq!(taken(), (false, true), "an invalid value reads as the default");
     }
 }

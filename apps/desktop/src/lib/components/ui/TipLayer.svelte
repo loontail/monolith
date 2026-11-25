@@ -4,9 +4,11 @@
   // Focus that a closing menu or dialog hands back opens none. It goes with a press, a click, Esc
   // (which still reaches whatever it closes), a scroll, the window's focus, or the element.
   import { onMount } from 'svelte';
+  import { overlay } from '$lib/overlays.svelte';
   import Keys from './Keys.svelte';
   import { placeTip, readTip, type TipText } from './tip';
 
+  const RADIUS = 6;
   const REST_MS = 300;
   const CALM_MS = 300;
   /** How long it takes to go (styles/theme.css). */
@@ -166,6 +168,7 @@
     style:top="{at?.y ?? 0}px"
     data-state={shown ? 'open' : 'closed'}
     data-overlay="tooltip"
+    {@attach overlay('tooltip', RADIUS)}
   >
     <span class="min-w-0">{tip.text}</span>
     {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}

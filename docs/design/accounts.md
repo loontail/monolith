@@ -64,7 +64,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
 - **Home chip** (`components/composer/HomeAccountChip.svelte`).
   - The chip's name is "Account: <label>, <reason>".
   - The menu lists the live accounts with plan and sign-in state; the chosen row shows the reason line.
-  - The menu also has "Use <account> for every new chat in “<project>”" (a checkbox that sets or clears the project default), "Folder rules…" (opens Settings › Accounts) and "Add account…".
+  - The menu also has "Use <account> for every new chat in “<project>”" (a checkbox that sets or clears the project default), "Folder rules…" (opens Settings › AI accounts) and "Add account…".
   - A pick is stored in `HomeStore.accountPick` and ends with the draft's start.
   - A signed-out choice shows its sign-in mark, and Send becomes "Sign in to <account>" (`PromptBox.sendAction`, click only; Enter does nothing then). It runs that account's sign-in and keeps the draft.
   - A model the chosen account's catalog does not offer falls back to the default with a note (T13).
@@ -84,9 +84,9 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
   - The old trailing account dot is gone.
 - **Footer** (`AccountMenu.svelte`).
   - The trigger is unchanged ("Default for new chats").
-  - The menu is the overview: "Accounts" lists each live account with its plan, sign-in state and "N working · N need you", from the sidebar's row states. A row opens Settings › Accounts.
+  - The menu is the overview: "Accounts" lists each live account with its plan, sign-in state and "N working · N need you", from the sidebar's row states. A row opens Settings › AI accounts.
   - "New chats use ▸" is a submenu that writes `ui.defaultProfile`.
-- **Settings › Accounts.**
+- **Settings › AI accounts.**
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
   - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).
   - `accounts/FolderRules.svelte` is the rules editor: folder, account (removed ones marked), warn, remove, and Save with inline problems.
@@ -103,7 +103,7 @@ Flags in `mocks/accounts.ts`:
 
 The mock views carry plans (Work: Team and Organization; Personal: Max, kind unconfirmed). `sessions.terminalCommand` builds the same lines as the core, with `lockHeld` while the mock session runs.
 
-Snapshot scenarios (`scripts/ui-snapshot.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`, `account-sidebar-avatars`, `account-sidebar-one`, `account-footer`.
+Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`.
 
 ## fake-claude
 

@@ -1,42 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
-import { SETTINGS_SECTIONS, UiStore } from '$lib/stores/ui.svelte';
-import { SETTINGS_SECTION_VIEWS } from './sections';
+import { SETTINGS_SECTIONS, isSection } from '$lib/settings/sections';
+import { entryOf, SETTINGS, SETTINGS_ICONS } from './sections';
 
-describe('settings section registry (W2-00b)', () => {
-  it('lists the sections in order, each with a label and a view', () => {
-    expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
+describe('the sections of Settings', () => {
+  it('are the drawn ones, in their order', () => {
+    expect(SETTINGS_SECTIONS).toEqual([
       'general',
-      'chats',
-      'accounts',
+      'appearance',
+      'keyboard',
+      'aiAccounts',
+      'gitProfiles',
       'projects',
-      'terminal',
-      'browser',
-      'commandLine',
-      'languageServers',
-      // W3-07: read-only rules of a running chat.
+      'tools',
       'permissions',
+      'editor',
+      'browser',
       'about',
     ]);
-    expect(Object.keys(SETTINGS_SECTION_VIEWS).sort()).toEqual(SETTINGS_SECTIONS.map((s) => s.id).sort());
-    for (const section of SETTINGS_SECTIONS) {
-      const view = SETTINGS_SECTION_VIEWS[section.id];
-      expect(en[section.label], section.id).toBeTypeOf('string');
-      expect(view.component, section.id).toBeTypeOf('function');
-      expect(view.icon, section.id).toBeTypeOf('function');
-      if (view.heading) {
-        expect(en[view.heading.title], section.id).toBeTypeOf('string');
-        if (view.heading.body) expect(en[view.heading.body], section.id).toBeTypeOf('string');
-      }
+    for (const id of SETTINGS_SECTIONS) {
+      expect(isSection(id)).toBe(true);
+      expect(SETTINGS_ICONS[id], id).toBeTypeOf('function');
     }
-    // About draws its own heading.
-    expect(SETTINGS_SECTION_VIEWS.about.heading).toBeUndefined();
+    for (const old of [
+      'accounts',
+      'chats',
+      'notifications',
+      'terminal',
+      'commandLine',
+      'languageServers',
+      null,
+    ])
+      expect(isSection(old)).toBe(false);
   });
 
-  it('opens Settings at a registered section', () => {
-    const ui = new UiStore();
-    ui.openSettings('commandLine');
-    expect(ui.settingsOpen).toBe(true);
-    expect(ui.section).toBe('commandLine');
+  it('are listed once they have a page, in four groups, each with a name, an icon and a view', async () => {
+    // Git profiles comes with its area's page (GP-3).
+    expect(SETTINGS.map((s) => s.id)).toEqual(SETTINGS_SECTIONS.filter((id) => id !== 'gitProfiles'));
+    expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 2, 2, 2, 3, 3, 3]);
+    expect(SETTINGS.map((s) => en[s.label])).toEqual([
+      'General',
+      'Appearance',
+      'Keyboard',
+      'AI accounts',
+      'Projects',
+      'Tools',
+      'Permissions',
+      'Editor and terminal',
+      'Browser',
+      'About',
+    ]);
+    for (const entry of SETTINGS) {
+      expect(entry.icon).toBe(SETTINGS_ICONS[entry.id]);
+      expect((await entry.view()).default, entry.id).toBeTypeOf('function');
+    }
+  }, 30_000);
+
+  it('show the first one in place of one that is not listed', () => {
+    expect(entryOf('about').id).toBe('about');
+    expect(entryOf('gitProfiles').id).toBe('general');
   });
 });

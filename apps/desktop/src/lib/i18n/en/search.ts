@@ -22,7 +22,6 @@ export const search = area(['search.', 'quickOpen.'], {
   'quickOpen.atLine': 'at line {line}',
   'quickOpen.hintOpen': 'open',
   'quickOpen.hintLine': 'line',
-  'quickOpen.action': 'Go to file…',
   'search.placeholder': 'Search',
   'search.replacePlaceholder': 'Replace',
   'search.include': 'Files to include',

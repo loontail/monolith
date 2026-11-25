@@ -7,15 +7,15 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { projectChatCount } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, projects, ui } from '$lib/stores';
+  import { app, layout, projects, ui } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
 
   const t = i18n.t;
 
   function renameFromSettings(id: string): void {
-    ui.sidebarOpen = true;
+    layout.setSideBar(true);
     ui.closeSettings();
-    ui.renaming = id;
+    projects.renaming = id;
   }
 </script>
 
@@ -53,7 +53,7 @@
             aria-disabled={chats > 0}
             class="hover:text-error aria-disabled:hover:text-muted"
             onclick={() => {
-              if (chats === 0) ui.removing = project.id;
+              if (chats === 0) projects.removing = project.id;
             }}
           >
             <Trash />

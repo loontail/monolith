@@ -14,10 +14,7 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.clear': 'Clear terminal',
   'terminal.kill': 'Kill terminal',
   'terminal.hide': 'Hide panel',
-  'terminal.maximize': 'Maximize panel',
-  'terminal.restore': 'Restore panel size',
   'terminal.closeTab': 'Close {name}',
-  'terminal.rename': 'Rename terminal',
   'terminal.renameLabel': 'Terminal name',
   'terminal.restart': 'Restart',
   'terminal.view': '{name} terminal',
@@ -44,7 +41,6 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.shell.wsl': 'WSL',
   'terminal.shell.unknown': 'Shell',
 
-  'settings.terminal.body': 'Your own shells in the panel below the chat. Ctrl+` shows and hides it.',
   'settings.terminal.shell': 'Default shell',
   'settings.terminal.shellHint': 'New terminals start this shell in the open chat’s folder.',
   'settings.terminal.auto': 'Automatic',

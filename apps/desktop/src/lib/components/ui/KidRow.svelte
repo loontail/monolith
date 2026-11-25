@@ -1,0 +1,43 @@
+<script lang="ts">
+  // A row that hangs off the one above it (a sub-agent).
+  import { cn } from '$lib/utils';
+  import RowFrame from './RowFrame.svelte';
+  import StateMark from './StateMark.svelte';
+  import { fullText } from './text';
+  import TreeLines from './TreeLines.svelte';
+  import type { KidRowProps } from './types';
+
+  let {
+    mark = 'none',
+    title,
+    value,
+    level = 1,
+    bars = [],
+    last = false,
+    hasKids = false,
+    class: className,
+    ...rest
+  }: KidRowProps = $props();
+</script>
+
+<RowFrame
+  class={cn('relative flex h-[34px] min-w-0 items-center gap-[11px] pr-[13px] text-row text-nav', className)}
+  style="padding-left: {46 + 33 * (level - 1)}px"
+  {...rest}
+>
+  <TreeLines {level} {bars} {last} />
+  <StateMark state={mark} />
+  <span class="min-w-0 flex-1 truncate" use:fullText>
+    {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
+  </span>
+  {#if value !== undefined}
+    <span class="shrink-0 whitespace-nowrap text-muted tabular-nums">{value}</span>
+  {/if}
+  {#if hasKids}
+    <span
+      class="absolute top-[calc(50%+11px)] bottom-0 w-0.5 bg-line-strong"
+      style:left="{20 + 33 * level}px"
+      aria-hidden="true"
+    ></span>
+  {/if}
+</RowFrame>

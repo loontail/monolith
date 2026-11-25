@@ -59,7 +59,7 @@ function setup(opts: { open?: string | null } = {}) {
   const rt = { available: true, sessions } as unknown as Runtime;
   const sent: string[] = [];
   const notices: [string, string][] = [];
-  let home: string | null | undefined;
+  const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
   const deps: ChatActionsDeps = {
     rt: () => rt,
@@ -77,7 +77,7 @@ function setup(opts: { open?: string | null } = {}) {
     },
     cancelQueued: vi.fn(async () => ok(null)),
     openChatId: () => (opts.open === undefined ? 's1' : opts.open),
-    goHome: (projectId) => (home = projectId),
+    leave: (id, projectId) => void left.push([id, projectId]),
     openFolder: vi.fn(async () => true),
     copy: vi.fn(async () => true),
     notify: (kind, text) => void notices.push([kind, text]),
@@ -89,15 +89,16 @@ function setup(opts: { open?: string | null } = {}) {
     openChat: (id, projectId) => void opened.push([id, projectId]),
   };
   const store = new ChatActionsStore(deps);
-  return { store, deps, sessions, chats, live, sent, notices, home: () => home, opened };
+  return { store, deps, sessions, chats, live, sent, notices, left, opened };
 }
 
 describe('chat lifecycle actions (W3-08)', () => {
-  it('archive and unarchive move the row once the runtime took it', async () => {
-    const { store, sessions, chats, live } = setup();
+  it('archive and unarchive move the row once the runtime took it; the open chat leaves the window', async () => {
+    const { store, sessions, chats, live, left } = setup();
     expect(await store.archive('s1', true)).toBe(true);
     expect(sessions.archive).toHaveBeenCalledWith('s1', true);
     expect(chats.get('s1')?.session.archived).toBe(true);
+    expect(left).toEqual([['s1', 'proj']]);
     await store.archive('s1', false);
     expect(chats.get('s1')?.session.archived).toBe(false);
     // A refusal keeps the row and shows on the open chat.
@@ -105,10 +106,11 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(await store.archive('s1', true)).toBe(false);
     expect(chats.get('s1')?.session.archived).toBe(false);
     expect(live.actionError?.code).toBe('notFound');
+    expect(left).toHaveLength(1);
   });
 
   it('delete runs only from the dialog, then the chat leaves the list and its open view', async () => {
-    const { store, sessions, chats, deps, notices, home } = setup();
+    const { store, sessions, chats, deps, notices, left } = setup();
     store.askDelete('s1');
     expect(sessions.remove).not.toHaveBeenCalled();
     expect(store.deleting).toMatchObject({ id: 's1', title: 'Fix the build', running: true, busy: false });
@@ -124,16 +126,23 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(await store.confirmDelete()).toBe(true);
     expect(store.deleting).toBeNull();
     expect(chats.has('s1')).toBe(false);
-    expect(home()).toBe('proj');
+    expect(left).toEqual([['s1', 'proj']]);
     expect(deps.forgetLive).toHaveBeenCalledWith('s1');
     expect(notices.at(-1)?.[1]).toContain('lifecycle.deleted');
   });
 
-  it('a chat that is not open is deleted without moving the view', async () => {
-    const { store, home } = setup({ open: 'other' });
+  it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {
+    const { store, left } = setup({ open: 'other' });
+    await store.archive('s1', true);
+    expect(left).toEqual([['s1', null]]);
+    await store.archive('s1', false);
+    expect(left).toHaveLength(1);
     store.askDelete('s1');
     await store.confirmDelete();
-    expect(home()).toBeUndefined();
+    expect(left).toEqual([
+      ['s1', null],
+      ['s1', null],
+    ]);
   });
 
   it('export says where it wrote; a cancelled dialog says nothing', async () => {

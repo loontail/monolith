@@ -23,7 +23,7 @@ export const attention = area(['attention.'], {
   'attention.account.signedOut': '{count} signed out',
   'attention.account.signedOutTitle': 'Accounts that are not signed in',
   'attention.account.more': '+{count}',
-  'attention.accounts.open': 'Open Settings › Accounts',
+  'attention.accounts.open': 'Open Settings › AI accounts',
   'attention.expiry.warning': 'Sign in again by {date}',
   'attention.expiry.urgent': 'Sign-in may end any time',
   'attention.expiry.expired': 'Sign-in expired',
@@ -32,11 +32,11 @@ export const attention = area(['attention.'], {
   'attention.expiry.rangeExpired': 'The sign-in reached its latest end on {latest}.',
   'attention.expiry.rangeOk': 'Signed in until between {earliest} and {latest}.',
   'attention.expiry.unknown': 'When the sign-in ends is not known.',
-  'attention.expiry.advice': 'Sign in again to this account in Settings › Accounts.',
+  'attention.expiry.advice': 'Sign in again to this account in Settings › AI accounts.',
   // Running work, the CLI.
   'attention.running': '{count} running',
   'attention.running.label': 'Background work in all chats: {counts}',
   'attention.cli.version': 'CLI {version}',
-  'attention.cli.versionLabel': 'Claude Code {version}. Open Settings › Command line',
+  'attention.cli.versionLabel': 'Claude Code {version}. Open Settings › About',
   'attention.cli.none': 'No usable CLI',
 });

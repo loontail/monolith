@@ -13,7 +13,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CommandError, ProfileId, ProjectId, Result } from '$lib/runtime/types';
-import { Gate } from '$lib/gate.svelte';
+import { Gate, READ_MS } from '$lib/gate.svelte';
 import { ActionFlow, clicked, OptionsFlow, type UserEvent } from './flows.svelte';
 import { McpLibrary } from './mcp.svelte';
 import { mcpPort, type McpPort } from './mcpPort';
@@ -45,7 +45,7 @@ export interface LibraryDeps {
 }
 
 export class LibraryStore {
-  /** The account whose library is on screen (Settings › Accounts › <account> › Extensions). */
+  /** The account whose library is on screen (Settings › Tools). */
   profileId = $state<ProfileId | null>(null);
   projectId = $state<ProjectId | null>(null);
   tab = $state<LibraryTab>('library');
@@ -98,7 +98,7 @@ export class LibraryStore {
   }
 
   #gate(): Gate {
-    return new Gate(this.#deps.now);
+    return new Gate(READ_MS, this.#deps.now);
   }
 
   get available(): boolean {

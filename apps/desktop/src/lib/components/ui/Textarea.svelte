@@ -34,6 +34,7 @@
   spellcheck="false"
   aria-invalid={invalid ? 'true' : undefined}
   rows={rows ?? 1}
+  data-bare={bare ? '' : undefined}
   {...rest}
   class={cn(
     'block w-full min-w-0 resize-none text-fg outline-none placeholder:text-faint disabled:opacity-45',
