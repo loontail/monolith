@@ -1,6 +1,6 @@
 // Scenes of files: the viewers, opened from the chat, and the language servers' question.
 
-import { findInChat, mock, pause } from './lib.mjs';
+import { findInChat, mock, openWork, pause, step } from './lib.mjs';
 
 export const scenes = {
   'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
@@ -9,36 +9,31 @@ export const scenes = {
   // links, a local image and formulas). Each viewer opens from a code span in the answer.
   'preview-cards': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    const read = await findInChat(
-      page,
-      page.locator('[data-tool-row="read"] > button').filter({ hasText: 'session.rs' }),
-    );
+    await openWork(page);
+    const read = await findInChat(page, step(page, 'read', 'session.rs'));
     await read.click();
     await pause(page, 400);
-    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    const group = step(page, 'group').last();
     if ((await group.count()) > 0) await group.click();
     await pause(page, 300);
-    const edit = page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last();
-    await edit.click();
+    await step(page, 'edit', 'README.md').last().click();
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 400);
   }),
   'preview-cards-2': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    const group = await findInChat(
-      page,
-      page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]'),
-    );
+    await openWork(page);
+    const group = await findInChat(page, step(page, 'group'));
     await group.click();
     await pause(page, 300);
     for (const kind of ['write', 'bash']) {
-      const row = page.locator(`[data-tool-row="${kind}"] > button`).last();
+      const row = step(page, kind).last();
       await row.scrollIntoViewIfNeeded();
       await row.click();
       await pause(page, 400);
     }
-    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 600);
   }),
   'preview-answer': mock('demo,previews,open:m1', async (page) => {
@@ -48,6 +43,9 @@ export const scenes = {
   }),
   'preview-lightbox': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
+    await openWork(page);
+    await (await findInChat(page, step(page, 'read', 'spec.pdf'))).click();
+    await pause(page, 400);
     const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
     await thumb.click();
     await pause(page, 900);
