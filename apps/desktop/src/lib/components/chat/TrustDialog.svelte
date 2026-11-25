@@ -123,13 +123,12 @@
     providerOverride: 'trust.warning.providerOverride',
     credentials: 'trust.warning.credentials',
   };
-  const then: Record<'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git', MessageKey> = {
+  const then: Record<'start' | 'send' | 'retry' | 'worktree' | 'branch', MessageKey> = {
     start: 'trust.then.start',
     send: 'trust.then.send',
     retry: 'trust.then.retry',
     worktree: 'trust.then.worktree',
     branch: 'trust.then.branch',
-    git: 'trust.then.git',
   };
 </script>
 
