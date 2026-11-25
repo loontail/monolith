@@ -61,6 +61,11 @@ export class PickControl {
     return this.#count;
   }
 
+  /** There is a row to pick, also one that adds. */
+  get hasRows(): boolean {
+    return this.#ids.size > 0;
+  }
+
   get loading(): boolean {
     return this.#loading > 0;
   }
@@ -73,7 +78,13 @@ export class PickControl {
   readonly mount: Attachment<HTMLElement> = (list) => {
     this.#list = list;
     const changes = new MutationObserver(() => this.settle());
-    changes.observe(list, { childList: true, subtree: true });
+    changes.observe(list, {
+      childList: true,
+      subtree: true,
+      // A row may become another one in its place, or one that cannot be picked.
+      attributes: true,
+      attributeFilter: ['data-value', 'aria-disabled'],
+    });
     this.typed();
     return () => {
       changes.disconnect();
@@ -100,7 +111,7 @@ export class PickControl {
     return () => untrack(() => this.#loading--);
   }
 
-  /** A field inside the list's root, while it is mounted: without one the list takes the focus. */
+  /** A field of the list, while it is mounted: without one the list takes the focus. */
   own(): () => void {
     untrack(() => this.#fields++);
     return () => untrack(() => this.#fields--);
@@ -147,19 +158,27 @@ export class PickControl {
     return true;
   }
 
-  /** Makes a field outside the list its field: says the highlighted row and hands over the keys. */
+  /**
+   * Makes a field outside the list its field: it keeps the focus, hands over the keys and says the
+   * highlighted row.
+   */
   readonly field: Attachment<HTMLElement> = (el) => {
     const keydown = (e: KeyboardEvent) => {
       if (this.key(e)) e.stopImmediatePropagation();
     };
     el.addEventListener('keydown', keydown);
+    const disown = this.own();
     $effect(() => {
       for (const [name, value] of Object.entries(this.aria)) {
         if (value === undefined) el.removeAttribute(name);
         else el.setAttribute(name, value);
       }
     });
-    return () => el.removeEventListener('keydown', keydown);
+    return () => {
+      el.removeEventListener('keydown', keydown);
+      disown();
+      for (const name of Object.keys(untrack(() => this.aria))) el.removeAttribute(name);
+    };
   };
 
   /** What the field says of the list. */
