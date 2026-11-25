@@ -918,7 +918,7 @@ fn identities_are_apart_and_wiped_at_exit() {
         assert!(path.to_lowercase().starts_with(&dir.to_string_lossy().to_lowercase()), "{path}");
         assert_eq!(private, in_private);
     }
-    // A cookie in A and one in Clean; B sends none.
+    // A cookie in A and one in Private; B sends none.
     for tab in [ids[0], ids[2]] {
         live.engine.navigate(tab, &Url::parse(&set).unwrap()).unwrap();
         live.wait_loaded(tab, &set);
@@ -975,7 +975,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     assert_eq!(wait_ended(&all), Vec::<u32>::new(), "processes outlived the engine");
     let root = live.stop();
 
-    // Control: A's data is on disk. Clean's never was.
+    // Control: A's data is on disk. Private's never was.
     let dir = |i: &Identity| data::identity_dir(&root, i).unwrap();
     let on_disk = [files_with(&dir(&a), "STORAGE-MARKER-4711"), files_with(&dir(&a), "live_marker")];
     assert!(on_disk.iter().all(|f| !f.is_empty()), "control: {on_disk:?}");
@@ -1118,9 +1118,52 @@ fn private_ends_with_its_last_tab() {
     live.stop();
 }
 
+/// "Clear data" while a page is open, as the host does it: the folder cannot be emptied while the
+/// profile's browser runs; once that was ended nothing of it holds the folder, and what is opened
+/// right after finds nothing of it. Another profile's page goes on.
+#[test]
+fn a_clear_has_the_folder_alone() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let url = server.url("localhost", "second.html");
+    let open = |identity: &Identity| {
+        let tab = live.open(identity.clone(), &url).id;
+        live.wait_loaded(tab, &url);
+        tab
+    };
+    let sign_in = |tab: TabId| {
+        let script = "(document.cookie = 'c=CLEAR-COOKIE-4711; path=/; max-age=86400',             localStorage.setItem('k', 'CLEAR-STORAGE-4711'), 1)";
+        live.eval(tab, script);
+    };
+    let known = |tab: TabId| live.eval(tab, "document.cookie + '|' + localStorage.getItem('k')");
+    let (me, other) = (profile("ab12cd34"), profile("ab12cd35"));
+    let dir = data::identity_dir(tmp.path(), &me).unwrap();
+    let theirs = open(&other);
+    sign_in(theirs);
+    // Twice: the folder is filled again by the page that opens on it.
+    for round in 1..=2 {
+        let tab = open(&me);
+        assert_eq!(known(tab), "|null", "round {round}");
+        sign_in(tab);
+        assert_eq!(known(tab), "c=CLEAR-COOKIE-4711|CLEAR-STORAGE-4711");
+        assert!(!data::wipe_within(&dir, Duration::ZERO), "its browser runs ({round})");
+        live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+        assert!(live.info(tab).is_none(), "its page closed ({round})");
+        assert!(data::wipe_within(&dir, Duration::from_secs(8)), "its files are free ({round})");
+        assert_eq!(files_with(&dir, "CLEAR-STORAGE-4711"), Vec::<String>::new(), "round {round}");
+    }
+    let tab = open(&me);
+    assert_eq!(known(tab), "|null");
+    assert_eq!(known(theirs), "c=CLEAR-COOKIE-4711|CLEAR-STORAGE-4711", "another profile's page goes on");
+    live.stop();
+}
+
 /// Ending an identity's browser ends what is still being opened as well: from then on no page of
-/// it opens, its browser is gone and its folder is free (a profile that is cleared, moved or
-/// removed while a page of it opens).
+/// it opens, its browser is gone and its folder is free (a profile that is cleared or removed
+/// while a page of it opens).
 #[test]
 fn stopping_an_identity_ends_what_is_being_opened() {
     need_runtime!();

@@ -443,27 +443,31 @@ mod tests {
         assert!(delete_within(&dir, Duration::ZERO), "again: nothing left to do");
     }
 
-    /// Something holds a file: the rest goes, the folder is not said to be gone, and it goes once
-    /// the file is free.
+    /// Something holds a file: the rest goes, nothing says that it is done, and it is once the file
+    /// is free. So for clearing a folder and for deleting it.
     #[cfg(windows)]
     #[test]
     fn a_held_file_is_waited_for() {
         use std::os::windows::fs::OpenOptionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let cookies = "EBWebView/WV2Profile_git/Network/Cookies";
-        // No sharing: nobody else may delete it.
-        let hold = |dir: &Path| fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(cookies)).unwrap();
-        let dir = fill(tmp.path(), &profile("ab12cd34"));
-        let held = hold(&dir);
-        assert!(!delete_within(&dir, Duration::from_millis(120)));
-        assert!(dir.join(cookies).exists() && !dir.join("EBWebView/Local State").exists());
-        let freed = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(150));
-            drop(held);
-        });
-        assert!(delete_within(&dir, Duration::from_secs(10)));
-        assert!(!dir.exists());
-        freed.join().unwrap();
+        let deletes: [fn(&Path, Duration) -> bool; 2] = [wipe_within, delete_within];
+        for (delete, whole) in deletes.into_iter().zip([false, true]) {
+            let dir = fill(tmp.path(), &profile("ab12cd34"));
+            // No sharing: nobody else may delete it.
+            let held = fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(cookies)).unwrap();
+            assert!(!delete(&dir, Duration::from_millis(120)));
+            assert!(dir.join(cookies).exists() && !dir.join("EBWebView/Local State").exists());
+            let freed = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                drop(held);
+            });
+            assert!(delete(&dir, Duration::from_secs(10)));
+            freed.join().unwrap();
+            assert!(!dir.join(cookies).exists());
+            assert_eq!(dir.join("EBWebView/WidevineCdm/latest").exists(), !whole, "a clear leaves the components");
+            assert_eq!(dir.exists(), !whole);
+        }
     }
 
     #[cfg(windows)]
