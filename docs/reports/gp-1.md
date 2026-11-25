@@ -1,6 +1,6 @@
 # GP-1: Git profiles, identity core (report)
 
-Date: 2026-11-25. Branch `task/gp-1`, with `main` (48e57236: AI-4, DS-1, PT-1, BR-1, DS-2, CT-2) and `task/gt-1a` (8450a2bd) merged. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 6.1-6.8, 6.14, 6.18, import; [git.md](../design/redesign/git.md) 6.2, 6.3; plan R7, R7a, R12, R27 (6.15 is void). Decision: [ADR 0029](../adr/0029-git-profiles-one-identity-per-repository.md).
+Date: 2026-11-25. Branch `task/gp-1`, with `main` (b79d66a9: gt-1a and SH-1 landed, R28) merged; gt-1a's last two commits (the pipes' time, the worktree tests on the app's launcher) needed no change here. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 6.1-6.8, 6.14, 6.18, import; [git.md](../design/redesign/git.md) 6.2, 6.3; plan R7, R7a, R12, R27 (6.15 is void). Decision: [ADR 0029](../adr/0029-git-profiles-one-identity-per-repository.md).
 
 ## Built
 
@@ -27,7 +27,7 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (48e57236: AI-4, DS-1, PT-1, B
 
 ## Checked
 
-- `check.ps1 -Fast`: all PASS; `-Only deny`: PASS. `cargo test`: core 39, store 45, git 211, adapter 299 and its integration tests, desktop 437, fake-git-tools 3, fake-claude, all runtime-tests. `pnpm -C apps/desktop test`: 1667 and 92. Script tests 62. The old product name: no hit. `buffer.test.ts` ("Save and quit" gives up) failed once in one full run under load before gt-1a's cbcbc1b0 was merged, and not since.
+- After the last merge: `check.ps1 -Fast`: all PASS; `-Only script-test`: PASS. `cargo test`: core 39, store 47, git 212, adapter 321 and its integration tests, desktop 441, fake-git-tools 3, fake-claude, all runtime-tests. `pnpm -C apps/desktop test`: 1771 and 92. `bindings.ts` regenerated: no change. Before it: `-Only deny`: PASS. The old product name: no hit. `buffer.test.ts` ("Save and quit" gives up) failed once in one full run under load before gt-1a's cbcbc1b0 was merged, and not since.
 - Dev app with the fakes (ports 1530 and 9303, two runs): import; pick; commits by the app and by `git.exe`; drift; a held `config.lock`, pending, retry; update; remove; a shell's environment. No secret in database and logs. Stopped, its data deleted.
 
 ## Deviations
