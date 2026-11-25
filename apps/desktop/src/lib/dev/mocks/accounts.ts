@@ -1,7 +1,6 @@
 // DEV ONLY. Accounts of the dev mocks: profiles in every sign-in state, Add account, the
 // browser sign-in and the login console; per-chat accounts (W3-04): plans and kinds, the
-// folder rules and project defaults, and "Continue in a terminal". Nothing here is real
-// data; paths use placeholders.
+// folder rules and project defaults. Nothing here is real data; paths use placeholders.
 
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { SignInHandle } from '$lib/runtime/ports';
@@ -10,12 +9,10 @@ import {
   NO_ACCOUNT_META,
   type AccountSettings,
   type ProfileView,
-  type ShellCommand,
   type SignInState,
 } from '$lib/runtime/types';
 import { encode, loginScreen } from '../sampleAnsi';
 import { fail, later, ok, okData, wait, type MockArea } from './registry';
-import type { MockWorld } from './world';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -120,34 +117,6 @@ function seededSettings(flags: ReadonlySet<string>): AccountSettings {
   };
 }
 
-/** "Continue in a terminal" for a mock chat: as `session_terminal_command` builds it. */
-function terminalLines(dir: string | null, id: string): ShellCommand[] {
-  const resume = `claude --resume ${id}`;
-  if (!dir) return (['powershell', 'cmd', 'posix'] as const).map((shell) => ({ shell, line: resume }));
-  return [
-    { shell: 'powershell', line: `$env:CLAUDE_CONFIG_DIR = '${dir}'; ${resume}` },
-    { shell: 'cmd', line: `set "CLAUDE_CONFIG_DIR=${dir}" && ${resume}` },
-    { shell: 'posix', line: `CLAUDE_CONFIG_DIR='${dir}' ${resume}` },
-  ];
-}
-
-function terminalCommand(world: MockWorld, sessionId: string) {
-  const chat = world.chats.find((c) => c.id === sessionId);
-  if (!chat) return fail('notFound', `no session ${sessionId}`, 'notFound');
-  const view = world.viewOf(chat.profileId);
-  const dir = view?.profile.homeDir ?? null;
-  const index = world.chats.indexOf(chat) + 1;
-  const id = `0e7c5b8e-4c61-4f6a-9a0b-${String(index).padStart(12, '0')}`;
-  const removed = view?.removed === true;
-  return ok({
-    conversationId: id,
-    configDir: dir,
-    commands: removed ? [] : terminalLines(dir, id),
-    lockHeld: world.sessions.get(sessionId)?.running === true,
-    profileRemoved: removed,
-  });
-}
-
 export const accounts: MockArea = {
   flags: {
     accounts: 'accounts in every sign-in state',
@@ -181,9 +150,6 @@ export const accounts: MockArea = {
   runtime: (world) => {
     let settings = seededSettings(world.flags);
     return {
-      sessions: {
-        terminalCommand: async (sessionId) => terminalCommand(world, sessionId),
-      },
       profiles: {
         list: async () => ok(world.views),
         accountSettings: async () => ok(settings),

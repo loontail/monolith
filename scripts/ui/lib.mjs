@@ -254,9 +254,10 @@ export const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat menu' }).click();
   await pause(page);
 };
-export const openSessionDetails = async (page) => {
+/** An item of the chat menu, picked. */
+export const chatMenuItem = async (page, name) => {
   await openChatMenu(page);
-  await page.getByRole('menuitem', { name: 'Session details' }).click();
+  await page.getByRole('menuitem', { name }).click();
 };
 /** The chat's title as a field, with F2. */
 export const renameChat = async (page) => {

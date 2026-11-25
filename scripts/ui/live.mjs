@@ -448,16 +448,16 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
-  // chat opens with the parent's history above the divider; live-branch-top shows its start.
+  // W3-12, CH-4 live (fake-claude), after live-start: Branch in the chat menu runs on the click; the
+  // new chat opens with the parent's history above the divider and takes a first message;
+  // live-branch-top shows its start.
   'live-branch': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 500);
-    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
-    await page.locator('[data-branch-confirm]').click();
+    await page.getByRole('menuitem', { name: /^Branch/ }).click();
     await pause(page, 6000);
+    await typeInComposer(page, 'hello from the branch');
+    await pause(page, 3000);
   },
   'live-branch-top': async (page) => {
     await pause(page, 800);
@@ -469,7 +469,7 @@ export const scenes = {
   'live-export': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Export as Markdown/ }).click();
+    await page.getByRole('menuitem', { name: /^Export/ }).click();
     await pause(page, 1500);
   },
 
@@ -636,11 +636,18 @@ export const scenes = {
     await page.getByRole('button', { name: 'Retry' }).click();
     await pause(page, 5000);
   },
-  'live-stop': async (page) => {
+  // CH-4 live (fake-claude): Open in terminal runs the CLI on the conversation in a tab of the
+  // panel; the chat shows the bar until /exit, then the divider "Continued in the terminal".
+  'live-terminal': async (page) => {
     await openLatestChat(page);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
-    await pause(page, 4000);
+    await page.getByRole('menuitem', { name: /^Open in terminal/ }).click();
+    await page.locator('[data-bar="terminal"]').waitFor({ timeout: 15_000 });
+    await pause(page, 2500);
+    await page.keyboard.type('/exit');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-divider="terminal"]').waitFor({ timeout: 15_000 });
+    await pause(page, 800);
   },
 
   // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then

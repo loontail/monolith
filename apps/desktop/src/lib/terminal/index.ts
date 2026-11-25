@@ -6,6 +6,8 @@ import { chatFolder } from './folder';
 import { ShellPanelStore } from './panel.svelte';
 import { shellPort } from './shells';
 
+export { shellPort } from './shells';
+
 export const shellPanel = new ShellPanelStore({
   port: shellPort,
   folder: chatFolder,

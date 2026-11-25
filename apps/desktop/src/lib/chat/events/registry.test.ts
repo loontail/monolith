@@ -46,6 +46,8 @@ describe('event parser registry (W2-00b)', () => {
         'accountMoved',
         'accountMoveUndone',
         'handedOff',
+        // CH-4: the chat's CLI in a terminal.
+        'chatTerminal',
         'agentThinkingProgress',
         'outputProgress',
         'toolCallStarted',

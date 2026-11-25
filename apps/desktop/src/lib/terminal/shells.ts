@@ -4,7 +4,9 @@
 // event behind them (./input.ts); a write without one is never sent.
 //
 // This is not the session runtime: no chat, profile or sign-in call is reachable from here
-// (a source check in shells.test.ts), and no chat reaches a shell.
+// (a source check in shells.test.ts), and no chat reaches a shell. The one exception is the core's
+// own bridge, `session_open_terminal` ("Open in terminal", chat_terminal.rs): it starts a chat's CLI
+// as a program of the panel, which its view treats as any other.
 
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
@@ -41,6 +43,16 @@ export interface ShellPort {
   detect(): Promise<Result<ShellsView>>;
   /** -> `shell_open`: only when the user opened the panel or asked for a new terminal. */
   open(kind: ShellKind | null, cwd: string | null, size: TerminalSize): Promise<Result<ShellHandle>>;
+  /**
+   * -> `session_open_terminal`: a chat's own CLI on its conversation, named `label`, on the user's
+   * click in the chat menu ($lib/chatTerminal); `stopFirst` after "Stop and open".
+   */
+  openChat(
+    chatId: string,
+    stopFirst: boolean,
+    label: string,
+    size: TerminalSize,
+  ): Promise<Result<ShellHandle>>;
   /** -> `shell_attach` for a shell still running after a UI reload. */
   attach(shellId: string): Promise<Result<ShellHandle>>;
   /** -> `shells_list`. */
@@ -109,6 +121,21 @@ export const ipcShells: ShellPort = {
     const shell = new ChannelShell();
     const result = await run(() =>
       commands.shellOpen(kind, cwd, size.cols, size.rows, shell.output, shell.events),
+    );
+    return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
+  },
+  openChat: async (chatId, stopFirst, label, size) => {
+    const shell = new ChannelShell();
+    const result = await run(() =>
+      commands.sessionOpenTerminal(
+        chatId,
+        stopFirst,
+        label,
+        size.cols,
+        size.rows,
+        shell.output,
+        shell.events,
+      ),
     );
     return result.status === 'ok' ? { status: 'ok', data: shell.ready(result.data) } : result;
   },

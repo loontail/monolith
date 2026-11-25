@@ -17,6 +17,8 @@ export interface ShellTab {
   readonly id: string;
   /** Its name, whatever runs in it (`openStarted`); null: the program's title or the shell's name. */
   readonly label: string | null;
+  /** Whose program it is, as its starter set it (a chat's CLI: the chat's id); null for a shell. */
+  readonly tag: string | null;
   shellId: string | null;
   kind: ShellKind | null;
   /** The folder it starts in: the core's answer (home when the asked one was gone), null until then. */
@@ -59,6 +61,7 @@ export class ShellPanelStore {
   /* eslint-disable svelte/prefer-svelte-reactivity */
   readonly #handles = new Map<string, ShellHandle>();
   readonly #gates = new Map<string, InputGate>();
+  /** How each tab's program starts again; a re-attached chat's CLI has none (its chat opens it). */
   readonly #starts = new Map<string, StartShell>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
   readonly #deps: PanelDeps;
@@ -131,7 +134,9 @@ export class ShellPanelStore {
       if (info.ended) continue;
       const attached = await port.attach(info.shellId);
       if (attached.status !== 'ok') continue;
-      const id = this.#add({ kind: info.kind }, (size) => port.open(info.kind, info.cwd, size));
+      const start: StartShell | null =
+        info.kind === 'chat' ? null : (size) => port.open(info.kind, info.cwd, size);
+      const id = this.#add({ kind: info.kind, label: info.label ?? undefined, tag: info.tag ?? null }, start);
       this.#running(id, attached.data);
     }
   }
@@ -169,10 +174,56 @@ export class ShellPanelStore {
     await this.#launch(id);
   }
 
+  /**
+   * A tab whose program the core started on the user's click elsewhere (a chat's CLI, tagged with
+   * the chat's id): it is added only once it runs, the panel opens on it and it takes the keyboard.
+   * The start's refusal is the caller's to say. Restart asks `restart` (without the first click's
+   * answers).
+   */
+  async openTagged(
+    label: string,
+    tag: string,
+    start: StartShell,
+    restart: StartShell,
+  ): Promise<Result<null>> {
+    await this.#attach();
+    const result = await start(this.size);
+    if (result.status === 'error') return result;
+    const id = this.#add({ label, tag, kind: result.data.info.kind }, restart);
+    this.#running(id, result.data);
+    this.wantsFocus = true;
+    if (!this.#deps.shown()) {
+      this.#quiet = true;
+      this.#deps.show();
+    }
+    return { status: 'ok', data: null };
+  }
+
+  /**
+   * The running tab of `tag`'s program, shown and given the keyboard (after a reload the programs
+   * that still run are attached first); false when none runs.
+   */
+  async showTagged(tag: string): Promise<boolean> {
+    await this.#attach();
+    const tab = this.tabs.find((t) => t.tag === tag && (t.state === 'running' || t.state === 'starting'));
+    if (!tab) return false;
+    this.select(tab.id, true);
+    if (!this.#deps.shown()) {
+      this.#quiet = true;
+      this.#deps.show();
+    }
+    return true;
+  }
+
+  /** The tab's program can start again (a re-attached chat's CLI cannot: its chat opens it). */
+  canRestart(id: string): boolean {
+    return this.#starts.has(id);
+  }
+
   /** Starts a shell again in a tab whose shell ended or did not start (the user's Restart). */
   async restart(id: string): Promise<void> {
     const tab = this.tab(id);
-    if (!tab || tab.state === 'running' || tab.state === 'starting') return;
+    if (!tab || tab.state === 'running' || tab.state === 'starting' || !this.#starts.has(id)) return;
     this.#release(id);
     tab.shellId = null;
     tab.title = '';
@@ -218,11 +269,16 @@ export class ShellPanelStore {
     return this.detected?.default ?? null;
   }
 
-  #add(tab: { label?: string; kind?: ShellKind | null }, start: StartShell, show = true): string {
+  #add(
+    tab: { label?: string; kind?: ShellKind | null; tag?: string | null },
+    start: StartShell | null,
+    show = true,
+  ): string {
     const id = `t${++this.#counter}`;
     this.tabs.push({
       id,
       label: tab.label ?? null,
+      tag: tab.tag ?? null,
       shellId: null,
       kind: tab.kind ?? null,
       cwd: null,
@@ -232,7 +288,7 @@ export class ShellPanelStore {
       exitCode: null,
       error: null,
     });
-    this.#starts.set(id, start);
+    if (start) this.#starts.set(id, start);
     if (show || this.activeTab === null) this.activeTab = id;
     return id;
   }

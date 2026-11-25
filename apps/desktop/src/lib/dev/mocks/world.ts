@@ -76,6 +76,8 @@ export class MockSession {
   bypassFlag = false;
   /** Replies streamed so far (mocks/chat.ts). */
   replies = 0;
+  /** Its CLI runs in a terminal tab (mocks/terminal.ts): the chat is locked. */
+  terminal = false;
   #timers: ReturnType<typeof setTimeout>[] = [];
   lastTs: number;
 
@@ -183,6 +185,8 @@ export class MockWorld {
   trusted = new Set<string>();
   /** Folders other than the projects' (worktrees), by the same key. */
   folders = new Map<string, string>();
+  /** Ends a chat's terminal tab (mocks/terminal.ts sets it once its port exists). */
+  endTerminal: ((sessionId: SessionId) => void) | null = null;
   #nextId = 1;
 
   constructor(

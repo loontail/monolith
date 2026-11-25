@@ -1,7 +1,8 @@
 // DEV ONLY. The terminal panel without a desktop core: a pretend shell that echoes what the user
 // types and answers `dir`, `ls`, `git status`, `cls`, `title <text>` and `exit [code]`. There is no
 // process; the mock only answers the user's own keys. With `terminal` the panel opens at load, as
-// Ctrl+` would open it.
+// Ctrl+` would open it. "Open in terminal" starts a pretend CLI on a chat's conversation (`/exit`
+// ends it), which locks the chat until it ends; with `chat-terminal` the first chat's is open at load.
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';
 import { BufferedTerminal } from '$lib/runtime/terminal';
@@ -13,7 +14,15 @@ import {
   type ShellPort,
   type ShellsView,
 } from '$lib/terminal/shells';
-import { later, ok, type MockArea } from './registry';
+import { fail, later, ok, type MockArea } from './registry';
+import type { MockWorld } from './world';
+
+/** A chat's pretend CLI: its tab's name, its chat, and what its end tells the chat. */
+interface ChatProgram {
+  label: string;
+  tag: string;
+  ended: () => void;
+}
 
 const enc = new TextEncoder();
 const bytes = (text: string): ArrayBuffer => enc.encode(text).buffer as ArrayBuffer;
@@ -54,11 +63,26 @@ class MockShell {
   #line = '';
   readonly #counts: InputCounts = { key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 };
 
-  /** `ran`: a command the user ran in it before; `gone`: the folder it was asked for is gone. */
-  constructor(id: string, kind: ShellKind, cwd: string, ran: string | null, gone: boolean) {
+  #chat: ChatProgram | null;
+
+  /**
+   * `ran`: a command the user ran in it before; `gone`: the folder it was asked for is gone. A chat's
+   * CLI (`chat`) tells the chat when it ends or is closed.
+   */
+  constructor(
+    id: string,
+    kind: ShellKind,
+    cwd: string,
+    ran: string | null,
+    gone: boolean,
+    chat: ChatProgram | null = null,
+  ) {
+    this.#chat = chat;
     this.info = {
       shellId: id,
       kind,
+      label: chat?.label ?? null,
+      tag: chat?.tag ?? null,
       cwd: gone ? HOME : cwd,
       cwdFallback: gone,
       ended: false,
@@ -71,22 +95,38 @@ class MockShell {
         resize: () => {
           this.#counts.resize += 1;
         },
-        close: () => {
-          this.info.ended = true;
-        },
+        close: () => this.#end(),
       },
       id,
     );
     const banner =
       kind === 'cmd'
         ? 'Microsoft Windows [Version 10.0.26200]\r\n(c) Microsoft Corporation. All rights reserved.\r\n\r\n'
-        : '';
+        : kind === 'chat'
+          ? 'Resumed the conversation.\r\n\r\n'
+          : '';
     const before = ran === null ? '' : `${this.#prompt()}${ran}\r\n${this.#run(ran)}`;
     queueMicrotask(() => this.source.push(bytes(banner + before + this.#prompt())));
   }
 
+  /** It ended or was closed: a chat's CLI tells its chat, once. */
+  #end(): void {
+    this.info.ended = true;
+    const chat = this.#chat;
+    this.#chat = null;
+    chat?.ended();
+  }
+
+  /** Ends it from outside (the chat was archived or deleted with "Stop"). */
+  close(): void {
+    if (this.info.ended) return;
+    this.#end();
+    queueMicrotask(() => this.source.emit({ type: 'exited', exitCode: null }));
+  }
+
   #prompt(): string {
     const cwd = this.info.cwd;
+    if (this.info.kind === 'chat') return '> ';
     if (this.info.kind === 'cmd') return `${cwd}>`;
     if (this.info.kind === 'gitBash') return `\x1b[32m<user>@pc \x1b[35mMINGW64 \x1b[33m~/src\x1b[m\r\n$ `;
     return `PS ${cwd}> `;
@@ -120,6 +160,13 @@ class MockShell {
     const lines = (list: string[]) =>
       list.map((l) => l.replace('{cwd}', this.info.cwd)).join('\r\n') + '\r\n';
     if (command === '') return '';
+    if (this.info.kind === 'chat') {
+      if (command !== '/exit') return 'The conversation goes on here; /exit ends it.\r\n';
+      this.info.exitCode = 0;
+      this.#end();
+      queueMicrotask(() => this.source.emit({ type: 'exited', exitCode: 0 }));
+      return '';
+    }
     if (command === 'dir' || command === 'ls') return lines(LISTING);
     if (command === 'git status') return lines(STATUS);
     if (command === TESTED) return lines(TEST);
@@ -150,10 +197,53 @@ const SHELLS: ShellsView = {
 };
 const NO_SHELLS: ShellsView = { shells: [], default: null };
 
-function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPort {
+function mockShells(world: MockWorld, ran: string | null): ShellPort {
+  const has = (flag: string) => world.flags.has(flag);
   const shells = new Map<string, MockShell>();
   let counter = 0;
+
+  /** A chat's pretend CLI: the chat is locked until it ends. */
+  const startChat = (chatId: string, label: string): MockShell => {
+    const s = world.session(world.chat(chatId));
+    counter += 1;
+    const cwd = world.project(s.chat.projectId)?.path ?? `${HOME}\\src\\monolith`;
+    const shell = new MockShell(`sh-${counter}`, 'chat', cwd, null, false, {
+      label,
+      tag: chatId,
+      ended: () => {
+        s.terminal = false;
+        s.emit('chatTerminal', { open: false });
+      },
+    });
+    shells.set(shell.info.shellId, shell);
+    s.terminal = true;
+    s.emit('chatTerminal', { open: true });
+    return shell;
+  };
+  world.endTerminal = (chatId) => {
+    for (const shell of shells.values()) if (shell.info.tag === chatId) shell.close();
+  };
+  // The first chat's CLI runs in a terminal since before the window opened (after its history).
+  if (has('chat-terminal'))
+    later(0, () => {
+      const first = world.chats.find((c) => !c.archived);
+      if (first) startChat(first.id, `Claude: ${first.title}`);
+    });
+
   return {
+    openChat: async (chatId, stopFirst, label) => {
+      const chat = world.chats.find((c) => c.id === chatId);
+      if (!chat) return fail('notFound', `no session ${chatId}`, 'notFound');
+      const s = world.session(chat);
+      if (s.terminal) return fail('conversationOpen', 'this chat is open in the terminal');
+      if (!s.events.some((e) => e.kind.type === 'userPrompt'))
+        return fail('notStarted', 'the chat has no conversation yet');
+      const busy = s.running && (s.state === 'working' || s.state === 'needsYou');
+      if (busy && !stopFirst) return fail('chatWorking', 'work runs in this chat: turn');
+      if (s.running) s.exit(0, true);
+      const shell = startChat(chatId, label);
+      return ok({ info: shell.info, source: shell.source });
+    },
     available: true,
     detect: async () => ok(has('terminal-none') ? NO_SHELLS : SHELLS),
     open: async (kind, cwd) => {
@@ -188,6 +278,12 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
   };
 }
 
+function install(world: MockWorld): void {
+  if (!import.meta.env.DEV) return;
+  const ran = world.flags.has('ref') ? TESTED : null;
+  useShellPort(mockShells(world, ran));
+}
+
 export const terminal: MockArea = {
   flags: {
     terminal:
@@ -196,11 +292,14 @@ export const terminal: MockArea = {
     'terminal-refused': 'with `terminal`: no shell may start',
     'terminal-none': 'with `terminal`: no shell is installed',
     'terminal-gone': 'with `terminal`: the folder a shell is asked for is gone',
+    'chat-terminal': 'the first chat runs in its CLI in a terminal tab (the bar, Show terminal, /exit)',
   },
+  // After the chats are there: a chat's CLI may run at load.
+  seed: (world) => install(world),
+  reference: (world) => install(world),
   init: (world) => {
     if (!import.meta.env.DEV) return;
-    const ran = world.flags.has('ref') ? TESTED : null;
-    useShellPort(mockShells((flag) => world.flags.has(flag), ran));
+    if (world.flags.has('empty')) install(world);
     // Once the chats are there: the shell starts in the folder of the project in view.
     if (world.flags.has('terminal')) later(0, () => layout.toggleTerminal());
   },

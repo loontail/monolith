@@ -1,13 +1,17 @@
 <script lang="ts">
-  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13): a notice, the checklist, the queue,
-  // and under them one thing: the composer, or in its place the card that waits for the user. A card
-  // that comes while the user types waits for a pause (H6); what was typed stays and comes back.
+  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13, 2.14): a notice, the checklist, the
+  // queue, and under them one thing: the composer, or in its place the card that waits for the user,
+  // or the bar of a chat that takes no message (archived, open in the terminal). A card that comes
+  // while the user types waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
+  import { Archive, Terminal } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { sessions } from '$lib/stores';
+  import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import InteractionCard from '../../cards/InteractionCard.svelte';
   import ChatComposer from '../ChatComposer.svelte';
+  import ComposerBar from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
   import QueueList from './QueueList.svelte';
   import TodoLine from './TodoLine.svelte';
@@ -18,6 +22,7 @@
   }
 
   let { chat, session }: Props = $props();
+  const t = i18n.t;
 
   /** A pause in typing, and how long a card waits for one at most. */
   const PAUSE_MS = 900;
@@ -86,7 +91,28 @@
   <ComposerNotice {chat} {session} />
   <TodoLine {session} />
   <QueueList {session} />
-  {#if place}
+  {#if chat.session.archived}
+    <ComposerBar
+      icon={Archive}
+      text={t('lifecycle.bar.archived')}
+      action={{
+        label: t('lifecycle.unarchive'),
+        busy: chatActions.busy.has(chat.session.id),
+        onclick: () => void chatActions.unarchive(chat.session.id),
+      }}
+      data-bar="archived"
+    />
+  {:else if session.timeline.terminal !== null}
+    <ComposerBar
+      icon={Terminal}
+      text={t('lifecycle.bar.terminal')}
+      action={{
+        label: t('lifecycle.bar.showTerminal'),
+        onclick: () => void chatActions.showTerminal(chat.session.id),
+      }}
+      data-bar="terminal"
+    />
+  {:else if place}
     <div class="max-h-[min(60vh,560px)] overflow-y-auto rounded-xl">
       {#key place.request.id}
         <InteractionCard entry={place} focus={sessions.focusRequest === place.request.id} />

@@ -7,7 +7,6 @@ import type {
   AccountSettings_Serialize,
   AutostartView_Serialize,
   FolderRule_Serialize,
-  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
   DefaultLoginView_Serialize,
@@ -39,8 +38,6 @@ import type {
 export type {
   AccountKind,
   ProjectDefault,
-  Shell,
-  ShellCommand,
   BackgroundResult,
   Busy,
   BusySession,
@@ -152,8 +149,6 @@ export type FolderRule = FolderRule_Serialize;
 /** The folder rules and the project defaults the user set. */
 export type AccountSettings = AccountSettings_Serialize;
 export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
-/** "Continue in a terminal…": the command lines and whether Monolith holds the chat. */
-export type TerminalCommand = TerminalCommand_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.

@@ -13,6 +13,8 @@ export const SHELL_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
   cmd: 'terminal.shell.cmd',
   gitBash: 'terminal.shell.gitBash',
   wsl: 'terminal.shell.wsl',
+  // A chat's CLI is never a setting; where it is named, it is the agent.
+  chat: 'line.agent',
 };
 
 export function shellNameKey(kind: ShellKind): MessageKey {
@@ -26,6 +28,7 @@ export const TAB_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
   cmd: 'shell.terminal.cmd',
   gitBash: 'shell.terminal.gitBash',
   wsl: 'shell.terminal.wsl',
+  chat: 'line.agent',
 };
 
 export function tabShellKey(kind: ShellKind | null): MessageKey {

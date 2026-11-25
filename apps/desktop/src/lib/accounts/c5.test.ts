@@ -152,18 +152,13 @@ describe('C5: where an account can change (source scan)', () => {
     expect(SOURCES['components/composer/AccountChip.svelte']).toBeDefined();
   });
 
-  it('"Continue in another account…" exists only in the chip and the chat menu', () => {
+  it('"Continue in another account…" exists only in the account chip; the chat menu has none', () => {
     const offering = Object.keys(SOURCES).filter(
       (p) => !p.startsWith('i18n/') && SOURCES[p]?.includes("'account.chat.continueElsewhere'"),
     );
-    expect(offering.sort()).toEqual([
-      'components/accounts/ContinueAccountItem.svelte',
-      'components/composer/AccountChip.svelte',
-    ]);
-    const registering = Object.keys(SOURCES).filter((p) =>
-      /import ContinueAccountItem\b/u.test(SOURCES[p] ?? ''),
-    );
-    expect(registering).toEqual(['components/chat/header/slots.ts']);
+    expect(offering.sort()).toEqual(['components/composer/AccountChip.svelte']);
+    expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
+    expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);
     const chips = Object.keys(SOURCES).filter((p) => /import AccountChip\b/u.test(SOURCES[p] ?? ''));
     expect(chips).toEqual(['components/composer/slots.ts']);
   });

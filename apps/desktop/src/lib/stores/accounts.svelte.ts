@@ -27,8 +27,6 @@ import {
   type ProjectId,
   type Result,
   type RuntimeStatus,
-  type SessionId,
-  type TerminalCommand,
 } from '$lib/runtime/types';
 import type { NoticeStore } from './notices.svelte';
 
@@ -50,8 +48,6 @@ export class AccountsStore {
   reloginConfirm = $state.raw<ProfileView | null>(null);
   /** The folder rules and the project defaults (W3-04): what new chats start with. */
   settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
-  /** The chat whose "Continue in a terminal…" dialog is open. */
-  terminalFor = $state<SessionId | null>(null);
   /** The views were asked for once (`load`), whatever the answer. */
   #settled = $state(false);
   readonly flow: AddAccountFlow;
@@ -194,19 +190,6 @@ export class AccountsStore {
     const view = result.data;
     this.views = this.views.map((v) => (v.profile.id === id ? view : v));
     return true;
-  }
-
-  /** "Continue in a terminal…": the command lines for the chat (a read). */
-  terminalCommand(id: SessionId): Promise<Result<TerminalCommand>> {
-    return call(() => this.#rt().sessions.terminalCommand(id));
-  }
-
-  openTerminal(id: SessionId): void {
-    this.terminalFor = id;
-  }
-
-  closeTerminal(): void {
-    this.terminalFor = null;
   }
 
   /** Both lists: the views here and the raw profiles of the sidebar and composer. */

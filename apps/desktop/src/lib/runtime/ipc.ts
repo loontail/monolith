@@ -391,11 +391,17 @@ export const ipcRuntime: Runtime = {
       run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     sendNow: (sessionId, itemId) => map(() => commands.sessionSendNow(sessionId, itemId), sendResultOf),
-    archive: (sessionId, archived) => run(() => commands.sessionArchive(sessionId, archived)),
+    archive: (sessionId, archived, stop) => run(() => commands.sessionArchive(sessionId, archived, stop)),
+    unarchive: (sessionIds) => run(() => commands.sessionsUnarchive(sessionIds)),
+    keep: (sessionIds) => run(() => commands.sessionsKeep(sessionIds)),
+    onArchived: (handler) =>
+      follow(() =>
+        events.sessionsArchived.listen(({ payload }) => handler({ ids: payload.ids, first: payload.first })),
+      ),
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
+    exportShow: (path) => run(() => commands.sessionExportShow(path)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
-    terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
         () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),

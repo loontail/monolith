@@ -88,22 +88,6 @@ export const scenes = {
     await pause(page, 700);
   }),
 
-  // Stop chat while background work runs: what ends, with End process.
-  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
-  }),
-
-  // The chat menu's Stop with a background agent and a pending wakeup.
-  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
-    await pause(page, 900);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page, 500);
-  }),
-
   // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.
   'chat-bg-refusal': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
     await pause(page, 600);

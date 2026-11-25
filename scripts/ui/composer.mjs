@@ -249,11 +249,6 @@ export const scenes = {
     await pickChip(page, 'Model', '[data-model="fable"]');
     await pause(page, 300);
   }),
-  'session-popover': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await openSessionDetails(page);
-    await pause(page, 400);
-  }),
   'slash-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 700);
     await chatBox(page).click();

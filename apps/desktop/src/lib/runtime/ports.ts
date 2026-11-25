@@ -15,7 +15,6 @@ import type {
   AccountKind,
   AccountSettings,
   FolderRule,
-  TerminalCommand,
   ApplyOutcome,
   AutostartView,
   BackgroundResult,
@@ -282,10 +281,20 @@ export interface SessionPort {
    */
   sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
   /**
-   * -> `session_archive(sessionId, archived)`: the chat moves to the sidebar's Archived
-   * section, or back (W3-08). Nothing reaches a CLI.
+   * -> `session_archive(sessionId, archived, stop)`: the chat leaves the side bar and the strip,
+   * or comes back (chat.md 2.15). An idle process ends quietly; work that runs (a turn, an open
+   * card, background tasks, a schedule, its terminal) is refused with `chatWorking` unless
+   * `stop`, the answer of "Stop and archive?".
    */
-  archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
+  archive(sessionId: SessionId, archived: boolean, stop: boolean): Promise<Result<null>>;
+  /**
+   * -> `sessions_unarchive(ids)`: Undo of the archive pass's notice; the chats come back.
+   */
+  unarchive(sessionIds: SessionId[]): Promise<Result<null>>;
+  /** -> `sessions_keep(ids)`: the chats in the strip, whenever it changes; no pass archives them. */
+  keep(sessionIds: SessionId[]): Promise<Result<null>>;
+  /** `sessions-archived`: a pass archived chats not used for "Archive after". */
+  onArchived(handler: (archived: { ids: SessionId[]; first: boolean }) => void): () => void;
   /**
    * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
    * process is stopped first; the chat, its history and attachments leave Monolith. The
@@ -298,16 +307,15 @@ export interface SessionPort {
    */
   exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
+   * -> `session_export_show(path)`: "Show in Explorer" on the export's notice; only a file an
+   * export of this run wrote (`notExported`).
+   */
+  exportShow(path: string): Promise<Result<null>>;
+  /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
-  /**
-   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
-   * lines that resume the chat in the user's own terminal, and whether Monolith's process
-   * holds the conversation. A read; the UI shows the line, the user copies it.
-   */
-  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
   /**
    * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
    * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat

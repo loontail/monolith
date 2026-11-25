@@ -1,7 +1,8 @@
 <script lang="ts">
   // A divider of the conversation: the context was compacted, the chat goes on in another account,
-  // its history is a parent's up to here, or a summary of it started another chat.
-  import { Button, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
+  // its CLI ran in a terminal until here, its history is a parent's up to here, or a summary of it
+  // started another chat.
+  import { Button, Divider, ErrorState, LoadingState, Pressable, Tip } from '$lib/components/ui';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -50,6 +51,17 @@
         <Button variant="ghost" size="sm" onclick={onUndo} data-undo-move>{t('divider.undo')}</Button>
       {/if}
     </div>
+  {:else if divider.kind === 'terminal'}
+    <!-- What happened there is in the CLI's own history, not in this transcript (chat.md 2.14). -->
+    <Tip text={t('divider.terminalHint', { agent: t('line.agent') })}>
+      {#snippet children({ props })}
+        <Divider
+          {...props}
+          label={t('divider.terminal', { time: formatStamp(divider.item.at) })}
+          data-measure="chat-divider"
+        />
+      {/snippet}
+    </Tip>
   {:else if divider.kind === 'parent'}
     {#if divider.error !== null}
       <ErrorState scale="row" text={t('divider.failed', { title: divider.title, reason: divider.error })} />

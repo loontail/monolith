@@ -7,6 +7,7 @@ import {
   framesP95,
   longestFrame,
   mock,
+  chatMenuItem,
   openChatMenu,
   openWork,
   pause,
@@ -176,33 +177,99 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // The menu, renaming, branching and the states of a chat (CH-4 restyles them).
+  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.14, 2.15).
   'chat-menu': mock('demo,open:m1', async (page) => {
-    await openChatMenu(page);
-  }),
-  'chat-delete': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Delete/ }).click();
-    await pause(page, 500);
   }),
-  'chat-compact': mock('demo,open:m1', async (page) => {
+  'chat-menu-light': mock('demo,theme:light,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Compact now/ }).click();
-    await pause(page, 400);
-    await page.locator('[data-compact-dialog] textarea').fill('the resize limits and the open questions');
-    await pause(page, 300);
+  }),
+  // An empty chat: Branch, Open in terminal and Export say why they wait.
+  'chat-menu-new': mock('demo,open:m6', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Branch/ }).hover();
+    await pause(page, 900);
+  }),
+  'chat-menu-archived': mock('demo,archived,open:m3', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
   }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await renameChat(page);
     await pause(page, 300);
   }),
-  'branch-dialog': mock('demo,open:m1', async (page) => {
+  // Archive at once: New chat of the project, the notice with Undo.
+  'chat-archive': mock('demo,open:m2', async (page) => {
     await pause(page, 600);
-    await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
-    await pause(page, 400);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 900);
+  }),
+  // While a turn runs it asks first and lists what stops.
+  'chat-archive-ask': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  'chat-archive-ask-light': mock('demo,queued,theme:light,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Archive/);
+    await pause(page, 600);
+  }),
+  // An archived chat opened from Search: the bar in place of the composer.
+  'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
+  'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
+  // The first archive pass says so once, with Undo.
+  'chat-archive-pass': mock('demo,archive-pass', (page) => pause(page, 1800)),
+  'chat-export': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Export/);
+    await pause(page, 900);
+  }),
+  'chat-delete': mock('demo,archived,open:m3', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Delete/);
+    await pause(page, 500);
+  }),
+  // Open in terminal: the chat's CLI in a tab of the panel, the bar in place of the composer.
+  'chat-terminal-open': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Open in terminal/);
+    await page.locator('[data-bar="terminal"]').waitFor();
+    await pause(page, 900);
+  }),
+  'chat-terminal-ask': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 900);
+    await chatMenuItem(page, /^Open in terminal/);
+    await pause(page, 600);
+  }),
+  // Open since before the window: Show terminal brings its tab.
+  'chat-terminal': mock('demo,chat-terminal,open:m1', async (page) => {
+    await page.locator('[data-bar="terminal"]').waitFor();
+    await pause(page, 600);
+  }),
+  'chat-terminal-light': mock('demo,chat-terminal,theme:light,open:m1', async (page) => {
+    await page.locator('[data-bar="terminal"]').waitFor();
+    await pause(page, 600);
+  }),
+  'chat-terminal-show': mock('demo,chat-terminal,open:m1', async (page) => {
+    await page.locator('[data-bar="terminal"]').waitFor();
+    await page.getByRole('button', { name: 'Show terminal' }).click();
+    await pause(page, 900);
+  }),
+  // Its end: the composer comes back under "Continued in the terminal".
+  'chat-terminal-end': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await chatMenuItem(page, /^Open in terminal/);
+    await page.locator('[data-bar="terminal"]').waitFor();
+    await pause(page, 600);
+    await page.keyboard.type('/exit');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-divider="terminal"]').waitFor();
+    await scrollChat(page, 1);
+    await pause(page, 600);
   }),
   // Branch from here is in the menu of the chat's last message.
   'branch-here': mock('demo,open:m1', async (page) => {

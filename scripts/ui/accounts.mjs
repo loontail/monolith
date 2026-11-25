@@ -98,12 +98,6 @@ export const scenes = {
     await pause(page, 600);
     await openChatMenu(page);
   }),
-  'account-terminal': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Continue in a terminal/ }).click();
-    await pause(page, 600);
-  }),
   'policy-account': mock('policy,accounts', async (page) => {
     await openSettings(page, 'AI accounts');
     await pause(page, 300);

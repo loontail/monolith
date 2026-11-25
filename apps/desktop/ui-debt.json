@@ -1,5 +1,5 @@
 {
-  "max": 154,
+  "max": 142,
   "files": [
     "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
@@ -13,10 +13,7 @@
     "src/lib/components/accounts/AccountSignIn.svelte",
     "src/lib/components/accounts/AccountsSection.svelte",
     "src/lib/components/accounts/AddAccountDialog.svelte",
-    "src/lib/components/accounts/ContinueAccountItem.svelte",
     "src/lib/components/accounts/FolderRules.svelte",
-    "src/lib/components/accounts/TerminalDialog.svelte",
-    "src/lib/components/accounts/TerminalItem.svelte",
     "src/lib/components/activity/ActivityTab.svelte",
     "src/lib/components/activity/ScheduledSection.svelte",
     "src/lib/components/activity/TaskOutput.svelte",
@@ -40,14 +37,7 @@
     "src/lib/components/chat/PathMenu.svelte",
     "src/lib/components/chat/PathsHarness.svelte",
     "src/lib/components/chat/TrustDialog.svelte",
-    "src/lib/components/chat/branch/BranchDialog.svelte",
-    "src/lib/components/chat/branch/BranchItem.svelte",
-    "src/lib/components/chat/header/ChatMenu.svelte",
-    "src/lib/components/chat/header/RenameItem.svelte",
-    "src/lib/components/chat/header/StopItem.svelte",
-    "src/lib/components/chat/lifecycle/DeleteChatDialog.svelte",
     "src/lib/components/chat/lifecycle/GoalChip.svelte",
-    "src/lib/components/chat/lifecycle/LifecycleMenuItems.svelte",
     "src/lib/components/chat/panel/ChangesTab.svelte",
     "src/lib/components/chat/panel/FoldersTab.svelte",
     "src/lib/components/chat/panel/PanelEmpty.svelte",
@@ -150,9 +140,7 @@
     "src/lib/components/workspace/viewers/PreviewProblem.svelte",
     "src/lib/components/workspace/viewers/TableViewer.svelte",
     "src/lib/components/worktrees/CreateWorktreeDialog.svelte",
-    "src/lib/components/worktrees/OpenFolderItem.svelte",
     "src/lib/components/worktrees/RemoveWorktreeDialog.svelte",
-    "src/lib/components/worktrees/RemoveWorktreeItem.svelte",
     "src/lib/components/worktrees/WorktreeChip.svelte",
     "src/lib/slots/SlotHarness.svelte"
   ]
