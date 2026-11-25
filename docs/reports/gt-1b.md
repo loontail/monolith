@@ -1,6 +1,6 @@
 # GT-1b Git local operations, Undo and Redo, programs
 
-Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` (to 9148cf2) merged. Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
+Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 landed, to 664ff14) and `task/gp-1` merged; BP-1 and GP-1 ids, tables and events kept side by side (migrations 0006 and 0007). Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
 
 ## What is built
 
@@ -18,8 +18,8 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` (to 
 | What | Result |
 |---|---|
 | `check.ps1 -Fast` (after the last merges) | all PASS |
-| `cargo test` monolith-git, -workspace, -store, -desktop (after the last merges) | git 257 of 258, desktop 477, workspace and store all; the one is gt-1a's peak of seven reads at once, missed once under load, passes alone 3 of 3. A gt-1a timing test was made robust (7be0b74) |
-| `pnpm -C apps/desktop test` (after the merge of DS-3) | 1965 and 92 passed |
+| `cargo test` monolith-git (before BP-1, which leaves it untouched), -core, -workspace, -store, -desktop (after the last merges) | git 257 of 258, desktop 483, core, workspace and store all; the one is gt-1a's peak of seven reads at once, missed once under load, passes alone 3 of 3. A gt-1a timing test was made robust (7be0b74) |
+| `pnpm -C apps/desktop test` (after the last merges) | 1995 and 92 passed |
 | Undo matrix: 32 operations (and a rebase, an outside commit, switch and merge, a first commit) from a work tree with a change, a staged file, a new file and CRLF; Undo gives back every byte of files, index, refs, stash list and HEAD, Redo the operation's result, Undo again | `git/tests/undo.rs` |
 | Line picks: 20 random files (CRLF, no final newline, non-UTF-8, autocrlf) stage, unstage block by block equal `git add`, discard equals the index | `patch.rs` |
 | No hook outside an operation's list runs; no program of a submodule runs (also with the user's `submodule.recurse`) | `programs.rs` |
