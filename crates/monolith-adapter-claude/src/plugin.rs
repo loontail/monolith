@@ -107,10 +107,10 @@ pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
 
 /// The feature switch a chat's settings env may carry besides the guards, with its only value:
 /// Claude's task tools (TaskCreate, TaskUpdate, TaskList, TaskGet) for the checklist, set only
-/// while the profile's "Show Claude's checklist" switch is on (decision D7 (3), L17,
-/// amendments HOOK-89). It goes in the per-session `--settings` env, never in the process env
-/// (an inherited value is stripped with every `CLAUDE_*` name, Appendix B step 2). It names a
-/// CLI feature, not the client (hard constraint 3).
+/// while the setting "Checklist" is on (amendments HOOK-89). It goes in the per-session
+/// `--settings` env, never in the process env (an inherited value is stripped with every
+/// `CLAUDE_*` name, Appendix B step 2). It names a CLI feature, not the client (hard
+/// constraint 3).
 pub const CHECKLIST_ENV: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
 
 /// The only key allowed under `permissions` (restriction-only rules).
@@ -204,8 +204,7 @@ pub struct SessionPlan<'a> {
     pub decision_timeout_s: u64,
     /// The user turned Ultracode on for this chat (`"ultracode": true`).
     pub ultracode: bool,
-    /// The profile's "Show Claude's checklist" switch is on: the settings env carries
-    /// [`CHECKLIST_ENV`] (D7 (3)). Off by default.
+    /// The setting "Checklist" is on: the settings env carries [`CHECKLIST_ENV`].
     pub checklist: bool,
     /// A worktree chat: Edit and Write are denied for the main checkout.
     pub main_checkout: Option<MainCheckout<'a>>,
@@ -740,7 +739,7 @@ mod tests {
         assert!(s["env"].get("CLAUDE_CONFIG_DIR").is_none());
         assert!(s["permissions"].get("allow").is_none());
         assert!(s.get("allowedHttpHookUrls").is_none());
-        // D7 (3): the checklist switch is off by default, so its name is absent.
+        // Without the setting "Checklist" its name is absent.
         assert!(s["env"].get(CHECKLIST_ENV.0).is_none());
 
         // The switch on: the settings env carries exactly "1", and the settings still pass.
@@ -813,7 +812,7 @@ mod tests {
         let mut v = base();
         v["env"]["CLAUDE_CONFIG_DIR"] = json!(r"C:\x");
         assert!(!check_settings(&v).is_empty());
-        // The checklist switch (D7 (3)) passes only as "1"; its sibling names do not pass.
+        // The checklist's switch passes only as "1"; its sibling names do not pass.
         let mut v = base();
         v["env"]["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = json!("1");
         assert_eq!(check_settings(&v), Vec::<String>::new());

@@ -182,7 +182,7 @@
   function signIn(): void {
     const view = accounts.view(chat.session.profileId);
     if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    else ui.openSettings('aiAccounts');
   }
 
   // Esc interrupts a running turn when focus is outside the composer (which handles it).
@@ -255,7 +255,7 @@
                   onRetry={() => void sessions.retry(id)}
                   onResend={() => void sessions.send(id)}
                   onSignIn={signIn}
-                  onOpenCli={() => ui.openSettings('commandLine')}
+                  onOpenCli={() => ui.openSettings('about')}
                   onReload={() => void sessions.reload(id)}
                 />
               </div>

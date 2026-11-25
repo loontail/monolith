@@ -6,7 +6,7 @@
   import { Button, Strip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, cli, settings } from '$lib/stores';
+  import { app, cli, settings, ui } from '$lib/stores';
   import { openLogs } from './actions';
   import { readAgain } from './start';
 
@@ -31,10 +31,12 @@
       list.push({ id: 'database', text: t('warning.runtime.databaseUnavailable'), action: 'logs' });
     else if (codes.has('settingsNotSaved'))
       list.push({ id: 'memory', text: t('warning.settingsNotSaved'), action: null });
-    if (settings.saveError)
+    // Settings, while it is open, says it on the row itself.
+    const reason = ui.settings.open ? undefined : [...settings.failed.values()].at(-1);
+    if (reason !== undefined)
       list.push({
-        id: `setting:${settings.saveError.message}`,
-        text: t('warning.saveFailed', { message: settings.saveError.message }),
+        id: `setting:${reason}`,
+        text: t('warning.saveFailed', { message: reason }),
         action: null,
       });
     return list.filter((problem) => !closed.has(problem.id));

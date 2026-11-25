@@ -74,7 +74,7 @@ describe('C5: refusals and limit notices offer no account', () => {
             [
               'Sign in',
               'Try again',
-              'Open Command line settings',
+              'Open Settings › About',
               'Stop idle chats of Work',
               // W2-10: a chat held by its background work stops itself, nothing else.
               'Stop',
@@ -157,7 +157,7 @@ describe('C5: where an account can change (source scan)', () => {
 
   it('refusal, limit, notice and warning UI never picks an account or the default', () => {
     const switching =
-      /setDefaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|accounts\.live|accounts\.list|HomeAccountChip/u;
+      /ui\.defaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|accounts\.live|accounts\.list|HomeAccountChip/u;
     const limitUi = Object.keys(SOURCES).filter(
       (p) =>
         p.startsWith('components/') &&
@@ -177,18 +177,18 @@ describe('C5: where an account can change (source scan)', () => {
     // Every file that reads limits or credits leaves accounts alone.
     for (const [path, text] of Object.entries(SOURCES))
       if (/rateLimit|creditsRequired|credits_required/u.test(text) && !path.startsWith('dev/'))
-        expect(text, path).not.toMatch(/setDefaultProfile|pickAccount|setProjectDefault/u);
+        expect(text, path).not.toMatch(/ui\.defaultProfile|pickAccount|setProjectDefault/u);
   });
 
   it('nothing writes the global default', () => {
-    const writers = Object.keys(SOURCES).filter((p) => /\.setDefaultProfile\(/u.test(SOURCES[p] ?? ''));
+    const writers = Object.keys(SOURCES).filter((p) => /\.set\('ui\.defaultProfile'/u.test(SOURCES[p] ?? ''));
     expect(writers).toEqual([]);
     for (const path of [
       'components/Composer.svelte',
       'components/composer/HomeAccountChip.svelte',
       'stores/home.svelte.ts',
     ])
-      expect(SOURCES[path], path).not.toMatch(/\.setDefaultProfile\(|defaultProfile\s*=[^=]/u);
+      expect(SOURCES[path], path).not.toMatch(/set\('ui\.defaultProfile'|defaultProfile\s*=[^=]/u);
   });
 
   it('nothing chooses an account by usage, limits or errors', () => {

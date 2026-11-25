@@ -9,7 +9,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { app, keymap, layout, ui } from '$lib/stores';
+import { app, keymap, layout, settings, ui } from '$lib/stores';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { UiStore } from '$lib/stores/ui.svelte';
 import { chat, project } from '$lib/testing';
@@ -155,10 +155,12 @@ describe('the side bar', () => {
   });
 
   it('shows the keys of Search as they are bound', async () => {
+    const saved = vi.spyOn(settings, 'set').mockResolvedValue(true);
     expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
     await keymap.put({ search: null });
     expect(textOf(row(show(), 'search'))).toBe('Search');
     await keymap.reset();
+    saved.mockRestore();
   });
 
   it('has one mark per state, with its name; an idle chat has none', () => {

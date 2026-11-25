@@ -41,7 +41,12 @@
   <span class="grid min-w-0 flex-1">
     <span id="{id}-label" class={cn('truncate', mono && 'mono')} use:fullText>{label}</span>
     {#if detail}
-      <span id="{id}-detail" class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}>
+      <!-- Why it was not done is read out when it comes. -->
+      <span
+        id="{id}-detail"
+        role={detailTone === 'error' ? 'alert' : undefined}
+        class={cn('min-w-0 text-label wrap-anywhere', toneText[detailTone])}
+      >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>
     {/if}

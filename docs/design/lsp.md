@@ -13,7 +13,7 @@ The user decided on 2026-11-24 (ide-program U2) that Monolith downloads and host
 | Network | `net.rs` (`Fetcher`) | the only HTTP client: HTTPS over SChannel, the entry's hosts, redirects checked per hop, caps |
 | Host | `host/` (`Host`, `HostRegistry`, `frame`) | one pipe child per server and folder, Content-Length framing with caps, stderr in memory |
 | IPC | `apps/desktop/src-tauri/src/lsp_manager.rs` | 17 commands (§5), the trust and confirmation gates for hosting |
-| UI | `lib/lsp/*`, `components/settings/languages/*`, `components/workspace/lsp/*` | Settings › Language servers, the prompt, the stores |
+| UI | `lib/lsp/*`, `components/settings/languages/*`, `components/workspace/lsp/*` | Settings › Editor and terminal, the prompt, the stores |
 | Dev script | `scripts/update-lsp-catalog.mjs` | proposes catalog updates from the publishers' records (dev only, real network) |
 
 ## 2. When the network is used
