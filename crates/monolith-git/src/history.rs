@@ -86,11 +86,13 @@ fn decorations(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The subject (its first lines up to a blank one, joined) and the rest.
+/// The subject (its first lines up to a blank one, joined) and the rest. Some programs commit
+/// Windows line ends; here lines end with a line feed.
 fn split_message(message: &str) -> (String, String) {
-    let message = message.trim();
-    let (subject, body) = message.split_once("\n\n").unwrap_or((message, ""));
-    (subject.split('\n').map(str::trim).collect::<Vec<_>>().join(" "), body.trim_matches('\n').trim_end().to_string())
+    let mut lines = message.trim().lines();
+    let subject: Vec<&str> = lines.by_ref().map(str::trim).take_while(|l| !l.is_empty()).collect();
+    let body: Vec<&str> = lines.collect();
+    (subject.join(" "), body.join("\n").trim_matches('\n').trim_end().to_string())
 }
 
 fn files(raw: Vec<ChangedFile>, untracked: bool) -> impl Iterator<Item = CommitFile> {
@@ -418,6 +420,8 @@ mod tests {
     fn messages_split_as_git_does() {
         assert_eq!(split_message("a\nb\n\nc\n\nd\n"), ("a b".into(), "c\n\nd".into()));
         assert_eq!(split_message("\n\nonly\n"), ("only".into(), String::new()));
+        assert_eq!(split_message("a\r\n\r\n b\r\nc\r\n"), ("a".into(), " b\nc".into()));
+        assert_eq!(split_message("a\n \t\nb\n\n\nc"), ("a".into(), "b\n\n\nc".into()));
         assert_eq!(split_message(""), (String::new(), String::new()));
         assert_eq!(decorations("HEAD -> refs/heads/x, tag: refs/tags/v1, HEAD"), ["refs/heads/x", "refs/tags/v1"]);
         assert!(decorations("").is_empty());

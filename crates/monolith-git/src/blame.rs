@@ -116,7 +116,7 @@ impl Parser {
                 commit.email = value.trim_start_matches('<').trim_end_matches('>').to_string();
             }
             "author-time" => commit.at = value.trim().parse().unwrap_or(0),
-            "summary" => commit.summary = value.to_string(),
+            "summary" => commit.summary = value.trim_end().to_string(),
             _ => {}
         }
     }
@@ -232,9 +232,13 @@ impl Git {
             return Ok(blame);
         }
         if list_is_missing(&out.stderr) {
-            let head = match self.run(&checkout.roots.top_level, &["rev-parse", "HEAD"], Kind::Read)? {
-                out if out.success() => out.text(),
-                _ => return Err(BlameError::NotTracked),
+            // Where the blame starts; of the saved file that is the commit below it.
+            let head = match rev {
+                Some(rev) => rev.to_string(),
+                None => match self.run(&checkout.roots.top_level, &["rev-parse", "HEAD"], Kind::Read)? {
+                    out if out.success() => out.text(),
+                    _ => return Err(BlameError::NotTracked),
+                },
             };
             let dir = Throwaway::make(checkout, &head)?;
             let identity = ProcessIdentity { env: dir.environment(checkout), ..ProcessIdentity::none() };
@@ -357,6 +361,13 @@ mod tests {
         let c = git.checkout(&repo).unwrap();
         let b = git.blame(&c, "f.txt", None).unwrap();
         assert!(b.commits[b.lines[2] as usize].uncommitted);
+        // Of a commit, also where HEAD names none.
+        git_ok(&git, &repo, &["symbolic-ref", "HEAD", "refs/heads/none"]);
+        let c = git.checkout(&repo).unwrap();
+        let b = git.blame(&c, "f.txt", Some(&indented)).unwrap();
+        assert_eq!(by_line(&b), ["indented", "indented"]);
+        assert!(matches!(git.blame(&c, "f.txt", None), Err(BlameError::NotTracked)));
+        git_ok(&git, &repo, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         let left = std::fs::read_dir(std::env::temp_dir())
             .unwrap()
             .filter_map(Result::ok)

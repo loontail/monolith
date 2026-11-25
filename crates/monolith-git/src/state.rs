@@ -230,7 +230,8 @@ impl Git {
     /// The whole message of HEAD.
     pub fn head_message(&self, dir: &Path) -> Result<String, GitError> {
         let out = self.read(dir, &["log", "-1", "--no-decorate", "--format=%B", "HEAD", "--"])?;
-        Ok(String::from_utf8_lossy(&out).trim_end().to_string())
+        // Some programs commit Windows line ends.
+        Ok(String::from_utf8_lossy(&out).trim_end().replace("\r\n", "\n"))
     }
 
     /// The branch had `upstream` (a commit) once and left it: it was amended or rebased after a
@@ -482,6 +483,10 @@ mod tests {
         assert_eq!(git.detached_label(&repo, &line.after).unwrap(), short(&line.after));
         git_ok(&git, &repo, &["tag", "v1.2"]);
         assert_eq!(git.detached_label(&repo, &line.after).unwrap(), "v1.2");
+        // Another program's line ends.
+        let crlf = "third\r\n\r\nBody\r\nmore\r\n";
+        git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", crlf]);
+        assert_eq!(git.head_message(&repo).unwrap(), "third\n\nBody\nmore");
     }
 
     #[test]
