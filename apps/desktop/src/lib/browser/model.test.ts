@@ -187,8 +187,9 @@ describe('keys in a page', () => {
       [key('Equal', { ctrlKey: true, key: '=' }), 'zoomIn'],
       [key('Equal', { ctrlKey: true, shiftKey: true, key: '+' }), 'zoomIn'],
       [key('NumpadAdd', { ctrlKey: true, key: '+' }), 'zoomIn'],
-      // A plus of its own, on a German keyboard.
+      // A plus of its own, and the minus where a US keyboard has its slash, on a German keyboard.
       [key('BracketRight', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      [key('Slash', { ctrlKey: true, key: '-' }), 'zoomOut'],
       [key('Minus', { ctrlKey: true, key: '-' }), 'zoomOut'],
       [key('NumpadSubtract', { ctrlKey: true, key: '-' }), 'zoomOut'],
       [key('Digit0', { ctrlKey: true, key: '0' }), 'zoomReset'],
@@ -209,11 +210,19 @@ describe('keys in a page', () => {
       key('Equal'),
       key('Minus', { ctrlKey: true, shiftKey: true, key: '_' }),
       key('Digit0', { ctrlKey: true, shiftKey: true, key: ')' }),
+      // A German keyboard's keys where a US one has its = and -.
+      key('Equal', { ctrlKey: true, key: 'Dead' }),
+      key('Minus', { ctrlKey: true, key: 'ß' }),
       key('F5', { shiftKey: true }),
       key('ArrowLeft', { altKey: true, shiftKey: true }),
       key('ArrowLeft', { altKey: true, ctrlKey: true }),
     ])
       expect(paneKey(none), JSON.stringify(none)).toBeNull();
+    // A digit's key stays the app's, also where the layout types a sign with it (Czech, French).
+    for (const sign of ['+', '-', '=']) {
+      const digit = key('Digit1', { ctrlKey: true, key: sign });
+      expect([paneKey(digit), action(digit)], sign).toEqual([null, 'chatTab']);
+    }
   });
 
   it('turns the chords a page hands over into the pane keys', () => {
