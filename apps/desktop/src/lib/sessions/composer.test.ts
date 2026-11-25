@@ -20,7 +20,6 @@ import {
 } from '$lib/runtime/types';
 import Composer from '$lib/components/Composer.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
 import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
 import OptionChips from '$lib/components/composer/OptionChips.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
@@ -29,7 +28,6 @@ import { sessions as appSessions } from '$lib/stores';
 import { chipView } from '$lib/stores/options.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
-import { chat as listItem } from '$lib/testing';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import type { Component } from 'svelte';
 
@@ -425,7 +423,6 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
     const markups = [
       show(ChatComposer, { session: s, chips: [] }),
       show(Composer, { homeChips: [] }),
-      render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body,
       render(WarningBanner, { props: { code: 'internalError', running: true, onStop: () => {} } }).body,
     ];
     expect(markups[0]).toContain('data-fable-confirm');
@@ -436,82 +433,6 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
     // No string of the dictionary offers it (a "never" sentence only informs).
     for (const [key, value] of Object.entries(en))
       if (!/\bnever\b/iu.test(value)) expect(value, key).not.toMatch(CREDITS_ACTION);
-  });
-});
-
-describe('the BT-05 banner', () => {
-  it('shows for runtimeFilesChanged and internalError with Stop while running, and names no account', async () => {
-    const { rt, emit } = runtime();
-    const store = new SessionsStore(() => rt, hooks(), noFrames);
-    await store.open('s1');
-    const s = store.get('s1') as LiveSession;
-    emit([ev('warning', { code: 'eventsDropped' }, { kind: { type: 'warning' } })]);
-    expect(s.parts.alerts.banner).toBeNull();
-    emit([ev('warning', { code: 'runtimeFilesChanged', message: 'x' }, { kind: { type: 'warning' } })]);
-    expect(s.parts.alerts.banner).toBe('runtimeFilesChanged');
-    const markup = render(WarningBanner, {
-      props: { code: 'runtimeFilesChanged', running: true, onStop: () => {} },
-    }).body;
-    expect(buttons(markup)).toEqual(['Stop the chat']);
-    expect(markup).toContain('role="alert"');
-    expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
-    expect(text(markup)).not.toMatch(/\baccount\b/iu);
-    const internal = render(WarningBanner, {
-      props: { code: 'internalError', running: false, onStop: () => {} },
-    }).body;
-    expect(buttons(internal)).toEqual([]);
-    expect(text(internal)).not.toMatch(/\baccount\b/iu);
-    // The process ends: its files go with it.
-    emit([ev('processExited', { exitCode: 0, stopRequested: true }, { kind: { type: 'processExited' } })]);
-    expect(s.parts.alerts.banner).toBeNull();
-    // An internal error stays for this run (the chat's sends are held).
-    emit([ev('warning', { code: 'internalError' }, { kind: { type: 'warning' } })]);
-    emit([ev('processExited', { exitCode: 0, stopRequested: true }, { kind: { type: 'processExited' } })]);
-    expect(s.parts.alerts.banner).toBe('internalError');
-  });
-
-  it('a replayed warning of a process that no longer runs shows nothing', async () => {
-    const { rt } = runtime(
-      {
-        attachEvents: vi.fn(async (_id, _after, onEvents) => {
-          onEvents([ev('warning', { code: 'internalError' }, { kind: { type: 'warning' } }), marker(false)]);
-          return ok(false);
-        }),
-      },
-      { running: false },
-    );
-    const store = new SessionsStore(() => rt, hooks(), noFrames);
-    await store.open('s1');
-    expect(store.get('s1')?.parts.alerts.banner).toBeNull();
-  });
-});
-
-describe('the Session popover and the account chip', () => {
-  it('lists the init’s servers with their status, the tools and the chat’s own account', () => {
-    const s = new LiveSession('s1');
-    s.running = true;
-    s.init = {
-      model: 'claude-opus-5-5',
-      permissionMode: 'default',
-      cwd: 'C:\\src\\p1',
-      commands: [],
-      tools: ['Read', 'Edit', 'Bash'],
-      mcpServers: [
-        { name: 'issue-tracker', status: 'connected', source: 'project' },
-        { name: 'docs-search', status: 'failed', source: null },
-      ],
-      effort: null,
-    };
-    const markup = render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body;
-    const shown = text(markup);
-    expect(markup).toContain('data-server="issue-tracker"');
-    expect(markup).toContain('data-server="docs-search"');
-    // W3-02a: the statuses read as words, from init until a view read the details.
-    expect(shown).toContain('issue-tracker Connected');
-    expect(shown).toContain('docs-search Failed');
-    expect(shown).toContain('3 tools');
-    expect(shown).toContain('Work');
-    expect(shown).not.toMatch(ACCOUNT_ACTIONS);
   });
 });
 

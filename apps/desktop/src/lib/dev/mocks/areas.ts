@@ -15,7 +15,7 @@ import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
-import { extensions } from './extensions';
+import { context } from './context';
 import { git } from './git';
 import { library } from './library';
 import { lsp } from './lsp';
@@ -62,8 +62,9 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   bypass,
   // After chat: it adds to m1's seeded history.
   usage,
-  // After chat: it adds m1's extension lists and MCP servers (W3-02a).
-  extensions,
+  // After chat: it adds m1's extension lists, MCP servers and hook runs; with `ref`, after
+  // reference, the Context panel's parts of its pictures.
+  context,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
   // Settings, Permissions: the rules of the settings files.

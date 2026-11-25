@@ -15,6 +15,7 @@ import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import type { MockArea } from './registry';
 import { Script } from './script';
+import { refTurn } from './context';
 import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
@@ -214,9 +215,10 @@ function firstTurn(s: Script): void {
 }
 
 /** The turn "Clamp terminal resize" is about, with the files the Changes panel lists. */
-function clampTurn(s: Script): void {
+function clampTurn(s: Script, calls?: (s: Script) => void): void {
   s.user('Clamp terminal resize to the runtime limits and cover it with a test.');
   s.status('working', 30);
+  calls?.(s);
   s.tool(
     'Edit',
     'edit',
@@ -682,7 +684,7 @@ function histories(world: MockWorld): void {
   const done = running(world, CHAT.done);
   const clamp = new Script(CHAT.done);
   firstTurn(clamp);
-  clampTurn(clamp);
+  clampTurn(clamp, refTurn);
   endNow(world, done, clamp);
 
   const limit = running(world, CHAT.limit);

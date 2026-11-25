@@ -15,6 +15,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { context } from './context';
 import { documents } from './documents';
 import { editor } from './editor';
 import { extensions } from './extensions';
@@ -64,6 +65,7 @@ export const EN_AREAS = {
   activity,
   bypass,
   extensions,
+  context,
   lifecycle,
   branch,
   terminal,

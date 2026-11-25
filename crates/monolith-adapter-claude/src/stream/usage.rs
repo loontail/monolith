@@ -68,8 +68,9 @@ const CATEGORY_KINDS: &[&str] = &["used", "free", "buffer", "deferred"];
 /// `agentText`): `{model, totalTokens, maxTokens, percentage, autoCompactThreshold?,
 /// autoCompactEnabled?, overLimit?, categories[{id?, name, tokens, kind}],
 /// memoryFiles[{path, type, tokens}], mcpTools[{name, serverName, tokens, loaded?}],
-/// mcpInstructions[{serverName, tokens}], agents[{agentType, source, tokens}],
-/// skills{total?, included?, tokens?, items[{name, source, pluginName?, tokens}]}}`.
+/// mcpInstructions[{serverName, tokens}], agents[{agentType, source, pluginId?, path?, tokens}],
+/// skills{total?, included?, tokens?, items[{name, source, pluginName?, pluginId?, path?,
+/// tokens}]}}`.
 pub fn context_usage(v: &Value) -> Value {
     let mut m = Map::new();
     put(&mut m, "model", json!(text(v, &["model"], MAX_NAME)));
@@ -125,13 +126,18 @@ pub fn context_usage(v: &Value) -> Value {
     if !instructions.is_empty() {
         m.insert("mcpInstructions".into(), Value::Array(instructions));
     }
+    let origin = |r: &mut Map<String, Value>, v: &Value| {
+        put(r, "pluginId", json!(text(v, &["pluginId", "plugin_id"], MAX_NAME)));
+        put(r, "path", json!(text(v, &["path"], MAX_PATH)));
+    };
     let agents: Vec<Value> = rows(v, &["agents"])
         .map(|a| {
-            json!({
-                "agentType": text(a, &["agentType", "agent_type"], MAX_NAME).unwrap_or_default(),
-                "source": text(a, &["source"], 64).unwrap_or_default(),
-                "tokens": count(a, &["tokens"]).unwrap_or(0),
-            })
+            let mut r = Map::new();
+            r.insert("agentType".into(), json!(text(a, &["agentType", "agent_type"], MAX_NAME).unwrap_or_default()));
+            r.insert("source".into(), json!(text(a, &["source"], 64).unwrap_or_default()));
+            origin(&mut r, a);
+            r.insert("tokens".into(), json!(count(a, &["tokens"]).unwrap_or(0)));
+            Value::Object(r)
         })
         .collect();
     m.insert("agents".into(), Value::Array(agents));
@@ -156,6 +162,7 @@ pub fn context_usage(v: &Value) -> Value {
             r.insert("name".into(), json!(text(k, &["name"], MAX_NAME).unwrap_or_default()));
             r.insert("source".into(), json!(text(k, &["source"], 64).unwrap_or_default()));
             put(&mut r, "pluginName", json!(text(k, &["pluginName", "plugin_name"], MAX_NAME)));
+            origin(&mut r, k);
             r.insert("tokens".into(), json!(count(k, &["tokens"]).unwrap_or(0)));
             Value::Object(r)
         })
@@ -283,13 +290,18 @@ mod tests {
             json!([{ "name": "mcp__issues__search", "serverName": "issues", "tokens": 410, "loaded": true }])
         );
         assert_eq!(p["mcpInstructions"], json!([{ "serverName": "issues", "tokens": 90 }]));
-        assert_eq!(p["agents"], json!([{ "agentType": "reviewer", "source": "projectSettings", "tokens": 120 }]));
+        assert_eq!(
+            p["agents"],
+            json!([{ "agentType": "reviewer", "source": "projectSettings", "pluginId": "p", "path": "x", "tokens": 120 }])
+        );
         assert_eq!(
             p["skills"],
-            json!({ "total": 4, "included": 3, "tokens": 600, "items": [{ "name": "release", "source": "plugin", "pluginName": "ship", "tokens": 200 }] })
+            json!({ "total": 4, "included": 3, "tokens": 600, "items": [
+                { "name": "release", "source": "plugin", "pluginName": "ship", "pluginId": "ship@m", "path": "y", "tokens": 200 }
+            ] })
         );
         let text = p.to_string();
-        for dropped in ["gridRows", "color", "messageBreakdown", "apiUsage", "SECRET", "pluginId", "\"path\":\"x\""] {
+        for dropped in ["gridRows", "color", "messageBreakdown", "apiUsage", "SECRET"] {
             assert!(!text.contains(dropped), "{dropped} in {text}");
         }
     }

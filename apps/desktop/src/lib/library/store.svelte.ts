@@ -23,7 +23,6 @@ import type {
   LibraryLists,
   LibraryOpen,
   LibraryPort,
-  LibraryReloadView,
   McpListView,
   McpProbeView,
 } from './port';
@@ -65,8 +64,6 @@ export class LibraryStore {
 
   flow = $state.raw<ActionFlow | null>(null);
   options = $state.raw<OptionsFlow | null>(null);
-  reloaded = $state.raw<LibraryReloadView | null>(null);
-  reloading = $state(false);
 
   mcpText = $state.raw<McpListView | null>(null);
   probe = $state.raw<McpProbeView | null>(null);
@@ -148,7 +145,6 @@ export class LibraryStore {
     this.flow = null;
     if (this.options) this.options.typed = {};
     this.options = null;
-    this.reloaded = null;
     this.mcpText = null;
     this.probe = null;
     this.mcpError = null;
@@ -201,7 +197,6 @@ export class LibraryStore {
     if (!profileId || this.flow?.phase === 'running') return;
     const flow = new ActionFlow(action, projectId, this.#gate());
     this.flow = flow;
-    this.reloaded = null;
     const result = await this.#deps.port().preview(profileId, projectId, action);
     if (this.flow !== flow) return;
     if (result.status === 'ok') {
@@ -319,17 +314,6 @@ export class LibraryStore {
     const result = await this.#deps.port().dismissOfficial(profileId);
     if (result.status === 'ok' && this.opened && this.profileId === profileId)
       this.opened = { ...this.opened, officialOffer: false };
-  }
-
-  /** "Reload in open chats of this account" (a click). */
-  async reloadChats(event: UserEvent): Promise<void> {
-    const profileId = this.profileId;
-    if (!clicked(event) || !profileId || this.reloading) return;
-    this.reloading = true;
-    const result = await this.#deps.port().reloadChats(profileId);
-    this.reloading = false;
-    if (result.status === 'ok') this.reloaded = result.data;
-    else if (this.flow) this.flow.error = result.error;
   }
 
   /** Opens a plugin's options (a click: the CLI is asked for them). */

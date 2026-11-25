@@ -228,7 +228,6 @@ impl ClaudeAdapter {
             ultracode: false,
             checklist: false,
             choices: None,
-            installed_plugins: None,
         };
         let generated = crate::plugin::generate_session(&plan)?;
         let mut args = generated.disallowed_tools_args();

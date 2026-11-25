@@ -20,12 +20,12 @@ use std::sync::Arc;
 
 use monolith_adapter_claude::extcli::{self, ExtFolder, LISTS_OFFLINE_VERIFIED};
 use monolith_adapter_claude::extfiles;
-use monolith_adapter_claude::structured::{ReloadKind, UserAction, ViewOpen};
+use monolith_adapter_claude::structured::{UserAction, ViewOpen};
 use monolith_core::library::{
     LibraryAction, LibraryFiles, LibraryLists, LibraryOutcome, LibraryPreview, LibraryScope, OFFICIAL_SOURCE,
     OptionsSaved, PluginOptions,
 };
-use monolith_core::{Profile, ProfileId, Project, ProjectId, SessionHandle, Timestamp};
+use monolith_core::{Profile, ProfileId, Project, ProjectId, Timestamp};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
@@ -212,6 +212,10 @@ pub async fn library_run(
     let (profile, folder) = plan(&rt, &profile_id, change_project(&action, project_id)).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
     let done = rt.adapter.ext_change(&by, &profile, &folder, &action, own_setup_confirmed).await?;
+    if done.ok && !matches!(&action, LibraryAction::MarketplaceAdd { .. }) {
+        // The account's chats restart with it, each at its next message.
+        rt.adapter.tools_changed(&profile_id);
+    }
     if done.ok && matches!(&action, LibraryAction::MarketplaceAdd { source } if source == OFFICIAL_SOURCE) {
         set_offered(&rt, &profile_id)?;
     }
@@ -249,7 +253,9 @@ pub async fn library_options_save(
     let rt = Arc::clone(&rt);
     let (profile, folder) = plan(&rt, &profile_id, project_id).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    Ok(rt.adapter.ext_save_options(&by, &profile, &folder, &plugin_id, &values, own_setup_confirmed).await?)
+    let done = rt.adapter.ext_save_options(&by, &profile, &folder, &plugin_id, &values, own_setup_confirmed).await?;
+    rt.adapter.tools_changed(&profile_id);
+    Ok(done)
 }
 
 /// "Not now" on the official-marketplace offer: it is not offered to this account again.
@@ -262,46 +268,6 @@ pub async fn library_official_dismiss(rt: State<'_, Arc<Runtime>>, profile_id: P
         set_offered(&rt, &profile_id)
     })
     .await
-}
-
-/// What "Reload in open chats of this account" did.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryReloadView {
-    /// Chats whose plugins were reloaded.
-    pub reloaded: u32,
-    /// Chats where Claude Code held the reload (it would re-read the conversation without
-    /// its cache): the chat's own Extensions tab asks.
-    pub held: u32,
-    /// Chats that refused or failed (busy, not ready).
-    pub failed: u32,
-}
-
-/// "Reload in open chats of this account", the user's click: `reload_plugins` with the hold
-/// on cache impact in every running chat of the account.
-#[tauri::command]
-#[specta::specta]
-pub async fn library_reload_chats(
-    rt: State<'_, Arc<Runtime>>,
-    profile_id: ProfileId,
-) -> Result<LibraryReloadView, CommandError> {
-    let by = UserAction::clicked("library_reload_chats");
-    let rt = Arc::clone(&rt);
-    let mut out = LibraryReloadView::default();
-    for live in rt.sessions.all() {
-        if live.chat.profile_id() != &profile_id || !live.chat.is_running() {
-            continue;
-        }
-        match live.chat.reload_extensions(&by, ReloadKind::Plugins, true).await {
-            Ok(Some(r)) if r.held => out.held += 1,
-            Ok(_) => out.reloaded += 1,
-            Err(e) => {
-                tracing::info!(profile = %profile_id, error = %e, "a chat did not reload its plugins");
-                out.failed += 1;
-            }
-        }
-    }
-    Ok(out)
 }
 
 /// `claude mcp list` as the CLI printed it.

@@ -18,7 +18,6 @@ import type {
   LibraryOutcome_Serialize,
   LibraryPlugin_Serialize,
   LibraryPreview_Serialize,
-  LibraryReloadView,
   LibraryScope,
   MarketplaceTier,
   McpListView,
@@ -47,7 +46,7 @@ export type ShownCommand = ShownCommand_Serialize;
 export type PluginOption = PluginOption_Serialize;
 export type PluginOptions = PluginOptions_Serialize;
 export type OptionsSaved = OptionsSaved_Serialize;
-export type { LibraryReloadView, LibraryScope, MarketplaceTier, McpListView, McpProbeView };
+export type { LibraryScope, MarketplaceTier, McpListView, McpProbeView };
 
 export interface LibraryPort {
   readonly available: boolean;
@@ -81,8 +80,6 @@ export interface LibraryPort {
   ): Promise<Result<OptionsSaved>>;
   /** -> `library_official_dismiss`: "Not now", once per account. */
   dismissOfficial(profileId: ProfileId): Promise<Result<null>>;
-  /** -> `library_reload_chats`: a click only. */
-  reloadChats(profileId: ProfileId): Promise<Result<LibraryReloadView>>;
   /** -> `library_mcp_list`: the CLI's text, never kept; a click only. */
   mcpList(profileId: ProfileId, projectId: ProjectId | null): Promise<Result<McpListView>>;
   /** -> `library_mcp_probe`: starts Claude Code without a message; a click only. */
@@ -110,7 +107,6 @@ export const ipcLibraryPort: LibraryPort = {
   saveOptions: (p, project, id, values, own) =>
     run(() => commands.libraryOptionsSave(p, project, id, values, own)),
   dismissOfficial: (p) => run(() => commands.libraryOfficialDismiss(p)),
-  reloadChats: (p) => run(() => commands.libraryReloadChats(p)),
   mcpList: (p, project) => run(() => commands.libraryMcpList(p, project)),
   mcpProbe: (p, project) => run(() => commands.libraryMcpProbe(p, project)),
 };
@@ -132,7 +128,6 @@ export const notConnectedLibrary: LibraryPort = {
   options: refuse,
   saveOptions: refuse,
   dismissOfficial: refuse,
-  reloadChats: refuse,
   mcpList: refuse,
   mcpProbe: refuse,
 };

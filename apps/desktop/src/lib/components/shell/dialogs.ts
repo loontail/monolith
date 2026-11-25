@@ -7,8 +7,8 @@ import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
 import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CommandPalette from '../CommandPalette.svelte';
-import CompactDialog from '../chat/CompactDialog.svelte';
 import BranchDialog from '../chat/branch/BranchDialog.svelte';
+import CompactDialog from '../context/CompactDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import UnsavedDialog from '../file/UnsavedDialog.svelte';
@@ -28,7 +28,6 @@ export interface AppDialog {
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: CommandPalette },
   { id: 'settings', component: SettingsWindow },
-  { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'link-account', component: LinkAccountDialog },
@@ -42,4 +41,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'compact', component: CompactDialog },
   { id: 'branch', component: BranchDialog },
   { id: 'account-terminal', component: TerminalDialog },
+  // Over the dialogs that ask for a change of the user's own setup.
+  { id: 'own-setup', component: OwnSetup },
 ];

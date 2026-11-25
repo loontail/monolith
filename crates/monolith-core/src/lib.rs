@@ -5,6 +5,7 @@
 
 pub mod adapter;
 pub mod browser_profile;
+pub mod context;
 pub mod error;
 pub mod events;
 pub mod extensions;
@@ -25,9 +26,10 @@ pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
 pub use browser_profile::BrowserProfile;
+pub use context::{ContextFileProblem, ContextFiles, ContextHook, FileProblemCode, HookKind, NamedScope, PluginInfo};
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
-pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
+pub use extensions::{ExtensionChange, ExtensionChoices};
 pub use git_profile::{
     ApiAccess, AssignmentSource, AssignmentState, GitAssignment, GitHost, GitProfile, HostKind, HostState,
     IdentityChoice, IdentityDrift, IdentitySource, KeyLines, KeyValues, RemoteProtocol, RepoIdentity, RepoRemote,

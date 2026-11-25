@@ -724,6 +724,14 @@ fn rules_of(doc: &Value) -> Vec<crate::rules::Rule> {
     out
 }
 
+/// The managed settings in force with their places, the strongest last (blocking; read like
+/// [`read_view`]; [`crate::context_files`]).
+pub(crate) fn managed_values(config: &PolicyConfig) -> Vec<(String, Value)> {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader).applied;
+    managed.into_iter().map(|d| (d.source.location, d.value)).collect()
+}
+
 // ---------------------------------------------------------------------------------------
 // MCP servers (W4-07): would the policy let this server be added?
 

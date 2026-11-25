@@ -14,6 +14,7 @@ import { bypassParsers } from './bypass';
 import { cardParsers } from './cards';
 import { conversationParsers } from './conversation';
 import { extensionParsers } from './extensions';
+import { hookParsers } from './hooks';
 import { lifecycleParsers } from './lifecycle';
 import { optionParsers } from './options';
 import { kindName, obj, str } from './read';
@@ -28,12 +29,11 @@ export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachm
 export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
 export type { ConversationEvent, MessageAttachment, TokenUsage, TurnOrigin } from './conversation';
-export { choicesOf, EMPTY_CHOICES, SKILL_STATES } from './extensions';
+export { choicesOf, EMPTY_CHOICES } from './extensions';
 export type {
   CatalogAgent,
   ExtensionChoices,
   ExtensionsEvent,
-  SkillState,
   LoadedInit,
   LoadedPlugin,
   McpServer,
@@ -43,6 +43,7 @@ export type {
   SessionCatalog,
   SlashCommand,
 } from './extensions';
+export type { HookEvent, HookOutcome } from './hooks';
 export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';
@@ -89,6 +90,7 @@ const AREAS = {
   usage: usageParsers,
   options: optionParsers,
   extensions: extensionParsers,
+  hooks: hookParsers,
   bypass: bypassParsers,
   attention: attentionParsers,
 };

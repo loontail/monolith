@@ -29,12 +29,25 @@ export interface ContextReport {
   memoryFiles: { path: string; type: string; tokens: number }[];
   mcpTools: { name: string; serverName: string; tokens: number; loaded: boolean | null }[];
   mcpInstructions: { serverName: string; tokens: number }[];
-  agents: { agentType: string; source: string; tokens: number }[];
+  agents: {
+    agentType: string;
+    source: string;
+    pluginId: string | null;
+    path: string | null;
+    tokens: number;
+  }[];
   skills: {
     total: number | null;
     included: number | null;
     tokens: number | null;
-    items: { name: string; source: string; pluginName: string | null; tokens: number }[];
+    items: {
+      name: string;
+      source: string;
+      pluginName: string | null;
+      pluginId: string | null;
+      path: string | null;
+      tokens: number;
+    }[];
   };
 }
 
@@ -168,7 +181,17 @@ export function contextReportOf(raw: Value | undefined): ContextReport | null {
     }),
     agents: list(p.agents).flatMap((raw) => {
       const a = obj(raw);
-      return a ? [{ agentType: text(a.agentType), source: text(a.source), tokens: count(a.tokens) }] : [];
+      return a
+        ? [
+            {
+              agentType: text(a.agentType),
+              source: text(a.source),
+              pluginId: str(a.pluginId),
+              path: str(a.path),
+              tokens: count(a.tokens),
+            },
+          ]
+        : [];
     }),
     skills: {
       total: num(skills.total),
@@ -182,6 +205,8 @@ export function contextReportOf(raw: Value | undefined): ContextReport | null {
                 name: text(k.name),
                 source: text(k.source),
                 pluginName: str(k.pluginName),
+                pluginId: str(k.pluginId),
+                path: str(k.path),
                 tokens: count(k.tokens),
               },
             ]

@@ -400,24 +400,49 @@ export const commands = {
 	 */
 	profileLimitsCheck: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_limits_check", { profileId }, options)),
 	/**
-	 *  The read of an Extensions view (the Extensions tab, the Session popover) that the user
-	 *  opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
-	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the
-	 *  answer arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks
-	 *  for nothing.
+	 *  What the files say about the chat: the account's settings, its folder's, the organization's, and
+	 *  the loaded plugins' (the latest init says which). No process starts; a chat that does not run
+	 *  reads the same. Refused: `notFound`, `slowFiles` (the folder did not answer in time).
+	 */
+	sessionContextFiles: (sessionId: SessionId, options?: InvokeOptions) => typedError<ContextFiles_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_context_files", { sessionId }, options)),
+	/**
+	 *  Where the editor opens a file that the chat's latest context report names. Refused:
+	 *  `notReported`, `notFound`, `denied`.
+	 */
+	contextOpenFile: (sessionId: SessionId, path: string, options?: InvokeOptions) => typedError<ContextFile, CommandError_Serialize>(__TAURI_INVOKE("context_open_file", { sessionId, path }, options)),
+	/**
+	 *  Starts the chat's process without a message, the user's click on Start in the Context panel.
+	 *  A chat that runs stays as it is. Refused like a send: `trustRequired`, `chatIdentityChanged`,
+	 *  `nothingToResume`, the account's and the policy's refusals.
+	 */
+	sessionWake: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_wake", { sessionId }, options)),
+	/**
+	 *  The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
+	 *  opens, its window comes back or a turn ended, then only the follow-ups the answer's `nextInMs`
+	 *  asks for. The runtime sends `mcp_status` only on its schedule; the answer arrives as
+	 *  `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
 	 */
 	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
 	/**
-	 *  An MCP server off or on for this chat, the user's click (W3-02b): kept in the chat's
-	 *  choices for every later launch (`deniedMcpServers`, and `disabledMcpjsonServers` for a
-	 *  project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
-	 *  writes `.claude.json`), the same click turns it off or on in the running CLI
-	 *  (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
-	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
-	 *  default login, until the user confirmed "This changes your own Claude Code setup outside
-	 *  Monolith"; D5).
+	 *  "Turn off here" and "Turn on here", the user's click: a plugin, a skill or an MCP server off for
+	 *  this chat, or on again. Kept for every later launch; a skill goes to the running process now, a
+	 *  server or a plugin with a restart at the chat's next message. No settings file is written.
+	 *  Refused without a write: `invalid`, `policyLocked`, `nothingToResume`; a CLI error reply is
+	 *  `controlRequestRefused`.
 	 */
-	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled, ownSetupConfirmed }, options)),
+	sessionExtensionsChoose: (sessionId: SessionId, change: ExtensionChange, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_choose", { sessionId, change }, options)),
+	/**
+	 *  Loads the chat's plugins again, the user's click on a failed plugin's Reload. Refused:
+	 *  `notRunning`, `controlRequestRefused`.
+	 */
+	sessionExtensionsReload: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_reload", { sessionId }, options)),
+	/**
+	 *  "Turn on" for a server that Claude Code itself keeps off for the project (`mcp_toggle`), the
+	 *  user's click; then one `mcp_status`. The CLI remembers it for the project, so on the adopted
+	 *  default login it asks once more (`ownSetupConfirm`; D5). Refused: `notRunning`,
+	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 */
+	sessionMcpEnable: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_enable", { sessionId, server, ownSetupConfirmed }, options)),
 	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
 	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
 	/**
@@ -439,37 +464,6 @@ export const commands = {
 	 *  (`terminal_close` cancels it).
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, ownSetupConfirmed, mode, cols, rows, onOutput, onEvents }, options)),
-	/**
-	 *  One change of the chat's extension choices, the user's click (W3-02b; module docs):
-	 *  a plugin off or on (on only when installed), a skill's state, every account connector
-	 *  off, an agent off, the output style. Kept for every later launch; plugins (with the held
-	 *  reload) and skills go to the running process now. Refused without a write: `invalid`,
-	 *  `policyLocked`, `nothingToResume`, `ownSetupConfirm` (a server's switch on the adopted default
-	 *  login); a CLI error reply is `controlRequestRefused`.
-	 */
-	sessionExtensionsChoose: (sessionId: SessionId, change: ExtensionChange_Deserialize, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_choose", { sessionId, change }, options)),
-	/**
-	 *  The plugins the chat's account has installed, as its CLI lists them in the chat's
-	 *  folder (an open Extensions view's read, once per open; `claude plugin list --json` with
-	 *  the profile's environment, under its CLI lock). Only ids, scopes, versions, the enabled
-	 *  flag and error counts come back; the plugins' server definitions are dropped unread.
-	 *  Refused: `trustRequired` (the folder is not trusted now), `authStillRunning`.
-	 */
-	sessionExtensionsPlugins: (sessionId: SessionId, options?: InvokeOptions) => typedError<InstalledPluginView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("session_extensions_plugins", { sessionId }, options)),
-	/**
-	 *  Reload plugins, skills or output styles, the user's click (the Extensions tab's Reload,
-	 *  or "Apply now" in the held-reload dialog: plugins with `hold: false`, which re-reads the
-	 *  conversation without its cache). Refused: `notRunning`, `controlRequestRefused`.
-	 */
-	sessionExtensionsReload: (sessionId: SessionId, what: ExtensionReload, hold: boolean, options?: InvokeOptions) => typedError<ReloadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_reload", { sessionId, what, hold }, options)),
-	/**
-	 *  "Apply now" for choices only a launch applies (agents, the output style, account
-	 *  connectors), the user's click in the restart dialog, which says approvals given in this
-	 *  chat will be asked again: the process ends and a new one resumes the conversation with
-	 *  the chat's choices. Refused without a write: `notRunning`, `chatBusy` (a turn, a card or
-	 *  background work), and the launch's own refusals.
-	 */
-	sessionExtensionsRestart: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_restart", { sessionId }, options)),
 	/**
 	 *  Opening the library for an account (and a project): its extension folders and settings
 	 *  keys, read from disk. No process starts and nothing is fetched.
@@ -499,11 +493,6 @@ export const commands = {
 	libraryOptionsSave: (profileId: ProfileId, projectId: ProjectId | null, pluginId: string, values: { [key in string]: string }, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<OptionsSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_options_save", { profileId, projectId, pluginId, values, ownSetupConfirmed }, options)),
 	/**  "Not now" on the official-marketplace offer: it is not offered to this account again. */
 	libraryOfficialDismiss: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("library_official_dismiss", { profileId }, options)),
-	/**
-	 *  "Reload in open chats of this account", the user's click: `reload_plugins` with the hold
-	 *  on cache impact in every running chat of the account.
-	 */
-	libraryReloadChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<LibraryReloadView, CommandError_Serialize>(__TAURI_INVOKE("library_reload_chats", { profileId }, options)),
 	/**
 	 *  `claude mcp list` on the user's click (it health-checks, so the account's stdio servers
 	 *  start). Refused: `trustRequired`.
@@ -1711,25 +1700,6 @@ export type BypassResult = {
 	permissionMode: string,
 };
 
-/**  What a held plugin reload would change. */
-export type CacheImpactView = CacheImpactView_Serialize | CacheImpactView_Deserialize;
-
-/**  What a held plugin reload would change. */
-export type CacheImpactView_Deserialize = {
-	serversAdded: string[],
-	serversRemoved: string[],
-	/**  `adds`, `may-add`, `removes` or `may-remove`. */
-	lspToolChange?: string | null,
-};
-
-/**  What a held plugin reload would change. */
-export type CacheImpactView_Serialize = {
-	serversAdded: string[],
-	serversRemoved: string[],
-	/**  `adds`, `may-add`, `removes` or `may-remove`. */
-	lspToolChange: string | null,
-};
-
 /**  The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it. */
 export type CadStatus = CadStatus_Serialize | CadStatus_Deserialize;
 
@@ -1848,9 +1818,9 @@ export type ChatOptions_Deserialize = {
 	 */
 	addDirs?: string[] | null,
 	/**
-	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
-	 *  written into every launch's generated settings; changed only through
-	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 *  The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+	 *  into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` (`None`: none).
 	 */
 	extensions?: ExtensionChoices_Deserialize | null,
 };
@@ -1871,9 +1841,9 @@ export type ChatOptions_Serialize = {
 	 */
 	addDirs: string[] | null,
 	/**
-	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
-	 *  written into every launch's generated settings; changed only through
-	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 *  The chat's extension choices (docs/design/extensions.md "Per-chat choices"), written
+	 *  into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` (`None`: none).
 	 */
 	extensions: ExtensionChoices_Serialize | null,
 };
@@ -1914,45 +1884,23 @@ export type Choice =
 /**  A program and arguments the user entered. */
 { kind: "custom"; program: string; args: string[] };
 
-/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+/**  What a choice did (`session_extensions_choose`). */
 export type ChoiceView = ChoiceView_Serialize | ChoiceView_Deserialize;
 
-/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+/**  What a choice did (`session_extensions_choose`). */
 export type ChoiceView_Deserialize = {
-	/**
-	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
-	 *  held: the user picks "Apply now" or "At the next start").
-	 */
-	applied: string,
 	/**  The chat's choices after the change. */
 	choices: ExtensionChoices_Deserialize,
-	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	/**  The running process lacks some of the choices: it restarts at the next message. */
 	pending: boolean,
-	/**  A held plugin reload's impact. */
-	cacheImpact?: CacheImpactView_Deserialize | null,
-	/**  Plugins turned on that the account does not have installed (not sent). */
-	skipped: string[],
-	/**  An MCP switch's live toggle: when the open view may read again. */
-	mcp?: McpViewReadView_Deserialize | null,
 };
 
-/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+/**  What a choice did (`session_extensions_choose`). */
 export type ChoiceView_Serialize = {
-	/**
-	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
-	 *  held: the user picks "Apply now" or "At the next start").
-	 */
-	applied: string,
 	/**  The chat's choices after the change. */
 	choices: ExtensionChoices_Serialize,
-	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	/**  The running process lacks some of the choices: it restarts at the next message. */
 	pending: boolean,
-	/**  A held plugin reload's impact. */
-	cacheImpact: CacheImpactView_Serialize | null,
-	/**  Plugins turned on that the account does not have installed (not sent). */
-	skipped: string[],
-	/**  An MCP switch's live toggle: when the open view may read again. */
-	mcp: McpViewReadView_Serialize | null,
 };
 
 /**  A key chord the host keeps (`key` is a Windows virtual-key code). */
@@ -2155,6 +2103,123 @@ export type ConflictView_Serialize = {
 	encoding: SaveEncoding | null,
 	/**  Conflict markers are left in it. */
 	markers: boolean,
+};
+
+/**  Where a file that a chat loaded opens. */
+export type ContextFile = {
+	root: RootInfo,
+	/**  Its place in the root; empty for a file that is a root of its own. */
+	path: string,
+};
+
+/**
+ *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
+ *  shown path, not by [`crate::SettingsPlace`]).
+ */
+export type ContextFileProblem = ContextFileProblem_Serialize | ContextFileProblem_Deserialize;
+
+/**
+ *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
+ *  shown path, not by [`crate::SettingsPlace`]).
+ */
+export type ContextFileProblem_Deserialize = {
+	/**  The file, as it is shown. */
+	file: string,
+	scope: ToolScope_Deserialize,
+	code: FileProblemCode,
+	line?: number | null,
+};
+
+/**
+ *  A file of a chat's layers that could not be read (a plugin's files too, so it is named by its
+ *  shown path, not by [`crate::SettingsPlace`]).
+ */
+export type ContextFileProblem_Serialize = {
+	/**  The file, as it is shown. */
+	file: string,
+	scope: ToolScope_Serialize,
+	code: FileProblemCode,
+	line: number | null,
+};
+
+/**  What the files say about one chat. */
+export type ContextFiles = ContextFiles_Serialize | ContextFiles_Deserialize;
+
+/**  What the files say about one chat. */
+export type ContextFiles_Deserialize = {
+	/**  In the order the CLI reads them: account, project, local, organization, plugins. */
+	hooks: ContextHook_Deserialize[],
+	/**  Skills the files turn off. */
+	skillsOff: NamedScope_Deserialize[],
+	/**  MCP servers the files turn off, by name. */
+	serversOff: NamedScope_Deserialize[],
+	plugins: PluginInfo_Deserialize[],
+	/**
+	 *  The account or the organization turns every hook off. (What a project says of it is
+	 *  overridden by the launch.)
+	 */
+	allHooksOff?: ToolScope_Deserialize | null,
+	problems: ContextFileProblem_Deserialize[],
+};
+
+/**  What the files say about one chat. */
+export type ContextFiles_Serialize = {
+	/**  In the order the CLI reads them: account, project, local, organization, plugins. */
+	hooks: ContextHook_Serialize[],
+	/**  Skills the files turn off. */
+	skillsOff: NamedScope_Serialize[],
+	/**  MCP servers the files turn off, by name. */
+	serversOff: NamedScope_Serialize[],
+	plugins: PluginInfo_Serialize[],
+	/**
+	 *  The account or the organization turns every hook off. (What a project says of it is
+	 *  overridden by the launch.)
+	 */
+	allHooksOff: ToolScope_Serialize | null,
+	problems: ContextFileProblem_Serialize[],
+};
+
+/**  One hook handler of the layers a chat reads. */
+export type ContextHook = ContextHook_Serialize | ContextHook_Deserialize;
+
+/**  One hook handler of the layers a chat reads. */
+export type ContextHook_Deserialize = {
+	/**  The same for the same handler at the same place of its file. */
+	id: string,
+	event: string,
+	/**  What of the event it is for; `None`: all of it. */
+	matcher?: string | null,
+	/**
+	 *  The script's or the program's own name, a host, or `server tool`; never an argument.
+	 *  Empty for a prompt or an agent.
+	 */
+	label: string,
+	kind: HookKind,
+	/**  How many arguments its command has. */
+	argCount: number,
+	scope: ToolScope_Deserialize,
+	/**  The file it is in, as it is shown (`.claude\settings.json`). */
+	file: string,
+};
+
+/**  One hook handler of the layers a chat reads. */
+export type ContextHook_Serialize = {
+	/**  The same for the same handler at the same place of its file. */
+	id: string,
+	event: string,
+	/**  What of the event it is for; `None`: all of it. */
+	matcher: string | null,
+	/**
+	 *  The script's or the program's own name, a host, or `server tool`; never an argument.
+	 *  Empty for a prompt or an agent.
+	 */
+	label: string,
+	kind: HookKind,
+	/**  How many arguments its command has. */
+	argCount: number,
+	scope: ToolScope_Serialize,
+	/**  The file it is in, as it is shown (`.claude\settings.json`). */
+	file: string,
 };
 
 export type DataColumn = {
@@ -2885,90 +2950,36 @@ export type Event_Serialize = {
 	raw: Value | null,
 };
 
-/**  One change of a chat's choices (a click in the Extensions views). */
-export type ExtensionChange = ExtensionChange_Serialize | ExtensionChange_Deserialize;
-
-/**  One change of a chat's choices (a click in the Extensions views). */
-export type ExtensionChange_Deserialize = 
-/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
-{ kind: "plugin"; id: string; on?: boolean | null } | 
-/**  `state: None` drops the chat's entry. */
-{ kind: "skill"; name: string; state?: SkillState | null } | 
-/**  An MCP server off for this chat, or on again. */
-{ kind: "server"; name: string; off: boolean } | 
-/**  Every account connector off for this chat, or back to the account's. */
-{ kind: "connectors"; off: boolean } | 
-/**  An agent off for this chat, or on again. */
-{ kind: "agent"; name: string; off: boolean } | 
-/**  The output style; `None` drops the chat's choice. */
-{ kind: "outputStyle"; style?: string | null };
-
-/**  One change of a chat's choices (a click in the Extensions views). */
-export type ExtensionChange_Serialize = 
-/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
-{ kind: "plugin"; id: string; on: boolean | null } | 
-/**  `state: None` drops the chat's entry. */
-{ kind: "skill"; name: string; state: SkillState | null } | 
-/**  An MCP server off for this chat, or on again. */
-{ kind: "server"; name: string; off: boolean } | 
-/**  Every account connector off for this chat, or back to the account's. */
-{ kind: "connectors"; off: boolean } | 
-/**  An agent off for this chat, or on again. */
-{ kind: "agent"; name: string; off: boolean } | 
-/**  The output style; `None` drops the chat's choice. */
-{ kind: "outputStyle"; style: string | null };
+/**  One change of a chat's choices ("Turn off here", "Turn on here"). */
+export type ExtensionChange = { kind: "plugin"; id: string; off: boolean } | { kind: "skill"; name: string; off: boolean } | { kind: "server"; name: string; off: boolean };
 
 /**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
 export type ExtensionChoices = ExtensionChoices_Serialize | ExtensionChoices_Deserialize;
 
 /**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
 export type ExtensionChoices_Deserialize = {
-	/**
-	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
-	 *  plugin with no entry follows the account's and the project's settings.
-	 */
-	plugins?: { [key in string]: boolean },
-	/**
-	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
-	 *  plugin).
-	 */
-	skills?: { [key in string]: SkillState },
+	/**  Plugins off for this chat, by id (`name@marketplace`). */
+	pluginsOff?: string[],
+	/**  Skills off for this chat, by name (not plugin skills: they follow their plugin). */
+	skillsOff?: string[],
 	/**
 	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
 	 *  the project's `.mcp.json`.
 	 */
 	serversOff?: { [key in string]: boolean },
-	/**  Every account connector off for this chat. */
-	connectorsOff?: boolean,
-	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
-	agentsOff?: string[],
-	/**  The chat's output style; `None` leaves the account's or the project's. */
-	outputStyle?: string | null,
 };
 
 /**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
 export type ExtensionChoices_Serialize = {
-	/**
-	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
-	 *  plugin with no entry follows the account's and the project's settings.
-	 */
-	plugins: { [key in string]: boolean },
-	/**
-	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
-	 *  plugin).
-	 */
-	skills: { [key in string]: SkillState },
+	/**  Plugins off for this chat, by id (`name@marketplace`). */
+	pluginsOff: string[],
+	/**  Skills off for this chat, by name (not plugin skills: they follow their plugin). */
+	skillsOff: string[],
 	/**
 	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
 	 *  the project's `.mcp.json`.
 	 */
 	serversOff: { [key in string]: boolean },
-	/**  Every account connector off for this chat. */
-	connectorsOff: boolean,
-	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
-	agentsOff: string[],
-	/**  The chat's output style; `None` leaves the account's or the project's. */
-	outputStyle: string | null,
 };
 
 /**  One extension file of the account or the project (read on open; no CLI process). */
@@ -3013,9 +3024,6 @@ export type ExtensionFile_Serialize = {
 	/**  Relative to its root (`skills\triage\SKILL.md`, `..\.claude\agents\a.md`). */
 	path: string,
 };
-
-/**  What `session_extensions_reload` reloads. */
-export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 
 /**  An editor a file can be handed to, and whether this computer has it. */
 export type ExternalApp = {
@@ -3099,6 +3107,11 @@ export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "
 
 /**  A settings file that cannot be read. */
 export type FileProblem = FileProblem_Serialize | FileProblem_Deserialize;
+
+/**  Why a file could not be read. */
+export type FileProblemCode = 
+/**  Not valid JSON (the problem's `line` says where), or no object. */
+"invalid" | "tooLarge" | "link" | "unreadable";
 
 /**  A settings file that cannot be read. */
 export type FileProblem_Deserialize = {
@@ -3906,6 +3919,9 @@ export type HookGroup_Serialize = {
 	program: string | null,
 };
 
+/**  What a hook handler is. */
+export type HookKind = "command" | "http" | "mcpTool" | "prompt" | "agent" | "other";
+
 export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
 
 export type HookPlan_Deserialize = {
@@ -4156,35 +4172,6 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
-};
-
-/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
-export type InstalledPluginView = InstalledPluginView_Serialize | InstalledPluginView_Deserialize;
-
-/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
-export type InstalledPluginView_Deserialize = {
-	/**  `name@marketplace`. */
-	id: string,
-	/**  The name part (what the chat's init lists). */
-	name: string,
-	scope?: string | null,
-	version?: string | null,
-	/**  On in the account's and the project's settings. */
-	enabled: boolean,
-	errors: number,
-};
-
-/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
-export type InstalledPluginView_Serialize = {
-	/**  `name@marketplace`. */
-	id: string,
-	/**  The name part (what the chat's init lists). */
-	name: string,
-	scope: string | null,
-	version: string | null,
-	/**  On in the account's and the project's settings. */
-	enabled: boolean,
-	errors: number,
 };
 
 /**  An installed version, as the UI shows it. */
@@ -4754,19 +4741,6 @@ export type LibraryPreview_Serialize = {
 	network: boolean,
 };
 
-/**  What "Reload in open chats of this account" did. */
-export type LibraryReloadView = {
-	/**  Chats whose plugins were reloaded. */
-	reloaded: number,
-	/**
-	 *  Chats where Claude Code held the reload (it would re-read the conversation without
-	 *  its cache): the chat's own Extensions tab asks.
-	 */
-	held: number,
-	/**  Chats that refused or failed (busy, not ready). */
-	failed: number,
-};
-
 /**  Where an install, a switch or a declaration lives (the CLI's `--scope`). */
 export type LibraryScope = 
 /**  The account's own settings: every project. */
@@ -5295,10 +5269,10 @@ export type McpTransport =
 /**  Server-sent events (deprecated by the protocol). */
 "sse";
 
-/**  What an Extensions view's call (or an MCP click) did. */
+/**  What a Context panel's call (or an MCP click) did. */
 export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
 
-/**  What an Extensions view's call (or an MCP click) did. */
+/**  What a Context panel's call (or an MCP click) did. */
 export type McpViewReadView_Deserialize = {
 	/**  `mcp_status` was written now. */
 	asked: boolean,
@@ -5306,7 +5280,7 @@ export type McpViewReadView_Deserialize = {
 	nextInMs?: number | null,
 };
 
-/**  What an Extensions view's call (or an MCP click) did. */
+/**  What a Context panel's call (or an MCP click) did. */
 export type McpViewReadView_Serialize = {
 	/**  `mcp_status` was written now. */
 	asked: boolean,
@@ -5360,6 +5334,18 @@ export type ModelInfo_Serialize = {
 	supportsAdaptiveThinking: boolean,
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
+};
+
+export type NamedScope = NamedScope_Serialize | NamedScope_Deserialize;
+
+export type NamedScope_Deserialize = {
+	name: string,
+	scope: ToolScope_Deserialize,
+};
+
+export type NamedScope_Serialize = {
+	name: string,
+	scope: ToolScope_Serialize,
 };
 
 export type NotebookCell = NotebookCell_Serialize | NotebookCell_Deserialize;
@@ -5750,6 +5736,25 @@ export type PlanWindow_Serialize = {
 	resetsAt: Timestamp | null,
 	/**  When it was reported (the event's time). */
 	observedAt: Timestamp,
+};
+
+/**  A loaded plugin's own facts. */
+export type PluginInfo = PluginInfo_Serialize | PluginInfo_Deserialize;
+
+/**  A loaded plugin's own facts. */
+export type PluginInfo_Deserialize = {
+	name: string,
+	version?: string | null,
+	/**  Its marketplace, else its folder. */
+	from?: string | null,
+};
+
+/**  A loaded plugin's own facts. */
+export type PluginInfo_Serialize = {
+	name: string,
+	version: string | null,
+	/**  Its marketplace, else its folder. */
+	from: string | null,
 };
 
 /**  One option a plugin declares (`plugin configure --json`). */
@@ -6628,27 +6633,6 @@ export type RegistryPage_Serialize = {
 	cached: boolean,
 	/**  Entries that could not be read and were left out. */
 	skipped: number,
-};
-
-/**  What a reload did. */
-export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
-
-/**  What a reload did. */
-export type ReloadView_Deserialize = {
-	/**  A plugin reload the CLI held (the dialog asks again). */
-	held: boolean,
-	cacheImpact?: CacheImpactView_Deserialize | null,
-	/**  Plugin load errors the CLI counted. */
-	errorCount: number,
-};
-
-/**  What a reload did. */
-export type ReloadView_Serialize = {
-	/**  A plugin reload the CLI held (the dialog asks again). */
-	held: boolean,
-	cacheImpact: CacheImpactView_Serialize | null,
-	/**  Plugin load errors the CLI counted. */
-	errorCount: number,
 };
 
 export type RemoteGroup = RemoteGroup_Serialize | RemoteGroup_Deserialize;
@@ -8196,17 +8180,6 @@ export type SiteRule = {
 	allow: boolean,
 };
 
-/**  How a skill is offered (the four states of the CLI's `skillOverrides`). */
-export type SkillState = 
-/**  Listed to the model and in the `/` menu (the default). */
-"on" | 
-/**  Listed by name only (its description left out of the listing). */
-"name-only" | 
-/**  Only the user can invoke it; the model does not see it. */
-"user-invocable-only" | 
-/**  Not offered at all. */
-"off";
-
 /**  How a host is reached over SSH. */
 export type SshAuth = SshAuth_Serialize | SshAuth_Deserialize;
 
@@ -8601,20 +8574,30 @@ export type TipKind =
 
 export type ToolScope = ToolScope_Serialize | ToolScope_Deserialize;
 
-/**  Whose a row is. */
-export type ToolScopeKind = "user" | "project" | "local" | "managed";
+/**  Whose a row is: where a hook, a skill, a server, a plugin or a rule is set up. */
+export type ToolScopeKind = 
+/**  The account's own settings: every project. */
+"user" | 
+/**  The project's shared settings. */
+"project" | 
+/**  The project's settings of this computer. */
+"local" | 
+/**  The organization's. */
+"managed" | 
+/**  A plugin's. */
+"plugin";
 
 export type ToolScope_Deserialize = {
 	kind: ToolScopeKind,
 	projectId?: ProjectId | null,
-	/**  The project's name; empty where the kind says all. */
+	/**  The project's name, or the plugin's; empty where the kind says all. */
 	label: string,
 };
 
 export type ToolScope_Serialize = {
 	kind: ToolScopeKind,
 	projectId: ProjectId | null,
-	/**  The project's name; empty where the kind says all. */
+	/**  The project's name, or the plugin's; empty where the kind says all. */
 	label: string,
 };
 

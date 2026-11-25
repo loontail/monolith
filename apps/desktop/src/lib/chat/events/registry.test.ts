@@ -85,9 +85,12 @@ describe('event parser registry (W2-00b)', () => {
         // W3-02a (docs/design/extensions.md).
         'mcpStatusChanged',
         'sessionCatalogChanged',
-        // W3-02b (docs/design/extensions.md "Per-chat choices").
+        // CT-1 (context-tools.md 6.4): the chat's own choices, and a failed plugin's Reload.
         'extensionChoicesChanged',
-        'extensionsReloaded',
+        'pluginsReloaded',
+        // CT-2 (context-tools.md 6.1): hook runs, and the live reason of one that failed.
+        'hookRun',
+        'hookProblem',
       ].sort(),
     );
   });
@@ -106,6 +109,13 @@ describe('event parser registry (W2-00b)', () => {
       ts: 10,
       itemId: null,
       type: 'processStarted',
+      cliVersion: null,
+      resumed: false,
+      cwd: null,
+      permissionMode: null,
+      model: null,
+      effort: null,
+      addDirs: [],
     });
     expect(chatEvent(event('commandsChanged', { commands: ['review'] }))?.type).toBe('commands');
     for (const kind of ['somethingNew', 'toString', 'constructor', '__proto__', 'hasOwnProperty'])

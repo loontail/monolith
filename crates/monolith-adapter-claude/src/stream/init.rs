@@ -1,7 +1,7 @@
 //! `system/init` and the `initialize` response: the vendor session, the launch checks,
 //! the slash commands and the model catalog (docs/design/chat-structured.md §1-§2).
 
-use monolith_core::{AccountPlan, EventKind, PlanKind, Timestamp};
+use monolith_core::{AccountPlan, Event, EventKind, PlanKind, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::{Mapped, Signal, StreamMapper, clean_text, s, truncate};
@@ -79,6 +79,12 @@ impl StreamMapper {
             out.signals.push(Signal::PermissionMode(m));
         }
     }
+}
+
+/// The init among `events`, if one is: the stored one, or the one that repeats it.
+pub fn init_event(events: &[Event]) -> Option<&Event> {
+    let init = |e: &&Event| matches!(e.kind, EventKind::VendorSessionStarted | EventKind::SessionInfo);
+    events.iter().filter(init).find(|e| e.payload["source"] == "init")
 }
 
 /// `[{name, description, argumentHint, aliases?, builtin, origin}]` from SlashCommand

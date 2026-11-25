@@ -95,6 +95,6 @@ export { default as CodeBlock } from './CodeBlock.svelte';
 export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
-export { copied } from './copied.svelte';
+export { copied, type Copied } from './copied.svelte';
 export { fullText } from './text';
 export type * from './types';

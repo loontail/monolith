@@ -165,7 +165,6 @@ describe('the lifecycle menus', () => {
 
   it('the chat menu has the session commands; the row menu does not', () => {
     expect(ids(lifecycleActions(chatItem(), null, 'header'))).toEqual([
-      'compact',
       'recap',
       'copyId',
       'openFolder',
@@ -188,9 +187,9 @@ describe('the lifecycle menus', () => {
 
   it('the session commands wait for the turn', () => {
     const working = lifecycleActions(chatItem(), { running: true, working: true, busy: false }, 'header');
-    const compact = working.find((a) => a.id === 'compact');
-    expect(compact?.disabled).toBe(true);
-    expect(compact?.hint).toBe('lifecycle.afterTurn');
+    const recap = working.find((a) => a.id === 'recap');
+    expect(recap?.disabled).toBe(true);
+    expect(recap?.hint).toBe('lifecycle.afterTurn');
     const idle = lifecycleActions(chatItem(), { running: true, working: false, busy: false }, 'header');
     expect(idle.find((a) => a.id === 'recap')?.disabled).toBe(false);
     // Nothing without a runtime; Copy session id needs an id.

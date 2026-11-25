@@ -344,10 +344,6 @@ function port(world: MockWorld): LibraryPort {
       offered = false;
       return ok(null);
     },
-    reloadChats: async () => {
-      await wait(200);
-      return ok({ reloaded: 1, held: 1, failed: 0 });
-    },
     mcpList: async () => {
       await wait(200);
       return ok({

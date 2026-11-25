@@ -194,7 +194,6 @@ function fakePort(over: { ownSetup?: boolean; policyLocked?: boolean; open?: Par
       ok({ ok: true, saved: ['api_token'], unconfigured: [], refusedOption: null, message: '' }),
     ),
     dismissOfficial: vi.fn<LibraryPort['dismissOfficial']>(async () => ok(null)),
-    reloadChats: vi.fn<LibraryPort['reloadChats']>(async () => ok({ reloaded: 1, held: 1, failed: 0 })),
     mcpList: vi.fn<LibraryPort['mcpList']>(async () => ok({ text: 'docs: ok', asOf: 1 })),
     mcpProbe: vi.fn<LibraryPort['mcpProbe']>(async () => ok({ servers: [], pending: false, asOf: 1 })),
   };
@@ -212,7 +211,7 @@ function store(port: Fake, chatRuns = false, now = slow()) {
 }
 /** Every call of the port that runs the CLI. */
 const cliCalls = (p: Fake) =>
-  [p.lists, p.run, p.options, p.saveOptions, p.reloadChats, p.mcpList, p.mcpProbe].reduce(
+  [p.lists, p.run, p.options, p.saveOptions, p.mcpList, p.mcpProbe].reduce(
     (n, f) => n + f.mock.calls.length,
     0,
   );
@@ -372,7 +371,6 @@ describe('nothing runs before a click (C4, C12)', () => {
     await s.show('work');
     await s.load(script);
     await s.openOptions('a@b', null, script);
-    await s.reloadChats(script);
     await s.mcpList(script);
     await s.mcpProbe(script);
     await s.plan(install());
@@ -412,8 +410,7 @@ describe('nothing runs before a click (C4, C12)', () => {
   });
 
   it('only a click calls the CLI from any library component', () => {
-    const calls =
-      /library\.(load|openOptions|confirm|confirmOwnSetup|saveOptions|reloadChats|mcpList|mcpProbe)\(/u;
+    const calls = /library\.(load|openOptions|confirm|confirmOwnSetup|saveOptions|mcpList|mcpProbe)\(/u;
     let seen = 0;
     for (const name of [
       'ActionDialog',

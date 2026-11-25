@@ -157,7 +157,8 @@ const TREES: Record<string, Record<string, string | null>> = {
 
 const IGNORED = new Set(['target']);
 
-function rootOf(world: MockWorld, projectId: string): RootInfo | null {
+/** A project's root, as the mocks' workspace lists it. */
+export function rootOf(world: MockWorld, projectId: string): RootInfo | null {
   const project = world.project(projectId);
   if (!project) return null;
   return {

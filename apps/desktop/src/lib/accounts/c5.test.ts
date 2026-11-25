@@ -11,11 +11,13 @@ import { resolveAccount } from '$lib/accounts/resolve';
 import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, NoticeItem } from '$lib/chat/timeline.svelte';
 import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
+import UsageTab from '$lib/components/context/UsageTab.svelte';
 import RefusalCard from '$lib/components/session/RefusalCard.svelte';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
 import { REFUSAL_CODES } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { LiveSession } from '$lib/stores/sessions.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
@@ -97,6 +99,20 @@ describe('R1: refusals and limit notices offer no account', () => {
       ev('warning', { code: 'creditsRequired', message: 'The plan’s included usage is used up.' }),
       ev('turnFailed', { subtype: 'error_during_execution', message: 'usage limit reached' }),
     ];
+    // The Context panel's Usage: the chat's own figures, no account.
+    const session = new LiveSession('s1');
+    session.timeline.apply(
+      [ev('usageUpdated', { input: 10, output: 20, contextTokens: 1200 }), ...events]
+        .map(chatEvent)
+        .filter((e) => e !== null),
+    );
+    session.timeline.flush();
+    const usage = show(UsageTab, { session });
+    expect(usage).toContain('Tokens by model');
+    expect(usage).not.toMatch(ACCOUNT_ACTIONS);
+    // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
+    expect(usage.split('<button').length - 1).toBe(1);
+    expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
     const notice = show(NoteRow, {
       item: new NoticeItem('n1', 'notification', 'The plan’s included usage is used up.', 'warning'),
     });
@@ -156,7 +172,7 @@ describe('R1-R5: where an account can change (source scan)', () => {
         'components/session/RefusalCard.svelte',
         'components/session/CapRefusal.svelte',
         'components/chat/rows/NoteRow.svelte',
-        'components/chat/panel/UsageTab.svelte',
+        'components/context/UsageTab.svelte',
         'components/composer/WarningBanner.svelte',
         'components/inbox/InboxView.svelte',
       ]),

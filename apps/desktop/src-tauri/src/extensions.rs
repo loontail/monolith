@@ -1,36 +1,25 @@
-//! What a chat loaded, and MCP sign-in (W3-02a; docs/design/extensions.md).
+//! What a chat loaded, and MCP sign-in (docs/design/extensions.md).
 //!
-//! - `session_extensions_view` is the call of an Extensions view the user opened and that
-//!   is on screen (the panel's Extensions tab, the Session popover): `opened` when it opens,
-//!   then the follow-ups the answer's `nextInMs` asks for, while a server is pending (D1,
-//!   ADR 0009). The proof of it ([`ViewOpen`]) is made here and nowhere else; the runtime
-//!   enforces the schedule, so another call writes nothing.
-//! - `session_mcp_toggle` and `session_mcp_reconnect` are the user's clicks.
+//! - `session_extensions_view` is the call of a Context panel the user opened and that is on
+//!   screen: `opened` when it opens, its window comes back or a turn ended, then the follow-ups the
+//!   answer's `nextInMs` asks for, while a server is pending (D1, ADR 0009). The proof of it
+//!   ([`ViewOpen`]) is made here and nowhere else; the runtime enforces the schedule, so another
+//!   call writes nothing.
+//! - `session_extensions_choose` changes what the chat turned off, on the user's click: kept in the
+//!   chat's options for every later launch (its generated `--settings`); a skill also goes to the
+//!   running process ([`ChatSession::choose`]), a server or a plugin with a restart at the next
+//!   message.
+//! - `session_extensions_reload`, `session_mcp_reconnect` and `session_mcp_enable` are clicks.
 //! - `session_mcp_sign_in` runs the CLI's own `claude mcp login <server>` on the user's
 //!   click, in browser mode or in the embedded console, and reconnects the server when it
 //!   ends with 0, as part of the same click. Monolith never sees a token.
-//!
-//! Per-chat choices (W3-02b; docs/design/extensions.md "Per-chat choices"):
-//!
-//! - `session_extensions_choose` (and, for MCP servers, `session_mcp_toggle`) changes the
-//!   chat's choices on the user's click: kept in the chat's options for every later launch
-//!   (its generated `--settings`) and applied to the running process where the CLI
-//!   documents it ([`ChatSession::choose`]).
-//! - `session_extensions_plugins` lists the plugins the chat's account has installed
-//!   (`claude plugin list --json` in the chat's trusted folder): an open Extensions view's
-//!   read, so a plugin can be turned on for one chat only when it is installed.
-//! - `session_extensions_reload` (Reload, and "Apply now" in the held-reload dialog) and
-//!   `session_extensions_restart` ("Apply now" for choices only a launch applies) are clicks.
 
 use std::sync::Arc;
 
-use monolith_adapter_claude::choices::InstalledPlugin;
 use monolith_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
-use monolith_adapter_claude::structured::{
-    CacheImpact, ChoiceResult, MCP_TOGGLE_LIVE, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
-};
+use monolith_adapter_claude::structured::{ChoiceResult, McpViewRead, UserAction, ViewOpen};
 use monolith_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -39,7 +28,7 @@ use crate::profiles::get_profile;
 use crate::runtime::{CommandError, Runtime};
 use crate::terminals::{LoginMode, Terminal, TerminalBytes, TerminalEvent};
 
-/// What an Extensions view's call (or an MCP click) did.
+/// What a Context panel's call (or an MCP click) did.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct McpViewReadView {
@@ -55,11 +44,10 @@ impl From<McpViewRead> for McpViewReadView {
     }
 }
 
-/// The read of an Extensions view (the Extensions tab, the Session popover) that the user
-/// opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
-/// answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the
-/// answer arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks
-/// for nothing.
+/// The read of a Context panel that the user opened and that is on screen (D1): `opened` when it
+/// opens, its window comes back or a turn ended, then only the follow-ups the answer's `nextInMs`
+/// asks for. The runtime sends `mcp_status` only on its schedule; the answer arrives as
+/// `mcpStatusChanged`. A chat that is not open, or has no process, asks for nothing.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_extensions_view(
@@ -74,105 +62,19 @@ pub async fn session_extensions_view(
     Ok(live.chat.mcp_view(&by, opened).await.into())
 }
 
-/// An MCP server off or on for this chat, the user's click (W3-02b): kept in the chat's
-/// choices for every later launch (`deniedMcpServers`, and `disabledMcpjsonServers` for a
-/// project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
-/// writes `.claude.json`), the same click turns it off or on in the running CLI
-/// (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
-/// `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
-/// default login, until the user confirmed "This changes your own Claude Code setup outside
-/// Monolith"; D5).
-#[tauri::command]
-#[specta::specta]
-pub async fn session_mcp_toggle(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-    server: String,
-    enabled: bool,
-    own_setup_confirmed: bool,
-) -> Result<ChoiceView, CommandError> {
-    let by = UserAction::clicked("session_mcp_toggle");
-    let rt = Arc::clone(&rt);
-    let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
-    let change = ExtensionChange::Server { name: server, off: !enabled };
-    guard_choice(&rt, live.chat.profile_id(), &change, own_setup_confirmed).await?;
-    let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
-    keep_choices(&rt, &session_id, &done.choices);
-    Ok(done.into())
-}
-
-/// A choice that can change the user's own setup asks once more on the adopted default login
-/// (D5): a server's switch, which goes to the running CLI (`mcp_toggle`), and the CLI may keep it
-/// in `.claude.json` (V2). Asked whether or not a process runs now: one can start meanwhile.
-fn check_choice(profile: &Profile, change: &ExtensionChange, own_setup_confirmed: bool) -> Result<(), CommandError> {
-    match change {
-        ExtensionChange::Server { .. } if MCP_TOGGLE_LIVE => check_own_setup(profile, own_setup_confirmed),
-        _ => Ok(()),
-    }
-}
-
-/// [`check_choice`] for the chat's account, before anything is written.
-async fn guard_choice(
-    rt: &Arc<Runtime>,
-    profile_id: &ProfileId,
-    change: &ExtensionChange,
-    own_setup_confirmed: bool,
-) -> Result<(), CommandError> {
-    let (rt, id) = (Arc::clone(rt), profile_id.clone());
-    let profile =
-        tauri::async_runtime::spawn_blocking(move || get_profile(&rt, &id)).await.map_err(CommandError::join)??;
-    check_choice(&profile, change, own_setup_confirmed)
-}
-
-/// What a choice did (`session_extensions_choose`, `session_mcp_toggle`).
+/// What a choice did (`session_extensions_choose`).
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChoiceView {
-    /// `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
-    /// held: the user picks "Apply now" or "At the next start").
-    pub applied: String,
     /// The chat's choices after the change.
     pub choices: ExtensionChoices,
-    /// The running process lacks some of the choices: "Apply now" restarts it.
+    /// The running process lacks some of the choices: it restarts at the next message.
     pub pending: bool,
-    /// A held plugin reload's impact.
-    pub cache_impact: Option<CacheImpactView>,
-    /// Plugins turned on that the account does not have installed (not sent).
-    pub skipped: Vec<String>,
-    /// An MCP switch's live toggle: when the open view may read again.
-    pub mcp: Option<McpViewReadView>,
-}
-
-/// What a held plugin reload would change.
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CacheImpactView {
-    pub servers_added: Vec<String>,
-    pub servers_removed: Vec<String>,
-    /// `adds`, `may-add`, `removes` or `may-remove`.
-    pub lsp_tool_change: Option<String>,
-}
-
-impl From<CacheImpact> for CacheImpactView {
-    fn from(c: CacheImpact) -> Self {
-        CacheImpactView {
-            servers_added: c.servers_added,
-            servers_removed: c.servers_removed,
-            lsp_tool_change: c.lsp_tool_change,
-        }
-    }
 }
 
 impl From<ChoiceResult> for ChoiceView {
     fn from(r: ChoiceResult) -> Self {
-        ChoiceView {
-            applied: r.applied.as_str().to_string(),
-            choices: r.choices,
-            pending: r.pending,
-            cache_impact: r.cache_impact.map(Into::into),
-            skipped: r.skipped,
-            mcp: r.mcp.map(Into::into),
-        }
+        ChoiceView { choices: r.choices, pending: r.pending }
     }
 }
 
@@ -183,12 +85,11 @@ fn keep_choices(rt: &Runtime, id: &SessionId, choices: &ExtensionChoices) {
     crate::sessions::options::save_options(rt, id, &o);
 }
 
-/// One change of the chat's extension choices, the user's click (W3-02b; module docs):
-/// a plugin off or on (on only when installed), a skill's state, every account connector
-/// off, an agent off, the output style. Kept for every later launch; plugins (with the held
-/// reload) and skills go to the running process now. Refused without a write: `invalid`,
-/// `policyLocked`, `nothingToResume`, `ownSetupConfirm` (a server's switch on the adopted default
-/// login); a CLI error reply is `controlRequestRefused`.
+/// "Turn off here" and "Turn on here", the user's click: a plugin, a skill or an MCP server off for
+/// this chat, or on again. Kept for every later launch; a skill goes to the running process now, a
+/// server or a plugin with a restart at the chat's next message. No settings file is written.
+/// Refused without a write: `invalid`, `policyLocked`, `nothingToResume`; a CLI error reply is
+/// `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_extensions_choose(
@@ -198,157 +99,42 @@ pub async fn session_extensions_choose(
 ) -> Result<ChoiceView, CommandError> {
     let by = UserAction::clicked("session_extensions_choose");
     let rt = Arc::clone(&rt);
-    if matches!(change, ExtensionChange::Plugin { on: Some(true), .. }) {
-        // Turning a plugin on runs `plugin list --json` (the CLI): fake-claude only under CDP.
-        rt.check_cdp()?;
-    }
     let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
-    // A server's switch comes with its question: `session_mcp_toggle` only, on the default login.
-    guard_choice(&rt, live.chat.profile_id(), &change, false).await?;
     let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
     keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
 }
 
-/// What `session_extensions_reload` reloads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum ExtensionReload {
-    Plugins,
-    Skills,
-    OutputStyles,
-}
-
-/// What a reload did.
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ReloadView {
-    /// A plugin reload the CLI held (the dialog asks again).
-    pub held: bool,
-    pub cache_impact: Option<CacheImpactView>,
-    /// Plugin load errors the CLI counted.
-    pub error_count: u32,
-}
-
-impl From<Option<PluginReload>> for ReloadView {
-    fn from(r: Option<PluginReload>) -> Self {
-        let r = r.unwrap_or_default();
-        ReloadView {
-            held: r.held,
-            cache_impact: r.cache_impact.map(Into::into),
-            error_count: u32::try_from(r.error_count).unwrap_or(u32::MAX),
-        }
-    }
-}
-
-/// Reload plugins, skills or output styles, the user's click (the Extensions tab's Reload,
-/// or "Apply now" in the held-reload dialog: plugins with `hold: false`, which re-reads the
-/// conversation without its cache). Refused: `notRunning`, `controlRequestRefused`.
+/// Loads the chat's plugins again, the user's click on a failed plugin's Reload. Refused:
+/// `notRunning`, `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
-pub async fn session_extensions_reload(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-    what: ExtensionReload,
-    hold: bool,
-) -> Result<ReloadView, CommandError> {
+pub async fn session_extensions_reload(rt: State<'_, Arc<Runtime>>, session_id: SessionId) -> Result<(), CommandError> {
     let by = UserAction::clicked("session_extensions_reload");
     let live = rt.sessions.get(&session_id)?;
-    let kind = match what {
-        ExtensionReload::Plugins => ReloadKind::Plugins,
-        ExtensionReload::Skills => ReloadKind::Skills,
-        ExtensionReload::OutputStyles => ReloadKind::OutputStyles,
-    };
-    let done = live.chat.reload_extensions(&by, kind, hold).await.map_err(CommandError::from_core)?;
+    live.chat.reload_plugins(&by).await.map_err(CommandError::from_core)
+}
+
+/// "Turn on" for a server that Claude Code itself keeps off for the project (`mcp_toggle`), the
+/// user's click; then one `mcp_status`. The CLI remembers it for the project, so on the adopted
+/// default login it asks once more (`ownSetupConfirm`; D5). Refused: `notRunning`,
+/// `unknownServer`, `policyLocked`, `controlRequestRefused`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_mcp_enable(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    server: String,
+    own_setup_confirmed: bool,
+) -> Result<McpViewReadView, CommandError> {
+    let by = UserAction::clicked("session_mcp_enable");
+    let live = rt.sessions.get(&session_id)?;
+    let (rt, id) = (Arc::clone(&rt), live.chat.profile_id().clone());
+    let profile =
+        tauri::async_runtime::spawn_blocking(move || get_profile(&rt, &id)).await.map_err(CommandError::join)??;
+    check_own_setup(&profile, own_setup_confirmed)?;
+    let done = live.chat.mcp_enable(&by, &server).await.map_err(CommandError::from_core)?;
     Ok(done.into())
-}
-
-/// "Apply now" for choices only a launch applies (agents, the output style, account
-/// connectors), the user's click in the restart dialog, which says approvals given in this
-/// chat will be asked again: the process ends and a new one resumes the conversation with
-/// the chat's choices. Refused without a write: `notRunning`, `chatBusy` (a turn, a card or
-/// background work), and the launch's own refusals.
-#[tauri::command]
-#[specta::specta]
-pub async fn session_extensions_restart(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-) -> Result<(), CommandError> {
-    let by = UserAction::clicked("session_extensions_restart");
-    let rt = Arc::clone(&rt);
-    rt.check_cdp()?;
-    let live = rt.sessions.get(&session_id)?;
-    let profile = live.chat.profile_id().clone();
-    crate::sessions::lifecycle::check_launchable_profile(&rt, &profile)?;
-    let _op = rt.profile_ops.begin(&profile, crate::ops::ProfileOp::Launch)?;
-    live.chat.restart_for_choices(&by).await.map_err(CommandError::from_core)
-}
-
-/// One plugin the chat's account has installed (`plugin list --json`, reduced).
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct InstalledPluginView {
-    /// `name@marketplace`.
-    pub id: String,
-    /// The name part (what the chat's init lists).
-    pub name: String,
-    pub scope: Option<String>,
-    pub version: Option<String>,
-    /// On in the account's and the project's settings.
-    pub enabled: bool,
-    pub errors: u32,
-}
-
-impl From<InstalledPlugin> for InstalledPluginView {
-    fn from(p: InstalledPlugin) -> Self {
-        InstalledPluginView {
-            name: p.name().to_string(),
-            id: p.id,
-            scope: p.scope,
-            version: p.version,
-            enabled: p.enabled,
-            errors: u32::try_from(p.errors).unwrap_or(u32::MAX),
-        }
-    }
-}
-
-/// The chat's folder once its trust matches (blocking): where `plugin list --json` runs.
-fn trusted_chat_folder(rt: &Runtime, session_id: &SessionId) -> Result<std::path::PathBuf, CommandError> {
-    let db = rt.db()?;
-    let session =
-        db.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-    let project = db
-        .get_project(&session.project_id)?
-        .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
-    let worktree = session.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
-    crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
-    Ok(worktree.as_ref().map_or_else(|| project.path.clone(), monolith_core::Worktree::chat_dir))
-}
-
-/// The plugins the chat's account has installed, as its CLI lists them in the chat's
-/// folder (an open Extensions view's read, once per open; `claude plugin list --json` with
-/// the profile's environment, under its CLI lock). Only ids, scopes, versions, the enabled
-/// flag and error counts come back; the plugins' server definitions are dropped unread.
-/// Refused: `trustRequired` (the folder is not trusted now), `authStillRunning`.
-#[tauri::command]
-#[specta::specta]
-pub async fn session_extensions_plugins(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-) -> Result<Vec<InstalledPluginView>, CommandError> {
-    let rt = Arc::clone(&rt);
-    rt.check_cdp()?;
-    let live = rt.sessions.get(&session_id)?;
-    let profile = get_profile(&rt, live.chat.profile_id())?;
-    let folder = {
-        let (rt, id) = (Arc::clone(&rt), session_id.clone());
-        tauri::async_runtime::spawn_blocking(move || trusted_chat_folder(&rt, &id))
-            .await
-            .map_err(CommandError::join)??
-    };
-    let cwd = monolith_adapter_claude::adapter::normalize_cwd(&folder)?;
-    let list = rt.adapter.installed_plugins(&profile, &cwd).await?;
-    Ok(list.into_iter().map(Into::into).collect())
 }
 
 /// Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`.
@@ -634,52 +420,6 @@ mod tests {
         (tmp, rt, own, work)
     }
 
-    /// D5: a server's switch goes to the running CLI, which may keep it in the user's own setup:
-    /// on the adopted default login it asks once more, before anything is written.
-    #[test]
-    fn a_server_switch_on_the_default_login_asks_once_more() {
-        let (_tmp, rt, own, work) = runtime();
-        let guard = |id: &ProfileId, change: &ExtensionChange, confirmed: bool| {
-            tauri::async_runtime::block_on(guard_choice(&rt, id, change, confirmed))
-        };
-        for off in [true, false] {
-            let change = ExtensionChange::Server { name: "docs".into(), off };
-            let e = guard(&own, &change, false).unwrap_err();
-            assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
-            assert!(guard(&own, &change, true).is_ok());
-            assert!(guard(&work, &change, false).is_ok());
-        }
-        // A choice that stays in Monolith and the chat's generated settings asks nothing.
-        for change in [
-            ExtensionChange::Connectors { off: true },
-            ExtensionChange::Agent { name: "reviewer".into(), off: true },
-            ExtensionChange::OutputStyle { style: None },
-        ] {
-            assert!(guard(&own, &change, false).is_ok());
-        }
-        assert!(guard(&ProfileId::new("gone"), &ExtensionChange::Connectors { off: true }, true).is_err());
-    }
-
-    /// Every call that writes a choice runs the guard first, and only the toggle command hands it
-    /// the user's answer.
-    #[test]
-    fn every_choice_is_guarded() {
-        let source = include_str!("extensions.rs").replace("\r\n", "\n");
-        let code = source.split("#[cfg(test)]").next().unwrap();
-        let mut seen = 0;
-        for body in code.split("\npub async fn ").skip(1) {
-            let Some(write) = body.find(".chat.choose(") else { continue };
-            let guard = body.find("guard_choice(&rt, live.chat.profile_id(), &change, ").expect("a guard");
-            assert!(guard < write, "the guard comes first");
-            let answer = if body.starts_with("session_mcp_toggle(") { "own_setup_confirmed" } else { "false" };
-            let call = format!("guard_choice(&rt, live.chat.profile_id(), &change, {answer}).await?;");
-            assert!(body[guard..].starts_with(&call), "{}", &body[..40]);
-            seen += 1;
-        }
-        assert_eq!(seen, 2);
-        assert_eq!(code.matches(".chat.choose(").count(), 2);
-    }
-
     /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
     /// a Monolith account does not.
     #[test]
@@ -697,41 +437,15 @@ mod tests {
         assert_eq!(e.code.as_deref(), Some("unknownServer"));
     }
 
-    /// W3-02b: the UI's `MCP_TOGGLE_LIVE` (whether a server's switch also goes live) mirrors
-    /// the runtime's, so the row never offers what the runtime does not do.
     #[test]
-    fn the_ui_mirrors_the_mcp_toggle_switch() {
-        let model = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/extensions/model.ts"),
-        )
-        .unwrap();
-        let live = monolith_adapter_claude::structured::MCP_TOGGLE_LIVE;
-        assert!(model.contains(&format!("export const MCP_TOGGLE_LIVE = {live};")), "model.ts disagrees");
-    }
-
-    #[test]
-    fn choice_views_carry_the_applied_word_and_the_choices() {
-        use monolith_adapter_claude::structured::{ChoiceApplied, ChoiceResult};
+    fn a_choice_answers_with_the_chats_choices() {
         let mut choices = ExtensionChoices::default();
-        choices.agents_off.insert("reviewer".into());
-        let v: ChoiceView = ChoiceResult {
-            applied: ChoiceApplied::Held,
-            choices: choices.clone(),
-            pending: true,
-            cache_impact: Some(CacheImpact {
-                servers_added: vec![],
-                servers_removed: vec!["plugin:issue-kit:tracker".into()],
-                lsp_tool_change: None,
-            }),
-            skipped: vec![],
-            mcp: None,
-        }
-        .into();
-        let json = serde_json::to_value(&v).unwrap();
-        assert_eq!(json["applied"], "held");
-        assert_eq!(json["choices"]["agentsOff"], json!(["reviewer"]));
-        assert_eq!(json["cacheImpact"]["serversRemoved"], json!(["plugin:issue-kit:tracker"]));
-        assert_eq!(json["pending"], true);
+        choices.servers_off.insert("docs".into(), false);
+        let v: ChoiceView = ChoiceResult { choices, pending: true }.into();
+        assert_eq!(
+            serde_json::to_value(&v).unwrap(),
+            json!({ "choices": { "pluginsOff": [], "skillsOff": [], "serversOff": { "docs": false } }, "pending": true })
+        );
     }
 
     #[test]

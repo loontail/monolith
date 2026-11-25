@@ -50,9 +50,11 @@ import { AlertsStore, SessionAlerts } from './alerts.svelte';
 import { BranchStore, type BranchRequest } from './branch.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
+import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
@@ -70,6 +72,7 @@ export class LiveSession {
     options: new SessionOptions(),
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
+    context: new SessionContext(),
     alerts: new SessionAlerts(),
     bypass: new SessionBypass(),
   };
@@ -213,6 +216,8 @@ export interface SessionHooks {
   projectOf(id: SessionId): ProjectId | null;
   /** The account of a chat (its model catalog is the account's). */
   profileOf?(id: SessionId): ProfileId | null;
+  /** The account uses the setup of the user's own command line (context-tools.md 2.8). */
+  isOwnSetup?(id: ProfileId): boolean;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
@@ -245,6 +250,10 @@ export class SessionsStore {
   readonly options: OptionsStore;
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
+  /** The Context panel's part (context-tools.md 5). */
+  readonly context: ContextStore;
+  /** The question before a change of the user's own setup (context-tools.md 2.8). */
+  readonly ownSetup: OwnSetupStore;
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
@@ -265,6 +274,7 @@ export class SessionsStore {
     this.#rt = rt;
     this.#hooks = hooks;
     this.#schedule = schedule;
+    this.ownSetup = new OwnSetupStore((id) => hooks.isOwnSetup?.(id) ?? false);
     const ctx: SessionsContext = {
       rt,
       hooks,
@@ -277,17 +287,27 @@ export class SessionsStore {
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
+      ownSetup: (id, run) => this.ownSetup.run(hooks.profileOf?.(id) ?? null, run),
     };
     this.options = new OptionsStore(ctx);
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
     this.cards = new CardsStore(ctx);
     this.activity = new ActivityStore(ctx);
     this.extensions = new ExtensionsStore(ctx);
+    this.context = new ContextStore(ctx);
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);
     this.branches = new BranchStore(ctx);
-    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
+    this.#parts = [
+      this.cards,
+      this.bypass,
+      this.options,
+      this.activity,
+      this.extensions,
+      this.context,
+      this.alerts,
+    ];
   }
 
   get available(): boolean {

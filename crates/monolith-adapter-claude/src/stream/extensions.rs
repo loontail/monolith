@@ -3,9 +3,10 @@
 //! answer as [`McpServerView`](mcp_status) rows, and the MCP server a tool call belongs to.
 //!
 //! An MCP server's `config` is treated as a secret (hard constraint 2): only the env and
-//! header **names**, the URL **origin**, the program's **basename** and the **argument
-//! count** are kept. Its error text is scrubbed of the config's values and of URL paths and
-//! queries. Nothing here logs a value.
+//! header **names**, the URL **origin**, the program's **basename**, the script it runs, the
+//! **argument count** and, when every one of them is safe, the arguments
+//! ([`crate::command_line`]) are kept. Its error text is scrubbed of the config's other values
+//! and of URL paths and queries. Nothing here logs a value.
 
 use std::collections::HashMap;
 
@@ -13,6 +14,7 @@ use monolith_core::{Event, EventKind, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::{clean_text, truncate};
+use crate::command_line;
 
 /// Servers kept from one `mcp_status` answer or init.
 pub const MAX_SERVERS: usize = 100;
@@ -26,6 +28,10 @@ pub const MAX_PLUGINS: usize = 200;
 pub const MAX_PLUGIN_ERRORS: usize = 50;
 /// The length an error or message text is capped at.
 pub const MAX_ERROR: usize = 500;
+/// The characters a failure's reason is capped at.
+pub const MAX_REASON: usize = 300;
+/// Arguments kept of one server.
+const MAX_ARGS: usize = 50;
 
 /// The statuses the CLI reports (`McpServerStatus.status`, sdk.d.ts); anything else shows
 /// as the CLI named it, cleaned and capped.
@@ -76,18 +82,28 @@ pub fn init_servers(v: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-/// Init's `plugins`: `[{name, own, path?}]`. `own` marks Monolith's bridge
-/// ([`crate::plugin::PLUGIN_NAME`]), whose path (the chat's runtime folder) is not kept.
+/// Init's `plugins`: `[{name, own, id?, marketplace?, path?}]`, without the CLI's built-in ones.
+/// `own` marks Monolith's bridge ([`crate::plugin::PLUGIN_NAME`]), whose path (the chat's runtime
+/// folder) is not kept. `id` is what settings files call it (`name@marketplace`).
 pub fn loaded_plugins(v: Option<&Value>) -> Vec<Value> {
     v.and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|p| {
             let name = text(p.get("name"), 200)?;
+            let source = text(p.get("source"), 201);
+            let marketplace = source.as_deref().and_then(|s| s.rsplit_once('@')).map(|(_, m)| m);
+            if marketplace == Some("builtin") {
+                return None;
+            }
             let own = name == crate::plugin::PLUGIN_NAME;
             let mut o = json!({ "name": name, "own": own });
             if !own && let Some(path) = text(p.get("path"), 1000) {
                 o["path"] = Value::String(path);
+            }
+            if !own && let (Some(id), Some(marketplace)) = (&source, marketplace) {
+                o["marketplace"] = Value::String(marketplace.to_string());
+                o["id"] = Value::String(id.clone());
             }
             Some(o)
         })
@@ -248,12 +264,6 @@ pub fn url_origin(url: &str) -> Option<String> {
     ok.then(|| format!("{scheme}://{}", host.to_ascii_lowercase()))
 }
 
-/// The basename of a program path (`C:\tools\node.exe` → `node.exe`).
-fn basename(program: &str) -> String {
-    let base = program.rsplit(['\\', '/']).next().unwrap_or(program);
-    clean_text(truncate(base, 100).0)
-}
-
 /// A server's transport from its config `type` (stdio when it names a `command`).
 fn transport(config: &Map<String, Value>) -> &'static str {
     match config.get("type").and_then(Value::as_str) {
@@ -282,8 +292,16 @@ fn key_names(v: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
+/// A local server's program and arguments.
+fn command_of(config: &Map<String, Value>) -> Option<(&str, Vec<&str>)> {
+    let program = config.get("command").and_then(Value::as_str)?;
+    let args = config.get("args").and_then(Value::as_array).into_iter().flatten();
+    // What is no text counts as an argument that is not shown.
+    Some((program, args.map(|a| a.as_str().unwrap_or_default()).collect()))
+}
+
 /// Every value of `config` that must not reach a stored text: env and header values, the
-/// arguments, the URL and the command (at least 4 characters each).
+/// arguments that are not safe, the URL and the command (at least 4 characters each).
 fn secrets(config: &Map<String, Value>) -> Vec<String> {
     let mut out = Vec::new();
     for key in ["env", "headers"] {
@@ -293,10 +311,9 @@ fn secrets(config: &Map<String, Value>) -> Vec<String> {
             }
         }
     }
-    for a in config.get("args").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(t) = a.as_str() {
-            out.push(t.to_string());
-        }
+    if let Some((program, args)) = command_of(config) {
+        let safe = command_line::read(program, &args).safe;
+        out.extend(args.iter().zip(safe).filter(|(_, safe)| !safe).map(|(a, _)| (*a).to_string()));
     }
     for key in ["url", "command", "headersHelper"] {
         if let Some(t) = config.get(key).and_then(Value::as_str) {
@@ -348,6 +365,79 @@ fn scrub_urls(text: &str) -> String {
     out
 }
 
+/// Why a server failed: `{exitCode?, reason?}` of its scrubbed error. The reason is the last line
+/// that says anything but how the process ended.
+fn failure(error: &str) -> Value {
+    let mut exit_code = None;
+    let mut reason = None;
+    for line in error.lines().map(str::trim) {
+        let line = without_mcp_code(line);
+        if line.is_empty() || line.starts_with("at ") {
+            continue;
+        }
+        let rest = match exit(line) {
+            Some((code, before, after)) => {
+                exit_code = Some(code);
+                if after.is_empty() { if is_only_process(before) { "" } else { before } } else { after }
+            }
+            None => line,
+        };
+        if !rest.is_empty() {
+            reason = Some(rest);
+        }
+    }
+    let mut o = json!({});
+    if let Some(code) = exit_code {
+        o["exitCode"] = json!(code);
+    }
+    if let Some(reason) = reason {
+        let reason: String = clean_text(reason).chars().take(MAX_REASON).collect();
+        o["reason"] = Value::String(reason);
+    }
+    o
+}
+
+/// The text after `MCP error -32000: `.
+fn without_mcp_code(line: &str) -> &str {
+    let Some(rest) = line.strip_prefix("MCP error ") else { return line };
+    match rest.split_once(':') {
+        Some((code, rest)) if code.trim().parse::<i64>().is_ok() => rest.trim(),
+        _ => line,
+    }
+}
+
+/// `exit 1`, `exited with code 1`, `exit code 1`: the code, what stands before it and after it.
+fn exit(line: &str) -> Option<(u32, &str, &str)> {
+    let lower = line.to_ascii_lowercase();
+    for (at, _) in lower.match_indices("exit") {
+        let mut rest = &lower[at + 4..];
+        for word in ["ed", " with", " code"] {
+            rest = rest.strip_prefix(word).unwrap_or(rest);
+        }
+        let Some(digits) = rest.strip_prefix(' ') else { continue };
+        let len = digits.bytes().take_while(u8::is_ascii_digit).count();
+        if !(1..=5).contains(&len) {
+            continue;
+        }
+        let Ok(code) = digits[..len].parse() else { continue };
+        let end = lower.len() - digits.len() + len;
+        let (before, after) = (&line[..at], &line[end..]);
+        return Some((
+            code,
+            before.trim().trim_end_matches([':', ',', '(', '-']).trim_end(),
+            after.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | '.' | ')' | '-')),
+        ));
+    }
+    None
+}
+
+/// What stands before an exit code says only whose it is ("Process", "Connection failed: server").
+fn is_only_process(before: &str) -> bool {
+    let last = before.rsplit(':').next().unwrap_or(before).trim().to_ascii_lowercase();
+    ["", "process", "server", "server process", "mcp server", "command", "the process", "the server"]
+        .contains(&last.as_str())
+}
+
 /// A boolean annotation under either name (`readOnly` or MCP's `readOnlyHint`).
 fn hint(annotations: Option<&Value>, key: &str) -> Option<bool> {
     let a = annotations?;
@@ -371,8 +461,27 @@ fn tool_view(server: &str, t: &Value) -> Option<Value> {
     Some(o)
 }
 
+/// What a local server runs: `{program, script?, args?, argCount}`, the arguments only when every
+/// one of them is safe; `argCount` does not count the script.
+fn command_view(program: &str, args: &[&str]) -> Value {
+    let shown = command_line::read(program, args);
+    let mut o = json!({ "program": shown.program, "argCount": shown.others() });
+    if let Some(script) = &shown.script {
+        o["script"] = Value::String(script.clone());
+    }
+    if !args.is_empty() && args.len() <= MAX_ARGS && shown.all_safe() {
+        // A script or a program is shown without its folder, as the rest of the row.
+        let named = |a: &&str| {
+            let path = a.contains(['\\', '/']) && !a.starts_with('@') && a.len() > 2;
+            if path { command_line::basename(a) } else { (*a).to_string() }
+        };
+        o["args"] = args.iter().map(named).map(Value::String).collect();
+    }
+    o
+}
+
 /// One `McpServerStatus` as a `McpServerView` (docs/design/extensions.md): `config` reduced
-/// to names, the origin and the program's basename, the error scrubbed.
+/// to names, the origin and the command's safe parts, the error scrubbed.
 fn server_view(m: &Value) -> Option<Value> {
     let name = text(m.get("name"), 200)?;
     let empty = Map::new();
@@ -391,11 +500,8 @@ fn server_view(m: &Value) -> Option<Value> {
             o[key] = Value::String(w);
         }
     }
-    let endpoint = match (config.get("command").and_then(Value::as_str), config.get("url").and_then(Value::as_str)) {
-        (Some(program), _) => {
-            let args = config.get("args").and_then(Value::as_array).map_or(0, Vec::len);
-            Some(json!({ "program": basename(program), "argCount": args }))
-        }
+    let endpoint = match (command_of(config), config.get("url").and_then(Value::as_str)) {
+        (Some((program, args)), _) => Some(command_view(program, &args)),
         (None, Some(url)) => url_origin(url).map(|origin| json!({ "origin": origin })),
         (None, None) => None,
     };
@@ -407,6 +513,9 @@ fn server_view(m: &Value) -> Option<Value> {
     }
     if let Some(error) = m.get("error").and_then(Value::as_str).filter(|e| !e.trim().is_empty()) {
         let scrubbed = scrub(error, &secrets(config));
+        if o["status"] == "failed" {
+            o["failure"] = failure(&scrubbed);
+        }
         o["error"] = Value::String(clean_text(truncate(&scrubbed, MAX_ERROR).0));
     }
     let tools: Vec<Value> = m
@@ -624,7 +733,6 @@ mod tests {
             "fake-broken-secret-value",
             "fake-proxy-secret",
             "issues.example.invalid/api",
-            "server.js",
             "C:\\\\tools",
             "/mcp/v1",
             "c_123",
@@ -634,7 +742,7 @@ mod tests {
         }
         let issues = &rows[0];
         assert_eq!(issues["transport"], "stdio");
-        assert_eq!(issues["endpoint"], json!({ "program": "node.exe", "argCount": 3 }));
+        assert_eq!(issues["endpoint"], json!({ "program": "node.exe", "script": "server.js", "argCount": 2 }));
         assert_eq!(issues["envNames"], json!(["ISSUES_TOKEN", "ISSUES_URL"]));
         assert_eq!(issues["serverInfo"], json!({ "name": "issues-server", "version": "1.4.0" }));
         assert_eq!((issues["source"].as_str(), issues["scope"].as_str()), (Some("project"), Some("project")));
@@ -647,6 +755,10 @@ mod tests {
         let tracker = &rows[1];
         assert_eq!(tracker["tools"][0]["qualified"], "mcp__plugin_issue-kit_tracker__search");
         assert_eq!(tracker["tools"][1]["hasUi"], true);
+        assert_eq!(
+            tracker["endpoint"],
+            json!({ "program": "npx", "script": "tracker-mcp@2.0.1", "argCount": 1, "args": ["-y", "tracker-mcp@2.0.1"] })
+        );
         let docs = &rows[2];
         assert_eq!(docs["endpoint"], json!({ "origin": "https://docs.example.invalid" }));
         assert_eq!(docs["headerNames"], json!(["X-Api-Key"]));
@@ -656,12 +768,55 @@ mod tests {
             broken["error"],
             "Connection failed: spawn … ENOENT (BROKEN_KEY=…) see https://help.example.invalid…"
         );
+        assert_eq!(
+            broken["failure"],
+            json!({ "reason": "Connection failed: spawn … ENOENT (BROKEN_KEY=…) see https://help.example.invalid…" })
+        );
+        assert!(docs.get("failure").is_none());
         assert_eq!(rows[4]["transport"], "claudeai-proxy");
         assert_eq!(rows[4]["endpoint"], json!({ "origin": "https://mcp.example.invalid" }));
         assert!(any_pending(&[json!({ "status": "pending" })]));
         assert!(!any_pending(&rows));
         assert!(mcp_status(&json!({})).is_empty());
         assert!(mcp_status(&json!({ "mcpServers": [{ "status": "connected" }] })).is_empty(), "no name, no row");
+    }
+
+    /// A safe argument stays readable in an error, a secret one does not; the exit code and the
+    /// reason are told apart.
+    #[test]
+    fn a_failure_keeps_the_exit_code_and_the_reason() {
+        let row = |args: Value, error: &str| {
+            let server = json!({ "name": "design-bridge", "status": "failed", "error": error,
+                "config": { "type": "stdio", "command": "C:\\bin\\bridge.exe", "args": args } });
+            mcp_status(&json!({ "mcpServers": [server] })).remove(0)
+        };
+        let failed = row(
+            json!(["--port", "4110", "--token", "fake-arg-secret-value"]),
+            "MCP error -32000: Process exited with code 1\nport 4110 is already in use (token fake-arg-secret-value)",
+        );
+        assert_eq!(failed["failure"], json!({ "exitCode": 1, "reason": "port 4110 is already in use (token …)" }));
+        assert_eq!(failed["endpoint"], json!({ "program": "bridge.exe", "argCount": 4 }));
+        let shown = row(json!(["--port", "4110"]), "x");
+        assert_eq!(shown["endpoint"]["args"], json!(["--port", "4110"]));
+        for (error, want) in [
+            ("exit 3", json!({ "exitCode": 3 })),
+            ("Server exited with code 1", json!({ "exitCode": 1 })),
+            ("Connection failed: process exited with code 127.", json!({ "exitCode": 127 })),
+            (
+                "Process exited with code 1: port 4110 is in use",
+                json!({ "exitCode": 1, "reason": "port 4110 is in use" }),
+            ),
+            ("port 4110 is in use (exit code 1)", json!({ "exitCode": 1, "reason": "port 4110 is in use" })),
+            ("MCP error -32000: Connection closed", json!({ "reason": "Connection closed" })),
+            ("a first line\nthe reason\n    at run (x.js:1)\n", json!({ "reason": "the reason" })),
+            ("the exit 123456 is no code", json!({ "reason": "the exit 123456 is no code" })),
+            ("Existing connection", json!({ "reason": "Existing connection" })),
+            ("bad \u{202e}word", json!({ "reason": "bad word" })),
+            ("   \n ", Value::Null),
+        ] {
+            assert_eq!(row(json!([]), error).get("failure").cloned().unwrap_or(Value::Null), want, "{error}");
+        }
+        assert_eq!(failure(&"x".repeat(900))["reason"].as_str().unwrap().chars().count(), MAX_REASON);
     }
 
     #[test]
@@ -707,13 +862,15 @@ mod tests {
     #[test]
     fn init_lists_are_cleaned_and_the_bridge_is_marked_without_its_path() {
         let plugins = loaded_plugins(Some(&json!([
-            { "name": crate::plugin::PLUGIN_NAME, "path": "C:\\runtime\\s1\\plugin" },
-            { "name": "issue-kit", "path": "C:\\Users\\<user>\\.claude\\plugins\\cache\\m\\issue-kit\\1.2.0" },
+            { "name": crate::plugin::PLUGIN_NAME, "path": "C:\\runtime\\s1\\plugin", "source": "monolith-bridge@inline" },
+            { "name": "issue-kit", "path": "C:\\Users\\<user>\\.claude\\plugins\\cache\\m\\issue-kit\\1.2.0", "source": "issue-kit@m" },
+            { "name": "core", "source": "core@builtin" },
             { "path": "no name" }
         ])));
         assert_eq!(plugins.len(), 2);
         assert_eq!(plugins[0], json!({ "name": "monolith-bridge", "own": true }));
         assert_eq!(plugins[1]["own"], false);
+        assert_eq!((plugins[1]["id"].as_str(), plugins[1]["marketplace"].as_str()), (Some("issue-kit@m"), Some("m")));
         assert!(plugins[1]["path"].as_str().unwrap().ends_with("1.2.0"));
         let errors = plugin_errors(Some(&json!([
             { "plugin": "broken-kit", "type": "hooks-invalid", "message": format!("bad\u{202e} {}", "x".repeat(900)), "path": "C:\\p" }

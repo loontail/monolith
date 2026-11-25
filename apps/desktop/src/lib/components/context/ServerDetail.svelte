@@ -1,0 +1,147 @@
+<script lang="ts">
+  // An MCP server's detail (context-tools.md 2.2, 2.3): its state, how long it runs, what it runs
+  // and the names of its variables, its tools with this conversation's calls, and the one or two
+  // things a click can do. "Turn off here" is the chat's own choice: it applies at the next message.
+  import { Button, Pressable } from '$lib/components/ui';
+  import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
+  import type { ContextReads } from '$lib/context/reads';
+  import { needsProcess, serverButtons, serverDetail, toolLines, type ServerItem } from '$lib/context/model';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { links, sessions } from '$lib/stores';
+  import { serverKey } from '$lib/stores/extensions.svelte';
+  import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import KeyValues from './KeyValues.svelte';
+  import SignInInline from './SignInInline.svelte';
+
+  let {
+    session,
+    item,
+    calls,
+    running,
+    reads,
+  }: {
+    session: LiveSession;
+    item: ServerItem;
+    calls: ReadonlyMap<string, { count: number; ms: number }>;
+    running: boolean;
+    reads: ContextReads;
+  } = $props();
+  const t = i18n.t;
+  /** More tools than this wait behind "Show all". */
+  const TOOLS_SHOWN = 12;
+
+  let part = $derived(session.parts.extensions);
+  let key = $derived(serverKey(item.server));
+  let busy = $derived(part.busy.has(key));
+  let error = $derived(part.errors.get(key) ?? null);
+  let buttons = $derived(serverButtons(item));
+  let tools = $derived(item.connector ? [] : toolLines(item.view, calls, t));
+  let allTools = $state(false);
+  let shown = $derived(allTools ? tools : tools.slice(0, TOOLS_SHOWN));
+  let signingIn = $derived(part.signIn?.server === item.server && part.signIn.phase !== 'ended');
+
+  const LEFT = {
+    reconnect: 'ctx.reconnect',
+    signIn: 'ctx.signIn',
+    restart: 'ctx.restart',
+    turnOnHere: 'ctx.turnOnHere',
+    turnOn: 'ctx.turnOn',
+  } as const;
+
+  /** Why a button cannot be pressed now; undefined: it can. */
+  function why(button: ServerItemButton): string | undefined {
+    if (item.locked) return t('ctx.org');
+    if (
+      button !== 'turnOffHere' &&
+      needsProcess(button) &&
+      !running &&
+      !(button === 'signIn' && item.connector)
+    )
+      return t('ctx.notRunning', { program: t('ctx.program') });
+    return undefined;
+  }
+  type ServerItemButton = NonNullable<(typeof buttons)['left']> | 'turnOffHere';
+
+  async function left(): Promise<void> {
+    switch (buttons.left) {
+      case 'reconnect':
+      case 'restart':
+        reads.after(await sessions.extensions.reconnect(session, item.server));
+        break;
+      case 'signIn':
+        if (item.connector) links.request(CONNECTOR_SETTINGS_URL);
+        else await sessions.extensions.signIn(session, item.server);
+        break;
+      case 'turnOnHere':
+        await sessions.extensions.choose(session, key, { kind: 'server', name: item.server, off: false });
+        break;
+      case 'turnOn':
+        reads.after(await sessions.extensions.enable(session, item.server));
+        break;
+      case null:
+        break;
+    }
+  }
+
+  function turnOff(): void {
+    void sessions.extensions.choose(session, key, { kind: 'server', name: item.server, off: true });
+  }
+</script>
+
+<KeyValues rows={serverDetail(item, t)} />
+{#if tools.length > 0}
+  <div class="border-t border-line-strong" data-tools>
+    {#each shown as tool (tool.name)}
+      <div
+        class="flex min-h-7 min-w-0 items-center gap-2.5 border-b border-line-strong"
+        data-tool={tool.name}
+      >
+        <span class="mono min-w-0 flex-1 truncate">{tool.name}</span>
+        <span class={tool.writes ? 'text-attention' : 'text-muted'}>
+          {tool.writes ? t('ctx.tool.writes') : t('ctx.tool.reads')}
+        </span>
+        <span class="w-16 shrink-0 text-right text-muted tabular-nums">{tool.calls}</span>
+      </div>
+    {/each}
+    {#if tools.length > TOOLS_SHOWN && !allTools}
+      <Pressable
+        class="flex min-h-7 w-full items-center border-b border-line-strong text-left text-muted hover:text-fg"
+        onclick={() => (allTools = true)}
+      >
+        {t('ctx.showAll')}
+      </Pressable>
+    {/if}
+  </div>
+{/if}
+{#if (buttons.left && !signingIn) || buttons.right}
+  <div class="flex items-center gap-2" data-server-buttons>
+    {#if buttons.left && !signingIn}
+      <Button
+        variant="quiet"
+        size="sm"
+        {busy}
+        disabled={busy}
+        why={why(buttons.left)}
+        onclick={() => void left()}
+        data-server-action={buttons.left}
+      >
+        {t(LEFT[buttons.left])}
+      </Button>
+    {/if}
+    <span class="flex-1"></span>
+    {#if buttons.right}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        why={why('turnOffHere')}
+        onclick={turnOff}
+        data-server-action="turnOffHere"
+      >
+        {t('ctx.turnOffHere')}
+      </Button>
+    {/if}
+  </div>
+{/if}
+{#if error}<p class="text-error wrap-anywhere" role="alert">{error.message || error.code}</p>{/if}
+<SignInInline {session} server={item.server} name={item.name} />

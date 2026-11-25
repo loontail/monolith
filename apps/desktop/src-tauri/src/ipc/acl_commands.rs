@@ -94,16 +94,16 @@ pub const APP_COMMANDS: &[&str] = &[
     "profiles_limits",
     "profiles_limits_refresh",
     "profile_limits_check",
-    // ---- Extensions (extensions.rs; W3-02a) ----
+    // ---- The Context panel (context.rs, extensions.rs, sessions/lifecycle.rs) ----
+    "session_context_files",
+    "context_open_file",
+    "session_wake",
     "session_extensions_view",
-    "session_mcp_toggle",
+    "session_extensions_choose",
+    "session_extensions_reload",
+    "session_mcp_enable",
     "session_mcp_reconnect",
     "session_mcp_sign_in",
-    // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
-    "session_extensions_choose",
-    "session_extensions_plugins",
-    "session_extensions_reload",
-    "session_extensions_restart",
     // ---- Extension library (library.rs; W4-06) ----
     "library_open",
     "library_lists",
@@ -112,7 +112,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "library_options",
     "library_options_save",
     "library_official_dismiss",
-    "library_reload_chats",
     "library_mcp_list",
     "library_mcp_probe",
     // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----

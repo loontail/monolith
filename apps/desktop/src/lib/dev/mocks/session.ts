@@ -110,7 +110,11 @@ export function initScript(
     .add('commandsChanged', { commands: COMMANDS }, 100);
   if (catalog) s.add('modelsChanged', { models: MOCK_MODELS as unknown as Value }, 10);
   return s
-    .add('settingsReported', { effort: 'medium', ultracode: false }, 40)
+    .add(
+      'settingsReported',
+      { effort: 'medium', ultracode: false, sources: ['account', 'project', 'local'] },
+      40,
+    )
     .add('vendorSessionStarted', initPayload(id, cwd, servers), 200);
 }
 

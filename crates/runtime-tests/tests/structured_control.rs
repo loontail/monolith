@@ -100,9 +100,12 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     let haiku45 = row("claude-haiku-4-5-20251001");
     assert_eq!((&haiku45["supportsAutoMode"], &haiku45["supportsEffort"]), (&json!(false), &json!(false)));
     assert!(!models.payload.to_string().contains("example.invalid"), "nothing of the account is kept");
-    // The launch read the applied effort back (get_settings), and only that.
+    // The launch read the applied effort back (get_settings), and the sources' names.
     let reported = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true, "ultracodeAvailable": true }));
+    assert_eq!(
+        reported.payload,
+        json!({ "effort": "high", "ultracode": true, "ultracodeAvailable": true, "sources": ["account", "chat"] })
+    );
 
     // A live change sends both keys, then reads back what the CLI applies.
     let from = rec.mark();
@@ -157,9 +160,10 @@ async fn ultracode_on_a_model_without_it_is_reported_unavailable() {
     let effective = r.effective.unwrap();
     assert_eq!((effective.ultracode, effective.ultracode_available), (Some(false), Some(false)));
     let changed = rec.wait_from(from, "effortChanged", |e| is_other(e, "effortChanged")).await;
+    let effective = &changed.payload["effective"];
     assert_eq!(
-        changed.payload["effective"],
-        json!({ "effort": null, "ultracode": false, "ultracodeAvailable": false })
+        (&effective["effort"], &effective["ultracode"], &effective["ultracodeAvailable"]),
+        (&Value::Null, &json!(false), &json!(false))
     );
     // A model that has it: the request the CLI kept is on now, and the chat hears it.
     let from = rec.mark();
@@ -178,6 +182,8 @@ async fn control_requests_reach_the_cli_only_from_the_users_calls() {
     chat.send(text("hello think")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    rec.wait("usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
     let control = |h: &Harness| -> Vec<String> {
         h.log_events("stdin")
             .into_iter()
@@ -185,14 +191,13 @@ async fn control_requests_reach_the_cli_only_from_the_users_calls() {
             .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
             .collect()
     };
-    // The launch: its handshake and one read-only settings query; nothing else by itself.
-    assert_eq!(control(&h), vec!["initialize", "get_settings"]);
+    // The launch: its handshake and its three reads; nothing else by itself.
+    let mut launch = control(&h);
+    launch.sort();
+    assert_eq!(launch, LAUNCH_REQUESTS);
     chat.apply_settings(Some("max".into()), false).await.unwrap();
     chat.set_permission_mode("plan").await.unwrap();
-    assert_eq!(
-        control(&h),
-        vec!["initialize", "get_settings", "apply_flag_settings", "get_settings", "set_permission_mode"]
-    );
+    assert_eq!(control(&h)[launch.len()..], ["apply_flag_settings", "get_settings", "set_permission_mode"]);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

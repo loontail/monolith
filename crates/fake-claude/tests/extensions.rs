@@ -497,8 +497,8 @@ fn rich_extensions_in_init_and_initialize() {
     assert_eq!(
         i["plugins"],
         json!([
-            { "name": "issue-kit", "path": market.join("issue-kit").join("1.2.0").to_string_lossy() },
-            { "name": "ship", "path": market.join("ship").join("0.9.0").to_string_lossy() }
+            { "name": "issue-kit", "source": "issue-kit@market", "path": market.join("issue-kit").join("1.2.0").to_string_lossy() },
+            { "name": "ship", "source": "ship@market", "path": market.join("ship").join("0.9.0").to_string_lossy() }
         ])
     );
     let errors = i["plugin_errors"].as_array().unwrap();
@@ -654,8 +654,8 @@ fn settings_choices_shape_init_initialize_and_the_mcp_set() {
     assert_eq!(
         i["plugins"],
         json!([
-            { "name": "ship", "path": market.join("ship").join("0.9.0").to_string_lossy() },
-            { "name": "lint-kit", "path": market.join("lint-kit").join("2.0.1").to_string_lossy() }
+            { "name": "ship", "source": "ship@market", "path": market.join("ship").join("0.9.0").to_string_lossy() },
+            { "name": "lint-kit", "source": "lint-kit@market", "path": market.join("lint-kit").join("2.0.1").to_string_lossy() }
         ])
     );
     assert_eq!(names(&i["agents"]), ["general-purpose", "Explore", "Plan"]);
@@ -724,7 +724,7 @@ fn reload_plugins_holds_a_changed_set_after_a_turn_and_applies_it_otherwise() {
     let market = dirs.config.join("plugins").join("cache").join("market");
     assert_eq!(
         resp["plugins"],
-        json!([{ "name": "ship", "path": market.join("ship").join("0.9.0").to_string_lossy(), "version": "0.9.0" }])
+        json!([{ "name": "ship", "source": "ship@market", "path": market.join("ship").join("0.9.0").to_string_lossy(), "version": "0.9.0" }])
     );
     assert_eq!(resp["error_count"], 1);
     assert!(!names(&resp["commands"]).contains(&"issue-kit:triage"));

@@ -339,9 +339,17 @@ impl Chat {
                 // applied, and Ultracode asked for where it is not available stays off.
                 let available = supports_ultracode(&self.s.model);
                 let effort = available.then(|| super::scenarios::capped(self.effective_effort()));
+                let claude = self.s.cwd.join(".claude");
+                let read = [("projectSettings", "settings.json"), ("localSettings", "settings.local.json")]
+                    .into_iter()
+                    .filter(|(_, file)| claude.join(file).is_file())
+                    .map(|(source, _)| json!({ "source": source, "settings": {} }));
+                let mut sources = vec![json!({ "source": "userSettings", "settings": {} })];
+                sources.extend(read);
+                sources.push(json!({ "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }));
                 ok(json!({
                     "effective": { "env": { "FAKE_CLAUDE_SECRET": "fake-secret-value" }, "model": self.s.model },
-                    "sources": [{ "source": "userSettings", "settings": {} }, { "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }],
+                    "sources": sources,
                     "served_settings_state": "ineligible",
                     "applied": {
                         "model": self.s.model, "effort": effort, "advisor": null,

@@ -5,7 +5,6 @@
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import Copy from '@lucide/svelte/icons/copy';
   import FileDown from '@lucide/svelte/icons/file-down';
-  import FoldVertical from '@lucide/svelte/icons/fold-vertical';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -27,7 +26,6 @@
   const t = i18n.t;
 
   const ICONS: Record<LifecycleActionId, Component<{ class?: string }>> = {
-    compact: FoldVertical,
     recap: ScrollText,
     copyId: Copy,
     openFolder: FolderOpen,

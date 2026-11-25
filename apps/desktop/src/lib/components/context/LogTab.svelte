@@ -1,0 +1,117 @@
+<script lang="ts">
+  // Context, Log (context-tools.md 2.6): what happened to what the chat loaded, newest at the
+  // bottom. It opens at the bottom and follows while it is near it; "Problems" keeps the lines that
+  // need a look; Copy writes the shown lines. Long logs draw only the chunks on screen.
+  import { Button, CardList, Chips, copied, EmptyState, LogRow } from '$lib/components/ui';
+  import { day, logClock } from '$lib/context/format';
+  import { asLine, isProblem, type LogItem } from '$lib/context/log';
+  import { hookItems } from '$lib/context/model';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { LiveSession } from '$lib/stores/sessions.svelte';
+
+  let { session, scroller }: { session: LiveSession; scroller: HTMLElement | null } = $props();
+  const t = i18n.t;
+  const copy = copied();
+  /** From here on the rows are drawn in chunks the browser skips while they are off screen. */
+  const VIRTUAL_FROM = 200;
+  const CHUNK = 40;
+  /** Within this of the bottom the log follows new lines. */
+  const FOLLOW_PX = 24;
+
+  type Filter = 'all' | 'problems';
+  let filter = $state<Filter>('all');
+  let part = $derived(session.parts.context);
+  let namer = $derived(hookItems({ files: part.files, runs: part.hookRuns }, t).namer);
+  let all = $derived(part.log);
+  let shown = $derived(filter === 'problems' ? all.filter(isProblem) : [...all]);
+
+  interface Line {
+    item: LogItem;
+    time: string;
+    kind: string;
+    text: string;
+    /** The day, when it is not the one of the line before. */
+    day: string | null;
+  }
+  let lines = $derived.by(() => {
+    let last: string | null = null;
+    return shown.map((item): Line => {
+      const d = day(item.ts);
+      const changed = last !== null && d !== last;
+      last = d;
+      return {
+        item,
+        time: logClock(item.ts),
+        kind: t(`ctx.kind.${item.kind}`),
+        text: item.text(t, namer),
+        day: changed ? new Date(item.ts).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null,
+      };
+    });
+  });
+  let chunks = $derived.by(() => {
+    const out: Line[][] = [];
+    for (let i = 0; i < lines.length; i += CHUNK) out.push(lines.slice(i, i + CHUNK));
+    return out;
+  });
+
+  // Opens at the bottom; follows while within FOLLOW_PX of it.
+  let mounted = false;
+  let follow = true;
+  $effect.pre(() => {
+    void lines.length;
+    if (!mounted || !scroller) return;
+    follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= FOLLOW_PX;
+  });
+  $effect(() => {
+    void lines.length;
+    mounted = true;
+    if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
+
+  function copyAll(): void {
+    void copy.write(lines.map((l) => asLine(l.time, l.kind, l.text)).join('\n'));
+  }
+</script>
+
+{#snippet line(l: Line)}
+  {#if l.day}<div class="px-[13px] py-[7px] text-label text-muted" data-log-day>{l.day}</div>{/if}
+  <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
+{/snippet}
+
+<div class="sticky -top-3.5 z-sticky -mx-3.5 -mt-3.5 surface-own px-3.5 pt-3.5 pb-0.5" data-log-filter>
+  <Chips
+    label={t('ctx.log.label')}
+    items={[
+      { value: 'all', label: t('ctx.log.all') },
+      { value: 'problems', label: t('ctx.log.problems') },
+    ]}
+    value={filter}
+    onchange={(v: Filter) => (filter = v)}
+  />
+</div>
+
+<CardList role="log" aria-live="off" aria-label={t('ctx.log.label')} data-group="log">
+  {#if part.logDropped && filter === 'all'}
+    <div class="px-[13px] py-[7px] text-label text-muted" data-log-dropped>{t('ctx.log.dropped')}</div>
+  {/if}
+  {#if lines.length === 0}
+    <EmptyState scale="row" text={filter === 'problems' ? t('ctx.log.noProblems') : t('ctx.log.empty')} />
+  {:else if lines.length <= VIRTUAL_FROM}
+    {#each lines as l (l.item.key)}{@render line(l)}{/each}
+  {:else}
+    {#each chunks as chunk (chunk[0]?.item.key)}
+      <div
+        class="[content-visibility:auto] [contain-intrinsic-size:auto_1300px] [&>*+*]:border-t [&>*+*]:border-line"
+        data-log-chunk
+      >
+        {#each chunk as l (l.item.key)}{@render line(l)}{/each}
+      </div>
+    {/each}
+  {/if}
+</CardList>
+
+{#if lines.length > 0}
+  <Button variant="ghost" size="sm" class="self-start" onclick={copyAll} data-log-copy>
+    {copy.on ? t('ctx.copied') : t('ctx.copy')}
+  </Button>
+{/if}

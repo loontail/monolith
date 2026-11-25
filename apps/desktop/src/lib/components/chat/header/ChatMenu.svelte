@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The chat menu until CH-4 draws it: every item of HEADER_MENU_ITEMS and the session's details.
+  // The chat menu until CH-4 draws it: every item of HEADER_MENU_ITEMS, and the session's details,
+  // which are the Context panel's Session group (context-tools.md 2.1).
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import * as Popover from '$lib/components/ui/popover/index.js';
   import { IconButton } from '$lib/components/ui';
   import { Ellipsis, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Slot } from '$lib/slots';
-  import SessionDetails from '../SessionDetails.svelte';
+  import { ui } from '$lib/stores';
   import { HEADER_MENU_ITEMS, type HeaderMenuProps } from './slots';
 
   let {
@@ -16,12 +16,9 @@
     items = HEADER_MENU_ITEMS,
   }: HeaderMenuProps & { items?: Slot<HeaderMenuProps> } = $props();
   const t = i18n.t;
-
-  let button: HTMLElement | undefined = $state();
-  let details = $state(false);
 </script>
 
-<span bind:this={button} class="flex shrink-0">
+<span class="flex shrink-0">
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
@@ -33,14 +30,9 @@
         <item.component {chat} {session} {rename} />
       {/each}
       <DropdownMenu.Separator />
-      <DropdownMenu.Item onSelect={() => (details = true)}>
+      <DropdownMenu.Item onSelect={() => ui.openContext('loaded', 'session')}>
         <Info />{t('shell.chat.details')}
       </DropdownMenu.Item>
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 </span>
-<Popover.Root bind:open={details}>
-  <Popover.Content customAnchor={button} align="end" class="w-80" data-session-popover>
-    <SessionDetails {chat} {session} open={details} />
-  </Popover.Content>
-</Popover.Root>

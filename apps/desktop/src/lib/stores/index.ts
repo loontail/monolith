@@ -25,7 +25,6 @@ import { LimitsStore } from './limits.svelte';
 import { LinkStore } from './link.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
-import { OwnSetupStore } from './ownSetup.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
@@ -68,10 +67,13 @@ export const sessions = new SessionsStore(runtime, {
   patchSession: (id, patch) => app.patchSession(id, patch),
   projectOf: (id) => app.chat(id)?.session.projectId ?? null,
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
+  isOwnSetup: (id) => accounts.view(id)?.isDefault ?? false,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
   started: () => void accounts.reload(),
 });
+/** "Change your own setup?", once per account and run (components/settings/OwnSetup.svelte). */
+export const ownSetup = sessions.ownSetup;
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));
@@ -145,8 +147,6 @@ export const settingsAccount = new SettingsAccountStore({
   accounts: () => accounts.live,
   chat: () => (ui.chatId ? (app.chat(ui.chatId)?.session.profileId ?? null) : null),
 });
-/** "Change your own setup?", once per account and run. */
-export const ownSetup = new OwnSetupStore((id) => accounts.view(id)?.isDefault ?? false);
 /** Settings, Permissions: the rules of the settings files. */
 export const rules = new RulesStore({
   rt: runtime,

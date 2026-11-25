@@ -1,0 +1,328 @@
+// The Context panel as it renders (context-tools.md 2.0 to 2.6): every group's loading, empty and
+// error states in place, the process line with Start, a server's detail with its safe arguments,
+// the Usage tab, the Log; and the words it uses.
+
+import { render } from 'svelte/server';
+import type { Component } from 'svelte';
+import { describe, expect, it } from 'vitest';
+import { serverViewOf } from '$lib/chat/events/extensions';
+import { chatEvent } from '$lib/chat/events';
+import LoadedTab from '$lib/components/context/LoadedTab.svelte';
+import LogTab from '$lib/components/context/LogTab.svelte';
+import UsageTab from '$lib/components/context/UsageTab.svelte';
+import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { en } from '$lib/i18n/en';
+import type { Value } from '$lib/ipc/client';
+import type { SessionEvent } from '$lib/runtime/types';
+import { layout } from '$lib/stores';
+import { LiveSession } from '$lib/stores/sessions.svelte';
+import { chat as listItem } from '$lib/testing';
+import { ContextReads } from './reads';
+
+/** The value, or the test fails here. */
+const must = <T>(value: T | null | undefined): T => {
+  if (value === null || value === undefined) throw new Error('missing');
+  return value;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
+  render(SlotHarness, { props: { component, props } }).body;
+const words = (html: string) =>
+  html
+    .replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/gu, ' ')
+    .replace(/&amp;/gu, '&')
+    .replace(/\s+/gu, ' ')
+    .trim();
+const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
+
+let seq = 0;
+const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
+  seq: ++seq,
+  ts: 1_700_000_000_000 + seq * 1000,
+  sessionId: 's1',
+  turnId: null,
+  itemId: null,
+  kind: { type: 'other', value: kind } as SessionEvent['kind'],
+  payload,
+  source: 'stream',
+  raw: null,
+});
+
+function session(running = true): LiveSession {
+  const s = new LiveSession('s1', (run) => run());
+  s.running = running;
+  s.state = running ? 'idle' : 'exited';
+  return s;
+}
+
+function loaded(s: LiveSession): LiveSession {
+  s.init = {
+    model: 'claude-opus-5-5',
+    permissionMode: 'default',
+    cwd: 'C:\\src\\atlas',
+    commands: [],
+    tools: [],
+    mcpServers: [],
+    effort: null,
+  };
+  const ext = s.parts.extensions;
+  ext.loaded = {
+    plugins: [],
+    pluginErrors: [],
+    skills: [],
+    agents: [],
+    terminalCommands: [],
+    outputStyle: null,
+    fastModeState: null,
+  };
+  ext.serversAt = 1;
+  ext.servers = [
+    must(
+      serverViewOf({
+        name: 'issue-tracker',
+        status: 'connected',
+        source: 'project',
+        endpoint: { program: 'node', script: 'server.js', argCount: 3 },
+        envNames: ['TRACKER_TOKEN'],
+        tools: [{ name: 'search_issues', qualified: 'mcp__issue-tracker__search_issues', readOnly: true }],
+      }),
+    ),
+    must(
+      serverViewOf({
+        name: 'plugin:ui-kit:design-bridge',
+        status: 'failed',
+        source: 'plugin',
+        endpoint: { program: 'bridge.exe', args: ['--port', '4110'], argCount: 2 },
+        failure: { exitCode: 1, reason: 'port 4110 is already in use' },
+      }),
+    ),
+  ];
+  s.parts.context.files = {
+    hooks: [],
+    skillsOff: [],
+    serversOff: [],
+    plugins: [],
+    allHooksOff: null,
+    problems: [],
+  };
+  return s;
+}
+
+const ALL = ['mcp', 'skills', 'instructions', 'hooks', 'agents', 'plugins', 'session'];
+const loadedTab = (s: LiveSession, open = ALL) => {
+  layout.setContext({ open });
+  return show(LoadedTab, { session: s, chat: listItem('s1', 'p1'), reads });
+};
+
+describe('Loaded (2.1)', () => {
+  it('draws the groups in order, with the words of their rows', () => {
+    const html = words(loadedTab(loaded(session())));
+    const order = [
+      'MCP servers',
+      'Skills',
+      'Instructions',
+      'Hooks',
+      'Agents',
+      'Plugins',
+      'Session',
+      'Manage tools',
+    ];
+    const at = order.map((w) => html.indexOf(w));
+    expect(at.every((x) => x >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).toContain('issue-tracker project');
+    expect(html).toContain('design-bridge plugin ui-kit Failed');
+    // Empty groups say so in place.
+    expect(html).toContain('No skills');
+    expect(html).toContain('No hooks');
+    expect(html).toContain('No plugins');
+    // The process runs: no Start line.
+    expect(html).not.toContain('is not running');
+  });
+
+  it('a failed server’s detail: the exit code, the reason and its safe arguments, Restart and Turn off here', () => {
+    const s = loaded(session());
+    s.parts.context.openItem = 'server:plugin:ui-kit:design-bridge';
+    const html = loadedTab(s);
+    const text = words(html);
+    expect(text).toContain('State Failed, exit code 1');
+    expect(text).toContain('Why port 4110 is already in use');
+    expect(text).toContain('Command bridge.exe --port 4110');
+    expect(html).toContain('data-server-action="restart"');
+    expect(html).toContain('data-server-action="turnOffHere"');
+  });
+
+  it('a connected server shows the count of arguments that are not all safe, never their values', () => {
+    const s = loaded(session());
+    s.parts.context.openItem = 'server:issue-tracker';
+    const text = words(loadedTab(s));
+    expect(text).toContain('Command node server.js, 3 arguments');
+    expect(text).toContain('Variables TRACKER_TOKEN');
+    expect(text).toContain('search_issues reads');
+  });
+
+  it('every group reads, is empty, or failed in place', () => {
+    // Running, nothing told yet: Reading.
+    const starting = session();
+    const reading = words(loadedTab(starting));
+    expect(reading.match(/Reading/gu)?.length).toBe(6);
+    // Folded groups draw no rows.
+    expect(words(loadedTab(starting, ['mcp'])).match(/Reading/gu)?.length).toBe(1);
+    // Failures: the panel's read, the files, the context read; each with Try again.
+    const failed = loaded(session());
+    failed.parts.extensions.servers = [];
+    failed.parts.extensions.viewError = { kind: 'platform', code: null, message: 'timed out' };
+    failed.parts.context.files = null;
+    failed.parts.context.filesError = { kind: 'refused', code: 'slowFiles', message: 'slow' };
+    const text = words(loadedTab(failed));
+    expect(text).toContain('Claude Code did not answer Try again');
+    expect(text).toContain('The settings files were not read Try again');
+    // Before the first message.
+    const fresh = session(false);
+    fresh.state = null;
+    const before = words(loadedTab(fresh));
+    expect(before).toContain('Nothing is loaded before the first message Start');
+    expect(before).toContain('Not reported yet');
+  });
+
+  it('a stopped chat keeps what it knew, under a line that offers Start', () => {
+    const s = loaded(session(false));
+    s.parts.context.starts = 1;
+    const text = words(loadedTab(s));
+    expect(text).toContain('Claude Code is not running Start');
+    expect(text).toContain('issue-tracker project');
+    s.parts.context.waking = true;
+    expect(words(loadedTab(s))).toContain('Starting');
+  });
+
+  it('Session: the chat’s facts', () => {
+    const s = loaded(session());
+    s.timeline.apply([
+      must(chatEvent(ev('processStarted', { cliVersion: '2.1.330', addDirs: ['C:\\src\\shared'] }))),
+      must(chatEvent(ev('processStarted', { cliVersion: '2.1.330', resumed: true }))),
+      must(chatEvent(ev('settingsReported', { effort: 'medium', sources: ['account', 'project', 'local'] }))),
+    ]);
+    const part = s.parts.context;
+    part.firstStart = new Date(2026, 10, 25, 19, 40).getTime();
+    part.resumes = 1;
+    part.cliVersion = '2.1.330';
+    part.addDirs = ['C:\\src\\shared'];
+    part.sources = ['account', 'project', 'local'];
+    const text = words(loadedTab(s));
+    expect(text).toContain('Claude Code 2.1.330');
+    expect(text).toContain('Started 19:40, resumed once');
+    expect(text).toContain('Settings read from account, project, local');
+    expect(text).toContain('Extra folders shared');
+    expect(text).toContain('Folder C:\\src\\atlas');
+    expect(text).toContain('Permissions Manual');
+  });
+});
+
+describe('Usage (2.5)', () => {
+  it('Used, where it goes and the tokens by model; Compact now waits for a turn', () => {
+    const s = session();
+    s.init = {
+      model: null,
+      permissionMode: null,
+      cwd: null,
+      commands: [],
+      tools: [],
+      mcpServers: [],
+      effort: null,
+    };
+    s.timeline.apply([
+      must(
+        chatEvent(
+          ev('contextUsageReported', {
+            totalTokens: 42_000,
+            maxTokens: 200_000,
+            autoCompactThreshold: 167_000,
+            autoCompactEnabled: true,
+            categories: [
+              { id: 'messages', name: 'Messages', tokens: 22_100, kind: 'used' },
+              { id: 'custom_agents', name: 'Custom agents', tokens: 400, kind: 'used' },
+              { id: 'free_space', name: 'Free space', tokens: 125_000, kind: 'free' },
+              { id: 'autocompact_buffer', name: 'Buffer', tokens: 33_000, kind: 'buffer' },
+            ],
+          }),
+        ),
+      ),
+    ]);
+    const html = show(UsageTab, { session: s });
+    const text = words(html);
+    expect(text).toContain('Context Compact now');
+    expect(text).toContain('Used 21%');
+    expect(text).toContain('Messages 22.1k');
+    expect(text).toContain('Agents 0.4k');
+    expect(text).not.toContain('Free space');
+    expect(text).toContain('No answers yet');
+    // Nothing to compact yet: the button says why.
+    expect(html).toMatch(
+      /data-compact-now[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-compact-now/u,
+    );
+  });
+
+  it('before any answer: not reported; a read that failed offers Try again', () => {
+    const s = session(false);
+    expect(words(show(UsageTab, { session: s }))).toContain('Not reported yet');
+  });
+});
+
+describe('Log (2.6)', () => {
+  it('draws the lines, the filter and Copy; an empty log says so', () => {
+    const empty = words(show(LogTab, { session: session(), scroller: null }));
+    expect(empty).toContain('All Problems');
+    expect(empty).toContain('Nothing yet');
+    const s = session();
+    for (const e of [
+      ev('processStarted', { cliVersion: '2.1.330' }),
+      ev('hookRun', {
+        hookId: 'h',
+        event: 'PostToolUse',
+        name: 'PostToolUse:Write',
+        outcome: 'failed',
+        exitCode: 1,
+      }),
+    ])
+      s.parts.context.project(must(chatEvent(e)));
+    const html = show(LogTab, { session: s, scroller: null });
+    expect(html).toContain('role="log"');
+    expect(words(html)).toContain('session Started, Claude Code 2.1.330');
+    expect(words(html)).toContain('hook PostToolUse Write, exit 1');
+    expect(words(html)).toContain('Copy');
+  });
+});
+
+describe('words (5)', () => {
+  it('every word of the panel is used, and the panel’s old words are gone', () => {
+    const sources = Object.values(
+      import.meta.glob<string>(['../**/*.{svelte,ts}', '!../**/*.test.ts', '!../i18n/**'], {
+        query: '?raw',
+        import: 'default',
+        eager: true,
+      }),
+    ).join('\n');
+    const dynamic = ['ctx.kind.', 'ctx.log.denied.'];
+    const unused = Object.keys(en).filter(
+      (k) =>
+        (k.startsWith('ctx.') || k.startsWith('ownSetup.')) &&
+        !sources.includes(`'${k}'`) &&
+        !dynamic.some((d) => k.startsWith(d)),
+    );
+    expect(unused).toEqual([]);
+    for (const gone of [
+      'panel.usage',
+      'panel.extensions',
+      'panel.folders',
+      'usage.ring.label',
+      'extensions.summary',
+      'lifecycle.compact',
+    ])
+      expect(
+        Object.keys(en).filter((k) => k.startsWith(gone)),
+        gone,
+      ).toEqual([]);
+  });
+});

@@ -178,8 +178,8 @@ describe('chat lifecycle actions (W3-08)', () => {
     await store.recap('s1');
     await store.clearGoal('s1');
     expect(sent).toEqual(['/compact keep the API notes', '/compact', '/recap', '/goal clear']);
-    // The menu's dispatcher opens the dialogs, it does not send.
-    store.run('compact', 's1');
+    // The menu's dispatcher opens the dialogs, it does not send; Compact is the Context panel's.
+    store.askCompact('s1');
     store.run('delete', 's1');
     expect(store.compacting?.id).toBe('s1');
     expect(store.deleting?.id).toBe('s1');

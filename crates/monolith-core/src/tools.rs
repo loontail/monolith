@@ -20,15 +20,21 @@ pub enum SettingsPlace {
     Managed { index: u32 },
 }
 
-/// Whose a row is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Whose a row is: where a hook, a skill, a server, a plugin or a rule is set up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ToolScopeKind {
+    /// The account's own settings: every project.
     User,
+    /// The project's shared settings.
     Project,
+    /// The project's settings of this computer.
     Local,
+    /// The organization's.
     Managed,
+    /// A plugin's.
+    Plugin,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -37,11 +43,20 @@ pub enum ToolScopeKind {
 pub struct ToolScope {
     pub kind: ToolScopeKind,
     pub project_id: Option<ProjectId>,
-    /// The project's name; empty where the kind says all.
+    /// The project's name, or the plugin's; empty where the kind says all.
     pub label: String,
 }
 
 impl ToolScope {
+    /// Of no project in particular (a chat's own layers say which project they are).
+    pub fn of(kind: ToolScopeKind) -> ToolScope {
+        ToolScope { kind, project_id: None, label: String::new() }
+    }
+
+    pub fn plugin(name: &str) -> ToolScope {
+        ToolScope { kind: ToolScopeKind::Plugin, project_id: None, label: name.to_string() }
+    }
+
     pub fn user() -> ToolScope {
         ToolScope { kind: ToolScopeKind::User, project_id: None, label: String::new() }
     }

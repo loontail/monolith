@@ -44,6 +44,7 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
 pub(crate) mod options;
+mod servers;
 pub(crate) mod tasks;
 pub(crate) mod usage;
 
@@ -188,6 +189,9 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
         // The profile's plan limits (W3-05): they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
+    }
+    if e.kind == EventKind::McpStatusChanged {
+        servers::remember(rt, live.chat.profile_id(), &live.id, &e);
     }
     if matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)
         && let Some(at) = e.payload["credentialExpiresAt"].as_i64().filter(|t| *t > 0)
@@ -434,11 +438,11 @@ mod tests {
             ".chat.cancel_queued(",
             ".chat.set_bypass_opt_in(",
             ".chat.mcp_view(",
-            ".chat.mcp_toggle(",
+            ".chat.mcp_enable(",
             ".chat.mcp_reconnect(",
             ".chat.choose(",
-            ".chat.reload_extensions(",
-            ".chat.restart_for_choices(",
+            ".chat.reload_plugins(",
+            ".chat.wake(",
             // W4-06: every library call that runs the CLI.
             ".adapter.ext_change(",
             ".adapter.ext_save_options(",

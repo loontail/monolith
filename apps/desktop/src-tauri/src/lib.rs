@@ -11,6 +11,7 @@ mod accounts;
 mod attachments;
 mod autostart;
 mod browser;
+mod context;
 mod extensions;
 mod external;
 mod fsproto;

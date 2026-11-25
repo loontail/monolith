@@ -3,7 +3,7 @@
 
 import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
 import { effectiveOf, isEffort, modelsOf } from '../models';
-import { str } from './read';
+import { str, strings } from './read';
 import type { EventParsers } from './registry';
 
 export type OptionsEvent =
@@ -18,7 +18,8 @@ export type OptionsEvent =
       requested: boolean;
     }
   | { type: 'models'; models: ModelInfo[] }
-  | { type: 'settingsReported'; effective: EffectiveSettings }
+  /** `sources`: the layers the CLI reads settings from (`account`, `project`, `local`, …). */
+  | { type: 'settingsReported'; effective: EffectiveSettings; sources: string[] }
   /** The chat's Folders changed (the whole list; W2-06). */
   | { type: 'folders'; folders: string[] }
   | {
@@ -54,7 +55,7 @@ export const optionParsers: EventParsers<OptionsEvent> = {
   }),
   settingsReported: ({ p, base }) => {
     const effective = effectiveOf(p);
-    return effective ? { ...base, type: 'settingsReported', effective } : null;
+    return effective ? { ...base, type: 'settingsReported', effective, sources: strings(p.sources) } : null;
   },
   effortChanged: ({ p, base }) => ({
     ...base,

@@ -91,6 +91,13 @@ W3-07's `list_permission_rules`, the read of the Permissions view, is gone (CT-3
 
 W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answered on a click (ADR 0016); they are no host-to-CLI subtype and need no class.
 
+**Amendment (CT-1, 2026-11-25; docs/design/redesign/context-tools.md 2.4, 6.2).** The Context panel replaces the Extensions and Usage views, and a launch reads what a stopped panel would otherwise not know:
+* **Launch grant.** `ReadGrant::launch` is one grant per subtype with a budget (`LaunchReads {settings: 1, usage: 1, mcp: 24}`, `structured/launch_reads.rs`): after `initialize`, `get_settings`, `get_context_usage {detail: summary}` and `mcp_status`; then `mcp_status` while a server is pending (every 500 ms to 3 s, 1 s to 10 s, 2 s to 30 s after the process start), stopping at the first answer without a pending server, at the exit or on a stop. The probe and the sign-in launches take none.
+* **Quiet reads.** The launch's reads and their answers neither move `last_activity` (idle exit is unchanged) nor count as the chat's control requests (`close_facts`).
+* **View schedule.** `McpWatch` for the panel: one read on open, on a chat or process change, on the window's return and per finished turn (2 s floor); then every 5 s while a server is pending, for 60 s from the open or the last click (`MCP_VIEW_EVERY`, `MCP_VIEW_WINDOW` replace `MCP_WATCH_STEPS`, `MCP_WATCH_WINDOW`). `get_context_usage` and `get_settings` keep W3-05's rate, now from the Usage tab only.
+* **Gone:** the disabling `mcp_toggle` (only `session_mcp_enable` sends `mcp_toggle {enabled: true}`, on a click), `list_permission_rules` with its views (CT-3), `restart_for_choices`, `reload_skills`, `reload_output_styles` and the held reload; `reload_plugins` stays for a failed plugin's Reload (a click).
+* **Tests:** runtime tests in `structured_extensions.rs` (a launch with no pending server writes exactly one `mcp_status`; one that stays pending at most 24 and none after 30 s; five turns with the panel closed write none) and `structured_choices.rs` ("Turn off here" relaunches at the next message with one notice); the vitest `lib/context/reads.test.ts` for `ContextReads` and the call sites.
+
 ### Consequences
 
 * Good: constraint 4 holds by construction. A timer, the stdout reader or the bridge has no `UserAction` and cannot build a state-changing request.
