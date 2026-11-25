@@ -311,7 +311,8 @@ describe('the Activity tab (W3-01a)', () => {
     expect(text).toContain('1 agent · 1 command');
     expect(text).toContain('Agent Explore Map the crates');
     // The elapsed time counts from the task's start (a minute ago here).
-    expect(text).toMatch(/3 tools · 9\.1k tokens · \d+s · last: Read/u);
+    // A minute ago: "59s" or "1:00", by how long the test took.
+    expect(text).toMatch(/3 tools · 9\.1k tokens · (?:\d+s|\d+:\d\d) · last: Read/u);
     expect(text).toContain('last: Read');
     expect(text).toContain('Command npm run dev');
     expect(text).toMatch(/stops \d{1,2}:\d{2}/u);
