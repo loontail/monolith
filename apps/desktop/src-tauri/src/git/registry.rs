@@ -35,7 +35,7 @@ use super::views::{
 use super::watch::Watches;
 use super::{blocking, git_error, in_threads, lock, project_of};
 use crate::projects::folder_name;
-use crate::runtime::{CommandError, Runtime};
+use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 /// Repositories one list shows.
 pub const MAX_REPOS: usize = 100;
@@ -363,6 +363,14 @@ impl GitView {
         }
     }
 
+    /// A project was removed: nothing of it is listed or watched any more, and what only it
+    /// listed is forgotten.
+    pub fn forget_project(&self, project: &ProjectId) {
+        lock(&self.projects).remove(project);
+        self.watches.forget(project);
+        self.drop_others(project, &HashSet::new());
+    }
+
     /// A list as it is handed out: with what this run last read of each repository.
     fn with_briefs(&self, mut list: RepoList, scanning: bool) -> RepoList {
         let repos = lock(&self.repos);
@@ -372,6 +380,12 @@ impl GitView {
         list.scanning = scanning;
         list
     }
+}
+
+/// No look through the project's folder is under way.
+#[cfg(test)]
+pub fn idle(view: &GitView, project: &ProjectId) -> bool {
+    lock(&view.projects).get(project).is_none_or(|p| !p.scanning)
 }
 
 #[cfg(test)]
@@ -820,7 +834,12 @@ pub fn rescan(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) {
 fn scan_loop(rt: &Arc<Runtime>, view: &Arc<GitView>, project: &ProjectId) {
     loop {
         let watched = view.watches.has(project);
-        let list = scan(rt, view, project).unwrap_or_else(|e| RepoList {
+        let found = scan(rt, view, project);
+        if found.as_ref().is_err_and(|e| e.kind == CommandErrorKind::NotFound) {
+            // Removed meanwhile.
+            return view.forget_project(project);
+        }
+        let list = found.unwrap_or_else(|e| RepoList {
             folder: FolderState::Broken { code: e.code.unwrap_or_else(|| "failed".into()), detail: e.message },
             repos: Vec::new(),
             scanning: false,

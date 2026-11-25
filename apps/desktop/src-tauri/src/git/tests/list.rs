@@ -126,6 +126,28 @@ fn a_folder_that_is_not_a_repository_lists_the_repositories_inside_it() {
 }
 
 #[test]
+fn a_removed_project_leaves_nothing_behind() {
+    let Some(f) = fixture() else { return };
+    f.init(&f.repo.join("libs").join("a"));
+    let list = f.list();
+    let (root, inner) = (row(&list, RepoKind::Root).id, named(&list, "a").id);
+    // Another project lists one of them too.
+    let other = f.list_at("p2", &f.repo.join("libs").join("a"));
+    assert_eq!(row(&other, RepoKind::Root).id, inner);
+    crate::git::watch::watch(&f.rt, &f.view, &f.project.id, Arc::new(|_| true)).unwrap();
+    f.rt.store.delete_project(&f.project.id).unwrap();
+    f.view.forget_project(&f.project.id);
+    assert_eq!(code(f.open(&root)).as_deref(), Some("repoUnknown"));
+    assert!(f.open(&inner).is_ok());
+    assert!(!f.view.watches.has(&f.project.id) && f.view.known(&f.project.id).is_none());
+    assert!(f.rt.store.project_repos(&f.project.id).unwrap().is_empty());
+    // A look that was under way ends without a trace.
+    registry::rescan(&f.rt, &f.view, &f.project.id);
+    wait("the look ends", || crate::git::registry::idle(&f.view, &f.project.id));
+    assert!(f.view.known(&f.project.id).is_none());
+}
+
+#[test]
 fn a_project_inside_a_repository_shows_that_one() {
     let Some(f) = fixture() else { return };
     let list = f.list_at("sub", &f.repo.join("src"));

@@ -82,6 +82,13 @@ impl Watches {
         Some(project)
     }
 
+    /// Ends every watch of a project.
+    pub fn forget(&self, project: &ProjectId) {
+        let ended = lock(&self.projects).remove(project);
+        // Let go of without the lock, as in `remove`.
+        drop(ended);
+    }
+
     /// Somebody watches the project.
     pub fn has(&self, project: &ProjectId) -> bool {
         lock(&self.projects).get(project).is_some_and(|p| !p.sinks.is_empty())
