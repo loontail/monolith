@@ -2,6 +2,8 @@
 
 Date: 2026-11-22. Status: draft by the lead. It is finalised once the runtime task's IPC surface lands; that surface is described in `docs/design/session-runtime.md`.
 
+*Note, 2026-11-25 (pt-1): a chat has no terminal any more. Section 3, the terminal parts of sections 4 and 5 and their deviations describe what was removed; chats are in `docs/design/chat-structured.md`. The terminal component (section 2) shows the sign-in console and the shells.*
+
 This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and uses the Rust IPC from task/p2-runtime. Its goal is that the user can:
 - open Monolith;
 - add an account and sign in inside the app;
