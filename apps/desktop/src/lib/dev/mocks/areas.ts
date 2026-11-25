@@ -16,7 +16,6 @@ import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
-import { fileGit } from './fileGit';
 import { git } from './git';
 import { library } from './library';
 import { lsp } from './lsp';
@@ -70,7 +69,6 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
   permissions,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
-  fileGit,
   workspace,
   // Git of the picture's first project (its own port, $lib/git/api).
   git,

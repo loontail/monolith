@@ -12,7 +12,6 @@ import type {
   ChangeEntry,
   CommitView,
   ConflictView,
-  DiffLine,
   DiffSource,
   FileDiff,
   FolderState,
@@ -39,6 +38,7 @@ import type {
   WorktreeRef,
 } from '$lib/git/api';
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
+import { MockFiles } from './gitFiles';
 import { ATLAS } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
@@ -432,8 +432,12 @@ const big = (now: number, count: number): Commit[] =>
 /** Values of `git-error:<code>`, `git-need:<kind>` and `git-prs:<state>`, per load. */
 export const gitMockValues = { error: '', need: '', prs: '' };
 
+/** A picture, by its name. */
+const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/iu;
+
 class MockGit {
   readonly repos: Repo[];
+  readonly files: MockFiles;
   readonly #world: MockWorld;
   readonly #now: number;
   #folder: FolderState;
@@ -447,6 +451,7 @@ class MockGit {
     this.#world = world;
     this.#now = world.now;
     this.#folder = { state: 'ok' };
+    this.files = new MockFiles(world.flags);
     const main = atlas(this.#now);
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
@@ -480,6 +485,16 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-behind')) main.content.behind = 2;
+    // Diffs that are not text, of each kind (2.4).
+    if (on('git-diff-states'))
+      main.content.files = [
+        ...main.content.files,
+        change('docs/logo.png', 'M', null, null, { group: 'staged', binary: true }),
+        change('assets/build.bin', 'M', null, null, { binary: true }),
+        change('proto', 'M', null, null, {
+          submodule: { from: oid('proto old'), to: oid('proto new'), dirty: false },
+        }),
+      ];
     if (on('git-many'))
       main.content.files = Array.from({ length: 3000 }, (_, i) =>
         change(
@@ -711,55 +726,61 @@ class MockGit {
 
   // ---- Diffs ----
 
-  #diff(source: DiffSource): FileDiff {
-    const name = source.path.split('/').at(-1) ?? '';
-    const line = (
-      kind: DiffLine['kind'],
-      old: number | null,
-      now: number | null,
-      text: string,
-    ): DiffLine => ({
-      kind,
-      old,
-      new: now,
-      text,
-      noNewline: false,
-    });
-    const lines: DiffLine[] =
-      name === 'session.rs'
-        ? [
-            line('context', 88, 88, 'pub fn resize(&self, cols: u16, rows: u16) {'),
-            line('del', 89, null, '    self.pty.resize(cols, rows);'),
-            line('add', null, 89, '    let (cols, rows) = size_for(cols, rows);'),
-            line('add', null, 90, '    self.last_size.store(pack(cols, rows));'),
-            line('add', null, 91, '    self.pty.resize(cols, rows);'),
-            line('context', 90, 92, '}'),
-            line('context', 91, 93, ''),
-            line('context', 92, 94, 'pub fn replay(&self) -> Replay {'),
-            line('del', 93, null, '    Replay::new(&self.ring)'),
-            line('add', null, 95, '    Replay::sized(&self.ring, self.last_size.load())'),
-            line('context', 94, 96, '}'),
-          ]
-        : [
-            line('context', 1, 1, `// ${name}`),
-            line('del', 2, null, 'let before = 1;'),
-            line('add', null, 2, 'let after = 2;'),
-            line('context', 3, 3, ''),
-          ];
-    return {
-      path: source.path,
-      from: null,
-      what: 'text',
-      rev: 'r1',
-      hunks: [{ oldStart: 1, newStart: 1, section: '', lines }],
-      truncated: false,
-      oldMode: null,
-      newMode: null,
-      oldSize: null,
-      newSize: null,
-      submodule: null,
-      image: false,
-    };
+  #diff(repo: Repo, source: DiffSource, context: number | null): FileDiff {
+    const entry = repo.content.files.find((f) => f.path === source.path);
+    if (entry?.submodule)
+      return {
+        path: source.path,
+        from: null,
+        what: 'submodule',
+        rev: 'sub',
+        hunks: [],
+        truncated: false,
+        oldMode: null,
+        newMode: null,
+        oldSize: null,
+        newSize: null,
+        submodule: entry.submodule,
+        image: false,
+      };
+    // A file git lists no change of has none.
+    const local = source.kind !== 'commit' && source.kind !== 'stash';
+    if (local && !entry)
+      return {
+        path: source.path,
+        from: null,
+        what: 'empty',
+        rev: '',
+        hunks: [],
+        truncated: false,
+        oldMode: null,
+        newMode: null,
+        oldSize: null,
+        newSize: null,
+        submodule: null,
+        image: false,
+      };
+    return this.files.diff(repo.view.id, source, context, IMAGE.test(source.path));
+  }
+
+  /** The sides' names of a conflict: as the operation in progress names them (6.9). */
+  #sides(c: Content): [string, string] {
+    const op = c.op;
+    if (op?.kind === 'rebase') return [op.onto, op.subject ?? ''];
+    if (op?.kind === 'merge') return [c.branch ?? 'HEAD', op.from];
+    if (op?.kind === 'cherryPick' || op?.kind === 'revert') return [c.branch ?? 'HEAD', op.subject];
+    return ['Your branch', c.stashes[0]?.ref.message ?? 'stash'];
+  }
+
+  /** A file's entries after lines of it moved, in the order git lists them. */
+  #relist(repo: Repo, path: string): void {
+    const c = repo.content;
+    const like = c.files.find((f) => f.path === path);
+    if (!like) return;
+    const next = this.files.entries(repo.view.id, path, like);
+    if (next === null) return;
+    const rest = c.files.filter((f) => f.path !== path);
+    c.files = [...rest, ...next].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
   // ---- Operations ----
@@ -949,23 +970,53 @@ class MockGit {
           : f,
       );
     };
+    // The lines of files with a model of their own go along.
+    const whole = (paths: readonly string[] | null, to: 'staged' | 'unstaged') => {
+      for (const f of c.files)
+        if (paths === null || paths.includes(f.path)) this.files.move(repo.view.id, f.path, to);
+    };
     const step = (kind: string, label: string) => ({ kind, label });
     const here = () => c.branch ?? c.head?.slice(0, 7) ?? '';
     switch (op.op) {
       case 'stage':
+        whole(op.paths, 'staged');
         move(op.paths, 'unstaged', 'staged');
         return null;
       case 'stageAll':
+        whole(null, 'staged');
         move(null, 'unstaged', 'staged');
         return null;
       case 'unstage':
+        whole(op.paths, 'unstaged');
         move(op.paths, 'staged', 'unstaged');
         return null;
       case 'unstageAll':
+        whole(null, 'unstaged');
         move(null, 'staged', 'unstaged');
         return null;
       case 'markResolved':
         move(op.paths, 'conflict', 'staged');
+        return null;
+      case 'stageLines':
+      case 'unstageLines':
+      case 'discardLines': {
+        const { path } = op.source;
+        if (this.files.lines(repo.view.id, op.op, op.source, op.rev, op.picks) === null) {
+          // A file without lines of its own moves as a whole.
+          if (op.op === 'stageLines') move([path], 'unstaged', 'staged');
+          else if (op.op === 'unstageLines') move([path], 'staged', 'unstaged');
+          else c.files = c.files.filter((f) => f.path !== path || f.group !== 'unstaged');
+        } else this.#relist(repo, path);
+        return op.op === 'discardLines' ? step('discardLines', path) : null;
+      }
+      case 'resolve':
+        if (op.how.kind === 'text') this.files.resolved(op.path, op.how.text);
+        move([op.path], 'conflict', 'staged');
+        return null;
+      case 'resolveReset':
+        c.files = c.files.map((f) =>
+          f.path === op.path ? { ...f, group: 'conflict', letter: '!', conflict: 'bothChanged' } : f,
+        );
         return null;
       case 'resolveAll':
         move(op.paths, 'conflict', 'staged');
@@ -1262,22 +1313,59 @@ class MockGit {
         };
         return ok(view);
       },
-      gitDiff: async (id, source) => {
+      gitDiff: async (id, source, context) => {
         await wait(20);
-        return at(id, () => this.#diff(source));
+        return at(id, (repo) => this.#diff(repo, source, context));
       },
-      gitConflict: async (id, path) =>
-        at(id, (): ConflictView => ({
-          path,
-          kind: 'bothChanged',
-          current: { label: 'main', exists: true, binary: false, size: 120 },
-          incoming: { label: 'task/git-hunks', exists: true, binary: false, size: 140 },
-          base: null,
-          text: null,
-          version: null,
-          encoding: null,
-          markers: true,
-        })),
+      gitConflict: async (id, path) => {
+        await wait(20);
+        const repo = this.#find(id);
+        if (!repo) return refused('repoUnknown');
+        if (!repo.content.files.some((f) => f.path === path && f.group === 'conflict'))
+          return refused('gone', 'the file is in no conflict any more');
+        const [current, incoming] = this.#sides(repo.content);
+        return ok<ConflictView>(this.files.conflict(path, current, incoming));
+      },
+      gitBlame: async (id, path, rev) => {
+        await wait(40);
+        const repo = this.#find(id);
+        if (!repo) return refused('repoUnknown');
+        const c = repo.content;
+        const untracked = c.files.some((f) => f.path === path && f.untracked);
+        const from = rev ? c.commits.findIndex((x) => x.id === rev) : 0;
+        const blame = untracked ? null : this.files.blame(id, path, c.commits.slice(Math.max(0, from)));
+        return blame ? ok(blame) : refused('notTracked', 'this file is not committed yet');
+      },
+      gitFileHistory: async (id, path, rev, skip) => {
+        await wait(30);
+        return at(id, (repo) => {
+          const c = repo.content;
+          const from = rev ? c.commits.findIndex((x) => x.id === rev) : 0;
+          return this.files.history(path, c.commits.slice(Math.max(0, from)), skip);
+        });
+      },
+      gitBlob: async (id, side) => {
+        await wait(15);
+        const kind = side.kind === 'index' ? 'index' : side.kind === 'head' ? 'head' : 'commit';
+        const data = this.files.blob(id, side.path, kind);
+        return data ? ok(data) : refused('gone', 'this side of the file is not there');
+      },
+      gitLocate: async (root, path) => {
+        await wait(10);
+        if (root !== `root-${ATLAS}`)
+          return ok({ kind: 'state' as const, folder: { state: 'none' as const } });
+        const key = path.toLowerCase();
+        const inside = this.repos
+          .filter(
+            (r) =>
+              r.view.kind !== 'worktree' &&
+              (r.view.rel === '' || key.startsWith(`${r.view.rel.toLowerCase()}/`)),
+          )
+          .sort((a, b) => b.view.rel.length - a.view.rel.length)[0];
+        if (!inside) return ok({ kind: 'state' as const, folder: this.#folder });
+        const rel = inside.view.rel === '' ? path : path.slice(inside.view.rel.length + 1);
+        return ok({ kind: 'found' as const, repo: inside.view.id, path: rel });
+      },
       gitPrs: async (id) => {
         const { prs } = gitMockValues;
         if (prs === 'loading') await wait(60_000);
@@ -1295,6 +1383,11 @@ class MockGit {
       gitOp: async (id, op, answer, channel) => {
         const repo = this.#find(id);
         if (!repo) return refused('repoUnknown');
+        const lines = op.op === 'stageLines' || op.op === 'unstageLines' || op.op === 'discardLines';
+        if (lines && this.files.stale(id, op.source, op.rev)) {
+          await wait(40);
+          return refused('stale', 'the diff changed meanwhile');
+        }
         return ok(await this.run(repo, op as GitOp, answer, (event) => channel.onmessage(event)));
       },
       gitOpCancel: async (op) => {

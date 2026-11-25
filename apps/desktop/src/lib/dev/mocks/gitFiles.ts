@@ -1,0 +1,484 @@
+// DEV ONLY. What the Git mocks know of single files (docs/design/redesign/git.md 2.4, 2.7, 2.10, 6.8): a
+// file's change as one sequence of unchanged, removed and added lines, each changed line unstaged, staged
+// or discarded, so the diffs of the work tree, the index and HEAD, and staging, unstaging and discarding
+// lines, behave as git's do. Also who wrote the lines, a file's history, conflict texts and the bytes of
+// two pictures. Names and texts are made up.
+
+import type {
+  BlameView,
+  ChangeEntry,
+  ConflictView,
+  DiffLine,
+  DiffSource,
+  FileDiff,
+  HistoryPage,
+  Picks,
+} from '$lib/git/api';
+import { REFERENCE_TREES } from './referenceFiles';
+
+type ItemState = 'unstaged' | 'staged' | 'gone';
+
+interface Item {
+  readonly kind: 'context' | 'del' | 'add';
+  readonly text: string;
+  state: ItemState;
+}
+
+interface FileModel {
+  /** The number of its first line on every side: what comes before is the same everywhere. */
+  readonly start: number;
+  readonly items: Item[];
+  /** Git does not know it: everything is added. */
+  untracked: boolean;
+}
+
+/** A side of a file: the last commit, the index, the work tree. */
+type Side = 'head' | 'index' | 'work';
+
+const has: Readonly<Record<Side, (item: Item) => boolean>> = {
+  head: (i) => i.kind !== 'add',
+  index: (i) => i.kind === 'context' || (i.kind === 'del' ? i.state !== 'staged' : i.state === 'staged'),
+  work: (i) => i.kind === 'context' || (i.kind === 'del' ? i.state === 'gone' : i.state !== 'gone'),
+};
+
+const ctx = (text: string): Item => ({ kind: 'context', text, state: 'unstaged' });
+const del = (text: string): Item => ({ kind: 'del', text, state: 'unstaged' });
+const add = (text: string): Item => ({ kind: 'add', text, state: 'unstaged' });
+
+/** The drawn change of session.rs (`gitd`, `chd`): two lines went, four came. */
+const SESSION = (): FileModel => ({
+  start: 88,
+  untracked: false,
+  items: [
+    ctx('pub fn resize(&self, cols: u16, rows: u16) {'),
+    del('    self.pty.resize(cols, rows);'),
+    add('    let (cols, rows) = size_for(cols, rows);'),
+    add('    self.last_size.store(pack(cols, rows));'),
+    add('    self.pty.resize(cols, rows);'),
+    ctx('}'),
+    ctx(''),
+    ctx('pub fn replay(&self) -> Replay {'),
+    del('    Replay::new(&self.ring)'),
+    add('    Replay::sized(&self.ring, self.last_size.load())'),
+    ctx('}'),
+  ],
+});
+
+/** A whole file with two changes far apart: its unchanged runs fold. */
+const LIB_RS = (): FileModel => {
+  const items: Item[] = [];
+  for (let i = 1; i <= 120; i++) {
+    if (i === 30) items.push(del('pub use session::Session;'), add('pub use session::{size_for, Session};'));
+    else if (i === 90) {
+      items.push(add('/// The size every console starts with.'));
+      for (let k = 0; k < 9; k++) items.push(add(`pub const START_${k}: (u16, u16) = (80, ${24 + k});`));
+    } else items.push(ctx(i % 7 === 0 ? '' : `// ${i}: the pseudo console's part of the crate`));
+  }
+  return { start: 1, items, untracked: false };
+};
+
+/** A new file: all of it added. */
+const RESIZE_RS = (): FileModel => {
+  const text = (REFERENCE_TREES.atlas?.['crates/runtime/tests/resize.rs'] ?? '#[test]\nfn clamps() {}\n')
+    .replace(/\n$/u, '')
+    .split('\n');
+  return { start: 1, items: text.map(add), untracked: true };
+};
+
+const README = (): FileModel => ({
+  start: 1,
+  untracked: false,
+  items: [
+    ctx('# atlas'),
+    del('A runtime for consoles.'),
+    add('A runtime for pseudo consoles, with one clamp for every size.'),
+    ctx(''),
+    del('Build with cargo.'),
+    add('Build with `cargo build`, test with `cargo test -p runtime`.'),
+  ].map((item) => ({ ...item, state: item.kind === 'context' ? 'unstaged' : 'staged' })),
+});
+
+/** 20 000 lines with a change every 25, some of them long: what the windowing has to keep up with. */
+const BIG = (): FileModel => {
+  const items: Item[] = [];
+  for (let i = 0; items.length < 20_000; i++) {
+    if (i % 25 === 3) {
+      items.push(del(`    let value_${i} = compute(${i});`));
+      items.push(add(`    let value_${i} = compute(${i}).clamp(0, ${i * 3}); // ${'wide '.repeat(i % 50)}`));
+    } else items.push(ctx(`    step(${i}); // the ${i}th line of a long generated file`));
+  }
+  return { start: 1, items, untracked: false };
+};
+
+/** A side's line of the model: what it is in a diff, and its numbers. */
+interface Shown {
+  readonly item: number;
+  readonly line: DiffLine;
+}
+
+/** The diff of a model from one side to another, every line of it. */
+function shown(model: FileModel, from: Side, to: Side): Shown[] {
+  const out: Shown[] = [];
+  let [old, now] = [model.start, model.start];
+  model.items.forEach((item, i) => {
+    const [a, b] = [has[from](item), has[to](item)];
+    if (a && b)
+      out.push({
+        item: i,
+        line: { kind: 'context', old: old++, new: now++, text: item.text, noNewline: false },
+      });
+    else if (a)
+      out.push({ item: i, line: { kind: 'del', old: old++, new: null, text: item.text, noNewline: false } });
+    else if (b)
+      out.push({ item: i, line: { kind: 'add', old: null, new: now++, text: item.text, noNewline: false } });
+  });
+  return out;
+}
+
+/** The sides a diff compares. */
+function sidesOf(source: DiffSource): [Side, Side] {
+  switch (source.kind) {
+    case 'staged':
+      return ['head', 'index'];
+    case 'unstaged':
+    case 'untracked':
+      return ['index', 'work'];
+    default:
+      return ['head', 'work'];
+  }
+}
+
+/** What stands for the changed lines: the same as long as the same lines are changed. */
+function revOf(lines: readonly DiffLine[]): string {
+  let h = 0x811c9dc5;
+  for (const l of lines) {
+    if (l.kind === 'context') continue;
+    for (const ch of `${l.kind}${l.old}:${l.new}:${l.text}\n`)
+      h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** The pieces of a diff with three unchanged lines around each change, as git cuts them. */
+function hunksOf(lines: readonly DiffLine[], context: number): FileDiff['hunks'] {
+  const changed = lines.map((l, i) => (l.kind === 'context' ? -1 : i)).filter((i) => i >= 0);
+  if (changed.length === 0) return [];
+  const keep = new Set<number>();
+  for (const i of changed)
+    for (let k = Math.max(0, i - context); k <= Math.min(lines.length - 1, i + context); k++) keep.add(k);
+  const hunks: FileDiff['hunks'] = [];
+  let current: DiffLine[] = [];
+  let last = -2;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (i !== last + 1 && current.length > 0) {
+      hunks.push(hunk(current));
+      current = [];
+    }
+    const line = lines[i];
+    if (line) current.push(line);
+    last = i;
+  }
+  if (current.length > 0) hunks.push(hunk(current));
+  return hunks;
+}
+
+function hunk(lines: DiffLine[]): FileDiff['hunks'][number] {
+  const first = lines[0];
+  return {
+    oldStart: first?.old ?? lines.find((l) => l.old !== null)?.old ?? 0,
+    newStart: first?.new ?? lines.find((l) => l.new !== null)?.new ?? 0,
+    section: '',
+    lines,
+  };
+}
+
+const plainDiff = (path: string, over: Partial<FileDiff> = {}): FileDiff => ({
+  path,
+  from: null,
+  what: 'empty',
+  rev: '',
+  hunks: [],
+  truncated: false,
+  oldMode: null,
+  newMode: null,
+  oldSize: null,
+  newSize: null,
+  submodule: null,
+  image: false,
+  ...over,
+});
+
+const PNG_OLD =
+  'iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAYAAABU1PscAAAAN0lEQVR42u3PMQ0AAAgDMHyiDa1DAydJjwpo9SSflYCAgICAgICAgICAgICAgICAgICAgIDA1QL838UA8MnpSAAAAABJRU5ErkJggg==';
+const PNG_NEW =
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAYAAABOzvzpAAAAS0lEQVR42u3QMQEAAAQAMMWkVUYUMfRgxwosprI/CwECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIOCuBa2moXiucpu1AAAAAElFTkSuQmCC';
+const bytes = (b64: string): ArrayBuffer => {
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out.buffer;
+};
+
+/** The conflict of session.rs in a merge: two blocks, the second with its base. */
+const SESSION_CONFLICT = [
+  '    pub fn resize(&self, cols: u16, rows: u16) {',
+  '<<<<<<< HEAD',
+  '        let (cols, rows) = size_for(cols, rows);',
+  '        self.last_size.store(pack(cols, rows));',
+  '=======',
+  '        let (cols, rows) = clamp_size(cols, rows);',
+  '>>>>>>> task/git-hunks',
+  '        self.pty.resize(cols, rows);',
+  '    }',
+  '',
+  '    pub fn replay(&self) -> Replay {',
+  '<<<<<<< HEAD',
+  '        Replay::sized(&self.ring, self.last_size.load())',
+  '||||||| base',
+  '        Replay::new(&self.ring)',
+  '=======',
+  '        Replay::new(&self.ring).with_size(self.size())',
+  '>>>>>>> task/git-hunks',
+  '    }',
+  '',
+].join('\n');
+
+export class MockFiles {
+  readonly #models = new Map<string, FileModel>();
+  /** What a resolved conflict's file holds now. */
+  readonly #resolved = new Map<string, string>();
+  readonly #big: boolean;
+
+  constructor(flags: ReadonlySet<string>) {
+    this.#big = flags.has('git-diff-big');
+  }
+
+  #model(repo: string, path: string): FileModel | null {
+    const key = `${repo}:${path}`;
+    let model = this.#models.get(key);
+    if (!model) {
+      const make =
+        repo !== 'atlas'
+          ? null
+          : path.endsWith('session.rs')
+            ? this.#big
+              ? BIG
+              : SESSION
+            : path === 'crates/pty/src/lib.rs'
+              ? LIB_RS
+              : path === 'crates/runtime/tests/resize.rs'
+                ? RESIZE_RS
+                : path === 'README.md'
+                  ? README
+                  : null;
+      if (!make) return null;
+      model = make();
+      this.#models.set(key, model);
+    }
+    return model;
+  }
+
+  /** A file's diff; a file without a model has a small change of its own. */
+  diff(repo: string, source: DiffSource, context: number | null, image: boolean): FileDiff {
+    const { path } = source;
+    if (image)
+      return plainDiff(path, {
+        what: 'binary',
+        image: true,
+        rev: 'img',
+        oldSize: source.kind === 'untracked' ? null : 112,
+        newSize: 132,
+      });
+    if (path.endsWith('.bin'))
+      return plainDiff(path, { what: 'binary', rev: 'bin', oldSize: 4096, newSize: 4100 });
+    if (path.endsWith('.credentials.json')) return plainDiff(path, { what: 'protected' });
+    if (source.kind === 'commit' || source.kind === 'stash') return this.#small(path, `${source.kind}`);
+    const model = this.#model(repo, path);
+    if (!model) return this.#small(path, 'work');
+    const [from, to] = sidesOf(source);
+    const lines = shown(model, from, to).map((s) => s.line);
+    const rev = revOf(lines);
+    if (!lines.some((l) => l.kind !== 'context')) return plainDiff(path, { rev });
+    const whole = context !== null && context >= 1_000;
+    return plainDiff(path, { what: 'text', rev, hunks: whole ? [hunk(lines)] : hunksOf(lines, 3) });
+  }
+
+  #small(path: string, seed: string): FileDiff {
+    const name = path.split('/').at(-1) ?? '';
+    const lines: DiffLine[] = [
+      { kind: 'context', old: 1, new: 1, text: `// ${name}`, noNewline: false },
+      { kind: 'del', old: 2, new: null, text: 'let before = 1;', noNewline: false },
+      { kind: 'add', old: null, new: 2, text: 'let after = 2;', noNewline: false },
+      { kind: 'context', old: 3, new: 3, text: '', noNewline: false },
+    ];
+    return plainDiff(path, { what: 'text', rev: `${seed}-r1`, hunks: [hunk(lines)] });
+  }
+
+  /** The lines a diff was read with are not the ones there now. */
+  stale(repo: string, source: DiffSource, rev: string): boolean {
+    const model = this.#model(repo, source.path);
+    if (!model) return false;
+    const [from, to] = sidesOf(source);
+    return revOf(shown(model, from, to).map((s) => s.line)) !== rev;
+  }
+
+  /**
+   * Stages, unstages or discards lines of a diff that was shown; 'stale' when the lines are others now,
+   * null when the file has no model (it is moved as a whole).
+   */
+  lines(
+    repo: string,
+    op: 'stageLines' | 'unstageLines' | 'discardLines',
+    source: DiffSource,
+    rev: string,
+    picks: Picks,
+  ): 'stale' | 'done' | null {
+    const model = this.#model(repo, source.path);
+    if (!model) return null;
+    const [from, to] = sidesOf(source);
+    const all = shown(model, from, to);
+    if (revOf(all.map((s) => s.line)) !== rev) return 'stale';
+    const picked = all.filter(
+      ({ line }) =>
+        (line.kind === 'del' && line.old !== null && picks.old.includes(line.old)) ||
+        (line.kind === 'add' && line.new !== null && picks.new.includes(line.new)),
+    );
+    const next: ItemState = op === 'stageLines' ? 'staged' : op === 'unstageLines' ? 'unstaged' : 'gone';
+    for (const { item } of picked) {
+      const it = model.items[item];
+      if (it) it.state = next;
+    }
+    if (op === 'stageLines') model.untracked = false;
+    return 'done';
+  }
+
+  /** The entries of a file with a model, as git would list them now; null: no model. */
+  entries(repo: string, path: string, like: ChangeEntry): ChangeEntry[] | null {
+    const model = this.#model(repo, path);
+    if (!model) return null;
+    const count = (from: Side, to: Side) => {
+      const lines = shown(model, from, to).map((s) => s.line);
+      return {
+        added: lines.filter((l) => l.kind === 'add').length,
+        removed: lines.filter((l) => l.kind === 'del').length,
+      };
+    };
+    const out: ChangeEntry[] = [];
+    const staged = count('head', 'index');
+    const unstaged = count('index', 'work');
+    const inHead = model.items.some((i) => i.kind !== 'add');
+    if (staged.added + staged.removed > 0)
+      out.push({ ...like, group: 'staged', untracked: false, letter: inHead ? 'M' : 'A', ...staged });
+    if (unstaged.added + unstaged.removed > 0)
+      out.push({
+        ...like,
+        group: 'unstaged',
+        untracked: model.untracked,
+        letter: model.untracked ? 'A' : 'M',
+        ...unstaged,
+      });
+    return out;
+  }
+
+  /** Whole files of a model move between the index and the work tree. */
+  move(repo: string, path: string, to: 'staged' | 'unstaged'): void {
+    const model = this.#model(repo, path);
+    if (!model) return;
+    for (const item of model.items)
+      if (item.kind !== 'context' && item.state !== 'gone')
+        item.state = to === 'staged' ? 'staged' : 'unstaged';
+    if (to === 'staged') model.untracked = false;
+  }
+
+  /** A side's bytes: pictures as PNG, text as UTF-8. */
+  blob(repo: string, path: string, side: 'head' | 'index' | 'commit'): ArrayBuffer | null {
+    if (/\.(png|jpe?g|gif|webp|svg)$/iu.test(path)) return bytes(side === 'index' ? PNG_NEW : PNG_OLD);
+    const text = REFERENCE_TREES.atlas?.[path];
+    if (repo !== 'atlas' || typeof text !== 'string') return null;
+    return new TextEncoder().encode(text).buffer as ArrayBuffer;
+  }
+
+  /** Who wrote the lines of a file: runs of the given commits, the changed lines not committed. */
+  blame(
+    repo: string,
+    path: string,
+    commits: readonly { id: string; author: { name: string; email: string }; at: number; subject: string }[],
+  ): BlameView | null {
+    const text = REFERENCE_TREES.atlas?.[path];
+    if (repo !== 'atlas' || typeof text !== 'string' || commits.length === 0) return null;
+    const count = text.replace(/\n$/u, '').split('\n').length;
+    const used = commits.slice(0, 4);
+    const runs = [12, 7, 23, 5, 31, 9, 4, 18];
+    const lines: number[] = [];
+    for (let i = 0, r = 0; lines.length < count; r++) {
+      const length = runs[r % runs.length] ?? 5;
+      for (let k = 0; k < length && lines.length < count; k++) lines.push(i % used.length);
+      i++;
+    }
+    const model = this.#model(repo, path);
+    // The lines of the change are not committed yet.
+    if (model && path.endsWith('session.rs') && !this.#big)
+      for (const n of [88, 89, 90, 94]) lines[n] = used.length;
+    return {
+      commits: [
+        ...used.map((c) => ({
+          id: c.id,
+          author: c.author,
+          time: c.at,
+          summary: c.subject,
+          uncommitted: false,
+        })),
+        {
+          id: '0'.repeat(40),
+          author: { name: 'Not Committed Yet', email: '' },
+          time: Date.now(),
+          summary: '',
+          uncommitted: true,
+        },
+      ],
+      lines,
+      truncated: false,
+    };
+  }
+
+  history(
+    path: string,
+    commits: readonly { id: string; author: { name: string; email: string }; at: number; subject: string }[],
+    skip: number,
+  ): HistoryPage {
+    const rows = commits
+      .filter((_, i) => i % 2 === 0 || i < 3)
+      .map((c, i) => ({
+        id: c.id,
+        author: c.author,
+        at: c.at,
+        subject: c.subject,
+        // Before the fourth commit the file had another name.
+        path: i >= 3 && path.endsWith('session.rs') ? path.replace('session.rs', 'console.rs') : path,
+        letter: i >= 3 ? 'A' : 'M',
+      }));
+    return { rows: rows.slice(skip, skip + 200), more: rows.length > skip + 200 };
+  }
+
+  /** A file in conflict, with the sides' names of the operation. */
+  conflict(path: string, current: string, incoming: string): ConflictView {
+    const text = this.#resolved.get(path) ?? (path.endsWith('session.rs') ? SESSION_CONFLICT : null);
+    const sha = text === null ? null : `${text.length}`;
+    return {
+      path,
+      kind: path.endsWith('session.rs') ? 'bothChanged' : 'deletedByThem',
+      current: { label: current, exists: true, binary: false, size: 120 },
+      incoming: { label: incoming, exists: !path.endsWith('.md'), binary: false, size: 140 },
+      base: null,
+      text,
+      version: sha === null ? null : { size: text?.length ?? 0, mtimeMs: 0, tag: sha, sha256: null },
+      encoding: text === null ? null : { encoding: 'utf-8', bom: false },
+      markers: text !== null && text.includes('<<<<<<<'),
+    };
+  }
+
+  /** The text a conflict was resolved with. */
+  resolved(path: string, text: string): void {
+    this.#resolved.set(path, text);
+  }
+}
