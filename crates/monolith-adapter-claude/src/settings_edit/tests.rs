@@ -952,10 +952,19 @@ mod clicks {
         a.settings_apply(&clicked(), &p, file, Known::Etag(&etag), remove(0, "a"), false).await.unwrap();
     }
 
+    /// A project's shared file: the account's waits for its CLI lock too, which these tests give
+    /// 50 ms, so two clicks at once on it can be `Busy` on a slow machine.
+    fn shared(project: &tempfile::TempDir, text: &str) -> SettingsFile {
+        std::fs::create_dir_all(project.path().join(".claude")).unwrap();
+        std::fs::write(project.path().join(".claude").join("settings.json"), text).unwrap();
+        SettingsFile::shared(project.path().into())
+    }
+
     #[tokio::test]
     async fn of_two_clicks_on_one_file_the_later_one_sees_the_change() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = account(&tmp, FILE);
+        let project = tempfile::tempdir().unwrap();
+        let file = shared(&project, FILE);
         let etag = file.read().unwrap().etag;
         let a = adapter(&tmp);
         let p = profile(&tmp, "ab12cd34");
@@ -973,7 +982,8 @@ mod clicks {
     #[tokio::test]
     async fn of_two_undos_on_one_file_both_land() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = account(&tmp, FILE);
+        let project = tempfile::tempdir().unwrap();
+        let file = shared(&project, FILE);
         let a = adapter(&tmp);
         let p = profile(&tmp, "ab12cd34");
         let by = clicked();
