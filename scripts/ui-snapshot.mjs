@@ -8,6 +8,7 @@
 //                                [--type=<text>] [--select=<css>::<value>] ...
 //   node scripts/ui-snapshot.mjs --scenario=<name>[,<name>...] | --scenario=all | --list
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
+//   node scripts/ui-snapshot.mjs --scenario=design:*   (every scenario whose name starts so)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
@@ -39,6 +40,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 import { hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
+import designScenes from './ui/design.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -3550,24 +3552,29 @@ const LIVE_MODELS = [
   'models/plate.3mf',
 ];
 
+// The primitives of the design system (scripts/ui/design.mjs): function scenarios that open the
+// gallery themselves, so they need no dev mocks.
+Object.assign(SCENARIOS, designScenes);
+
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-async function emulateSize(page, width, height) {
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it. */
+async function emulateSize(page, width, height, scale = 0) {
   // A browser of our own (--launch) is simply resized.
-  if (option('launch')) return page.setViewportSize({ width, height });
+  if (option('launch') && scale === 0) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: 0,
+    deviceScaleFactor: scale,
     mobile: false,
   });
 }
 /** Drops the emulated viewport so the page follows the real window again. */
 async function resetViewport(page) {
-  if (option('launch')) return page.setViewportSize({ width: 1280, height: 820 });
   await cdp?.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  if (option('launch')) await page.setViewportSize({ width: 1280, height: 820 });
 }
 
 if (args.includes('--list')) {
@@ -3581,7 +3588,9 @@ const names =
     ? Object.keys(SCENARIOS)
     : requested === 'mocks'
       ? Object.keys(SCENARIOS).filter((n) => typeof SCENARIOS[n] === 'object')
-      : (requested?.split(',') ?? []);
+      : (requested?.split(',') ?? []).flatMap((n) =>
+          n.endsWith('*') ? Object.keys(SCENARIOS).filter((name) => name.startsWith(n.slice(0, -1))) : [n],
+        );
 const runs = requested
   ? names.map((name) => {
       const scenario = SCENARIOS[name];
@@ -3589,9 +3598,11 @@ const runs = requested
         console.error(`ui-snapshot: unknown scenario ${name}; --list shows them`);
         process.exit(2);
       }
+      // A name with a colon is no file name on Windows.
+      const prefix = `${name.replaceAll(':', '-')}-`;
       return typeof scenario === 'function'
-        ? { prefix: `${name}-`, run: scenario, mocks: null }
-        : { prefix: `${name}-`, run: scenario.run, mocks: scenario.mocks };
+        ? { prefix, run: scenario, mocks: null }
+        : { prefix, run: scenario.run, mocks: scenario.mocks };
     })
   : [
       {
@@ -3671,7 +3682,8 @@ try {
     if (run) {
       // A scenario that does not apply to the data shown (e.g. warnings when there are
       // none) is reported and skipped; the others still run.
-      const failed = await run(page).then(
+      const tools = { resize: (width, height, scale) => emulateSize(page, width, height, scale) };
+      const failed = await run(page, tools).then(
         () => null,
         (e) => String(e?.message ?? e).split('\n')[0],
       );
