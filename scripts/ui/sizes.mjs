@@ -36,6 +36,7 @@ export const PRIMITIVE_SIZES = {
   'search-pop': { h: 34, radius: 8 },
   toggle: { w: 24, h: 22, radius: 6 },
   textarea: { h: 84, radius: 8 },
+  'textarea-rows': { radius: 8 },
   'mark-working': { w: 12, h: 12, inner: 'span' },
   'mark-needsYou': { w: 8, h: 8, inner: 'span' },
   'mark-result': { w: 8, h: 8, inner: 'span' },
@@ -44,6 +45,7 @@ export const PRIMITIVE_SIZES = {
   'mark-stopped': { w: 8, h: 8, inner: 'span' },
   'mark-available': { w: 8, h: 8, inner: 'span' },
   'mark-off': { w: 8, h: 8, inner: 'span' },
+  'mark-none': { w: 8, h: 8, inner: 'span' },
   'mark-badge-working': { w: 9, h: 9 },
   'mark-badge-dot': { w: 7, h: 7 },
   'mark-lg': { w: 22, h: 22 },
@@ -93,8 +95,10 @@ export const DRAWN_SIZES = {
   'drawn-branch': { w: 86.6, h: 26, text: true },
   'drawn-pull': { w: 40.1, h: 26, text: true },
   'drawn-push': { w: 47, h: 26, text: true },
+  'drawn-profile': { w: 114.9, h: 26, text: true },
   'drawn-amend': { w: 15, h: 15, inner: '[data-box]' },
   'drawn-commit': { w: 335, h: 32 },
+  'drawn-remember': { w: 15, h: 15, inner: '[data-box]' },
   'drawn-block': { w: 51.6, h: 30, text: true },
   'drawn-allow-strip': { w: 50.6, h: 30, text: true },
   'drawn-switch-off': { w: 34, h: 20 },
@@ -131,14 +135,17 @@ export const MENU_SIZES = {
 
 /**
  * Where the page differs from `sizes` by more than `tolerance`; also a name the page does not have.
- * `words`: compare the widths that words make, too.
+ * `words`: compare the widths that words make, too. `complete`: every name in the page is in `sizes`.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}
  */
-export function checkSizes(page, sizes, { tolerance = 1, words = true } = {}) {
+export function checkSizes(page, sizes, { tolerance = 1, words = true, complete = false } = {}) {
   return page.evaluate(
-    ([table, slack, withWords]) => {
+    ([table, slack, withWords, all]) => {
       const problems = [];
+      if (all)
+        for (const el of document.querySelectorAll('[data-measure]'))
+          if (!Object.hasOwn(table, el.dataset.measure)) problems.push(`${el.dataset.measure}: not in the table`);
       // A line is a whole number of the display's pixels: at 150 % it is one, two thirds of a CSS px.
       const line = document.createElement('div');
       line.style.borderLeft = '1px solid';
@@ -174,6 +181,54 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true } = {}) {
       }
       return [...new Set(problems)];
     },
-    [sizes, tolerance, words],
+    [sizes, tolerance, words, complete],
   );
+}
+
+/**
+ * Where what must be equally wide is not (`data-same`), where something runs out of its box
+ * (`data-narrow`), and where the letters of a mark leave it (`data-letters`, drawn by `::before`).
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string[]>}
+ */
+export function checkFit(page) {
+  return page.evaluate(() => {
+    const problems = [];
+    const groups = Map.groupBy(document.querySelectorAll('[data-same]'), (el) => el.dataset.same);
+    for (const [name, all] of groups) {
+      const widths = all.map((el) => el.getBoundingClientRect().width);
+      if (all.length < 2) problems.push(`${name}: only once on the page`);
+      if (Math.max(...widths) - Math.min(...widths) > 0.5)
+        problems.push(`${name}: ${widths.map((w) => w.toFixed(1)).join(', ')} wide`);
+    }
+    for (const box of document.querySelectorAll('[data-narrow]')) {
+      const { left, right } = box.getBoundingClientRect();
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const lines = [];
+      for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+        if (n.parentElement.closest('.truncate')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        lines.push(...range.getClientRects());
+      }
+      // Not the boxes of words in a sentence: the ground of code stands a little over its line.
+      const boxes = [...box.querySelectorAll('*')].filter((el) => getComputedStyle(el).display !== 'inline');
+      const out = [...lines, ...boxes.map((el) => el.getBoundingClientRect())].some(
+        (at) => at.width > 0 && (at.right > right + 1 || at.left < left - 1),
+      );
+      if (out) problems.push(`"${box.textContent.trim().slice(0, 40)}" runs out of its box`);
+    }
+    for (const mark of document.querySelectorAll('[data-letters]')) {
+      const drawn = getComputedStyle(mark, '::before');
+      const fit = parseFloat(getComputedStyle(mark).getPropertyValue('--fit')) || 1;
+      const size = parseFloat(getComputedStyle(mark).width);
+      const ring = parseFloat(getComputedStyle(mark).borderTopWidth) > 1;
+      const wide = parseFloat(drawn.width) * fit;
+      // They may touch a ring, not leave it.
+      if (!(wide <= (ring ? size - 2 : size) + 0.5)) problems.push(`${mark.dataset.letters}: ${wide} px in ${size}`);
+      if (!(parseFloat(drawn.height) < 2 * parseFloat(drawn.fontSize)))
+        problems.push(`${mark.dataset.letters}: more than one line`);
+    }
+    return [...new Set(problems)];
+  });
 }
