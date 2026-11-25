@@ -694,6 +694,7 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     // for them first.
     pane.fill();
     let (click, work) = (BrowserClick::clicked("test"), pane.work());
+    pane.state.set_prefs(&click, &work, KEEP).unwrap();
     let again = pane.again();
     again.sites.remember(&click, &work, camera("https://new.example/", false));
     again.store_sites(&work);
@@ -1052,6 +1053,9 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     let click = BrowserClick::clicked("test");
     let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
     let (state, engine) = start();
+    for identity in [&work, &home] {
+        state.set_prefs(&click, identity, KEEP).unwrap();
+    }
     for identity in [&work, &home, &private] {
         let rule = camera(&format!("https://{}.example/", identity.key()), true);
         state.sites.remember(&click, identity, rule);
@@ -1059,7 +1063,8 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     }
     let stored: Vec<bool> = [&work, &home, &private].iter().map(|i| dir(i).join("sites.json").exists()).collect();
     assert_eq!(stored, [true, true, false], "InPrivate keeps none");
-    assert!(store.setting_get("browser.identity.git-work1234").unwrap().is_none(), "nothing in the database");
+    let chosen = store.setting_get("browser.identity.git-work1234").unwrap();
+    assert_eq!(chosen, Some(json!({ "keepData": true })), "nothing of a site is in the database");
     // Another run reads them back, per identity.
     let (again, _) = start();
     for identity in [&work, &home, &private] {
@@ -1077,7 +1082,6 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     // Clear data: its browser ends, its data and answers go, the others' stay.
     for identity in [&work, &home] {
         fill(&dir(identity));
-        state.set_prefs(&click, identity, KEEP).unwrap();
     }
     state.clear(&click, &work).unwrap();
     assert_eq!(*lock(&engine.ended), std::slice::from_ref(&work));
@@ -1098,22 +1102,35 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     assert!(dir(&home).join(COOKIES).exists());
 }
 
-/// Not kept: the answers go with the cookies when the app exits and when it starts.
+/// Not kept: the answers go with the cookies when the app exits and when it starts, before any of
+/// them is read.
 #[test]
 fn answers_end_with_the_data_they_belong_to() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let known = profiles(&["kept1234", "left1234"]);
-    let state = BrowserState::with_guard(&paths, store(), known, guard(&[], &[]));
+    let (store, known) = (store(), profiles(&["kept1234", "left1234"]));
+    let start = || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]));
+    let state = start();
     let click = BrowserClick::clicked("test");
     state.set_prefs(&click, &profile("kept1234"), KEEP).unwrap();
-    for id in ["kept1234", "left1234"] {
-        state.sites.remember(&click, &profile(id), camera("https://x.example/", true));
-        state.store_sites(&profile(id));
-    }
-    state.sweep_once();
     let file = |id: &str| data::identity_dir(&paths.browser(), &profile(id)).unwrap().join("sites.json");
-    assert!(file("kept1234").exists() && !file("left1234").exists());
+    for swept in [false, true] {
+        for id in ["kept1234", "left1234"] {
+            state.sites.remember(&click, &profile(id), camera("https://x.example/", true));
+            state.store_sites(&profile(id));
+        }
+        assert!(file("kept1234").exists() && file("left1234").exists());
+        let next = start();
+        if swept {
+            next.sweep_once();
+        }
+        let read = ["left1234", "kept1234"].map(|id| {
+            next.load_sites(&profile(id));
+            next.sites.list(&profile(id))
+        });
+        assert_eq!(read, [vec![], vec![camera("https://x.example/", true)]]);
+        assert!(file("kept1234").exists() && !file("left1234").exists());
+    }
 }
 
 struct NoFiles;

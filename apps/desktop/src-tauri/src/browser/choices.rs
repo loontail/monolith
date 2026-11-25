@@ -78,6 +78,8 @@ impl BrowserState {
 
     /// Reads what the identity's sites may use, once per run and after its data was cleared.
     pub fn load_sites(&self, identity: &Identity) {
+        // What a crash left is gone before any of it is read.
+        self.sweep_once();
         let _used = self.folders.together(&identity.key());
         self.read_sites(identity);
     }
