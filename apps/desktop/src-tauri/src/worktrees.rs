@@ -940,7 +940,7 @@ pub async fn worktree_open_folder(rt: State<'_, Arc<Runtime>>, worktree_id: Work
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::tests::{isolated_env, plain_repo};
+    use crate::git::tests::{isolated_env, launcher, plain_repo};
     use monolith_core::Paths;
 
     /// Test setup only (commits happen in temporary repositories).
@@ -972,7 +972,7 @@ mod tests {
     fn fixture() -> Option<Fixture> {
         let tmp = tempfile::tempdir().unwrap();
         let env = isolated_env(tmp.path());
-        let git = match Git::discover(env.clone()) {
+        let git = match Git::discover_with(env.clone(), launcher()) {
             Ok(g) => g,
             Err(e) => {
                 eprintln!("no usable git ({e}); skipped");

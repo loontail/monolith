@@ -4,16 +4,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
 use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
-use crate::launch::{Launcher, Proc, ProcSpec, StdLauncher};
+use crate::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
 use crate::run::{CancelToken, Git, WriteRun};
 
 /// The environment of the tests' git: no global or system configuration (so a user's
@@ -45,9 +46,60 @@ fn found(git: Result<Git, crate::GitError>) -> Option<Git> {
     }
 }
 
+/// `std::process`, for git that leaves nothing running: as with the app's own launcher the end of
+/// the pipes is waited for, however busy the machine is. `std::process` alone cannot tell.
+struct Alone;
+
+struct AloneProc(Box<dyn Proc>);
+
+impl Launcher for Alone {
+    fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
+        Ok(Box::new(AloneProc(StdLauncher.spawn(spec)?)))
+    }
+
+    fn others_run(&self) -> Option<bool> {
+        None
+    }
+}
+
+impl Proc for AloneProc {
+    fn stdin(&mut self) -> Option<Box<dyn Write + Send>> {
+        self.0.stdin()
+    }
+
+    fn stdout(&mut self) -> Option<Box<dyn Read + Send>> {
+        self.0.stdout()
+    }
+
+    fn stderr(&mut self) -> Option<Box<dyn Read + Send>> {
+        self.0.stderr()
+    }
+
+    fn wait(&mut self, timeout: Duration) -> io::Result<Option<Exit>> {
+        self.0.wait(timeout)
+    }
+
+    fn kill(&mut self) -> bool {
+        self.0.kill()
+    }
+
+    fn left_running(&self) -> Option<bool> {
+        Some(false)
+    }
+
+    fn finish(self: Box<Self>) {
+        self.0.finish();
+    }
+}
+
 /// The machine's git, isolated, or `None` when there is no git.
 pub fn git() -> Option<Git> {
     with_env(&[])
+}
+
+/// [`git`] that may leave something running.
+pub fn git_that_leaves() -> Option<Git> {
+    found(Git::discover(isolated()))
 }
 
 /// [`git`] with more variables in its environment block; an empty value takes one away.
@@ -55,7 +107,7 @@ pub fn with_env(more: &[(&str, &str)]) -> Option<Git> {
     let mut env = isolated();
     env.retain(|(k, _)| !more.iter().any(|(m, _)| m.eq_ignore_ascii_case(k)));
     env.extend(more.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| ((*k).to_string(), (*v).to_string())));
-    found(Git::discover(env))
+    found(Git::discover_with(env, Box::new(Alone)))
 }
 
 /// [`git`] with Git LFS set up as its installer does; `None` without Git LFS.
@@ -110,7 +162,7 @@ impl Launcher for Counting {
             args.drain(..2);
         }
         self.0.commands.lock().unwrap().push(args.join(" "));
-        StdLauncher.spawn(spec)
+        Alone.spawn(spec)
     }
 
     fn others_run(&self) -> Option<bool> {

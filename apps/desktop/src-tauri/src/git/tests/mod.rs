@@ -20,7 +20,7 @@ use monolith_core::{Paths, Project, ProjectId};
 use monolith_git::Git;
 use monolith_git::launch::{Exit, Launcher, Proc, ProcSpec};
 
-use super::launcher::launcher;
+pub use super::launcher::launcher;
 use super::registry::{self, GitView, Opened};
 use super::views::{RepoDetail, RepoKind, RepoLevel, RepoList, RepoView};
 use super::{lock, read, state};
