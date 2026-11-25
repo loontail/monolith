@@ -124,6 +124,14 @@ impl HostFixture {
         format!("https://127.0.0.1:{}", self.port)
     }
 
+    /// The test CA as a PEM file's text, for git's `http.sslCAInfo`.
+    pub fn ca_pem(&self) -> String {
+        let text = base64::engine::general_purpose::STANDARD.encode(&self.ca_der);
+        let lines: Vec<&str> =
+            text.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).expect("base64 is text")).collect();
+        format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n"))
+    }
+
     /// What `path` answers whatever signs in.
     pub fn route(&self, path: &str, route: Route) {
         lock(&self.shared.routes).insert((path.to_string(), None), route);
@@ -230,15 +238,34 @@ fn respond(stream: &mut dyn Write, route: Route) {
     let _ = stream.flush();
 }
 
-/// The token of an `Authorization` header: a bearer token, or the password of a basic pair.
-fn token_of(authorization: Option<&str>) -> Option<String> {
+/// The token of an `Authorization` header and, for a basic pair, its user name.
+fn token_of(authorization: Option<&str>) -> Option<(Option<String>, String)> {
     let value = authorization?;
     if let Some(token) = value.strip_prefix("Bearer ") {
-        return Some(token.to_string());
+        return Some((None, token.to_string()));
     }
     let pair = base64::engine::general_purpose::STANDARD.decode(value.strip_prefix("Basic ")?).ok()?;
     let pair = String::from_utf8(pair).ok()?;
-    Some(pair.split_once(':')?.1.to_string())
+    let (user, token) = pair.split_once(':')?;
+    Some((Some(user.to_string()), token.to_string()))
+}
+
+/// What a git server tells of an empty repository, in git's smart HTTP protocol.
+fn empty_repository() -> Route {
+    let line = |payload: &str| format!("{:04x}{payload}", payload.len() + 4);
+    let body = format!(
+        "{}0000{}0000",
+        line("# service=git-upload-pack\n"),
+        line("0000000000000000000000000000000000000000 capabilities^{}\0agent=fake-git-host\n")
+    );
+    Route::Answer {
+        status: 200,
+        body,
+        headers: vec![
+            "Content-Type: application/x-git-upload-pack-advertisement".into(),
+            "Cache-Control: no-cache".into(),
+        ],
+    }
 }
 
 /// A stable number for a login.
@@ -247,10 +274,13 @@ fn id_of(login: &str) -> u64 {
 }
 
 /// What the stand-in hosts answer: every host kind by its paths, for the tokens the stand-ins
-/// handed out. A browser sign-in's token reads repositories only on GitLab.
+/// handed out, and git's reading of any repository (an empty one) with a basic pair. A browser
+/// sign-in's token reads repositories only on GitLab; a Bitbucket API token is taken only with
+/// the account's e-mail.
 pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
     let path = path.split('?').next().unwrap_or(path);
-    let me = token_of(authorization).and_then(|t| login_of(&t));
+    let signed = token_of(authorization);
+    let me = signed.as_ref().and_then(|(_, t)| login_of(t));
     // Public pages first.
     if let Some(id) = path.strip_prefix("/api/v4/users/") {
         return Route::json(&format!(r#"{{"id":{id},"username":"user-{id}"}}"#));
@@ -258,7 +288,23 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
     if path == "/api/forgejo/v1/version" {
         return Route::status(404);
     }
+    if path.ends_with("/info/refs") {
+        return match (&signed, &me) {
+            (Some((Some(_), _)), Some(_)) => empty_repository(),
+            _ => Route::Answer {
+                status: 401,
+                body: String::new(),
+                headers: vec!["WWW-Authenticate: Basic realm=\"fake-git-host\"".into()],
+            },
+        };
+    }
     let Some((login, oauth)) = me else { return Route::status(401) };
+    if let Some((user, token)) = &signed
+        && crate::store::is_api_token(token)
+        && !user.as_deref().is_some_and(|u| u.contains('@'))
+    {
+        return Route::status(401);
+    }
     let id = id_of(&login);
     let user = |extra: &str| Route::json(&format!(r#"{{"login":"{login}","username":"{login}","id":{id}{extra}}}"#));
     match path {
