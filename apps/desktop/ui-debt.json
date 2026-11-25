@@ -1,5 +1,5 @@
 {
-  "max": 201,
+  "max": 200,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -12,7 +12,6 @@
     "src/lib/components/QuitDialog.svelte",
     "src/lib/components/RemoveProjectDialog.svelte",
     "src/lib/components/SettingsDialog.svelte",
-    "src/lib/components/StateIcon.svelte",
     "src/lib/components/accounts/AccountKindDialog.svelte",
     "src/lib/components/accounts/AccountSignIn.svelte",
     "src/lib/components/accounts/AccountsSection.svelte",
