@@ -33,11 +33,9 @@ export const app = area(
 
     'titlebar.showSidebar': 'Show sidebar',
     'titlebar.hideSidebar': 'Hide sidebar',
-    'titlebar.search': 'Search…',
     'titlebar.searchLabel': 'Search and commands',
     'titlebar.showPanel': 'Show side panel',
     'titlebar.hidePanel': 'Hide side panel',
-    'titlebar.breadcrumb': 'Location',
 
     'inbox.label': 'Inbox',
     'inbox.labelCount': 'Inbox, {count} chats need you',

@@ -13,8 +13,6 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'sidebar.background': 'Background',
   'sidebar.archived': 'Archived',
 
-  'project.expand': 'Show chats in {name}',
-  'project.collapse': 'Hide chats in {name}',
   'project.newChat': 'New chat in {name}',
   'project.actions': 'Actions for {name}',
   'project.missing': 'Folder not found',
