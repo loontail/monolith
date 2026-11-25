@@ -122,7 +122,7 @@ impl Watches {
         let turn = {
             let mut projects = lock(&self.projects);
             let Some(p) = projects.get_mut(project) else { return false };
-            if p.running.as_ref().is_some_and(|(now, _)| same_targets(now, &targets)) {
+            if p.running.as_ref().is_some_and(|(now, watch)| same_targets(now, &targets) && !watch.ended()) {
                 return true;
             }
             p.turn += 1;

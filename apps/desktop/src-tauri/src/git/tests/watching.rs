@@ -201,6 +201,37 @@ fn a_project_in_a_subfolder_hears_of_its_repository() {
 }
 
 #[test]
+fn a_folder_that_is_made_anew_is_watched_again() {
+    let Some(f) = fixture() else { return };
+    let heard = Heard::default();
+    watch(&f.rt, &f.view, &f.project.id, heard.sink()).unwrap();
+    list(&f.rt, &f.view, &f.project.id, false).unwrap();
+    let id = row(&heard.list(), RepoKind::Root).id;
+    settle(&heard);
+    // As `rm -rf` and a fresh clone do it.
+    let limit = Instant::now() + Duration::from_secs(10);
+    while std::fs::remove_dir_all(&f.repo).is_err() {
+        assert!(Instant::now() < limit, "the folder cannot be deleted");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    f.init(&f.repo);
+    let again = loop {
+        let list = heard.list();
+        if list.folder == FolderState::Ok {
+            break row(&list, RepoKind::Root).id;
+        }
+        // It was looked at while the folder was not there yet; nothing says that it came.
+        registry::rescan(&f.rt, &f.view, &f.project.id);
+    };
+    assert_eq!(again, id);
+    settle(&heard);
+    f.write("a.txt", "a\n");
+    heard.until(&id, RepoChange::WorkTree);
+    f.git(&f.repo, &["add", "-A"]);
+    heard.until(&id, RepoChange::Index);
+}
+
+#[test]
 fn a_view_that_is_gone_is_forgotten() {
     let Some(f) = fixture() else { return };
     let dead: Sink = Arc::new(|_| false);

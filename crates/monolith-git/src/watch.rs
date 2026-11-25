@@ -11,10 +11,13 @@
 //!   inside a folder the top-level `.gitignore` or `info/exclude` ignores.
 //!
 //! Reports wait for a pause: 120 ms for git folders (1 s at most), 300 ms for work trees (2 s at
-//! most). When events were lost, everything counts as changed, at most every two seconds.
+//! most). When events were lost, everything counts as changed, at most every two seconds, and
+//! less often while that goes on (a build that floods the folder). A watched folder that is
+//! deleted ends its watch ([`RepoWatch::ended`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -62,7 +65,7 @@ pub enum News {
     },
     /// A repository came or went below the folder.
     Repositories,
-    /// This checkout is not watched (its folder cannot be).
+    /// This checkout is not watched (its folder cannot be, or is gone).
     Lost {
         id: String,
     },
@@ -87,8 +90,10 @@ const WORK_QUIET: Duration = Duration::from_millis(300);
 const WORK_MAX: Duration = Duration::from_secs(2);
 const REPOS_QUIET: Duration = Duration::from_millis(500);
 const REPOS_MAX: Duration = Duration::from_secs(3);
-/// After lost events everything is reported, at most this often.
+/// After lost events everything is reported, at most this often; each time events are lost
+/// again soon after, half as often.
 const LOST_EVERY: Duration = Duration::from_secs(2);
+const LOST_SELDOM: Duration = Duration::from_secs(8);
 /// New folders looked into for a repository, per report.
 const MAX_CREATED: usize = 64;
 
@@ -162,6 +167,11 @@ impl Checkout {
         self.git_dir != self.common_dir
     }
 
+    /// Its work tree or its git folder is watched through `root`.
+    fn is_seen_through(&self, root: &[String]) -> bool {
+        below(&self.top, root).is_some() || below(&self.git_dir, root).is_some()
+    }
+
     /// The folders ignored at the top level.
     fn ignored(&self) -> Gitignore {
         let mut builder = GitignoreBuilder::new(&self.roots.top_level);
@@ -224,6 +234,11 @@ fn is_new(kind: &EventKind) -> bool {
 }
 
 impl Classifier {
+    /// The checkouts watched through `root`.
+    fn seen_through(&self, root: &[String]) -> Vec<usize> {
+        self.checkouts.iter().enumerate().filter(|(_, c)| c.is_seen_through(root)).map(|(at, _)| at).collect()
+    }
+
     /// Reads the ignore rules of one checkout again.
     fn reload(&self, at: usize) {
         let fresh = self.checkouts[at].ignored();
@@ -335,6 +350,8 @@ enum Msg {
     Reload(usize),
     /// Events were lost.
     Lost,
+    /// These checkouts are not watched any more.
+    Ended(Vec<usize>),
     Stop,
 }
 
@@ -382,6 +399,7 @@ struct Batcher {
     created: BTreeSet<PathBuf>,
     lost: bool,
     lost_at: Option<Instant>,
+    lost_wait: Duration,
 }
 
 impl Batcher {
@@ -406,14 +424,16 @@ impl Batcher {
 
     /// When the next report is due.
     fn due(&self) -> Option<Instant> {
-        let lost = self.lost.then(|| self.lost_at.map_or_else(Instant::now, |t| t + LOST_EVERY));
+        let lost = self.lost.then(|| self.lost_at.map_or_else(Instant::now, |t| t + self.lost_wait));
         self.pending.iter().filter_map(Pending::due).chain(self.repos.due(REPOS_QUIET, REPOS_MAX)).chain(lost).min()
     }
 
     fn report(&mut self) {
         let now = Instant::now();
-        if self.lost && self.lost_at.is_none_or(|t| now >= t + LOST_EVERY) {
+        if self.lost && self.lost_at.is_none_or(|t| now >= t + self.lost_wait) {
             self.lost = false;
+            let again = self.lost_at.is_some_and(|t| now < t + 3 * self.lost_wait);
+            self.lost_wait = if again { (2 * self.lost_wait).min(LOST_SELDOM) } else { LOST_EVERY };
             self.lost_at = Some(now);
             for p in &mut self.pending {
                 p.what.extend(Changed::ALL);
@@ -458,6 +478,11 @@ impl Batcher {
                 Some(Msg::Means(means)) => self.take(means),
                 Some(Msg::Reload(at)) => self.classifier.reload(at),
                 Some(Msg::Lost) => self.lost = true,
+                Some(Msg::Ended(all)) => {
+                    for at in all {
+                        (self.sink)(News::Lost { id: self.classifier.checkouts[at].id.clone() });
+                    }
+                }
                 Some(Msg::Stop) | None => return,
             }
             // A stream of events without a pause still reports in time.
@@ -485,6 +510,7 @@ fn outermost(folders: &[PathBuf]) -> Vec<PathBuf> {
 pub struct RepoWatch {
     _watcher: Option<RecommendedWatcher>,
     tx: mpsc::Sender<Msg>,
+    ended: Arc<AtomicBool>,
 }
 
 impl Drop for RepoWatch {
@@ -494,6 +520,12 @@ impl Drop for RepoWatch {
 }
 
 impl RepoWatch {
+    /// Something of it is not watched any more (a watched folder was deleted): a new watch sees
+    /// what is there now.
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
     /// Watches `targets`, and `folder` for repositories that come and go in it. A checkout whose
     /// folders cannot be watched is reported as [`News::Lost`] at once.
     pub fn start(folder: Option<&Path>, targets: Vec<Target>, noise: Noise, sink: Sink) -> std::io::Result<RepoWatch> {
@@ -519,6 +551,16 @@ impl RepoWatch {
                 (at, gitignore, exclude)
             })
             .collect();
+        let folders = outermost(&folders);
+        let watched: Vec<Vec<String>> = folders.iter().map(|f| folded(f)).collect();
+        let ended = Arc::new(AtomicBool::new(false));
+        let handler_ended = Arc::clone(&ended);
+        let below_of = Arc::clone(&classifier);
+        // Says that the watch of `root` ended.
+        let end = move |tx: &mpsc::Sender<Msg>, root: &[String]| {
+            handler_ended.store(true, Ordering::SeqCst);
+            let _ = tx.send(Msg::Ended(below_of.seen_through(root)));
+        };
         let handler = move |res: notify::Result<notify::Event>| match res {
             Ok(event) => {
                 if event.need_rescan() {
@@ -530,6 +572,9 @@ impl RepoWatch {
                 let mut means = Vec::new();
                 for path in &event.paths {
                     let comps = folded(path);
+                    if is_gone(&event.kind) && watched.contains(&comps) {
+                        end(&handler_tx, &comps);
+                    }
                     for (at, gitignore, exclude) in &exclude {
                         if comps == *gitignore || comps == *exclude {
                             let _ = handler_tx.send(Msg::Reload(*at));
@@ -542,22 +587,25 @@ impl RepoWatch {
                     let _ = handler_tx.send(Msg::Means(means));
                 }
             }
-            Err(_) => {
+            Err(e) => {
                 let _ = handler_tx.send(Msg::Lost);
+                let named: Vec<Vec<String>> = e.paths.iter().map(|p| folded(p)).collect();
+                for root in watched.iter().filter(|r| named.is_empty() || named.contains(r)) {
+                    end(&handler_tx, root);
+                }
             }
         };
         let config = Config::default().with_event_kinds(EventKindMask::CORE);
         let mut watcher = RecommendedWatcher::new(handler, config).ok();
         let mut lost: Vec<Vec<String>> = Vec::new();
-        for folder in outermost(&folders) {
-            let watched = watcher.as_mut().is_some_and(|w| w.watch(&folder, RecursiveMode::Recursive).is_ok());
+        for folder in &folders {
+            let watched = watcher.as_mut().is_some_and(|w| w.watch(folder, RecursiveMode::Recursive).is_ok());
             if !watched {
-                lost.push(folded(&folder));
+                lost.push(folded(folder));
             }
         }
         for c in &classifier.checkouts {
-            let unseen = |dir: &[String]| lost.iter().any(|l| below(dir, l).is_some());
-            if unseen(&c.top) || unseen(&c.git_dir) {
+            if lost.iter().any(|l| c.is_seen_through(l)) {
                 sink(News::Lost { id: c.id.clone() });
             }
         }
@@ -569,9 +617,10 @@ impl RepoWatch {
             created: BTreeSet::new(),
             lost: false,
             lost_at: None,
+            lost_wait: LOST_EVERY,
         };
         std::thread::Builder::new().name("monolith-git-watch".into()).spawn(move || batcher.run(&rx))?;
-        Ok(RepoWatch { _watcher: watcher, tx })
+        Ok(RepoWatch { _watcher: watcher, tx, ended })
     }
 }
 
@@ -831,6 +880,61 @@ mod tests {
         std::fs::rename(root.join("libs"), root.join("libraries")).expect("no handle inside keeps the folder");
         heard.wait("a moved repository", |h| h.0.lock().unwrap().contains(&News::Repositories));
         drop(watch);
+    }
+
+    #[test]
+    fn a_watched_folder_that_is_deleted_ends_its_watch_and_says_so() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let root = init_repo(&git, &tmp.path().join("proj"));
+        let other = init_repo(&git, &tmp.path().join("other"));
+        let (heard, sink) = Heard::new();
+        let targets = vec![target(&git, "root", &root), target(&git, "other", &other)];
+        let watch = RepoWatch::start(Some(&root), targets, quiet(), sink).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!watch.ended());
+        // Somebody else may hold a file of it for a moment.
+        for _ in 0..50 {
+            if std::fs::remove_dir_all(&root).is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        heard.wait("the end", |h| h.0.lock().unwrap().contains(&News::Lost { id: "root".into() }));
+        heard.wait("the list", |h| h.0.lock().unwrap().contains(&News::Repositories));
+        assert!(watch.ended());
+        assert!(!heard.0.lock().unwrap().contains(&News::Lost { id: "other".into() }));
+        // The other one is still watched.
+        std::fs::write(other.join("README.md"), "changed\n").unwrap();
+        heard.wait("the other one", |h| h.what("other").contains(&Changed::WorkTree));
+    }
+
+    #[test]
+    fn lost_events_are_reported_less_often_while_they_go_on() {
+        let reports = Arc::new(std::sync::Mutex::new(0));
+        let count = Arc::clone(&reports);
+        let mut b = Batcher {
+            classifier: Arc::new(classifier(None, Vec::new())),
+            sink: Arc::new(move |_| *count.lock().unwrap() += 1),
+            pending: Vec::new(),
+            repos: Pause::default(),
+            created: BTreeSet::new(),
+            lost: false,
+            lost_at: None,
+            lost_wait: LOST_EVERY,
+        };
+        let lose = |b: &mut Batcher, since: Option<Duration>| {
+            b.lost = true;
+            b.lost_at = since.and_then(|s| Instant::now().checked_sub(s));
+            b.report();
+            (b.lost, b.lost_wait)
+        };
+        assert_eq!(lose(&mut b, None), (false, LOST_EVERY), "at once");
+        assert_eq!(lose(&mut b, Some(LOST_EVERY / 2)), (true, LOST_EVERY), "not before its time");
+        assert_eq!(lose(&mut b, Some(LOST_EVERY)), (false, 2 * LOST_EVERY));
+        assert_eq!(lose(&mut b, Some(2 * LOST_EVERY)), (false, LOST_SELDOM));
+        assert_eq!(lose(&mut b, Some(LOST_SELDOM)), (false, LOST_SELDOM));
+        assert_eq!(lose(&mut b, Some(LOST_SELDOM * 4)), (false, LOST_EVERY), "after a while as at first");
     }
 
     #[test]
