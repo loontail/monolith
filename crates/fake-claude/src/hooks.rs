@@ -213,6 +213,7 @@ pub fn matcher_value<'a>(event: &str, payload: &'a Value) -> Option<&'a str> {
         "SubagentStart" | "SubagentStop" => "agent_type",
         "PreCompact" | "PostCompact" | "Setup" => "trigger",
         "StopFailure" => "error",
+        "Elicitation" | "ElicitationResult" => "mcp_server_name",
         _ => return None,
     };
     Some(payload.get(field).and_then(Value::as_str).unwrap_or(""))

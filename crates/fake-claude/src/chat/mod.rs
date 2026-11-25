@@ -93,7 +93,8 @@
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
 //! call; with `oneshot` it fires once, like a wakeup), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
-//! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `mcpcall` (a call
+//! `diskfull` (`system/session_writes_lost`), `hookrun`, `hookflood` and `hookfails` (hook
+//! runs as the stream reports them, with `--include-hook-events`), `skill` (a Skill call), `mcpcall` (a call
 //! of the plugin MCP server's `search` tool; an unknown-tool error unless that server is
 //! connected), `autodeny` and
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
@@ -298,6 +299,8 @@ struct Chat {
     partial: bool,
     replay: bool,
     forward_text: bool,
+    /// `--include-hook-events`.
+    hook_events: bool,
     init_sent: bool,
     init_mode: InitMode,
     legacy: Legacy,
@@ -466,6 +469,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         partial: p.flag("include-partial-messages"),
         replay: p.flag("replay-user-messages"),
         forward_text: p.flag("forward-subagent-text"),
+        hook_events: p.flag("include-hook-events"),
         init_sent: false,
         init_mode: InitMode::parse(var("FAKE_CLAUDE_STREAM_INIT").as_deref()),
         legacy,
@@ -519,7 +523,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         c.s.transcript.touch();
     }
     let extra = json!({ "source": c.s.source, "model": c.s.model });
-    c.s.fire("SessionStart", extra);
+    c.fire("SessionStart", extra);
     if c.init_mode == InitMode::Start {
         c.emit_init();
     }
@@ -572,6 +576,11 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
 }
 
 impl Chat {
+    /// Runs `event`'s hooks; the stream reports them (`hook_frames`).
+    fn fire(&mut self, event: &str, extra: Value) -> Vec<crate::hooks::Outcome> {
+        self.s.fire_reported(event, extra, self.hook_events, &emit)
+    }
+
     /// One stdin line (or the end of input), at any time.
     fn handle(&mut self, input: Input) {
         let v = match input {

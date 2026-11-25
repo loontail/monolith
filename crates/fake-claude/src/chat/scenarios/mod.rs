@@ -14,6 +14,7 @@ mod commands;
 mod denials;
 mod edit;
 mod elicit;
+mod hooks;
 mod mcpcall;
 mod notices;
 mod outside;
@@ -156,6 +157,12 @@ impl Chat {
         }
         if lower.contains("diskfull") {
             self.disk_full(acc);
+        }
+        if lower.contains("hookrun") {
+            self.hook_runs()?;
+        }
+        if lower.contains("hookflood") || lower.contains("hookfails") {
+            self.hook_flood(lower.contains("hookfails"));
         }
         if lower.contains("skill") {
             self.skill(acc, notes)?;

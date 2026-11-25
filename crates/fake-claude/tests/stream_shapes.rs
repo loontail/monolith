@@ -184,6 +184,52 @@ fn position(frames: &[Value], what: &str, pred: impl Fn(&Value) -> bool) -> usiz
     frames.iter().position(pred).unwrap_or_else(|| panic!("no {what} in {frames:#?}"))
 }
 
+/// The `hookrun`, `hookflood` and `hookfails` scenarios, with and without the flag.
+#[test]
+fn hook_scenarios_follow_the_flag() {
+    let dirs = Dirs::new();
+    let hooks = |v: &Value| v["subtype"].as_str().is_some_and(|s| s.starts_with("hook_"));
+    let mut chat = Chat::start(&dirs, &["--include-hook-events"], &[]);
+    chat.user("hookrun please", Some(UUID_A));
+    chat.result();
+    let runs: Vec<Value> = chat.seen.iter().filter(|v| is(v, "system", Some("hook_response"))).cloned().collect();
+    let ends: Vec<(&str, &str, Option<i64>)> = runs
+        .iter()
+        .map(|v| {
+            (
+                v["hook_name"].as_str().unwrap(),
+                v["outcome"].as_str().unwrap(),
+                v.get("exit_code").and_then(Value::as_i64),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("PreToolUse:Write", "success", Some(0)),
+            ("PreToolUse:Bash", "error", Some(2)),
+            ("PostToolUse:Write", "error", Some(1)),
+            ("UserPromptSubmit", "cancelled", None),
+            ("PostToolUse:Edit", "success", Some(0)),
+            ("PostToolUse:Edit", "success", Some(0)),
+        ]
+    );
+    assert_eq!(chat.seen.iter().filter(|v| is(v, "system", Some("hook_started"))).count(), runs.len());
+    assert!(runs.iter().all(|v| v["output"].as_str().unwrap().contains("fake-hook-output")));
+    // The pair ends in the other order than it started.
+    assert_eq!((&runs[4]["hook_id"], &runs[5]["hook_id"]), (&json!("hook-b"), &json!("hook-a")));
+    chat.user("hookflood then hookfails", Some(UUID_B));
+    chat.result();
+    let fails = chat.seen.iter().filter(|v| v["hook_id"].as_str().is_some_and(|i| i.starts_with("fail-"))).count();
+    assert_eq!(fails, 2 * 1200);
+    chat.finish();
+
+    let mut off = Chat::start(&dirs, &[], &[]);
+    off.user("hookrun hookflood", None);
+    off.result();
+    assert_eq!(count(&off.finish(), hooks), 0);
+}
+
 #[test]
 fn f1_init_follows_every_user_message() {
     let dirs = Dirs::new();

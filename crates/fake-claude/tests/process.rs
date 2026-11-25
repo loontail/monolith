@@ -638,6 +638,60 @@ fn resume_fork_and_settings_hooks() {
     assert_eq!(reqs[0].headers.get("authorization").map(String::as_str), Some("Bearer"));
 }
 
+/// Hook runs on the stream: `hook_name` is the event and what its matcher sees, and all but
+/// SessionStart and Setup runs need `--include-hook-events` (SessionEnd ones are never reported).
+#[test]
+fn hook_runs_are_reported_on_the_stream() {
+    let f = Fixture::new();
+    let sink = json!([{ "hooks": [{ "type": "command", "command": BIN, "args": ["--fake-hook-sink", f.sink().to_string_lossy()] }] }]);
+    let settings =
+        json!({ "hooks": { "SessionStart": sink, "UserPromptSubmit": sink, "Stop": sink, "SessionEnd": sink } });
+    let settings = settings.to_string();
+    let env = [("FAKE_HOOK_SINK_EXIT", "1"), ("FAKE_HOOK_SINK_STDOUT", "printed")];
+    let print = ["-p", "hello", "--output-format", "stream-json", "--verbose"];
+    let chat = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
+    let hello =
+        concat!(r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#, "\n");
+    for (args, stdin) in [(&print[..], ""), (&chat[..], hello)] {
+        for included in [true, false] {
+            let mut args = [args, &["--settings", &settings]].concat();
+            if included {
+                args.push("--include-hook-events");
+            }
+            let o = f.run(&args, &env, stdin);
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            let frames: Vec<Value> = json_lines(&o)
+                .into_iter()
+                .filter(|l| l["subtype"].as_str().is_some_and(|s| s.starts_with("hook_")))
+                .collect();
+            let names: Vec<&str> = frames.iter().map(|l| l["hook_name"].as_str().unwrap()).collect();
+            let want: &[&str] = if included {
+                &["SessionStart:startup", "UserPromptSubmit", "Stop"]
+            } else {
+                &["SessionStart:startup"]
+            };
+            assert_eq!(names, want.iter().flat_map(|n| [*n, *n]).collect::<Vec<_>>(), "{args:?}");
+            for pair in frames.chunks(2) {
+                assert_eq!(
+                    (&pair[0]["subtype"], &pair[1]["subtype"]),
+                    (&json!("hook_started"), &json!("hook_response"))
+                );
+                assert_eq!(pair[0]["hook_id"], pair[1]["hook_id"]);
+                assert_eq!(pair[1]["hook_event"].as_str(), pair[1]["hook_name"].as_str().unwrap().split(':').next());
+                assert_eq!((&pair[1]["outcome"], &pair[1]["exit_code"]), (&json!("error"), &json!(1)));
+                assert_eq!((&pair[1]["stdout"], &pair[1]["output"]), (&json!("printed"), &json!("printed")));
+            }
+        }
+    }
+    assert!(
+        f.sink_records().iter().any(|r| r["stdin"]["hook_event_name"] == "SessionEnd"),
+        "SessionEnd ran unreported"
+    );
+    // Another output format has no frames.
+    let o = f.run(&["-p", "hello", "--settings", &settings], &env, "");
+    assert!(!String::from_utf8_lossy(&o.stdout).contains("hook_started"));
+}
+
 /// A terminal: the sign-in screen while signed out, Ctrl+C twice leaves, no hook ever runs.
 #[test]
 fn a_terminal_shows_the_sign_in_screen_while_signed_out() {
