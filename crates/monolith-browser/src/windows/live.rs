@@ -258,6 +258,10 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
         "/setup.exe" => {
             ("200 OK", "Content-Disposition: attachment; filename=\"set up.exe\"\r\n".to_string(), "MZ".to_string())
         }
+        "/slow" => {
+            std::thread::sleep(Duration::from_millis(arg("ms").unwrap().parse().unwrap()));
+            ("200 OK", String::new(), "<title>slow</title>".to_string())
+        }
         "/favicon.ico" => ("404 Not Found", String::new(), String::new()),
         p => match pages.get(p.trim_start_matches('/')) {
             Some(text) => ("200 OK", String::new(), text.clone()),
@@ -1655,6 +1659,85 @@ fn tabs_navigate_hide_and_stop() {
 
 /// What a page asks reaches the user, and only their answer counts: features per site and
 /// identity, dialogs, leaving (T39). Nothing is granted by waiting.
+/// What a tab reports while nothing has answered: it is where it was (a new one nowhere), loading,
+/// and not failed, whether the user waits, enters another address or stops. The pane's address bar
+/// rests on it (lib/browser/store.svelte.ts `Page.address`).
+#[test]
+fn a_page_that_does_not_answer_yet_loads() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    // The ones that never answer are told apart by how long they would take.
+    let slow = |ms: u32| server.url("localhost", &format!("slow?ms={ms}"));
+    let url = |text: &str| Url::parse(text).unwrap();
+    let go = |tab: TabId, to: &str| live.engine.navigate(tab, &url(to)).unwrap();
+    let asked = |ms: u32| {
+        let path = format!("/slow?ms={ms}");
+        live.wait(&path, || server.at("localhost").contains(&path).then_some(()));
+    };
+    // Every state of the tab since `mark`, the same one once.
+    let states = |tab: TabId, mark: usize| {
+        let mut states: Vec<(String, bool, bool)> = Vec::new();
+        for event in &lock(&live.events)[mark..] {
+            if let EngineEvent::Tab { tab: t } = event
+                && t.id == tab
+            {
+                states.push((t.url.clone(), t.loading, t.error.is_some()));
+            }
+        }
+        states.dedup();
+        states
+    };
+    let state = |url: &str, loading: bool| (url.to_string(), loading, false);
+
+    // The answer of the call says nowhere, not even that it loads.
+    let mark = live.mark();
+    let second = slow(200);
+    let opened = live.open(Identity::Private, &slow(60_001));
+    assert_eq!((opened.url.as_str(), opened.loading), ("about:blank", false));
+    let tab = opened.id;
+    asked(60_001);
+    go(tab, &second);
+    live.wait_loaded(tab, &second);
+    let blank = "about:blank";
+    assert_eq!(
+        states(tab, mark),
+        [state(blank, false), state(blank, true), state(&second, true), state(&second, false)]
+    );
+    // From a page: it stays until the last one answers.
+    let mark = live.mark();
+    let third = slow(201);
+    for ms in [60_002, 60_003] {
+        go(tab, &slow(ms));
+        asked(ms);
+    }
+    go(tab, &third);
+    live.wait_loaded(tab, &third);
+    assert_eq!(states(tab, mark), [state(&second, true), state(&third, true), state(&third, false)]);
+    // Stopped: it is where it was, and that is no failure.
+    let mark = live.mark();
+    go(tab, &slow(60_004));
+    asked(60_004);
+    live.engine.history(tab, HistoryAction::Stop).unwrap();
+    live.wait("stopped", || live.info(tab).filter(|t| !t.loading));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(states(tab, mark), [state(&third, true), state(&third, false)]);
+    let new = live.open(Identity::Private, &slow(60_005)).id;
+    asked(60_005);
+    live.engine.history(new, HistoryAction::Stop).unwrap();
+    live.wait("stopped", || live.info(new).filter(|t| !t.loading));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(states(new, mark), [state(blank, false), state(blank, true), state(blank, false)]);
+    // Stopping when nothing loads hides no later failure, and one without an answer is said.
+    live.engine.history(new, HistoryAction::Stop).unwrap();
+    let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    go(new, &format!("http://127.0.0.1:{dead}/"));
+    live.wait("a load error", || live.info(new).filter(|t| t.error.is_some() && !t.loading));
+    live.stop();
+}
+
 #[test]
 fn pages_ask_and_the_user_answers() {
     need_runtime!();

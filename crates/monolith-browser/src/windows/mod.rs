@@ -250,6 +250,10 @@ struct Tab {
     bad_certificate: bool,
     downloaded: bool,
 }
+    /// The user stopped it, or entered another address, whose navigation starts when it has ended:
+    /// that it ends then is no failure.
+    stopped: bool,
+    replaced: bool,
 
 thread_local! {
     static UI: RefCell<Ui> = RefCell::new(Ui::default());
@@ -747,6 +751,8 @@ fn adopt(
                 bad_certificate: false,
                 downloaded: false,
             },
+                stopped: false,
+                replaced: false,
         )
     });
     // A change that came meanwhile found no tab.
@@ -962,7 +968,15 @@ impl BrowserEngine for WebView2Engine {
                 ui(|u| u.tabs.get(&tab).map(|t| (t.core.clone(), t.local.clone()))).ok_or(EngineError::NoTab)?;
             // A dialog must not hold the tab against the user.
             ask::refuse_all(shared, tab, false);
-            load(shared, &core, &url, site.as_ref())
+            let replaced = |replaced: bool| {
+                ui(|u| {
+                    if let Some(t) = u.tabs.get_mut(&tab) {
+                        t.replaced = replaced && t.info.loading;
+                    }
+                });
+            };
+            replaced(true);
+            load(shared, &core, &url, site.as_ref()).inspect_err(|_| replaced(false))
         })
     }
 
@@ -971,6 +985,11 @@ impl BrowserEngine for WebView2Engine {
             let core = core_of(tab)?;
             ask::refuse_all(shared, tab, false);
             // SAFETY: COM calls on the UI thread.
+            ui(|u| {
+                if let Some(t) = u.tabs.get_mut(&tab) {
+                    t.stopped = t.info.loading && action == HistoryAction::Stop;
+                }
+            });
             unsafe {
                 match action {
                     HistoryAction::Back => core.GoBack(),

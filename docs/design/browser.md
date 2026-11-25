@@ -155,7 +155,7 @@ Chords the app keeps while a page has the focus are `app_chords()` (a test compa
 
 | `kind` | Payload |
 |---|---|
-| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url, title, loading, canGoBack, canGoForward, error, crashed |
+| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url (where it is, not where it is going: `about:blank` until its first page answers), title, loading, canGoBack, canGoForward, error (none for what the user stopped, or replaced by another address), crashed |
 | `closed` | `tab`, `reason`: `host`, `page`, `browserEnded` |
 | `refused` | `tab`, `what`, `reason` (a code above, or null), `host` (never a path or query) |
 | `accelerator` | `tab`, `chord` |
