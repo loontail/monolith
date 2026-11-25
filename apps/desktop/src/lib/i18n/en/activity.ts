@@ -168,13 +168,6 @@ export const activity = area(['activity.'], {
 
   // W3-01b: background work on the chat rows, the project rows, the chat tab and the title bar.
   'activity.state.background': 'Background',
-  'activity.running.label': 'In the background: {counts}',
-  'activity.running.project': '{count} in the background',
-  'activity.running.title': 'Background',
-  'activity.running.trigger': 'Background work: {counts}',
-  'activity.running.summary.one': '{count} in 1 chat',
-  'activity.running.summary': '{count} in {chats} chats',
-  'activity.running.openChat': 'Open “{title}” on its Activity tab',
 
   'activity.origin.task': 'After {name} finished',
   'activity.origin.taskNotification': 'After a background task finished',

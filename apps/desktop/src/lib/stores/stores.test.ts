@@ -68,12 +68,11 @@ describe('SettingsStore', () => {
     expect(await store.setTheme('system')).toBe(true);
     expect(await store.setTextSize('small')).toBe(true);
     expect(await store.setCodeFont('firaCode')).toBe(true);
-    expect(await store.setDefaultProfile('work1234')).toBe(true);
     expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
     expect(settingsSet).toHaveBeenCalledWith('ui.textSize', 'small');
     expect(settingsSet).toHaveBeenCalledWith('ui.codeFont', 'firaCode');
     expect([store.textSize, store.codeFont]).toEqual(['small', 'firaCode']);
-    expect(values.get('ui.defaultProfile')).toBe('work1234');
+    expect(values.get('ui.theme')).toBe('system');
     expect(store.saveError).toBeNull();
   });
 

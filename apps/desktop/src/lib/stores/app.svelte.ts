@@ -12,6 +12,11 @@ export class AppStore {
   sessions = $state<SessionListItem[]>([]);
   /** True when the core could not be reached at all (e.g. the UI runs outside the app). */
   unreachable = $state(false);
+  /** The chats or the projects could not be read. */
+  failed = $state(false);
+  /** They are being read. */
+  loading = $state(false);
+  /** They were read once, with or without success. */
   loaded = $state(false);
 
   readonly #api: AppApi;
@@ -25,6 +30,7 @@ export class AppStore {
   }
 
   async load(): Promise<void> {
+    this.loading = true;
     try {
       const [info, profiles, sessions, projects] = await Promise.all([
         this.#api.appInfo(),
@@ -36,9 +42,13 @@ export class AppStore {
       if (profiles.status === 'ok') this.profiles = profiles.data;
       if (sessions.status === 'ok') this.sessions = sessions.data;
       if (projects.status === 'ok') this.projects = sortProjects(projects.data);
+      this.unreachable = false;
+      this.failed = sessions.status === 'error' || projects.status === 'error';
     } catch {
       this.unreachable = true;
+      this.failed = true;
     } finally {
+      this.loading = false;
       this.loaded = true;
     }
   }

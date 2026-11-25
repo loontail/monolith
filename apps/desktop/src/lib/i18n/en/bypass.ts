@@ -6,10 +6,6 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const bypass = area(['bypass.'], {
-  'bypass.badge': 'Bypass',
-  'bypass.badge.label': 'Bypass permissions is on in this chat',
-  'bypass.badge.chat': 'Bypass permissions: {title}',
-
   'bypass.row': 'Bypass permissions',
   'bypass.row.setup': 'Set up…',
   'bypass.row.setupHint': 'This chat only · asks you to confirm first',

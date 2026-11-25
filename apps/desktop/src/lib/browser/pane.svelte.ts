@@ -35,7 +35,7 @@ const OVERLAYS = [
 ].join(',');
 
 /** What stays over the centre for longer: the pane makes room for it. */
-const CUTS = '[data-context-overlay], [data-notices] > *, [data-overlay="notice"]';
+const CUTS = '[data-notices] > *, [data-overlay="notice"]';
 
 /** How long the picture stays under the live page after a freeze (it is live after 0.5 s). */
 const THAW_MS = 700;

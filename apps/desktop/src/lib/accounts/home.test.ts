@@ -1,17 +1,17 @@
 // W3-04 "Accept", the home composer's account chip over the dev mocks: the chip names the
 // chosen account and why; a pick is this draft's only and never writes the global default;
 // a signed-out account stays chosen and Send reads "Sign in to <account>"; a pick against a
-// "warn" folder rule shows the contradiction line; the sidebar shows avatars with two
-// accounts and hides them with one; each row's accessible name is "title, account, state".
+// "warn" folder rule shows the contradiction line.
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import ChatRow from '$lib/components/ChatRow.svelte';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { rowSignIn } from '$lib/accounts/model';
 import Composer from '$lib/components/Composer.svelte';
+import Home from '$lib/components/Home.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
+import type { ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { accounts, app, sessions, settings } from '$lib/stores';
-import { chat } from '$lib/testing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
@@ -29,7 +29,6 @@ describe('the home account chip (profiles.md 3.2)', () => {
   afterEach(() => {
     sessions.home.accountPick = null;
     sessions.home.keptPick = null;
-    vi.restoreAllMocks();
   });
 
   it('names the chosen account and why', () => {
@@ -40,18 +39,16 @@ describe('the home account chip (profiles.md 3.2)', () => {
   });
 
   it('a pick is this draft’s only: it never writes the global default', async () => {
-    const spy = vi.spyOn(settings, 'setDefaultProfile');
     const before = settings.defaultProfile;
     sessions.home.pickAccount('mockhome');
     const html = show(Composer);
     expect(chipLabel(html)).toBe('Account: Personal, Picked for this chat');
     expect(settings.defaultProfile).toBe(before);
-    expect(spy).not.toHaveBeenCalled();
     // The draft's start ends the pick; the next draft resolves again.
     const request = sessions.home.draftRequest('mockp1', 'mockhome');
     request.onStarted?.('s-new');
     expect(sessions.home.accountPick).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
+    expect(settings.defaultProfile).toBe(before);
   });
 
   it('a pick against a "warn" rule shows the line, which changes nothing by itself', () => {
@@ -88,28 +85,42 @@ describe('a signed-out choice stays (profiles.md 3.9)', () => {
   });
 });
 
-describe('sidebar avatars (profiles.md 3.7)', () => {
-  it('show with two accounts, and the row reads "title, account, state"', async () => {
-    await installDevMocks('');
+describe('honest accounts (profiles.md T2-T4)', () => {
+  let views: ProfileView[] = [];
+  beforeAll(async () => {
+    // The dev mocks' accounts in every sign-in state, removed "Retired" included; their
+    // `list_profiles` lists the removed account too, as the real one does.
+    await installDevMocks('accounts');
     await app.load();
     await accounts.load();
-    const html = show(ChatRow, {
-      item: chat('a1', 'mockp1', { profileId: 'mockhome' }, 0, { profileLabel: 'Personal' }),
-    });
-    expect(html).toContain('data-account-avatar="mockhome"');
-    expect(html).toMatch(/class="sr-only">Chat a1, Personal, Idle</u);
-    expect(html).toMatch(/aria-labelledby="[^"]+-name [^"]+-glyphs [^"]+-trailing"/u);
+    views = accounts.views;
   });
 
-  it('hide with one account', async () => {
-    await installDevMocks('one-account');
-    await app.load();
-    await accounts.load();
-    app.sessions = app.sessions.filter((c) => c.session.profileId === 'mockwork');
-    expect(accounts.live.map((v) => v.profile.id)).toEqual(['mockwork']);
-    const html = show(ChatRow, { item: chat('a1', 'mockp1', { profileId: 'mockwork' }) });
-    expect(html).not.toContain('data-account-avatar');
-    // The account still reaches a screen reader.
-    expect(html).toMatch(/class="sr-only">Chat a1, Work, Idle</u);
+  it('never lists a removed account or makes it the default', () => {
+    expect(app.profiles.some((p) => p.id === 'mockgone')).toBe(true);
+    expect(accounts.live.map((v) => v.profile.id)).not.toContain('mockgone');
+    expect(accounts.defaultView('mockgone')?.profile.id).toBe('mockwork');
+    settings.defaultProfile = 'mockgone';
+    expect(show(Composer)).not.toContain(views.find((v) => v.profile.id === 'mockgone')?.profile.label);
+    settings.defaultProfile = null;
+  });
+
+  it('reads an expired or signed-out account as "Sign in", from the live view', () => {
+    // The pinned "Old laptop" is signed out now: its pin does not make it "Signed in".
+    const old = views.find((v) => v.profile.id === 'mockold1');
+    expect(old?.profile.identityPin).not.toBeNull();
+    for (const state of ['needsSignIn', 'signedOut', 'mismatch', 'identityChanged'] as const)
+      expect(rowSignIn({ signIn: state, removed: false })).toBe('signIn');
+    expect(rowSignIn({ signIn: 'signedIn', removed: false })).toBe('signedIn');
+  });
+
+  it('shows "Add an account" when only removed accounts remain', () => {
+    expect(show(Home)).not.toContain('Add an account to start');
+    accounts.views = views.map((v) => ({ ...v, removed: true }));
+    try {
+      expect(show(Home)).toContain('Add an account to start');
+    } finally {
+      accounts.views = views;
+    }
   });
 });

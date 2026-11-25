@@ -1,15 +1,24 @@
 <script lang="ts">
-  // The Inbox until AI-3 draws it: the chats that need the user, the longest wait first. A row
-  // only opens its chat and card (brief 8.4: nothing is answered here).
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  // The Inbox until AI-3 draws it: the chats that need the user, the longest wait first. A row only
+  // opens its chat and card (brief 8.4: nothing is answered here). Up and Down move, Enter opens.
+  import {
+    AccountAvatar,
+    CardList,
+    EmptyState,
+    ErrorState,
+    ItemRow,
+    LoadingState,
+    PageBody,
+  } from '$lib/components/ui';
+  import { accountLetter } from '$lib/accounts/names';
   import { waitingCard } from '$lib/attention/inbox';
-  import { Button } from '$lib/components/ui/button/index.js';
   import { cardHeadline, cardKind, permissionPayload, toolSummary } from '$lib/cards/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
+  import { plainTitle } from '$lib/layout/title';
   import { app, sessions, ui, waitingChats } from '$lib/stores';
-  import ProfileAvatar from '../ProfileAvatar.svelte';
-  import type { TabViewProps } from '../shell/registry';
+  import { chatTitle, type TabViewProps } from '../shell/registry';
+  import { loadApp } from '../shell/start';
 
   let { visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -34,47 +43,53 @@
     ui.openChat(chat.session.id, chat.session.projectId);
     if (request) sessions.requestFocus(request);
   }
+
+  function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-inbox-row]')];
+    const at = rows.findIndex((row) => row === document.activeElement);
+    const next = rows[event.key === 'ArrowDown' ? at + 1 : Math.max(0, at - 1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
 </script>
 
-<section class="h-full overflow-y-auto surface-ground px-8 py-6" aria-labelledby="inbox-title" data-inbox>
-  <div class="mx-auto flex w-full max-w-[720px] flex-col gap-5">
-    <h1 id="inbox-title" class="text-page text-fg">{t('shell.tab.inbox')}</h1>
-    <div class="flex flex-col gap-2">
-      <h2 class="pl-0.5 text-base font-semibold text-fg">{t('inbox.needsYou')}</h2>
-      <ul class="overflow-hidden rounded-md border border-line surface-card">
-        {#if !app.loaded}
-          <li class="flex h-10 items-center gap-2 px-3.5 text-base text-muted" role="status">
-            <LoaderCircle class="size-4 animate-spin" />{t('inbox.loading')}
-          </li>
-        {:else if app.unreachable}
-          <li class="flex items-center gap-3 px-3.5 py-2 text-base text-muted" role="alert">
-            <span class="flex-1">{t('inbox.failed')}</span>
-            <Button size="sm" variant="outline" onclick={() => void app.load()}>{t('inbox.again')}</Button>
-          </li>
+<!-- svelte-ignore a11y_no_static_element_interactions (the keys of its rows) -->
+<div class="flex h-full min-h-0 flex-col surface-ground" {onkeydown} data-inbox>
+  <PageBody width={720}>
+    <h1 class="text-page text-fg">{t('shell.tab.inbox')}</h1>
+    <CardList density="page" label={t('inbox.needsYou')} busy={app.loading && app.loaded}>
+      {#if !app.loaded}
+        <LoadingState scale="row" />
+      {:else if app.failed}
+        <ErrorState
+          scale="row"
+          text={t('inbox.failed')}
+          actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void loadApp() }]}
+        />
+      {:else}
+        {#each waiting as chat (chat.session.id)}
+          <ItemRow
+            mark="needsYou"
+            title={headline(chat)}
+            detail={plainTitle(chatTitle(chat))}
+            onclick={() => open(chat)}
+            data-inbox-row={chat.session.id}
+          >
+            {#snippet trailing()}
+              <AccountAvatar
+                letter={accountLetter(chat.profileLabel)}
+                color={chat.profileColor}
+                size={20}
+                label={chat.profileLabel}
+              />
+            {/snippet}
+          </ItemRow>
         {:else}
-          {#each waiting as chat (chat.session.id)}
-            <li class="not-first:border-t not-first:border-line">
-              <Button
-                variant="ghost"
-                class="h-auto w-full justify-start gap-3 rounded-none px-3.5 py-2 text-left font-normal focus-inset"
-                data-inbox-row={chat.session.id}
-                onclick={() => open(chat)}
-              >
-                <span class="size-2 shrink-0 rounded-full dot-attention" aria-hidden="true"></span>
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-base text-fg">{headline(chat)}</span>
-                  <span class="block truncate text-row text-muted">
-                    {sessions.get(chat.session.id)?.title ?? chat.session.title}
-                  </span>
-                </span>
-                <ProfileAvatar label={chat.profileLabel} color={chat.profileColor} size={20} />
-              </Button>
-            </li>
-          {:else}
-            <li class="flex h-10 items-center px-3.5 text-base text-muted">{t('inbox.empty')}</li>
-          {/each}
-        {/if}
-      </ul>
-    </div>
-  </div>
-</section>
+          <EmptyState scale="row" text={t('inbox.empty')} />
+        {/each}
+      {/if}
+    </CardList>
+  </PageBody>
+</div>

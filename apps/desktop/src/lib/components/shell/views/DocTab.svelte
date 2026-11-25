@@ -1,10 +1,13 @@
 <script lang="ts">
   // A read-only document of a chat, by its name (`doc:<chat>:<name>`): the plan. The chat's
   // events are read when the tab first shows, so a restored one finds its text.
+  import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { plainTitle } from '$lib/layout/title';
   import { app, sessions } from '$lib/stores';
   import PlanTab from '../../chat/panel/PlanTab.svelte';
-  import type { TabViewProps } from '../registry';
+  import HeaderBar from '../HeaderBar.svelte';
+  import { chatTitle, tabTitle, type TabViewProps } from '../registry';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -18,10 +21,16 @@
   });
 </script>
 
-{#if chat && name === 'plan'}
-  <section class="mx-auto flex h-full w-full max-w-[760px] flex-col" data-doc={name}>
-    <PlanTab {session} cwd={null} />
-  </section>
-{:else}
-  <p class="p-6 text-base text-muted" role="status">{t('shell.tab.docGone')}</p>
-{/if}
+<div class="flex h-full min-h-0 flex-col">
+  <HeaderBar>
+    <span class="min-w-0 truncate font-semibold">{tabTitle(tab)}</span>
+    <span class="min-w-0 shrink-[999] truncate text-muted">{plainTitle(chatTitle(chat))}</span>
+  </HeaderBar>
+  {#if chat && name === 'plan'}
+    <section class="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col" data-doc={name}>
+      <PlanTab {session} cwd={null} />
+    </section>
+  {:else}
+    <EmptyState scale="page" text={t('shell.tab.docGone')} />
+  {/if}
+</div>
