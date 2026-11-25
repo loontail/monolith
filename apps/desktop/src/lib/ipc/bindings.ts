@@ -3905,7 +3905,10 @@ export type IdentitySource =
 "inherited" | 
 /**  Git's own e-mail here is a profile's. */
 "matched" | 
-/**  Git's own name and e-mail, which no profile has. */
+/**
+ *  Git's own name and e-mail: no profile has them, or the user chose git's own settings for
+ *  the repository.
+ */
 "own" | 
 /**  Git has no identity here. */
 "none";

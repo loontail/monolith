@@ -6,7 +6,7 @@
 //! What is about to be written is kept before it is, so that the next click repairs what the end
 //! of the app cut off. What cannot be written stays pending, with the reason.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,7 +15,9 @@ use monolith_core::{AssignmentSource, AssignmentState, GitAssignment, GitProfile
 use monolith_git::hosts::remote_hosts;
 use monolith_git::identity::{branch_of, push_host};
 use monolith_git::keys::{Where, keys_for};
-use monolith_git::{ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, native_path, reach, same_folder};
+use monolith_git::{
+    ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, folder_within, native_path, reach, same_folder,
+};
 use monolith_store::{GitRepoRow, path_key};
 use monolith_workspace::Workspace;
 use serde::Serialize;
@@ -58,7 +60,7 @@ pub struct KeptRepo {
 }
 
 /// Why a repository of a profile cannot be opened.
-enum Closed {
+pub(super) enum Closed {
     /// It is not there any more.
     Gone,
     /// Its drive or share is not there now.
@@ -78,9 +80,18 @@ impl Closed {
 
 /// A repository nothing was written into yet.
 pub(super) fn new_row(roots: &RepoRoots, profile: GitProfileId, source: AssignmentSource) -> GitRepoRow {
+    GitRepoRow { profile_id: Some(profile), ..row_of(roots, source) }
+}
+
+/// A repository the user gave git's own settings.
+pub(super) fn own_row(roots: &RepoRoots) -> GitRepoRow {
+    GitRepoRow { state: AssignmentState::Own, ..row_of(roots, AssignmentSource::User) }
+}
+
+fn row_of(roots: &RepoRoots, source: AssignmentSource) -> GitRepoRow {
     GitRepoRow {
         key: path_key(&roots.common_dir),
-        profile_id: Some(profile),
+        profile_id: None,
         state: AssignmentState::Pending,
         updated_at: now(),
         data: GitAssignment {
@@ -143,6 +154,8 @@ impl GitIdentities {
     ) -> Result<GitRepoRow, CommandError> {
         let db = self.store.database()?;
         let key = path_key(&c.roots.common_dir);
+        let held = self.hold(&c.roots);
+        // Read only now: what a write that held the settings before kept of them counts.
         let mut row = match db.git_repo(&key)? {
             Some(row) => row,
             None => new_row(&c.roots, act.profile.id.clone(), source.clone()),
@@ -152,17 +165,23 @@ impl GitIdentities {
         row.data.common_dir.clone_from(&c.roots.common_dir);
         row.data.top_level.clone_from(&c.roots.top_level);
         row.state = AssignmentState::Pending;
-        let problem = match self.hold(&c.roots) {
-            Some(_held) => self.write(git, &mut row, act)?,
+        row.data.problem = match &held {
+            Some(_) => {
+                row.data.problem = None;
+                let problem = self.write(git, &mut row, act)?;
+                if problem.is_some() {
+                    // Nothing of it was written.
+                    row.state = AssignmentState::Pending;
+                    row.data.next = None;
+                }
+                problem
+            }
+            // What is kept of the settings stays as it is: whoever holds them is writing them.
             None => Some(SettingsError::Locked.code().to_string()),
         };
         row.updated_at = now();
-        row.data.problem = problem;
-        if row.data.problem.is_some() {
-            row.state = AssignmentState::Pending;
-            row.data.next = None;
-        }
         db.upsert_git_repo(&row)?;
+        drop(held);
         tracing::info!(
             profile = %act.profile.id,
             state = row.state.as_str(),
@@ -235,30 +254,80 @@ impl GitIdentities {
         self.adopt(git, c, act, row.data.source.clone());
     }
 
-    /// Takes everything Monolith wrote out of a repository and forgets it. Returns the keys
-    /// something else changed, which stay.
-    pub(super) fn release(&self, git: &Git, row: &GitRepoRow) -> Result<Vec<String>, SettingsError> {
-        let scratch = self.paths.git();
+    /// Takes everything Monolith wrote out of a repository, as its row is while nobody else
+    /// writes the settings; `row` is the repository as the caller saw it. `then`: what is kept of
+    /// it afterwards, the user's choice of git's own settings, which takes out whatever profile
+    /// it has. Without one only `row`'s profile goes, and the repository is forgotten; one that
+    /// has another by now is left alone. Returns the keys something else changed, which stay.
+    pub(super) fn release(
+        &self,
+        git: &Git,
+        row: &GitRepoRow,
+        then: Option<&GitRepoRow>,
+    ) -> Result<Vec<String>, SettingsError> {
         let held = RepoRoots {
             top_level: row.data.top_level.clone(),
             git_dir: row.data.common_dir.clone(),
             common_dir: row.data.common_dir.clone(),
         };
         let Some(_held) = self.hold(&held) else { return Err(SettingsError::Locked) };
+        let fresh = match self.store.database().and_then(|db| db.git_repo(&row.key)) {
+            Ok(fresh) => fresh,
+            Err(e) => {
+                tracing::warn!(error = %e, "the profile of a repository cannot be read again");
+                Some(row.clone())
+            }
+        };
+        let same =
+            |r: &GitRepoRow| then.is_some() || r.profile_id == row.profile_id && r.data.source == row.data.source;
+        let kept = match fresh.filter(|r| r.state.assigned()) {
+            Some(fresh) if same(&fresh) => self.undo(git, &fresh)?,
+            Some(_) => return Ok(Vec::new()),
+            None => Vec::new(),
+        };
+        match then {
+            Some(then) => {
+                if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(then)) {
+                    tracing::warn!(error = %e, "the choice of git's own settings cannot be kept");
+                }
+            }
+            None => self.forget(&row.key),
+        }
+        Ok(kept)
+    }
+
+    /// Puts back what was there before Monolith wrote into the settings.
+    fn undo(&self, git: &Git, row: &GitRepoRow) -> Result<Vec<String>, SettingsError> {
+        let scratch = self.paths.git();
         std::fs::create_dir_all(&scratch).map_err(|_| SettingsError::ReadOnly)?;
         let mut last = SettingsError::Changed;
         for _ in 0..ATTEMPTS {
             let edit = git.plan_undo(&row.data.common_dir, &scratch, &row.data.written, row.data.next.as_ref())?;
             match edit.commit() {
-                Ok(()) => {
-                    self.forget(&row.key);
-                    return Ok(edit.kept);
-                }
+                Ok(()) => return Ok(edit.kept),
                 Err(SettingsError::Changed) => last = SettingsError::Changed,
                 Err(e) => return Err(e),
             }
         }
         Err(last)
+    }
+
+    /// A repository of a profile waits for "Try again", with why. Only its state and the reason
+    /// change, as its row is now.
+    pub(super) fn wait(&self, row: &GitRepoRow, code: &str) {
+        let kept = self.store.database().and_then(|db| {
+            let Some(mut fresh) = db.git_repo(&row.key)? else { return Ok(()) };
+            if !fresh.state.assigned() || fresh.profile_id != row.profile_id {
+                return Ok(());
+            }
+            fresh.state = AssignmentState::Pending;
+            fresh.data.problem = Some(code.to_string());
+            fresh.updated_at = now();
+            db.upsert_git_repo(&fresh)
+        });
+        if let Err(e) = kept {
+            tracing::warn!(error = %e, "a pending repository cannot be kept");
+        }
     }
 
     fn forget(&self, key: &str) {
@@ -269,7 +338,7 @@ impl GitIdentities {
     }
 
     /// The checkout a row is of, while the guard lets Monolith work in it.
-    fn open_row(&self, git: &Git, ws: &Workspace, row: &GitRepoRow) -> Result<Arc<Checkout>, Closed> {
+    pub(super) fn open_row(&self, git: &Git, ws: &Workspace, row: &GitRepoRow) -> Result<Arc<Checkout>, Closed> {
         let common = &row.data.common_dir;
         if reach::follow(common, common).is_none() {
             return Err(Closed::Refused);
@@ -292,6 +361,8 @@ impl GitIdentities {
 
     /// Writes a profile into its repositories again. Returns those it could not be written into.
     /// `before`: the profile as it was, which a repository only seen with it has to match still.
+    /// Such a repository neither starts nor stops signing by an edit of the profile: one that
+    /// signs otherwise is left as it is.
     pub(super) fn reapply(
         &self,
         git: &Git,
@@ -307,6 +378,7 @@ impl GitIdentities {
                     self.forget(&row.key);
                     None
                 }
+                Ok(c) if row.state == AssignmentState::Seen && signs(&c) != act.profile.signing.on => None,
                 Ok(c) => match self.assign(git, &c, act, source_again(row)) {
                     Ok(row) => row.data.problem.as_deref().map(pending),
                     Err(e) => Some(pending(e.code.as_deref().unwrap_or("failed"))),
@@ -318,12 +390,7 @@ impl GitIdentities {
                 }
                 Err(_) if row.state == AssignmentState::Seen => None,
                 Err(closed) => {
-                    let mut row = row.clone();
-                    row.state = AssignmentState::Pending;
-                    row.data.problem = Some(closed.code().to_string());
-                    if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(&row)) {
-                        tracing::warn!(error = %e, "a pending repository cannot be kept");
-                    }
+                    self.wait(row, closed.code());
                     Some(pending(closed.code()))
                 }
             }
@@ -342,7 +409,7 @@ impl GitIdentities {
                 code: code.map(str::to_string),
             };
             let Some(git) = git else { return Some(kept(Vec::new(), Some("gitMissing"))) };
-            match self.release(git, row) {
+            match self.release(git, row, None) {
                 Ok(keys) if keys.is_empty() => None,
                 Ok(keys) => Some(kept(keys, None)),
                 // Nothing of it is there any more.
@@ -356,22 +423,27 @@ impl GitIdentities {
         in_threads(rows, out).into_iter().flatten().flatten().collect()
     }
 
-    /// The initialised submodules of a checkout, and theirs, as far as the guard allows.
-    fn submodules(&self, git: &Git, ws: &Workspace, top: &Path) -> Vec<Arc<Checkout>> {
+    /// The initialised submodules of a checkout, and theirs, as far as the guard allows. A
+    /// submodule's git folder is in its superproject's or in its own folder: a folder whose `.git`
+    /// leads to another repository is that one, and no submodule of this.
+    fn submodules(&self, git: &Git, ws: &Workspace, top: &RepoRoots) -> Vec<Arc<Checkout>> {
         let mut out = Vec::new();
-        let mut look: Vec<(PathBuf, usize)> = vec![(top.to_path_buf(), 0)];
+        let mut look: Vec<(RepoRoots, usize)> = vec![(top.clone(), 0)];
         while let Some((top, depth)) = look.pop() {
-            for path in git.submodules(&top) {
-                let dir = top.join(native_path(&path));
-                if reach::follow(&dir, &top).is_none() {
+            let modules = [top.git_dir.join("modules"), top.common_dir.join("modules")];
+            for path in git.submodules(&top.top_level) {
+                let dir = top.top_level.join(native_path(&path));
+                if reach::follow(&dir, &top.top_level).is_none() {
                     continue;
                 }
                 let Ok(Access::Open(c)) = access(git, ws, &dir) else { continue };
-                if !same_folder(&c.roots.top_level, &dir) {
+                let common = &c.roots.common_dir;
+                let own = folder_within(common, &dir) || modules.iter().any(|m| folder_within(common, m));
+                if !same_folder(&c.roots.top_level, &dir) || !own {
                     continue;
                 }
                 if depth + 1 < MAX_DEPTH {
-                    look.push((dir, depth + 1));
+                    look.push((c.roots.clone(), depth + 1));
                 }
                 out.push(c);
             }
@@ -385,7 +457,8 @@ impl GitIdentities {
         let top = path_key(&c.roots.common_dir);
         let give = |sub: &Arc<Checkout>| -> Option<String> {
             let key = path_key(&sub.roots.common_dir);
-            let row = self.row(&key).filter(|r| r.state.assigned());
+            // Git's own settings the user chose for it are a choice of its own too.
+            let row = self.row(&key).filter(|r| r.state != AssignmentState::Seen);
             let inherited = row.as_ref().is_some_and(|r| r.data.source == AssignmentSource::Superproject(top.clone()));
             let base = sub.config.without(&sub.roots, &written_in(row.as_ref(), sub));
             let own = base.entries().iter().any(|e| e.scope.is_repository() && e.key == "user.email");
@@ -400,7 +473,7 @@ impl GitIdentities {
                 }
             }
         };
-        in_threads(&self.submodules(git, ws, &c.roots.top_level), give).into_iter().flatten().flatten().collect()
+        in_threads(&self.submodules(git, ws, &c.roots), give).into_iter().flatten().flatten().collect()
     }
 
     /// The same for "Git's own settings": what the submodules got from it goes too.
@@ -409,7 +482,7 @@ impl GitIdentities {
         let Ok(db) = self.store.database() else { return (keys, kept) };
         let of_it = AssignmentSource::Superproject(key.to_string());
         for row in db.git_repo_rows().unwrap_or_default().into_iter().filter(|r| r.data.source == of_it) {
-            match self.release(git, &row) {
+            match self.release(git, &row, None) {
                 Ok(stayed) => {
                     kept.extend(stayed);
                     keys.push(row.key);
@@ -470,6 +543,11 @@ impl GitIdentities {
 /// Git's own e-mail in a checkout is the profile's.
 fn matches(git: &Git, c: &Checkout, act: &ActAs) -> bool {
     match_email(std::slice::from_ref(act), &own_author(git, &c.config).1).is_some()
+}
+
+/// Git signs commits in a checkout.
+fn signs(c: &Checkout) -> bool {
+    c.config.bool("commit.gpgsign").unwrap_or(false)
 }
 
 /// Who a repository has its profile from, when a change of the profile reaches it.

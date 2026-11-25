@@ -5,12 +5,13 @@
 use std::sync::Arc;
 
 use monolith_adapter_claude::structured::UserAction;
-use monolith_core::{AssignmentSource, AssignmentState, IdentityChoice, ProjectId, RepoIdentity};
+use monolith_core::{AssignmentSource, IdentityChoice, ProjectId, RepoIdentity};
 use monolith_git::identity::branch_of;
 use monolith_store::path_key;
 use serde::Serialize;
 use tauri::State;
 
+use super::assign::own_row;
 use super::{GitIdentities, Touched};
 use crate::git::registry::{self, GitView, Opened};
 use crate::git::views::{RepoId, RepoKind, RepoProblem};
@@ -81,10 +82,10 @@ impl GitIdentities {
                 self.note_last(id);
             }
             IdentityChoice::Own => {
-                if let Some(row) = self.row(&key).filter(|r| r.state != AssignmentState::Seen) {
-                    kept = self.release(&o.git, &row).map_err(|e| refused(e.code()))?;
-                    tracing::info!(repo, "a repository has git's own settings again");
-                }
+                // Kept as the user's choice: no commit gives the repository a profile by its e-mail.
+                let own = own_row(&o.checkout.roots);
+                kept = self.release(&o.git, &own, Some(&own)).map_err(|e| refused(e.code()))?;
+                tracing::info!(repo, "a repository has git's own settings");
                 let (below, stayed) = self.release_below(&o.git, &key);
                 keys.extend(below);
                 kept.extend(stayed);

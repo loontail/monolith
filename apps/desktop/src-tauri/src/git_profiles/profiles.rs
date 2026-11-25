@@ -11,15 +11,16 @@ use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{
     MAX_GIT_PROFILES, RING_COLORS, check_author_email, check_author_name, check_label, ring_letters,
 };
-use monolith_core::{AssignmentState, GitHost, GitProfile, GitProfileId, Signing};
+use monolith_core::{AssignmentState, GitAssignment, GitHost, GitProfile, GitProfileId, Signing};
 use monolith_git::{ActAs, Git, tools};
-use monolith_store::GitRepoRow;
+use monolith_store::{GitRepoRow, StoreError};
+use monolith_workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::assign::{KeptRepo, PendingRepo, name_of};
 use super::import::random;
-use super::{GitIdentities, Touched, lock};
+use super::{GitIdentities, Touched, drifted, lock};
 use crate::git::{GitView, blocking, git_error};
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
@@ -192,7 +193,9 @@ impl GitIdentities {
         let own = || rows.iter().filter(|r| r.profile_id.as_ref() == Some(&act.profile.id) && r.state.assigned());
         let pending = own().filter(|r| r.state != AssignmentState::Applied).map(|r| {
             let (name, path) = name_of(r);
-            PendingRepo { name, path, code: r.data.problem.clone().unwrap_or_else(|| "configLocked".into()) }
+            // The end of the app cut it off, and the settings do not hold all of it.
+            let problem = r.data.problem.clone().filter(|_| r.state != AssignmentState::Writing);
+            PendingRepo { name, path, code: problem.unwrap_or_else(|| "notWritten".into()) }
         });
         GitProfileView {
             initials: ring_letters(&act.profile.label),
@@ -203,10 +206,31 @@ impl GitIdentities {
         }
     }
 
-    pub(super) fn list(&self, git: Option<&Git>) -> GitProfilesView {
+    /// The rows of the repositories. One the end of the app cut off while its settings were
+    /// written counts as applied where they hold what was being written, as the chip says.
+    fn rows(&self, look: Option<(&Git, &Workspace)>) -> Result<Vec<GitRepoRow>, StoreError> {
+        let rows = self.store.database()?.git_repo_rows()?;
+        let Some((git, ws)) = look else { return Ok(rows) };
+        let settled = |row: GitRepoRow| -> GitRepoRow {
+            if row.state != AssignmentState::Writing {
+                return row;
+            }
+            match self.open_row(git, ws, &row) {
+                Ok(c) if drifted(Some(&row), &c).0.is_none() => {
+                    let written = row.data.next.clone().unwrap_or_else(|| row.data.written.clone());
+                    let data = GitAssignment { written, next: None, ..row.data };
+                    GitRepoRow { state: AssignmentState::Applied, data, ..row }
+                }
+                _ => row,
+            }
+        };
+        Ok(rows.into_iter().map(settled).collect())
+    }
+
+    pub(super) fn list(&self, git: Option<&Git>, ws: &Workspace) -> GitProfilesView {
         let read = || {
-            let rows = self.store.database()?.git_repo_rows()?;
-            Ok::<_, monolith_store::StoreError>(self.acts()?.iter().map(|a| Self::view(a, &rows)).collect())
+            let rows = self.rows(git.map(|g| (g, ws)))?;
+            Ok::<_, StoreError>(self.acts()?.iter().map(|a| Self::view(a, &rows)).collect())
         };
         let (profiles, problem) = match read() {
             Ok(profiles) => (profiles, None),
@@ -228,8 +252,13 @@ impl GitIdentities {
         self.acts()?.into_iter().find(|a| a.profile.id == *id).ok_or_else(|| gone(id))
     }
 
-    fn saved(&self, id: &GitProfileId, pending: Vec<PendingRepo>) -> Result<ProfileSaved, CommandError> {
-        let rows = self.store.database()?.git_repo_rows()?;
+    fn saved(
+        &self,
+        id: &GitProfileId,
+        pending: Vec<PendingRepo>,
+        look: Option<(&Git, &Workspace)>,
+    ) -> Result<ProfileSaved, CommandError> {
+        let rows = self.rows(look)?;
         Ok(ProfileSaved { profile: Self::view(&self.act(id)?, &rows), pending })
     }
 
@@ -267,7 +296,7 @@ impl GitIdentities {
         self.make_folders(&profile.id);
         tracing::info!(profile = %profile.id, "a Git profile was made");
         self.changed(true, Touched::All);
-        Ok(self.saved(&profile.id, Vec::new())?.profile)
+        Ok(self.saved(&profile.id, Vec::new(), None)?.profile)
     }
 
     pub(super) fn update(
@@ -288,14 +317,15 @@ impl GitIdentities {
         if let Some(text) = &patch.author_email {
             profile.author_email = author_email(text)?;
         }
+        let look = git.map(|g| (g, &*view.ws));
         if profile == before.profile {
-            return self.saved(id, Vec::new());
+            return self.saved(id, Vec::new(), look);
         }
         self.store.database()?.upsert_git_profile(&profile)?;
         let author = (&profile.author_name, &profile.author_email);
         if author == (&before.profile.author_name, &before.profile.author_email) {
             self.changed(true, Touched::none());
-            return self.saved(id, Vec::new());
+            return self.saved(id, Vec::new(), look);
         }
         let rows = self.store.database()?.git_repos_of(id)?;
         let act = ActAs { profile, ..before.clone() };
@@ -305,20 +335,15 @@ impl GitIdentities {
         };
         tracing::info!(profile = %id, repos = rows.len(), pending = pending.len(), "a Git profile was changed");
         self.changed(true, Touched::All);
-        self.saved(id, pending)
+        self.saved(id, pending, look)
     }
 
     /// Without git nothing is written: it waits for "Try again".
     fn all_pending(&self, rows: &[GitRepoRow]) -> Vec<PendingRepo> {
         let mut out = Vec::new();
         for row in rows.iter().filter(|r| r.state.assigned()) {
-            let mut row = row.clone();
-            row.state = AssignmentState::Pending;
-            row.data.problem = Some("gitMissing".to_string());
-            if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(&row)) {
-                tracing::warn!(error = %e, "a pending repository cannot be kept");
-            }
-            let (name, path) = name_of(&row);
+            self.wait(row, "gitMissing");
+            let (name, path) = name_of(row);
             out.push(PendingRepo { name, path, code: "gitMissing".to_string() });
         }
         out
@@ -331,7 +356,7 @@ impl GitIdentities {
             rows.into_iter().filter(|r| r.state.assigned() && r.state != AssignmentState::Applied).collect();
         let pending = self.reapply(git, &view.ws, (&act, &act), &waiting);
         self.changed(true, Touched::Keys(waiting.into_iter().map(|r| r.key).collect()));
-        self.saved(id, pending)
+        self.saved(id, pending, Some((git, &*view.ws)))
     }
 
     pub(super) fn remove_plan(&self, id: &GitProfileId) -> Result<RemovePlan, CommandError> {
@@ -366,11 +391,14 @@ impl GitIdentities {
 /// The Git profiles, with what the page needs beside them.
 #[tauri::command]
 #[specta::specta]
-pub async fn git_profiles_list(rt: State<'_, Arc<Runtime>>) -> Result<GitProfilesView, CommandError> {
-    let rt = Arc::clone(&rt);
+pub async fn git_profiles_list(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+) -> Result<GitProfilesView, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         let git = rt.git.find(&rt).ok();
-        Ok(rt.git_identities.list(git.as_deref()))
+        Ok(rt.git_identities.list(git.as_deref(), &view.ws))
     })
     .await
 }
