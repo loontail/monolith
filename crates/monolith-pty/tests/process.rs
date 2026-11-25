@@ -92,6 +92,34 @@ fn terminate_and_drop_end_the_whole_job() {
 }
 
 #[test]
+fn the_processes_of_the_job_are_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let child = PipeChild::spawn(&config(dir.path(), &["grandchild"])).unwrap();
+    let out = lines(child.take_stdout().unwrap());
+    let line = out.recv_timeout(TIMEOUT).unwrap();
+    let grandchild: u32 = line.strip_prefix("GRANDCHILD ").and_then(|p| p.trim().parse().ok()).expect(&line);
+    let pids = child.process_ids().unwrap();
+    assert!(pids.contains(&child.pid()) && pids.contains(&grandchild), "{pids:?}");
+    assert!(!pids.contains(&std::process::id()));
+    // One of another job.
+    let other = PipeChild::spawn(&config(dir.path(), &["grandchild"])).unwrap();
+    assert!(!child.process_ids().unwrap().contains(&other.pid()));
+    child.terminate();
+    assert_eq!(child.process_ids().unwrap(), Vec::<u32>::new());
+
+    let mut c = config(dir.path(), &["grandchild"]);
+    c.job = false;
+    let free = PipeChild::spawn(&c).unwrap();
+    assert_eq!(free.process_ids().unwrap(), Vec::<u32>::new(), "without a job nothing is known");
+    let out = lines(free.take_stdout().unwrap());
+    let line = out.recv_timeout(TIMEOUT).unwrap();
+    let grandchild: u32 = line.strip_prefix("GRANDCHILD ").and_then(|p| p.trim().parse().ok()).expect(&line);
+    let grand = ProcessProbe::open(grandchild);
+    free.terminate();
+    grand.kill();
+}
+
+#[test]
 fn with_silent_breakaway_only_the_child_ends_with_the_job() {
     // BT-11: the sign-in's job; a browser the CLI starts is a plain CreateProcess child.
     let dir = tempfile::tempdir().unwrap();

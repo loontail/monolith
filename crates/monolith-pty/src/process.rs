@@ -91,6 +91,12 @@ impl PipeChild {
         self.pid
     }
 
+    /// The processes of the child's job now, the child included: what it started, and what those
+    /// started. None without a job, and once it was terminated.
+    pub fn process_ids(&self) -> Result<Vec<u32>> {
+        self.inner.process_ids()
+    }
+
     /// Our end of the child's stdin (dropping it closes the child's input).
     pub fn take_stdin(&self) -> Option<File> {
         lock(&self.stdin).take()
@@ -155,6 +161,10 @@ mod imp {
     impl Handles {
         pub(super) fn wait(&self, timeout: Option<Duration>) -> Option<u32> {
             self.process.wait(timeout)
+        }
+
+        pub(super) fn process_ids(&self) -> Result<Vec<u32>> {
+            super::lock(&self.job).as_ref().map_or_else(|| Ok(Vec::new()), Job::pids)
         }
 
         pub(super) fn terminate(&self) {
@@ -284,6 +294,9 @@ mod imp {
     impl Handles {
         pub(super) fn wait(&self, _timeout: Option<Duration>) -> Option<u32> {
             None
+        }
+        pub(super) fn process_ids(&self) -> Result<Vec<u32>> {
+            Err(PtyError::Spawn("monolith-pty has no process host for this platform yet".into()))
         }
         pub(super) fn terminate(&self) {}
     }

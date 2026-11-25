@@ -12,11 +12,11 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{ERROR_MORE_DATA, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::JobObjects::{
     CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, TerminateJobObject,
+    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
     DeleteProcThreadAttributeList, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
@@ -31,6 +31,10 @@ pub(crate) const MAX_COMMAND_LINE: usize = 32_767;
 
 /// Exit code given to processes still in the job when it is terminated.
 pub(crate) const JOB_KILL_EXIT_CODE: u32 = 1;
+
+/// Processes of a job that are listed at once, at first and at most.
+const FIRST_PIDS: usize = 64;
+const MAX_PIDS: usize = 4096;
 
 /// The child process handle.
 pub(crate) struct Process(pub(crate) OwnedHandle);
@@ -71,6 +75,46 @@ impl Job {
         // SAFETY: a live job handle owned by `self`.
         unsafe {
             let _ = TerminateJobObject(handle(&self.0), JOB_KILL_EXIT_CODE);
+        }
+    }
+
+    /// The processes in the job now, those of jobs inside it included (at most [`MAX_PIDS`]).
+    pub(crate) fn pids(&self) -> Result<Vec<u32>> {
+        self.pids_from(FIRST_PIDS)
+    }
+
+    fn pids_from(&self, first: usize) -> Result<Vec<u32>> {
+        // `JOBOBJECT_BASIC_PROCESS_ID_LIST`: two 32-bit numbers (how many there are, how many are
+        // in the list), then the list, whose entries are as wide as a pointer.
+        const HEADER: usize = 2 * size_of::<u32>() / size_of::<usize>();
+        let mut room = first;
+        loop {
+            let mut buf = vec![0usize; HEADER + room];
+            let size = u32::try_from(size_of_val(buf.as_slice())).unwrap_or(u32::MAX);
+            // SAFETY: a live job handle; the buffer is `size` bytes long and aligned for the list.
+            let read = unsafe {
+                QueryInformationJobObject(
+                    Some(handle(&self.0)),
+                    JobObjectBasicProcessIdList,
+                    buf.as_mut_ptr().cast::<c_void>(),
+                    size,
+                    None,
+                )
+            };
+            let more = read.as_ref().is_err_and(|e| e.code() == ERROR_MORE_DATA.to_hresult());
+            if more && room < MAX_PIDS {
+                room = (room * 4).min(MAX_PIDS);
+                continue;
+            }
+            if let Err(e) = read
+                && !more
+            {
+                return Err(PtyError::Io(std::io::Error::other(win_err("QueryInformationJobObject", &e))));
+            }
+            // SAFETY: the header's second number, inside the buffer.
+            let listed = unsafe { *buf.as_ptr().cast::<u32>().add(1) } as usize;
+            let pids = buf[HEADER..].iter().take(listed);
+            return Ok(pids.filter_map(|p| u32::try_from(*p).ok()).collect());
         }
     }
 }
@@ -243,6 +287,52 @@ pub(crate) fn create_job(breakaway_ok: bool, silent_breakaway: bool) -> Result<J
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// The list of a job grows with it, and holds what is in a job inside it.
+    #[test]
+    fn a_job_lists_its_processes() {
+        use windows::Win32::System::JobObjects::AssignProcessToJobObject;
+        let (outer, inner) = (create_job(false, false).unwrap(), create_job(false, false).unwrap());
+        assert_eq!(outer.pids().unwrap(), Vec::<u32>::new());
+        let mut children: Vec<std::process::Child> = (0..5)
+            .map(|_| {
+                std::process::Command::new("ping")
+                    .args(["-n", "60", "127.0.0.1"])
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        let join = |job: &Job, child: &std::process::Child| {
+            // SAFETY: two live handles.
+            unsafe { AssignProcessToJobObject(handle(&job.0), HANDLE(child.as_raw_handle())) }.unwrap();
+        };
+        for child in &children {
+            join(&outer, child);
+        }
+        // Nested.
+        for child in &children[3..] {
+            join(&inner, child);
+        }
+        let sorted = |mut pids: Vec<u32>| {
+            pids.sort_unstable();
+            pids
+        };
+        let all = sorted(children.iter().map(std::process::Child::id).collect());
+        for first in [1, 2, 64] {
+            assert_eq!(sorted(outer.pids_from(first).unwrap()), all, "from {first}");
+        }
+        assert_eq!(sorted(inner.pids().unwrap()), sorted(children[3..].iter().map(std::process::Child::id).collect()));
+        drop(inner);
+        for child in &mut children[3..] {
+            child.wait().unwrap();
+        }
+        assert_eq!(outer.pids().unwrap().len(), 3);
+        drop(outer);
+        for child in &mut children[..3] {
+            child.wait().unwrap();
+        }
+    }
 
     #[test]
     fn environment_block_is_sorted_case_insensitively_and_terminated() {
