@@ -1,6 +1,6 @@
 # GP-3: Settings › Git profiles and the commit picker (report)
 
-Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 landed), with `task/as-1` (5772fd95) and `task/gt-2` (89f7e682) merged, which are not on main yet. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 2.0-2.4, 2.8, 2.9, 5.1-5.3; plan R12, R20, R27.
+Date: 2026-11-25. Branch `task/gp-3` on `main` (838fa2db: gp-1, bp-1, ds-3 landed), with `task/as-1` (f67a72b0) and `task/gt-2` (89f7e682) merged, which are not on main yet. Spec: [git-profiles.md](../design/redesign/git-profiles.md) 2.0-2.4, 2.8, 2.9, 5.1-5.3; plan R12, R20, R27.
 
 ## What is built
 
