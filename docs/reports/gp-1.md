@@ -48,4 +48,4 @@ Date: 2026-11-25. Branch `task/gp-1`, with `main` (48e57236: AI-4, DS-1, PT-1, B
 ## Follow-ups
 
 - gt-1b, gt-3: `Config::risky` (accept by key and `sha`, in `git_folders.programs`), `push_plan`, `note_failure`, `note_success`, `for_new_repo`; a handler that may assign calls `live.chat.follow_tool_env`. GT-3 replaces `git-askpass` with `monolith-askpass`.
-- gp-2: `signOut`; host commands call `follow_tool_env`. gp-3: `useBrowserProfiles`; re-read `git_identity` after a failed pick. CH-4: `GitIdentities::for_folder` for the resume command. Installer: a note about the keys left in repositories.
+- gp-2: `signOut`; host commands call `follow_tool_env`. gp-3: re-read `git_identity` after a failed pick. bp-1: the comments in `browser/identities.rs` and `design/browser.md` that wait for GP-1. CH-4: `GitIdentities::for_folder` for the resume command. Installer: a note about the keys left in repositories.
