@@ -32,7 +32,12 @@ export const git = area(['git.'], {
     'Monolith does not open this repository, so it shows nothing of it. The repository is protected, or it links to a place Monolith does not read.',
   'git.refused.unavailable': 'This repository is gone or could not be read, so Monolith shows nothing of it.',
   'git.panel.clean': 'Clean: {count}',
-  'git.panel.more': 'and {count} more',
+  'git.problem.gitMissing': 'Git is not installed.',
+  'git.problem.gitTooOld': 'Git {found} is too old. Monolith needs Git 2.38 or newer.',
+  'git.problem.missing': 'The folder is gone.',
+  'git.problem.bare': 'Git cannot read this folder. It is a bare repository without files.',
+  'git.problem.notTrusted': 'Git cannot read {path}. It belongs to another Windows user.',
+  'git.problem.broken': 'Git cannot read this folder: {detail}',
 
   'git.changes.conflicts': 'Conflicts',
   'git.changes.staged': 'Staged',
@@ -76,6 +81,9 @@ export const git = area(['git.'], {
   'git.diff.binary': 'Binary file: no lines to show.',
   'git.diff.empty': 'No line changes.',
   'git.diff.truncated': 'The diff is cut here (4 MiB).',
+  'git.diff.protected': 'This file is never shown here.',
+  'git.diff.notDownloaded': 'The content of this file is not downloaded.',
+  'git.diff.submodule': 'From {from} to {to}',
 
   'git.graph.label': 'Commits',
   'git.age.now': 'now',

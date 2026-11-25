@@ -113,6 +113,31 @@ pub fn decode_borrowed<'a>(
     Ok(Decoded { text, encoding: enc, source, bom: bom_len > 0, lossy })
 }
 
+/// Decodes parts of one text that arrive as bytes (the lines of a diff): the encoding is
+/// found once, over a sample, so every part reads the same way.
+#[derive(Clone, Copy, Debug)]
+pub struct Decoder(&'static Encoding);
+
+impl Decoder {
+    /// For text `sample` is taken from: valid UTF-8 (a sequence may be cut at the end), else
+    /// the guess.
+    pub fn for_sample(sample: &[u8], tld: Option<&[u8]>) -> Decoder {
+        match std::str::from_utf8(sample) {
+            Ok(_) => Decoder(UTF_8),
+            Err(e) if e.error_len().is_none() => Decoder(UTF_8),
+            Err(_) => Decoder(guess(&sample[..sample.len().min(SNIFF * 4)], tld)),
+        }
+    }
+
+    pub fn encoding(&self) -> &'static Encoding {
+        self.0
+    }
+
+    pub fn decode(&self, bytes: &[u8]) -> String {
+        self.0.decode_without_bom_handling(bytes).0.into_owned()
+    }
+}
+
 /// Encodes a whole file for a save (W3-14): `encoding` (a WHATWG name or label) with its BOM
 /// when `bom`, UTF-16 by hand (the Encoding Standard has no UTF-16 encoder). Line breaks are
 /// written as the text carries them. A character the encoding cannot store is `Lossy`, and
@@ -218,6 +243,25 @@ mod tests {
         );
         let (_, m) = decode(b"abc", None, None).unwrap();
         assert_eq!((m.eol, m.final_newline), (Eol::None, false));
+    }
+
+    #[test]
+    fn parts_of_one_text_decode_alike() {
+        let (cp1251, _, _) = encoding_rs::WINDOWS_1251.encode(RU);
+        let d = Decoder::for_sample(&cp1251, Some(b"ru"));
+        assert_eq!(d.encoding().name(), "windows-1251");
+        let lines: Vec<String> = cp1251.split(|b| *b == b'\n').map(|l| d.decode(l)).collect();
+        assert_eq!(lines.join("\n"), RU);
+        // Too short to guess from alone, and an ASCII line.
+        let (word, _, _) = encoding_rs::WINDOWS_1251.encode("Мир");
+        assert_eq!(d.decode(&word), "Мир");
+        assert_eq!(d.decode(b"plain"), "plain");
+        // UTF-8, also when the sample was cut inside a character.
+        let d = Decoder::for_sample(&RU.as_bytes()[..RU.len() - 5], None);
+        assert_eq!((d.encoding(), d.decode("héllo".as_bytes())), (UTF_8, "héllo".to_string()));
+        let d = Decoder::for_sample(&"héé".as_bytes()[..4], None);
+        assert_eq!(d.encoding(), UTF_8);
+        assert_eq!(Decoder::for_sample(b"", None).decode(&[0xff]), "\u{fffd}");
     }
 
     #[test]

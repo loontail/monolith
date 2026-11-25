@@ -96,20 +96,27 @@ pub fn classify(rules: &DenyRules, root: &Root, path: &std::path::Path, exempt: 
             _ => Filtered::Drop,
         };
     }
-    if NOISE_TOP.contains(&first.as_str()) || rel_up.iter().any(|c| NOISE_ANYWHERE.contains(&c.as_str())) {
-        return Filtered::Drop;
-    }
-    // ReadDirectoryChangesW may report an 8.3 name (`CREDEN~1.JSO`), which the name rules
-    // cannot see through and the handler may not open to expand: dropped.
-    if rules.is_denied(&comps, exempt) || rel_up.iter().any(|c| looks_short(c)) {
-        return Filtered::Drop;
-    }
-    // The save path's temp file (W3-14, `write.rs`) lives for the few milliseconds of a save;
-    // the change that matters is the target's.
-    if rel_up.last().is_some_and(|c| is_save_temp(c)) {
+    if noise(rel_up) || rules.is_denied(&comps, exempt) {
         return Filtered::Drop;
     }
     Filtered::Path(crate::paths::relative_original(s, root.comps.len()))
+}
+
+/// A change nobody looks at, by its folded parts below the watched folder.
+fn noise(rel_up: &[String]) -> bool {
+    rel_up.first().is_some_and(|c| NOISE_TOP.contains(&c.as_str()))
+        // ReadDirectoryChangesW may report an 8.3 name (`CREDEN~1.JSO`), which the name rules
+        // cannot see through and the handler may not open to expand: dropped.
+        || rel_up.iter().any(|c| NOISE_ANYWHERE.contains(&c.as_str()) || looks_short(c))
+        // The save path's temp file (W3-14, `write.rs`) lives for the few milliseconds of a
+        // save; the change that matters is the target's.
+        || rel_up.last().is_some_and(|c| is_save_temp(c))
+}
+
+/// [`noise`] for a path as an event spells it: its parts below the watched folder. The Git
+/// view's watch asks it too.
+pub fn is_noise(rel: &[&str]) -> bool {
+    noise(&rel.iter().map(|c| crate::paths::fold(c)).collect::<Vec<_>>())
 }
 
 /// A save's temp name (`.<name>.<hex>.monolith-tmp`), compared as [`crate::paths::comps`]
@@ -384,6 +391,23 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    #[test]
+    fn noise_is_told_by_the_parts_alone() {
+        for rel in [
+            &["node_modules", "a", "index.js"][..],
+            &["packages", "web", "Node_Modules", "x"],
+            &["target", "debug", "x.exe"],
+            &["src", ".svelte-kit", "x"],
+            &["CREDEN~1.JSO"],
+            &["src", ".a.txt.0f.monolith-tmp"],
+        ] {
+            assert!(is_noise(rel), "{rel:?}");
+        }
+        for rel in [&["src", "target", "x.rs"][..], &["a.txt"], &[".env"], &["src", "node_modules.md"], &[]] {
+            assert!(!is_noise(rel), "{rel:?}");
+        }
+    }
 
     #[test]
     fn short_name_shapes() {
