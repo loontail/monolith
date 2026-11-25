@@ -30,6 +30,7 @@
       comparing: doc.comparing && mode === 'edit',
       encoding: doc.meta?.encoding ?? '',
       readOnlyRoot: doc.root?.readOnly ?? false,
+      fileRoot: doc.root?.isFile ?? false,
       mode,
     }),
   );

@@ -23,6 +23,8 @@ export interface StripState {
   encoding: string;
   /** Its root is read-only. */
   readOnlyRoot: boolean;
+  /** Its root is the file itself (one the user picked, the app's licences). */
+  fileRoot: boolean;
   /** What the tab shows. */
   mode: FileMode;
 }
@@ -127,6 +129,11 @@ export function fileStrip(s: StripState): FileStripModel | null {
   if (s.access === 'linked')
     return { id: 'linked', tone: null, text: 'file.strip.linked', actions: ['reveal'] };
   if (s.access === 'readOnlyRoot' || s.readOnlyRoot)
-    return { id: 'root', tone: null, text: 'file.strip.root', actions: [] };
+    return {
+      id: 'root',
+      tone: null,
+      text: s.fileRoot ? 'file.strip.rootFile' : 'file.strip.root',
+      actions: [],
+    };
   return null;
 }
