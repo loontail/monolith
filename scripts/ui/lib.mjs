@@ -11,14 +11,14 @@
 // index.ts). `tools`: `resize(width, height)` the window, `shot(name)` one more picture, and
 // `out(file)` a path beside the pictures. A new file is found by itself; nothing lists it.
 
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { SCREENS, THEMES } from "./reference.mjs";
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SCREENS, THEMES } from './reference.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Dependencies of the desktop app (the root package.json keeps scripts only).
-const require = createRequire(join(root, "apps", "desktop", "package.json"));
+const require = createRequire(join(root, 'apps', 'desktop', 'package.json'));
 
 /** A scene over the dev mocks. */
 export const mock = (mocks, run = async () => {}) => ({ mocks, run });
@@ -30,64 +30,55 @@ export const mock = (mocks, run = async () => {}) => ({ mocks, run });
  * only a click does, and `sizes` is what the page must measure (sizes.mjs `checkSizes`): one pixel
  * off fails the scene. Several areas can have parts of one screen; they are one scene.
  */
-export function ref(id, { flags = "", run = async () => {}, sizes = {} } = {}) {
-  if (!SCREENS.some((s) => s.id === id))
-    throw new Error(`${id} is no screen of the reference`);
-  return Object.fromEntries(
-    THEMES.map((t) => [`${t.prefix}:${id}`, { ref: id, flags, run, sizes }]),
-  );
+export function ref(id, { flags = '', run = async () => {}, sizes = {} } = {}) {
+  if (!SCREENS.some((s) => s.id === id)) throw new Error(`${id} is no screen of the reference`);
+  return Object.fromEntries(THEMES.map((t) => [`${t.prefix}:${id}`, { ref: id, flags, run, sizes }]));
 }
 
 export const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
 // ---- Search, Settings ----
 
-export const openPalette = async (page, text = "") => {
-  await page.keyboard.press("Control+KeyK");
+export const openPalette = async (page, text = '') => {
+  await page.keyboard.press('Control+KeyK');
   await pause(page);
   if (text) await page.keyboard.type(text);
   await pause(page);
 };
 export const openSettings = async (page, section) => {
-  await page.keyboard.press("Control+Comma");
+  await page.keyboard.press('Control+Comma');
   await pause(page);
-  if (section)
-    await page
-      .getByRole("navigation", { name: "Settings sections" })
-      .getByText(section)
-      .click();
+  if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
   await pause(page);
 };
 export const openAddAccount = async (page) => {
-  await openPalette(page, "link account");
-  await page.keyboard.press("Enter");
+  await openPalette(page, 'link account');
+  await page.keyboard.press('Enter');
   await pause(page, 600);
 };
 export const signInStep = async (page) => {
   await openAddAccount(page);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
   await pause(page, 1000);
 };
 export const checkSignIn = async (page) => {
   await signInStep(page);
-  await page.getByRole("button", { name: "Check sign-in" }).click();
+  await page.getByRole('button', { name: 'Check sign-in' }).click();
   await pause(page, 700);
 };
 
 // ---- The extension library of an account ----
 
 /** Settings › Accounts › <account> › Extensions (W4-06). */
-export const openLibrary = async (page, account = "Work") => {
-  await openSettings(page, "Accounts");
-  await page
-    .getByRole("button", { name: `Actions for ${account}`, exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Extensions…" }).click();
+export const openLibrary = async (page, account = 'Work') => {
+  await openSettings(page, 'Accounts');
+  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
   await pause(page, 500);
 };
 export const loadLibrary = async (page, account) => {
   await openLibrary(page, account);
-  await page.locator("[data-library-load]").click();
+  await page.locator('[data-library-load]').click();
   await pause(page, 600);
 };
 /** MCP servers of an account's library, its registries, a search, an entry (W4-07). */
@@ -98,25 +89,23 @@ export const openServers = async (page, account) => {
 };
 export const openRegistries = async (page, account) => {
   await openServers(page, account);
-  await page.locator("[data-mcp-browse-open]").click();
+  await page.locator('[data-mcp-browse-open]').click();
   await pause(page, 300);
 };
 export const searchRegistry = async (page, account) => {
   await openRegistries(page, account);
-  await page.locator("[data-mcp-search]").click();
+  await page.locator('[data-mcp-search]').click();
   await pause(page, 600);
 };
 export const fillEntry = async (page, account) => {
   await searchRegistry(page, account);
   await page.locator('[data-mcp-entry-add="io.example/weather"]').click();
-  await page
-    .locator('[data-mcp-input="env:WEATHER_API_KEY"] input')
-    .fill("not-a-real-value");
+  await page.locator('[data-mcp-input="env:WEATHER_API_KEY"] input').fill('not-a-real-value');
   await pause(page, 300);
 };
 export const reviewEntry = async (page, account) => {
   await fillEntry(page, account);
-  await page.locator("[data-mcp-review]").click();
+  await page.locator('[data-mcp-review]').click();
   // Longer than the store's READ_MS: a click sooner runs nothing.
   await pause(page, 800);
 };
@@ -126,14 +115,9 @@ export const reviewEntry = async (page, account) => {
  * `asks` is the dialog at the question. Throws otherwise.
  */
 export const expectQuestionStays = async (page, button, asks) => {
-  const ready = () =>
-    page.waitForFunction(
-      (sel) => document.querySelector(sel)?.disabled === false,
-      button,
-    );
+  const ready = () => page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
   const here = async (what) => {
-    if (!(await page.locator(asks).count()))
-      throw new Error(`the question did not stay: ${what}`);
+    if (!(await page.locator(asks).count())) throw new Error(`the question did not stay: ${what}`);
   };
   await page.locator(button).waitFor();
   await ready();
@@ -141,40 +125,30 @@ export const expectQuestionStays = async (page, button, asks) => {
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   await page.mouse.dblclick(x, y);
-  await here("double-click");
+  await here('double-click');
   await pause(page, 450);
   await page.mouse.click(x, y);
-  for (let i = 0; i < 12; i++) await page.keyboard.press("Enter");
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Enter');
   await pause(page, 1200);
-  await here("slow click and Enter");
+  await here('slow click and Enter');
 };
 /** One click on it moves the focus to the question's safe button. */
 export const expectSafeFocus = async (page, button, asks) => {
   await page.locator(button).waitFor();
-  await page.waitForFunction(
-    (sel) => document.querySelector(sel)?.disabled === false,
-    button,
-  );
+  await page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
   await page.locator(button).click();
   await page.locator(asks).waitFor();
-  if (
-    !(await page.evaluate(
-      () => document.activeElement?.hasAttribute("data-safe") ?? false,
-    ))
-  )
-    throw new Error("the focus is not on the safe button");
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
+    throw new Error('the focus is not on the safe button');
 };
 
 // ---- The side bar, the right panel ----
 
 /** The rows of the chats in the side bar; the first project is expanded when none is. */
 export const chatRows = async (page) => {
-  const rows = page.locator("[data-side-list] [data-chat-row]");
+  const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
-    await page
-      .locator('[data-side-list] [data-project] button[aria-expanded="false"]')
-      .first()
-      .click();
+    await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
     await pause(page);
   }
   return rows;
@@ -186,27 +160,25 @@ export const openFirstChat = async (page, nth = 0) => {
 };
 /** A view of the right panel (`agents`, `changes`, `files`, `context`), and a tab in it by name. */
 export const openPanel = async (page, id, inner) => {
-  const panel = page.locator("[data-panel]");
-  const open =
-    (await panel.count()) > 0 ? await panel.getAttribute("data-panel") : null;
+  const panel = page.locator('[data-panel]');
+  const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
   // A chat behind another tab keeps its header, which nobody sees.
-  if (open !== id)
-    await page.locator(`[data-panel-button="${id}"]:visible`).first().click();
+  if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();
   await panel.waitFor();
-  if (inner) await panel.getByRole("tab", { name: inner, exact: true }).click();
+  if (inner) await panel.getByRole('tab', { name: inner, exact: true }).click();
   await pause(page, 300);
 };
 /** The Files panel with crates/monolith-pty open. */
 export const openFiles = async (page) => {
-  await openPanel(page, "files");
+  await openPanel(page, 'files');
   for (const dir of [
-    "crates",
-    "crates/monolith-pty",
-    "crates/monolith-pty/src",
-    "crates/monolith-pty/tests",
+    'crates',
+    'crates/monolith-pty',
+    'crates/monolith-pty/src',
+    'crates/monolith-pty/tests',
   ]) {
     const row = page.locator(`[data-file-row="${dir}"]`);
-    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
     await pause(page, 200);
   }
 };
@@ -214,59 +186,55 @@ export const openFiles = async (page) => {
 // ---- The chat ----
 
 /** The home message box, found by its label (a combobox while it has `/` commands). */
-export const homeBox = (page) =>
-  page.locator('textarea[aria-label="Task description"]');
+export const homeBox = (page) => page.locator('textarea[aria-label="Task description"]');
 /** The chat's message box: a combobox while the chat has `/` commands (W2-07a, CU-22). */
-export const chatBox = (page) =>
-  page.locator('textarea[aria-label="Message to Claude Code"]');
+export const chatBox = (page) => page.locator('textarea[aria-label="Message to Claude Code"]');
 export const typeInComposer = async (page, text) => {
   await chatBox(page).click();
   await page.keyboard.type(text);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press('Enter');
   await pause(page, 500);
 };
 /** New chat: type a task and press Enter (the start and its first message are this one key). */
 export const startFromHome = async (page, text, wait) => {
-  await page.getByRole("textbox", { name: "Task description" }).click();
+  await page.getByRole('textbox', { name: 'Task description' }).click();
   await page.keyboard.type(text);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press('Enter');
   await pause(page, wait);
 };
 /** Opens the chip menu whose button's accessible name starts with `name`, then picks `item`. */
 export const pickChip = async (page, name, item) => {
-  await page.getByRole("button", { name: new RegExp(`^${name}:`) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page);
   await page.locator(item).click();
   await pause(page, 300);
 };
 export const openModeMenu = async (page) => {
   await pause(page, 500);
-  await page.getByRole("button", { name: /^Permission mode:/ }).click();
+  await page.getByRole('button', { name: /^Permission mode:/ }).click();
   await pause(page);
 };
 export const openChatMenu = async (page) => {
-  await page.getByRole("button", { name: "Chat menu" }).click();
+  await page.getByRole('button', { name: 'Chat menu' }).click();
   await pause(page);
 };
 export const openSessionDetails = async (page) => {
   await openChatMenu(page);
-  await page.getByRole("menuitem", { name: "Session details" }).click();
+  await page.getByRole('menuitem', { name: 'Session details' }).click();
 };
 /** The chat's title as a field, with F2. */
 export const renameChat = async (page) => {
   await page.locator('[data-tab-kind="chat"]').focus();
-  await page.keyboard.press("F2");
-  await page.locator("[data-header] input").first().waitFor();
+  await page.keyboard.press('F2');
+  await page.locator('[data-header] input').first().waitFor();
 };
 /** Scrolls the conversation to a fraction of its height, as the user would. */
 export const scrollChat = async (page, fraction) => {
   for (let i = 0; i < 3; i++) {
     await page.evaluate((f) => {
-      const el = document.querySelector(
-        '[role="log"][aria-label="Conversation"]',
-      );
+      const el = document.querySelector('[role="log"][aria-label="Conversation"]');
       if (!el) return;
-      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
       el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
     }, fraction);
     await pause(page, 250);
@@ -288,12 +256,12 @@ export const scrollToTop = async (page, selector) => {
   await page
     .locator(selector)
     .first()
-    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await pause(page, 300);
 };
 /** A small generated image (a dark frame with lines), attached through the file input. */
 export const attachImage = async (page) => {
-  const { Resvg } = require("@resvg/resvg-js");
+  const { Resvg } = require('@resvg/resvg-js');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
     <rect width="320" height="200" fill="#0b0b0b"/>
     <rect x="16" y="16" width="288" height="168" rx="10" fill="none" stroke="#6a9ff2" stroke-width="2"/>
@@ -302,14 +270,14 @@ export const attachImage = async (page) => {
         (i) =>
           `<rect x="32" y="${40 + i * 26}" width="${200 - i * 28}" height="10" rx="5" fill="#d4d4d4" opacity="${0.8 - i * 0.12}"/>`,
       )
-      .join("")}
+      .join('')}
     <rect x="248" y="150" width="40" height="18" rx="4" fill="#ff6f61"/>
   </svg>`;
   const buffer = Buffer.from(new Resvg(svg).render().asPng());
   await page
     .locator('input[type="file"]')
     .first()
-    .setInputFiles({ name: "frame.png", mimeType: "image/png", buffer });
+    .setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer });
   await pause(page, 400);
 };
 /** The 95th percentile of the time between animation frames, over `count` frames. */
@@ -347,11 +315,10 @@ export const openLiveChat = async (page, worktree) => {
     await rows.nth(i).click();
     await pause(page, 2500);
     // Its header names the branch of a worktree.
-    const inWorktree =
-      (await page.locator("[data-worktree-badge]").count()) > 0;
+    const inWorktree = (await page.locator('[data-worktree-badge]').count()) > 0;
     if (worktree === undefined || worktree === inWorktree) return;
   }
-  throw new Error(`no chat ${worktree ? "in" : "outside"} a worktree`);
+  throw new Error(`no chat ${worktree ? 'in' : 'outside'} a worktree`);
 };
 /**
  * W4-04: a chat of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then the Changes
@@ -359,25 +326,19 @@ export const openLiveChat = async (page, worktree) => {
  */
 export const openGitPanel = async (page) => {
   const folder = process.env.UI_SNAPSHOT_PROJECT;
-  if (!folder)
-    throw new Error(
-      "set UI_SNAPSHOT_PROJECT to a scratch folder with repositories",
-    );
-  const name = folder.split("\\").pop();
-  const row = page.getByRole("button", { name, exact: true });
-  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder with repositories');
+  const name = folder.split('\\').pop();
+  const row = page.getByRole('button', { name, exact: true });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
   await pause(page);
   // Its first chat is the row after its name.
   await row.focus();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await pause(page, 1200);
-  await openPanel(page, "changes");
+  await openPanel(page, 'changes');
   // The first ask lists the repositories.
-  await page
-    .locator("[data-git-panel] [data-git-repo]")
-    .first()
-    .waitFor({ timeout: 30_000 });
+  await page.locator('[data-git-panel] [data-git-repo]').first().waitFor({ timeout: 30_000 });
   await pause(page, 800);
 };
 /** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
@@ -385,62 +346,48 @@ export const redactUser = async (page) => {
   const name = process.env.USERNAME;
   if (!name) return;
   await page.evaluate((user) => {
-    const swap = (s) => s.split(user).join("user");
+    const swap = (s) => s.split(user).join('user');
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode())
       if (n.nodeValue?.includes(user)) n.nodeValue = swap(n.nodeValue);
-    for (const el of document.querySelectorAll("[title]"))
-      el.setAttribute("title", swap(el.getAttribute("title") ?? ""));
+    for (const el of document.querySelectorAll('[title]'))
+      el.setAttribute('title', swap(el.getAttribute('title') ?? ''));
   }, name);
 };
 /** W4-10: the scratch project's file in the editor, from the Files panel. */
 export const openEditorFile = async (page, path) => {
   await openLatestChat(page);
-  await openPanel(page, "files");
+  await openPanel(page, 'files');
   await pause(page, 800);
-  const parts = path.split("/");
+  const parts = path.split('/');
   for (let i = 1; i < parts.length; i++) {
     // A folder the tree still shows expanded (or is still loading) must not be toggled shut.
-    const folder = page.locator(
-      `[data-file-row="${parts.slice(0, i).join("/")}"]`,
-    );
+    const folder = page.locator(`[data-file-row="${parts.slice(0, i).join('/')}"]`);
     await folder.waitFor({ timeout: 15_000 });
     await pause(page, 1000);
-    if (
-      !(await page
-        .locator(`[data-file-row="${parts.slice(0, i + 1).join("/")}"]`)
-        .count())
-    )
+    if (!(await page.locator(`[data-file-row="${parts.slice(0, i + 1).join('/')}"]`).count()))
       await folder.click();
     await pause(page, 600);
   }
   await page.locator(`[data-file-row="${path}"]`).dblclick({ timeout: 15_000 });
-  await page
-    .locator("[data-editor-pane] .cm-content")
-    .waitFor({ timeout: 10_000 });
+  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
   await pause(page, 500);
 };
 /** The server runs and has published (a real one answers nothing useful while it indexes). */
 export const waitForServer = async (page) => {
-  await page
-    .locator('[data-footer-lsp="running"]')
-    .first()
-    .waitFor({ timeout: 60_000 });
-  await page
-    .locator("[data-editor-pane] .cm-lintRange-error")
-    .first()
-    .waitFor({ timeout: 90_000 });
+  await page.locator('[data-footer-lsp="running"]').first().waitFor({ timeout: 60_000 });
+  await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
   await pause(page, 800);
 };
 /** The viewport point of `word` in the editor (its first occurrence, plus `shift` characters). */
 const wordPoint = (page, word, shift = 1) =>
   page.evaluate(
     ([w, d]) => {
-      const content = document.querySelector("[data-editor-pane] .cm-content");
+      const content = document.querySelector('[data-editor-pane] .cm-content');
       const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
       const text = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) text.push(n);
-      const all = text.map((n) => n.textContent).join("");
+      const all = text.map((n) => n.textContent).join('');
       let at = all.indexOf(w);
       if (at < 0) throw new Error(`${w} is not on screen`);
       at += d < 0 ? w.length + d : d;
@@ -454,7 +401,7 @@ const wordPoint = (page, word, shift = 1) =>
         }
         at -= n.textContent.length;
       }
-      throw new Error("no point");
+      throw new Error('no point');
     },
     [word, shift],
   );
