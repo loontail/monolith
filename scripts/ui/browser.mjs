@@ -16,6 +16,8 @@ async function manage(page) {
   await pause(page, 500);
   if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))))
     throw new Error('the settings do not have the focus');
+  const section = await page.locator('#settings-page').getAttribute('data-settings-section');
+  if (section !== 'browserProfiles') throw new Error(`the settings show ${section}`);
   const seen = await page.evaluate(() => {
     const list = document.querySelector('[data-browser-profiles]')?.getBoundingClientRect();
     const view = document
@@ -87,8 +89,32 @@ const PROFILES = {
   },
 };
 
+const SETTINGS = {
+  'settings-window': { w: 1040, h: 720, radius: 14 },
+  'setting-switch': { w: 34, h: 20 },
+  'a settings card': {
+    at: '[data-settings-page] [data-card]',
+    w: 754,
+    radius: 8,
+  },
+};
+const LINK = {
+  'the link dialog': { at: '[data-link-dialog]', w: 500, radius: 14 },
+  'its address': { at: '[data-link-address]', h: 36, radius: 8 },
+};
+/** Beside the chat: 42 % of the content column, 1168 px wide in the pictures. */
+const BESIDE = {
+  'the chat beside the page': {
+    at: '[data-center-view="chat"]:not([inert])',
+    w: 491,
+  },
+};
+
 // ---- Steps ----
 
+/** The yes of a question that deletes. */
+const confirm = (page, name) =>
+  page.locator('[role="alertdialog"]').getByRole('button', { name, exact: true }).click();
 /** The page of the tab on screen has come. */
 const arrived = (page) => page.locator('[data-mock-page]').waitFor({ state: 'visible', timeout: 10_000 });
 /** Whose sign-ins the page uses, by the identity menu. */
@@ -161,7 +187,7 @@ export const scenes = {
     run: arrived,
     sizes: { ...BAR, ...IDENTITY, ...SITE_BUTTON },
   }),
-  ...ref('webs', { run: arrived, sizes: BAR }),
+  ...ref('webs', { run: arrived, sizes: { ...BAR, ...BESIDE } }),
   // What is known of the site: what the page was refused.
   ...ref('webi', {
     run: async (page) => {
@@ -251,6 +277,26 @@ export const scenes = {
       await pause(page, 300);
     },
     sizes: BAR,
+  }),
+  // A link from a chat: both browsers, Open here once the core allowed it, and with the focus.
+  ...ref('webu', {
+    flags: 'link:https://tracker.example.org/issues/214',
+    run: async (page) => {
+      await page.locator('[data-link-pane]:not([disabled])').waitFor();
+      await pause(page, 300);
+      const focus = await page.evaluate(() => document.activeElement?.textContent?.trim());
+      if (focus !== 'Open here') throw new Error(`the focus is on ${focus}`);
+    },
+    sizes: LINK,
+  }),
+  // Settings, Browser: the search, the sites, what goes to Microsoft.
+  ...ref('sweb', {
+    run: async (page) => {
+      await page.locator('[data-browser-site]').first().waitFor();
+      await page.locator('[data-settings-page] h3').click();
+      await pause(page, 200);
+    },
+    sizes: SETTINGS,
   }),
 
   // ---- What the pictures do not draw ----
@@ -484,14 +530,13 @@ export const scenes = {
   'browser-remove': mock('demo,open:m1,browser,browser-two', async (page, { shot }) => {
     await pause(page, 1600);
     await page.getByRole('tab', { name: /Conpty notes/u }).waitFor();
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
-    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
     await page.locator('[data-profile-menu="b2"]').click();
-    await page.locator('[data-profile-remove]').click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
     await pause(page, 400);
     await shot('browser-remove-1-question');
-    await page.locator('[data-browser-confirm="remove"]').click();
+    await confirm(page, 'Remove');
     await pause(page, 700);
     const focused = await page.evaluate(() =>
       document.activeElement instanceof HTMLElement ? document.activeElement.dataset.profileMenu : null,
@@ -505,7 +550,7 @@ export const scenes = {
   // A name of 40 letters in one word: the question breaks it and keeps its buttons in its box.
   'browser-profiles-long': mock('demo,open:m1', async (page, { resize }) => {
     await resize(900, 560);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
     await page.locator('[data-profile-add]').scrollIntoViewIfNeeded();
     await page.locator('[data-profile-add]').click();
@@ -513,7 +558,7 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await pause(page, 400);
     await page.locator('[data-profile-menu^="new"]').click();
-    await page.locator('[data-profile-remove]').click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
     await pause(page, 400);
     const dialog = await page.locator('[role="alertdialog"]').boundingBox();
     for (const button of await page.locator('[role="alertdialog"] button').all()) {
@@ -522,33 +567,86 @@ export const scenes = {
         throw new Error('a button stands outside the question');
     }
   }),
-  'browser-link': mock('demo,open:m1,browser', async (page) => {
+  // From a page's own More menu the link dialog offers the system browser alone.
+  'browser-link': checked('browser-link', 'demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
     await page.locator('[data-browser-menu]').click();
     await pause(page, 300);
     await page.getByRole('menuitem', { name: 'Open in system browser' }).click();
-    await pause(page, 600);
+    await page.locator('[data-link-dialog]').waitFor();
+    await pause(page, 400);
+    same('the dialog', await page.locator('[data-link-dialog]').getAttribute('data-link-dialog'), 'system');
   }),
+  // A link to an AI vendor's site: the core refuses it here, so only the system browser is offered.
+  'browser-link-vendor': checked(
+    'browser-link-vendor',
+    'ref,open:done,link:https://claude.ai/settings',
+    async (page) => {
+      await page.locator('[data-link-dialog="system"]').waitFor();
+      await pause(page, 400);
+      const words = await page.locator('[data-link-dialog] button').allTextContents();
+      same(
+        'its buttons',
+        words.map((w) => w.trim()),
+        ['Cancel', 'System browser'],
+      );
+    },
+  ),
+  // An address that is not encrypted, and a link that does not open at all.
+  'browser-link-plain': mock('ref,open:done,link:http://plain.example:8080/report', async (page) => {
+    await page.locator('[data-link-pane]:not([disabled])').waitFor();
+    await pause(page, 300);
+  }),
+  'browser-link-refused': mock('ref,open:done,link:javascript:alert(1)', async (page) => {
+    await page.locator('[data-link-dialog="refused"]').waitFor();
+    await pause(page, 300);
+  }),
+  // Settings, Browser profiles in the reference's world, in both themes.
+  'browser-profiles-section': mock(
+    'ref,open:working,tabs:git=atlas+chat,panel:agents,settings:browserProfiles',
+    async (page) => {
+      await page.locator('[data-profile-row]').first().waitFor();
+      await page.locator('[data-settings-page] h3').click();
+      await pause(page, 300);
+    },
+  ),
+  'browser-profiles-section-light': mock(
+    'ref,open:working,tabs:git=atlas+chat,panel:agents,settings:browserProfiles,theme:light',
+    async (page) => {
+      await page.locator('[data-profile-row]').first().waitFor();
+      await page.locator('[data-settings-page] h3').click();
+      await pause(page, 300);
+    },
+  ),
+  // Settings, Browser over the demo: the sites of a profile; open pages keep the old choice of what
+  // goes to Microsoft.
   'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
     await openSettings(page, 'Browser');
-    await pause(page, 600);
-    await page.locator('[data-browser-sites]').scrollIntoViewIfNeeded();
+    await page.locator('[data-browser-site]').first().waitFor();
+    await page.locator('[data-browser-choice="componentUpdates"]').click();
     await pause(page, 400);
+  }),
+  // A store that refuses: why stands under the row that was changed, not in a corner.
+  'browser-settings-refused': mock('demo,open:m1,browser-refuse', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Browser');
+    await page.locator('[data-browser-choice="smartScreen"]').click();
+    await page.locator('[data-setting-row="browser-smartScreen"] [role="alert"]').waitFor();
+    await pause(page, 300);
   }),
   // The browser profiles: a row with its menu, a row that is edited, and one that is made with a name
   // another has (writes browser-profiles-1-menu.png, -2-edit.png).
   'browser-profiles': mock('demo,open:m1', async (page, { shot }) => {
     await pause(page, 600);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
     const list = page.locator('[data-browser-profiles]');
-    await list.scrollIntoViewIfNeeded();
     await page.locator('[data-profile-row="b2"]').hover();
     await page.locator('[data-profile-menu="b2"]').click();
     await pause(page, 400);
     await shot('browser-profiles-1-menu');
-    await page.locator('[data-profile-edit]').click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
     await pause(page, 400);
     await shot('browser-profiles-2-edit');
     await page.keyboard.press('Escape');
@@ -566,12 +664,11 @@ export const scenes = {
   // identity menu has the same order.
   'browser-profiles-order': mock('demo,open:m1,browser', async (page, { shot }) => {
     await pause(page, 1600);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
     const order = () =>
       page.locator('[data-profile-row]').evaluateAll((rows) => rows.map((r) => r.dataset.profileRow).join());
     const handle = page.locator('[data-profile-handle="b1"]');
-    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
     await page.locator('[data-profile-row="b1"]').hover();
     const from = await handle.boundingBox();
     const to = await page.locator('[data-profile-row="b3"]').boundingBox();
@@ -598,37 +695,34 @@ export const scenes = {
   // The first profile alone: it stays, and has nothing to be moved among.
   'browser-profiles-first': mock('demo,open:m1,browser-first', async (page) => {
     await pause(page, 600);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
-    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
     await page.locator('[data-profile-menu]').click();
     await pause(page, 400);
   }),
   // Without the database they are not known.
   'browser-profiles-unknown': mock('demo,open:m1,browser-none', async (page) => {
     await pause(page, 600);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 600);
-    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
   }),
   // The questions before a profile is removed and before its data is cleared, and the row while its
   // data goes (writes browser-clear-1-remove.png, -2-question.png).
   'browser-clear': mock('demo,open:m1,browser-slow', async (page, { shot }) => {
     await pause(page, 600);
-    await openSettings(page, 'Browser');
+    await openSettings(page, 'Browser profiles');
     await pause(page, 5200);
     await page.locator('[data-profile-menu="b2"]').click();
-    await page.locator('[data-profile-remove]').click();
+    await page.getByRole('menuitem', { name: 'Remove…' }).click();
     await pause(page, 400);
     await shot('browser-clear-1-remove');
     await page.keyboard.press('Escape');
     await pause(page, 300);
     await page.locator('[data-profile-menu="b2"]').click();
-    await page.locator('[data-profile-clear]').click();
+    await page.getByRole('menuitem', { name: 'Clear data…' }).click();
     await pause(page, 400);
     await shot('browser-clear-2-question');
-    await page.locator('[data-browser-confirm="clear"]').click();
+    await confirm(page, 'Clear data');
     await pause(page, 500);
   }),
 

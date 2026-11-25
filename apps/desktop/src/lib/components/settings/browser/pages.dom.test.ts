@@ -486,7 +486,7 @@ describe('Settings › Browser', () => {
     sites = { w: null };
     await page(BrowserPage);
     expect(text('[data-settings-group="sites"] [data-row-state="failed"]')).toEqual([
-      'Allowed to sites could not be read The browser did not answer Try again',
+      'Allowed to sites could not be read The browser could not do that Try again',
     ]);
     sites = {};
     await click('[data-settings-group="sites"] [data-row-state="failed"] button');

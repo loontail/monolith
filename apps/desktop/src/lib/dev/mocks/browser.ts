@@ -36,6 +36,7 @@ import {
   type BrowserSettings,
   type PaneHole,
   type PaneRect,
+  type SiteRule,
 } from '$lib/browser/port';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
@@ -57,6 +58,7 @@ const PROFILES: readonly BrowserProfile[] = [
 ];
 /** The list of an app that starts for the first time. */
 const FIRST: readonly BrowserProfile[] = [{ id: 'b0', label: 'Default', color: '#8457c9', keepData: false }];
+const PERSONAL: Identity = { kind: 'profile', id: 'b1' };
 const WORK: Identity = { kind: 'profile', id: 'b2' };
 /** Controls, line breaks and what turns the text around: no name holds them. */
 const HIDDEN = /[\p{Cc}\u{61c}\u{200e}\u{200f}\u{2028}-\u{202e}\u{2066}-\u{2069}]/u;
@@ -189,15 +191,29 @@ function mockPort(world: MockWorld): BrowserPort {
   let made = 0;
   const slow = () => new Promise<void>((done) => later(flags.has('browser-slow') ? 4000 : 0, done));
   const full = () => refuse('browserFailed', 'the choice cannot be stored');
-  const answers = new Map<string, { origin: string; feature: 'camera' | 'location'; allow: boolean }[]>([
-    [
-      identityKey(WORK),
-      [
-        { origin: 'https://meet.example.org', feature: 'camera', allow: true },
-        { origin: 'https://maps.example.org', feature: 'location', allow: false },
-      ],
-    ],
-  ]);
+  // The reference's Settings › Browser: two sites allowed by one profile (not Work, whose pages the
+  // pictures of the pane show).
+  const answers = new Map<string, SiteRule[]>(
+    ref
+      ? [
+          [
+            identityKey(PERSONAL),
+            [
+              { origin: 'http://localhost:5173', feature: 'camera', allow: true },
+              { origin: 'https://tracker.example.org', feature: 'clipboardRead', allow: true },
+            ],
+          ],
+        ]
+      : [
+          [
+            identityKey(WORK),
+            [
+              { origin: 'https://meet.example.org', feature: 'camera', allow: true },
+              { origin: 'https://maps.example.org', feature: 'location', allow: false },
+            ],
+          ],
+        ],
+  );
   /** What is wrong with a name, as the core says it (monolith-core `check_label`, `same_label`). */
   function badLabel(label: string, but?: string): BrowserResult<never> | null {
     const name = label.trim();

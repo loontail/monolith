@@ -275,6 +275,7 @@
           disabled={going}
           onchange={(on) => void browser.setKeep(profile.id, on, said(profile.id))}
           data-profile-keep={profile.id}
+          data-measure="setting-switch"
         />
       {/snippet}
     </Tip>

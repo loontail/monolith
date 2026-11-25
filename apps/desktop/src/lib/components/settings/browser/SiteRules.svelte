@@ -125,7 +125,7 @@
   <RowState
     label={t('browser.settings.sites')}
     busy={reading && !unread}
-    failed={unread || !reading ? t('browser.page.unread') : null}
+    failed={unread ? t('browser.page.unread') : reading ? null : t('browser.error.failed')}
     onretry={() => void again()}
   />
 {/if}

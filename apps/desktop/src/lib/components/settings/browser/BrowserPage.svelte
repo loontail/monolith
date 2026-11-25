@@ -139,6 +139,7 @@
                 checked={settings[choice.id]}
                 onchange={(on) => choose(choice, on)}
                 data-browser-choice={choice.id}
+                data-measure="setting-switch"
               />
             </SettingRow>
           {/each}
