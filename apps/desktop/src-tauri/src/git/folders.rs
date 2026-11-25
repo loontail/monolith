@@ -47,7 +47,8 @@ pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Re
     registry::scan_now(rt, view, id)
 }
 
-/// The folders of a project that git refuses because of their owner, as last listed.
+/// The folders git refused because of their owner: of a project as last listed, and those a
+/// file was looked for in.
 fn refused_folders(view: &GitView, project: &Project) -> Vec<PathBuf> {
     let mut out = vec![project.path.clone()];
     let listed = view.known(&project.id).map(|l| l.repos).unwrap_or_default();
@@ -56,6 +57,7 @@ fn refused_folders(view: &GitView, project: &Project) -> Vec<PathBuf> {
             out.push(PathBuf::from(r.path));
         }
     }
+    out.extend(view.foreign());
     out
 }
 
@@ -98,10 +100,13 @@ pub(super) fn trust(
     Err(CommandError::refused("gone", "git does not refuse this folder any more"))
 }
 
-/// The trusted folders around and in a project's folder.
+/// The trusted folders around and in a project's folder, and those near no project (a chat's
+/// added folder): they can be taken back from any.
 pub(super) fn trusted(rt: &Runtime, project: &Project) -> Result<Vec<GitFolder>, CommandError> {
-    let near = |p: &Path| path_within(p, &project.path) || path_within(&project.path, p);
-    Ok(rt.store.git_folders()?.into_iter().filter(|f| f.safe.is_some() && near(&f.path)).collect())
+    let near = |p: &Path, of: &Project| path_within(p, &of.path) || path_within(&of.path, p);
+    let projects = rt.store.list_projects()?;
+    let own = |f: &GitFolder| near(&f.path, project) || !projects.iter().any(|p| near(&f.path, p));
+    Ok(rt.store.git_folders()?.into_iter().filter(|f| f.safe.is_some() && own(f)).collect())
 }
 
 pub(super) fn untrust(

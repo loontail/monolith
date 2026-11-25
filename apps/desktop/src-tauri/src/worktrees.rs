@@ -559,18 +559,18 @@ fn file_checks(git: &Git, path: &Path) -> Vec<RemovalItem> {
         Ok(s) => {
             out.push(listed("changes", s.changed.iter().map(|c| c.path.clone()).collect()));
             out.push(listed("untracked", s.untracked.clone()));
-            out.push(listed(
-                "submodules",
-                s.submodules.iter().filter(|m| m.has_uncommitted_work()).map(|m| m.path.clone()).collect(),
-            ));
         }
         Err(e) => {
             let why = e.to_string();
-            for id in ["changes", "untracked", "submodules"] {
+            for id in ["changes", "untracked"] {
                 out.push(unknown(id, &why));
             }
         }
     }
+    out.push(match git.submodules_with_work(path) {
+        Ok(list) => listed("submodules", list),
+        Err(e) => unknown("submodules", &e.to_string()),
+    });
     out
 }
 

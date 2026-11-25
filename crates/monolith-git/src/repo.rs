@@ -97,10 +97,11 @@ impl Git {
         Ok((hooks, found))
     }
 
-    /// `status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none` of `dir`.
+    /// The changed and untracked files of `dir`. Work in submodules is not among them
+    /// ([`Git::submodules_with_work`]).
     pub fn status(&self, dir: &Path) -> Result<Status, GitError> {
         let out =
-            self.read(dir, &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"])?;
+            self.read(dir, &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty"])?;
         porcelain::status_v2(&out).map_err(|d| parse_err("status", d))
     }
 

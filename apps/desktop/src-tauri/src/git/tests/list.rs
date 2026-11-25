@@ -229,6 +229,33 @@ fn a_foreign_folder_opens_after_trust_and_closes_when_it_is_taken_back() {
 }
 
 #[test]
+fn a_foreign_folder_outside_the_project_can_be_trusted_once_a_file_was_looked_for_in_it() {
+    use monolith_core::workspace::RootKind;
+    use monolith_workspace::RootSpec;
+    let more = [("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")];
+    let Some(f) = fixture_with(&more, StoreHandle::memory(false)) else { return };
+    let added = f.tmp.path().join("added");
+    f.init(&added);
+    let folder = added.display().to_string();
+    let trust = |f: &Fixture| folders::trust(&f.rt, &f.view, &f.project.id, &folder);
+    assert_eq!(code(trust(&f)).as_deref(), Some("gone"), "nobody asked for it");
+    let spec = RootSpec { kind: RootKind::AddedDir, path: added.clone(), scope: "s".into(), read_only: false };
+    let root = f.view.ws.add_root(spec).unwrap().id;
+    let locate = |f: &Fixture| read::locate(&f.rt, &f.view, &root, "src/lib.rs").unwrap();
+    let Located::State { folder: FolderState::NotTrusted { path } } = locate(&f) else { panic!() };
+    assert!(monolith_git::same_path(Path::new(&path), &added));
+    trust(&f).unwrap();
+    assert!(matches!(locate(&f), Located::Found { .. }));
+    // It belongs to no project: any of them lists it and can take it back.
+    let trusted = |f: &Fixture| folders::trusted(&f.rt, &f.project).unwrap().len();
+    assert_eq!(trusted(&f), 1);
+    let near = f.store_project("near", &added);
+    assert_eq!((trusted(&f), folders::trusted(&f.rt, &near).unwrap().len()), (0, 1), "now it belongs to one");
+    folders::untrust(&f.rt, &f.view, &near.id, &path).unwrap();
+    assert!(matches!(locate(&f), Located::State { folder: FolderState::NotTrusted { .. } }));
+}
+
+#[test]
 fn a_folder_becomes_a_repository_on_a_click_only_where_there_is_none() {
     let Some(f) = fixture() else { return };
     let plain = f.tmp.path().join("plain");

@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::porcelain::{self, BranchHeader, FileChange};
 use crate::run::{CancelToken, Git, GitError, LONG_READ_TIMEOUT};
+use crate::submodule::SubmoduleWork;
 
 /// Where a change stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,13 +49,21 @@ impl ConflictKind {
     }
 }
 
-/// A submodule entry: the commits it moved between, as far as git says.
+/// A submodule entry: the commits it moved between, as far as they are known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmoduleChange {
     pub from: Option<String>,
     pub to: Option<String>,
-    /// Work inside it that is not committed there.
+    /// Work inside it that is not committed there ([`mark_submodules`]).
     pub dirty: bool,
+}
+
+impl SubmoduleChange {
+    /// It stands at another commit than the recorded one: that can be staged, its own work
+    /// cannot.
+    pub fn moved(&self) -> bool {
+        self.from != self.to
+    }
 }
 
 /// One change. A file changed on both sides is two.
@@ -95,9 +104,13 @@ pub const FINE_OUTPUT: usize = 8 << 20;
 /// Untracked files counted up to this size each, and in all.
 const COUNT_FILE: u64 = 1 << 20;
 const COUNT_TOTAL: u64 = 64 << 20;
-/// Paths named to git at most (the whole tree is compared otherwise).
+/// Paths named to git per run, and the runs one side is split into at most (the whole tree is
+/// compared otherwise).
 const NAMED_PATHS: usize = 300;
 const NAMED_BYTES: usize = 24 << 10;
+const NAMED_RUNS: usize = 4;
+/// Untracked files looked at side by side.
+const COUNTERS: usize = 4;
 
 fn plain(path: String, group: Group, letter: char) -> Change {
     Change {
@@ -138,14 +151,39 @@ fn changes_of(file: FileChange, out: &mut Vec<Change>) {
         out.push(Change { from, submodule, ..plain(file.path.clone(), Group::Staged, x) });
     }
     if y != '.' {
-        let submodule = file.submodule.as_ref().map(|s| SubmoduleChange {
+        let submodule = file.submodule.as_ref().map(|_| SubmoduleChange {
             from: object(file.index.as_ref()),
             to: None,
-            dirty: s.has_uncommitted_work(),
+            dirty: false,
         });
         let from = file.from.filter(|_| renamed(y));
         out.push(Change { from, submodule, ..plain(file.path, Group::Unstaged, y) });
     }
+}
+
+fn sort(changes: &mut [Change]) {
+    changes.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.path.cmp(&b.path)));
+}
+
+/// Adds what submodules hold: where each is now, and the work in it that is not committed there,
+/// as an entry of its own when git has none.
+pub fn mark_submodules(changes: &mut Vec<Change>, works: Vec<(String, SubmoduleWork)>) {
+    for (path, work) in works {
+        let known = changes.iter_mut().find(|c| c.group == Group::Unstaged && c.path == path);
+        match known.map(|c| &mut c.submodule) {
+            Some(Some(state)) => {
+                state.to = work.head.clone();
+                state.dirty = work.any();
+            }
+            Some(None) => {}
+            None if work.any() => {
+                let state = SubmoduleChange { from: work.head.clone(), to: work.head, dirty: true };
+                changes.push(Change { submodule: Some(state), ..plain(path, Group::Unstaged, 'M') });
+            }
+            None => {}
+        }
+    }
+    sort(changes);
 }
 
 /// The changes a status printed, in the order they are shown.
@@ -159,7 +197,7 @@ pub fn parse(bytes: &[u8]) -> Result<(BranchHeader, Vec<Change>), String> {
         let folder = path.ends_with('/');
         changes.push(Change { untracked: true, folder, ..plain(path, Group::Unstaged, 'A') });
     }
-    changes.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.path.cmp(&b.path)));
+    sort(&mut changes);
     Ok((porcelain::branch_header(bytes), changes))
 }
 
@@ -221,7 +259,8 @@ fn count_lines(file: &Path) -> Option<(Option<u32>, bool)> {
 
 impl Git {
     /// The branch header and every change of the checkout at `dir`. `coarse` starts with
-    /// untracked folders as one entry each (as after an earlier [`StatusRead::coarse`]).
+    /// untracked folders as one entry each (as after an earlier [`StatusRead::coarse`]). Work in
+    /// submodules is not among them ([`mark_submodules`]).
     pub fn status_read(&self, dir: &Path, coarse: bool, cancel: Option<&CancelToken>) -> Result<StatusRead, GitError> {
         let run = |untracked: &str, fine: bool| {
             let untracked = format!("--untracked-files={untracked}");
@@ -235,7 +274,7 @@ impl Git {
                     "--show-stash",
                     "--ahead-behind",
                     "--find-renames",
-                    "--ignore-submodules=none",
+                    "--ignore-submodules=dirty",
                     &untracked,
                 ],
             );
@@ -267,45 +306,40 @@ impl Git {
         cache: &LineCache,
         hidden: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<(), GitError> {
-        let named = |group: Group| {
-            let mut paths: Vec<String> = Vec::new();
-            for c in changes.iter().filter(|c| c.group == group && !c.untracked && c.submodule.is_none()) {
-                paths.push(c.path.clone());
-                paths.extend(c.from.clone());
-            }
-            paths
-        };
-        let (staged, unstaged) = (named(Group::Staged), named(Group::Unstaged));
-        let read = |paths: &[String], cached: bool| -> Result<HashMap<String, Counts>, GitError> {
-            if paths.is_empty() {
-                return Ok(HashMap::new());
-            }
+        let of =
+            |group: Group| changes.iter().filter(move |c| c.group == group && !c.untracked && c.submodule.is_none());
+        let mut runs: Vec<(Group, Vec<&str>)> = Vec::new();
+        for group in [Group::Staged, Group::Unstaged] {
+            runs.extend(parts(of(group)).into_iter().map(|paths| (group, paths)));
+        }
+        let read = |(group, paths): &(Group, Vec<&str>)| -> Result<HashMap<String, Counts>, GitError> {
             let mut args = vec!["--literal-pathspecs", "diff"];
-            if cached {
+            if *group == Group::Staged {
                 args.push("--cached");
             }
             args.extend(["--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--"]);
-            let bytes: usize = paths.iter().map(|p| p.len() + 1).sum();
-            if paths.len() <= NAMED_PATHS && bytes <= NAMED_BYTES {
-                args.extend(paths.iter().map(String::as_str));
-            }
+            args.extend(paths);
             let spec = self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT);
             Ok(numstat(&self.execute(spec)?.ok()?.stdout))
         };
-        let (staged, unstaged) = std::thread::scope(|s| {
-            let other = s.spawn(|| read(&staged, true));
-            let unstaged = read(&unstaged, false);
-            let staged = other.join().unwrap_or_else(|_| Err(GitError::Invalid("a count failed".into())));
-            (staged, unstaged)
-        });
-        let (staged, unstaged) = (staged?, unstaged?);
-        for c in changes.iter_mut().filter(|c| !c.untracked && c.submodule.is_none()) {
-            let counts = match c.group {
-                Group::Staged => staged.get(&c.path),
-                Group::Unstaged => unstaged.get(&c.path),
-                Group::Conflict => None,
+        let mut counts: HashMap<(Group, String), Counts> = HashMap::new();
+        std::thread::scope(|s| {
+            let (first, rest) = match runs.split_first() {
+                Some((first, rest)) => (Some(first), rest),
+                None => (None, &[][..]),
             };
-            if let Some((added, removed)) = counts {
+            let others: Vec<_> = rest.iter().map(|run| (run.0, s.spawn(|| read(run)))).collect();
+            let mut done: Vec<_> = first.map(|run| (run.0, read(run))).into_iter().collect();
+            done.extend(others.into_iter().map(|(group, h)| {
+                (group, h.join().unwrap_or_else(|_| Err(GitError::Invalid("a count failed".into()))))
+            }));
+            for (group, read) in done {
+                counts.extend(read?.into_iter().map(|(path, c)| ((group, path), c)));
+            }
+            Ok::<(), GitError>(())
+        })?;
+        for c in changes.iter_mut().filter(|c| !c.untracked && c.submodule.is_none() && c.group != Group::Conflict) {
+            if let Some((added, removed)) = counts.get(&(c.group, c.path.clone())) {
                 (c.added, c.removed) = (*added, *removed);
                 c.binary = added.is_none();
             }
@@ -315,35 +349,84 @@ impl Git {
     }
 }
 
+/// The paths of `changes` (a rename has two) in parts that fit on a command line; one part
+/// without paths when there are too many.
+fn parts<'a>(changes: impl Iterator<Item = &'a Change>) -> Vec<Vec<&'a str>> {
+    let mut parts: Vec<Vec<&str>> = Vec::new();
+    let mut bytes = 0;
+    for c in changes {
+        let own: Vec<&str> = std::iter::once(c.path.as_str()).chain(c.from.as_deref()).collect();
+        let size: usize = own.iter().map(|p| p.len() + 1).sum();
+        let fits = |part: &Vec<&str>| part.len() + own.len() <= NAMED_PATHS && bytes + size <= NAMED_BYTES;
+        if !parts.last().is_some_and(fits) {
+            if parts.len() == NAMED_RUNS {
+                return vec![Vec::new()];
+            }
+            parts.push(Vec::new());
+            bytes = 0;
+        }
+        bytes += size;
+        if let Some(part) = parts.last_mut() {
+            part.extend(own);
+        }
+    }
+    parts
+}
+
+/// A file to look at: its place in the changes, its size and its time.
+struct Uncounted {
+    at: usize,
+    file: std::path::PathBuf,
+    len: u64,
+    time: SystemTime,
+}
+
 fn count_untracked(dir: &Path, changes: &mut [Change], cache: &LineCache, hidden: &(dyn Fn(&str) -> bool + Sync)) {
     let mut known = cache.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut kept = HashMap::new();
+    let mut kept: HashMap<String, Counted> = HashMap::new();
+    let mut open: Vec<Uncounted> = Vec::new();
     let mut budget = COUNT_TOTAL;
-    for c in changes.iter_mut().filter(|c| c.untracked && !c.folder) {
-        if hidden(&c.path) {
-            continue;
-        }
+    for (at, c) in changes.iter().enumerate().filter(|(_, c)| c.untracked && !c.folder) {
         let file = dir.join(crate::native_path(&c.path));
         let Ok(meta) = std::fs::symlink_metadata(&file) else { continue };
         if !meta.is_file() {
             continue;
         }
         let (len, time) = (meta.len(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH));
-        let counted = match known.remove(&c.path) {
-            Some(was) if was.len == len && was.time == time => Some(was),
-            _ if len.min(COUNT_FILE) > budget => None,
+        match known.remove(&c.path) {
+            Some(was) if was.len == len && was.time == time => {
+                kept.insert(c.path.clone(), was);
+            }
+            _ if len.min(COUNT_FILE) > budget => {}
             _ => {
                 budget -= len.min(COUNT_FILE);
-                count_lines(&file).map(|(lines, binary)| Counted { len, time, lines, binary })
+                open.push(Uncounted { at, file, len, time });
             }
-        };
-        if let Some(counted) = counted {
-            c.added = counted.lines;
-            c.binary = counted.binary;
-            if !counted.binary && counted.lines.is_some() {
-                c.removed = Some(0);
-            }
-            kept.insert(c.path.clone(), counted);
+        }
+    }
+    // Whether a file may be opened takes the system longer to say than its lines to count.
+    let count = |u: &Uncounted| {
+        let path = &changes[u.at].path;
+        if hidden(path) {
+            return None;
+        }
+        let (lines, binary) = count_lines(&u.file)?;
+        Some((path.clone(), Counted { len: u.len, time: u.time, lines, binary }))
+    };
+    let per = open.len().div_ceil(COUNTERS).max(1);
+    std::thread::scope(|s| {
+        let counters: Vec<_> =
+            open.chunks(per).map(|part| s.spawn(|| part.iter().filter_map(count).collect::<Vec<_>>())).collect();
+        for counter in counters {
+            kept.extend(counter.join().unwrap_or_default());
+        }
+    });
+    for c in changes.iter_mut().filter(|c| c.untracked && !c.folder) {
+        let Some(counted) = kept.get(&c.path) else { continue };
+        c.added = counted.lines;
+        c.binary = counted.binary;
+        if !counted.binary && counted.lines.is_some() {
+            c.removed = Some(0);
         }
     }
     *known = kept;
@@ -403,7 +486,8 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         let staged = by("s M vendor/staged").submodule.clone().unwrap();
         assert_eq!((staged.from.as_deref(), staged.to.as_deref(), staged.dirty), (Some("1234"), Some("5678"), false));
         let work = by("u M vendor/work").submodule.clone().unwrap();
-        assert_eq!((work.from.as_deref(), work.to, work.dirty), (Some("1234"), None, true));
+        assert_eq!((work.from.as_deref(), work.to.clone(), work.dirty), (Some("1234"), None, false));
+        assert!(work.moved());
     }
 
     #[test]
@@ -478,13 +562,57 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         git_ok(&git, &repo, &["add", "README.md"]);
         std::fs::write(repo.join("src/lib.rs"), "// x\n").unwrap();
         assert_eq!(counted(&git).len(), 2);
-        // Too many to name: the whole tree is compared, in one run per side.
-        for i in 0..=NAMED_PATHS {
+        // More than fit on one command line, in parts; a rename stays in one.
+        git_ok(&git, &repo, &["mv", "src/lib.rs", "src/moved.rs"]);
+        for i in 0..NAMED_PATHS {
             std::fs::write(repo.join(format!("many{i}.txt")), "x\n").unwrap();
+        }
+        git_ok(&git, &repo, &["add", "-A"]);
+        let mut read = git.status_read(&repo, false, None).unwrap();
+        runs.take();
+        git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false).unwrap();
+        let split = runs.take();
+        assert_eq!(split.len(), 2, "{split:?}");
+        assert!(split.iter().all(|r| !r.ends_with(" --")));
+        assert!(split.iter().any(|r| r.contains("src/moved.rs") && r.contains("src/lib.rs")), "{split:?}");
+        assert!(read.changes.iter().all(|c| c.added.is_some()), "every file has its counts");
+        // Too many to name: the whole tree is compared, in one run per side.
+        for i in 0..NAMED_PATHS * NAMED_RUNS {
+            std::fs::write(repo.join(format!("more{i}.txt")), "x\n").unwrap();
         }
         git_ok(&git, &repo, &["add", "-A"]);
         let many = counted(&git);
         assert!(many.len() == 1 && many[0].ends_with(" --"), "{many:?}");
+    }
+
+    #[test]
+    fn an_untracked_file_is_looked_at_once_while_it_stays_the_same() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        for i in 0..20 {
+            std::fs::write(repo.join(format!("new{i}.txt")), "x\n".repeat(i)).unwrap();
+        }
+        let (cache, looked) = (LineCache::default(), std::sync::atomic::AtomicUsize::new(0));
+        let count = |hide: &str| {
+            let mut read = git.status_read(&repo, false, None).unwrap();
+            let before = looked.load(std::sync::atomic::Ordering::SeqCst);
+            git.count_changes(&repo, &mut read.changes, &cache, &|p| {
+                looked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                p == hide
+            })
+            .unwrap();
+            let asked = looked.load(std::sync::atomic::Ordering::SeqCst) - before;
+            let lines: Vec<Option<u32>> =
+                (0..20).map(|i| read.changes.iter().find(|c| c.path == format!("new{i}.txt")).unwrap().added).collect();
+            (asked, lines)
+        };
+        let all: Vec<Option<u32>> = (0..20).map(Some).collect();
+        let mut first = all.clone();
+        first[7] = None;
+        assert_eq!(count("new7.txt"), (20, first));
+        assert_eq!(count(""), (1, all.clone()), "what could not be counted is asked again");
+        assert_eq!(count(""), (0, all));
     }
 
     #[test]

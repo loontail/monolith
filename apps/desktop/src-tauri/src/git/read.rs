@@ -20,9 +20,9 @@ use monolith_git::diff::{self, LineKind, Source, What};
 use monolith_git::graph::{GraphCommit, GraphQuery};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
-use monolith_git::status::{Change, Group, SubmoduleChange};
+use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
 use monolith_git::{
-    BranchHeader, CancelToken, Checkout, Git, GitError, blob, discover, native_path, path_within, same_path,
+    BranchHeader, CancelToken, Checkout, Git, GitError, Probe, blob, discover, native_path, path_within, same_path,
 };
 use monolith_store::CommitOrder;
 use monolith_workspace::{Below, RootSpec, Workspace, kinds};
@@ -38,7 +38,7 @@ use super::views::{
     PrState, PublishOptions, PushInfo, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
     StashRef, SubState, TagRef, Tip, TipKind, UndoOff, Upstream, WorktreeRef,
 };
-use super::{blocking, git_error, invalid, lock, protected};
+use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
 
 /// Changed files handed to the UI.
@@ -52,6 +52,9 @@ const FIRST_ROWS: usize = 300;
 const ROWS: usize = 2_000;
 /// The first rows of an ordered graph may take this long; then they come as git finds them.
 const ORDER_LIMIT: Duration = Duration::from_secs(1);
+/// A history of this many commits is remembered as one that takes too long to order; a smaller
+/// one was slow this once.
+const HUGE: u32 = 10_000;
 /// Lines around each change when the view does not say.
 const CONTEXT: u32 = 3;
 /// How much of a diff's sides the encoding is found over.
@@ -361,14 +364,26 @@ fn fetched_at(checkout: &Checkout) -> Option<Timestamp> {
 pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
     let read = || -> Result<RepoDetail, GitError> {
         let full = level == RepoLevel::Full;
-        let coarse = level == RepoLevel::Brief || lock(&o.entry.kept).coarse;
-        let status = o.git.status_read(o.dir(), coarse, None)?;
-        if status.coarse && level != RepoLevel::Brief {
-            lock(&o.entry.kept).coarse = true;
-        }
-        let header = status.header;
         let hidden = Hidden::of(&view.ws, o.dir());
         let inner = o.entry.inner();
+        // A folder as one entry would be a change even when a listed repository is all it holds.
+        let coarse = lock(&o.entry.kept).coarse || level == RepoLevel::Brief && inner.is_empty();
+        let mut submodules = if full { o.git.submodules(o.dir()) } else { Vec::new() };
+        submodules.retain(|path| !hidden.touched(path));
+        let mut status = std::thread::scope(|s| {
+            let works = (!submodules.is_empty())
+                .then(|| s.spawn(|| in_threads(&submodules, |path| o.git.submodule_work(o.dir(), path))));
+            let mut status = o.git.status_read(o.dir(), coarse, None)?;
+            let works = works.and_then(|w| w.join().ok()).unwrap_or_default();
+            // One that cannot be asked has its own row with the reason.
+            let works = submodules.iter().zip(works).filter_map(|(path, work)| Some((path.clone(), work?.ok()??)));
+            mark_submodules(&mut status.changes, works.collect());
+            Ok::<_, GitError>(status)
+        })?;
+        if status.coarse && !coarse {
+            lock(&o.entry.kept).coarse = true;
+        }
+        let header = std::mem::take(&mut status.header);
         let inside = |path: &str| {
             let path = path.trim_end_matches('/');
             inner.iter().any(|i| i.eq_ignore_ascii_case(path))
@@ -394,9 +409,11 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         kept_out.dedup();
         let total = changes.len();
         let conflicts = changes.iter().any(|c| c.group == Group::Conflict);
+        // The work in a submodule is committed there.
+        let changed = changes.iter().any(|c| c.submodule.as_ref().is_none_or(SubmoduleChange::moved));
         let behind: Vec<String> = changes
             .iter()
-            .filter(|c| c.group == Group::Unstaged && c.submodule.as_ref().is_some_and(|s| s.from != s.to))
+            .filter(|c| c.group == Group::Unstaged && c.submodule.as_ref().is_some_and(SubmoduleChange::moved))
             .map(|c| c.path.clone())
             .collect();
         if level == RepoLevel::Brief {
@@ -428,7 +445,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             head,
             ahead: header.ahead,
             behind: header.behind,
-            changed: total > 0,
+            changed,
             conflicts,
             upstream: upstream.is_some(),
             remotes: !remotes.is_empty(),
@@ -663,15 +680,20 @@ pub fn graph(
         older.cancel();
     }
     let roots = &o.checkout.roots;
-    let ordered = options(rt, roots).order != Some(CommitOrder::Plain);
+    // Every page in the order of the first one.
+    let ordered = !lock(&o.entry.kept).plain && options(rt, roots).order != Some(CommitOrder::Plain);
     let query = |date_order: bool| GraphQuery { tips, skip, limit: limit.min(MAX_GRAPH), date_order };
     let mut chunks = Chunks { send, chunk: GraphChunk::default(), authors: HashMap::new(), sent: false };
     let first = (ordered && skip == 0).then_some(ORDER_LIMIT);
     let read = match o.git.graph(o.dir(), query(ordered), &token, first, &mut |c| chunks.take(c)) {
         Err(GitError::Timeout(_)) if first.is_some() && !chunks.sent && chunks.chunk.rows.is_empty() => {
             // A huge history without a commit-graph file: ordering it takes too long.
-            set_options(rt, roots, |options| options.order = Some(CommitOrder::Plain));
-            o.git.graph(o.dir(), query(false), &token, None, &mut |c| chunks.take(c))
+            lock(&o.entry.kept).plain = true;
+            let read = o.git.graph(o.dir(), query(false), &token, None, &mut |c| chunks.take(c));
+            if read.as_ref().is_ok_and(|r| !r.stopped && r.total >= HUGE) {
+                set_options(rt, roots, |options| options.order = Some(CommitOrder::Plain));
+            }
+            read
         }
         read => read,
     }
@@ -1061,7 +1083,12 @@ pub(super) fn locate(rt: &Runtime, view: &GitView, root: &RootId, path: &str) ->
         Err(e) => return state(without_git(&e)),
     };
     let a = access(&git, &view.ws, base).map_err(git_error)?;
-    let Access::Open(checkout) = a else { return state(folder_state(&a, base)) };
+    let Access::Open(checkout) = a else {
+        if let Access::Not(Probe::NotTrusted { .. }) = &a {
+            view.note_foreign(base);
+        }
+        return state(folder_state(&a, base));
+    };
     let top = &checkout.roots.top_level;
     let rel = registry::rel_of(&file, top);
     if !path_within(&file, top) || path_within(&file, &checkout.roots.git_dir) || !plain_path(&rel) {

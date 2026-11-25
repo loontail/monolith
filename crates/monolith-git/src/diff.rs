@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 
 use crate::checkout::Checkout;
 use crate::checks::{is_commit_id, plain_path};
+use crate::discover;
 use crate::errors::FailureCode;
 use crate::invocation::Kind;
 use crate::native_path;
@@ -371,21 +372,14 @@ impl Parser {
         }
     }
 
-    /// `Subproject commit <id>[-dirty]`.
+    /// `Subproject commit <id>`.
     fn subproject(&mut self, kind: LineKind, text: &[u8]) {
         let text = String::from_utf8_lossy(text);
         let Some(id) = text.strip_prefix("Subproject commit ") else { return };
-        let (id, dirty) = match id.strip_suffix("-dirty") {
-            Some(id) => (id, true),
-            None => (id, false),
-        };
         let change = self.diff.submodule.get_or_insert(SubmoduleChange { from: None, to: None, dirty: false });
         match kind {
             LineKind::Removed => change.from = Some(id.to_string()),
-            LineKind::Added => {
-                change.to = Some(id.to_string());
-                change.dirty = dirty;
-            }
+            LineKind::Added => change.to = Some(id.to_string()),
             LineKind::Context => {}
         }
     }
@@ -480,7 +474,7 @@ const FLAGS: &[&str] = &[
     "--dst-prefix=b/",
     "--inter-hunk-context=0",
     "--submodule=short",
-    "--ignore-submodules=none",
+    "--ignore-submodules=dirty",
     "-M",
 ];
 
@@ -524,13 +518,17 @@ impl Git {
         match source {
             Source::Untracked { .. } => self.added_file(top, path),
             Source::Work { .. } | Source::Conflict { .. } => {
-                if self.born(top)? {
-                    run(&["diff"], &["HEAD"])
-                } else {
-                    self.added_file(top, path)
+                if !self.born(top)? {
+                    return self.added_file(top, path);
                 }
+                let diff = run(&["diff"], &["HEAD"])?;
+                let nothing = diff.what == What::Empty && diff.old_mode.is_none() && diff.new_mode.is_none();
+                if nothing && self.is_untracked(top, path)? {
+                    return self.added_file(top, path);
+                }
+                self.with_work(top, path, diff)
             }
-            Source::Unstaged { .. } => run(&["diff"], &[]),
+            Source::Unstaged { .. } => self.with_work(top, path, run(&["diff"], &[])?),
             Source::Staged { .. } => run(&["diff", "--cached"], &[]),
             Source::Commit { id, .. } => {
                 if !is_commit_id(id) {
@@ -557,6 +555,32 @@ impl Git {
                 Ok(diff)
             }
         }
+    }
+
+    /// A submodule's diff with the work in it that is not committed there.
+    fn with_work(&self, top: &Path, path: &str, mut diff: FileDiff) -> Result<FileDiff, GitError> {
+        let unchanged = diff.what == What::Empty && discover::has_git(&top.join(native_path(path)));
+        if diff.what != What::Submodule && !(unchanged && self.is_gitlink(top, path)?) {
+            return Ok(diff);
+        }
+        // What cannot be asked is not known to hold any.
+        let work = self.submodule_work(top, path).ok().flatten().unwrap_or_default();
+        match &mut diff.submodule {
+            Some(state) => state.dirty = work.any(),
+            None if work.any() => {
+                diff.what = What::Submodule;
+                diff.submodule = Some(SubmoduleChange { from: work.head.clone(), to: work.head, dirty: true });
+            }
+            None => {}
+        }
+        Ok(diff)
+    }
+
+    /// A file git does not track and does not ignore.
+    fn is_untracked(&self, top: &Path, path: &str) -> Result<bool, GitError> {
+        let args = ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard", "--", path];
+        let out = self.read(top, &args)?;
+        Ok(out.split(|b| *b == 0).any(|p| p == path.as_bytes()))
     }
 
     fn added_file(&self, top: &Path, path: &str) -> Result<FileDiff, GitError> {
@@ -760,6 +784,13 @@ mod tests {
         let new = r.diff(Source::Untracked { path: "new.txt" });
         assert_eq!(shown(&new), ["+_:1 one", "+_:2 two\\"]);
         assert_eq!(new.what, What::Text);
+        // Against HEAD it is all added too; an ignored file, or none, is no change.
+        assert_eq!(r.diff(Source::Work { path: "new.txt", from: None }), new);
+        r.write("x.local", b"ignored\n");
+        for path in ["x.local", "README.md", "never was"] {
+            assert_eq!(r.diff(Source::Work { path, from: None }).what, What::Empty, "{path}");
+        }
+        std::fs::remove_file(r.dir.join("x.local")).unwrap();
         let id = head(&r.git, &r.dir);
         let commit = r.diff(Source::Commit { id: &id, path: "f.txt", from: None });
         assert_eq!(shown(&commit), ["+_:1 a", "+_:2 b", "+_:3 c"]);

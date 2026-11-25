@@ -80,17 +80,6 @@ pub struct SubmoduleState {
     pub path: String,
     /// Its checked-out commit differs from the recorded one.
     pub commit_changed: bool,
-    /// It has tracked changes of its own.
-    pub modified: bool,
-    /// It has untracked files.
-    pub untracked: bool,
-}
-
-impl SubmoduleState {
-    /// Work inside the submodule that is not committed there.
-    pub fn has_uncommitted_work(&self) -> bool {
-        self.modified || self.untracked
-    }
 }
 
 /// `git status --porcelain=v2 -z`.
@@ -98,7 +87,6 @@ impl SubmoduleState {
 pub struct Status {
     pub changed: Vec<FileChange>,
     pub untracked: Vec<String>,
-    pub submodules: Vec<SubmoduleState>,
 }
 
 impl Status {
@@ -109,12 +97,7 @@ impl Status {
 
 fn submodule(field: &str, path: &str) -> Option<SubmoduleState> {
     let b = field.as_bytes();
-    (b.len() == 4 && b[0] == b'S').then(|| SubmoduleState {
-        path: path.to_string(),
-        commit_changed: b[1] == b'C',
-        modified: b[2] == b'M',
-        untracked: b[3] == b'U',
-    })
+    (b.len() == 4 && b[0] == b'S').then(|| SubmoduleState { path: path.to_string(), commit_changed: b[1] == b'C' })
 }
 
 /// Parses `git status --porcelain=v2 -z [--untracked-files=all]`. Header (`#`) and
@@ -160,9 +143,6 @@ pub fn status_v2(bytes: &[u8]) -> Result<Status, String> {
             _ => return Err(format!("unknown status entry: {entry}")),
         }
     }
-    // A submodule with only untracked files or its own changes is not listed as a changed
-    // file of the superproject by every git version; keep the list and the changes apart.
-    out.submodules = out.changed.iter().filter_map(|c| c.submodule.clone()).collect();
     Ok(out)
 }
 
@@ -341,24 +321,23 @@ worktree C:/src/repo/.claude/worktrees/x\0HEAD 3333\0detached\0locked moved to a
     }
 
     #[test]
-    fn status_v2_separates_changes_untracked_files_and_submodule_work() {
+    fn status_v2_separates_changes_and_untracked_files_and_knows_submodules() {
         let raw = b"1 .M N... 100644 100644 100644 aaaa aaaa src/main.rs\0\
 1 A. N... 000000 100644 100644 0000 bbbb new file.txt\0\
 2 R. N... 100644 100644 100644 cccc cccc R100 renamed.rs\0old.rs\0\
-1 .M S.MU 160000 160000 160000 dddd dddd vendor/lib\0\
-1 .. S..U 160000 160000 160000 eeee eeee vendor/clean\0\
+1 .M SC.. 160000 160000 160000 dddd dddd vendor/lib\0\
+1 .M S.MU 160000 160000 160000 eeee eeee vendor/own\0\
 u UU N... 100644 100644 100644 100644 ffff ffff ffff conflict.txt\0\
 ? notes/todo.md\0! target/\0";
         let s = status_v2(raw).unwrap();
         let paths: Vec<&str> = s.changed.iter().map(|c| c.path.as_str()).collect();
-        assert_eq!(paths, ["src/main.rs", "new file.txt", "renamed.rs", "vendor/lib", "vendor/clean", "conflict.txt"]);
+        assert_eq!(paths, ["src/main.rs", "new file.txt", "renamed.rs", "vendor/lib", "vendor/own", "conflict.txt"]);
         assert_eq!(s.changed[2].from.as_deref(), Some("old.rs"));
         assert_eq!((s.changed[1].head.as_deref(), s.changed[1].index.as_deref()), (Some("0000"), Some("bbbb")));
         assert!(s.changed[3].submodule.is_some() && s.changed[5].head.is_none());
         assert_eq!(s.untracked, ["notes/todo.md"]);
-        assert_eq!(s.submodules.len(), 2);
-        assert!(s.submodules[0].modified && s.submodules[0].untracked);
-        assert!(s.submodules[1].has_uncommitted_work() && !s.submodules[1].modified);
+        let moved = |at: usize| s.changed[at].submodule.as_ref().map(|m| m.commit_changed);
+        assert_eq!((moved(0), moved(3), moved(4)), (None, Some(true), Some(false)));
         assert!(!s.is_clean());
         assert!(status_v2(b"").unwrap().is_clean());
         assert!(status_v2(b"1 .M short\0").is_err());

@@ -83,7 +83,8 @@ pub fn nearest(dir: &Path) -> Option<&Path> {
     dir.ancestors().find(|d| has_git(d))
 }
 
-/// The submodule paths `.gitmodules` of `repo` lists (relative, forward slashes).
+/// The submodule paths `.gitmodules` of `repo` lists (relative, forward slashes). A path that
+/// leads out of the repository is none.
 pub fn submodule_paths(repo: &Path) -> Vec<String> {
     let file = repo.join(".gitmodules");
     let Ok(meta) = std::fs::symlink_metadata(&file) else { return Vec::new() };
@@ -96,7 +97,8 @@ pub fn submodule_paths(repo: &Path) -> Vec<String> {
             let (key, value) = line.trim().split_once('=')?;
             (key.trim() == "path").then(|| value.trim().trim_matches('"').replace('\\', "/"))
         })
-        .filter(|p| !p.is_empty())
+        .map(|p| p.trim_end_matches('/').to_string())
+        .filter(|p| !p.contains(':') && p.split('/').all(|part| !matches!(part, "" | "." | "..")))
         .collect()
 }
 
@@ -209,6 +211,10 @@ mod tests {
         assert!(!found.partial);
         assert_eq!(submodule_paths(&root), ["vendor/lib"]);
         assert!(has_git(&root) && !has_git(&root.join("tools")));
+        let listed = ["../out", "/abs", "C:/x", "a/../../b", ".", "ok/", "-x"];
+        let text: String = listed.iter().map(|p| format!("[submodule \"{p}\"]\n\tpath = {p}\n")).collect();
+        std::fs::write(root.join(".gitmodules"), text).unwrap();
+        assert_eq!(submodule_paths(&root), ["ok", "-x"]);
     }
 
     #[test]

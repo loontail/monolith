@@ -275,6 +275,50 @@ fn what_is_unfinished_and_the_message_that_waits() {
 }
 
 #[test]
+fn a_submodules_own_work_is_shown_and_is_no_change_to_commit() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let lib = f.tmp.path().join("lib");
+    f.init(&lib);
+    f.git(
+        &f.repo,
+        &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "vendor/lib"],
+    );
+    f.commit(&f.repo, "submodule");
+    let sub = f.repo.join("vendor").join("lib");
+    assert!(f.detail(&id).files.is_empty());
+    std::fs::write(sub.join("src").join("lib.rs"), "changed\n").unwrap();
+    let d = f.detail(&id);
+    let row = entry(&d, "vendor/lib", ChangeGroup::Unstaged);
+    let state = row.submodule.clone().unwrap();
+    assert!(state.dirty && state.from == state.to && state.from.is_some(), "{state:?}");
+    assert_eq!((d.total, d.brief.changed, row.added), (1, false, None));
+    let shown = f.diff(&id, &DiffSource::Unstaged { path: "vendor/lib".into(), from: None });
+    assert_eq!((shown.what, shown.submodule), (DiffWhat::Submodule, Some(state)));
+    assert!(!f.detail_at(&id, RepoLevel::Brief).unwrap().brief.changed);
+    assert!(f.detail_at(&id, RepoLevel::Files).unwrap().files.is_empty());
+    // At another commit it can be staged.
+    f.commit(&sub, "moved on");
+    let d = f.detail(&id);
+    let state = entry(&d, "vendor/lib", ChangeGroup::Unstaged).submodule.clone().unwrap();
+    assert!(!state.dirty && state.from != state.to && state.to == Some(f.git(&sub, &["rev-parse", "HEAD"])));
+    assert!(d.brief.changed && f.detail_at(&id, RepoLevel::Brief).unwrap().brief.changed);
+}
+
+#[test]
+fn a_folder_that_holds_only_a_listed_repository_is_no_change() {
+    let Some(f) = fixture() else { return };
+    f.init(&f.repo.join("libs").join("a"));
+    let id = f.root_id();
+    for level in [RepoLevel::Brief, RepoLevel::Files, RepoLevel::Full] {
+        let d = f.detail_at(&id, level).unwrap();
+        assert!(!d.brief.changed && d.total == 0, "{level:?}: {:?}", d.files);
+    }
+    f.write("libs/notes.txt", "x\n");
+    assert!(f.detail_at(&id, RepoLevel::Brief).unwrap().brief.changed);
+}
+
+#[test]
 fn files_past_the_cut_are_counted() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
@@ -372,9 +416,15 @@ fn the_graph_is_streamed_in_pages() {
     let gone = vec!["1".repeat(40), f.head()];
     assert_eq!(f.graph(&id, &gone, 0, 100).1.total, 26);
     assert_eq!(f.graph(&id, &[], 0, 100).1.total, 0);
-    // A history that takes too long to order is remembered as such.
-    let roots = f.open(&id).unwrap().checkout.roots.clone();
-    set_options(&f.rt, &roots, |o| o.order = Some(CommitOrder::Plain));
+    // Ordering took too long: every page of this run comes as git finds the commits.
+    let o = f.open(&id).unwrap();
+    crate::git::lock(&o.entry.kept).plain = true;
+    assert!(!f.graph(&id, &tips, 0, 10).1.ordered && !f.graph(&id, &tips, 10, 10).1.ordered);
+    assert_eq!(options_of(&f, &id).order, None, "a small history was slow this once");
+    crate::git::lock(&o.entry.kept).plain = false;
+    assert!(f.graph(&id, &tips, 0, 10).1.ordered);
+    // A huge one is remembered as such.
+    set_options(&f.rt, &o.checkout.roots, |o| o.order = Some(CommitOrder::Plain));
     assert!(!f.graph(&id, &tips, 0, 100).1.ordered);
     assert_eq!(options_of(&f, &id).order, Some(CommitOrder::Plain));
 }

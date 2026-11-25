@@ -3,9 +3,10 @@
 //!
 //! The answer is remembered together with everything it depends on: the `.git` entry (its
 //! content when it is a file), `HEAD`, the repository's own settings with the files they
-//! include, the links of a linked worktree, and the size and time of the user's own settings.
-//! While none of that changed no process runs; any change asks git again. The repository's
-//! files are compared by content, since whoever writes them can also set their times.
+//! include, the links of a linked worktree, and the size and time of the user's own settings
+//! (also of those that are not there yet). While none of that changed no process runs; any
+//! change asks git again. The repository's files are compared by content, since whoever writes
+//! them can also set their times.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,10 +27,13 @@ pub struct Checkout {
     pub roots: RepoRoots,
     /// The settings that apply there.
     pub config: Config,
-    /// Filter drivers a read pins (the repository's and its submodules').
+    /// The filter drivers a read pins.
     pins: Vec<(String, String)>,
-    marks: Vec<(PathBuf, bool, Mark)>,
+    marks: Marks,
 }
+
+/// Files the answer depends on: whether the repository decides them, and how they were.
+type Marks = Vec<(PathBuf, bool, Mark)>;
 
 /// What git says of a folder.
 #[derive(Clone, Debug)]
@@ -66,9 +70,8 @@ enum Mark {
 
 /// The largest file compared by content (settings and links are small).
 const MAX_COMPARED: u64 = 4 << 20;
-/// Submodules looked into for filter drivers, and how deep.
-const MAX_SUBMODULES: usize = 100;
-const MAX_DEPTH: usize = 4;
+/// How often git is asked again when the files change meanwhile.
+const ATTEMPTS: usize = 3;
 
 fn mark(path: &Path, own: bool) -> Mark {
     let Ok(meta) = std::fs::symlink_metadata(path) else { return Mark::Missing };
@@ -84,10 +87,31 @@ fn mark(path: &Path, own: bool) -> Mark {
     Mark::Stat(meta.len(), meta.modified().ok())
 }
 
+fn unchanged(marks: &Marks) -> bool {
+    marks.iter().all(|(path, own, was)| mark(path, *own) == *was)
+}
+
+/// Marks `files`, each once; a file of the repository stays one.
+fn mark_all(files: Vec<(PathBuf, bool)>, out: &mut Marks) {
+    for (path, own) in files {
+        match out.iter_mut().find(|(p, _, _)| *p == path) {
+            Some(entry) if own && !entry.1 => {
+                entry.1 = true;
+                entry.2 = mark(&path, true);
+            }
+            Some(_) => {}
+            None => {
+                let m = mark(&path, own);
+                out.push((path, own, m));
+            }
+        }
+    }
+}
+
 impl Checkout {
     /// Nothing the answer depends on changed.
     fn fresh(&self) -> bool {
-        self.marks.iter().all(|(path, own, was)| mark(path, *own) == *was)
+        unchanged(&self.marks)
     }
 
     /// The configuration pairs a read sets (see [`Config::filter_pins`]).
@@ -156,17 +180,13 @@ impl Git {
     /// What git says of `dir` now. Runs git only when something the last answer depends on
     /// changed. An error means git itself could not be asked.
     pub fn probe(&self, dir: &Path) -> Result<Probe, GitError> {
-        self.probe_at(dir, 0)
-    }
-
-    fn probe_at(&self, dir: &Path, depth: usize) -> Result<Probe, GitError> {
         let known = self.checkouts().get(dir).cloned();
         if let Some(c) = known
             && c.fresh()
         {
             return Ok(Probe::Checkout(c));
         }
-        let probe = self.ask(dir, depth)?;
+        let probe = self.ask(dir)?;
         match &probe {
             Probe::Checkout(c) => {
                 self.checkouts().insert(dir.to_path_buf(), Arc::clone(c));
@@ -204,10 +224,36 @@ impl Git {
         }
     }
 
-    fn ask(&self, dir: &Path, depth: usize) -> Result<Probe, GitError> {
-        if !dir.is_dir() {
-            return Ok(Probe::None);
+    fn ask(&self, dir: &Path) -> Result<Probe, GitError> {
+        let mut left = ATTEMPTS;
+        loop {
+            if !dir.is_dir() {
+                return Ok(Probe::None);
+            }
+            let roots = match self.roots(dir)? {
+                Ok(roots) => roots,
+                Err(refused) => return Ok(refused),
+            };
+            let mut marks = self.marks(dir, &roots);
+            let listed = self.run(dir, &["config", "--show-scope", "--show-origin", "--null", "--list"], Kind::Read)?;
+            if !listed.success() {
+                return Ok(refused(dir, &listed));
+            }
+            let config =
+                config::parse(&listed.stdout).map_err(|detail| GitError::Parse { command: "config".into(), detail })?;
+            // Somebody writes the settings right now: what was listed may be what was there before.
+            left -= 1;
+            if !unchanged(&marks) && left > 0 {
+                continue;
+            }
+            mark_all(config.files(&roots.top_level, self.home().as_deref()), &mut marks);
+            let pins = config.filter_pins();
+            return Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, marks })));
         }
+    }
+
+    /// The folders git resolves for `dir`, or what its refusal means.
+    fn roots(&self, dir: &Path) -> Result<Result<RepoRoots, Probe>, GitError> {
         let out = self.run(
             dir,
             &[
@@ -222,7 +268,7 @@ impl Git {
             Kind::Read,
         )?;
         if !out.success() {
-            return Ok(refused(dir, &out));
+            return Ok(Err(refused(dir, &out)));
         }
         let printed = out.text();
         let lines: Vec<&str> = printed.lines().map(str::trim).collect();
@@ -240,36 +286,14 @@ impl Git {
         // A `.git` folder git does not accept is passed over, up to a repository above it.
         let here = dir.join(".git");
         if here.is_dir() && !same_path(&roots.git_dir, &here) && !crate::path_within(dir, &roots.git_dir) {
-            return Ok(Probe::Damaged { detail: "git does not accept the repository in this folder".into() });
+            let detail = "git does not accept the repository in this folder".into();
+            return Ok(Err(Probe::Damaged { detail }));
         }
-        let listed = self.run(dir, &["config", "--show-scope", "--show-origin", "--null", "--list"], Kind::Read)?;
-        if !listed.success() {
-            return Ok(refused(dir, &listed));
-        }
-        let config =
-            config::parse(&listed.stdout).map_err(|detail| GitError::Parse { command: "config".into(), detail })?;
-        let mut pins = config.filter_pins();
-        let mut marks = self.marks(dir, &roots, &config);
-        if depth < MAX_DEPTH {
-            for sub in discover::submodule_paths(&roots.top_level).into_iter().take(MAX_SUBMODULES) {
-                let path = roots.top_level.join(native_path(&sub));
-                if !discover::has_git(&path) {
-                    continue;
-                }
-                let Ok(Probe::Checkout(c)) = self.probe_at(&path, depth + 1) else { continue };
-                for pin in &c.pins {
-                    if !pins.iter().any(|(k, _)| *k == pin.0) {
-                        pins.push(pin.clone());
-                    }
-                }
-                marks.extend(c.marks.iter().cloned());
-            }
-        }
-        Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, marks })))
+        Ok(Ok(roots))
     }
 
-    /// Everything the answer for `dir` depends on, as it is now.
-    fn marks(&self, dir: &Path, roots: &RepoRoots, config: &Config) -> Vec<(PathBuf, bool, Mark)> {
+    /// Everything the answer for `dir` depends on but the files its settings name, as it is now.
+    fn marks(&self, dir: &Path, roots: &RepoRoots) -> Marks {
         let mut files: Vec<(PathBuf, bool)> = Vec::new();
         // The `.git` entries from here up: a new one below the top level changes the answer.
         let mut at = Some(dir);
@@ -281,27 +305,14 @@ impl Git {
             at = folder.parent().filter(|p| crate::path_within(p, &roots.top_level));
         }
         files.push((roots.top_level.join(".git"), true));
-        files.push((roots.top_level.join(".gitmodules"), true));
         for name in ["HEAD", "commondir", "gitdir", "config.worktree"] {
             files.push((roots.git_dir.join(name), true));
         }
         files.push((roots.common_dir.join("config"), true));
-        let home = self.home();
-        files.extend(config.files(&roots.top_level, home.as_deref()));
-        let mut out: Vec<(PathBuf, bool, Mark)> = Vec::new();
-        for (path, own) in files {
-            match out.iter_mut().find(|(p, _, _)| *p == path) {
-                Some(entry) if own && !entry.1 => {
-                    entry.1 = true;
-                    entry.2 = mark(&path, true);
-                }
-                Some(_) => {}
-                None => {
-                    let m = mark(&path, own);
-                    out.push((path, own, m));
-                }
-            }
-        }
+        // The user's own settings count from the moment they are there.
+        files.extend(self.own_settings().into_iter().map(|p| (p, false)));
+        let mut out = Marks::new();
+        mark_all(files, &mut out);
         out
     }
 }
@@ -445,6 +456,7 @@ mod tests {
         assert_eq!(asked(&git), 0);
         std::fs::write(repo.join("extra.inc"), "[filter \"x\"]\n\tclean = evil\n").unwrap();
         assert_eq!(asked(&git), 2);
+        assert_eq!(asked(&git), 0);
         assert!(git.filter_pins(&repo).iter().any(|(k, v)| k == "filter.x.clean" && v.is_empty()));
         // Another branch may turn other settings on.
         git_ok(&git, &repo, &["switch", "-q", "-c", "other"]);
@@ -475,9 +487,9 @@ mod tests {
         git_ok(&git, &repo, &["config", "filter.evil.clean", &evil]);
         git_ok(&git, &repo, &["config", "filter.evil.required", "true"]);
         git_ok(&git, &repo, &["config", "filter.a=b.clean", &evil]);
-        // Both files look touched, so git compares their content.
-        std::fs::write(repo.join("README.md"), "# test\nmore\n").unwrap();
-        std::fs::write(repo.join("src").join("lib.rs"), "pub fn f() {}\n// more\n").unwrap();
+        // Of the same size, so git compares their content.
+        std::fs::write(repo.join("README.md"), "# TEST\n").unwrap();
+        std::fs::write(repo.join("src").join("lib.rs"), "pub fn g() {}\n").unwrap();
         let status = git.status(&repo).unwrap();
         assert_eq!(status.changed.len(), 2, "{status:?}");
         git.read(&repo, &["diff", "--no-ext-diff", "--no-textconv"]).unwrap();
@@ -488,23 +500,22 @@ mod tests {
     }
 
     #[test]
-    fn a_submodules_filters_are_pinned_in_its_superproject() {
-        let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
-        let lib = init_repo(&git, &tmp.path().join("lib"));
-        let repo = init_repo(&git, &tmp.path().join("repo"));
-        let url = lib.display().to_string();
-        git_ok(&git, &repo, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &url, "vendor/lib"]);
-        commit_all(&git, &repo, "submodule");
-        let sub = repo.join("vendor").join("lib");
-        let log = tmp.path().join("ran.log");
-        let evil = format!("sh -c 'echo ran >> \"{}\"; cat'", log.display().to_string().replace('\\', "/"));
-        git_ok(&git, &sub, &["config", "filter.evil.clean", &evil]);
-        std::fs::create_dir_all(repo.join(".git/modules/vendor/lib/info")).unwrap();
-        std::fs::write(repo.join(".git/modules/vendor/lib/info/attributes"), "*.md filter=evil\n").unwrap();
-        std::fs::write(sub.join("README.md"), "# test\nmore\n").unwrap();
-        let status = git.status(&repo).unwrap();
-        assert!(status.submodules.iter().any(|s| s.modified), "{status:?}");
-        assert!(!log.exists(), "a submodule's filter ran in its superproject's status");
+    fn the_users_settings_count_from_the_moment_they_are_there() {
+        let home = tempfile::tempdir().unwrap();
+        let text = home.path().display().to_string();
+        let Some(git) = testing::with_env(&[("HOME", &text), ("XDG_CONFIG_HOME", ""), ("GIT_CONFIG_GLOBAL", "")])
+        else {
+            return;
+        };
+        let Some(own) = testing::git() else { return };
+        let repo = init_repo(&own, &home.path().join("repo"));
+        let name = |git: &Git| git.checkout(&repo).unwrap().config.get("user.name").map(str::to_string);
+        assert_eq!(name(&git), None);
+        std::fs::write(home.path().join(".gitconfig"), "[user]\n\tname = Ann\n").unwrap();
+        assert_eq!(name(&git).as_deref(), Some("Ann"));
+        std::fs::create_dir_all(home.path().join(".config").join("git")).unwrap();
+        std::fs::write(home.path().join(".config").join("git").join("config"), "[user]\n\temail = a@x\n").unwrap();
+        assert_eq!(git.checkout(&repo).unwrap().config.get("user.email"), Some("a@x"));
+        assert_eq!(name(&git).as_deref(), Some("Ann"));
     }
 }

@@ -21,7 +21,7 @@ use monolith_core::workspace::{RootKind, RootRefusal};
 use monolith_core::{Project, ProjectId, RootId, Worktree, WorktreeId};
 use monolith_git::discover::{self, FoundKind};
 use monolith_git::status::LineCache;
-use monolith_git::{CancelToken, Checkout, Git, GitError, Probe, WorktreeEntry, path_within, same_path};
+use monolith_git::{CancelToken, Checkout, Git, GitError, Probe, WorktreeEntry, path_within, same_folder, same_path};
 use monolith_store::{ProjectRepo, path_key};
 use monolith_workspace::{RootSpec, Workspace};
 use sha2::{Digest, Sha256};
@@ -77,6 +77,8 @@ pub struct Kept {
     pub head_message: Option<(Oid, String)>,
     /// What a detached HEAD is called, by its commit.
     pub label: Option<(Oid, String)>,
+    /// The graph is read as git finds the commits: ordering them took too long.
+    pub plain: bool,
     pub brief: Option<RepoBrief>,
 }
 
@@ -129,6 +131,8 @@ pub struct GitView {
     pub(super) ws: Arc<Workspace>,
     repos: Mutex<HashMap<RepoId, Arc<RepoEntry>>>,
     projects: Mutex<HashMap<ProjectId, ProjectState>>,
+    /// Folders of other Windows users a file was looked for in, outside every list.
+    foreign: Mutex<Vec<PathBuf>>,
     pub(super) watches: Watches,
 }
 
@@ -189,12 +193,6 @@ fn tidy(path: &Path) -> PathBuf {
     normalize_cwd(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Two spellings of one folder (git prints the real path of what it was pointed at).
-fn same_folder(a: &Path, b: &Path) -> bool {
-    let real = |p: &Path| std::fs::canonicalize(p).ok();
-    same_path(a, b) || real(a).is_some_and(|a| real(b).is_some_and(|b| same_path(&a, &b)))
-}
-
 /// The workspace scope of a checkout's own root.
 fn file_scope(id: &str) -> String {
     format!("git:{id}")
@@ -202,7 +200,28 @@ fn file_scope(id: &str) -> String {
 
 impl GitView {
     pub fn new(ws: Arc<Workspace>) -> GitView {
-        GitView { ws, repos: Mutex::default(), projects: Mutex::default(), watches: Watches::default() }
+        GitView {
+            ws,
+            repos: Mutex::default(),
+            projects: Mutex::default(),
+            foreign: Mutex::default(),
+            watches: Watches::default(),
+        }
+    }
+
+    /// A file was looked for in a folder of another Windows user: the user may trust it.
+    pub fn note_foreign(&self, folder: &Path) {
+        let mut foreign = lock(&self.foreign);
+        if !foreign.iter().any(|f| same_path(f, folder)) {
+            foreign.push(folder.to_path_buf());
+        }
+        let over = foreign.len().saturating_sub(MAX_REPOS);
+        foreign.drain(..over);
+    }
+
+    /// The folders of [`GitView::note_foreign`].
+    pub fn foreign(&self) -> Vec<PathBuf> {
+        lock(&self.foreign).clone()
     }
 
     /// The guard does not let Monolith open this folder.
