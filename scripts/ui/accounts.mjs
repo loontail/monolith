@@ -251,9 +251,32 @@ export const scenes = {
     await page.locator('[data-account-chip]').waitFor();
     await pause(page, 400);
   }),
-  'chip-narrow': mock('ref,open:working,narrow,panel:agents', async (page) => {
-    await page.locator('[data-account-chip]').waitFor();
+  // The chat beside a page in a window 1200 wide: its column, and so its header, is under 420; the
+  // chip is the avatar, and the name is its tooltip.
+  'chip-narrow': mock('ref,open:working,split,tabs:git=atlas+browser=localhost:5173', async (page, tools) => {
+    await tools.resize(1200, 800);
+    const chip = page.locator('[data-account-chip]');
+    await chip.waitFor();
+    // The page's tab: the chat stands beside it.
+    await page.getByRole('tab', { name: /Sessions/u }).click();
     await pause(page, 400);
+    await expectThat(page, 'the header is narrow and the chip in view', () => {
+      const el = document.querySelector('[data-account-chip]');
+      const header = el?.closest('[data-header]');
+      if (!el || !header) return 'no chip in a header';
+      if (header.clientWidth >= 420) return `the header is ${header.clientWidth} wide`;
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!hit || !el.contains(hit)) return 'something covers the chip';
+      return !el.textContent?.includes('Claude Personal') || 'the name is in it';
+    });
+    await chip.hover();
+    await page.getByRole('tooltip').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the tooltip names the account', () =>
+      document.querySelector('[role="tooltip"]')?.textContent?.trim() === 'Claude Personal' ||
+      `it says ${document.querySelector('[role="tooltip"]')?.textContent}`,
+    );
   }),
   // A chat of an account that was removed: said in textMuted at full strength, and the menu opens.
   ...Object.fromEntries(
