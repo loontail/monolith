@@ -312,7 +312,7 @@ mod imp {
 
     pub(super) fn spawn(config: &PipeConfig) -> Result<Spawned> {
         let env_block = environment_block(&config.env);
-        let mut cmdline = command_line(&config.program, &config.args)?;
+        let mut cmdline = command_line(&config.program, &config.args, None)?;
         let program_w = wide(config.program.as_os_str());
         let cwd_w = wide(config.cwd.as_os_str());
 
