@@ -212,7 +212,7 @@
           <span class="relative grid size-16 place-items-center">
             {#if !step.ended && !step.needsConsole && !flow.error}
               <span
-                class="absolute inset-0 animate-spin rounded-full border-2 border-line border-t-fg/70 [animation-duration:1.4s]"
+                class="absolute inset-0 animate-spin rounded-full border-2 border-line border-t-fg/70"
                 aria-hidden="true"
               ></span>
             {:else}

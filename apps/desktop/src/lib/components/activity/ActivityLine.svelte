@@ -160,8 +160,8 @@
       <button
         type="button"
         class={cn(
-          'flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption leading-5 text-muted transition-colors hover:bg-hover hover:text-fg',
-          checklistOpen && 'bg-selected text-fg',
+          'flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption leading-5 transition-colors',
+          checklistOpen ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
         )}
         aria-expanded={checklistOpen}
         aria-controls={checklistOpen ? `checklist-${session.id}` : undefined}

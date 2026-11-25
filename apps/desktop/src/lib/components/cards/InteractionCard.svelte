@@ -57,6 +57,7 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { scrollBehavior } from '$lib/motion';
   import { accounts, app, links, permissions, policy, sessions, ui } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
@@ -163,7 +164,7 @@
   let article: HTMLElement | undefined = $state();
   $effect(() => {
     if (!focus || !article) return;
-    article.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    article.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
     // A card that opens on Deny puts the focus there (BT-06, P23).
     const deny = guard.denyFirst ? article.querySelector<HTMLElement>('[data-default-option]') : null;
     (deny ?? article).focus({ preventScroll: true });

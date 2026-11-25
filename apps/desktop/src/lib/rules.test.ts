@@ -83,6 +83,59 @@ describe('the base rules', () => {
     expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
     expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
   });
+
+  it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
+    expect(theme).toMatch(
+      /prefers-reduced-motion: reduce\) {[^}]*animation-duration: 1ms !important;[^}]*transition-duration: 0s !important;/,
+    );
+    expect(
+      hits(components, /(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g),
+    ).toEqual([]);
+    expect(hits(sources, /behavior: ?'smooth'/g)).toEqual([]);
+    // A spinner turns once in 1.1 s, everywhere.
+    expect(theme).toContain('--animate-spin: spin 1.1s linear infinite;');
+    expect(hits(components, /\[animation-duration:/g)).toEqual([]);
+  });
+});
+
+describe('a selected row', () => {
+  it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
+    // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
+    const lists = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/cn\(|class=\{\[/g)]
+        .map((m) => {
+          const [open, close] = m[0] === 'cn(' ? ['(', ')'] : ['[', ']'];
+          const from = m.index + m[0].length;
+          let at = from;
+          for (let depth = 1; depth > 0 && at < text.length; at++)
+            depth += text[at] === open ? 1 : text[at] === close ? -1 : 0;
+          return { path, list: text.slice(from, at) };
+        })
+        .filter(
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+        ),
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    const tinted = lists.filter(
+      ({ list }) =>
+        !list.includes('hover:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+    );
+    expect(tinted.map((t) => t.path)).toEqual([]);
+  });
+});
+
+describe('a primary button', () => {
+  it('answers the pointer wherever it is drawn', () => {
+    const buttons = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
+        .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
+    );
+    expect(buttons.length).toBeGreaterThan(10);
+    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    expect(still.map((b) => b.path)).toEqual([]);
+  });
 });
 
 describe('the look', () => {
