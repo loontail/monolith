@@ -8,7 +8,12 @@
   let { title, actions, children }: { title?: string; actions?: Snippet; children: Snippet } = $props();
 </script>
 
-<div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[34px] pb-2.5" data-settings-page>
+<!-- It reaches 3 px up into the window's head, with as much padding: the focus ring of a control at the
+     top (2 px and 1 px off) is not cut, and everything stands where it is drawn. -->
+<div
+  class="-mt-[3px] min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[34px] pt-[3px] pb-2.5"
+  data-settings-page
+>
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[22px] pb-[30px]">
     {#if title || actions}
       <div class="flex min-w-0 items-center gap-2">

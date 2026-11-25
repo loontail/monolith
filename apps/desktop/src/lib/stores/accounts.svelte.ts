@@ -4,13 +4,7 @@
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
-import {
-  accountContradiction,
-  defaultProfile,
-  resolveAccount,
-  type AccountInputs,
-  type AccountReason,
-} from '$lib/chats';
+import { accountContradiction, resolveAccount, type AccountInputs, type AccountReason } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
@@ -52,6 +46,8 @@ export class AccountsStore {
   settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
   /** The chat whose "Continue in a terminal…" dialog is open. */
   terminalFor = $state<SessionId | null>(null);
+  /** Why the last read of the views failed; null once they were read. */
+  failed = $state<string | null>(null);
   /** The views were asked for once (`load`), whatever the answer. */
   #settled = $state(false);
   readonly flow: AddAccountFlow;
@@ -94,11 +90,6 @@ export class AccountsStore {
     return !this.#rt().available || this.#settled;
   }
 
-  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
-  defaultView(saved: string | null): ProfileView | null {
-    return defaultProfile(this.live, saved);
-  }
-
   view(id: ProfileId): ProfileView | undefined {
     return this.list.find((v) => v.profile.id === id);
   }
@@ -114,7 +105,6 @@ export class AccountsStore {
     pick: ProfileId | null,
     project: { id: ProjectId; path: string } | null,
     chats: readonly SessionListItem[],
-    saved: string | null,
   ): AccountInputs<ProfileView> {
     return {
       views: this.list,
@@ -123,7 +113,6 @@ export class AccountsStore {
       projectDefaults: this.settings.projectDefaults,
       rules: this.settings.rules,
       chats,
-      saved,
     };
   }
 
@@ -140,7 +129,7 @@ export class AccountsStore {
     if (!this.#rt().available) return;
     try {
       const [result] = await Promise.all([call(() => this.#rt().profiles.list()), this.loadSettings()]);
-      if (result.status === 'ok') this.views = result.data;
+      this.#take(result);
     } finally {
       this.#settled = true;
     }
@@ -149,8 +138,15 @@ export class AccountsStore {
   /** The views only (Settings › AI accounts reads them again when it opens). */
   async loadViews(): Promise<void> {
     if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.list());
-    if (result.status === 'ok') this.views = result.data;
+    this.#take(await call(() => this.#rt().profiles.list()));
+  }
+
+  /** A read that failed keeps the views there were, and says why. */
+  #take(result: Result<ProfileView[]>): void {
+    if (result.status === 'ok') {
+      this.views = result.data;
+      this.failed = null;
+    } else this.failed = errorText(result.error);
   }
 
   async loadSettings(): Promise<void> {

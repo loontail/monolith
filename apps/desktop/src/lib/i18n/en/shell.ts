@@ -113,7 +113,9 @@ export const shell = area(['shell.'], {
   'shell.problem.notSaved': 'A setting could not be saved: {message}',
   'shell.problem.foldersNotProtected': 'Some data folders could not be locked to your Windows account.',
   'shell.problem.loggingDegraded': 'The log file could not be opened.',
+  'shell.problem.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
   'shell.problem.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
+  'shell.problem.identityUnavailable': 'The sign-ins of accounts cannot be checked: {detail}',
   'shell.problem.bundledConptyMissing':
     'The bundled console host is missing. Terminals use the one built into Windows.',
   'shell.problem.providerVariablesIgnored':
@@ -122,7 +124,7 @@ export const shell = area(['shell.'], {
     'Monolith was started from inside a Claude Code session. Its markers are removed for chats.',
   'shell.problem.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
   'shell.problem.devCliOverrideRefused':
-    'The debug override {detail} is not the workspace-built fake-claude, so it is not used.',
+    'Debug override refused: {detail} is not the workspace-built fake-claude, so chats run the installed CLI.',
   'shell.problem.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
   'shell.problem.devElicitationHookOff':
     'Debug override: chats load no Elicitation hook. MCP requests for input come on the chat itself.',
@@ -156,7 +158,7 @@ export const shell = area(['shell.'], {
 
   // Git, until its area draws the tab (GT-2).
   'shell.git.loading': 'Looking for a repository…',
-  'shell.git.failed': 'Git could not read the project: {reason}',
+  'shell.git.failed': 'Git could not read the project.',
   'shell.git.none': 'No repository in this folder',
   'shell.git.again': 'Try again',
   'shell.git.repositories': 'Repository',

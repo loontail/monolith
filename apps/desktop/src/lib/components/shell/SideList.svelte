@@ -51,6 +51,17 @@
     box?.querySelector<HTMLElement>(`[data-side-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
 
+  /**
+   * "Show all" and "Show fewer": the row moves below or above the chats it shows or hides. Taken by a
+   * key, it stays in view with the focus on it; under the pointer the list stays where it is.
+   */
+  async function more(project: string, id: string, event: MouseEvent): Promise<void> {
+    ui.toggleAllShown(project);
+    if (event.detail !== 0) return;
+    await tick();
+    await focus(id);
+  }
+
   function onfocusin(event: FocusEvent): void {
     const el = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-side-row]') : null;
     last = el?.dataset.sideRow ?? last;
@@ -97,7 +108,7 @@
               tone="muted"
               indent={51}
               tabindex={row.id === stop ? 0 : -1}
-              onclick={() => ui.toggleAllShown(row.group.project.id)}
+              onclick={(event) => void more(row.group.project.id, row.id, event)}
               data-side-row={row.id}
             />
           {:else}

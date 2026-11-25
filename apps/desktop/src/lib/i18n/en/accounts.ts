@@ -52,7 +52,6 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.reason.project': 'Project default',
   'account.reason.rule': 'Folder rule {pattern}',
   'account.reason.recent': 'Last used in this project',
-  'account.reason.default': 'Default for new chats',
   'account.reason.first': 'First signed-in account',
   'account.contradiction.project':
     '“{project}” is set to use {expected}. This chat will run under {picked} and its data terms.',
@@ -98,6 +97,7 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.terminal.loading': 'Reading the chat…',
   'account.terminal.error': 'The command could not be read: {message}',
 
+  // Settings › AI accounts › Folder rules (profiles.md 3.6).
   'account.rules.title': 'Folder rules',
   'account.rules.body':
     'New chats in a matching folder start with its account. The longest matching folder wins; a project’s own account and a pick in the composer come first.',

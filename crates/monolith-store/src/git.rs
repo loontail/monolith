@@ -1,6 +1,7 @@
 //! What Monolith keeps about git folders (docs/design/redesign/git.md 6.16;
-//! `migrations/0005_git.sql`): the user's choices per repository, and the repositories a
-//! project's last folder walk found. No token, no address with a secret, no commit message.
+//! `migrations/0005_git.sql`): the user's choices per repository, what Undo and Redo need, and the
+//! repositories a project's last folder walk found. No token, no address with a secret, no commit
+//! message.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -72,6 +73,19 @@ pub struct ProjectRepo {
     pub kind: String,
 }
 
+/// An operation that can be taken back, or done again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JournalRow {
+    /// The later it was done or taken back, the higher.
+    pub id: i64,
+    pub kind: String,
+    pub at: Timestamp,
+    /// Done; taken back otherwise.
+    pub done: bool,
+    /// JSON.
+    pub data: String,
+}
+
 const COLUMNS: &str = "key, path, safe, programs, options, fetched_at, seen_at";
 
 type Raw = (String, String, Option<String>, Option<String>, String, Option<i64>, i64);
@@ -91,6 +105,10 @@ fn folder((key, path, safe, programs, options, fetched_at, seen_at): Raw) -> Git
         fetched_at: fetched_at.map(Timestamp),
         seen_at: Timestamp(seen_at),
     }
+}
+
+fn state(done: bool) -> &'static str {
+    if done { "done" } else { "undone" }
 }
 
 impl Store {
@@ -133,6 +151,71 @@ impl Store {
         Ok(())
     }
 
+    /// Adds a done (or taken back) operation of a checkout; its id.
+    pub fn add_git_journal(&self, checkout: &str, kind: &str, at: Timestamp, done: bool, data: &str) -> Result<i64> {
+        if checkout.is_empty() {
+            return Err(StoreError::Invalid("empty git checkout key".into()));
+        }
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO git_journal (checkout, kind, at, state, data) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![checkout, kind, at.0, state(done), data],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// The operation of a checkout that was done last, or the one that was taken back last.
+    pub fn git_journal_top(&self, checkout: &str, done: bool) -> Result<Option<JournalRow>> {
+        let conn = self.lock();
+        let row = conn
+            .query_row(
+                "SELECT id, kind, at, data FROM git_journal WHERE checkout = ?1 AND state = ?2
+                 ORDER BY id DESC LIMIT 1",
+                params![checkout, state(done)],
+                |row| {
+                    let (id, kind, at, data) = (row.get(0)?, row.get(1)?, Timestamp(row.get(2)?), row.get(3)?);
+                    Ok(JournalRow { id, kind, at, done, data })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    /// An operation was taken back, or done again: it is the last one now. With other data when
+    /// that changed.
+    pub fn move_git_journal(&self, id: i64, done: bool, data: Option<&str>) -> Result<()> {
+        self.lock().execute(
+            "UPDATE git_journal
+             SET id = (SELECT max(id) + 1 FROM git_journal), state = ?2, data = coalesce(?3, data)
+             WHERE id = ?1",
+            params![id, state(done), data],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets an operation (idempotent).
+    pub fn delete_git_journal(&self, id: i64) -> Result<()> {
+        self.lock().execute("DELETE FROM git_journal WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Forgets what was taken back in a checkout.
+    pub fn forget_undone(&self, checkout: &str) -> Result<()> {
+        self.lock()
+            .execute("DELETE FROM git_journal WHERE checkout = ?1 AND state = ?2", params![checkout, state(false)])?;
+        Ok(())
+    }
+
+    /// Forgets operations of a checkout past the newest `keep`, and everything older than `before`.
+    pub fn trim_git_journal(&self, checkout: &str, keep: u32, before: Timestamp) -> Result<()> {
+        self.lock().execute(
+            "DELETE FROM git_journal WHERE at < ?3 OR checkout = ?1 AND id NOT IN
+                 (SELECT id FROM git_journal WHERE checkout = ?1 ORDER BY id DESC LIMIT ?2)",
+            params![checkout, keep, before.0],
+        )?;
+        Ok(())
+    }
+
     /// The repositories the last walk of a project found, in its order.
     pub fn project_repos(&self, project: &ProjectId) -> Result<Vec<ProjectRepo>> {
         let conn = self.lock();
@@ -172,7 +255,8 @@ mod tests {
     use super::*;
     use monolith_core::Project;
 
-    type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
+    type TestResultOf<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+    type TestResult = TestResultOf<()>;
 
     fn project(id: &str, path: &str) -> Project {
         Project { id: ProjectId::new(id), name: id.into(), path: PathBuf::from(path), repo: None }
@@ -210,6 +294,51 @@ mod tests {
         store.delete_git_folder(&f.key)?;
         store.delete_git_folder(&f.key)?;
         assert!(store.git_folders()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn the_journal_keeps_the_order_in_which_operations_were_done_and_taken_back() -> TestResult {
+        let store = Store::open_in_memory()?;
+        let add =
+            |checkout: &str, kind: &str, at: i64| store.add_git_journal(checkout, kind, Timestamp(at), true, "{}");
+        let top = |checkout: &str, done: bool| -> TestResultOf<Option<String>> {
+            Ok(store.git_journal_top(checkout, done)?.map(|r| r.kind))
+        };
+        assert!(store.git_journal_top("a", true)?.is_none());
+        assert!(matches!(store.add_git_journal("", "x", Timestamp(0), true, "{}"), Err(StoreError::Invalid(_))));
+        add("a", "commit", 10)?;
+        add("b", "other", 10)?;
+        add("a", "switch", 20)?;
+        assert_eq!(top("a", true)?.as_deref(), Some("switch"));
+        // Taken back one after the other; the last one comes back first.
+        for _ in 0..2 {
+            let row = store.git_journal_top("a", true)?.ok_or("no row")?;
+            store.move_git_journal(row.id, false, Some("[1]"))?;
+        }
+        assert_eq!((top("a", true)?, top("a", false)?.as_deref()), (None, Some("commit")));
+        let row = store.git_journal_top("a", false)?.ok_or("no row")?;
+        assert_eq!((row.data.as_str(), row.at, row.done), ("[1]", Timestamp(10), false));
+        store.move_git_journal(row.id, true, None)?;
+        assert_eq!((top("a", true)?.as_deref(), top("a", false)?.as_deref()), (Some("commit"), Some("switch")));
+        let row = store.git_journal_top("a", true)?.ok_or("no row")?;
+        assert_eq!(row.data, "[1]", "the data stays");
+        // A new operation forgets what was taken back, in its checkout only.
+        store.forget_undone("a")?;
+        assert_eq!(top("a", false)?, None);
+        assert_eq!(top("b", true)?.as_deref(), Some("other"));
+        for n in 0..5 {
+            add("a", &format!("n{n}"), 100 + n)?;
+        }
+        store.trim_git_journal("a", 2, Timestamp(50))?;
+        let mut left = Vec::new();
+        while let Some(row) = store.git_journal_top("a", true)? {
+            left.push(row.kind);
+            store.delete_git_journal(row.id)?;
+            store.delete_git_journal(row.id)?;
+        }
+        assert_eq!(left, ["n4", "n3"]);
+        assert_eq!(top("b", true)?, None, "too old");
         Ok(())
     }
 

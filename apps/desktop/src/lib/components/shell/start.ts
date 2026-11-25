@@ -9,7 +9,7 @@ const readAccounts = () => Promise.all([accounts.load(), cli.load(), cli.loadRun
 
 /** Everything again that the core did not answer the first time. */
 export async function readAgain(): Promise<void> {
-  await Promise.all([app.load(), readAccounts(), keymap.load()]);
+  await Promise.all([app.load(), readAccounts()]);
 }
 
 /** The core never answered: there is nothing to show but that. */

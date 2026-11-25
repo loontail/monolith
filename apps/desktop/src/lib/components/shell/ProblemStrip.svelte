@@ -1,28 +1,21 @@
 <script lang="ts">
-  // What keeps the app from working as it should (shell.md 2.16, stores/problems): over the content,
-  // each a fact with one action, closed for this run. A core that did not answer at all is the
-  // centre's own state (`noCore`).
-  import { Button, Strip } from '$lib/components/ui';
+  // What keeps the app from working as it should and needs the user now, over the content
+  // (shell.md 2.16; `stores/problems`): the core or its database does not answer, or a setting is
+  // not kept. Each is a fact with one action, closed for this run until it goes and comes back. The
+  // rest of the problems are listed in Settings › About. A core that never answered at all is the
+  // centre's own state (`noCore`), not a strip over it.
+  import { Strip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, problems, settings } from '$lib/stores';
-  import type { Problem } from '$lib/stores/problems.svelte';
-  import { openLogs } from './actions';
-  import { noCore, readAgain } from './start';
+  import { problems } from '$lib/stores';
+  import ProblemAction from './ProblemAction.svelte';
+  import { noCore } from './start';
 
   const t = i18n.t;
 
-  let saving = $state(false);
-  let shown = $derived(problems.shown.filter((problem) => problem.id !== 'unreachable' || !noCore()));
+  let shown = $derived(problems.strip.filter((problem) => problem.id !== 'unreachable' || !noCore()));
 
   $effect(() => problems.follow());
-
-  async function again(problem: Problem): Promise<void> {
-    if (problem.id === 'unreachable') return readAgain();
-    saving = true;
-    await settings.retry();
-    saving = false;
-  }
 </script>
 
 {#each shown as problem (problem.id)}
@@ -33,22 +26,7 @@
     data-problem={problem.id}
     data-measure="problem-strip"
   >
-    {t(problem.text, problem.params)}
-    {#snippet actions()}
-      {#if problem.action === 'logs'}
-        <Button size="strip" variant="quiet" onclick={() => void openLogs()}>
-          {t('shell.command.openLogs')}
-        </Button>
-      {:else if problem.action === 'again'}
-        <Button
-          size="strip"
-          variant="quiet"
-          busy={problem.id === 'unreachable' ? app.loading : saving}
-          onclick={() => void again(problem)}
-        >
-          {t('ui.tryAgain')}
-        </Button>
-      {/if}
-    {/snippet}
+    {t(problem.key, problem.params)}
+    {#snippet actions()}<ProblemAction action={problem.action} size="strip" variant="quiet" />{/snippet}
   </Strip>
 {/each}

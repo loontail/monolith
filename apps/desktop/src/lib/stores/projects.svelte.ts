@@ -1,4 +1,4 @@
-// Project actions shared by the sidebar, the home screen, Settings and the palette. Each
+// Project actions shared by the sidebar, the home screen, Settings and Search. Each
 // reports its outcome as a notice; the project list itself lives in AppStore.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';

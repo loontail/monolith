@@ -180,15 +180,11 @@ describe('C5: where an account can change (source scan)', () => {
         expect(text, path).not.toMatch(/ui\.defaultProfile|pickAccount|setProjectDefault/u);
   });
 
-  it('nothing writes the global default', () => {
-    const writers = Object.keys(SOURCES).filter((p) => /\.setDefaultProfile\(/u.test(SOURCES[p] ?? ''));
-    expect(writers).toEqual([]);
-    for (const path of [
-      'components/Composer.svelte',
-      'components/composer/HomeAccountChip.svelte',
-      'stores/home.svelte.ts',
-    ])
-      expect(SOURCES[path], path).not.toMatch(/set\('ui\.defaultProfile'|defaultProfile\s*=[^=]/u);
+  it('no account is the default of every new chat: nothing reads or writes one', () => {
+    const users = Object.keys(SOURCES).filter((p) =>
+      /\bdefaultProfile\b|\bsetDefaultProfile\b|\bdefaultView\b/u.test(SOURCES[p] ?? ''),
+    );
+    expect(users).toEqual([]);
   });
 
   it('nothing chooses an account by usage, limits or errors', () => {

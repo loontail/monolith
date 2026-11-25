@@ -1,6 +1,6 @@
-// Tests for clean-env's FAKE_CLAUDE_* knobs: accepted only next to a checked
-// MONOLITH_DEV_CLAUDE_EXE=<workspace-built fake-claude>, never taken from the user's
-// environment. Windows only (PowerShell and the user's default environment block).
+// Tests for clean-env's FAKE_CLAUDE_* knobs, accepted only next to a checked
+// MONOLITH_DEV_CLAUDE_EXE=<workspace-built fake-claude>, and for MONOLITH_DEV_GIT_TOOLS=<build
+// output>; never taken from the user's environment. Windows only (PowerShell and the user's default environment block).
 // Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -109,6 +109,32 @@ test('clean-env refuses knobs without the fake-claude override', { skip }, () =>
   const lookalike = cleanEnv('-ShowEnvironment', '--', 'FAKE_CLAUDEX=1');
   assert.notEqual(lookalike.status, 0);
   assert.match(flat(lookalike.stderr), /Refusing to set FAKE_CLAUDEX: only these non-secret names/);
+});
+
+test('clean-env takes the stand-ins beside git from the build output only', { skip }, (t) => {
+  for (const [value, why] of [
+    ['C:\\Windows\\System32', /is not a target\\debug or target\\release folder of this workspace/],
+    ['target', /is not a target\\debug or target\\release folder of this workspace/],
+    ['target\\debug\\deps', /is not a target\\debug or target\\release folder of this workspace/],
+    ['', /the value is empty/],
+  ]) {
+    const r = cleanEnv('-ShowEnvironment', '--', `MONOLITH_DEV_GIT_TOOLS=${value}`);
+    assert.notEqual(r.status, 0, value);
+    assert.match(flat(r.stderr), why, value);
+  }
+  const profile = cleanEnv('-ProfileId', 'sandbox', '-ShowEnvironment', '--', 'MONOLITH_DEV_GIT_TOOLS=target\\debug');
+  assert.notEqual(profile.status, 0);
+  assert.match(flat(profile.stderr), /MONOLITH_DEV_GIT_TOOLS is for the dev app/);
+  // Never from the user's environment.
+  const removed = json(withModule(`ConvertTo-Json -Compress @(Test-RemovedName 'MONOLITH_DEV_GIT_TOOLS')`));
+  assert.deepEqual([removed].flat(), [true]);
+  if (!existsSync(join(root, 'target', 'debug', 'fake-gcm.exe'))) {
+    t.skip('fake-git-tools is not built');
+    return;
+  }
+  const r = cleanEnv('-ShowEnvironment', '--', 'MONOLITH_DEV_GIT_TOOLS=target\\debug');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^\s+MONOLITH_DEV_GIT_TOOLS=.*\\target\\debug$/m);
 });
 
 test('clean-env -ShowEnvironment without a command exits 0', { skip }, () => {

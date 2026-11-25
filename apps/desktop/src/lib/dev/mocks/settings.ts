@@ -6,6 +6,16 @@ import type { CliInfo, RuntimeWarning } from '$lib/runtime/types';
 import { ok, okData, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
+/** What the runtime warns of with the flag `problems` (mocks/app.ts): names and paths only. */
+const PROBLEMS = [
+  { code: 'bridgeUnavailable', detail: 'the port could not be bound' },
+  { code: 'bundledConptyMissing', detail: null },
+  { code: 'providerVariablesIgnored', detail: 'ANTHROPIC_BASE_URL, ANTHROPIC_MODEL' },
+  { code: 'parentSessionMarkers', detail: 'CLAUDECODE' },
+  { code: 'devCliOverride', detail: 'C:\\src\\monolith\\target\\debug\\fake-claude.exe' },
+  { code: 'devFakeKnobs', detail: 'FAKE_CLAUDE_SCRIPT' },
+];
+
 const CLAUDE = 'C:\\Users\\<user>\\.local\\bin\\claude.exe';
 
 function cliInfo(world: MockWorld): CliInfo {
@@ -23,12 +33,18 @@ function cliInfo(world: MockWorld): CliInfo {
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
   const current = world.flags.has('ref') ? '2.1.330' : '2.1.331';
+  // New enough, but the launches could not start it.
+  const unusable = !old && world.flags.has('about-unusable');
   return {
-    selected: old ? null : CLAUDE,
-    version: old ? '2.1.200' : current,
+    selected: old || unusable ? null : CLAUDE,
+    version: old ? '2.1.200' : unusable ? null : current,
     gate: '2.1.330',
-    meetsGate: !old,
-    problem: old ? 'The installed version is below the gate.' : null,
+    meetsGate: !old && !unusable,
+    problem: old
+      ? 'The installed version is below the gate.'
+      : unusable
+        ? `could not read the version of ${CLAUDE}: it did not answer within 5 seconds`
+        : null,
     candidates: [
       { path: CLAUDE, version: old ? '2.1.200' : current, source: 'PATH', meetsGate: !old },
       {
@@ -48,14 +64,28 @@ function programs(world: MockWorld): ProgramRow[] {
   const cli = cliInfo(world);
   const bare = world.flags.has('about-missing');
   const git = world.flags.has('about-old') ? '2.30.1' : '2.51';
+  // As programs.rs reads the launches' answer.
+  const usable = cli.candidates.find((c) => c.meetsGate);
+  const found = usable ?? cli.candidates.find((c) => c.version !== null) ?? cli.candidates[0];
   return [
     {
       id: 'claude',
-      state: cli.meetsGate ? 'ok' : cli.candidates.length > 0 ? 'old' : 'missing',
-      version: cli.version,
+      state:
+        cli.meetsGate && cli.selected
+          ? 'ok'
+          : usable
+            ? 'failed'
+            : found?.version
+              ? 'old'
+              : found
+                ? 'silent'
+                : 'missing',
+      version: cli.selected ? cli.version : (found?.version ?? null),
       required: cli.gate,
-      path: cli.candidates[0]?.path ?? null,
+      path: cli.selected ?? found?.path ?? null,
+      problem: !cli.selected && usable ? cli.problem : null,
       page: 'https://code.claude.com/docs/en/setup',
+      pane: false,
     },
     {
       id: 'git',
@@ -63,7 +93,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: bare ? null : git,
       required: '2.36.0',
       path: bare ? null : 'C:\\Program Files\\Git\\cmd\\git.exe',
+      problem: null,
       page: 'https://git-scm.com/downloads',
+      pane: true,
     },
     {
       id: 'gh',
@@ -71,7 +103,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: bare || world.flags.has('about-old') ? null : '2.80',
       required: null,
       path: bare ? null : 'C:\\Program Files\\GitHub CLI\\gh.exe',
+      problem: null,
       page: 'https://cli.github.com/',
+      pane: true,
     },
     {
       id: 'glab',
@@ -79,7 +113,9 @@ function programs(world: MockWorld): ProgramRow[] {
       version: null,
       required: null,
       path: null,
+      problem: null,
       page: 'https://gitlab.com/gitlab-org/cli#installation',
+      pane: true,
     },
   ];
 }
@@ -89,6 +125,15 @@ const WARNINGS: RuntimeWarning[] = [
   { code: 'providerVariablesIgnored', detail: 'ANTHROPIC_BASE_URL, ANTHROPIC_MODEL' },
   { code: 'devCliOverride', detail: 'target\\debug\\fake-claude.exe' },
 ];
+
+/** The flags of the look (`theme:light`), whose own writes a refusing core still takes. */
+const LOOK: Partial<Record<SettingKey, string>> = {
+  'ui.theme': 'theme',
+  'ui.textSize': 'text',
+  'ui.codeFont': 'font',
+};
+const looks = (world: MockWorld, key: SettingKey, value: Value) =>
+  typeof value === 'string' && LOOK[key] !== undefined && world.flags.has(`${LOOK[key]}:${value}`);
 
 const refused = (message: string) => ({
   status: 'error' as const,
@@ -104,12 +149,13 @@ export const settings: MockArea = {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
     'no-thinking-display': 'the installed CLI does not take --thinking-display (the row says so)',
-    'settings-refused': 'no setting can be saved',
+    'settings-refused': 'no setting can be saved but the look the flags `theme:`, `text:` and `font:` set',
     'settings-slow': 'the programs are read for ever',
     'settings-memory': 'the settings last until the app closes',
     'font-gone': 'the code font that was chosen is not installed any more',
     'about-missing': 'none of the programs but Claude Code is installed',
     'about-old': 'Git is too old, GitHub CLI does not say its version',
+    'about-unusable': 'Claude Code is new enough, but the launches cannot start it',
     'about-failed': 'the programs cannot be read',
     'about-feed': 'a build that can ask for a newer version: there is none',
     'about-update': 'a build that can ask for a newer version: there is one',
@@ -143,7 +189,7 @@ export const settings: MockArea = {
       settingsGet: async (key) => okData(values[key] ?? null),
       settingsGetAll: async () => okData({ ...values }),
       settingsSet: async (key, value) => {
-        if (world.flags.has('settings-refused')) return refused('disk full');
+        if (world.flags.has('settings-refused') && !looks(world, key, value)) return refused('disk full');
         values[key] = value;
         return okData(null);
       },
@@ -185,7 +231,11 @@ export const settings: MockArea = {
           bridgeRejected: 0,
           bundledConpty: true,
           runningSessions: [...world.sessions.values()].filter((s) => s.running).length,
-          warnings: world.flags.has('about-problems') ? WARNINGS : [],
+          warnings: world.flags.has('problems')
+            ? PROBLEMS
+            : world.flags.has('about-problems')
+              ? WARNINGS
+              : [],
         }),
     },
   }),

@@ -25,6 +25,7 @@
     type Connection,
   } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
+  import { Keys } from '$lib/components/ui';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -78,6 +79,13 @@
     focused = false;
     input?.blur();
     void browser.go(page.id, typed);
+  }
+
+  /** The Find strip has the focus when it opened from the menu. */
+  function keepFocus(event: Event): void {
+    if (!page.find) return;
+    event.preventDefault();
+    document.querySelector<HTMLInputElement>('[data-browser-find-text]')?.focus();
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -243,8 +251,14 @@
         </button>
       {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="w-56">
+    <DropdownMenu.Content align="end" class="w-56" onCloseAutoFocus={keepFocus}>
       <DropdownMenu.Item onSelect={() => browser.newTab()}>{t('browser.newTabAction')}</DropdownMenu.Item>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item disabled={!browser.shows(page)} onSelect={() => browser.openFind(page.id)}>
+        {t('browser.find.title')}<DropdownMenu.Shortcut>
+          <Keys keys={['Ctrl', 'F']} />
+        </DropdownMenu.Shortcut>
+      </DropdownMenu.Item>
       {#if !local && hostOf(url)}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => void copyText(url)}>{t('browser.bar.copy')}</DropdownMenu.Item>

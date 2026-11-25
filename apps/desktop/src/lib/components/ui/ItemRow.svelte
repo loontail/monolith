@@ -29,6 +29,7 @@
   import RadioItem from './RadioItem.svelte';
   import RadioMark from './RadioMark.svelte';
   import RowFrame from './RowFrame.svelte';
+  import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
   import { fullText } from './text';
   import { toneText } from './tone';
@@ -51,19 +52,23 @@
     chevron,
     hasKids = false,
     option,
+    busy = false,
     class: className,
     ...rest
   }: ItemRowProps = $props();
 
   let s = $derived(look({ size: size ?? (detail ? 'two' : 'one') }));
   let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
+  /** A running row turns where its mark or its icon is, else at the right. */
+  let turns = $derived(busy && !leading && (mark !== undefined || Icon !== undefined));
 </script>
 
 {#if option === undefined}
-  <RowFrame {...rest} class={cn(s.root(), className)}>{@render content(null)}</RowFrame>
+  <RowFrame {...rest} {busy} class={cn(s.root(), className)}>{@render content(null)}</RowFrame>
 {:else}
   <RadioItem
     {...rest}
+    {busy}
     value={option}
     class={cn('focus-inset w-full text-left over:bg-hover', s.root(), className)}
   >
@@ -75,6 +80,8 @@
   {#if checked !== null}<RadioMark {checked} />{/if}
   {#if leading}
     <span class="flex shrink-0">{@render leading()}</span>
+  {:else if turns}
+    <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
   {:else if mark}
     <StateMark state={mark} />
   {:else if Icon}
@@ -103,6 +110,7 @@
     </span>
   {/if}
   {@render trailing?.()}
+  {#if busy && !turns}<Spinner />{/if}
   {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   {#if hasKids}
     <!-- Where the line to its children starts. -->

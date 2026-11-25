@@ -41,20 +41,32 @@
 
   const ABOVE = ['new', 'search', 'inbox'];
   const BELOW = ['settings'];
+  /** The button that reads the lists again after they could not be read. */
+  const AGAIN = 'again';
+
+  /** What stands in the list's place, as it is drawn: nothing while it loads, Try again, Add project or the rows. */
+  function middle(): string[] {
+    if (!app.loaded) return [];
+    if (app.lists === null) return [AGAIN];
+    if (app.projects.length === 0) return ['add'];
+    return rows.filter((row) => row.kind !== 'empty').map((row) => row.id);
+  }
 
   function focus(id: string | undefined): void {
     if (id === undefined) return;
     if (rows.some((row) => row.id === id)) void list?.focus(id);
+    else if (id === AGAIN) root?.querySelector<HTMLElement>('[data-side-failed] button')?.focus();
     else root?.querySelector<HTMLElement>(`[data-side-row="${CSS.escape(id)}"]`)?.focus();
   }
 
   function onkeydown(event: KeyboardEvent): void {
-    const el = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-side-row]') : null;
-    const id = el?.dataset.sideRow;
+    const el =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-side-row], [data-side-failed]')
+        : null;
+    const id = el?.dataset.sideRow ?? (el ? AGAIN : undefined);
     if (!id || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-    const places = rows.filter((row) => row.kind !== 'empty').map((row) => row.id);
-    // Without projects one row stands in the list's place.
-    const all = [...ABOVE, ...(places.length > 0 ? places : ['add']), ...BELOW];
+    const all = [...ABOVE, ...middle(), ...BELOW];
     const at = all.indexOf(id);
     const row = rows.find((other) => other.id === id);
     const project = row?.group.project.id ?? '';
@@ -78,6 +90,7 @@
   aria-label={t('shell.side.label')}
   class="flex w-[272px] shrink-0 flex-col gap-px border-r border-line surface-side px-2 pt-1 pb-2"
   data-measure="side-bar"
+  data-side-bar
   {onkeydown}
 >
   <NavRow

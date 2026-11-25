@@ -10,7 +10,8 @@
   import { normalizePattern, ruleProblems, type PatternProblem } from '$lib/accounts/rules';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { FolderRule } from '$lib/runtime/types';
-  import { accounts, settings } from '$lib/stores';
+  import { firstAccount } from '$lib/chats';
+  import { accounts } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
 
@@ -62,8 +63,7 @@
   );
 
   function add(): void {
-    const profileId =
-      accounts.defaultView(settings.defaultProfile)?.profile.id ?? accounts.live[0]?.profile.id;
+    const profileId = firstAccount(accounts.live)?.profile.id;
     if (!profileId) return;
     rows = [...rows, { key: next++, pattern: '', profileId, warn: false }];
     touched = true;

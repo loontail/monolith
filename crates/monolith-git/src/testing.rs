@@ -186,12 +186,25 @@ pub struct Go {
 
 impl Go {
     pub fn run(&self) -> WriteRun<'_> {
-        WriteRun { identity: &self.identity, cancel: &self.cancel }
+        WriteRun::new(&self.identity, &self.cancel)
     }
 }
 
 pub fn go() -> Go {
     Go::default()
+}
+
+/// The same git with more pairs in its environment's own, as an identity brings them.
+pub fn pinned(git: &Git, pairs: Vec<(String, String)>) -> Git {
+    let mut env: Vec<(String, String)> = git.base_env().to_vec();
+    let known = env.iter().find(|(k, _)| k == "GIT_CONFIG_COUNT").map_or(0, |(_, v)| v.parse::<usize>().unwrap());
+    env.retain(|(k, _)| k != "GIT_CONFIG_COUNT");
+    env.push(("GIT_CONFIG_COUNT".into(), (known + pairs.len()).to_string()));
+    for (n, (key, value)) in pairs.into_iter().enumerate() {
+        env.push((format!("GIT_CONFIG_KEY_{}", known + n), key));
+        env.push((format!("GIT_CONFIG_VALUE_{}", known + n), value));
+    }
+    Git::new(git.exe().to_path_buf(), env).unwrap()
 }
 
 /// Runs a git command that must succeed (test setup only).

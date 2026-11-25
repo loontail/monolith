@@ -2,9 +2,11 @@
   import { mergeProps, Popover } from 'bits-ui';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
+  import { setFloating } from './around';
   import { giveBack } from './focus';
   import { menuPanel } from './menu/look';
   import { PANEL_RADIUS, WINDOW_GAP } from './menu/place';
+  import { otherPress } from './other-press';
   import { popoverOf } from './popover-state';
   import type { PopoverContentProps } from './types';
 
@@ -25,6 +27,7 @@
   }: PopoverContentProps = $props();
 
   const popover = popoverOf();
+  setFloating();
 
   /** The focus stays where it is. */
   let stay = $derived(initialFocus === 'none');
@@ -78,6 +81,7 @@
           data-overlay="popover"
           data-own-esc
           {@attach overlay('popover', PANEL_RADIUS, popover.close)}
+          {@attach otherPress(popover.close, () => anchor)}
         >
           {@render children()}
         </div>
