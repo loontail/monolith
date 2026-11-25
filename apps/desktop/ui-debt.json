@@ -1,5 +1,5 @@
 {
-  "max": 223,
+  "max": 220,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -142,7 +142,6 @@
     "src/lib/components/git/RefList.svelte",
     "src/lib/components/git/RepoRow.svelte",
     "src/lib/components/git/RepoTab.svelte",
-    "src/lib/components/inbox/InboxView.svelte",
     "src/lib/components/layout/BottomPanel.svelte",
     "src/lib/components/layout/ChatTab.svelte",
     "src/lib/components/layout/ContextPanel.svelte",
@@ -162,8 +161,6 @@
     "src/lib/components/settings/languages/FeaturesPanel.svelte",
     "src/lib/components/settings/languages/ServerRow.svelte",
     "src/lib/components/settings/languages/ServersPanel.svelte",
-    "src/lib/components/shell/panels/InnerTabs.svelte",
-    "src/lib/components/shell/views/GitTab.svelte",
     "src/lib/components/sidebar/FailedCount.svelte",
     "src/lib/components/sidebar/WaitingCount.svelte",
     "src/lib/components/sidebar/WorkingCount.svelte",
