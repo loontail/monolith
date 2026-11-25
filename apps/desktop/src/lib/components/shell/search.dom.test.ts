@@ -235,6 +235,38 @@ describe('chats', () => {
     expect(sessions.revealing).toEqual({ id: 'c2', target: hits[0] });
   });
 
+  it('show nothing an earlier text found while the core looks for this one', async () => {
+    hits = [hit('c4'), hit('c1', 9)];
+    await open('resize');
+    expect(rows()).toContain('message:c4');
+    expect(text(row('chat:c1'))).toContain('…the resize is clamped');
+    let answer: (result: Awaited<ReturnType<Api['chatsSearch']>>) => void = () => undefined;
+    chatsSearch.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    await type('clamp');
+    // Its title still finds the chat, without the message of the text before; Enter opens no message.
+    expect(rows().filter((value) => value.startsWith('chat:') || value.startsWith('message:'))).toEqual([
+      'chat:c1',
+    ]);
+    expect(text(row('chat:c1'))).not.toContain('…the resize');
+    await press('Enter');
+    expect([layout.chatId, sessions.revealing]).toEqual(['c1', null]);
+    answer(ok([]));
+    await settle();
+  });
+
+  it('say that nothing matches only once the core answered', async () => {
+    hits = [hit('c4')];
+    await open('resize');
+    let answer: (result: Awaited<ReturnType<Api['chatsSearch']>>) => void = () => undefined;
+    chatsSearch.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    await type('zzz');
+    expect(rows()).toEqual(['find']);
+    expect(all('[data-search] [aria-live="polite"]:not(.sr-only)')).toEqual([]);
+    answer(ok([]));
+    await settle();
+    expect(text($('[data-search] [aria-live="polite"]:not(.sr-only)'))).toBe('Nothing matches');
+  });
+
   it('say when the messages could not be searched, and search again', async () => {
     failing = true;
     await open('tray');

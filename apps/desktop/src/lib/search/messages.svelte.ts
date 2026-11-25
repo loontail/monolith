@@ -10,10 +10,17 @@ const TYPE_MS = 80;
 /** From then on it says that it looks. */
 const SLOW_MS = 300;
 
+/** The core's last answer and the text it answers; `hits` null: it could not search. */
+interface Answer {
+  readonly query: string;
+  readonly hits: readonly ChatHit[] | null;
+}
+
 export class MessageFinder {
-  #hits = $state.raw<readonly ChatHit[]>([]);
-  /** The core could not search. */
-  failed = $state(false);
+  readonly #text: () => string;
+  /** What it looks for now. */
+  #query = $derived.by(() => this.#text().trim());
+  #answer = $state.raw<Answer>({ query: '', hits: [] });
   /** The hits are to another text, or are not there yet. */
   looking = $state(false);
   /** It has been looking for a while. */
@@ -22,22 +29,23 @@ export class MessageFinder {
 
   /** In a component's setup: it follows `text` ('': nothing to find). */
   constructor(text: () => string) {
+    this.#text = text;
     $effect(() => {
-      const query = text().trim();
+      const query = this.#query;
       void this.#again;
       if (query === '') {
-        this.#answer([]);
+        this.#answered({ query, hits: [] });
         return;
       }
       let alive = true;
       const ask = async (): Promise<void> => {
-        const answer = await api
+        const hits = await api
           .chatsSearch(query, FOUND_CHATS)
           .then((r) => (r.status === 'ok' ? r.data : null))
           .catch(() => null);
         if (!alive) return;
         clearTimeout(slow);
-        this.#answer(answer);
+        this.#answered({ query, hits });
       };
       this.looking = true;
       const asking = setTimeout(() => void ask(), TYPE_MS);
@@ -50,16 +58,25 @@ export class MessageFinder {
     });
   }
 
-  #answer(hits: readonly ChatHit[] | null): void {
+  #answered(answer: Answer): void {
     this.looking = false;
     this.slow = false;
-    this.failed = hits === null;
-    this.#hits = hits ?? [];
+    this.#answer = answer;
   }
 
-  /** Best first; while it looks for another text, those of the text before. */
+  /** The answer, while it is to what is typed now. */
+  get #current(): Answer | null {
+    return this.#answer.query === this.#query ? this.#answer : null;
+  }
+
+  /** Best first; none while the text that is typed now was not answered yet. */
   get hits(): readonly ChatHit[] {
-    return this.#hits;
+    return this.#current?.hits ?? [];
+  }
+
+  /** The core could not search for what is typed now. */
+  get failed(): boolean {
+    return this.#current?.hits === null;
   }
 
   retry(): void {
