@@ -6,6 +6,8 @@ decision-makers: the user (U2, 2026-11-24: the app downloads and hosts language 
 
 # Language servers: download and hosting
 
+> Amended by [ADR 0031](0031-languages-in-settings.md) (AS-4, 2026-11-25): one server per language (Pyright, Ruff and the Tailwind CSS server left, the Svelte server and gopls came), a switch per language instead of the choices and the first-open prompt, no update checks of any kind, lockfile installs without npm, an installed Node.js used by its file version. The sections below on those points are history.
+
 The number 0014 is the next free one on `main` at 0e041e0 (0012 is file access, 0013 the terminal panel); parallel work packages may take it first, so it may be renumbered at merge.
 
 ## Context and Problem Statement

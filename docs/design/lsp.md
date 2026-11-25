@@ -1,59 +1,56 @@
 # Language servers: the manager, the resolver contract and the host channel
 
-Date: 2026-11-24. Status: built in W4-12 (branch `task/w4-12`). Owners: W4-12 (this document, the manager, the host), W4-10 (the editor's LSP client), W3-14 (the first-open prompt's call site). Decision record: [ADR 0014](../adr/0014-language-servers-download-and-hosting.md) (the number may change at merge).
+Date: 2026-11-25. Status: built in W4-12, reshaped by AS-4 (one server per language, a switch, installs without npm, no update checks). Decision records: [ADR 0014](../adr/0014-language-servers-download-and-hosting.md), amended by [ADR 0031](../adr/0031-languages-in-settings.md); the editor's side is [ADR 0020](../adr/0020-language-server-trust-and-hosting.md).
 
-The user decided on 2026-11-24 (ide-program U2) that Monolith downloads and hosts language servers itself. This note is the contract the later work packages build on. The plan is [ide-program.md](ide-program.md) W4-12 and W4-10.
+The user decided on 2026-11-24 (ide-program U2) that Monolith downloads and hosts language servers itself. The page is Settings, Editor and terminal ([redesign/accounts-settings.md](redesign/accounts-settings.md) 2.8, 6.9).
 
 ## 1. Pieces
 
 | Piece | Where | What it does |
 |---|---|---|
-| Catalog | `crates/monolith-lsp-manager/catalog/servers.toml` (embedded), `catalog/npm/<id>/` | 17 pinned entries with their official sources, hosts, sizes, hashes, publisher checks, licences, runtimes and launches; three npm lockfiles |
-| Manager | `crates/monolith-lsp-manager` (`Manager`) | overview, prompt state, choices, installs, removal, update checks, the resolver |
+| Catalog | `crates/monolith-lsp-manager/catalog/servers.toml` (embedded), `catalog/npm/<id>/` | 16 pinned entries, one server per language, with their official sources, hosts, sizes, hashes, publisher checks, licences, runtimes and launches; four npm lockfiles; Node.js as a runtime |
+| Manager | `crates/monolith-lsp-manager` (`Manager`) | the overview by language, the switches, installs, removal, the resolver |
 | Network | `net.rs` (`Fetcher`) | the only HTTP client: HTTPS over SChannel, the entry's hosts, redirects checked per hop, caps |
 | Host | `host/` (`Host`, `HostRegistry`, `frame`) | one pipe child per server and folder, Content-Length framing with caps, stderr in memory |
-| IPC | `apps/desktop/src-tauri/src/lsp_manager.rs` | 17 commands (§5), the trust and confirmation gates for hosting |
-| UI | `lib/lsp/*`, `components/settings/languages/*`, `components/workspace/lsp/*` | Settings › Editor and terminal, the prompt, the stores |
+| IPC | `apps/desktop/src-tauri/src/lsp_manager.rs` | 11 commands (§4, §5), the trust and confirmation gates for hosting |
+| UI | `lib/lsp/*` (port, store), `lib/workspace/lsp/rows.ts`, `components/settings/editor/*`, `components/workspace/lsp/*` | Settings, Editor and terminal; the editor's client |
 | Dev script | `scripts/update-lsp-catalog.mjs` | proposes catalog updates from the publishers' records (dev only, real network) |
+
+Languages and their servers: Rust (rust-analyzer), C and C++ (clangd), Python (basedpyright), TypeScript and JavaScript (TypeScript Language Server), Svelte (Svelte Language Server), HTML, CSS, JSON (vscode-langservers-extracted), YAML, shell (Bash Language Server), Go (gopls), Lua, Markdown (Marksman), Typst (Tinymist), Zig (ZLS), LaTeX (TexLab), Java (Eclipse JDT LS). `tests/catalog.rs` refuses a second server for a language.
 
 ## 2. When the network is used
 
-Only these reach the network, each from the user's click in the window:
+Only `lsp_install(language)` reaches the network: Install (after its dialog), Update, Try again, each the user's click in the window.
 
-- `lsp_install` ("Download", "Reinstall", the prompt's "Download and use");
-- `lsp_install_update` ("Install <version>" after a check found a verifiable one);
-- `lsp_check_updates` ("Check for updates").
-
-And one opt-in: "Check for language-server updates when Monolith starts", off by default, at most once a day, checks only (installing stays a click). Everything else is local: opening Settings, the prompt, detection, the resolver, hosting.
+There is no update check, at start or on a click: Update installs the catalog's pinned version when an older one is installed, and a newer Monolith brings a newer catalog. Everything else is local: opening Settings, detection, the switches, the resolver, hosting.
 
 How it is enforced:
-- Every network function in the crate takes a `grant::UserClick` (downloads) or a `grant::CheckGrant` (checks: a click, or the `ScheduledCheck` that only `updates::due` creates while the setting is on).
-- `UserClick::clicked` appears only in the desktop's `#[tauri::command]` handlers (`lsp_manager::tests::clicks_come_only_from_command_handlers`).
-- The UI store refuses network actions whose event is not `isTrusted`; a source scan keeps those calls in click handlers (`lib/lsp/lsp.test.ts`).
-- The fixture tests count requests on the server side: a simulated week of starts, Settings and the prompt make none; a click makes one (`tests/downloads.rs`).
+- Every network function in the crate takes a `grant::UserClick`.
+- `UserClick::clicked` appears only in the desktop's `#[tauri::command]` handlers of the five click commands (`lsp_manager::tests::clicks_come_only_from_command_handlers`).
+- The UI store refuses install, switch, cancel and remove whose event is not `isTrusted`; a source scan keeps those calls in click handlers (`lib/lsp/lsp.test.ts`), and `components/settings/pages.dom.test.ts` clicks through the page.
+- The fixture tests count requests on the server side: starts, overviews and switches make none; a click makes them (`tests/downloads.rs`).
 
 ## 3. The resolver contract (W4-10)
 
 ```rust
 pub struct ServerLaunch {
-    pub server: String,                       // catalog id, or "custom"
+    pub server: String,                       // catalog id
     pub name: String,
     pub program: PathBuf,                     // absolute; started by path, never searched
     pub args: Vec<String>,
     pub env_additions: Vec<(String, String)>, // added to the server environment
     pub version: Option<String>,
-    pub source: LaunchSource,                 // Managed | Installed | Custom
+    pub source: LaunchSource,                 // Managed | Found
 }
 impl ServerLaunch { pub fn fingerprint(&self) -> String }  // what L16's confirmation records
 
 Manager::resolve(language, root, user_default_env) -> Result<ServerLaunch, ManagerError>
 ```
 
-Sources, per language (`state::Choice`):
-- **Managed**: the newest install of the chosen catalog server. A native program, or `node <script> <args>` for npm servers (Node.js is Monolith's pinned download unless the user picked an installed one with a high enough version), or `java <args>` for Eclipse JDT LS (`${install}`, `${data}`, `${glob:…}` expanded; Java comes from `JAVA_HOME` or `PATH`).
-- **Installed**: a path detection found for a catalog server (PATH, named folders, rustup, global npm). The path must still be one detection finds.
-- **Custom**: an absolute `.exe` and arguments the user entered (no `.cmd`/`.bat` shim: CreateProcess starts the program by path).
-- **No choice**: a managed install of one of the language's servers in catalog order, else `notConfigured`.
+A language resolves only while its switch is on (`state.json` `switches`):
+- **Managed**: the newest install of the language's server. A native program, `node <script> <args>` for npm servers, or `java <args>` for Eclipse JDT LS (`${install}`, `${data}`, `${glob:…}` expanded; Java comes from `JAVA_HOME` or `PATH`). Node.js is an installed one whose `node.exe` file version meets the server's minimum, else Monolith's pinned download.
+- **Found**: the program detection found when the user turned the switch on (PATH, named folders, rustup's toolchains, global npm). It must still be the one detection finds; another one is off until the switch is turned on again.
+- Otherwise `notConfigured`.
 
 Before a managed launch's first start in each app run, the program (and, for npm servers, the script and `node.exe`) is hashed against `install.json`; a mismatch is `tampered`, and the UI offers Reinstall.
 
@@ -61,8 +58,9 @@ Per-language launches: an entry may start a different program of the same instal
 
 **Notes for W4-10.**
 - `typescript-language-server` resolves `tsserver` from the workspace's `node_modules` first. A project's own TypeScript is repository code (C10). Pass `initializationOptions.tsserver.path` pointing at the pinned `node_modules/typescript/lib` of the install unless the user confirmed the project's own.
-- `bash-language-server` starts with `start` (not `--stdio`); `ruff` with `server`; `tinymist` with `lsp`; `marksman` with `server`. The catalog carries these.
-- The archive layouts were not inspected (no real download ran). The launch finds a program by exact relative path, else by its unique file name in the install (`clangd_23.1.0/bin/clangd.exe`). The opt-in live test (`MONOLITH_LSP_LIVE=1 cargo test -p monolith-lsp-manager --test live`) shows ZLS's real layout.
+- `bash-language-server` starts with `start` (not `--stdio`); `tinymist` with `lsp`; `marksman` with `server`. The catalog carries these.
+- `svelte-language-server` is started with `initializationOptions.isTrusted: false`: the project's own Svelte compiler and `svelte.config.js` are not loaded (C10); its own Svelte is 5.59.1 by the lockfile's override. Untrusted, it pushes TypeScript's diagnostics (script and markup expressions) but not the compiler's (syntax, a11y); those come only in pull mode (`textDocument/diagnostic`), which the client does not ask for yet.
+- The archive layouts were not inspected (no real download ran). The launch finds a program by exact relative path, else by its unique file name in the install (`clangd_23.1.0/bin/clangd.exe`). The opt-in live test (`MONOLITH_LSP_LIVE=1 [MONOLITH_LSP_LIVE_SERVER=<id>] cargo test -p monolith-lsp-manager --test live`) shows a server's real layout.
 
 ## 4. Hosting (the channel W4-10's transport uses)
 
@@ -80,7 +78,7 @@ lsp_output(hostId) -> string                                      // stderr, in 
 - **One server per (launch, folder).** A second `lsp_start` for the same language and folder attaches the new channels to the running server (`attached: true`). The check and the spawn are one step under a lock. W4-10's client stops an attached server and starts it again: `initialize` runs once per process, so a new client cannot take over the old one's session.
 - **Messages.** One LSP body per `ArrayBuffer` on `onMessage`, in order; the transport decodes UTF-8 and hands the string to `@codemirror/lsp-client`. `lsp_send` takes one JSON string; Rust adds the `Content-Length` header. Rust neither reads nor rewrites messages.
 - **Caps.** 16 MiB per message in either direction (`host::MAX_MESSAGE`, to calibrate), 8 KiB of headers, 256 queued messages (a full queue is `queueFull`, not growth). An oversize or malformed frame from the server ends it with `HostEvent::Failed { code: "messageTooLarge" | "badHeader" | … }`.
-- **Lifecycle.** `HostEvent::Exited { code }` when the process ends. `lsp_stop` closes stdin, then ends the job after 2 s. Every server ends with the app (its kill-on-close job, and `LspState::shutdown` on exit). W4-10's client adds `initialize`/`shutdown`, the idle stop and the one automatic restart (`lib/workspace/lsp/server.svelte.ts`; ADR 0020).
+- **Lifecycle.** `HostEvent::Exited { code }` when the process ends. `lsp_stop` closes stdin, then ends the job after 2 s. Every server ends with the app (its kill-on-close job, and `LspState::shutdown` on exit). W4-10's client adds `initialize`/`shutdown`, the idle stop and the one automatic restart (`lib/workspace/lsp/server.svelte.ts`; ADR 0020). A language's switch off and Remove end its servers; Stop trusting a project ends the servers in its folders (`LspState::stop_in`) and deletes its `lsp.confirm.*` keys.
 - **Environment.** The user's default environment block (`CreateEnvironmentBlock`, never Monolith's own) without the Appendix B families (Claude, Anthropic, OTEL, VSCODE, `TERM_PROGRAM`, tracing, …), without other AI services' `CODEX_*`, `OPENAI_*`, `AZURE_OPENAI_*` and `CHATGPT_*`, and without `MONOLITH_*`; plus the launch's `env_additions`, which cannot bring a removed name back. A desktop test checks the lists cover the chats' (`servers_lose_every_name_a_chat_loses`).
 - **Process.** `monolith_pty::process::PipeConfig`: absolute program, complete environment, the folder as the working directory, its own kill-on-close job, no console window.
 
@@ -100,43 +98,30 @@ const transport = {
 };
 ```
 
-## 5. Settings and the prompt (W3-14, W4-10)
+## 5. Settings, Editor and terminal
 
 | Command | Network | What |
 |---|---|---|
-| `lsp_overview` | no | catalog, installs, disk use, detection, choices, the update setting |
-| `lsp_install(serverId, onProgress)` | click | download, verify, extract, install |
-| `lsp_install_update(serverId, onProgress)` | click | the offer the last check found |
-| `lsp_cancel_install`, `lsp_remove` | no | cancel (nothing stays in `.partial`); remove all versions, stopping running servers first |
-| `lsp_check_updates(serverIds?)` | click | each entry's update source |
-| `lsp_set_check_on_start(enabled)` | no | the opt-in (off by default) |
-| `lsp_set_choice(language, choice?)` | no | Managed, Installed (a detected path), Custom |
-| `lsp_use_installed_node(path?)` | no | runs that `node.exe --version` once, records it |
-| `lsp_prompt(language)` | no | whether to ask, with the default server's facts and detected installs |
-| `lsp_prompt_answer(language, answer, installedPath?)` | no | `download`, `useInstalled`, `notNow`, `never` |
+| `lsp_overview` | no | the languages: state (`notInstalled`, `found`, `installed`), switch, version, the catalog's version when another is installed, what was found, disk use, what it needs, the offer (version, licence, off-list licences, source, size, Node.js, the Go command) |
+| `lsp_language_set(language, on)` | no, click | the switch; for a found server, the consent to run the program found now |
+| `lsp_install(language, onProgress)` | click | download or build, verify, unpack, install, switch on; Node.js first when needed |
+| `lsp_cancel_install(language)` | no, click | nothing stays in `.partial` |
+| `lsp_remove(language)` | no, click | stops its servers, removes every version and the switch; Node.js when no other server needs it |
 
-**The first-open prompt.** W3-14 calls `lspPrompts.fileOpened(language)` when a file opens. The store asks `lsp_prompt`; if `ask` is true, `ServerPrompt` shows "Install the Rust language server (rust-analyzer, MIT OR Apache-2.0, 17 MB)?" with Download and use, Use installed (when detection found one), Not now and Never for <language>. Today it appears in the notices column (`NOTICE_CARDS`); W3-14 may mount `ServerPrompt` in the editor instead.
-
-Prompt rules (asked once, remembered in `lsp\state.json`):
-- **Download and use** records Managed and starts the download from the same click.
-- **Use installed** records Installed with the detected path.
-- **Not now** stops the prompt; Settings, and any passive offer the editor shows, stay.
-- **Never for <language>** stops the prompt and the passive offer. It sticks across restarts.
-- **Close (×)** records nothing and keeps quiet for the rest of the run.
-
-Languages are catalog ids (`rust`, `python`, `typescript`, `c`, `cpp`, `json`, `shell`, …). W3-14 maps file kinds to them; each entry lists its `file_kinds`.
+Progress: `{ phase: downloading | verifying | installing | done, received, total }`. A row is the switch where a server is there ("Found: rust-analyzer from rustup", "2026-11-23 is available" with Update, "Stopped after 2 crashes" with Try again, the size with Remove when off, before an Update; an update keeps the switch); else Install, which opens "Install basedpyright for Python" with what comes, or "Needs Go 1.27 or newer" with How to install (go.dev behind the link dialog). The rows keep their order while the page is open.
 
 ## 6. Store and verification
 
-`<MONOLITH_HOME>\lsp\` has the protected DACL (paths.rs). Layout: `.partial\` (in-flight installs, swept at start), `.trash\`, `.data\<id>\<folder hash>\` (JDT LS's `-data`), `<id>\<version>\` with `install.json`, `.npm-cache\`, `state.json`.
+`<MONOLITH_HOME>\lsp\` has the protected DACL (paths.rs). Layout: `.partial\` (in-flight installs, swept at start), `.trash\`, `.data\<id>\<folder hash>\` (JDT LS's `-data`), `<id>\<version>\` with `install.json`, `state.json` (`{ schema, switches }`).
 
-An install: download each asset into `.partial` (exact catalog size, 30 min cap), check the catalog's SHA-256 or npm integrity, then each publisher check (`githubDigest`, `sha256File`, `minisign`, `npmRegistry`), then extract (no absolute or `..` paths, no streams, no device names, no links, `create_new`, caps), then for lockfile entries `npm ci --ignore-scripts --no-audit --no-fund --no-update-notifier` with the pinned Node and empty user and global configs, then `install.json` (every file's SHA-256), then one rename into place. Any failure removes the staging folder.
+An install: download each asset into `.partial` (exact catalog size, 30 min cap), check the catalog's SHA-256 or npm integrity, then each publisher check (`githubDigest`, `sha256File`, `minisign`, `npmRegistry`), then extract (no absolute or `..` paths, no streams, no device names, no links, `create_new`, caps), then `install.json` (every file's SHA-256), then one rename into place, then the other versions of that server go. Any failure removes the staging folder.
 
-Updates: a version newer than the catalog's is offered only with the publisher's own digest for every asset (GitHub `digest`, npm `integrity`, Node.js `SHASUMS256.txt`), labelled "Not in Monolith's reviewed catalog". npm packages with dependencies are not offered (they need a reviewed lockfile). The digests stay in Rust; the webview never supplies a hash.
+- **Lockfile entries** (`npm = { package, registry, size }`): every package of `catalog/npm/<id>/package-lock.json` is fetched from the registry, checked against its `sha512` integrity, and unpacked by Monolith at the lockfile's path (`node_modules/a/node_modules/b`). npm never runs; no install script runs.
+- **Go entries** (`go = { module }`): `go install -modcacherw <module>@v<version>` with the user's Go (1.27 or newer, by its `VERSION` file) and Monolith's own Go environment: the proxy and checksum database, no toolchain switch, no version control, no cgo, `GOPATH`, `GOCACHE`, `GOMODCACHE` and `GOBIN` in the staging folder, the user's `GO*` dropped (`install::go_env`). The built program is hashed into `install.json` like a download.
 
 ## 7. Open points
 
-- **Real-layout check.** rust-analyzer 2026-11-23 was installed for real and its launch path is right (W4-10; docs/research/spikes.md). The other zips stay unverified until one real install each: `MONOLITH_LSP_LIVE=1 MONOLITH_LSP_LIVE_SERVER=<id>` runs one.
-- **ADR 0003 rows.** The threat-model rows for W4-12 are ADR 0003 T29-T32 (numbered at the W4-12 merge; the browser pane's rows take T33 onward).
-- **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed catalog, and the registry's own `dist.integrity` at install time, are checked.
-- **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls, gopls and the others in ide-program's table come with later catalog updates; Custom covers them now.
+- **Real-layout check.** rust-analyzer (W4-10) and svelte-language-server (AS-4) were installed for real. The other entries stay unverified until one real install each: `MONOLITH_LSP_LIVE=1 MONOLITH_LSP_LIVE_SERVER=<id>` runs one.
+- **The L16 confirmation.** `lsp_confirm_start` per folder stays until FE-4 decides whether the switch is enough.
+- **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed lockfile is checked for every package.
+- **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls come with later catalog updates, one server per language.
