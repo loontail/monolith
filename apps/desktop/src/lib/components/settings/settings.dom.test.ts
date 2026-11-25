@@ -9,7 +9,8 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { en } from '$lib/i18n/en';
 import { SETTINGS_INDEX } from '$lib/settings';
 import type { SettingsSection } from '$lib/settings/sections';
-import { app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
+import { runtime } from '$lib/runtime';
+import { accounts, app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
 import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
@@ -503,6 +504,39 @@ describe('About', () => {
     await click($('[data-row-state="failed"] button'));
     await there('[data-program="ok"]');
     expect(document.activeElement?.getAttribute('data-setting-row')).toBe('program-claude');
+  });
+});
+
+describe('Tools', () => {
+  it('says the accounts are on their way, why they could not be read, and has none only when read', async () => {
+    // No account has been read in this file yet.
+    expect(accounts.ready).toBe(false);
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
+    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
+    });
+    try {
+      await page('tools');
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      await accounts.load();
+      await settle();
+      expect($('[data-tools-accounts]').textContent).toContain('the runtime is not there');
+      expect($('[data-settings-page]').textContent).not.toContain('No AI account yet');
+      const again = $('[data-tools-accounts] button');
+      expect(again.textContent?.trim()).toBe('Try again');
+      await click(again);
+      await settle();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(accounts.failed).toBeNull();
+      expect($('[data-settings-page]').textContent).toContain('No AI account yet');
+    } finally {
+      live.mockRestore();
+      list.mockRestore();
+    }
   });
 });
 
