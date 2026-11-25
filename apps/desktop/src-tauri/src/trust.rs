@@ -466,9 +466,7 @@ mod tests {
     /// own trust is not enough for them, and other chats are not affected.
     #[test]
     fn session_mods_are_listed_and_trusted_for_their_chat_only() {
-        use monolith_core::{
-            PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, TransportKind, VendorSessionRef,
-        };
+        use monolith_core::{PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, VendorSessionRef};
         let tmp = tempfile::tempdir().unwrap();
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -493,7 +491,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: vendor.into(),
                 transcript_path: None,

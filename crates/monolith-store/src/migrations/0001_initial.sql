@@ -35,7 +35,6 @@ CREATE TABLE sessions (
     project_id        TEXT NOT NULL REFERENCES projects (id) ON DELETE RESTRICT,
     worktree_id       TEXT,
     parent_session_id TEXT,            -- no foreign key: deleting a parent keeps its children
-    transport         TEXT NOT NULL,
     title             TEXT NOT NULL,
     status            TEXT NOT NULL,   -- SessionStatus tag ("starting", "blocked", ...)
     archived          INTEGER NOT NULL DEFAULT 0,
@@ -78,16 +77,6 @@ CREATE TABLE interactions (
 ) STRICT;
 CREATE INDEX interactions_session_state ON interactions (session_id, state);
 CREATE INDEX interactions_state ON interactions (state, created_at);
-
--- Plan usage per profile and window; the latest observation wins (brief 8.6).
-CREATE TABLE rate_limits (
-    profile_id  TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
-    rate_window TEXT NOT NULL,         -- RateWindow
-    used_pct    REAL NOT NULL,
-    resets_at   INTEGER,
-    observed_at INTEGER NOT NULL,
-    PRIMARY KEY (profile_id, rate_window)
-) STRICT, WITHOUT ROWID;
 
 -- Search: one text per event. The FTS5 index uses this table as external content, so
 -- snippet() works; rows go away with their event (purge) or session (delete) by cascade,

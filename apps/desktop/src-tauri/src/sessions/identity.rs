@@ -57,7 +57,6 @@ mod tests {
     use super::*;
     use monolith_core::{
         IdentityPin, PolicyFlags, ProfileId, Project, ProjectId, ProviderId, SessionId, SessionStatus, Timestamp,
-        TransportKind,
     };
 
     fn profile(email_hash: Option<&str>) -> Profile {
@@ -87,7 +86,6 @@ mod tests {
             profile_id: ProfileId::new("ab12cd34"),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Exited,

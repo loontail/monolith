@@ -144,7 +144,7 @@ async fn decline_and_cancel_go_back_as_the_user_chose() {
     let opened = elicitation_card(&chat, &mut rec, "elicit once more").await;
     let from = rec.mark();
     // No option (the card's dismissal) cancels, as on the hook route.
-    chat.answer(request_id(&opened), InteractionAnswer::hand_back()).await.unwrap();
+    chat.answer(request_id(&opened), InteractionAnswer::default()).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
 
     let actions: Vec<Value> = h.log_events("elicitation_answer").into_iter().map(|a| a["action"].clone()).collect();

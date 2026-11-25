@@ -185,7 +185,6 @@ pub async fn session_start(
                 profile_id: profile.id.clone(),
                 project_id: project.id.clone(),
                 worktree_id: worktree.as_ref().map(|w| w.id.clone()),
-                transport: TransportKind::StreamJson,
                 vendor_sessions: vec![VendorSessionRef {
                     vendor_session_id: new_vendor_session_id(),
                     transcript_path: None,
@@ -281,12 +280,6 @@ pub(crate) async fn open_or_reopen(
     if let Some(live) = rt.sessions.find(session_id) {
         live.chat.set_context(profile, project, trusted);
         return Ok(live);
-    }
-    if session.transport != TransportKind::StreamJson {
-        return Err(CommandError::refused(
-            "terminalSession",
-            "this session ran in a terminal; it can be read but not continued as a chat",
-        ));
     }
     if rt.adapter.resume_target(&session, &profile).is_none() {
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));

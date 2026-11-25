@@ -171,7 +171,7 @@ pub async fn session_send_now(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{Paths, TransportKind};
+    use monolith_core::Paths;
     use monolith_store::{AttachmentOrigin, AttachmentRow};
 
     fn runtime(tmp: &std::path::Path) -> Arc<Runtime> {
@@ -207,7 +207,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: "Demo".into(),
             status: SessionStatus::Idle,

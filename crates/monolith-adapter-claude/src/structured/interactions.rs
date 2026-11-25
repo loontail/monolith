@@ -171,9 +171,6 @@ impl ChatShared {
             expires_at,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
-            // The user picks where an "allow" rule is saved (docs/design/chat-structured.md §3).
-            choose_scope: true,
-            question_free_text: true,
         };
         let Some(mut pending) = mapper::map_decision("PermissionRequest", &body, &ctx) else {
             let _ = self.write(proc, &deny("Denied: the request could not be shown in full.")).await;
@@ -249,8 +246,6 @@ impl ChatShared {
             expires_at,
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
-            choose_scope: false,
-            question_free_text: false,
         };
         let Some(mut pending) = mapper::map_decision("Elicitation", &body, &ctx) else {
             let _ = self.write(proc, &decline("the request cannot be shown")).await;
@@ -341,8 +336,6 @@ impl ChatShared {
                     expires_at,
                     managed_rules_only: self.rules_only(),
                     bypass_available: self.bypass_live(proc),
-                    choose_scope: false,
-                    question_free_text: false,
                 };
                 match mapper::map_decision("Elicitation", &body, &ctx) {
                     Some(pending) => {
@@ -457,7 +450,7 @@ impl ChatSession {
                     .map_err(|_| not_open("the answer could not be sent: the chat's process ended"))
             }
             Route::Hook => {
-                let body = if answer.is_hand_back() {
+                let body = if answer.is_unanswered() {
                     json!({ "hookSpecificOutput": { "hookEventName": "Elicitation", "action": "cancel" } })
                 } else {
                     mapper::answer_body(&card.pending, &answer)
@@ -481,7 +474,7 @@ impl ChatSession {
             Ok(()) => out.push(app_event(
                 &self.id,
                 EventKind::InteractionAnswered,
-                json!({ "requestId": id, "optionId": answer.option_id, "handedBack": false, "denied": answer.is_hand_back() }),
+                json!({ "requestId": id, "optionId": answer.option_id, "denied": answer.is_unanswered() }),
             )),
             Err(_) => {
                 // A failed write means the process ended (BT-16, not `expired`); an
@@ -490,7 +483,11 @@ impl ChatSession {
                     Route::Control { .. } | Route::Elicitation { .. } => "sessionEnded",
                     Route::Hook => "closed",
                 };
-                out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": reason })));
+                out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionClosed,
+                    json!({ "requestId": id, "reason": reason }),
+                ));
             }
         }
         let mut st = lock(&self.shared.state);
@@ -783,7 +780,7 @@ fn check_content(content: &serde_json::Map<String, Value>) -> Result<(), CoreErr
 /// option (Submit with the form's values, Open in browser, Decline, Cancel); `optionId: null`
 /// cancels, as on the hook route. Only the schema's own fields go back.
 fn elicitation_response(pending: &PendingInteraction, answer: &InteractionAnswer) -> Result<Value, CoreError> {
-    let body = if answer.is_hand_back() {
+    let body = if answer.is_unanswered() {
         json!({ "hookSpecificOutput": { "hookEventName": "Elicitation", "action": "cancel" } })
     } else {
         mapper::answer_body(pending, answer).map_err(invalid)?.ok_or_else(|| invalid("no decision"))?
@@ -820,7 +817,7 @@ fn structured_decision(
     answer: &InteractionAnswer,
     input: &Value,
 ) -> Result<Value, CoreError> {
-    let body = if answer.is_hand_back() {
+    let body = if answer.is_unanswered() {
         let message = answer
             .message
             .as_deref()
@@ -882,13 +879,11 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
-            choose_scope: true,
-            question_free_text: true,
         };
         let input = json!({ "command": "ls" });
         let p = mapper::map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": input }), &ctx)
             .unwrap();
-        let deny = structured_decision(&p, &InteractionAnswer::hand_back(), &input).unwrap();
+        let deny = structured_decision(&p, &InteractionAnswer::default(), &input).unwrap();
         assert_eq!(deny["behavior"], "deny");
         assert_eq!(deny["decisionClassification"], "user_reject");
         let allow = structured_decision(
@@ -935,8 +930,6 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
-            choose_scope: true,
-            question_free_text: true,
         };
         mapper::map_decision("PermissionRequest", &body, &ctx).unwrap()
     }
@@ -1043,8 +1036,6 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
-            choose_scope: false,
-            question_free_text: false,
         };
         let body = elicitation_body(req).unwrap();
         let mut p = mapper::map_decision("Elicitation", &body, &ctx).unwrap();
@@ -1109,7 +1100,7 @@ mod tests {
         assert_eq!(pick("decline").unwrap(), json!({ "action": "decline" }));
         assert_eq!(pick("cancel").unwrap(), json!({ "action": "cancel" }));
         assert!(pick("open-url").is_err(), "a form card has no URL option");
-        assert_eq!(elicitation_response(&p, &InteractionAnswer::hand_back()).unwrap(), json!({ "action": "cancel" }));
+        assert_eq!(elicitation_response(&p, &InteractionAnswer::default()).unwrap(), json!({ "action": "cancel" }));
     }
 
     #[test]
@@ -1157,7 +1148,7 @@ mod tests {
         assert_eq!(added_folders(&p, &pick("always-1")), vec!["C:\\notes"]);
         assert!(added_folders(&p, &pick("always-0")).is_empty());
         assert!(added_folders(&p, &pick("allow-once")).is_empty());
-        assert!(added_folders(&p, &InteractionAnswer::hand_back()).is_empty());
+        assert!(added_folders(&p, &InteractionAnswer::default()).is_empty());
         assert_eq!(
             merge_folders(&["C:\\notes".into()], &["c:\\NOTES".into(), " C:\\b ".into(), "".into(), "a\u{7}".into()]),
             vec!["C:\\notes", "C:\\b"]

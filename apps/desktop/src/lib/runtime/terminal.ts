@@ -75,7 +75,7 @@ export class BufferedTerminal implements TerminalSource {
     }
   }
 
-  /** A terminal event (title, bell, exit, sign-in result). */
+  /** A terminal event (exit, sign-in result). */
   emit(event: TerminalEvent): void {
     if (event.type === 'exited') this.closed = true;
     if (this.#onEvent) this.#onEvent(event);

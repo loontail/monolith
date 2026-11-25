@@ -621,7 +621,6 @@ impl ChatShared {
                 "profileId": req.start.profile.id,
                 "exe": cli.exe,
                 "cliVersion": cli.version.to_string(),
-                "transport": "streamJson",
                 "vendorSessionId": vendor_id,
                 "resumed": resumed,
                 "cwd": cwd,
@@ -1176,7 +1175,7 @@ async fn run(
     guard.done = true;
 }
 
-/// Exit cleanup, as for the pseudo-console transport: open cards close (the call is gone
+/// Exit cleanup: open cards close (the call is gone
 /// with the process), running tool calls fail, the tokens are revoked, the job ends what
 /// is left, the runtime folder goes, the locks are released, then `processExited`.
 async fn finish(

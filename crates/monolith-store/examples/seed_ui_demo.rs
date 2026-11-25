@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use monolith_core::{
     BlockKind, IdentityPin, InteractionKind, InteractionOption, InteractionRequest, OptionKind, PolicyFlags, Profile,
-    ProfileId, Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp, TransportKind,
+    ProfileId, Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp,
 };
 use monolith_store::{InteractionState, Store};
 
@@ -72,7 +72,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             profile_id: profile.id.clone(),
             project_id: project.clone(),
             worktree_id: None,
-            transport: TransportKind::Pty,
             vendor_sessions: Vec::new(),
             title: title.to_string(),
             status,

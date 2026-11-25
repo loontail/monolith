@@ -38,7 +38,6 @@ export function provisionalLink(fork: ForkOrigin): LineageLink {
     title: fork.parentTitle,
     exists: true,
     archived: false,
-    terminal: false,
     upToSeq: fork.forkPointSeq,
     at: fork.at,
     kind: fork.kind,
@@ -89,9 +88,9 @@ export function branchMenuItem(
  */
 export function branchPoint(
   items: readonly ChatItem[],
-  facts: { readOnly: boolean; working: boolean; turnOpen: boolean; queued: number },
+  facts: { working: boolean; turnOpen: boolean; queued: number },
 ): { key: string; itemId: string } | null {
-  if (facts.readOnly || facts.working || facts.turnOpen || facts.queued > 0) return null;
+  if (facts.working || facts.turnOpen || facts.queued > 0) return null;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item?.kind !== 'user') continue;

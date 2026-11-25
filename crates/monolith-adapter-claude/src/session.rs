@@ -81,7 +81,6 @@ fn is_observation(kind: &EventKind) -> bool {
             | EventKind::InteractionAnswered
             | EventKind::InteractionClosed
             | EventKind::VendorSessionStarted
-            | EventKind::VendorSessionEnded
             | EventKind::UserPrompt
             | EventKind::TurnCompleted
             | EventKind::TurnFailed

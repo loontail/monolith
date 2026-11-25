@@ -16,7 +16,7 @@ use common::*;
 use monolith_adapter_claude::adapter::error_code;
 use monolith_adapter_claude::structured::{ChatRequest, ChatSession, FORBIDDEN_FLAGS, STREAM_FLAGS};
 use monolith_adapter_claude::vendor;
-use monolith_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp, TransportKind};
+use monolith_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp};
 use serde_json::Value;
 
 /// The transcript of conversation `id` in the profile's own `projects\` folder.
@@ -334,31 +334,4 @@ async fn a_fork_needs_the_parents_transcript_in_the_accounts_own_folder() {
     req.fork = Some(r"C:\elsewhere\x.jsonl".into());
     let e = h.adapter.check_fork_source(req.fork.as_deref().unwrap(), &req.start.session, &profile, "own");
     assert_eq!(e.unwrap_err().code(), "invalid", "never a path");
-}
-
-/// STATUS follow-up: a stored terminal-era chat continues as a structured chat through a
-/// same-account branch of its conversation.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_terminal_era_conversation_continues_as_a_chat_through_a_branch() {
-    let h = Harness::new(Options::default()).await;
-    let profile = h.signed_in_profile().await;
-    // A row stored before the structured chats, whose conversation ran in the CLI's own screen.
-    let (terminal, mut prec, pty_id, pty_file) = parent(&h, &profile).await;
-    terminal.stop().await.unwrap();
-    prec.wait_kind(EventKind::ProcessExited).await;
-    let mut pty = parent_session(&h, &profile, &terminal);
-    pty.transport = TransportKind::Pty;
-    let before = sha256(&pty_file);
-
-    let (chat, mut rec) = open(&h, &profile, branch_of(&h, &profile, &pty, &pty_id));
-    chat.launch().await.unwrap();
-    chat_idle(&mut rec).await;
-    let from = rec.mark();
-    chat.send(text("continue it here")).await.unwrap();
-    rec.next_kind(from, EventKind::TurnCompleted).await;
-    let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
-    assert_eq!(started.payload["fork"]["source"], pty_id.as_str());
-    assert_eq!(started.payload["transport"], "streamJson");
-    assert_eq!(sha256(&pty_file), before, "the terminal chat's transcript is unchanged");
-    chat.terminate().await.unwrap();
 }

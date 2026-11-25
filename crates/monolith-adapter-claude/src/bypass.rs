@@ -157,7 +157,6 @@ mod tests {
                 profile_id: ProfileId::new("ab12cd34"),
                 project_id: ProjectId::new("p"),
                 worktree_id: None,
-                transport: TransportKind::StreamJson,
                 vendor_sessions: vec![],
                 title: String::new(),
                 status: SessionStatus::Starting,

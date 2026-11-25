@@ -42,7 +42,7 @@ use monolith_bridge::BridgeMessage;
 use monolith_core::{
     BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind,
     InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, RequestId, SendOutcome,
-    SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
+    SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, VendorSessionRef,
 };
 use monolith_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
@@ -757,10 +757,6 @@ impl SessionHandle for ChatSession {
 
     fn profile_id(&self) -> &ProfileId {
         &self.profile
-    }
-
-    fn transport(&self) -> TransportKind {
-        TransportKind::StreamJson
     }
 
     fn events(&self) -> EventStream {

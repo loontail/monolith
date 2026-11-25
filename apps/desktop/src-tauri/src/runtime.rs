@@ -111,7 +111,7 @@ impl CommandError {
         let kind = match &e {
             CoreError::Invalid(_) => CommandErrorKind::InvalidValue,
             CoreError::NotFound(_) => CommandErrorKind::NotFound,
-            CoreError::Policy(_) | CoreError::Unsupported(_) => CommandErrorKind::Refused,
+            CoreError::Policy(_) => CommandErrorKind::Refused,
             CoreError::Vendor(_) => CommandErrorKind::Cli,
             CoreError::Io(_) => CommandErrorKind::Platform,
         };
@@ -119,7 +119,6 @@ impl CommandError {
             CoreError::Invalid(t)
             | CoreError::NotFound(t)
             | CoreError::Policy(t)
-            | CoreError::Unsupported(t)
             | CoreError::Vendor(t)
             | CoreError::Io(t) => t.clone(),
         };
@@ -670,7 +669,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::Pty,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Working,

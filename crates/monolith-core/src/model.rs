@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::capabilities::TransportKind;
 use crate::ids::{ItemId, ProfileId, ProjectId, ProviderId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
 
 /// One signed-in vendor identity with its own config folder (brief 5.1).
@@ -160,7 +159,6 @@ pub enum BlockKind {
     Permission,
     Question,
     Auth,
-    Dialog,
     Other,
 }
 
@@ -168,12 +166,12 @@ pub enum BlockKind {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", tag = "state", content = "kind")]
 pub enum SessionStatus {
-    /// Process started; the vendor has not confirmed the session yet (pre-SessionStart).
+    /// Process started; the vendor has not confirmed the session yet.
     Starting,
-    /// At the prompt.
+    /// No turn runs.
     Idle,
     Working,
-    /// Waiting on the user (dialog, approval, question).
+    /// Waiting on the user (approval, question).
     Blocked(BlockKind),
     /// Running in the vendor's background supervisor.
     Background,
@@ -181,8 +179,8 @@ pub enum SessionStatus {
     Failed,
 }
 
-/// One vendor conversation hosted by a Monolith session; the TUI can switch
-/// conversations inside one process (brief A.9).
+/// One vendor conversation of a Monolith session; a chat can move on to another one
+/// (brief A.9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -201,7 +199,6 @@ pub struct Session {
     pub profile_id: ProfileId,
     pub project_id: ProjectId,
     pub worktree_id: Option<WorktreeId>,
-    pub transport: TransportKind,
     pub vendor_sessions: Vec<VendorSessionRef>,
     pub title: String,
     pub status: SessionStatus,
@@ -322,7 +319,6 @@ mod tests {
             profile_id: ProfileId::new("ab12cd34"),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: "a".into(),
                 transcript_path: None,

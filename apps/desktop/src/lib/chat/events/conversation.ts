@@ -184,7 +184,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
   userPrompt: ({ p, base, event }) => ({
     ...base,
     type: 'userPrompt',
-    text: text(p.text) || text(p.prompt),
+    text: text(p.text),
     attachments: attachments(p.attachments, event.sessionId),
     queued: p.queued === true,
   }),

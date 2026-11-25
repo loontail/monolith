@@ -62,8 +62,6 @@ export interface TailFacts {
   last: ChatItem | undefined;
   /** The chat has no items at all. */
   empty: boolean;
-  /** A stored terminal chat: nothing resumes it. */
-  readOnly?: boolean;
   /** Its events could not be read (CU-20): the tail offers Reload, not "Send a message". */
   attachFailed?: boolean;
 }
@@ -83,7 +81,6 @@ export function tailRow(f: TailFacts): ListRow | null {
   if (f.state === 'starting') return row('starting');
   // A running turn shows on the activity line (W3-01a), not as a row.
   if (f.running && (f.state === 'working' || f.state === 'needsYou' || f.turnOpen)) return null;
-  if (f.readOnly) return null;
   if (f.empty) return row('empty');
   if (!f.running && !f.turnOpen) return row('exited');
   return null;

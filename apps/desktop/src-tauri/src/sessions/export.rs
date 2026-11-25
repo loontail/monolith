@@ -262,9 +262,7 @@ pub(crate) fn file_name(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{
-        EventSource, ProfileId, ProjectId, ProviderId, SessionId, SessionStatus, TransportKind, VendorSessionRef,
-    };
+    use monolith_core::{EventSource, ProfileId, ProjectId, ProviderId, SessionId, SessionStatus, VendorSessionRef};
 
     fn session(title: &str) -> Session {
         Session {
@@ -273,7 +271,6 @@ mod tests {
             profile_id: ProfileId::new("ab12cd34"),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
                 transcript_path: None,

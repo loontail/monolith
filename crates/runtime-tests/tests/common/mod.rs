@@ -16,7 +16,7 @@ use monolith_adapter_claude::signin::SignInVerdict;
 use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
 use monolith_core::{
     Event, EventKind, EventStream, Paths, Profile, Project, ProjectId, ProviderId, Session, SessionHandle,
-    SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
+    SessionStatus, StartSession, Timestamp, VendorSessionRef,
 };
 
 pub mod chat;
@@ -190,7 +190,6 @@ impl Harness {
             profile_id: profile.id.clone(),
             project_id: self.project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: monolith_adapter_claude::adapter::new_vendor_session_id(),
                 transcript_path: None,

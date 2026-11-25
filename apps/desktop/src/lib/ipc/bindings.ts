@@ -1307,7 +1307,7 @@ export type BaseOption_Serialize = {
 	upstream: string | null,
 };
 
-export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
+export type BlockKind = "permission" | "question" | "auth" | "other";
 
 /**  Why an address is refused. `as_str` is the stable code in events and logs. */
 export type BlockReason = 
@@ -2322,7 +2322,7 @@ export type EpubPreview_Serialize = {
 
 export type Event = Event_Serialize | Event_Deserialize;
 
-export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
+export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "statusChanged" } | { type: "userPrompt" } | 
 /**  A streamed piece of assistant text (*transient*: live channel only). */
 { type: "agentTextDelta" } | { type: "agentText" } | 
 /**  A streamed piece of a thinking block (*transient*: live channel only). */
@@ -2387,7 +2387,11 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
  *  anything (hard constraint 11).
  */
-export type EventSource = "hook" | "mod" | "otel" | "statusline" | "osc" | "stream" | "transcript" | "pty" | 
+export type EventSource = 
+/**  The bridge's hook route. */
+"hook" | 
+/**  The chat's own stream. */
+"stream" | 
 /**  Produced by Monolith itself (user actions, lifecycle). */
 "app";
 
@@ -2401,7 +2405,7 @@ export type Event_Deserialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw?: Value | null,
 };
 
@@ -2415,7 +2419,7 @@ export type Event_Serialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw: Value | null,
 };
 
@@ -3288,7 +3292,7 @@ export type InstalledView = {
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
 
 export type InteractionAnswer_Deserialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId?: string | null,
 	formValues?: Value | null,
 	message?: string | null,
@@ -3306,7 +3310,7 @@ export type InteractionAnswer_Deserialize = {
 };
 
 export type InteractionAnswer_Serialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId: string | null,
 	formValues: Value | null,
 	message: string | null,
@@ -3873,8 +3877,6 @@ export type LineageLink = {
 	/**  It is still in Monolith (a deleted parent's events are gone with it). */
 	exists: boolean,
 	archived: boolean,
-	/**  A chat from the terminal days. */
-	terminal: boolean,
 	/**  The parent's stored events up to this seq belong to the branch's history. */
 	upToSeq: number,
 	/**  When the chat after it in the list was branched from it. */
@@ -6221,11 +6223,11 @@ export type SessionStarted = {
 };
 
 export type SessionStatus = 
-/**  Process started; the vendor has not confirmed the session yet (pre-SessionStart). */
+/**  Process started; the vendor has not confirmed the session yet. */
 { state: "starting" } | 
-/**  At the prompt. */
+/**  No turn runs. */
 { state: "idle" } | { state: "working" } | 
-/**  Waiting on the user (dialog, approval, question). */
+/**  Waiting on the user (approval, question). */
 { state: "blocked"; kind: BlockKind } | 
 /**  Running in the vendor's background supervisor. */
 { state: "background" } | { state: "exited" } | { state: "failed" };
@@ -6236,7 +6238,6 @@ export type Session_Deserialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId?: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Deserialize[],
 	title: string,
 	status: SessionStatus,
@@ -6264,7 +6265,6 @@ export type Session_Serialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Serialize[],
 	title: string,
 	status: SessionStatus,
@@ -6784,13 +6784,6 @@ export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Deserialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -6810,13 +6803,6 @@ export type TerminalEvent_Deserialize =
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -6893,19 +6879,6 @@ export type TextMeta = {
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
-
-export type TransportKind = 
-/**
- *  A chat in the vendor's TUI (before the structured chats): stored rows only, read-only,
- *  continued as a branch.
- */
-"pty" | 
-/**  Structured stdio JSON (e.g. `claude -p` stream-json, ADR 0008). */
-"streamJson" | 
-/**  A long-lived app server (e.g. `codex app-server`, Appendix C). */
-"appServer" | 
-/**  Agent Client Protocol (Appendix C). */
-"acp";
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
@@ -7082,14 +7055,14 @@ export type UsageViewReads = {
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
@@ -7098,8 +7071,8 @@ export type VendorSessionRef_Deserialize = {
 };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,

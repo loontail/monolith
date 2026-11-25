@@ -25,8 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use monolith_core::{
-    CoreError, Profile, Project, ProjectId, ProviderId, Session, SessionStatus, StartSession, TransportKind,
-    VendorSessionRef,
+    CoreError, Profile, Project, ProjectId, ProviderId, Session, SessionStatus, StartSession, VendorSessionRef,
 };
 use serde_json::Value;
 
@@ -96,7 +95,6 @@ impl ClaudeAdapter {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: new_vendor_session_id(),
                 transcript_path: None,

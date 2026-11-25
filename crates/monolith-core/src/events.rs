@@ -11,14 +11,10 @@ use crate::ids::{ItemId, SessionId, Timestamp, TurnId};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum EventSource {
+    /// The bridge's hook route.
     Hook,
-    Mod,
-    Otel,
-    Statusline,
-    Osc,
+    /// The chat's own stream.
     Stream,
-    Transcript,
-    Pty,
     /// Produced by Monolith itself (user actions, lifecycle).
     App,
 }
@@ -30,7 +26,6 @@ pub enum EventKind {
     SessionCreated,
     ProcessStarted,
     VendorSessionStarted,
-    VendorSessionEnded,
     StatusChanged,
     UserPrompt,
     /// A streamed piece of assistant text (*transient*: live channel only).
@@ -128,7 +123,6 @@ impl EventKind {
             EventKind::SessionCreated => Stored,
             EventKind::ProcessStarted => Stored,
             EventKind::VendorSessionStarted => Stored,
-            EventKind::VendorSessionEnded => Stored,
             EventKind::StatusChanged => Stored,
             EventKind::UserPrompt => Stored,
             EventKind::AgentTextDelta => Transient,
@@ -196,7 +190,7 @@ pub struct Event {
     pub kind: EventKind,
     pub payload: serde_json::Value,
     pub source: EventSource,
-    /// The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2).
+    /// The vendor payload, only where keeping it is allowed.
     pub raw: Option<serde_json::Value>,
 }
 

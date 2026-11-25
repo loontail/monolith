@@ -551,7 +551,7 @@ describe('SessionsStore', () => {
       status: { state: 'working' },
       ts: expect.any(Number),
     });
-    emit([event('titleChanged', { title: ' Fix CI ' })]);
+    emit([event('chatRenamed', { title: ' Fix CI ' })]);
     expect(live?.title).toBe('Fix CI');
   });
 

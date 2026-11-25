@@ -26,9 +26,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use monolith_core::{
-    AuthOwner, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event, EventKind, EventSource,
-    InstallCandidate, Installation, Paths, PolicyEffect, PolicyView, Profile, ProfileId, ProjectId, ProviderId,
-    ProviderInfo, ProviderPolicy, Session, SessionId, StartSession, TransportKind, Worktree,
+    CommandSpec, CoreError, Event, EventKind, EventSource, InstallCandidate, Installation, Paths, PolicyEffect,
+    PolicyView, Profile, ProfileId, ProjectId, Session, SessionId, StartSession, Worktree,
 };
 use monolith_pty::{EventSink, PtyConfig, PtySession};
 use serde_json::json;
@@ -243,7 +242,6 @@ pub fn error_code(e: &CoreError) -> Option<&str> {
         CoreError::Invalid(t)
         | CoreError::NotFound(t)
         | CoreError::Policy(t)
-        | CoreError::Unsupported(t)
         | CoreError::Vendor(t)
         | CoreError::Io(t) => t.as_str(),
     };
@@ -1167,32 +1165,6 @@ pub fn add_dir_args(dirs: &[String]) -> (Vec<String>, Vec<String>) {
     (args, skipped)
 }
 
-/// The Claude Code provider (hard constraint 6: a plain-text name next to a neutral glyph).
-pub fn provider_info() -> ProviderInfo {
-    ProviderInfo {
-        id: ProviderId::new(crate::PROVIDER_ID),
-        name: "Claude Code".into(),
-        transports: vec![TransportKind::StreamJson],
-        capabilities: Capabilities {
-            profiles: true,
-            subagents: true,
-            background_work: true,
-            interactions: true,
-            // W3-12: Branch chat (same account).
-            fork: true,
-            resume: true,
-            rate_limits: true,
-            structured_chat: true,
-        },
-        policy: ProviderPolicy {
-            auth_owner: AuthOwner::VendorCli,
-            credential_access: CredentialAccess::Forbidden,
-            // `-p` in any output format is the Agent SDK via the CLI (B2 SDK-01; ADR 0008).
-            surfaces: vec![(TransportKind::StreamJson, BillingSurface::Programmatic)],
-        },
-    }
-}
-
 /// A new Monolith session id: 12 characters from the profile-id alphabet (short ids keep
 /// runtime and transcript paths short, brief §6.4).
 pub fn new_session_id() -> Result<SessionId, AdapterError> {
@@ -1247,7 +1219,6 @@ mod tests {
         for arg in fork_args(src, own) {
             assert!(!crate::structured::FORBIDDEN_FLAGS.contains(&arg.as_str()), "{arg}");
         }
-        assert!(provider_info().capabilities.fork, "same-account branches (W3-12)");
     }
 
     /// W2-06 (cli-features B10): each folder of a chat's list is one `--add-dir`.
@@ -1300,7 +1271,6 @@ mod tests {
                 profile_id: ProfileId::new("ab12cd34"),
                 project_id: ProjectId::new("p"),
                 worktree_id: None,
-                transport: TransportKind::StreamJson,
                 vendor_sessions: vec![],
                 title: String::new(),
                 status: SessionStatus::Starting,
@@ -1385,6 +1355,5 @@ mod tests {
         assert_eq!(id.as_str().len(), 12);
         assert!(plugin::is_safe_id(id.as_str()));
         assert!(uuid::Uuid::parse_str(&new_vendor_session_id()).is_ok());
-        assert_eq!(provider_info().policy.surface(TransportKind::StreamJson), BillingSurface::Programmatic);
     }
 }

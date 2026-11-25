@@ -6,8 +6,8 @@
 //! Interaction answers echo only what the vendor offered: an "always" option is exactly
 //! one `permission_suggestions` entry with its own destination as the scope; nothing is
 //! synthesized; the only change ever made to a suggestion is the destination of a rule
-//! the user re-scoped on the card themselves ([`DecisionContext::choose_scope`], structured
-//! chats, user decision 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
+//! the user re-scoped on the card themselves (docs/design/chat-structured.md §3, user decision
+//! 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
 //! answers or the unchanged ExitPlanMode input; no answer ever carries `displayContent`,
 //! `additionalContext` or rewritten tool arguments (hard constraint 9).
 
@@ -75,16 +75,10 @@ pub struct DecisionContext<'a> {
     pub managed_rules_only: bool,
     /// The user enabled bypass for this session and policy allows it (brief A.2).
     pub bypass_available: bool,
-    /// The card lets the user pick where an "allow" rule suggestion is saved
-    /// (docs/design/chat-structured.md §3): such options list the other rule destinations in
-    /// `scopes`, and an answer may name one of them.
-    pub choose_scope: bool,
-    /// A question may be answered in the user's own words ("Other…"). V1 saw it on the stdio
-    /// permission host (spike-v1.md, b1-main:67).
-    pub question_free_text: bool,
 }
 
-/// The longest answer in the user's own words (characters).
+/// The longest answer to a question in the user's own words ("Other…", spike-v1.md,
+/// b1-main:67), in characters.
 pub const MAX_FREE_TEXT: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -97,7 +91,7 @@ struct QuestionSpec {
 #[derive(Clone, Debug, PartialEq)]
 enum Origin {
     Permission { suggestions: Vec<(String, Value)> },
-    Question { questions_raw: Value, questions: Vec<QuestionSpec>, free_text: bool },
+    Question { questions_raw: Value, questions: Vec<QuestionSpec> },
     Plan { tool_input: Value, mode_options: Vec<(String, Value)> },
     Elicitation { url: Option<String>, keys: Option<Vec<String>> },
 }
@@ -217,13 +211,11 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
             if dirs.is_empty() {
                 return None;
             }
-            match (kind, dest, ctx.choose_scope) {
+            match (kind, dest) {
                 // A chat keeps it in its Folders list and passes it as `--add-dir` from the
                 // next start on (docs/design/chat-structured.md §3); the card shows the path.
-                ("addDirectories", "session", true) if dirs.len() == 1 => {
-                    "Allow, and add this folder to the chat".into()
-                }
-                ("addDirectories", "session", true) => "Allow, and add these folders to the chat".into(),
+                ("addDirectories", "session") if dirs.len() == 1 => "Allow, and add this folder to the chat".into(),
+                ("addDirectories", "session") => "Allow, and add these folders to the chat".into(),
                 _ => {
                     let verb = if kind == "addDirectories" { "add" } else { "remove" };
                     format!("Allow, and {verb} {} {phrase}", dirs.join(", "))
@@ -240,7 +232,9 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
         Some(dest),
         Some(serde_json::to_string(sugg).unwrap_or_default()),
     );
-    if ctx.choose_scope && is_allow_rule(sugg) {
+    // Where an "allow" rule is saved is the user's pick: the suggested scope first, then the
+    // others (docs/design/chat-structured.md §3).
+    if is_allow_rule(sugg) {
         opt.scopes = std::iter::once(dest)
             .chain(RULE_DESTINATIONS.iter().copied().filter(|d| *d != dest))
             .map(str::to_string)
@@ -270,10 +264,9 @@ fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
         .collect()
 }
 
-/// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question,
-/// restricted to the offered labels, or, with `free_text`, one of them or the user's own
-/// words (`anyOf` of the label enum and a bounded string).
-fn question_form(input: &Value, questions: &[QuestionSpec], free_text: bool) -> Value {
+/// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question, one of
+/// the offered labels or the user's own words (`anyOf` of the label enum and a bounded string).
+fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
     let raw = input.get("questions").and_then(Value::as_array);
     let mut props = Map::new();
     let mut required = Vec::new();
@@ -286,12 +279,10 @@ fn question_form(input: &Value, questions: &[QuestionSpec], free_text: bool) -> 
             .flatten()
             .map(|o| Value::String(s(o, "description").unwrap_or("").to_string()))
             .collect();
-        let labels = json!({ "type": "string", "enum": q.labels });
-        let choice = if free_text {
-            json!({ "anyOf": [labels, { "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT }] })
-        } else {
-            labels
-        };
+        let choice = json!({ "anyOf": [
+            { "type": "string", "enum": q.labels },
+            { "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT },
+        ] });
         let mut prop = if q.multi {
             json!({ "type": "array", "items": choice, "uniqueItems": true, "minItems": 1 })
         } else {
@@ -348,7 +339,7 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             let questions = parse_questions(&input);
             let mut req = request(ctx, InteractionKind::Question, tool, Value::Object(payload));
             if let Some(q) = &questions {
-                req.form = Some(question_form(&input, q, ctx.question_free_text));
+                req.form = Some(question_form(&input, q));
                 req.options.push(option("submit", "Submit answers".into(), OptionKind::AllowOnce, None, None));
             }
             req.options.push(option("decline", "Decline".into(), OptionKind::Deny, None, None));
@@ -357,7 +348,6 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
                 origin: Origin::Question {
                     questions_raw: input.get("questions").cloned().unwrap_or(Value::Null),
                     questions: questions.unwrap_or_default(),
-                    free_text: ctx.question_free_text,
                 },
             })
         }
@@ -409,12 +399,12 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             req.options.push(option("allow-once", "Allow once".into(), OptionKind::AllowOnce, None, None));
             let mut offered: Vec<(String, Value)> = Vec::new();
             for (i, sugg) in suggestions.iter().enumerate() {
-                // With the scope picker, one option per rule set: the same rules suggested
-                // for another destination are a scope the picker already offers.
+                // One option per rule set: the same rules suggested for another destination
+                // are a scope the picker already offers.
                 let same_rules = |o: &Value| {
                     is_allow_rule(o) && o.get("rules") == sugg.get("rules") && o.get("behavior") == sugg.get("behavior")
                 };
-                if ctx.choose_scope && is_allow_rule(sugg) && offered.iter().any(|(_, o)| same_rules(o)) {
+                if is_allow_rule(sugg) && offered.iter().any(|(_, o)| same_rules(o)) {
                     continue;
                 }
                 if let Some(opt) = suggestion_option(i, sugg, ctx) {
@@ -494,7 +484,7 @@ fn elicitation_output(action: &str, content: Option<Value>) -> Value {
 
 /// The response body for the user's answer, or `None` for an answer without an option.
 pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> Result<Option<Value>, AnswerError> {
-    if answer.is_hand_back() {
+    if answer.is_unanswered() {
         return Ok(None);
     }
     let option_id = answer.option_id.as_deref().ok_or(AnswerError::UnknownOption(String::new()))?;
@@ -529,7 +519,7 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                 permission_output(json!({ "behavior": "allow", "updatedPermissions": [sugg] }))
             }
         },
-        Origin::Question { questions_raw, questions, free_text } => match option_id {
+        Origin::Question { questions_raw, questions } => match option_id {
             "submit" => {
                 let values =
                     answer.form_values.as_ref().and_then(Value::as_object).ok_or(AnswerError::MissingFormValues)?;
@@ -546,9 +536,6 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                         return Err(AnswerError::Invalid(format!("q{i} has no answer")));
                     }
                     for c in chosen.iter().filter(|c| !q.labels.iter().any(|l| l == **c)) {
-                        if !*free_text {
-                            return Err(AnswerError::Invalid(format!("{c:?} is not an offered option of q{i}")));
-                        }
                         if c.trim().is_empty() || c.chars().count() > MAX_FREE_TEXT {
                             return Err(AnswerError::Invalid(format!("the answer to q{i} is empty or too long")));
                         }
@@ -703,13 +690,11 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
-            choose_scope: false,
-            question_free_text: false,
         };
         let p =
             map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } }), &d)
                 .unwrap();
-        assert_eq!(answer_body(&p, &InteractionAnswer::hand_back()), Ok(None));
+        assert_eq!(answer_body(&p, &InteractionAnswer::default()), Ok(None));
         assert!(map_decision("Stop", &json!({}), &d).is_none());
         assert!(map_decision("PermissionRequest", &json!({}), &d).is_none());
     }

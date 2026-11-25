@@ -42,14 +42,6 @@ pub enum LoginMode {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalEvent {
-    /// The program set the terminal title. Not sent at present: the sign-in output is
-    /// never parsed (brief §3.2).
-    #[allow(dead_code)]
-    #[serde(rename_all = "camelCase")]
-    Title { title: String },
-    /// Not sent at present (see `Title`).
-    #[allow(dead_code)]
-    Bell,
     /// The sign-in process runs (sent first, for both modes).
     #[serde(rename_all = "camelCase")]
     Started { mode: LoginMode },

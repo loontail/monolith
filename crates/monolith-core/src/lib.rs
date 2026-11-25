@@ -1,11 +1,9 @@
 //! monolith-core: the vendor-neutral heart of Monolith (docs/brief.md 6.2-6.4).
 //!
-//! Domain model, normalized events, interaction requests, the session handle, capability
-//! flags, paths and log redaction. No IO: callers pass in environment values, time and
-//! randomness. UI and other crates branch on capabilities, never on vendor names (6.2).
+//! Domain model, normalized events, interaction requests, the session handle, paths and log
+//! redaction. No IO: callers pass in environment values, time and randomness.
 
 pub mod adapter;
-pub mod capabilities;
 pub mod error;
 pub mod events;
 pub mod extensions;
@@ -23,9 +21,6 @@ pub mod search;
 pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
-pub use capabilities::{
-    AuthOwner, BillingSurface, Capabilities, CredentialAccess, ProviderInfo, ProviderPolicy, TransportKind,
-};
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
 pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};

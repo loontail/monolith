@@ -17,7 +17,6 @@ export function chat(
       profileId: 'work1234',
       projectId,
       worktreeId: null,
-      transport: 'pty',
       vendorSessions: [],
       title: `Chat ${id}`,
       status: { state: 'idle' },

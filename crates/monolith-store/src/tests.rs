@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use monolith_core::{
     BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind,
-    PolicyFlags, ProviderId, RepoInfo, RequestId, TransportKind, TurnId, VendorSessionRef,
+    PolicyFlags, ProviderId, RepoInfo, RequestId, TurnId, VendorSessionRef,
 };
 use serde_json::json;
 
@@ -44,7 +44,6 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         profile_id: ProfileId::new(profile),
         project_id: ProjectId::new(project),
         worktree_id: None,
-        transport: TransportKind::Pty,
         vendor_sessions: vec![VendorSessionRef {
             vendor_session_id: format!("vendor-{id}"),
             transcript_path: Some(PathBuf::from(format!(r"D:\monolith-test\{id}.jsonl"))),
@@ -155,7 +154,6 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         "sessions",
         "events",
         "interactions",
-        "rate_limits",
         "search_docs",
         "search_fts",
         "attachments",
@@ -178,43 +176,6 @@ fn failed_migration_rolls_back_to_previous_version() -> TestResult {
     assert_eq!(half, 0);
     let fixed = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER);"];
     assert_eq!(migrations::migrate_with(&mut conn, &fixed)?, 2);
-    Ok(())
-}
-
-#[test]
-fn the_started_identity_migration_keeps_old_rows_and_copies_the_column() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("monolith.sqlite");
-    // A version-1 database with a session stored before `startedIdentity` existed.
-    {
-        let mut conn = Connection::open(&path)?;
-        assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
-        conn.execute(
-            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES ('alpha', 'claude', 'Work', '#4f9fd5', 1, ?1)",
-            [serde_json::to_string(&profile("alpha", "Work", 1))?],
-        )?;
-        conn.execute(
-            "INSERT INTO projects (id, path, path_key, data) VALUES ('p1', 'C:\\w', 'c:\\w', ?1)",
-            [serde_json::to_string(&project("p1", r"C:\w"))?],
-        )?;
-        let mut old = serde_json::to_value(session("s1", "alpha", "p1", 1000))?;
-        old.as_object_mut().unwrap().remove("startedIdentity");
-        conn.execute(
-            "INSERT INTO sessions (id, provider_id, profile_id, project_id, transport, title, status, created_at, data)
-             VALUES ('s1', 'claude', 'alpha', 'p1', 'pty', 'Session s1', 'idle', 1000, ?1)",
-            [old.to_string()],
-        )?;
-    }
-    let store = Store::open(&path)?;
-    assert_eq!(store.schema_version()?, migrations::LATEST);
-    let s1 = store.get_session(&sid("s1"))?.unwrap();
-    assert_eq!(s1.started_identity, None, "an old row has none until the startup pass fills it");
-    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE started_identity IS NULL"), 1);
-    store.upsert_session(&Session { started_identity: Some("0a1b2c3d4e5f60718293a4b5".into()), ..s1 })?;
-    assert_eq!(store.get_session(&sid("s1"))?.unwrap().started_identity.as_deref(), Some("0a1b2c3d4e5f60718293a4b5"));
-    let column: String =
-        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
-    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
     Ok(())
 }
 
@@ -325,14 +286,9 @@ fn profile_crud() -> TestResult {
 }
 
 #[test]
-fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> TestResult {
+fn deleting_a_profile_needs_its_sessions_gone() -> TestResult {
     let store = seeded()?;
     let alpha = ProfileId::new("alpha");
-    // A row of a version that still recorded limits there.
-    store.lock().execute(
-        "INSERT INTO rate_limits (profile_id, rate_window, used_pct, resets_at, observed_at) VALUES ('alpha', 'fiveHour', 10.0, NULL, 1)",
-        [],
-    )?;
     assert!(matches!(store.delete_profile(&alpha), Err(StoreError::Invalid(_))));
     assert!(store.get_profile(&alpha)?.is_some());
 
@@ -340,7 +296,6 @@ fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> Tes
     store.delete_session(&sid("s2"))?;
     store.delete_profile(&alpha)?;
     assert_eq!(store.get_profile(&alpha)?, None);
-    assert_eq!(count(&store, "SELECT count(*) FROM rate_limits"), 0);
     store.delete_profile(&alpha)?;
     assert_eq!(store.list_profiles()?.len(), 1);
     Ok(())
@@ -478,10 +433,13 @@ fn session_crud_and_updates() -> TestResult {
         started_at: Timestamp(1500),
     });
     s1.worktree_id = Some("wt-1".into());
-    s1.transport = TransportKind::StreamJson;
+    s1.started_identity = Some("0a1b2c3d4e5f60718293a4b5".into());
     store.upsert_session(&s1)?;
     let back = store.get_session(&sid("s1"))?.unwrap();
     assert_eq!(back, s1);
+    let column: String =
+        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
+    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
     assert_eq!(back.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("vendor-s1-b"));
     Ok(())
 }
@@ -622,7 +580,7 @@ fn events_round_trip_and_page_in_order() -> TestResult {
         item_id: Some(ItemId::new("item-1")),
         kind: EventKind::Other("vendor.custom".to_string()),
         payload: json!({ "text": "hello", "nested": [1, { "a": null }], "ru": "привет" }),
-        source: EventSource::Mod,
+        source: EventSource::Stream,
         raw: Some(json!({ "vendor": "shape" })),
     };
     assert_eq!(store.append_event(&mut first)?, 1);
@@ -806,13 +764,10 @@ fn interactions_projection() -> TestResult {
     assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![b2.clone()]);
 
     store.upsert_interaction(&b2, InteractionState::Expired)?;
-    store.upsert_interaction(&c, InteractionState::HandedBack)?;
+    store.upsert_interaction(&c, InteractionState::Answered)?;
     assert!(store.open_interactions(None)?.is_empty());
     assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3);
-    assert_eq!(
-        count(&store, "SELECT count(*) FROM interactions WHERE state = 'handedBack' AND kind = 'permission'"),
-        1
-    );
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE state = 'answered' AND kind = 'permission'"), 1);
 
     let moved = InteractionRequest { session_id: sid("s3"), ..b2 };
     assert!(matches!(store.upsert_interaction(&moved, InteractionState::Open), Err(StoreError::Invalid(_))));

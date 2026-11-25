@@ -24,7 +24,6 @@ function item(id = 's1', patch: Partial<SessionListItem['session']> = {}): Sessi
       profileId: 'p',
       projectId: 'proj',
       worktreeId: null,
-      transport: 'streamJson',
       vendorSessions: [
         { vendorSessionId: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e', transcriptPath: null, startedAt: 1 },
       ],
@@ -265,12 +264,9 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(branch).toHaveBeenCalledTimes(2);
   });
 
-  it('a terminal chat’s dialog says the branch goes on with it as a chat', () => {
-    const { store, chats } = setup();
-    const c = chats.get('s1');
-    if (c) chats.set('s1', { ...c, session: { ...c.session, transport: 'pty' } });
+  it('an unknown chat opens no dialog', () => {
+    const { store } = setup();
     store.askBranch('s1');
-    expect(store.branching?.terminal).toBe(true);
     store.askBranch('nope');
     expect(store.branching?.id).toBe('s1');
   });

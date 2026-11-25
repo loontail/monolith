@@ -65,7 +65,6 @@ pub enum InteractionState {
     Answered,
     /// Timed out, disconnected or the session ended: read-only (brief 8.4).
     Expired,
-    HandedBack,
 }
 
 /// One row of the sidebar projection.
@@ -434,10 +433,9 @@ impl Store {
     ///
     /// `running_subagents` is 0 until the Tasks projection exists (Phase 2): a later
     /// migration adds a `session_tasks` table (one row per background task, kept from the
-    /// task snapshots in `BackgroundTasksChanged` / `TaskListChanged` events, which come
-    /// from OSC 7501 task records and hook `background_tasks`, never from Start/Stop pairs,
-    /// brief 8.5), and this query counts its rows with kind `subagent` in state `running`
-    /// or `requiresAction`.
+    /// task snapshots in `BackgroundTasksChanged` / `TaskListChanged` events, never from
+    /// Start/Stop pairs, brief 8.5), and this query counts its rows with kind `subagent` in
+    /// state `running` or `requiresAction`.
     pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>> {
         let open = enum_text(&InteractionState::Open)?;
         let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;
@@ -737,15 +735,13 @@ fn read_session(conn: &Connection, id: &SessionId) -> Result<Option<Session>> {
 fn write_session(conn: &Connection, session: &Session) -> Result<()> {
     let data = serde_json::to_string(session)?;
     let (status, _) = split_tagged(&session.status, "state", "kind")?;
-    let transport = enum_text(&session.transport)?;
     conn.prepare_cached(
-        "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, transport,
-             title, status, archived, created_at, data, started_identity)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, title,
+             status, archived, created_at, data, started_identity)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
              project_id = excluded.project_id, worktree_id = excluded.worktree_id,
-             parent_session_id = excluded.parent_session_id, transport = excluded.transport,
-             title = excluded.title, status = excluded.status, archived = excluded.archived,
+             parent_session_id = excluded.parent_session_id, title = excluded.title, status = excluded.status, archived = excluded.archived,
              created_at = excluded.created_at, data = excluded.data,
              started_identity = excluded.started_identity",
     )?
@@ -756,7 +752,6 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
         session.project_id.as_str(),
         session.worktree_id.as_ref().map(|w| w.as_str()),
         session.parent_session_id.as_ref().map(SessionId::as_str),
-        transport,
         session.title,
         status,
         session.archived,

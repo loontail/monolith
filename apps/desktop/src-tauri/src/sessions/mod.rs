@@ -21,7 +21,7 @@ use monolith_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatReque
 use monolith_adapter_claude::vendor;
 use monolith_core::{
     Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
-    ProviderId, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession, TransportKind,
+    ProviderId, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
     VendorSessionRef, Worktree, WorktreeId,
 };
 use monolith_store::InteractionState;

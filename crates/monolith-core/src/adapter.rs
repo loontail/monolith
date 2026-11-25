@@ -1,5 +1,4 @@
-//! The session handle every provider's chat implements, and what starts one. The provider
-//! traits themselves are the kit's (`monolith-agent`).
+//! The handle of a running chat, and what starts one (brief 6.3).
 
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -7,7 +6,6 @@ use std::pin::Pin;
 use futures_core::Stream;
 use serde::{Deserialize, Serialize};
 
-use crate::capabilities::TransportKind;
 use crate::error::Result;
 use crate::events::Event;
 use crate::ids::{ProfileId, RequestId, SessionId};
@@ -57,11 +55,10 @@ pub type EventStream = Pin<Box<dyn Stream<Item = Event> + Send>>;
 pub trait SessionHandle: Send + Sync {
     fn session_id(&self) -> &SessionId;
     fn profile_id(&self) -> &ProfileId;
-    fn transport(&self) -> TransportKind;
     /// Normalized core events; each call returns a new subscription.
     fn events(&self) -> EventStream;
     async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> Result<()>;
-    /// The transport's interrupt.
+    /// Ends the running turn.
     async fn interrupt(&self) -> Result<()>;
     /// Graceful stop on a user action (brief 6.5): the vendor's own exit sequence, sent
     /// once, then a bounded wait.

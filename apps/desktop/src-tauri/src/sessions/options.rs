@@ -356,7 +356,7 @@ mod tests {
     /// `session_options` reads back what the next start uses (CU-15, after an app restart).
     #[test]
     fn options_are_kept_only_where_they_apply_and_read_back_for_a_stored_chat() {
-        use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus, TransportKind};
+        use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus};
         let tmp = tempfile::tempdir().unwrap();
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -382,7 +382,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Idle,
