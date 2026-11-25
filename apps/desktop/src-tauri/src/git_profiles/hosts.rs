@@ -377,7 +377,7 @@ impl GitIdentities {
         self.store.database()?.upsert_git_host(&host)?;
         let pending = self.hosts_changed(git, view, &act, &act.profile.id)?;
         tracing::info!(profile = %act.profile.id, host = %host.id, "a Git host was changed");
-        self.saved(&act.profile.id, pending)
+        self.saved(&act.profile.id, pending, Some((git, &*view.ws)))
     }
 
     /// Looks at a host's sign-in, at most every five minutes.
@@ -421,7 +421,7 @@ impl GitIdentities {
             Some(git) => self.hosts_changed(git, view, &act, &act.profile.id)?,
             None => Vec::new(),
         };
-        self.saved(&act.profile.id, pending)
+        self.saved(&act.profile.id, pending, git.map(|g| (g, &*view.ws)))
     }
 
     /// Signs one host out, never another folder's sign-in or the user's own.

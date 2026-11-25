@@ -69,9 +69,9 @@ struct Author {
     signing: Signing,
 }
 
-/// Name, address and signing of a file's settings; `None` when one of the first two is missing.
-fn author(config: &Config, name: Option<&str>) -> Option<Author> {
-    let name = check_author_name(config.get("user.name").or(name)?)?;
+/// Name, address and signing as git reads them; `None` when one of the first two is missing.
+fn author(config: &Config) -> Option<Author> {
+    let name = check_author_name(config.get("user.name")?)?;
     let email = check_author_email(config.get("user.email")?)?;
     Some(Author { name, email, signing: signing(config) })
 }
@@ -112,10 +112,11 @@ fn label_of_file(file: &Path) -> Option<String> {
     check_label(&(first + &chars.as_str().chars().take(39).collect::<String>()))
 }
 
-/// The files the user's own settings include under a condition.
-fn included(config: &Config, home: Option<&Path>) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = Vec::new();
-    for e in config.entries() {
+/// The files the user's own settings include under a condition, each with the place of the
+/// entry that includes it.
+fn included(config: &Config, home: Option<&Path>) -> Vec<(usize, PathBuf)> {
+    let mut out: Vec<(usize, PathBuf)> = Vec::new();
+    for (at, e) in config.entries().iter().enumerate() {
         let key = e.key.to_ascii_lowercase();
         let (true, true, Some(value)) = (key.starts_with("includeif."), key.ends_with(".path"), &e.value) else {
             continue;
@@ -129,8 +130,8 @@ fn included(config: &Config, home: Option<&Path>) -> Vec<PathBuf> {
         };
         // Nothing on another computer is looked at.
         let local = path.is_absolute() && !path.to_string_lossy().starts_with(r"\\");
-        if local && path.is_file() && !out.contains(&path) {
-            out.push(path);
+        if local && path.is_file() && !out.iter().any(|(_, known)| *known == path) {
+            out.push((at, path));
         }
     }
     out
@@ -151,17 +152,22 @@ impl GitIdentities {
         std::fs::create_dir_all(&dir)
             .map_err(|e| CommandError::refused("configReadOnly", format!("no folder for Git profiles: {e}")))?;
         let own = git.user_config(&dir).map_err(crate::git::git_error)?;
-        let Some(first) = author(&own, None) else { return Ok(()) };
+        let Some(first) = author(&own) else { return Ok(()) };
         let mut labels: Vec<String> = Vec::new();
         let machine = self.add_imported(&first, label_of(&first.email).to_string(), true, &mut labels)?;
         self.import_github(git, &own, &machine);
         let mut emails = vec![first.email.to_lowercase()];
-        for file in included(&own, git.home().as_deref()) {
+        for (at, file) in included(&own, git.home().as_deref()) {
             if emails.len() > MAX_INCLUDED {
                 break;
             }
             let Ok(config) = git.file_config(&dir, &file) else { continue };
-            let Some(more) = author(&config, Some(&first.name)) else { continue };
+            // A file of another address; the rest is what git reads where the file applies: the
+            // user's own settings with the file's in its place.
+            if config.get("user.email").is_none() {
+                continue;
+            }
+            let Some(more) = author(&own.with_included(at, &config)) else { continue };
             if emails.contains(&more.email.to_lowercase()) {
                 continue;
             }

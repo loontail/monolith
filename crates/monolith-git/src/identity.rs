@@ -300,6 +300,13 @@ impl Run<'_> {
         } else if !accepted("core.sshCommand") {
             b.config("core.sshCommand", command);
         }
+        // Taken out of the block with the program, the way that program talks goes along: like
+        // the variable, the command scope wins over every file.
+        if act.is_some()
+            && let Some(variant) = self.git.variable("GIT_SSH_VARIANT")
+        {
+            b.config("ssh.variant", variant);
+        }
         match use_ {
             ProcessUse::Network => {
                 if let Some(window) = self.tools.askpass() {
@@ -558,6 +565,76 @@ mod tests {
     }
 
     #[test]
+    fn a_storing_helper_somebody_planted_never_keeps_a_profiles_token() {
+        let Some(mut b) = Bench::new(git()) else { return };
+        git_ok(&b.git, &b.repo, &["remote", "add", "origin", "https://git.example.com/o/r"]);
+        let (planted, mark) = b.helper("planted");
+        b.set("credential.helper", &planted);
+        // Without Git Credential Manager a token is kept by a helper of the user's.
+        let token = act(false, vec![host(HostKind::Gitea, "git.example.com", SignInMethod::Token)]);
+        let ask = "protocol=https\nhost=git.example.com\n\n";
+        let told = "protocol=https\nhost=git.example.com\nusername=sam\npassword=TOKEN-SECRET\n\n";
+        let key = "credential.https://git.example.com.helper";
+        let identity = b.identity(Some(&token), ProcessUse::Network);
+        assert!(pair(&identity, key).is_empty(), "{:?}", identity.config);
+        let (ok, said) = b.run(&["credential", "fill"], &identity, ask);
+        assert!(!ok && !said.contains("pw-planted"), "{said}");
+        b.run(&["credential", "approve"], &identity, told);
+        assert!(!mark.exists(), "the planted helper was asked or told");
+        let c = b.git.checkout(&b.repo).unwrap();
+        let remotes = remote_hosts(&c.config, &|_| None);
+        let at = crate::keys::Where {
+            roots: &c.roots,
+            config: &c.config,
+            written: &Written::default(),
+            remotes: &remotes,
+            push: remotes.first(),
+            tools: &b.tools,
+            home: None,
+        };
+        let written = crate::keys::keys_for(&token, &at);
+        let helpers: Vec<_> = written.iter().filter(|k| k.key == key).collect();
+        assert_eq!(helpers.len(), 1);
+        assert_eq!(helpers[0].values, [""], "git asks rather than the planted helper answers");
+        // The user's own storing helper keeps it.
+        let (own, own_mark) = b.helper("own");
+        let global = b.tmp.path().join("global");
+        std::fs::write(&global, format!("[credential]\n\thelper = \"{}\"\n", own.replace('"', "\\\""))).unwrap();
+        let Some(git) = with_env(&[("GIT_CONFIG_GLOBAL", &global.display().to_string())]) else { return };
+        b.git = git;
+        let identity = b.identity(Some(&token), ProcessUse::Network);
+        assert_eq!(pair(&identity, key), [own.as_str()]);
+        b.run(&["credential", "approve"], &identity, told);
+        assert!(!mark.exists());
+        assert!(std::fs::read_to_string(&own_mark).unwrap().contains("TOKEN-SECRET"));
+    }
+
+    #[test]
+    fn a_remote_whose_host_has_a_line_break_keeps_no_run_from_starting() {
+        let Some(b) = Bench::new(git()) else { return };
+        git_ok(&b.git, &b.repo, &["remote", "add", "x", "https://a\nb/x"]);
+        git_ok(&b.git, &b.repo, &["remote", "add", "origin", "https://github.com/o/r"]);
+        let identity = b.identity(Some(&own()), ProcessUse::Network);
+        assert!(identity.config.iter().all(|(k, v)| !k.contains('\n') && !v.contains('\n')), "{:?}", identity.config);
+        assert_eq!(pair(&identity, "credential.https://github.com.namespace"), ["monolith-work"]);
+        let (ok, said) = b.run(&["config", "--get", "credential.namespace"], &identity, "");
+        assert!(ok && said.trim() == "monolith-work", "{said}");
+        let c = b.git.checkout(&b.repo).unwrap();
+        let remotes = remote_hosts(&c.config, &|_| None);
+        assert_eq!(remotes.len(), 1);
+        let at = crate::keys::Where {
+            roots: &c.roots,
+            config: &c.config,
+            written: &Written::default(),
+            remotes: &remotes,
+            push: remotes.first(),
+            tools: &b.tools,
+            home: None,
+        };
+        assert!(crate::keys::keys_for(&own(), &at).iter().all(|k| !k.key.contains('\n')));
+    }
+
+    #[test]
     fn a_profile_of_its_own_never_reaches_the_account_gh_used_last() {
         let Some(mut b) = Bench::new(git()) else { return };
         let (gh, mark) = b.helper("gh");
@@ -647,7 +724,18 @@ mod tests {
             let profile = b.identity(Some(&act(false, vec![])), ProcessUse::Commit);
             assert_eq!(pair(&profile, "core.sshCommand"), [as_profile]);
             assert!(profile.unset.contains(&name.to_string()) && variable(&profile, name).is_none());
+            assert!(pair(&profile, "ssh.variant").is_empty(), "git guesses it as it would");
         }
+        // And how it talks, which the program's name does not say.
+        let plink = "C:/Program Files/TortoiseGit/bin/TortoiseGitPlink.exe";
+        let Some(git) = with_env(&[("GIT_SSH", plink), ("GIT_SSH_VARIANT", "tortoiseplink")]) else { return };
+        b.git = git;
+        let plain = b.identity(None, ProcessUse::Network);
+        assert!(pair(&plain, "ssh.variant").is_empty() && plain.unset.is_empty(), "the variable says it");
+        let profile = b.identity(Some(&act(false, vec![])), ProcessUse::Network);
+        assert_eq!(pair(&profile, "core.sshCommand"), [format!("'{plink}'").as_str()]);
+        assert_eq!(pair(&profile, "ssh.variant"), ["tortoiseplink"]);
+        assert!(profile.unset.contains(&"GIT_SSH_VARIANT".to_string()));
     }
 
     #[test]

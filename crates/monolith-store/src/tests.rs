@@ -164,6 +164,7 @@ fn the_tables_are_created_once() -> TestResult {
         "git_profiles",
         "git_hosts",
         "git_repos",
+        "browser_profiles",
     ] {
         let found =
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));

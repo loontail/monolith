@@ -19,6 +19,19 @@ pub struct RemoteHost {
     pub org: Option<String>,
 }
 
+/// A name a host can have: nothing unseen or that turns text around, no space, no quote, and
+/// nothing an option begins with. Git refuses every command once a key holds a line break.
+fn is_plain(name: &str) -> bool {
+    let odd = |c: char| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c,
+                '"' | '\'' | '`' | '\\' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    !name.is_empty() && !name.starts_with('-') && !name.chars().any(odd)
+}
+
 /// A host's name and port.
 fn split_port(host: &str) -> (String, Option<u16>) {
     match host.rsplit_once(':') {
@@ -67,6 +80,10 @@ impl RemoteHost {
             }
             n => n.strip_suffix(".visualstudio.com").map(str::to_string),
         };
+        // Both become part of keys of git's settings and of what helpers are told.
+        if !is_plain(&name) || org.as_deref().is_some_and(|o| !is_plain(o)) {
+            return None;
+        }
         Some(RemoteHost { protocol: url.protocol, name, port, org })
     }
 
@@ -241,6 +258,19 @@ mod tests {
         }
         for none in ["http://h/x", "C:/repos/r", "../r", "git://h/x", "ext::sh"] {
             assert_eq!(of(none), None, "{none}");
+        }
+        // Nothing that cannot stand in a key of git's settings or a line of a helper's.
+        for odd in [
+            "https://a\nb/x",
+            "https://a\rb/x",
+            "https://a b/x",
+            "https://a\"b/x",
+            "https://\u{202e}moc.buhtig/o/r",
+            "ssh://git@-oProxyCommand=x/o/r",
+            "https://dev.azure.com/ac\nme/p/_git/r",
+            "git@ssh.dev.azure.com:v3/ac me/p/r",
+        ] {
+            assert_eq!(of(odd), None, "{odd:?}");
         }
     }
 

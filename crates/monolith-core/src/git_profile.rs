@@ -472,7 +472,8 @@ pub enum IdentitySource {
     Inherited,
     /// Git's own e-mail here is a profile's.
     Matched,
-    /// Git's own name and e-mail, which no profile has.
+    /// Git's own name and e-mail: no profile has them, or the user chose git's own settings for
+    /// the repository.
     Own,
     /// Git has no identity here.
     None,
@@ -623,6 +624,9 @@ pub struct GitAssignment {
 pub enum AssignmentState {
     /// Nothing is assigned: git's own e-mail is the profile's, and the repository was listed.
     Seen,
+    /// Nothing is assigned, and nothing ever is but by the user's pick: the user chose git's own
+    /// settings, whichever profile its e-mail is.
+    Own,
     Applied,
     /// Not written yet.
     Pending,
@@ -631,12 +635,18 @@ pub enum AssignmentState {
 }
 
 impl AssignmentState {
-    const ALL: [AssignmentState; 4] =
-        [AssignmentState::Seen, AssignmentState::Applied, AssignmentState::Pending, AssignmentState::Writing];
+    const ALL: [AssignmentState; 5] = [
+        AssignmentState::Seen,
+        AssignmentState::Own,
+        AssignmentState::Applied,
+        AssignmentState::Pending,
+        AssignmentState::Writing,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             AssignmentState::Seen => "seen",
+            AssignmentState::Own => "own",
             AssignmentState::Applied => "applied",
             AssignmentState::Pending => "pending",
             AssignmentState::Writing => "writing",
@@ -649,7 +659,7 @@ impl AssignmentState {
 
     /// The repository has the profile, whether it could be written or not.
     pub fn assigned(self) -> bool {
-        self != AssignmentState::Seen
+        !matches!(self, AssignmentState::Seen | AssignmentState::Own)
     }
 }
 
@@ -818,6 +828,7 @@ mod tests {
         }
         assert_eq!(AssignmentState::parse("x"), None);
         assert!(!AssignmentState::Seen.assigned() && AssignmentState::Writing.assigned());
+        assert!(!AssignmentState::Own.assigned() && AssignmentState::Pending.assigned());
         assert_eq!(SigningFormat::parse("x509"), Some(SigningFormat::X509));
         assert_eq!(SigningFormat::parse("pgp"), None);
         let source = AssignmentSource::Superproject("k".into());

@@ -13,6 +13,7 @@ export { default as Spinner } from './Spinner.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
 export { default as Chips } from './Chips.svelte';
+export { default as ColorDots } from './ColorDots.svelte';
 export { default as Radio } from './Radio.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as Segmented } from './Segmented.svelte';
@@ -32,6 +33,7 @@ export const Tooltip = { Provider: TooltipProvider };
 
 export { default as AccountAvatar } from './AccountAvatar.svelte';
 export { default as BrandMark } from './BrandMark.svelte';
+export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostBadge } from './HostBadge.svelte';
 export { default as ProfileRing } from './ProfileRing.svelte';
@@ -45,6 +47,53 @@ export { default as Keys } from './Keys.svelte';
 export { default as MonoText } from './MonoText.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
+
+export * as ContextMenu from './menu/context-menu';
+export * as Menu from './menu/menu';
+export * as PickList from './pick-list-parts';
+export * as Popover from './popover-parts';
+export { PickControl, type PickOptions } from './pick.svelte';
+
+export { default as ConfirmDialog } from './ConfirmDialog.svelte';
+export { default as Dialog } from './Dialog.svelte';
+export { default as Window } from './Window.svelte';
+
+export { default as AddRow } from './AddRow.svelte';
+export { default as BarRow } from './BarRow.svelte';
+export { default as CardList } from './CardList.svelte';
+export { default as DetailRow } from './DetailRow.svelte';
+export { default as FileRow } from './FileRow.svelte';
+export { default as ItemRow } from './ItemRow.svelte';
+export { default as KeyValueRow } from './KeyValueRow.svelte';
+export { default as KidList } from './KidList.svelte';
+export { default as KidRow } from './KidRow.svelte';
+export { default as LogRow } from './LogRow.svelte';
+export { default as MasterRow } from './MasterRow.svelte';
+export { default as NavRow } from './NavRow.svelte';
+export { default as SettingRow } from './SettingRow.svelte';
+export { default as TreeLines } from './TreeLines.svelte';
+export { default as TreeRow } from './TreeRow.svelte';
+
+export { default as Bar } from './Bar.svelte';
+export { default as PageBody } from './PageBody.svelte';
+export { default as PanelBody } from './PanelBody.svelte';
+export { default as ResizeHandle } from './ResizeHandle.svelte';
+export { default as StickyFoot } from './StickyFoot.svelte';
+export { default as Tabs } from './Tabs.svelte';
+
+export { default as DecisionBox } from './DecisionBox.svelte';
+export { default as DecisionFrame } from './DecisionFrame.svelte';
+export { default as EmptyState } from './EmptyState.svelte';
+export { default as ErrorState } from './ErrorState.svelte';
+export { default as LoadingState } from './LoadingState.svelte';
+export { default as Notice } from './Notice.svelte';
+export { default as NoticeCard } from './NoticeCard.svelte';
+export { default as QuestionStrip } from './QuestionStrip.svelte';
+export { default as Strip } from './Strip.svelte';
+
+export { default as CodeBlock } from './CodeBlock.svelte';
+export { default as DiffRow } from './DiffRow.svelte';
+export { default as DiffRows } from './DiffRows.svelte';
 
 export { fullText } from './text';
 export type * from './types';

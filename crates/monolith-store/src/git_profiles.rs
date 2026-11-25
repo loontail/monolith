@@ -289,13 +289,18 @@ mod tests {
         let applied = row("k1", Some("a"), AssignmentState::Applied);
         store.upsert_git_repo(&applied)?;
         store.upsert_git_repo(&row("k2", Some("a"), AssignmentState::Seen))?;
+        // Git's own settings, which the user chose.
+        let own = row("k3", None, AssignmentState::Own);
+        store.upsert_git_repo(&own)?;
         assert_eq!(store.git_repo("k1")?, Some(applied.clone()));
         assert_eq!(store.git_repos_of(&GitProfileId::new("a"))?.len(), 2);
         store.delete_git_profile(&GitProfileId::new("a"))?;
         store.delete_git_profile(&GitProfileId::new("a"))?;
         assert_eq!(store.git_repo("k2")?, None, "only seen");
         assert_eq!(store.git_repo("k1")?, Some(GitRepoRow { profile_id: None, ..applied }));
-        assert_eq!(store.git_repo_rows()?.len(), 1);
+        assert_eq!(store.git_repo("k3")?, Some(own));
+        assert_eq!(store.git_repo_rows()?.len(), 2);
+        store.delete_git_repo("k3")?;
         store.delete_git_repo("k1")?;
         store.delete_git_repo("k1")?;
         assert!(store.git_repo_rows()?.is_empty());

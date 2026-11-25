@@ -5,6 +5,8 @@ import GroupHeading from './dropdown-menu-group-heading.svelte';
 import Group from './dropdown-menu-group.svelte';
 import Item from './dropdown-menu-item.svelte';
 import Portal from './dropdown-menu-portal.svelte';
+import RadioGroup from './dropdown-menu-radio-group.svelte';
+import RadioItem from './dropdown-menu-radio-item.svelte';
 import Separator from './dropdown-menu-separator.svelte';
 import Shortcut from './dropdown-menu-shortcut.svelte';
 import SubContent from './dropdown-menu-sub-content.svelte';
@@ -21,6 +23,8 @@ export {
   GroupHeading,
   Item,
   Portal,
+  RadioGroup,
+  RadioItem,
   Root,
   Separator,
   Shortcut,

@@ -162,7 +162,7 @@ impl GitIdentities {
             profile.signing.key = Some(chosen.key.clone());
         }
         if profile == before.profile {
-            return self.saved(id, Vec::new());
+            return self.saved(id, Vec::new(), Some((git, &*view.ws)));
         }
         self.store.database()?.upsert_git_profile(&profile)?;
         let after = ActAs { profile, ..before.clone() };
@@ -170,7 +170,7 @@ impl GitIdentities {
         let pending = self.reapply(git, &view.ws, (&before, &after), &rows);
         tracing::info!(profile = %id, on, "a Git profile's signing was changed");
         self.changed(true, super::Touched::All);
-        self.saved(id, pending)
+        self.saved(id, pending, Some((git, &*view.ws)))
     }
 
     /// Makes an Ed25519 key in the `.ssh` folder; its comment is the profile's e-mail.
