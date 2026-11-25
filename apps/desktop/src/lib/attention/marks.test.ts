@@ -4,15 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { LiveTask } from '$lib/chat/events';
 import { en } from '$lib/i18n/en';
 import { chat } from '$lib/testing';
-import {
-  agentsWorking,
-  CHAT_MARKS,
-  chatMark,
-  MARK_NAME,
-  markName,
-  strongest,
-  type LiveFacts,
-} from './marks';
+import { agentsWorking, CHAT_MARKS, chatMark, MARK_NAME, markName, strongest, type LiveFacts } from './marks';
 
 const live = (...kinds: LiveTask['kind'][]): LiveFacts => ({
   parts: {
