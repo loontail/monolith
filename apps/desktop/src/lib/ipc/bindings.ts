@@ -8079,7 +8079,8 @@ export type WorktreePlan = WorktreePlan_Serialize | WorktreePlan_Deserialize;
 export type WorktreePlan_Deserialize = {
 	/**
 	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
-	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 *  `repoUnknown`, `repoRefused`, `hooksUntrusted`, `gitMissing`, `gitTooOld`,
+	 *  `gitUnusable`, `gitFailed`; `None` when one can.
 	 */
 	problem?: string | null,
 	problemDetail?: string | null,
@@ -8120,7 +8121,8 @@ export type WorktreePlan_Deserialize = {
 export type WorktreePlan_Serialize = {
 	/**
 	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
-	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 *  `repoUnknown`, `repoRefused`, `hooksUntrusted`, `gitMissing`, `gitTooOld`,
+	 *  `gitUnusable`, `gitFailed`; `None` when one can.
 	 */
 	problem: string | null,
 	problemDetail: string | null,

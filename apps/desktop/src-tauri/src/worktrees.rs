@@ -167,6 +167,9 @@ fn checkout_of(
         .repo_roots(&folder)
         .map_err(git_error)?
         .ok_or_else(|| CommandError::refused("notARepository", "the project folder is not inside a git repository"))?;
+    if [&roots.top_level, &roots.git_dir, &roots.common_dir].into_iter().any(|folder| view.refuses(folder)) {
+        return Err(CommandError::refused("repoRefused", "Monolith does not open this repository's folder"));
+    }
     let top = normalize_cwd(&roots.top_level).unwrap_or(roots.top_level);
     let subdir = relative(&folder, &top);
     Ok(Checkout { folder, top, subdir })
@@ -219,7 +222,8 @@ pub struct ForeignWorktree {
 #[serde(rename_all = "camelCase")]
 pub struct WorktreePlan {
     /// Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
-    /// `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+    /// `repoUnknown`, `repoRefused`, `hooksUntrusted`, `gitMissing`, `gitTooOld`,
+    /// `gitUnusable`, `gitFailed`; `None` when one can.
     pub problem: Option<String>,
     pub problem_detail: Option<String>,
     /// The `git.exe` that runs (absolute) and its version.
@@ -1060,6 +1064,30 @@ mod tests {
         assert_eq!(check_blocking(&f.rt, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
     }
 
+    /// A repository inside that `.gitmodules` does not list: git says nothing of the work in it,
+    /// and the folder would take it along.
+    #[test]
+    fn work_in_a_repository_inside_blocks_the_removal_whatever_lists_it() {
+        let Some(f) = fixture() else { return };
+        let git = f.rt.git.git(&f.rt).unwrap();
+        plain_repo(&git, f.tmp.path(), &f.repo.join("linked"));
+        f.git(&f.repo, &["add", "linked"]);
+        f.git(&f.repo, &["commit", "-q", "-m", "linked"]);
+        trust_project(&f);
+        let w = create(&f).worktree;
+        let inside = w.path.join("linked");
+        f.git(&w.path, &["clone", "-q", &f.repo.join("linked").display().to_string(), "linked"]);
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert!(check.can_remove, "nothing is lost yet: {:?}", check.checks);
+        std::fs::write(inside.join("notes.md"), "new\n").unwrap();
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert_eq!(check_of(&check, "submodules").items, ["linked"]);
+        assert!(!check.can_remove);
+        let err = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("worktreeNotClean"));
+        assert!(inside.join("notes.md").is_file());
+    }
+
     /// F18 (V1, c4-enterworktree:41): EnterWorktree leaves `.claude\worktrees\<name>` on the
     /// branch `worktree-<name>`, locked. The dialog names it; one inside the worktree blocks.
     #[test]
@@ -1230,6 +1258,17 @@ mod tests {
     #[test]
     fn plans_say_why_no_worktree_can_be_made() {
         let Some(f) = fixture() else { return };
+        // A folder whose repository the workspace guard refuses.
+        let secret = f.tmp.path().join("dh").join("scratch").join("secret");
+        plain_repo(&f.rt.git.git(&f.rt).unwrap(), f.tmp.path(), &secret);
+        let pointed = f.tmp.path().join("pointed");
+        std::fs::create_dir_all(&pointed).unwrap();
+        std::fs::write(pointed.join(".git"), format!("gitdir: {}\n", secret.join(".git").display())).unwrap();
+        let refused = Project { id: ProjectId::new("p3"), name: "pointed".into(), path: pointed, repo: None };
+        f.rt.db().unwrap().upsert_project(&refused).unwrap();
+        let plan = plan_blocking(&f.rt, &f.view, &refused.id, None).unwrap();
+        assert_eq!(plan.problem.as_deref(), Some("repoRefused"));
+        assert!(plan.checkout.is_none() && plan.bases.is_empty(), "nothing of it is named");
         let plain = f.repo.parent().unwrap().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
         let other = Project { id: ProjectId::new("p2"), name: "plain".into(), path: plain, repo: None };
