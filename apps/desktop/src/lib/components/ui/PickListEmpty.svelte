@@ -10,7 +10,7 @@
 </script>
 
 {#if control.count === 0 && !control.loading}
-  <div class="flex min-h-9 items-center px-2.5 text-muted" aria-live="polite">
+  <div class="flex min-h-9 items-center px-2.5 py-1.5 wrap-anywhere text-muted" aria-live="polite">
     {text ?? t('ui.nothingMatches')}
   </div>
 {/if}

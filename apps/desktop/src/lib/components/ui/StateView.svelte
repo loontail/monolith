@@ -7,13 +7,13 @@
       scale: {
         page: {
           root: 'flex min-h-0 flex-1 flex-col items-center justify-center gap-3.5 px-6 pb-[60px] text-center',
-          title: 'text-page leading-normal',
+          title: 'max-w-full text-page leading-normal wrap-anywhere',
           text: 'max-w-[440px] wrap-anywhere',
           actions: 'justify-center',
         },
         panel: {
           root: 'flex flex-col items-start p-4 text-left',
-          title: 'font-semibold',
+          title: 'font-semibold wrap-anywhere',
           text: 'mt-1 mb-3 wrap-anywhere',
         },
         row: {
@@ -68,7 +68,10 @@
 <div {...rest} {role} data-state-view={of} class={cn(s.root(), className)}>
   {#if of === 'loading'}
     {#if scale === 'panel'}
-      <span class="flex items-center gap-2 text-muted"><Spinner />{@render say()}</span>
+      <span class="flex max-w-full items-center gap-2 text-muted">
+        <Spinner />
+        <span class="min-w-0 wrap-anywhere">{@render say()}</span>
+      </span>
     {:else}
       <Spinner size={scale === 'page' ? 22 : 12} />
       <span class={s.text()}>{@render say()}</span>

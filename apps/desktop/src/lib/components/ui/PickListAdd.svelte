@@ -4,6 +4,7 @@
   import { cn } from '$lib/utils';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
+  import { fullText } from './text';
   import type { PickAddProps } from './types';
 
   let { value = 'ui.add', label, onselect }: PickAddProps = $props();
@@ -33,5 +34,5 @@
   {@attach () => control.add(value, id, false)}
 >
   <Plus size={16} class="shrink-0" />
-  <span class="truncate">{label}</span>
+  <span class="truncate" use:fullText>{label}</span>
 </div>
