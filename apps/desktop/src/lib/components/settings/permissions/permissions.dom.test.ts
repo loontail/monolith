@@ -91,7 +91,7 @@ describe('the page', () => {
     );
   });
 
-  it('says that it reads, and why it could not', async () => {
+  it('says that it reads, and why it could not; "Try again" keeps the focus while it reads', async () => {
     let answer: (v: Awaited<ReturnType<PermissionsPort['list']>>) => void = () => {};
     port.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
     await open();
@@ -99,8 +99,72 @@ describe('the page', () => {
     answer({ status: 'error', error: { kind: 'storage', code: null, message: 'no database' } });
     await settle();
     expect(text(card('allow'))).toContain('The rules could not be read: no database');
-    await click(card('allow').querySelector('button') as HTMLElement);
+    const again = card('allow').querySelector('button') as HTMLButtonElement;
+    expect(again.textContent?.trim()).toBe('Try again');
+    port.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    again.focus();
+    await click(again);
+    expect(card('allow').querySelector('button')).toBe(again);
+    expect(again.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(again);
+    answer(ok(view([row('Bash(git push:*)')])));
+    await settle();
     expect(text(card('allow'))).toBe('git push * All projects');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove git push *');
+  });
+
+  it('the focus stays where the user took it while the rules were read again', async () => {
+    port.list.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', code: null, message: 'no database' },
+    });
+    await open();
+    let answer: (v: Awaited<ReturnType<PermissionsPort['list']>>) => void = () => {};
+    port.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const again = card('allow').querySelector('button') as HTMLButtonElement;
+    again.focus();
+    await click(again);
+    const account = $('[data-settings-account]');
+    account.focus();
+    answer(ok(view([row('Bash(git push:*)')])));
+    await settle();
+    expect(text(card('allow'))).toBe('git push * All projects');
+    expect(document.activeElement).toBe(account);
+  });
+
+  it('says that the accounts are on their way, why they could not be read, and has none only when read', async () => {
+    const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue([]);
+    const ready = vi.spyOn(accounts, 'ready', 'get').mockReturnValue(false);
+    const list = vi.spyOn(runtime().profiles, 'list').mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'unavailable', code: 'offline', message: 'the runtime is not there' },
+    });
+    try {
+      await open();
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+      expect($('[data-settings-page]').textContent).not.toContain('No AI accounts');
+      // A stand-in is not watched: the page is shown again on what the store knows.
+      await cleanup();
+      ready.mockRestore();
+      await accounts.load();
+      await open();
+      expect(text($('[data-rules-accounts]'))).toBe(
+        'AI accounts could not be read the runtime is not there Try again',
+      );
+      await click($('[data-rules-accounts] button'));
+      await settle();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(accounts.failed).toBeNull();
+      expect(text($('[data-rules-accounts]'))).toBe('No AI accounts Add an account');
+      expect(document.activeElement?.textContent?.trim()).toBe('Add an account');
+      expect(port.list).not.toHaveBeenCalled();
+    } finally {
+      live.mockRestore();
+      ready.mockRestore();
+      list.mockRestore();
+    }
   });
 
   it('another account is read anew', async () => {

@@ -23,6 +23,7 @@ export class RulesStore {
   /** The rules were read; those of another account are not shown meanwhile. */
   ready = $state(false);
   loading = $state(false);
+  /** Why the last read failed; it stays while the rules are read again. */
   error = $state.raw<CommandError | null>(null);
   items = $state.raw<readonly RuleItem[]>([]);
   problems = $state.raw<readonly FileProblem[]>([]);
@@ -42,6 +43,7 @@ export class RulesStore {
   async open(profileId: ProfileId): Promise<void> {
     this.profileId = profileId;
     this.ready = false;
+    this.error = null;
     this.items = [];
     this.problems = [];
     this.truncated = false;
@@ -55,6 +57,7 @@ export class RulesStore {
     this.profileId = null;
     this.ready = false;
     this.loading = false;
+    this.error = null;
     this.items = [];
     this.problems = [];
   }
@@ -65,7 +68,6 @@ export class RulesStore {
     if (!profileId) return;
     const turn = ++this.#turn;
     this.loading = true;
-    this.error = null;
     const result = await call(() => this.#deps.rt().permissions.list(profileId));
     if (turn !== this.#turn) return;
     this.loading = false;
@@ -73,6 +75,7 @@ export class RulesStore {
       this.error = result.error;
       return;
     }
+    this.error = null;
     this.items = merged(this.items, result.data, () => ++this.#lastKey);
     this.problems = result.data.problems;
     this.truncated = result.data.truncated;

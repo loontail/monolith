@@ -95,8 +95,26 @@ describe('RulesStore', () => {
     const { store } = make({ list });
     await store.open('p1');
     expect([store.ready, store.error?.code]).toEqual([false, 'storage']);
-    await store.read();
+    // The reason stays while it reads again, so that "Try again" stays where it is.
+    const again = store.read();
+    expect([store.loading, store.error?.code]).toEqual([true, 'storage']);
+    await again;
     expect([store.ready, store.error]).toEqual([true, null]);
+  });
+
+  it("another account, or the page's end, forgets why the last read failed", async () => {
+    const list = vi.fn<PermissionsPort['list']>(async () => refused('storage'));
+    const { store } = make({ list });
+    await store.open('p1');
+    list.mockImplementation(async () => ok(view()));
+    const next = store.open('p2');
+    expect(store.error).toBeNull();
+    await next;
+    list.mockImplementation(async () => refused('storage'));
+    await store.read();
+    expect(store.error?.code).toBe('storage');
+    store.close();
+    expect(store.error).toBeNull();
   });
 
   it('a removal names the rule as it was read; Undo names the removal', async () => {

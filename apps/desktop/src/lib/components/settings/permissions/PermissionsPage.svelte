@@ -1,8 +1,9 @@
 <script lang="ts">
   // Settings, Permissions (docs/design/redesign/context-tools.md 2.9): the rules that allow, ask about
   // and deny, of every project, of one project and of the organization. X takes a rule out of the file
-  // it stands in; Undo puts it back. They are read from the files when the page opens.
-  import { untrack } from 'svelte';
+  // it stands in; Undo puts it back. They are read from the files when the page opens. Until the
+  // accounts are known it says so, and where they could not be read, why.
+  import { tick, untrack } from 'svelte';
   import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { placeKey, LIST_LABELS, ruleGroups } from '$lib/permissions/model';
@@ -10,6 +11,8 @@
   import { accounts, rules, settingsAccount, ui } from '$lib/stores';
   import { fileName, problemText, refusalText } from '$lib/tools/file';
   import AccountPick from '../AccountPick.svelte';
+  import Late from '../Late.svelte';
+  import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import RuleRow from './RuleRow.svelte';
 
@@ -36,6 +39,35 @@
   let reading = $derived(rules.loading && !rules.ready);
 
   const STATE = 'in-data-card:min-h-[42px] in-data-card:px-3.5';
+  let retrying = $state(false);
+
+  /**
+   * The first control of what was read takes the focus from "Try again", else the page does; not when
+   * the user went on elsewhere meanwhile.
+   */
+  async function handOn(from: Element | null, within: string): Promise<void> {
+    await tick();
+    const now = document.activeElement;
+    if (now !== from && now !== document.body && now !== null) return;
+    const next = document.querySelector<HTMLElement>(`[data-settings-page] ${within} button:not(:disabled)`);
+    (next ?? document.querySelector<HTMLElement>('#settings-page'))?.focus();
+  }
+
+  /** "Try again" of the accounts keeps the focus while they are read. */
+  async function readAccounts(): Promise<void> {
+    const from = document.activeElement;
+    retrying = true;
+    await accounts.load();
+    retrying = false;
+    if (accounts.failed === null) await handOn(from, '');
+  }
+
+  /** "Try again" of the rules: the same, and then the first rule's X has it. */
+  async function readRules(): Promise<void> {
+    const from = document.activeElement;
+    await rules.read();
+    if (rules.ready) await handOn(from, '[data-rules]');
+  }
 
   function shown(problem: FileProblem): string | undefined {
     const not = rules.notShown;
@@ -47,8 +79,19 @@
 <SettingsPage title={t('settings.nav.permissions')}>
   {#snippet actions()}<AccountPick />{/snippet}
   {#if id === null}
-    {#if accounts.ready}
-      <CardList density="settings">
+    {#if !accounts.ready}
+      <Late><LoadingState scale="page" /></Late>
+    {:else if accounts.failed !== null}
+      <CardList density="settings" data-rules-accounts>
+        <RowState
+          label={t('settings.nav.aiAccounts')}
+          busy={retrying}
+          failed={accounts.failed}
+          onretry={() => void readAccounts()}
+        />
+      </CardList>
+    {:else}
+      <CardList density="settings" data-rules-accounts>
         <SettingRow label={t('permissions.noAccounts')}>
           <Button size="sm" onclick={() => ui.showSection('aiAccounts')}>
             {t('permissions.addAccount')}
@@ -59,15 +102,16 @@
   {:else}
     {#each groups as group, i (group.list)}
       <CardList label={t(LIST_LABELS[group.list])} density="settings" data-rules={group.list}>
-        {#if i === 0 && reading}
-          <LoadingState scale="row" class={STATE} text={t('permissions.reading')} />
-        {:else if i === 0 && rules.error && !rules.ready}
+        {#if i === 0 && rules.error && !rules.ready}
+          <!-- Busy while it reads again: the button stays, and so does the focus. -->
           <ErrorState
             scale="row"
             class={STATE}
             text={t('permissions.notRead', { reason: rules.error.message })}
-            actions={[{ label: t('ui.tryAgain'), onclick: () => void rules.read() }]}
+            actions={[{ label: t('ui.tryAgain'), busy: rules.loading, onclick: () => void readRules() }]}
           />
+        {:else if i === 0 && reading}
+          <LoadingState scale="row" class={STATE} text={t('permissions.reading')} />
         {:else}
           {#each group.items as item (item.key)}
             <RuleRow {item} />
