@@ -71,6 +71,22 @@ export const scenes = {
   }),
   'terminal-failed': mock(`${OPEN},terminal-refused`, (page) => pause(page, 700)),
   'terminal-none': mock(`${OPEN},terminal-none`, (page) => pause(page, 700)),
+  // Its one action: Settings, at the row of the shell.
+  'terminal-none-settings': checked('terminal-none-settings', `${OPEN},terminal-none`, async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-terminal-place]').getByRole('button', { name: 'Editor and terminal' }).click();
+    await page.locator('[data-setting-row="shell"]').waitFor();
+    await pause(page, 300);
+    same(
+      'Settings at the shell',
+      await page.evaluate(() => {
+        const row = document.querySelector('[data-setting-row="shell"]');
+        const tab = document.querySelector('[data-settings] [role="tab"][aria-selected="true"]');
+        return [tab?.textContent?.trim(), row?.contains(document.activeElement), row?.hasAttribute('data-lit')];
+      }),
+      ['Editor and terminal', true, true],
+    );
+  }),
   'terminal-folder-gone': mock(`${OPEN},terminal-gone`, (page) => pause(page, 900)),
   'terminal-narrow': mock(`${OPEN},panel:files,narrow`, async (page) => {
     await pause(page, 900);
