@@ -363,7 +363,11 @@
                 placeholder={t('file.pop.goTo')}
                 class="w-28"
                 onkeydown={(e) => {
-                  if (e.key === 'Enter') gone();
+                  if (e.key !== 'Enter' || e.isComposing) return;
+                  // The key is the field's: the text it goes to never gets it as a line break.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  gone();
                 }}
               />
             </KeyValueRow>
