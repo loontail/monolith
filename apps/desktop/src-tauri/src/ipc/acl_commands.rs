@@ -76,6 +76,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_delete",
     "session_export_markdown",
     "session_send_now",
+    "sessions_keep",
+    "sessions_unarchive",
     "session_branch",
     "session_lineage",
     "session_lineage_events",

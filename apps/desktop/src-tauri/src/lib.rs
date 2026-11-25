@@ -8,6 +8,7 @@
 //! later problem lands in the (redacted) log.
 
 mod accounts;
+mod archive;
 mod attachments;
 mod autostart;
 mod browser;
@@ -220,6 +221,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             }
             tray::follow_setting(app.handle(), &limit_watch);
             limits::start(app.handle(), &limit_watch);
+            archive::start(app.handle(), &limit_watch);
             Ok(())
         })
         .build(context())

@@ -1,7 +1,8 @@
 //! The chat menu's lifecycle actions (W3-08; docs/design/redesign/chat.md 2.3, 2.15): archive and
 //! unarchive, delete, export as Markdown, and Send now on a queued message. Each command runs only
-//! on the user's click. Archive and export reach no CLI. Send now is a control request and a
-//! message to the chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
+//! on the user's click. Export writes nothing to a CLI; Archive ends an idle process quietly, and
+//! work only after "Stop and archive?" (`stop`). Send now is a control request and a message to the
+//! chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
 //! `session_cancel_queued` (tasks.rs): both use the one `cancel_async_message` path.
 //!
 //! Delete removes the chat from Monolith: its process and its terminal end first (as Stop does),
@@ -15,6 +16,7 @@ use crate::ipc::folders::{PickerSlot, window_handle};
 use crate::platform;
 use export::{ExportMeta, MarkdownExport, file_name};
 use lifecycle::{SendResult, send_result};
+use monolith_adapter_claude::structured::UserAction;
 use options::options_key;
 
 use super::export;
@@ -22,24 +24,68 @@ use super::export;
 /// Stored events read per page while exporting.
 const EXPORT_PAGE: u32 = 2000;
 
-/// Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
-/// Archived section, or comes back. Its process, if one runs, is not touched.
+/// Archive (`true`) or unarchive a chat, on the user's click: it leaves the side bar and the
+/// strip, or comes back. An idle process ends quietly. Work that would stop (a turn, an open card,
+/// background tasks, a schedule, its terminal) is refused with `chatWorking` unless `stop`, the
+/// answer of "Stop and archive?": then it stops first, as Stop does, and the terminal ends.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_archive(
     rt: State<'_, Arc<Runtime>>,
     session_id: SessionId,
     archived: bool,
+    stop: bool,
 ) -> Result<(), CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = rt.db()?;
-        db.get_session(&session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-        db.set_session_archived(&session_id, archived)?;
+    {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+            rt.db()?.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            Ok(())
+        })
+        .await
+        .map_err(CommandError::join)??;
+    }
+    if archived {
+        let terminal = rt.chat_terminals.is_open(&session_id);
+        if terminal && !stop {
+            return Err(working(&["terminal"]));
+        }
+        if let Some(live) = rt.sessions.find(&session_id).filter(|live| live.chat.is_running()) {
+            let by = UserAction::clicked("session_archive");
+            if !live.chat.close_idle(&by).await {
+                if !stop {
+                    let held = live.chat.close_facts().map(|f| f.held_by()).unwrap_or_default();
+                    return Err(working(if held.is_empty() { &["turn"] } else { &held }));
+                }
+                if let Err(e) = live.handle.stop().await {
+                    tracing::debug!(error = %e, "stop before archive");
+                }
+            }
+        }
+        if terminal {
+            let rt = Arc::clone(&rt);
+            let id = session_id.clone();
+            tauri::async_runtime::spawn_blocking(move || rt.chat_terminals.end(&id))
+                .await
+                .map_err(CommandError::join)?;
+        }
+    }
+    let rt2 = Arc::clone(&rt);
+    let id = session_id.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+        rt2.db()?.set_session_archived(&id, archived)?;
         Ok(())
     })
     .await
-    .map_err(CommandError::join)?
+    .map_err(CommandError::join)??;
+    tracing::info!(session = %session_id, archived, "chat archive changed");
+    Ok(())
+}
+
+/// The refusal of an action that would stop work the user did not agree to stop.
+fn working(what: &[&str]) -> CommandError {
+    CommandError::refused("chatWorking", format!("work runs in this chat: {}", what.join(", ")))
 }
 
 /// Delete…: the chat leaves Monolith (module docs). A running process is stopped first,

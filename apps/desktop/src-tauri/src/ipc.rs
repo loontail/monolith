@@ -244,6 +244,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_delete,
             crate::sessions::manage::session_export_markdown,
             crate::sessions::manage::session_send_now,
+            // CH-4: chats not used archive by themselves (archive.rs).
+            crate::archive::sessions_keep,
+            crate::archive::sessions_unarchive,
             // W3-12: Branch chat and the lineage view (sessions/branch.rs).
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
@@ -463,6 +466,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
+            crate::archive::SessionsArchived,
             crate::tray::OpenInbox
         ])
         .error_handling(ErrorHandlingMode::Result)
@@ -571,6 +575,9 @@ mod tests {
             "sessionDelete",
             "sessionExportMarkdown",
             "sessionSendNow",
+            "sessionsKeep",
+            "sessionsUnarchive",
+            "sessionsArchived",
             "sessionOpenTerminal",
             "sessionBranch",
             "sessionLineage",

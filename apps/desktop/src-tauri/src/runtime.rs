@@ -178,6 +178,8 @@ pub struct Runtime {
     pub limits: Arc<crate::limits::LimitWatch>,
     /// The chats open in a terminal now (chat_terminal.rs).
     pub chat_terminals: crate::chat_terminal::ChatTerminals,
+    /// The chats archived when they were not used (archive.rs).
+    pub archive: crate::archive::AutoArchive,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -295,6 +297,7 @@ impl Runtime {
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             chat_terminals: Default::default(),
+            archive: Default::default(),
         })
     }
 
@@ -316,6 +319,7 @@ impl Runtime {
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             chat_terminals: Default::default(),
+            archive: Default::default(),
         })
     }
 
