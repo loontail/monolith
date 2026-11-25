@@ -1,4 +1,4 @@
-// The editor's per-language switches (W4-10; Settings › Language servers, the per-language
+// The editor's per-language switches (W4-10; Settings › Editor and terminal, the per-language
 // panel): code intelligence on or off, and format on save (off by default). Stored as the
 // setting `editor.languages`; a language missing from it is on, without format on save.
 // Which server runs for a language is W4-12's choice (`lsp_set_choice`), shown in the same

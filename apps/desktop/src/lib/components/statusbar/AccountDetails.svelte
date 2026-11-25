@@ -3,7 +3,7 @@
   // range (B2 CLN-13: from `loginExpiresAt` minus 3 days to `loginExpiresAt`, "sign in again
   // by" the earlier date), and its own plan windows as its chats reported them (W3-05's
   // `profile.limits.<id>`). Only this account: it names no other and offers no account
-  // action (C5); the one link opens Settings › Accounts, where signing in again lives.
+  // action (C5); the one link opens Settings › AI accounts, where signing in again lives.
   import { planLabel } from '$lib/accounts/model';
   import { loginExpiry, windowTone, type ExpiryLevel } from '$lib/attention/model';
   import type { RateLimit } from '$lib/chat/events';
