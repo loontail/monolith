@@ -202,6 +202,11 @@ fn set(env: &mut Vec<(String, String)>, name: &str, value: &str) {
 }
 
 impl Git {
+    /// The user's block for a program that is not git: without what redirects or traces it.
+    pub(crate) fn tool_env(&self) -> Vec<(String, String)> {
+        self.base_env().iter().filter(|(k, _)| !scrubbed(k)).cloned().collect()
+    }
+
     /// `git <args>` in `dir`, as `identity`. The only place that builds argv and environment.
     pub fn invocation<S: AsRef<OsStr>>(
         &self,

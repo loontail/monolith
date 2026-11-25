@@ -169,8 +169,8 @@ impl Store {
 mod tests {
     use super::*;
     use monolith_core::{
-        ApiAccess, AssignmentSource, HostKind, HostState, KeyValues, SignInMethod, Signing, SigningFormat, SigningKey,
-        Written,
+        ApiAccess, AssignmentSource, HostKind, HostState, KeyLines, KeyValues, SignInMethod, Signing, SigningFormat,
+        SigningKey, Written,
     };
 
     type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
@@ -226,8 +226,11 @@ mod tests {
                 written: Written {
                     applied: vec![KeyValues::one("user.name", "Sam")],
                     previous: vec![KeyValues { key: "user.name".into(), values: vec![] }],
-                    lines: vec![],
-                    open_end: true,
+                    lines: vec![KeyLines {
+                        key: "user.name".into(),
+                        old: String::new(),
+                        new: "[user]\n\tname = Sam\n".into(),
+                    }],
                 },
                 next: None,
                 problem: Some("configLocked".into()),

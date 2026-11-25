@@ -78,6 +78,24 @@ pub fn git_dir(dir: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+/// The git folder the checkout at `dir` shares with the other worktrees of its repository, as its
+/// own `.git` says. Git is not asked.
+pub fn common_dir(dir: &Path) -> Option<PathBuf> {
+    let git_dir = git_dir(dir)?;
+    let Ok(named) = std::fs::read_to_string(git_dir.join("commondir")) else { return Some(git_dir) };
+    let mut out = PathBuf::new();
+    for part in git_dir.join(crate::native_path(named.trim())).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+    Some(out)
+}
+
 /// The nearest folder from `dir` up that holds a `.git`.
 pub fn nearest(dir: &Path) -> Option<&Path> {
     dir.ancestors().find(|d| has_git(d))
@@ -227,6 +245,8 @@ mod tests {
         let asked = |dir: &Path| git.checkout(dir).unwrap().roots.git_dir.clone();
         for dir in [&repo, &linked] {
             assert!(crate::same_path(&git_dir(dir).unwrap(), &asked(dir)), "{dir:?}");
+            let common = git.checkout(dir).unwrap().roots.common_dir.clone();
+            assert!(crate::same_path(&common_dir(dir).unwrap(), &common), "{dir:?}");
         }
         // Relative, as a submodule's is.
         let sub = repo.join("vendor").join("lib");

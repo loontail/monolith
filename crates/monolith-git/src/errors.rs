@@ -353,7 +353,15 @@ fn transport(text: &str) -> Option<FailureCode> {
         ),
         (
             FailureCode::SignFailed,
-            &["failed to sign the data", "signing failed", "Couldn't load public key", "Couldn't find key in agent"],
+            &[
+                "failed to sign the data",
+                "signing failed",
+                "Couldn't load public key",
+                "Couldn't find key in agent",
+                "No private key found",
+                "agent refused operation",
+                "Load key \"",
+            ],
         ),
         (
             FailureCode::NoIdentity,
@@ -622,6 +630,37 @@ mod tests {
                 "error: gpg failed to sign the data:\nfatal: failed to write commit object",
                 FailureCode::SignFailed,
                 None,
+            ),
+            (
+                "error: Load key \"C:/k\": incorrect passphrase supplied to decrypt private key\n\nfatal: failed to write commit object",
+                FailureCode::SignFailed,
+                None,
+            ),
+            (
+                "error: No private key found for public key \"/c/keys/id.pub\"?\n\nfatal: failed to write commit object",
+                FailureCode::SignFailed,
+                None,
+            ),
+            // The same words on the way to a host are the host's refusal.
+            (
+                "Load key \"C:/k\": invalid format\ngit@git.example.com: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+                FailureCode::SshDenied,
+                Some("git.example.com"),
+            ),
+            (
+                "sign_and_send_pubkey: signing failed for ED25519 \"k\" from agent: agent refused operation\ngit@h.example: Permission denied (publickey).",
+                FailureCode::SshDenied,
+                Some("h.example"),
+            ),
+            (
+                "fatal: Cannot prompt because user interactivity has been disabled.\nfatal: could not read Username for 'https://github.com': terminal prompts disabled",
+                FailureCode::AuthNeeded,
+                Some("github.com"),
+            ),
+            (
+                "remote: Write access to repository not granted.\nfatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 403",
+                FailureCode::AuthDenied,
+                Some("github.com"),
             ),
             ("Author identity unknown\n\n*** Please tell me who you are.", FailureCode::NoIdentity, None),
             ("error: could not lock config file .git/config: File exists", FailureCode::ConfigLocked, None),

@@ -386,11 +386,17 @@ pub struct Written {
     pub applied: Vec<KeyValues>,
     /// Of every applied key; no values: it was not there.
     pub previous: Vec<KeyValues>,
-    /// The line a key's one value stood on, with the comment and the spacing it had: an undo
-    /// gives it back.
-    pub lines: Vec<KeyValues>,
-    /// The file did not end with a line end.
-    pub open_end: bool,
+    /// What the write of a key put in the place of which text: an undo gives the text back with
+    /// the comment and the spacing it had.
+    pub lines: Vec<KeyLines>,
+}
+
+/// The lines of one key before and after it was written (before: empty when it was not there).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyLines {
+    pub key: String,
+    pub old: String,
+    pub new: String,
 }
 
 /// Who gave a repository its profile.
