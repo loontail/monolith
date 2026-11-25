@@ -33,7 +33,6 @@ export const terminal = area(['terminal.'], {
   'terminal.findPrevious': 'Previous match',
   'terminal.findClose': 'Close find',
   'terminal.findNone': 'No results',
-  'terminal.resize': 'Resize the panel',
   'terminal.shell.pwsh': 'PowerShell',
   'terminal.shell.windowsPowerShell': 'Windows PowerShell',
   'terminal.shell.cmd': 'Command Prompt',

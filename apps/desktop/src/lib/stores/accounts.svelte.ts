@@ -4,13 +4,7 @@
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
-import {
-  accountContradiction,
-  defaultProfile,
-  resolveAccount,
-  type AccountInputs,
-  type AccountReason,
-} from '$lib/chats';
+import { accountContradiction, resolveAccount, type AccountInputs, type AccountReason } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
@@ -83,7 +77,7 @@ export class AccountsStore {
   }
 
   /**
-   * The accounts the footer, the composer and the home steps list (profiles.md T2-T4): every
+   * The accounts the composer and the home steps list (profiles.md T2-T4): every
    * account that was not removed, with its live sign-in state (`profiles_list`), never the
    * pin's.
    */
@@ -94,11 +88,6 @@ export class AccountsStore {
   /** The live list is known: the runtime answered once (or there is no runtime to ask). */
   get ready(): boolean {
     return !this.#rt().available || this.#settled;
-  }
-
-  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
-  defaultView(saved: string | null): ProfileView | null {
-    return defaultProfile(this.live, saved);
   }
 
   view(id: ProfileId): ProfileView | undefined {
@@ -116,7 +105,6 @@ export class AccountsStore {
     pick: ProfileId | null,
     project: { id: ProjectId; path: string } | null,
     chats: readonly SessionListItem[],
-    saved: string | null,
   ): AccountInputs<ProfileView> {
     return {
       views: this.list,
@@ -125,7 +113,6 @@ export class AccountsStore {
       projectDefaults: this.settings.projectDefaults,
       rules: this.settings.rules,
       chats,
-      saved,
     };
   }
 

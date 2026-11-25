@@ -260,7 +260,7 @@ pub struct ResolvedCli {
     pub version: Version,
 }
 
-/// What `cli_status` reports for Settings and the status bar.
+/// What `cli_status` reports for Settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliStatus {
     pub installation: Installation,

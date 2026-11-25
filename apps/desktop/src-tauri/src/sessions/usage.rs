@@ -46,7 +46,7 @@ pub struct PlanWindow {
     pub observed_at: Timestamp,
 }
 
-/// A profile's plan limits: one row per window (W3-11's status bar reads them too).
+/// A profile's plan limits: one row per window.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlanLimits {

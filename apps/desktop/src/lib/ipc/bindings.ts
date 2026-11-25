@@ -592,11 +592,12 @@ export const commands = {
 	worktreePlan: (projectId: ProjectId, repo: string | null, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId, repo }, options)),
 	/**
 	 *  Makes the worktree (the user's click in the create dialog): on a new branch from `base`, or
-	 *  on a branch that is there (`base` is not used then). Refused with `trustRequired` until the
-	 *  project folder is trusted, with `worktreeExists` when the branch is there already, with
-	 *  `branchInUse` when another checkout has it, and with git's codes.
+	 *  on a branch that is there (`base` is not used then). `hooks`: the `sha` of each hook the plan
+	 *  showed. Refused with `trustRequired` until the project folder is trusted, with `hooksChanged`
+	 *  when a hook is new or another one since the plan, with `worktreeExists` when the branch is
+	 *  there already, with `branchInUse` when another checkout has it, and with git's codes.
 	 */
-	worktreeCreate: (projectId: ProjectId, repo: string | null, branch: WorktreeBranch, base: string, options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, repo, branch, base }, options)),
+	worktreeCreate: (projectId: ProjectId, repo: string | null, branch: WorktreeBranch, base: string, hooks: string[], options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, repo, branch, base, hooks }, options)),
 	/**
 	 *  Monolith worktrees (of one project, or all), removed ones included (their chats still
 	 *  show the branch).
@@ -616,7 +617,7 @@ export const commands = {
 	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
 	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  (`null`). Only the user's click calls it.
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
@@ -957,7 +958,7 @@ export const commands = {
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
 	/**
 	 *  The hooks each write may run here and the folder's trust (reads only). The write commands
-	 *  take back the names the user confirmed.
+	 *  take back the SHA-256 of each hook the user confirmed, as this showed it.
 	 */
 	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
 	/**  Stages files (the user's click). */
@@ -1179,14 +1180,14 @@ export type AccountMeta_Serialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Deserialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1196,8 +1197,8 @@ export type AccountSettings_Deserialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Serialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1268,16 +1269,25 @@ export type AppInfo_Serialize = {
 	licenses: boolean,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Deserialize = {
 	code: WarningCode,
 	detail?: string | null,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Serialize = {
 	code: WarningCode,
 	detail: string | null,
@@ -3504,6 +3514,8 @@ export type GitHookView = {
 	name: string,
 	/**  The file git runs (`core.hooksPath` resolved). */
 	path: string,
+	/**  SHA-256 of what it holds: the write confirms exactly this. */
+	sha: string,
 };
 
 /**  A host a profile signs in to. */
@@ -3864,6 +3876,8 @@ export type HookView = {
 	name: string,
 	/**  The file git runs (resolved through `core.hooksPath`). */
 	path: string,
+	/**  SHA-256 of what it holds: `worktree_create` takes it back as the user's acceptance. */
+	sha: string,
 };
 
 /**  How a hosted server ended or failed (the second channel next to the messages). */
@@ -5454,7 +5468,15 @@ export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { 
 } & RemovalCheck_Serialize;
 
 /**  What a finished operation left to say. */
-export type OpNote = { kind: "carryConflict" } | { kind: "autostashConflict" } | { kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | { kind: "stopped" };
+export type OpNote = 
+/**  Changes that were brought along did not fit back: they wait in a stash. */
+{ kind: "carryConflict" } | { kind: "autostashConflict" } | 
+/**  Files that hold an AI sign-in stayed out. */
+{ kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | 
+/**  It stopped on conflicts. */
+{ kind: "stopped" } | 
+/**  An undone commit's message, for an empty draft. */
+{ kind: "draft"; message: string };
 
 export type OpResult = OpResult_Serialize | OpResult_Deserialize;
 
@@ -5669,15 +5691,15 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
 };
@@ -7217,10 +7239,16 @@ export type RuntimeStatus_Serialize = {
 	warnings: RuntimeWarning_Serialize[],
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7232,7 +7260,10 @@ export type RuntimeWarning_Deserialize = {
 	detail?: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7608,11 +7639,6 @@ export type SettingKey =
  *  (src/lib/keys/actions.ts).
  */
 "ui.keymap" | 
-/**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
- */
-"ui.defaultProfile" | 
 /**
  *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
  *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.

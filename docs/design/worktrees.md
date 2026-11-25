@@ -13,7 +13,7 @@ A chat whose `Session.worktree_id` names a Monolith worktree (`monolith_core::Wo
 - **Which git, and how it runs:** ADR 0028 ("The engine", "Reads"). The desktop finds it once per run (`git/state.rs`; a failure is tried again next time) and logs the path and version. The minimum is 2.38.
 - **Porcelain only.** `worktree list --porcelain -z`, `status --porcelain=v2 -z --untracked-files=all --ignore-submodules=dirty`, `for-each-ref` with NUL-separated fields, `ls-files -z`, `rev-parse --path-format=absolute`.
 - **Nothing here** fetches, commits, pushes, resets or deletes a branch. The branch stays when the worktree goes.
-- **Hooks.** `git worktree add -b <branch> <path> <commit>` runs `reference-transaction` (the new branch) and `post-checkout`. `Git::hooks_for_add` resolves the hooks folder with `rev-parse --git-path hooks`, which follows `core.hooksPath` (this repository's `.githooks`), and lists those two hooks when present (also `<name>.exe`). `worktree_add` takes a `HookConsent`, which the desktop makes only after `require_trusted` passed for the project folder and the user clicked Create in the dialog that named the hooks.
+- **Hooks.** `git worktree add -b <branch> <path> <commit>` runs `reference-transaction` (the new branch) and `post-checkout`. `Git::hooks` resolves the hooks folder with `rev-parse --git-path hooks`, which follows `core.hooksPath` (this repository's `.githooks`), and lists the hooks `worktree add` may run when present (also `<name>.exe`). `worktree_create` runs only after `require_trusted` passed for the project folder and the user clicked Create in the dialog that named the hooks; the click accepts them as the repository's programs (ADR 0028) by the SHA-256 the plan showed (`HookView.sha`, sent back as `hooks`): a hook that is new or another one since is refused (`hooksChanged`) and the dialog shows the plan again. A program the repository's settings name is refused (`programsNeeded`) until it is allowed in the Git view.
 - **Base.** `--end-of-options <base>^{commit}` resolves the user's branch to a commit id, and `worktree add` gets that id: no upstream is set up, so nothing ties the branch to a remote. An existing branch is taken as it is (`git worktree add <path> <branch>`).
 
 ## Location (`monolith_git::location`)
@@ -79,8 +79,8 @@ Only on a click. The checks (BG-56), each `ok`, `blocks`, `warns` or `unknown`:
 ```rust
 // apps/desktop/src-tauri/src/worktrees.rs (area block "Worktrees" in ipc.rs)
 worktree_plan(project_id, repo: Option<RepoId>) -> WorktreePlan   // reads only; runs no hook
-worktree_create(project_id, repo: Option<RepoId>, branch: WorktreeBranch, base) -> WorktreeCreated
-                                                             // trustRequired, worktreeExists, branchInUse, git codes
+worktree_create(project_id, repo: Option<RepoId>, branch: WorktreeBranch, base, hooks: Vec<sha>) -> WorktreeCreated
+                                                             // trustRequired, hooksChanged, worktreeExists, branchInUse, git codes
                                                              // WorktreeBranch: new { name } | existing { name }
 git_worktree_check(repo, path) -> RemovalCheck               // a worktree Monolith did not make
 worktree_list(project_id: Option<ProjectId>) -> Vec<Worktree> // removed ones included
@@ -111,9 +111,8 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
 - **Create dialog** (`CreateWorktreeDialog.svelte`). It shows the branch and base, the folder, the ports, the git path and version, the hooks git will run with their resolved paths and `core.hooksPath`, the `.worktreeinclude` files, and the CLI's own worktrees (read-only, with the agent-view warning).
   - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
   - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
-- **Header.** `BranchBadge.svelte` (`HEADER_BADGES`) shows the branch, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
+- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
 - **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the CLI's own worktrees of the repository with their branch and lock (V1, F18: EnterWorktree leaves `.claude\worktrees\<name>` on `worktree-<name>`, locked; `CliWorktrees.svelte`, shared with the create dialog; Monolith never unlocks or removes one), the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
-- **Sidebar.** `WorktreeGlyph.svelte` (`CHAT_ROW_SLOTS.glyphs`) is a branch glyph whose title is the branch, on chats under their project (ux-patterns §1.6).
 - Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
 
 ## Dev mocks and snapshots
