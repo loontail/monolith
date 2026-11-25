@@ -84,6 +84,9 @@ impl Chat {
         categories.push(json!({ "id": "free_space", "name": "Free space", "tokens": WINDOW.saturating_sub(total + BUFFER), "color": "#222", "kind": "free" }));
         let project = self.s.cwd.join("CLAUDE.md").display().to_string();
         let user = self.s.config_dir.join("CLAUDE.md").display().to_string();
+        let claude = self.s.cwd.join(".claude");
+        let agent = claude.join("agents").join("reviewer.md").display().to_string();
+        let skill = claude.join("skills").join("release-notes").join("SKILL.md").display().to_string();
         Ok(json!({
             "categories": categories,
             "totalTokens": total,
@@ -101,12 +104,12 @@ impl Chat {
                 { "name": "mcp__issues__create_issue", "serverName": "issues", "tokens": 150, "isLoaded": false }
             ],
             "mcpInstructions": [{ "serverName": "issues", "tokens": 40 }],
-            "agents": [{ "agentType": "reviewer", "source": "projectSettings", "path": "agents/reviewer.md", "tokens": 120 }],
+            "agents": [{ "agentType": "reviewer", "source": "projectSettings", "path": agent, "tokens": 120 }],
             "skills": {
                 "totalSkills": 3, "includedSkills": 2, "tokens": 600,
                 "skillFrontmatter": [
-                    { "name": "release-notes", "source": "projectSettings", "path": "skills/release-notes/SKILL.md", "tokens": 340 },
-                    { "name": "triage", "source": "plugin", "pluginName": "issue-kit", "pluginId": "issue-kit@local", "tokens": 260 }
+                    { "name": "release-notes", "source": "projectSettings", "path": skill, "tokens": 340 },
+                    { "name": "issue-kit:triage-plus", "source": "plugin", "pluginName": "issue-kit", "pluginId": "issue-kit@market", "tokens": 260 }
                 ]
             },
             "autoCompactThreshold": WINDOW - BUFFER,

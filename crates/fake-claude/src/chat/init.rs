@@ -274,10 +274,12 @@ impl Chat {
     /// init `plugins`: the `--plugin-dir` ones, then the loaded installs (installed plugins
     /// load after inline ones).
     fn init_plugins(&self) -> Vec<Value> {
-        let inline = self.s.plugins.iter().map(|p| json!({ "name": p.name, "path": p.root.to_string_lossy() }));
+        let inline = self.s.plugins.iter().map(
+            |p| json!({ "name": p.name, "path": p.root.to_string_lossy(), "source": format!("{}@inline", p.name) }),
+        );
         let installed = self
             .loaded_installs()
-            .map(|i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy() }));
+            .map(|i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy(), "source": i.id }));
         inline.chain(installed).collect()
     }
 
@@ -285,14 +287,15 @@ impl Chat {
     /// manifest, when it names one).
     pub(super) fn plugin_rows(&self) -> Vec<Value> {
         let inline = self.s.plugins.iter().map(|p| {
-            let mut r = json!({ "name": p.name, "path": p.root.to_string_lossy() });
+            let mut r =
+                json!({ "name": p.name, "path": p.root.to_string_lossy(), "source": format!("{}@inline", p.name) });
             if let Some(v) = &p.version {
                 r["version"] = json!(v);
             }
             r
         });
         let installed = self.loaded_installs().map(
-            |i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy(), "version": i.version }),
+            |i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy(), "source": i.id, "version": i.version }),
         );
         inline.chain(installed).collect()
     }
