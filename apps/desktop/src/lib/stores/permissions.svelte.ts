@@ -24,8 +24,8 @@ const EMPTY: ChatRules = { rules: null, error: null, loading: false, notRunning:
 
 export interface PermissionsDeps {
   rt: () => Runtime;
-  /** Shows the chat (when another one is open) with its panel on the Permissions tab. */
-  openTab: (id: SessionId) => void;
+  /** Shows the rules (Settings, Permissions; the open chat's come first). */
+  openRules: () => void;
 }
 
 export class PermissionsStore {
@@ -66,12 +66,12 @@ export class PermissionsStore {
   }
 
   /**
-   * "View rules…" on a card: the chat panel's Permissions tab, filtered to the card's tool.
-   * Opening the tab is what reads (the view's open), not this.
+   * "View rules…" on a card: the rules of its chat, the open one, filtered to the card's tool.
+   * Opening the view is what reads, not this.
    */
-  openFor(sessionId: SessionId, filter: string | null): void {
+  openFor(filter: string | null): void {
     this.filter = filter?.trim() ?? '';
-    this.#deps.openTab(sessionId);
+    this.#deps.openRules();
   }
 
   /** The chat left the app (deleted): its rules go. */

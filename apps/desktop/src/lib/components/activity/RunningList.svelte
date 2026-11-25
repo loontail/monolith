@@ -22,7 +22,7 @@
   import { rowState } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { app, layout, sessions, ui } from '$lib/stores';
+  import { app, sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import StateIcon from '../StateIcon.svelte';
@@ -80,11 +80,7 @@
 
   /** The chat on its Activity tab: the click on a chat's line (a view change). */
   function showChat(chat: SessionListItem): void {
-    layout.use(chat.session.projectId);
-    ui.openChat(chat.session.id, chat.session.projectId);
-    ui.panelTab = 'activity';
-    ui.panelOpen = true;
-    if (layout.panel.chatFolded) layout.patchPanel({ chatFolded: false });
+    ui.openAgents(chat.session.id);
     onclose?.();
   }
 

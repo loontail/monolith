@@ -28,7 +28,7 @@
   import { openRepo } from '$lib/git/open';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import IconButton from '../IconButton.svelte';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import RefusedFolder from '../workspace/RefusedFolder.svelte';
   import ChangeList from './ChangeList.svelte';
   import CommitBox from './CommitBox.svelte';

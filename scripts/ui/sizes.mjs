@@ -2,10 +2,11 @@
 // (docs/design/redesign/design-system.md 2.6, 5.11). One pixel of tolerance: text is not laid out
 // on whole pixels.
 //
-// An entry is `{ w?, h?, radius?, inner?, text?, edges?, at? }`: the element's border box and its top
-// left corner, or with `inner` those of the first element inside it that matches. `text` marks a
-// width that its words make, which holds at the normal text size only; `edges` is how many 1 px lines
-// stand in it, where they are more than two. `at` is a selector for what has no `data-measure`.
+// An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at? }`: the element's border
+// box, its top left corner and its padding, or with `inner` those of the first element inside it that
+// matches. `text` marks a width that its words make and `lines` a height that they make, which hold at
+// the normal text size only; `edges` is how many 1 px lines stand in it, where they are more than two.
+// `at` is a selector for what has no `data-measure`.
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
@@ -175,7 +176,9 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
           };
           if (!want.text || withWords)
             off('width', size.w, want.edges === undefined ? want.w : want.w - want.edges * lost);
-          if (!(want.text && want.inner) || withWords) off('height', size.h, want.h);
+          if (!(want.lines || (want.text && want.inner)) || withWords) off('height', size.h, want.h);
+          if (want.pad !== undefined && style.padding !== want.pad)
+            problems.push(`${name}: padding ${style.padding}, not ${want.pad}`);
           off('radius', Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack), want.radius);
         }
       }

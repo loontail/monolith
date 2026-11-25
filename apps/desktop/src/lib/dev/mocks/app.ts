@@ -6,14 +6,15 @@ export const app: MockArea = {
   flags: {
     empty: 'no accounts, no projects, no chats',
   },
-  api: () => ({
+  api: (world) => ({
     appInfo: async () =>
       okData({
         name: 'Monolith',
         version: '0.1.0',
-        debug: true,
+        // The picture's window is the one people have.
+        debug: !world.flags.has('ref'),
         dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\mock',
-        storage: 'memory',
+        storage: world.flags.has('ref') ? 'database' : 'memory',
         warnings: [],
         build: {
           target: 'x86_64-pc-windows-msvc',

@@ -60,6 +60,7 @@ export const review: ReviewQueue = new ReviewQueue({
 layout.closeHooks = {
   hold: (tabs) => files.hold(tabs),
   closed: (tabs) => files.closed(tabs),
+  dirty: (id) => files.isDirty(id),
 };
 files.closeNow = (ids) => layout.forceClose(ids);
 

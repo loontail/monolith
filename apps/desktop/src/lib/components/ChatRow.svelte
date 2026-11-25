@@ -11,7 +11,6 @@
   import Archive from '@lucide/svelte/icons/archive';
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { showsBackground } from '$lib/activity/aggregates';
   import { rowState, type ChatState } from '$lib/chats';
@@ -36,7 +35,7 @@
     result: 'chat.state.result',
     idle: 'chat.state.idle',
   };
-  let selected = $derived(ui.chatId === item.session.id);
+  let selected = $derived(layout.chatOnScreen === item.session.id);
   let chatState = $derived(rowState(item, ui.unseen.has(item.session.id)));
   let background = $derived(showsBackground(chatState, sessions.activity.backgroundOf(item.session.id)));
   let name = $derived(
@@ -53,13 +52,6 @@
   let busy = $derived(chatActions.busy.has(item.session.id));
   let actions = $derived(menuOpen ? lifecycleActions(item, null, 'row', sessions.available, busy) : []);
   let title = $derived(item.session.title || t('lifecycle.delete.untitled'));
-
-  /** Keeps the chat as a tab of its own in its project's set (W3-13 phase B). */
-  function openInTab(): void {
-    layout.use(item.session.projectId);
-    layout.openChatTab(item.session.id);
-    ui.openChat(item.session.id, item.session.projectId);
-  }
 </script>
 
 <div
@@ -81,12 +73,6 @@
     aria-labelledby="{uid}-name {uid}-glyphs {uid}-trailing"
     data-chat-row={item.session.id}
     onclick={() => ui.openChat(item.session.id, item.session.projectId)}
-    onauxclick={(e) => {
-      if (e.button === 1) {
-        e.preventDefault();
-        openInTab();
-      }
-    }}
   >
     {#if selected}
       <span
@@ -137,10 +123,6 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="start" side="right" sideOffset={8} class="w-64">
-          <DropdownMenu.Item onSelect={openInTab}>
-            <SquareArrowOutUpRight />{t('layout.chatTab.openInTab')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
           <LifecycleMenuItems {actions} onRun={(id) => chatActions.run(id, item.session.id)} />
         </DropdownMenu.Content>
       </DropdownMenu.Root>
