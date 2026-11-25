@@ -884,7 +884,9 @@ class MockGit {
         };
       }
     }
-    if (error) {
+    // What a host refuses of a new repository is said of Publish's answer only.
+    const ofHost = error === 'repoExists' || error === 'cannotCreate';
+    if (error && (!ofHost || (op.op === 'publish' && answer !== null))) {
       this.#outputs.set(id, `error: ${error}\nThe mocks print a second line.\n`);
       await wait(60);
       return {

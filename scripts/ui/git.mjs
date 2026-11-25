@@ -6,7 +6,8 @@ import { mock, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
-const FILE = { h: 38, pad: '0px 4px 0px 13px' };
+// The row's button holds the 13 px before the letter (design-system.md, FileRow; sizes.mjs `file-row`).
+const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
@@ -226,7 +227,7 @@ export const scenes = {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 333, h: 38, pad: '0px 14px 0px 13px' },
+      'git-file': { w: 333, h: 38, pad: '0px' },
       'a fact': { at: '[data-git-details] > section:first-of-type [data-card] > *', w: 333, h: 36 },
     },
   }),
@@ -280,6 +281,11 @@ export const scenes = {
   'git-prs-loading': tab('git-prs:loading'),
   'git-prs-error': tab('git-prs:error'),
   'git-prs-none': tab('git-prs:none'),
+  'git-prs-signin': tab('git-prs:signin'),
+  'git-prs-scope': tab('git-prs:scope', async (page) => {
+    await page.locator('[data-ref-row="prsSignIn"]').hover();
+    await pause(page, 900);
+  }),
   'git-clean-panel': panel('git-clean'),
   'git-local-panel': panel('git-local'),
   'git-worktree-panel': panel('git-worktree'),
@@ -469,6 +475,56 @@ export const scenes = {
     await page.locator('[data-git-address]').fill('https://github.com/sreed/atlas.git');
     await page.getByRole('button', { name: 'Clone', exact: true }).click();
     await pause(page, 600);
+  }),
+  // ---- What reaches a remote ----
+  ...each('git-prompt', ['passphrase', 'pin', 'host'], (kind) =>
+    tab(`git-prompt:${kind}`, async (page) => {
+      await tool(page, 'fetch').click();
+      await page.locator('[role="dialog"], [role="alertdialog"]').waitFor({ timeout: 5000 });
+      await pause(page, 900);
+    }),
+  ),
+  'git-prompt-answered': tab('git-prompt:passphrase', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.locator('[data-git-prompt]').fill('correct horse');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.locator('[data-git-prompt]').waitFor({ state: 'detached', timeout: 5000 });
+    await pause(page, 600);
+  }),
+  'git-prompt-cancelled': tab('git-prompt:host', async (page) => {
+    await tool(page, 'fetch').click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await pause(page, 300);
+  }),
+  'git-dialog-publish-hosts': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-owner': tab('git-local', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Owner' }).click();
+    await page.locator('[role="menu"]').waitFor();
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-none': tab('git-local,git-publish:none', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-failed': tab('git-local,git-publish:failed', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-address]').waitFor({ timeout: 5000 });
+    await pause(page, 400);
+  }),
+  'git-dialog-publish-taken': tab('git-local,git-error:repoExists', async (page) => {
+    await tool(page, 'publish').click();
+    await page.locator('[data-git-publish-name]').waitFor({ timeout: 5000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+    await page.getByText('There is already a repository with this name').waitFor({ timeout: 5000 });
+    await pause(page, 400);
   }),
   'git-dialog-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));

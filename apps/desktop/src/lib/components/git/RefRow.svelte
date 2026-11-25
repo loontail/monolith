@@ -25,6 +25,8 @@
   const t = i18n.t;
 
   let current = $derived(row.kind === 'local' && row.branch.current);
+  /** It says why the pull requests are not there. */
+  let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
   const TONES = { attention: 'text-attention', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
 </script>
@@ -37,10 +39,13 @@
   aria-selected={selected || current}
   class={cn(
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row',
-    selected || current ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg',
+    selected || current
+      ? 'bg-selected text-fg'
+      : warns
+        ? 'text-error over:bg-hover'
+        : 'text-nav over:bg-hover over:text-fg',
     row.kind === 'addRemote' && 'text-muted',
     (row.kind === 'more' || row.kind === 'prsLoading') && 'text-faint',
-    (row.kind === 'prsFailed' || row.kind === 'prsSignIn') && 'text-error',
   )}
   {onclick}
   {ondblclick}
