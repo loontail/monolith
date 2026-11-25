@@ -313,7 +313,7 @@ describe('BufferedTerminal', () => {
 
   it('keeps events for the view and closes on exit', () => {
     const t = new BufferedTerminal(io());
-    t.emit({ type: 'title', title: 'x' });
+    t.emit({ type: 'started', mode: 'console' });
     t.emit({ type: 'exited', exitCode: 0 });
     expect(t.closed).toBe(true);
     const events: string[] = [];
@@ -321,7 +321,7 @@ describe('BufferedTerminal', () => {
       () => {},
       (e) => events.push(e.type),
     );
-    expect(events).toEqual(['title', 'exited']);
+    expect(events).toEqual(['started', 'exited']);
   });
 });
 

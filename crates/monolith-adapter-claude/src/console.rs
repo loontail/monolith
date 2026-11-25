@@ -1,9 +1,8 @@
 //! Pseudo-console spawns with the bundled ConPTY and the inbox fallback (ADR 0002).
 //!
-//! The bundled `conpty.dll` with its `OpenConsole.exe` is preferred: only it passes the
-//! OSC 7501 capability reply to the child. When the files are missing or the bundled
-//! spawn fails, the inbox ConPTY hosts the session instead, OSC 7501 answering is off
-//! (the inbox host drops the reply), and the caller gets a warning to show.
+//! The bundled `conpty.dll` with its `OpenConsole.exe` is preferred: it is current and passes
+//! every sequence through. When the files are missing or the bundled spawn fails, the inbox
+//! ConPTY hosts the terminal instead, and the caller gets the reason.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +14,7 @@ pub enum ConptyPreference {
     /// `conpty.dll` at this absolute path (normally next to `monolith.exe`), falling back
     /// to the inbox ConPTY with a warning.
     Bundled(PathBuf),
-    /// The inbox ConPTY only (OSC 7501 status is unavailable).
+    /// The inbox ConPTY only.
     Inbox,
 }
 
@@ -48,9 +47,8 @@ pub fn bundled_files_present(dll: &Path) -> bool {
             || dir.join("arm64").join("OpenConsole.exe").is_file())
 }
 
-/// Spawns `config` (its `conpty` and `answer_osc7501` fields are set here) with a sink
-/// from `make_sink`; a failed bundled attempt drops its sink and the inbox attempt gets a
-/// fresh one.
+/// Spawns `config` (its `conpty` field is set here) with a sink from `make_sink`; a failed
+/// bundled attempt drops its sink and the inbox attempt gets a fresh one.
 pub fn spawn(
     mut config: PtyConfig,
     preference: &ConptyPreference,
@@ -60,7 +58,6 @@ pub fn spawn(
     if let ConptyPreference::Bundled(dll) = preference {
         if bundled_files_present(dll) {
             config.conpty = ConptySource::Bundled(dll.clone());
-            config.answer_osc7501 = true;
             match PtySession::spawn(config.clone(), make_sink()) {
                 Ok(s) => {
                     let host = s.console_host().to_string();
@@ -77,8 +74,6 @@ pub fn spawn(
         }
     }
     config.conpty = ConptySource::Inbox;
-    // The inbox host drops the reply anyway; never answer through it.
-    config.answer_osc7501 = false;
     let s = PtySession::spawn(config, make_sink())?;
     let host = s.console_host().to_string();
     Ok((s, ConsoleInfo { bundled: false, host, fallback_reason }))

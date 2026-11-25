@@ -342,7 +342,7 @@ describe('the remember options under allowManagedPermissionRulesOnly (W2-12 fixt
     // Without the policy: the rule option and the folder option.
     const before = html(entry(request));
     expect(before).toContain('data-always-option="always-0"');
-    app.sessions = [chat('s9', 'p9', { profileId: 'work1234', transport: 'streamJson' })];
+    app.sessions = [chat('s9', 'p9', { profileId: 'work1234' })];
     const managed: PolicyView = {
       profileId: 'work1234',
       projectId: null,

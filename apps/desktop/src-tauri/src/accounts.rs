@@ -468,7 +468,7 @@ pub async fn session_terminal_command(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{Paths, Profile, Project, ProviderId, Session, SessionStatus, TransportKind, VendorSessionRef};
+    use monolith_core::{Paths, Profile, Project, ProviderId, Session, SessionStatus, VendorSessionRef};
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -486,7 +486,6 @@ mod tests {
             home_dir: home.map(std::path::PathBuf::from),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: Default::default(),
             created_at: Timestamp(1),
         };
         rt.db().unwrap().upsert_profile(&p).unwrap();
@@ -674,7 +673,6 @@ mod tests {
             profile_id: p.id.clone(),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Idle,

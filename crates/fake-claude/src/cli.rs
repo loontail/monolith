@@ -51,7 +51,7 @@ pub const PERMISSION_MODES: &[&str] =
     &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan", "default"];
 
 /// Root options fake-claude simulates: the flags Monolith passes (brief 12.2 and
-/// verification-2026-11-22/cli-help.md CLI-H14) plus the fake-only `--flood`.
+/// verification-2026-11-22/cli-help.md CLI-H14).
 const ROOT: &[Spec] = &[
     val(&["--plugin-dir"], "plugin-dir", "<path>"),
     val(&["--settings"], "settings", "<file-or-json>"),
@@ -87,7 +87,6 @@ const ROOT: &[Spec] = &[
     flag(&["--ide"], "ide"),
     flag(&["-v", "--version"], "version"),
     flag(&["-h", "--help"], "help"),
-    val(&["--flood"], "flood", "<MB/s>"),
 ];
 
 /// Options of `claude agents` (help of 2.1.330).
@@ -658,12 +657,6 @@ fn validate_root(p: &Parsed) -> Result<(), CliError> {
         && !v.parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0)
     {
         return Err(invalid("max-budget-usd", "<amount>", v));
-    }
-    if let Some(v) = p.value("flood")
-        && v != "max"
-        && !v.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0)
-    {
-        return Err(invalid("flood", "<MB/s>", v));
     }
     if let Some(v) = p.value("setting-sources") {
         for s in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {

@@ -208,9 +208,6 @@ export const scenes = {
     await page.locator('[data-chat-row-wrap="m7"]').hover();
     await pause(page, 900);
   }),
-  'branch-terminal': mock('demo,open:m6', async (page) => {
-    await pause(page, 900);
-  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await renameChat(page);
     await pause(page, 300);

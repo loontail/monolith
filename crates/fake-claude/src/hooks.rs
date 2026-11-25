@@ -774,13 +774,6 @@ pub fn prompt_block(outs: &[Outcome]) -> Option<String> {
     })
 }
 
-/// MessageDisplay `displayContent`, if a hook returned one.
-pub fn display_content(outs: &[Outcome]) -> Option<String> {
-    outs.iter()
-        .filter(|o| o.status == Status::Success)
-        .find_map(|o| specific(o, "MessageDisplay")?.get("displayContent")?.as_str().map(str::to_string))
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
