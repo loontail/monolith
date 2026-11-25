@@ -53,7 +53,7 @@ Logs carry counts only (rules may name paths).
 
 ### 1.3 UI
 
-- **Settings › Permissions** (`SETTINGS_SECTIONS`, `components/permissions/PermissionsSection.svelte`: a picker among this window's running chats, the open chat first) renders `PermissionsView.svelte`. The chat panel's tab of the same view is gone (SH-1).
+- **Settings › Permissions** (hosted in `components/settings/hosted/`, `components/permissions/PermissionsSection.svelte`: a picker among this window's running chats, the open chat first) renders `PermissionsView.svelte`. The chat panel's tab of the same view is gone (SH-1).
 - **Groups:** Allow, Ask, Deny, each by scope in this order: this chat (`session`), this chat's command line (`cliArg`), this project for you (`localSettings`), this project for everyone (`projectSettings`), all your projects (`userSettings`), your organization (`policySettings`), Monolith's launch settings (`flagSettings`, the restriction-only rules that keep Claude Code out of Monolith's own data), granted by a command (`command`), then the others.
 - **Read-only marks:** "Managed by your organization", "Ends when Claude Code restarts", "Keeps Claude Code out of Monolith's own data", "Saved in <file>". Under managed-only a banner, and "Not in effect" on the rows it ignores.
 - **Notes:** the read time and Refresh; the filter ("Filter by tool or rule"; `N of M rules match`); "Claude Code left part of this list out" (withheld); the truncation note; "Settings files Claude Code skipped"; the Folders section (the CLI's workspace folders with their source and the chat's Folders list, "from the next start" for one not passed yet); the footnote that Monolith never changes rules.

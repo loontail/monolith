@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Accounts (docs/design/ui-sessions.md 1, brief 5.4): each account with its
+  // Settings › AI accounts (docs/design/ui-sessions.md 1, brief 5.4): each account with its
   // sign-in state and its actions. Accounts are identities: nothing here is offered because
   // of a limit or an error (hard constraint 5). No e-mail is shown. Badges after the label
   // come from the account-row slot (./slots.ts). W3-04: each account's kind, confirmed by

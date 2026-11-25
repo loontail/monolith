@@ -11,7 +11,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
 
 ## 1. Add account (dialog)
 
-1. **Entry points.** The account footer "Add account", the home prerequisite card, Settings › Accounts, and the palette.
+1. **Entry points.** The account footer "Add account", the home prerequisite card, Settings › AI accounts, and the palette.
 2. **Step 1: identity.**
    - Fields: a label (default "Personal", then "Work", …) and a colour (8 swatches).
    - If an existing Claude Code sign-in is detected (`profile_adopt_default_detect`), a card at the top offers "Use your existing Claude Code sign-in". It explains that chats then share history with the terminal/VS Code CLI, and that chats made in the official desktop app stay there (brief §5.1). The card has a [Use it] button.
@@ -91,7 +91,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
   - identity mismatch (the exact reason);
   - bridge unavailable;
   - profile not signed in, with a [Sign in] button.
-- **Settings › Command line:** shows the detected install, its path, version and gate result (`cli_status`).
+- **Settings › About:** shows Claude Code with its version, or what is the matter with it (`programs_status`; [settings.md](settings.md)).
 
 ## Deviations (implementation, task/p2-ui-sessions)
 
@@ -129,6 +129,6 @@ Where the build differs from the sections above, and why:
   - A URL-mode elicitation shows the full address; its own option answers the card and then opens the confirm dialog, because the desktop does not open the address itself.
   - Closed cards collapse to one line and can be cleared. After a UI reload only open cards come back.
   - Plan markdown goes through marked's lexer into a node tree rendered as elements and text (no `{@html}`, so no DOMPurify step).
-- **States (§5):** Settings › Command line and the `DEV` tooltip use `cli_status`. `runtime_status` warnings join the title-bar warnings.
+- **States (§5):** the `DEV` tooltip uses `cli_status`. `runtime_status` warnings are in `stores/problems` (Settings › About).
 - **Dev mocks:** debug builds load an in-memory core and runtime with `?devMocks=<flags>` (`$lib/dev`), behind `import.meta.env.DEV`. `scripts/check-dev-mocks.mjs` checks that a production build has none of it. The live snapshot scenarios add the scratch project with `project_add` over CDP, because the native folder picker cannot be driven.
 - **Waiting for task/p2-runtime-fixes:** the "Quit Monolith?" dialog (`quit-requested`, `app_quit`), the default-login re-login confirm, `SendResult` warnings (the composer already shows them when present) and the identity fingerprint.

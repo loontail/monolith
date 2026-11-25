@@ -119,6 +119,8 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 - The right panel has tabs. Session internals come with the Phase 2 runtime; this task only makes the frame look right with an empty placeholder.
 
 ### 2.6 Settings (modal dialog, about 880×600)
+
+Superseded by [redesign/accounts-settings.md](redesign/accounts-settings.md) 2 (AS-1): one window with eleven sections.
 - The dialog has a left nav and these sections:
   - **General**: theme (Black, Fog, System);
   - **Accounts**: list, add, sign-in state; Add stays disabled with a one-line note until in-app sign-in lands;
@@ -133,7 +135,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 |---|---|
 | Profiles signed in, latest limits | Account footer and its menu (limits as a small meter later) |
 | Running subagents/workflows app-wide | Title bar chip "N running", shown only when N > 0 (later) |
-| CLI version | Settings › Command line; tooltip of the `DEV` tag |
+| CLI version | Settings › About; tooltip of the `DEV` tag |
 | Warnings | Title bar warning icon with popover (only when > 0) |
 | Debug build | `DEV` tag in the title bar |
 
@@ -200,7 +202,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 Where the build differs from the sections above, and why:
 
 - **Command line (§2.6)** shows "Not checked yet" with a one-line note. Install detection (path, version, gate) belongs to the adapter work and has no IPC command yet, so the section has no facts to show.
-- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Monolith), not from a live `claude auth status`, which needs the session runtime. Superseded for the footer and the composer by W2-07b: they read the runtime's live view (`profiles_list`) and show nothing until it answers. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
+- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Monolith), not from a live `claude auth status`, which needs the session runtime. Superseded for the footer and the composer by W2-07b: they read the runtime's live view (`profiles_list`) and show nothing until it answers. "Add account" in the footer, the account menu and the home card opens Settings › AI accounts, where Add stays disabled with its note.
 - **Default account:** the account chosen in the footer menu or the composer chip is saved as the new whitelisted setting `ui.defaultProfile` (a valid profile id), so the choice survives a restart.
 - **Project → account rules (§2.6)** have no working control yet, so Settings › Projects shows a one-line note instead of an empty editor.
 - **Rename** is inline in the sidebar row (Enter saves, Esc cancels). Rename in Settings › Projects closes the dialog and starts that inline rename.

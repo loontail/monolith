@@ -1,4 +1,4 @@
-// Accounts (profiles) as Settings › Accounts and the add-account dialog show them
+// Accounts (profiles) as Settings › AI accounts and the add-account dialog show them
 // (docs/design/ui-sessions.md 1, brief 5). No e-mail is ever shown: the runtime does not
 // send one, and the UI does not ask for it.
 
@@ -88,7 +88,7 @@ export function accountState(view: Pick<ProfileView, 'signIn' | 'removed'>): Acc
 /**
  * What an account row in the footer or the composer says (profiles.md T2-T3), from the live
  * view only: "Signed in", or "Sign in" for every other state (needs sign-in, signed out or
- * expired, a sign-in that cannot be used). Settings › Accounts names the exact state.
+ * expired, a sign-in that cannot be used). Settings › AI accounts names the exact state.
  */
 export function rowSignIn(view: Pick<ProfileView, 'signIn' | 'removed'>): 'signedIn' | 'signIn' {
   return accountState(view) === 'signedIn' ? 'signedIn' : 'signIn';

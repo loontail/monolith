@@ -163,7 +163,7 @@ export interface ProfilePort {
    * <account> for every new chat in <project>" (null clears it). Never the global default.
    */
   setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
-  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  /** -> `account_rules_set(rules)`: Settings › AI accounts › Folder rules, on Save. */
   setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
   /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
   setKind(

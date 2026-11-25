@@ -1,4 +1,4 @@
-// Accounts (profiles) with their sign-in state, and the actions of Settings › Accounts
+// Accounts (profiles) with their sign-in state, and the actions of Settings › AI accounts
 // (docs/design/ui-sessions.md 1, brief 5.4). Accounts are identities, never capacity: no
 // action here is ever offered because of a limit or an error (hard constraint 5).
 
@@ -146,7 +146,7 @@ export class AccountsStore {
     }
   }
 
-  /** The views only (Settings › Accounts reads them again when it opens). */
+  /** The views only (Settings › AI accounts reads them again when it opens). */
   async loadViews(): Promise<void> {
     if (!this.#rt().available) return;
     const result = await call(() => this.#rt().profiles.list());
@@ -276,7 +276,7 @@ function errorText(error: CommandError): string {
 }
 
 /**
- * The installed CLI as `cli_status` reports it (Settings › Command line, the DEV tag), and
+ * The installed CLI as `cli_status` reports it (Settings › About, the DEV tag), and
  * the runtime's own state (`runtime_status`: its warnings join the title bar's).
  */
 export class CliStore {

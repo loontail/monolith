@@ -589,7 +589,7 @@ export const commands = {
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
-	 *  Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+	 *  Replaces the folder rules (Settings › AI accounts › Folder rules). Refused with `badPattern`,
 	 *  `duplicatePattern` or `profileRemoved`; nothing is saved then.
 	 */
 	accountRulesSet: (rules: FolderRule_Deserialize[], options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_rules_set", { rules }, options)),
@@ -796,7 +796,7 @@ export const commands = {
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
 	/**
-	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
 	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
@@ -4590,10 +4590,10 @@ export type OptionsSaved_Serialize = {
 	message: string,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Deserialize = {
 	platform: string,
 	catalogReviewed: string,
@@ -4605,7 +4605,7 @@ export type Overview_Deserialize = {
 	diskUse: number,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Serialize = {
 	platform: string,
 	catalogReviewed: string,

@@ -126,9 +126,9 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
   - the Activity tab's Checklist section ("Checklist 1/3", items "#2 Fixing the bug");
   - the activity line's "Checklist 1/3" chip, which expands the list above the line; it replaces the sticky todo card (ux-audit P2-2);
   - the Todos tab, listed only while there is a list.
-  With no list, the section explains why: with the account's switch off, where to turn it on (a Settings button); with the switch on and the running process started without the tools (`processStarted.checklist: false`), that it applies when the chat starts next.
-- **"Show Claude's checklist" (D7 (3), L17).** It is a per-profile switch, off by default, stored as `profile.features.<id>` (`ProfileFeatures { checklist }`, `ProfileView.features`). The user sets it with the switches in Settings › Accounts.
-  - IPC: `profile_set_feature(profileId, feature: "checklist", on) -> ProfileView` (ACL list; `profileRemoved` for a removed profile). At start the desktop hands every profile's switches to the adapter (`ClaudeAdapter::set_checklist`), and each structured launch reads them, so a change applies from each chat's next start.
+  With no list, the section explains why: with the setting off, where to turn it on (a Settings button); with the switch on and the running process started without the tools (`processStarted.checklist: false`), that it applies when the chat starts next.
+- **The checklist.** It is the setting `chat.checklist` ("Checklist" in Settings › General), one switch for every account, on by default; `settings::hand_to_chats` gives it to the adapter at the app's start and whenever it changes.
+  - Each structured launch reads it (`ClaudeAdapter::set_checklist`), so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
   - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one. PTY sessions never get it.
   - `processStarted.checklist` says whether the process started with the tools.

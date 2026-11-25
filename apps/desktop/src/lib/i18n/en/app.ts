@@ -6,7 +6,6 @@ import { area } from './area';
 export const app = area(
   ['app.', 'window.', 'titlebar.', 'inbox.', 'warnings.', 'warning.', 'palette.', 'cmd.', 'link.', 'common.'],
   {
-    'app.name': 'Monolith',
     'app.brand': 'Monolith',
     'app.dev': 'DEV',
     'app.devTooltip': 'Debug build {version}',

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The status bar's CLI item (W3-11; brief 8.2): the Claude Code version Monolith runs, or that
-  // there is no usable one; a click opens Settings › Command line. Nothing here checks for updates
+  // there is no usable one; a click opens Settings › About. Nothing here checks for updates
   // (C12).
   import { i18n } from '$lib/i18n/index.svelte';
   import { cli, ui } from '$lib/stores';

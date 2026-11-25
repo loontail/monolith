@@ -119,7 +119,7 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
     expect(text).toContain('may end any time now');
     expect(text).not.toContain('Personal');
     expect(text).not.toMatch(ACCOUNT_ACTIONS);
-    expect(buttons(markup)).toEqual(['Open Settings › Accounts']);
+    expect(buttons(markup)).toEqual(['Open Settings › AI accounts']);
   });
 
   it('the CLI item and the rows of Settings offer nothing of the kind', () => {

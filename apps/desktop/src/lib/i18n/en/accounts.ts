@@ -109,7 +109,7 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.footer.needsYou': '{count} need you',
   'account.footer.idle': 'No chats running',
 
-  // Settings › Accounts › Folder rules (profiles.md 3.6).
+  // Settings › AI accounts › Folder rules (profiles.md 3.6).
   'account.rules.title': 'Folder rules',
   'account.rules.body':
     'New chats in a matching folder start with its account. The longest matching folder wins; a project’s own account and a pick in the composer come first.',

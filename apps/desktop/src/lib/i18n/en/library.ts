@@ -1,11 +1,8 @@
-// English UI strings for the extension library (W4-06): Settings › Accounts › <account> ›
-// Extensions. Neutral words only: marketplace and plugin names are data (constraint 6).
+// English UI strings for the extension library (W4-06): Settings › Tools. Neutral words only: marketplace and plugin names are data (constraint 6).
 
 import { area } from './area';
 
 export const library = area(['library.'], {
-  'library.title': 'Extensions of {account}',
-  'library.back': 'Accounts',
   'library.menu': 'Extensions…',
   'library.tabs': 'Extension kinds',
   'library.project': 'Project',

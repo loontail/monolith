@@ -74,7 +74,7 @@ describe('C5: refusals and limit notices offer no account', () => {
             [
               'Sign in',
               'Try again',
-              'Open Command line settings',
+              'Open Settings › About',
               'Stop idle chats of Work',
               // W2-10: a chat held by its background work stops itself, nothing else.
               'Stop',

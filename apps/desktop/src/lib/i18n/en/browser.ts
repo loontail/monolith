@@ -181,9 +181,6 @@ export const browser = area(['browser.'], {
   'browser.link.pane': 'Open in Monolith',
   'browser.link.as': 'In Monolith it would open as {name}.',
 
-  'browser.section': 'Browser',
-  'browser.section.body':
-    'The browser inside Monolith. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
   'browser.setting.links': 'Web links of a chat',
   'browser.setting.links.note': 'The dialog with the full address always comes first.',
   'browser.setting.links.system': 'System browser',

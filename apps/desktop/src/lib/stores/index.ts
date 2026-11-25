@@ -125,7 +125,7 @@ export const permissions = new PermissionsStore({
   rt: runtime,
   openRules: () => ui.openSettings('permissions'),
 });
-/** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
+/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
@@ -171,7 +171,7 @@ links.pane = {
 };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController((tab) => browser.shown(tab));
-/** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
+/** The extension library of one account (W4-06): Settings › Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>
