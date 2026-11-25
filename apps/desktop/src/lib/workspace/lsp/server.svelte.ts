@@ -11,11 +11,14 @@
 //   offers Restart (a click).
 // - The last file closing stops the server after an idle delay (C4 does not apply: this
 //   writes nothing anywhere, it only ends a process Monolith started).
+// - Diagnostics: what the server pushes, and where it offers pull diagnostics what the client asks
+//   for after each change (diagnostics.ts), go together to the editor and the Problems list.
 
 import { LSPClient, type LSPClientExtension } from '@codemirror/lsp-client';
 import type { Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { CommandError } from '$lib/runtime/types';
+import { type DiagnosticReport, ServerDiagnostics } from './diagnostics';
 import type { HostEvent, LaunchPreview, LspFolder, LspHostPort } from './port';
 import { plainHtml } from './plain';
 import type { ProblemSource, ProblemsStore } from './problems.svelte';
@@ -74,6 +77,10 @@ export function initializationOptions(preview: LaunchPreview): unknown {
   return undefined;
 }
 
+/** Marks a `publishDiagnostics` this client delivers itself (never on the wire). */
+const DELIVERED = '__monolithDelivered';
+type Delivered = Record<typeof DELIVERED, boolean>;
+
 export class LspServer {
   readonly key: string;
   readonly folder: LspFolder;
@@ -91,6 +98,7 @@ export class LspServer {
   hostId = $state<string | null>(null);
   readonly #deps: ServerDeps;
   readonly #source: ProblemSource;
+  readonly #diagnostics: ServerDiagnostics;
   #transport: HostTransport | null = null;
   /** Automatic restarts used since the last start the user made. */
   #restarts = 0;
@@ -126,16 +134,37 @@ export class LspServer {
         // Server messages are content: not echoed to the console (brief §9.5).
         'window/logMessage': () => true,
         'textDocument/publishDiagnostics': (_client, params: PublishDiagnosticsParams) => {
+          // What this client delivers itself (the server's pushed and pulled lists together) goes on
+          // to lsp-client's own handler, which marks the open editor.
+          if ((params as Partial<Delivered> | null)?.[DELIVERED] === true) return false;
           if (params && typeof params.uri === 'string' && Array.isArray(params.diagnostics))
-            deps.problems.publish(this.#source, params.uri, params.diagnostics);
-          // lsp-client's own handler still marks the open editor.
-          return false;
+            this.#diagnostics.pushed(params.uri, params.diagnostics, params.version ?? null);
+          return true;
         },
       },
       unhandledNotification: () => undefined,
       extensions: deps.extensions(this),
     });
     this.workspace = workspace as unknown as MonolithWorkspace;
+    this.#diagnostics = new ServerDiagnostics({
+      pulls: () =>
+        this.running &&
+        !!(this.client.serverCapabilities as Record<string, unknown> | null)?.diagnosticProvider,
+      ask: (uri, previousResultId) =>
+        this.client
+          .request<unknown, DiagnosticReport | null>('textDocument/diagnostic', {
+            textDocument: { uri },
+            ...(previousResultId === null ? {} : { previousResultId }),
+          })
+          .catch(() => null),
+      deliver: (uri, diagnostics, version) => {
+        deps.problems.publish(this.#source, uri, diagnostics);
+        const params = { uri, diagnostics, ...(version === null ? {} : { version }), [DELIVERED]: true };
+        this.#transport?.receive(
+          JSON.stringify({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params }),
+        );
+      },
+    });
   }
 
   get name(): string {
@@ -196,11 +225,13 @@ export class LspServer {
         solicited: () => this.#solicited,
         preview: (edit, label) => this.#deps.previewEdit(this, edit, label),
         showMessage: (type, text) => this.said(type, text),
+        refreshDiagnostics: () => this.#diagnostics.refresh(),
         ...this.#deps.requests,
       }),
       (e: CommandError) => {
         if (e.code === 'notRunning' || e.code === 'unknownHost') transport?.close();
       },
+      (message) => this.#diagnostics.sent(message),
     );
     this.#transport = transport;
     if (this.client.connected) this.client.disconnect();
@@ -220,6 +251,7 @@ export class LspServer {
   /** The process ended (the host's event). */
   #ended(event: HostEvent): void {
     this.#transport?.close();
+    this.#diagnostics.clear();
     this.#deps.problems.clear(this.key);
     if (this.#stopping) {
       this.#set('stopped');
@@ -266,6 +298,7 @@ export class LspServer {
     transport?.close();
     if (this.client.connected) this.client.disconnect();
     if (hostId) await this.#deps.port().stop(hostId);
+    this.#diagnostics.clear();
     this.#deps.problems.clear(this.key);
     if (this.status !== 'stopped') this.#set('stopped');
   }

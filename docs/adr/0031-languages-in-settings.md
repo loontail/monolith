@@ -31,7 +31,7 @@ Chosen option: B, because the picture has no place for a choice, and every choic
 ### The catalog
 
 * One server per language; the catalog loader refuses a second. Pyright, Ruff and the Tailwind CSS server leave it (basedpyright stays for Python; Tailwind had no row of its own). Two come: the Svelte language server 0.18.6 from a reviewed lockfile, and gopls 0.24.0.
-* The Svelte server depends on Svelte 4; its lockfile overrides it with Svelte 5.59.1 (and TypeScript 6.0.3), so Svelte 5 files are checked by a Svelte 5 compiler. It is started with `isTrusted: false`: the project's own `svelte.config.js` and compiler are not loaded (C10). The server then reports TypeScript's diagnostics of a component (its script and the expressions of its markup) but not the Svelte compiler's own (syntax errors, accessibility warnings): it gives those only to a trusted workspace or to a client that pulls diagnostics, and the editor's client takes pushed ones only.
+* The Svelte server depends on Svelte 4; its lockfile overrides it with Svelte 5.59.1 (and TypeScript 6.0.3), so Svelte 5 files are checked by a Svelte 5 compiler. It is started with `isTrusted: false`: the project's own `svelte.config.js` and compiler are not loaded (C10). The server then reports TypeScript's diagnostics of a component (its script and the expressions of its markup) but not the Svelte compiler's own (syntax errors, accessibility warnings): it gives those only to a trusted workspace or to a client that pulls diagnostics, and the editor's client pulls them (FE-4).
 * gopls is built by the user's Go, 1.27 or newer, found on `PATH` or in Go's install folder, read from its file without running it: `go install -modcacherw golang.org/x/tools/gopls@v0.24.0` with an environment of Monolith's own (`GOPROXY=https://proxy.golang.org`, `GOSUMDB=sum.golang.org`, `GOTOOLCHAIN=local`, `GOVCS=*:off`, `GOFLAGS=`, `GOENV=off`, `CGO_ENABLED=0`, `GOPATH`, `GOCACHE`, `GOMODCACHE` and `GOBIN` in the staging folder; the user's own `GO*` names are dropped). Without Go the row says "Needs Go 1.27 or newer" and "How to install" opens go.dev behind the link dialog. Monolith does not download Go.
 
 ### A switch per language, and its consent
@@ -68,7 +68,7 @@ Chosen option: B, because the picture has no place for a choice, and every choic
 * Bad, because a server not in the catalog cannot be used any more (Custom is gone), and there is no second server for a language.
 * Bad, because a newer server comes only with a newer Monolith.
 * Bad, because gopls needs the user's Go, and Go builds it (about 30 s on a first install).
-* Bad, because the Svelte compiler's own errors and warnings are not shown (see the catalog above) until the editor's client pulls diagnostics (FE-4) or the project's Svelte is trusted to run.
+* Good, because the Svelte compiler's own errors and warnings still show: they come by pull (`textDocument/diagnostic`), which the editor's client asks for since FE-4.
 
 ### Confirmation
 

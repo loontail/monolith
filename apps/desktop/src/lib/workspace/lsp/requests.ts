@@ -37,6 +37,8 @@ export interface RequestDeps {
   openExternal(uri: string): void;
   /** `window/showMessageRequest`: kept for Output, never answered for the user. */
   showMessage(type: number, message: string): void;
+  /** `workspace/diagnostic/refresh`: the files pulled so far are pulled again. */
+  refreshDiagnostics?(): void;
 }
 
 const NEUTRAL = new Set([
@@ -47,7 +49,6 @@ const NEUTRAL = new Set([
   'workspace/inlayHint/refresh',
   'workspace/inlineValue/refresh',
   'workspace/codeLens/refresh',
-  'workspace/diagnostic/refresh',
   'workspace/foldingRange/refresh',
 ]);
 
@@ -82,6 +83,9 @@ export function serverRequests(deps: RequestDeps): ServerRequestHandler {
       }
       case 'workspace/workspaceFolders':
         return [{ uri: deps.rootUri, name: deps.folderName }];
+      case 'workspace/diagnostic/refresh':
+        deps.refreshDiagnostics?.();
+        return null;
       default:
         if (NEUTRAL.has(method)) return null;
         throw new ResponseError(METHOD_NOT_FOUND, `Monolith does not handle ${method}`);

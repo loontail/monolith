@@ -278,6 +278,27 @@ suite('fake-lsp end to end', () => {
     expect(w.problems.forProject('p1')).toEqual([]);
   });
 
+  it('pulls what a server keeps for pull, after each change, beside what it pushes', async () => {
+    const w = await start(['--pull-diagnostics']);
+    const view = mainView(w);
+    const messages = () => {
+      const out: string[] = [];
+      forEachDiagnostic(view.state, (d) => out.push(d.message));
+      return out.sort();
+    };
+    // Pushed: `bad` and the TODO. Nothing to pull yet.
+    await until('the pushed diagnostics', () => messages().length === 2);
+    view.dispatch({ changes: { from: 0, insert: 'let pulled = 1;\n' } });
+    await until('the pulled one beside them', () => messages().length === 3);
+    expect(messages()).toContain('`pulled` is reported on request');
+    expect(w.problems.forProject('p1')[0]?.items.map((i) => i.code)).toContain('pull-word');
+    // The next change: the pulled list follows, the pushed one stays.
+    view.dispatch({ changes: { from: 4, to: 10, insert: 'gone' } });
+    await until('the pulled one to go', () => messages().length === 2);
+    expect(messages().some((m) => m.includes('`bad`'))).toBe(true);
+    await w.server.stop();
+  });
+
   it('answers hover with Markdown for the safe renderer', async () => {
     const w = await start();
     const view = mainView(w);

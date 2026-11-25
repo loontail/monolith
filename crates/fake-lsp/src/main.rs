@@ -26,7 +26,10 @@
 //! - `--show-document <uri>`: asks the client to show `<uri>` after `initialized`;
 //! - `--ignore-eof`: stays up after its input closes, as a stuck server would (only the host's
 //!   kill-on-close job can end it);
-//! - `--crash-on-open`: exits with code 3 at the first `didOpen` (the client's one restart).
+//! - `--crash-on-open`: exits with code 3 at the first `didOpen` (the client's one restart);
+//! - `--pull-diagnostics`: offers `textDocument/diagnostic` (LSP 3.17) and answers it with a
+//!   warning for every whole word `pulled` (`pull-word`), which it never pushes, as the Svelte
+//!   server keeps its compiler's errors for pull; an unchanged document is `unchanged`.
 //!
 //! Test hooks: the request `fake/echo` answers its params; `fake/state` answers what the
 //! server saw (the last `didOpen`'s length, the answers to its own requests, the open URIs);
@@ -256,6 +259,7 @@ struct Doc {
 struct Opts {
     apply_edit_on_open: bool,
     crash_on_open: bool,
+    pull_diagnostics: bool,
     ignore_eof: bool,
     show_document: Option<String>,
 }
@@ -378,8 +382,13 @@ impl Server {
                     .and_then(uri_to_path)
                     .or_else(|| params["rootPath"].as_str().map(PathBuf::from));
                 self.root = root;
+                let pull = self
+                    .opts
+                    .pull_diagnostics
+                    .then(|| json!({ "interFileDependencies": false, "workspaceDiagnostics": false }));
                 Ok(json!({
                     "capabilities": {
+                        "diagnosticProvider": pull,
                         "textDocumentSync": 1,
                         "hoverProvider": true,
                         "completionProvider": { "triggerCharacters": ["."] },
@@ -511,6 +520,34 @@ impl Server {
                 }
                 None => Value::Null,
             }),
+            "textDocument/diagnostic" if self.opts.pull_diagnostics => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+                Ok(match self.docs.get(uri) {
+                    Some(doc) => {
+                        // The text's length is its version, enough for a test.
+                        let id = format!("r{}", doc.text.len());
+                        if params["previousResultId"].as_str() == Some(id.as_str()) {
+                            json!({ "kind": "unchanged", "resultId": id })
+                        } else {
+                            let items: Vec<Value> = occurrences(&doc.text, "pulled")
+                                .into_iter()
+                                .take(1000)
+                                .map(|(from, to)| {
+                                    json!({
+                                        "range": range_of(&doc.text, from, to),
+                                        "severity": 2,
+                                        "code": "pull-word",
+                                        "source": "fake-lsp",
+                                        "message": "`pulled` is reported on request",
+                                    })
+                                })
+                                .collect();
+                            json!({ "kind": "full", "resultId": id, "items": items })
+                        }
+                    }
+                    None => json!({ "kind": "full", "items": [] }),
+                })
+            }
             "textDocument/references" => Ok(match self.word_at_params(&params) {
                 Some((_, word, _, _)) => Value::Array(
                     self.corpus()
@@ -645,6 +682,7 @@ fn main() {
             "--stderr" => eprintln!("{}", args.next().unwrap_or_default()),
             "--apply-edit-on-open" => server.opts.apply_edit_on_open = true,
             "--crash-on-open" => server.opts.crash_on_open = true,
+            "--pull-diagnostics" => server.opts.pull_diagnostics = true,
             "--ignore-eof" => server.opts.ignore_eof = true,
             "--show-document" => server.opts.show_document = args.next(),
             "--version" => {

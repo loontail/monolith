@@ -129,6 +129,9 @@ const capabilities: LSPClientExtension = {
         resolveSupport: { properties: ['edit'] },
       },
       publishDiagnostics: { dataSupport: true },
+      // Pulled where a server offers it (diagnostics.ts): the Svelte server keeps its compiler's
+      // errors for pull.
+      diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
     },
   },
 };
