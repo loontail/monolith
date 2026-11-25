@@ -5,6 +5,9 @@ use std::borrow::Cow;
 
 const MASK: &str = "[redacted]";
 
+/// What a URL has between its scheme and its address.
+const URL: &str = "://";
+
 /// The shortest value of a `code=` or `state=` that is masked: an exit code or a chat's state
 /// is shorter, what an authorization page answers is longer.
 const MIN_OAUTH_VALUE: usize = 16;
@@ -16,36 +19,46 @@ fn is_token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | '+' | '/' | '=')
 }
 
+/// Also what a form escapes.
+fn is_form_char(c: char) -> bool {
+    is_token_char(c) || c == '%'
+}
+
 fn is_key_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
 }
 
 /// Masks, in any text: `Bearer <token>`, `sk-…` and `sess-…` keys, JSON Web Tokens, the values
 /// of `token=` (so `access_token=`, `refresh_token=`, `id_token=` and `MONOLITH_BRIDGE_TOKEN=`
-/// too) and of a JSON `…token` key, long `code=` and `state=` values, and the query string of
-/// http(s) URLs.
+/// too) and of a JSON `…token` key, long `code=` and `state=` values, and the user, query and
+/// fragment of URLs. The rest of a URL is text like any other.
 pub fn redact(input: &str) -> Cow<'_, str> {
     if !needs_redaction(input) {
         return Cow::Borrowed(input);
     }
     let mut out = String::with_capacity(input.len());
-    let mut rest = input;
+    let mut at = 0;
+    // The end of the URL that the scan is in.
+    let mut url_end = 0;
     let mut prev: Option<char> = None;
-    while !rest.is_empty() {
-        if let Some((shown, hidden)) = secret_at(rest, prev) {
-            out.push_str(&rest[..shown]);
-            if hidden > 0 {
-                out.push_str(MASK);
-            }
-            let end = shown + hidden;
-            prev = rest[..end].chars().next_back();
-            rest = &rest[end..];
-            continue;
+    while let Some(ch) = input[at..].chars().next() {
+        let rest = &input[at..];
+        let (shown, hidden) = if at < url_end && matches!(ch, '?' | '#') {
+            (1, url_end - at - 1)
+        } else if rest.starts_with(URL) && prev.is_some_and(is_scheme_char) {
+            let address = &rest[URL.len()..];
+            let address = &address[..address.find(ends_url).unwrap_or(address.len())];
+            url_end = at + URL.len() + address.len();
+            (URL.len(), user_len(address))
+        } else {
+            secret_at(rest, prev).unwrap_or((ch.len_utf8(), 0))
+        };
+        out.push_str(&rest[..shown]);
+        if hidden > 0 {
+            out.push_str(MASK);
         }
-        let ch = rest.chars().next().unwrap_or(' ');
-        out.push(ch);
-        prev = Some(ch);
-        rest = &rest[ch.len_utf8()..];
+        at += shown + hidden;
+        prev = input[..at].chars().next_back();
     }
     Cow::Owned(out)
 }
@@ -53,11 +66,25 @@ pub fn redact(input: &str) -> Cow<'_, str> {
 fn needs_redaction(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
     ["bearer ", "sk-", "sess-", "token", "code=", "state=", "eyj"].iter().any(|n| lower.contains(n))
-        || (s.contains("://") && s.contains('?'))
+        || (s.contains(URL) && s.contains(['?', '#', '@']))
 }
 
-/// What `rest` starts with, when it is something to mask or to pass whole: how many bytes are
-/// shown and how many after them are masked. `prev` is the character before it.
+fn is_scheme_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')
+}
+
+fn ends_url(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '`')
+}
+
+/// How long the user (and password) at the start of a URL's address is.
+fn user_len(address: &str) -> usize {
+    let host = &address[..address.find(['/', '?', '#']).unwrap_or(address.len())];
+    host.rfind('@').unwrap_or(0)
+}
+
+/// What `rest` starts with, when it is something to mask: how many bytes are shown and how many
+/// after them are masked. `prev` is the character before it.
 fn secret_at(rest: &str, prev: Option<char>) -> Option<(usize, usize)> {
     let run = |from: usize, ok: fn(char) -> bool| rest[from..].find(|c: char| !ok(c)).unwrap_or(rest.len() - from);
     // Inside a word nothing starts: `task-1` holds no `sk-` key.
@@ -85,41 +112,49 @@ fn secret_at(rest: &str, prev: Option<char>) -> Option<(usize, usize)> {
         }
         for prefix in ["code=", "state="] {
             if let Some(len) = starts_with_ci(rest, prefix) {
-                let value = run(len, |c| is_token_char(c) || c == '%');
+                let value = run(len, is_form_char);
                 if value >= MIN_OAUTH_VALUE {
                     return Some((len, value));
                 }
             }
         }
     }
-    if let Some(len) = starts_with_ci(rest, "token=") {
-        return Some((len, run(len, is_token_char)));
+    let name = starts_with_ci(rest, "token")?;
+    if let Some(value) = rest[name..].strip_prefix('=') {
+        let from = name + 1;
+        return Some(quoted(value).map_or_else(|| (from, run(from, is_form_char)), |(start, len)| (from + start, len)));
     }
-    if let Some(len) = starts_with_ci(rest, "token")
-        && let Some((value, end)) = json_string(&rest[len..])
-    {
-        let shown = rest.len() - value.len();
-        return Some((shown, value.find(end).unwrap_or(value.len())));
-    }
-    if rest.starts_with("http://") || rest.starts_with("https://") {
-        let end = rest.find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '>').unwrap_or(rest.len());
-        return Some(match rest[..end].find('?') {
-            Some(q) => (q + 1, end - q - 1),
-            None => (end, 0),
-        });
-    }
-    None
+    // A JSON key: its closing quote, a colon, the string.
+    let (_, _, after) = quote(&rest[name..])?;
+    let value = after.trim_start().strip_prefix(':')?.trim_start();
+    let (start, len) = quoted(value)?;
+    Some((rest.len() - value.len() + start, len))
 }
 
-/// After a JSON key's name: its string value from the first character on, and the character
-/// that ends it. The quotes may be escaped (JSON inside a string).
-fn json_string(tail: &str) -> Option<(&str, char)> {
-    fn quote(t: &str) -> Option<&str> {
-        t.strip_prefix('\\').unwrap_or(t).strip_prefix('"')
+/// The quote that `text` starts with: how many backslashes escape it (JSON inside strings), which
+/// one it is, and what follows it.
+fn quote(text: &str) -> Option<(usize, char, &str)> {
+    let at = text.trim_start_matches('\\');
+    let mark = at.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    Some((text.len() - at.len(), mark, &at[1..]))
+}
+
+/// The string in quotes that `text` starts with: where it begins, and how long it is (all the
+/// rest when nothing ends it). A quote that is escaped once more belongs to the string.
+fn quoted(text: &str) -> Option<(usize, usize)> {
+    let (depth, mark, string) = quote(text)?;
+    let mut escapes = 0;
+    for (at, c) in string.char_indices() {
+        if c == '\\' {
+            escapes += 1;
+        } else if c == mark && (escapes < depth || (escapes - depth) % (2 * (depth + 1)) == 0) {
+            // With fewer backslashes, the string around this one ends here.
+            return Some((depth + 1, at - escapes.min(depth)));
+        } else {
+            escapes = 0;
+        }
     }
-    let value = quote(tail)?.trim_start().strip_prefix(':')?.trim_start();
-    let end = if value.starts_with('\\') { '\\' } else { '"' };
-    Some((quote(value)?, end))
+    Some((depth + 1, string.len()))
 }
 
 /// `eyJ…` followed by a second dotted part: a JSON Web Token.
@@ -180,6 +215,52 @@ mod tests {
         );
     }
 
+    /// Bug 9.2: a URL is text like any other, and its query, fragment and user are masked whole.
+    #[test]
+    fn masks_secrets_in_every_part_of_a_url() {
+        let token = "abcdefghijklmnopqrstuvwxyz012345";
+        let jwt = ["eyJhbGciOiJub25lIn0", "eyJzdWIiOiJ1In0", "c2lnbmF0dXJl"].join(".");
+        let key = format!("sk-proj{}", "-a1b2c3".repeat(5));
+        for (text, shown) in [
+            (format!("https://h/cb#access_token={token}&state={token}"), "https://h/cb#[redacted]".to_string()),
+            ("http://127.0.0.1:5555/#id_token=x.y.z next".into(), "http://127.0.0.1:5555/#[redacted] next".into()),
+            (format!("https://h/cb?code=1#{token}"), "https://h/cb?[redacted]".into()),
+            (format!("https://h/p/{jwt}"), "https://h/p/eyJ[redacted]".into()),
+            (format!("https://h/p/{jwt}?q=1"), "https://h/p/eyJ[redacted]?[redacted]".into()),
+            (format!("https://h/p/{key}/x"), "https://h/p/sk-[redacted]/x".into()),
+            (format!("https://h/token={token}"), "https://h/token=[redacted]".into()),
+            (format!("https://user:{key}@h/p"), "https://[redacted]@h/p".into()),
+            ("https://user:pass@word@h:8080/p".into(), "https://[redacted]@h:8080/p".into()),
+            ("git clone https://x@h/a.git".into(), "git clone https://[redacted]@h/a.git".into()),
+            ("wss://h/s?ticket=1".into(), "wss://h/s?[redacted]".into()),
+            ("<https://h/p?a=1> `https://h/p#b`".into(), "<https://h/p?[redacted]> `https://h/p#[redacted]`".into()),
+            ("https://h/https://u:p@g/x?y".into(), "https://h/https://[redacted]@g/x?[redacted]".into()),
+        ] {
+            assert_eq!(redact(&text), shown, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_quoted_token_is_masked_to_its_own_closing_quote() {
+        for (text, shown) in [
+            (r#"{"token":"a\"b-secret-tail"}"#, r#"{"token":"[redacted]"}"#),
+            (r#"{"token":"ends with \\","n":"b"}"#, r#"{"token":"[redacted]","n":"b"}"#),
+            (r#""{\"token\":\"a\\\"b-tail\",\"n\":1}""#, r#""{\"token\":\"[redacted]\",\"n\":1}""#),
+            (
+                r#""\"{\\\"token\\\":\\\"secret\\\",\\\"n\\\":1}\"""#,
+                r#""\"{\\\"token\\\":\\\"[redacted]\\\",\\\"n\\\":1}\"""#,
+            ),
+            (r#""{\"token\":\"cut" next"#, r#""{\"token\":\"[redacted]" next"#),
+            (r#"{"accessToken":"","n":1}"#, r#"{"accessToken":"","n":1}"#),
+            (r#"token="a b\"c" next="d""#, r#"token="[redacted]" next="d""#),
+            ("token='a b' next='d'", "token='[redacted]' next='d'"),
+            ("{'token': 'a', 'n': 1}", "{'token': '[redacted]', 'n': 1}"),
+            ("access_token=ab%2Fcd%3D next", "access_token=[redacted] next"),
+        ] {
+            assert_eq!(redact(text), shown, "{text}");
+        }
+    }
+
     #[test]
     fn ordinary_words_stay() {
         for text in [
@@ -193,7 +274,12 @@ mod tests {
             "eyJust a word",
             "tokens: 12, token count 3",
             "Token\" quoted",
+            "the token's value: 'x'",
+            r#"expected a token, got "}""#,
             "https://example.com/path",
+            "https://example.com:8080/a/b.html, http://h and ssh://h/p",
+            "mail user@example.com at noon? a #1 fix :// done",
+            "Option<Url>?",
         ] {
             assert_eq!(redact(text), text);
         }
