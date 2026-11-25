@@ -51,7 +51,7 @@
   }
 </script>
 
-<div class={cn('flex gap-1.5', multiline ? 'flex-col' : 'items-center')} data-git-commit-box>
+<div class={cn('flex gap-1.5', multiline ? 'flex-col' : 'items-center')} data-git-commit-box data-keep-clear>
   {#if multiline}
     <textarea
       rows="3"

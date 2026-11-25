@@ -1,9 +1,9 @@
-// English UI strings of the app: the window's own buttons, the Inbox, problems, Search, links, About.
+// English UI strings of the app: the window's own buttons, the Inbox, links.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'link.', 'common.'], {
+export const app = area(['app.', 'window.', 'inbox.', 'link.', 'common.'], {
   'app.brand': 'Monolith',
 
   'window.minimize': 'Minimize',
@@ -14,28 +14,6 @@ export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'link.', 'comm
   'inbox.needsYou': 'Needs you',
   'inbox.empty': 'No chat needs you',
   'inbox.failed': 'The chats did not load',
-
-  'warning.settingsNotSaved': 'Settings last until you close Monolith: the database is not enabled.',
-  'warning.storageFailed': 'The database could not be opened; settings last until you close Monolith.',
-  'warning.foldersNotProtected': 'Some data folders could not be locked to your Windows account.',
-  'warning.loggingDegraded': 'The log file could not be opened.',
-  'warning.saveFailed': 'A setting could not be saved: {message}',
-  'warning.backendUnavailable': 'The app core did not answer; showing defaults.',
-  'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
-  'warning.runtime.bundledConptyMissing':
-    'The bundled console host is missing; terminals use the one built into Windows.',
-  'warning.runtime.providerVariablesIgnored':
-    'Provider variables in your environment are not passed to chats: {detail}',
-  'warning.runtime.parentSessionMarkers':
-    'Monolith was started from inside a Claude Code session; its markers are removed for chats.',
-  'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
-  'warning.runtime.devCliOverrideRefused':
-    'The debug override {detail} is not the workspace-built fake-claude, so it is not used.',
-  'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
-  'warning.runtime.devElicitationHookOff':
-    'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',
-  'warning.runtime.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
-  'warning.runtime.other': 'Runtime warning {code}: {detail}',
 
   'link.title': 'Open this link?',
   'link.body': 'Check the address. It opens in your default browser.',

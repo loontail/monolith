@@ -19,6 +19,7 @@ function problems(
     unreachable: () => given.unreachable ?? false,
     runtime: () => given.runtime ?? [],
     notSaved: () => new Map(given.notSaved ?? []),
+    failures: () => given.notSaved?.length ?? 0,
   });
 }
 const ids = (list: readonly { id: string }[]) => list.map((p) => p.id);
@@ -40,9 +41,14 @@ describe('problems of the app', () => {
         ['ui.textSize', 'locked'],
       ],
     });
-    expect(ids(store.of('strip'))).toEqual(['storageFailed', 'settingsNotSaved', 'unreachable', 'notSaved']);
+    expect(ids(store.of('strip'))).toEqual([
+      'storageFailed',
+      'settingsNotSaved',
+      'unreachable',
+      'notSaved:2',
+    ]);
     expect(store.of('about', 'dev')).toEqual([]);
-    expect(store.of('strip').map((p) => p.action)).toEqual(['logs', null, null, null]);
+    expect(store.of('strip').map((p) => p.action)).toEqual(['logs', 'logs', 'again', 'again']);
     // One line for what was not saved: the last reason.
     expect(store.of('strip').at(-1)?.params).toEqual({ message: 'locked' });
   });
@@ -68,8 +74,41 @@ describe('problems of the app', () => {
       'runtime-somethingNew',
     ]);
     expect(store.of('about')[3]?.params.detail).toBe('ANTHROPIC_MODEL');
-    expect(store.of('about')[4]?.text).toBe('warning.runtime.other');
+    expect(store.of('about')[4]?.text).toBe('shell.problem.other');
     for (const p of store.list) expect(en[p.text], p.id).toBeTypeOf('string');
+  });
+
+  it('a database that did not open is one problem, whoever says it', () => {
+    const runtime = [{ code: 'databaseUnavailable', detail: null }];
+    const both = problems({ warnings: [{ code: 'storageFailed', detail: null }], runtime });
+    expect(ids(both.list)).toEqual(['storageFailed']);
+    const alone = problems({ runtime });
+    expect(ids(alone.of('strip'))).toEqual(['runtime-databaseUnavailable']);
+    expect(alone.list[0]?.text).toBe(both.list[0]?.text);
+  });
+
+  it('closed they stay closed, until they go and come back', () => {
+    let unreachable = $state(true);
+    let failures = $state(1);
+    const store = new ProblemStore({
+      info: () => null,
+      unreachable: () => unreachable,
+      runtime: () => [],
+      notSaved: () => new Map<SettingKey, string>(failures > 0 ? [['ui.theme', 'disk full']] : []),
+      failures: () => failures,
+    });
+    store.close('unreachable');
+    store.close('notSaved:1');
+    store.follow();
+    expect(ids(store.shown)).toEqual([]);
+    expect(ids(store.of('strip'))).toEqual(['unreachable', 'notSaved:1']);
+    // Another change is not saved.
+    failures = 2;
+    expect(ids(store.shown)).toEqual(['notSaved:2']);
+    unreachable = false;
+    store.follow();
+    unreachable = true;
+    expect(ids(store.shown)).toEqual(['unreachable', 'notSaved:2']);
   });
 
   it('of a development build show only in one', () => {

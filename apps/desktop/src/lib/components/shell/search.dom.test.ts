@@ -339,3 +339,26 @@ describe('commands', () => {
     expect(ui.search.open).toBe(false);
   });
 });
+
+describe('accounts (C5)', () => {
+  it('are named by their chats only; the one action links an account, none moves a chat', async () => {
+    app.sessions = [
+      chat('w', 'p1', { title: 'Limit reached in Work', status: { state: 'failed' } }, 5),
+      chat('h', 'p1', { title: 'Home chat', profileId: 'home1234' }, 4, { profileLabel: 'Home' }),
+    ];
+    await open('account');
+    expect(rows().filter((value) => value.startsWith('command:'))).toEqual(['command:link-account']);
+    expect(rows().filter((value) => value.startsWith('setting:'))).toEqual(['setting:aiAccounts/']);
+    await type('limit');
+    // And the setting about limits' notifications.
+    expect(rows()).toEqual(['chat:w', 'setting:general/notify-limit-resets', 'find']);
+    // Its own account, and nothing to do with it.
+    expect(
+      all('[data-value="chat:w"] [data-account-avatar], [data-value="chat:w"] [aria-label]').map((el) =>
+        el.getAttribute('aria-label'),
+      ),
+    ).not.toContain('Home');
+    for (const value of rows())
+      expect(text(row(value))).not.toMatch(/switch|continue in|move|other account|Home/iu);
+  });
+});

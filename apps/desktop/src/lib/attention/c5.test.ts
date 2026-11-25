@@ -124,6 +124,8 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
         '!/src/lib/components/shell/*.test.ts',
         // Its one account command is Search's "Link an AI account" (components/shell/registry.test.ts).
         '!/src/lib/components/shell/commands.ts',
+        // Its one is "Link" while no account exists (components/shell/first.dom.test.ts).
+        '!/src/lib/components/shell/FirstSteps.svelte',
         '/src/lib/components/settings/general/*.svelte',
         '/src/lib/components/QuitDialog.svelte',
         '/src/lib/quit/*.ts',

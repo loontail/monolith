@@ -7,6 +7,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, keymap, layout, projects, sessions, ui, waitingChats } from '$lib/stores';
   import { addProject } from './actions';
+  import Notices from './Notices.svelte';
   import { projectRow, sideGroups, sideRows } from './side';
   import SideList from './SideList.svelte';
   import { readAgain } from './start';
@@ -140,14 +141,17 @@
     <SideList bind:this={list} {rows} />
   {/if}
 
-  <div class="mt-auto shrink-0 border-t border-line pt-2">
-    <NavRow
-      icon={Sliders}
-      label={t('shell.side.settings')}
-      selected={ui.settings.open}
-      onclick={() => ui.openSettings()}
-      data-side-row="settings"
-      data-measure="side-row"
-    />
+  <div class="mt-auto flex min-h-0 shrink-0 flex-col">
+    <Notices />
+    <div class="border-t border-line pt-2">
+      <NavRow
+        icon={Sliders}
+        label={t('shell.side.settings')}
+        selected={ui.settings.open}
+        onclick={() => ui.openSettings()}
+        data-side-row="settings"
+        data-measure="side-row"
+      />
+    </div>
   </div>
 </aside>

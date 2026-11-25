@@ -79,6 +79,7 @@ export const problems = new ProblemStore({
   unreachable: () => app.unreachable,
   runtime: () => cli.runtime?.warnings ?? [],
   notSaved: () => settings.failed,
+  failures: () => settings.failures,
 });
 /** "Open when Windows starts", and whether Windows shows notifications (ADR 0027). */
 export const windowOptions = new WindowOptionsStore(runtime);
@@ -217,7 +218,7 @@ export const chatActions = new ChatActionsStore({
       return false;
     }
   },
-  notify: (kind, text) => notices.push(kind, text),
+  notify: (kind, text, options) => notices.push(kind, text, options),
   t: i18n.t,
   branch: (request) => sessions.branch(request),
   openChat: (id, projectId) => ui.openChat(id, projectId),

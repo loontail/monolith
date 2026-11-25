@@ -9,8 +9,11 @@ const readAccounts = () => Promise.all([accounts.load(), cli.load(), cli.loadRun
 
 /** Everything again that the core did not answer the first time. */
 export async function readAgain(): Promise<void> {
-  await Promise.all([app.load(), readAccounts()]);
+  await Promise.all([app.load(), readAccounts(), keymap.load()]);
 }
+
+/** The core never answered: there is nothing to show but that. */
+export const noCore = (): boolean => app.loaded && app.unreachable && app.lists === null;
 
 export async function start(): Promise<void> {
   // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before anything

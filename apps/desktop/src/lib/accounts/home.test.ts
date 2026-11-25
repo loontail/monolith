@@ -11,7 +11,7 @@ import Home from '$lib/components/Home.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
 import type { ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { accounts, app, sessions, settings } from '$lib/stores';
+import { accounts, app, cli, sessions, settings } from '$lib/stores';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
@@ -129,11 +129,12 @@ describe('honest accounts (profiles.md T2-T4)', () => {
     expect(rowSignIn({ signIn: 'signedIn', removed: false })).toBe('signedIn');
   });
 
-  it('shows "Add an account" when only removed accounts remain', () => {
-    expect(show(Home)).not.toContain('Add an account to start');
+  it('asks to link an account when only removed accounts remain', async () => {
+    await cli.load();
+    expect(show(Home)).not.toContain('Link an AI account');
     accounts.views = views.map((v) => ({ ...v, removed: true }));
     try {
-      expect(show(Home)).toContain('Add an account to start');
+      expect(show(Home)).toContain('Link an AI account');
     } finally {
       accounts.views = views;
     }

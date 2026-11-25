@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Shows the pending first-open prompt (lspPrompts) in the notices column, bottom right. W3-14
+  // Shows the pending first-open prompt (lspPrompts) in the stack of notices. W3-14
   // may mount ServerPrompt in the editor instead; either way it asks once per language.
   import { fly } from 'svelte/transition';
   import { inMs, outMs } from '$lib/motion';

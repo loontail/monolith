@@ -96,6 +96,38 @@ export const shell = area(['shell.'], {
   'shell.key.deny': 'Deny',
   'shell.key.stop': 'Stop',
 
+  // What New chat cannot start without (2.11).
+  'shell.first.label': 'First steps',
+  'shell.first.program': 'No agent program is installed',
+  'shell.first.old': 'Claude Code {version}, needs {required}',
+  'shell.first.broken': 'Claude Code cannot be used: {problem}',
+  'shell.first.link': 'Link',
+  'shell.first.project': 'Add a project',
+  'shell.first.add': 'Add',
+
+  // Problems of the app (2.16): the strip over the content, and Settings, About.
+  'shell.problem.start': 'Monolith could not start',
+  'shell.problem.unreachable': 'The app core does not answer.',
+  'shell.problem.storageFailed': 'The database could not be opened. Chats and settings are not kept.',
+  'shell.problem.settingsNotSaved': 'Settings are kept until Monolith closes.',
+  'shell.problem.notSaved': 'A setting could not be saved: {message}',
+  'shell.problem.foldersNotProtected': 'Some data folders could not be locked to your Windows account.',
+  'shell.problem.loggingDegraded': 'The log file could not be opened.',
+  'shell.problem.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
+  'shell.problem.bundledConptyMissing':
+    'The bundled console host is missing. Terminals use the one built into Windows.',
+  'shell.problem.providerVariablesIgnored':
+    'Provider variables in your environment are not passed to chats: {detail}',
+  'shell.problem.parentSessionMarkers':
+    'Monolith was started from inside a Claude Code session. Its markers are removed for chats.',
+  'shell.problem.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+  'shell.problem.devCliOverrideRefused':
+    'The debug override {detail} is not the workspace-built fake-claude, so it is not used.',
+  'shell.problem.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
+  'shell.problem.devElicitationHookOff':
+    'Debug override: chats load no Elicitation hook. MCP requests for input come on the chat itself.',
+  'shell.problem.other': 'Runtime warning {code}: {detail}',
+
   // Search (2.9) and its commands.
   'shell.search.title': 'Search',
   'shell.search.placeholder': 'Search chats, files, commands and settings',

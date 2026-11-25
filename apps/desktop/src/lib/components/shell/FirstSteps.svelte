@@ -1,0 +1,138 @@
+<script lang="ts">
+  // What New chat cannot start without (shell.md 2.11): a row with one action for each thing that is
+  // missing. A thing that came turns into a check and its name; with the last one the card goes and
+  // the focus is in the composer. The program is looked for again whenever the window gets the focus.
+  import { tick, untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { Button, CardList, ItemRow, type IconComponent } from '$lib/components/ui';
+  import { Check, Folder, Sparkle } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { modalOpen } from '$lib/keys/modal';
+  import { accounts, addAccount, app, cli, links, projects, win } from '$lib/stores';
+  import { addProject } from './actions';
+
+  const t = i18n.t;
+
+  /** The vendor's page about installing and updating the program. */
+  const SETUP = 'https://code.claude.com/docs/en/setup';
+  const PROGRAM = 'Claude Code';
+
+  interface Step {
+    readonly id: 'program' | 'account' | 'project';
+    readonly icon: IconComponent;
+    /** What is missing; null: it is there. */
+    readonly missing: string | null;
+    /** What came. */
+    readonly name: string;
+    readonly action: { label: string; primary: boolean; busy?: boolean; run: () => void };
+  }
+
+  /** What is wrong with the program; null while nothing is known to be. */
+  let program = $derived.by((): { text: string; old: boolean } | null => {
+    const info = cli.info;
+    if (!info || info.meetsGate) return null;
+    const found = info.candidates.find((candidate) => candidate.version)?.version ?? info.version;
+    if (found) return { text: t('shell.first.old', { version: found, required: info.gate }), old: true };
+    if (info.candidates.length === 0) return { text: t('shell.first.program'), old: false };
+    return { text: t('shell.first.broken', { problem: info.problem ?? '' }), old: false };
+  });
+
+  let steps = $derived.by((): Step[] => [
+    {
+      id: 'program',
+      icon: Sparkle,
+      missing: program?.text ?? null,
+      name: `${PROGRAM} ${cli.info?.version ?? ''}`.trim(),
+      action: {
+        label: program?.old ? t('settings.about.update') : t('settings.about.install'),
+        primary: false,
+        run: () => links.request(SETUP),
+      },
+    },
+    {
+      id: 'account',
+      icon: Sparkle,
+      missing: accounts.live.length === 0 ? t('shell.command.linkAccount') : null,
+      name: accounts.live[0]?.profile.label ?? '',
+      action: { label: t('shell.first.link'), primary: true, run: addAccount },
+    },
+    {
+      id: 'project',
+      icon: Folder,
+      missing: app.projects.length === 0 ? t('shell.first.project') : null,
+      name: app.projects[0]?.name ?? '',
+      action: {
+        label: t('shell.first.add'),
+        primary: true,
+        busy: projects.busy,
+        run: () => void addProject(),
+      },
+    },
+  ]);
+
+  /** Nothing is missing only because it was not read yet. */
+  let known = $derived(
+    app.projectsRead && accounts.ready && (!cli.available || cli.info !== null || cli.error !== null),
+  );
+  let missing = $derived(known ? steps.filter((step) => step.missing !== null) : []);
+  /** What was missing while the card is there. */
+  const asked = new SvelteSet<Step['id']>();
+  let rows = $derived(steps.filter((step) => step.missing !== null || asked.has(step.id)));
+  /** The card went; the focus goes to the composer as soon as no dialog has it. */
+  let finished = $state(false);
+
+  $effect(() => {
+    const ids = missing.map((step) => step.id);
+    untrack(() => {
+      if (ids.length > 0) for (const id of ids) asked.add(id);
+      else if (asked.size > 0) {
+        asked.clear();
+        finished = true;
+      }
+    });
+  });
+
+  $effect(() => {
+    if (!finished || accounts.flow.open) return;
+    finished = false;
+    void tick().then(() => {
+      if (modalOpen()) return;
+      document
+        .querySelector<HTMLElement>('[data-tab-view]:not([inert]) [data-composer] textarea')
+        ?.focus({ preventScroll: true });
+    });
+  });
+
+  $effect(() => {
+    if (win.focused && untrack(() => program !== null)) void untrack(() => cli.load());
+  });
+</script>
+
+{#if missing.length > 0}
+  <CardList density="page" aria-label={t('shell.first.label')} data-first-steps>
+    {#each rows as step (step.id)}
+      <div class="grid min-h-[46px]" data-step={step.id} data-measure="first-step">
+        {#if step.missing === null}
+          <ItemRow icon={Check} title={step.name} />
+        {:else}
+          <ItemRow icon={step.icon}>
+            {#snippet title()}
+              <span class={step.id === 'program' ? 'text-attention' : undefined}>{step.missing}</span>
+            {/snippet}
+            {#snippet trailing()}
+              <Button
+                size="sm"
+                variant={step.action.primary ? 'primary' : 'quiet'}
+                busy={step.action.busy}
+                aria-label="{step.action.label}: {step.missing}"
+                onclick={step.action.run}
+              >
+                {step.action.label}
+              </Button>
+            {/snippet}
+          </ItemRow>
+        {/if}
+      </div>
+    {/each}
+  </CardList>
+{/if}
