@@ -94,17 +94,21 @@ impl Watches {
         lock(&self.projects).get(project).is_some_and(|p| !p.sinks.is_empty())
     }
 
-    /// Hands an event to every view of the project.
-    pub fn send(&self, project: &ProjectId, event: &GitEvent) {
+    /// Hands an event to every view of the project. True when the last one is gone with that
+    /// ([`GitView::tell`] ends what went on for it).
+    #[must_use]
+    pub fn send(&self, project: &ProjectId, event: &GitEvent) -> bool {
         let sinks: Vec<(u64, Sink)> = match lock(&self.projects).get(project) {
             Some(p) => p.sinks.clone(),
-            None => return,
+            None => return false,
         };
+        let mut last = false;
         for (id, sink) in sinks {
             if !sink(event) {
-                self.remove(id);
+                last |= self.remove(id).is_some();
             }
         }
+        last
     }
 
     /// Watches what the project lists now. True while somebody watches it.
@@ -149,7 +153,7 @@ impl Watches {
             Err(e) => {
                 tracing::warn!(error = %e, "a project's repositories cannot be watched");
                 for t in &targets {
-                    self.send(project, &GitEvent::WatchLost { repo: t.id.clone() });
+                    view.tell(project, &GitEvent::WatchLost { repo: t.id.clone() });
                 }
                 None
             }
@@ -168,10 +172,10 @@ fn news(rt: &Arc<Runtime>, view: &Arc<GitView>, project: &ProjectId) -> monolith
         match news {
             News::Changed { id, what } => {
                 let what: Vec<RepoChange> = what.into_iter().map(change).collect();
-                view.watches.send(&project, &GitEvent::Changed { repo: id, what });
+                view.tell(&project, &GitEvent::Changed { repo: id, what });
             }
             News::Repositories => registry::rescan(&rt, &view, &project),
-            News::Lost { id } => view.watches.send(&project, &GitEvent::WatchLost { repo: id }),
+            News::Lost { id } => view.tell(&project, &GitEvent::WatchLost { repo: id }),
         }
     })
 }

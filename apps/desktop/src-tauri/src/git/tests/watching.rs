@@ -231,6 +231,60 @@ fn a_folder_that_is_made_anew_is_watched_again() {
     heard.until(&id, RepoChange::Index);
 }
 
+/// Waits until `n` statuses run and do not end.
+fn held(f: &Fixture, n: usize) {
+    let limit = Instant::now() + Duration::from_secs(15);
+    while f.runs.held() < n {
+        assert!(Instant::now() < limit, "no status started");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_state_nobody_looks_at_any_more_is_not_read_on() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let o = f.open(&id).unwrap();
+    let state = || read::detail_for_view(&f.rt, &f.view, &o, RepoLevel::Full);
+    let first = watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
+    f.runs.hold(true);
+    std::thread::scope(|s| {
+        let read = s.spawn(state);
+        held(&f, 1);
+        unwatch(&f.view, first);
+        assert_eq!(code(read.join().unwrap()).as_deref(), Some("cancelled"));
+    });
+    // Another view of the same checkout keeps it going.
+    let second = watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
+    let other = f.store_project("p2", &f.repo.join("src"));
+    registry::scan_now(&f.rt, &f.view, &other.id).unwrap();
+    let third = watch(&f.rt, &f.view, &other.id, Heard::default().sink()).unwrap();
+    std::thread::scope(|s| {
+        let read = s.spawn(state);
+        held(&f, 2);
+        unwatch(&f.view, second);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!read.is_finished());
+        // Somebody came to look the moment the last one left: it starts over.
+        o.entry.end_reads();
+        held(&f, 3);
+        assert!(!read.is_finished());
+        unwatch(&f.view, third);
+        assert_eq!(code(read.join().unwrap()).as_deref(), Some("cancelled"));
+    });
+    // What a write answers with is read to its end, whoever looks.
+    let last = watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
+    std::thread::scope(|s| {
+        let read = s.spawn(|| read::detail(&f.rt, &f.view, &o, RepoLevel::Files));
+        held(&f, 4);
+        unwatch(&f.view, last);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!read.is_finished());
+        f.runs.hold(false);
+        assert!(read.join().unwrap().is_ok());
+    });
+}
+
 #[test]
 fn a_view_that_is_gone_is_forgotten() {
     let Some(f) = fixture() else { return };
@@ -239,5 +293,8 @@ fn a_view_that_is_gone_is_forgotten() {
     assert!(f.view.watches.has(&f.project.id));
     f.list();
     assert!(!f.view.watches.has(&f.project.id), "it did not take the list");
+    // What happened meanwhile went unseen: the next view looks through the folder again.
+    watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
+    assert!(list(&f.rt, &f.view, &f.project.id, false).unwrap().scanning);
     assert!(watch(&f.rt, &f.view, &ProjectId::new("nope"), Arc::new(|_| true)).is_err());
 }

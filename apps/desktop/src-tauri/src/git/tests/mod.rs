@@ -13,11 +13,12 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use monolith_core::{Paths, Project, ProjectId};
 use monolith_git::Git;
-use monolith_git::launch::{Launcher, Proc, ProcSpec};
+use monolith_git::launch::{Exit, Launcher, Proc, ProcSpec};
 
 use super::launcher::launcher;
 use super::registry::{self, GitView, Opened};
@@ -67,13 +68,27 @@ pub fn plain_repo(git: &Git, tmp: &Path, dir: &Path) {
     }
 }
 
-/// Counts the processes git is started as.
+/// Counts the processes git is started as, and can keep a status from ending.
 #[derive(Clone, Default)]
-pub struct Runs(Arc<AtomicUsize>);
+pub struct Runs {
+    count: Arc<AtomicUsize>,
+    hold: Arc<AtomicBool>,
+    held: Arc<AtomicUsize>,
+}
 
 impl Runs {
     pub fn count(&self) -> usize {
-        self.0.load(Ordering::SeqCst)
+        self.count.load(Ordering::SeqCst)
+    }
+
+    /// Until this is off again, a status that starts says nothing and ends only when it is stopped.
+    pub fn hold(&self, on: bool) {
+        self.hold.store(on, Ordering::SeqCst);
+    }
+
+    /// The statuses that were kept from ending.
+    pub fn held(&self) -> usize {
+        self.held.load(Ordering::SeqCst)
     }
 
     /// How many `f` starts.
@@ -88,9 +103,45 @@ struct Counting(Runs, Box<dyn Launcher>);
 
 impl Launcher for Counting {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
-        self.0.0.fetch_add(1, Ordering::SeqCst);
+        self.0.count.fetch_add(1, Ordering::SeqCst);
+        if self.0.hold.load(Ordering::SeqCst) && spec.args.iter().any(|a| a == "status") {
+            self.0.held.fetch_add(1, Ordering::SeqCst);
+            return Ok(Box::new(Held(Arc::clone(&self.0.hold))));
+        }
         self.1.spawn(spec)
     }
+}
+
+/// A process that says nothing and waits.
+struct Held(Arc<AtomicBool>);
+
+impl Proc for Held {
+    fn stdin(&mut self) -> Option<Box<dyn io::Write + Send>> {
+        None
+    }
+
+    fn stdout(&mut self) -> Option<Box<dyn io::Read + Send>> {
+        Some(Box::new(io::empty()))
+    }
+
+    fn stderr(&mut self) -> Option<Box<dyn io::Read + Send>> {
+        Some(Box::new(io::empty()))
+    }
+
+    fn wait(&mut self, timeout: Duration) -> io::Result<Option<Exit>> {
+        std::thread::sleep(timeout);
+        Ok((!self.0.load(Ordering::SeqCst)).then_some(Exit { code: Some(0) }))
+    }
+
+    fn kill(&mut self) -> bool {
+        true
+    }
+
+    fn left_running(&self) -> Option<bool> {
+        Some(false)
+    }
+
+    fn finish(self: Box<Self>) {}
 }
 
 pub struct Fixture {

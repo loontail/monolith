@@ -251,7 +251,7 @@ mod tests {
         }
         let c = git.checkout(&repo).unwrap();
         let mut read = git.status_read(&repo, false, None).unwrap();
-        git.count_changes(&repo, &mut read.changes, &crate::status::LineCache::default(), &|_| false).unwrap();
+        git.count_changes(&repo, &mut read.changes, &crate::status::LineCache::default(), &|_| false, None).unwrap();
         git.status(&repo).unwrap();
         for path in ["linked", "vendor/lib"] {
             for source in [

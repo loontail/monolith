@@ -305,6 +305,7 @@ impl Git {
         changes: &mut [Change],
         cache: &LineCache,
         hidden: &(dyn Fn(&str) -> bool + Sync),
+        cancel: Option<&CancelToken>,
     ) -> Result<(), GitError> {
         let of =
             |group: Group| changes.iter().filter(move |c| c.group == group && !c.untracked && c.submodule.is_none());
@@ -319,7 +320,10 @@ impl Git {
             }
             args.extend(["--numstat", "-z", "-M", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--"]);
             args.extend(paths);
-            let spec = self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT);
+            let mut spec = self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT);
+            if let Some(token) = cancel {
+                spec = spec.cancel(token);
+            }
             Ok(numstat(&self.execute(spec)?.ok()?.stdout))
         };
         let mut counts: HashMap<(Group, String), Counts> = HashMap::new();
@@ -523,7 +527,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         let cache = LineCache::default();
         let before = snapshot(&repo.join(".git"));
         let count = |changes: &mut Vec<Change>| {
-            git.count_changes(&repo, changes, &cache, &|p| p == "hidden.txt").unwrap();
+            git.count_changes(&repo, changes, &cache, &|p| p == "hidden.txt", None).unwrap();
         };
         count(&mut read.changes);
         let get = |l: &str| read.changes.iter().find(|c| line(c) == l).unwrap_or_else(|| panic!("{l}"));
@@ -551,7 +555,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         let counted = |git: &Git| {
             let mut read = git.status_read(&repo, false, None).unwrap();
             runs.take();
-            git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false).unwrap();
+            git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false, None).unwrap();
             runs.take()
         };
         assert!(counted(&git).is_empty(), "untracked files are counted without git");
@@ -570,7 +574,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         git_ok(&git, &repo, &["add", "-A"]);
         let mut read = git.status_read(&repo, false, None).unwrap();
         runs.take();
-        git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false).unwrap();
+        git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false, None).unwrap();
         let split = runs.take();
         assert_eq!(split.len(), 2, "{split:?}");
         assert!(split.iter().all(|r| !r.ends_with(" --")));
@@ -597,11 +601,11 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         let count = |hide: &str| {
             let mut read = git.status_read(&repo, false, None).unwrap();
             let before = looked.load(std::sync::atomic::Ordering::SeqCst);
-            git.count_changes(&repo, &mut read.changes, &cache, &|p| {
+            let hidden = |p: &str| {
                 looked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 p == hide
-            })
-            .unwrap();
+            };
+            git.count_changes(&repo, &mut read.changes, &cache, &hidden, None).unwrap();
             let asked = looked.load(std::sync::atomic::Ordering::SeqCst) - before;
             let lines: Vec<Option<u32>> =
                 (0..20).map(|i| read.changes.iter().find(|c| c.path == format!("new{i}.txt")).unwrap().added).collect();
@@ -622,7 +626,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
         let repo = conflict(&git, &tmp.path().join("repo"));
         assert!(!git_try(&git, &repo, &["merge", "side"]));
         let mut read = git.status_read(&repo, false, None).unwrap();
-        git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false).unwrap();
+        git.count_changes(&repo, &mut read.changes, &LineCache::default(), &|_| false, None).unwrap();
         assert_eq!(read.changes.len(), 1);
         let c = &read.changes[0];
         assert_eq!((line(c).as_str(), c.conflict), ("c ! f.txt", Some(ConflictKind::BothChanged)));

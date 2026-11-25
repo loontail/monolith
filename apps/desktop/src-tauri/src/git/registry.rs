@@ -54,6 +54,8 @@ pub struct RepoEntry {
     pub(super) lines: LineCache,
     /// The running graph read that starts at the top.
     pub(super) graph: Mutex<Option<CancelToken>>,
+    /// Ends the reads of its state that are for views.
+    pub(super) looks: Mutex<CancelToken>,
 }
 
 #[derive(Clone, Default)]
@@ -124,10 +126,12 @@ impl RepoEntry {
         lock(&self.facts).inner.clone()
     }
 
-    fn cancel_graph(&self) {
+    /// Nobody looks: what is read for a view ends.
+    pub(super) fn end_reads(&self) {
         if let Some(token) = lock(&self.graph).take() {
             token.cancel();
         }
+        std::mem::take(&mut *lock(&self.looks)).cancel();
     }
 }
 
@@ -301,7 +305,7 @@ impl GitView {
 
     /// Nothing of a checkout that is not registered any more goes on.
     fn ended(&self, entry: &RepoEntry) {
-        entry.cancel_graph();
+        entry.end_reads();
         self.ws.forget_scope(&file_scope(&entry.id));
     }
 
@@ -336,6 +340,7 @@ impl GitView {
                     kept: Mutex::default(),
                     lines: LineCache::default(),
                     graph: Mutex::default(),
+                    looks: Mutex::default(),
                 });
                 repos.insert(id, Arc::clone(&entry));
                 entry
@@ -388,7 +393,21 @@ impl GitView {
             p.current = false;
         }
         for entry in self.entries(project) {
-            entry.cancel_graph();
+            if !self.looked_at(&entry) {
+                entry.end_reads();
+            }
+        }
+    }
+
+    /// A project that lists the checkout is watched.
+    pub fn looked_at(&self, entry: &RepoEntry) -> bool {
+        entry.projects().iter().any(|project| self.watches.has(project))
+    }
+
+    /// Hands an event to the views of a project.
+    pub fn tell(&self, project: &ProjectId, event: &GitEvent) {
+        if self.watches.send(project, event) {
+            self.unwatched(project);
         }
     }
 
@@ -911,7 +930,11 @@ fn take_scan(rt: &Arc<Runtime>, view: &Arc<GitView>, project: &ProjectId, list: 
     // The watch follows the new list before anybody hears of it.
     let watched = view.watches.retarget(rt, view, project) && look.watched;
     lock(&view.projects).entry(project.clone()).or_default().current = watched && !look.again;
-    view.watches.send(project, &GitEvent::Repos { list: view.with_briefs(list, look.again) });
+    view.tell(project, &GitEvent::Repos { list: view.with_briefs(list, look.again) });
+    // It was removed while its folder was looked through.
+    if project_of(rt, project).is_err_and(|e| e.kind == CommandErrorKind::NotFound) {
+        view.forget_project(project);
+    }
 }
 
 /// Looks through a project's folder now and returns what it found. A look that is running
@@ -946,6 +969,21 @@ pub async fn git_repos(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::tests::fixture;
+
+    #[test]
+    fn a_look_that_ends_after_its_project_was_removed_leaves_nothing() {
+        let Some(f) = fixture() else { return };
+        let id = &f.project.id;
+        f.rt.store.delete_project(id).unwrap();
+        f.view.forget_project(id);
+        // The look was under way: it registers what it found, and ends.
+        let entry = f.view.put_at(&f.repo, id);
+        let list = RepoList { folder: FolderState::Ok, repos: Vec::new(), scanning: false, partial: false };
+        take_scan(&f.rt, &f.view, id, list, Look { watched: false, again: false });
+        assert!(f.view.known(id).is_none() && f.view.entries(id).is_empty());
+        assert_eq!(f.view.entry(&entry.id).err().and_then(|e| e.code).as_deref(), Some("repoUnknown"));
+    }
 
     #[test]
     fn folders_of_untracked_files_are_listed_whole_for_a_while_only() {

@@ -360,8 +360,31 @@ fn fetched_at(checkout: &Checkout) -> Option<Timestamp> {
     i64::try_from(ms).ok().map(Timestamp)
 }
 
+/// [`detail`] for a view. It ends when nobody looks any more, and starts over when somebody
+/// looks again by then.
+pub fn detail_for_view(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
+    loop {
+        let token = view.looked_at(&o.entry).then(|| lock(&o.entry.looks).clone());
+        let read = detail_until(rt, view, o, level, token.as_ref());
+        let ended = token.is_some_and(|t| t.is_cancelled());
+        if read.is_ok() || !ended || !view.looked_at(&o.entry) {
+            return read;
+        }
+    }
+}
+
 /// A checkout's branch, changes and state.
 pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
+    detail_until(rt, view, o, level, None)
+}
+
+fn detail_until(
+    rt: &Runtime,
+    view: &GitView,
+    o: &Opened,
+    level: RepoLevel,
+    cancel: Option<&CancelToken>,
+) -> Result<RepoDetail, CommandError> {
     let read = || -> Result<RepoDetail, GitError> {
         let full = level == RepoLevel::Full;
         let hidden = Hidden::of(&view.ws, o.dir());
@@ -373,7 +396,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         let mut status = std::thread::scope(|s| {
             let works = (!submodules.is_empty())
                 .then(|| s.spawn(|| in_threads(&submodules, |path| o.git.submodule_work(o.dir(), path))));
-            let mut status = o.git.status_read(o.dir(), coarse, None)?;
+            let mut status = o.git.status_read(o.dir(), coarse, cancel)?;
             let works = works.and_then(|w| w.join().ok()).unwrap_or_default();
             // One that cannot be asked has its own row with the reason.
             let works = submodules.iter().zip(works).filter_map(|(path, work)| Some((path.clone(), work?.ok()??)));
@@ -434,7 +457,8 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
                 s.spawn(|| head_text = head_message(o, &header));
                 s.spawn(|| pushed = pushed_head(o, &header));
                 s.spawn(|| push = push_info(rt, o, &header, upstream.as_ref()));
-                counted = o.git.count_changes(o.dir(), &mut changes, &o.entry.lines, &|p| hidden.on_disk(p));
+                let hide = |p: &str| hidden.on_disk(p);
+                counted = o.git.count_changes(o.dir(), &mut changes, &o.entry.lines, &hide, cancel);
             }
         });
         counted?;
@@ -1125,7 +1149,7 @@ pub async fn git_repo(
     repo: String,
     level: RepoLevel,
 ) -> Result<RepoDetail, CommandError> {
-    opened(rt, view, repo, move |rt, view, o| detail(rt, view, o, level)).await
+    opened(rt, view, repo, move |rt, view, o| detail_for_view(rt, view, o, level)).await
 }
 
 /// Branches, remotes, tags, worktrees and stashes.
