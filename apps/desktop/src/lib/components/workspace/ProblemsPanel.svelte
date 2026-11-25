@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Problems panel (W4-10; BOTTOM_PANELS 'problems'): what this project's language
+  // The problems (W4-10; a list of the Files panel): what this project's language
   // servers report for the files they know, by file, errors first. A row opens its file at
   // the line; "Add to chat" puts the problem into the open chat's draft (a draft only;
   // nothing is sent, C4). Diagnostics are data (C11): shown, never acted on.
@@ -8,7 +8,6 @@
   import Info from '@lucide/svelte/icons/info';
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import X from '@lucide/svelte/icons/x';
   import { appendMention, mentionPath } from '$lib/chat/mentions';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, layout, notices, sessions, ui } from '$lib/stores';
@@ -21,9 +20,7 @@
   } from '$lib/workspace/lsp/problems.svelte';
   import { uriPath } from '$lib/workspace/lsp/uri';
   import { openTarget } from '$lib/workspace/open';
-  import type { BottomPanelProps } from '../layout/bottom-panels';
 
-  let { visible }: BottomPanelProps = $props();
   const t = i18n.t;
 
   let list = $derived(problems.forProject(layout.key));
@@ -62,11 +59,7 @@
   }
 </script>
 
-<div
-  class="flex h-full min-h-0 flex-col surface-ground text-label"
-  data-problems-panel
-  data-visible={visible}
->
+<div class="flex h-full min-h-0 flex-col surface-ground text-label" data-problems-panel>
   <div class="flex h-7 shrink-0 items-center gap-3 border-b border-line px-3 text-caption text-muted">
     <span class="font-medium text-nav">{t('problems.panel')}</span>
     <span class="flex items-center gap-1 tabular-nums" data-problems-counts>
@@ -74,21 +67,6 @@
       <TriangleAlert class="ml-1 size-3 text-attention" />{counts.warnings}
       {#if counts.others}<Info class="ml-1 size-3" />{counts.others}{/if}
     </span>
-    <button
-      type="button"
-      class="ml-auto rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-nav"
-      onclick={() => (ui.bottomPanel = 'terminal')}
-    >
-      {t('terminal.panel')}
-    </button>
-    <button
-      type="button"
-      class="rounded-xs p-0.5 text-faint hover:bg-hover hover:text-nav"
-      aria-label={t('lsp.prompt.close')}
-      onclick={() => (ui.bottomOpen = false)}
-    >
-      <X class="size-3.5" />
-    </button>
   </div>
   {#if list.length === 0}
     <div class="flex flex-1 flex-col items-center justify-center gap-1 text-center text-label">

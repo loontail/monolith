@@ -53,11 +53,11 @@ Logs carry counts only (rules may name paths).
 
 ### 1.3 UI
 
-- **Panel tab** `permissions` (`PANEL_TABS`, `components/permissions/PermissionsTab.svelte`) and **Settings › Permissions** (`SETTINGS_SECTIONS`, `PermissionsSection.svelte`: a picker among this window's running chats, the open chat first). Both render `PermissionsView.svelte`.
+- **Settings › Permissions** (hosted in `components/settings/hosted/`, `components/permissions/PermissionsSection.svelte`: a picker among this window's running chats, the open chat first) renders `PermissionsView.svelte`. The chat panel's tab of the same view is gone (SH-1).
 - **Groups:** Allow, Ask, Deny, each by scope in this order: this chat (`session`), this chat's command line (`cliArg`), this project for you (`localSettings`), this project for everyone (`projectSettings`), all your projects (`userSettings`), your organization (`policySettings`), Monolith's launch settings (`flagSettings`, the restriction-only rules that keep Claude Code out of Monolith's own data), granted by a command (`command`), then the others.
 - **Read-only marks:** "Managed by your organization", "Ends when Claude Code restarts", "Keeps Claude Code out of Monolith's own data", "Saved in <file>". Under managed-only a banner, and "Not in effect" on the rows it ignores.
 - **Notes:** the read time and Refresh; the filter ("Filter by tool or rule"; `N of M rules match`); "Claude Code left part of this list out" (withheld); the truncation note; "Settings files Claude Code skipped"; the Folders section (the CLI's workspace folders with their source and the chat's Folders list, "from the next start" for one not passed yet); the footnote that Monolith never changes rules.
-- **"View rules…" on a permission card** opens the panel's Permissions tab filtered to the card's tool (`permissions.openFor`). The roadmap's label was "Edit rules…"; the view is read-only (L2), so the label says what it does.
+- **"View rules…" on a permission card** opens Settings › Permissions filtered to the card's tool (`permissions.openFor`). The roadmap's label was "Edit rules…"; the view is read-only (L2), so the label says what it does.
 - **Store and reads:** `stores/permissions.svelte.ts` (`PermissionsStore`: per chat the last answer, error, loading, not running; the filter); `lib/permissions/reads.ts` (`PermissionReads`) and `components/permissions/permissionReads.svelte.ts` are the only callers of `permissions.read`. Labels in `lib/i18n/en/permissions.ts`; grouping and filter in `lib/permissions/model.ts`.
 
 ## 2. The elicitation route (ADR 0016)
@@ -77,8 +77,8 @@ Logs carry counts only (rules may name paths).
 ## 4. Dev mocks and snapshots
 
 - Flags: `perm-rules`, `perm-managed`, `perm-errors` (skipped files, withheld, truncated), `perm-refuse` (`dev/mocks/permissions.ts`); `card-elicitation-stdio` (a URL card with display copy, a form card with `propertyOrder`, a completed one; `dev/mocks/cards.ts`).
-- Live ui-snapshot scenarios (fake-claude, after `live-start`; the dev app with `MONOLITH_DEV_ELICITATION_HOOK=0` and `MONOLITH_DEV_CAPTURE=1`): `live-perm-tab`, `live-perm-close`, `live-perm-card`, `live-perm-view-rules`, `live-perm-always`, `live-perm-refresh`, `live-elicit`, `live-elicit-answer`, `live-elicit-link`, `live-elicit-decline`.
-- ui-snapshot scenarios: `permissions-tab`, `permissions-tab-filtered`, `permissions-managed`, `permissions-errors`, `permissions-refused`, `permissions-settings`, `permissions-settings-none`, `card-elicitation-stdio`, `card-elicitation-stdio-answered`, `card-view-rules`.
+- Live scenes of `scripts/ui/live.mjs` (fake-claude, after `live-start`; the dev app with `MONOLITH_DEV_ELICITATION_HOOK=0` and `MONOLITH_DEV_CAPTURE=1`): `live-perm-card`, `live-perm-view-rules`, `live-perm-always`, `live-elicit`, `live-elicit-answer`, `live-elicit-link`, `live-elicit-decline`.
+- Scenes: `permissions`, `permissions-filtered`, `permissions-managed`, `permissions-errors`, `permissions-refused`, `permissions-settings-none` (`scripts/ui/context.mjs`); `card-elicitation-stdio`, `card-elicitation-stdio-answered`, `card-view-rules` (`scripts/ui/cards.mjs`).
 
 ## 5. V2 must confirm (W3-09)
 

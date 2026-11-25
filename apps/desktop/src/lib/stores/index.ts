@@ -1,12 +1,14 @@
 // The app's store instances, wired to the real bindings and the session runtime.
 
+import { needsYouChats, nextNeedsYou, waitingCard } from '$lib/attention/inbox';
 import { errorKey } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
 import { browserProfiles } from '$lib/browser/profiles.svelte';
 import { BrowserStore } from '$lib/browser/store.svelte';
+import { composerProject } from '$lib/chats';
 import { i18n } from '$lib/i18n/index.svelte';
-import { api } from '$lib/ipc/client';
+import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
@@ -16,12 +18,14 @@ import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
+import { ProblemStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -31,14 +35,30 @@ import { WindowOptionsStore } from './windowOptions.svelte';
 import { WorktreesStore } from './worktrees.svelte';
 
 export const app = new AppStore(api);
-export const settings = new SettingsStore(api);
+/** Until the core said where it keeps them, the settings are taken to last. */
+export const settings = new SettingsStore(api, () => app.info?.storage !== 'memory');
 export const links = new LinkPrompt(api);
 export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
-export const ui = new UiStore();
 export const win = new WindowStore();
-/** The window's tabs, panels and their sizes (W3-13 phase B). */
-export const layout = new LayoutStore();
+/** The window's tabs, its panels and their sizes (ADR 0030). */
+export const layout: LayoutStore = new LayoutStore({
+  chatProject: (id) => app.chat(id)?.session.projectId ?? null,
+  composerProject: () => composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null,
+  presetProject: (id) => (ui.composerProjectId = id),
+  hasProject: (id) => app.project(id) !== undefined,
+});
+export const ui: UiStore = new UiStore(layout, () => win.focused && win.visible);
+/** The keys, with the user's own chords; the browser's engine hands the app's over. */
+export const keymap = new KeymapStore({
+  read: async () => {
+    await settings.load();
+    return settings.get('ui.keymap');
+  },
+  write: (value) => settings.set('ui.keymap', value),
+  hand: (chords) => void browserPort().setChords(chords),
+  labels: layoutLabels,
+});
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
   patchSession: (id, patch) => app.patchSession(id, patch),
@@ -47,10 +67,21 @@ export const sessions = new SessionsStore(runtime, {
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
 });
+/** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
+export function waitingChats(): SessionListItem[] {
+  return needsYouChats(app.sessions, (id) => sessions.get(id));
+}
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
-/** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
-export const windowOptions = new WindowOptionsStore(runtime, settings);
+/** What is wrong with the app itself. */
+export const problems = new ProblemStore({
+  info: () => app.info,
+  unreachable: () => app.unreachable,
+  runtime: () => cli.runtime?.warnings ?? [],
+  notSaved: () => settings.failed,
+});
+/** "Open when Windows starts", and whether Windows shows notifications (ADR 0027). */
+export const windowOptions = new WindowOptionsStore(runtime);
 /**
  * Notifications, the taskbar count, the tray icon and what a notification click opens (W3-11,
  * AI-4): it reads every chat's live events after the session store's own readers. A click only
@@ -58,7 +89,7 @@ export const windowOptions = new WindowOptionsStore(runtime, settings);
  */
 export const attention = new AttentionStore({
   rt: runtime,
-  enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
+  enabled: (kind) => settings.get(`notifications.${kind}`),
   agentsRunning: (id) => sessions.activity.agentsRunning(id),
   openChat: (id) => {
     const chat = app.chat(id);
@@ -66,6 +97,11 @@ export const attention = new AttentionStore({
     return chat !== undefined;
   },
   showCard: (requestId) => sessions.requestFocus(requestId),
+  nextWaiting: () => {
+    const next = nextNeedsYou(waitingChats(), layout.chatOnScreen);
+    if (!next) return null;
+    return { id: next.session.id, requestId: waitingCard(sessions.get(next.session.id))?.id ?? null };
+  },
   openInbox: () => ui.openInbox(),
   limitNotice: ({ label, window }) =>
     notices.push(
@@ -88,16 +124,9 @@ export const policy = new PolicyStore(runtime);
 /** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
 export const permissions = new PermissionsStore({
   rt: runtime,
-  openTab: (id) => {
-    const chat = app.chat(id);
-    if (ui.chatId !== id && chat) ui.openChat(id, chat.session.projectId);
-    ui.panelTab = 'permissions';
-    ui.panelOpen = true;
-    // The context panel's chat section may be folded (W3-13 phase B): the user asked to see it.
-    if (layout.panel.chatFolded) layout.patchPanel({ chatFolded: false });
-  },
+  openRules: () => ui.openSettings('permissions'),
 });
-/** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
+/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
@@ -115,8 +144,11 @@ export const browser = new BrowserStore({
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools) leave the focus in it.
     const page = init.altKey === true || ['F5', 'F12', 'KeyR'].includes(init.code ?? '');
-    const press = () =>
-      window.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+    const press = () => {
+      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      browser.pageKeys.add(event);
+      window.dispatchEvent(event);
+    };
     if (page && !init.ctrlKey) press();
     else void browserPort().focus(null).finally(press);
   },
@@ -132,10 +164,16 @@ export const browser = new BrowserStore({
   },
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
-links.pane = { open: (url) => void browser.open(url) };
+links.pane = {
+  open: (url) => {
+    // The page would stand behind it.
+    ui.closeSettings();
+    void browser.open(url);
+  },
+};
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController((tab) => browser.shown(tab));
-/** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
+/** The extension library of one account (W4-06): Settings › Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>
@@ -159,7 +197,10 @@ export const chatActions = new ChatActionsStore({
   sendText: (id, text) => sessions.sendText(id, text),
   cancelQueued: (id, itemId) => sessions.activity.cancelQueued(id, itemId),
   openChatId: () => ui.chatId,
-  goHome: (projectId) => ui.newChat(projectId),
+  leave: (id, projectId) => {
+    if (projectId) ui.composerProjectId = projectId;
+    layout.dropChat(id);
+  },
   openFolder: async (chat) => {
     const worktreeId = chat.session.worktreeId ?? null;
     if (worktreeId) {
@@ -185,7 +226,7 @@ export const chatActions = new ChatActionsStore({
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */
 export function addAccount(): void {
   if (accounts.canAdd) {
-    ui.paletteOpen = false;
+    ui.closeSearch();
     accounts.openAdd();
-  } else ui.openSettings('accounts');
+  } else ui.openSettings('aiAccounts');
 }

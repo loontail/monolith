@@ -182,7 +182,7 @@
   function signIn(): void {
     const view = accounts.view(chat.session.profileId);
     if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    else ui.openSettings('aiAccounts');
   }
 
   // Esc interrupts a running turn when focus is outside the composer (which handles it).
@@ -192,7 +192,7 @@
     // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
     // must not stop a hidden chat).
     if (!visible) return;
-    if (!live?.working || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || sessions.trust) return;
+    if (!live?.working || ui.search.open || ui.settings.open || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
     if (
@@ -255,7 +255,7 @@
                   onRetry={() => void sessions.retry(id)}
                   onResend={() => void sessions.send(id)}
                   onSignIn={signIn}
-                  onOpenCli={() => ui.openSettings('commandLine')}
+                  onOpenCli={() => ui.openSettings('about')}
                   onReload={() => void sessions.reload(id)}
                 />
               </div>

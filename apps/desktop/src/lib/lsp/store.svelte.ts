@@ -1,4 +1,4 @@
-// Settings › Language servers and the first-open prompt (W4-12): what the manager reports,
+// Settings › Editor and terminal and the first-open prompt (W4-12): what the manager reports,
 // installs in flight with their progress, and the user's actions.
 //
 // C12: every action that reaches the network (Download, Reinstall, Install update, Check for

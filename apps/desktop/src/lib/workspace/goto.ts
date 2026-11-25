@@ -5,7 +5,7 @@
 
 import { tick } from 'svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
-import { targetId, type TabTarget } from '$lib/layout/tabs';
+import { targetId, type TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import { openTarget } from './open';
 
@@ -29,7 +29,7 @@ export function defaultRoot(
  */
 export async function openAt(target: TabTarget, line: number | null, keep: boolean): Promise<void> {
   const id = targetId('file', target);
-  const open = layout.set.tabs.find((t) => t.id === id);
+  const open = layout.tabs.find((t) => t.id === id);
   if (line && open?.line === line) {
     layout.activate(id);
     layout.patch(id, { line: null });

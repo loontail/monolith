@@ -40,7 +40,7 @@ describe('the home account chip (profiles.md 3.2)', () => {
   });
 
   it('a pick is this draft’s only: it never writes the global default', async () => {
-    const spy = vi.spyOn(settings, 'setDefaultProfile');
+    const spy = vi.spyOn(settings, 'set');
     const before = settings.defaultProfile;
     sessions.home.pickAccount('mockhome');
     const html = show(Composer);
@@ -48,10 +48,25 @@ describe('the home account chip (profiles.md 3.2)', () => {
     expect(settings.defaultProfile).toBe(before);
     expect(spy).not.toHaveBeenCalled();
     // The draft's start ends the pick; the next draft resolves again.
-    const request = sessions.home.draftRequest('mockp1', 'mockhome');
+    const request = sessions.home.draftRequest('mockp1', 'mockhome', 'default');
     request.onStarted?.('s-new');
     expect(sessions.home.accountPick).toBeNull();
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('starts in the mode of Settings, General, until the draft has its own', async () => {
+    const modeOf = (html: string) => /aria-label="Permission mode: ([^"]*)"/u.exec(html)?.[1];
+    expect(modeOf(show(Composer))).toBe('Manual');
+    await settings.set('chat.defaultPermission', 'plan');
+    expect(modeOf(show(Composer))).toBe('Plan');
+    sessions.home.setOptions({ permissionMode: 'acceptEdits' });
+    expect(modeOf(show(Composer))).toBe('Accept edits');
+    // The chat starts in what the composer shows; the next draft starts over.
+    const request = sessions.home.draftRequest('mockp1', 'mockhome', 'acceptEdits');
+    expect(request.options.permissionMode).toBe('acceptEdits');
+    request.onStarted?.('s-new');
+    expect(modeOf(show(Composer))).toBe('Plan');
+    await settings.set('chat.defaultPermission', 'default');
   });
 
   it('a pick against a "warn" rule shows the line, which changes nothing by itself', () => {

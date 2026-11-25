@@ -2,10 +2,11 @@
 // (docs/design/redesign/design-system.md 2.6, 5.11). One pixel of tolerance: text is not laid out
 // on whole pixels.
 //
-// An entry is `{ w?, h?, radius?, inner?, text?, edges?, at? }`: the element's border box and its top
-// left corner, or with `inner` those of the first element inside it that matches. `text` marks a
-// width that its words make, which holds at the normal text size only; `edges` is how many 1 px lines
-// stand in it, where they are more than two. `at` is a selector for what has no `data-measure`.
+// An entry is `{ w?, h?, radius?, pad?, inner?, text?, lines?, edges?, at? }`: the element's border
+// box, its top left corner and its padding, or with `inner` those of the first element inside it that
+// matches. `text` marks a width that its words make and `lines` a height that they make, which hold
+// at the normal text size only; `edges` is how many 1 px lines stand in the width, where they are
+// more than two. `at` is a selector for what has no `data-measure`.
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
@@ -125,6 +126,76 @@ export const DRAWN_SIZES = {
   'drawn-ring': { w: 44, h: 44 },
 };
 
+/** Cards, rows, bars, states and messages: 28 to 62 high, a setting's line between them counted. */
+export const ROW_SIZES = {
+  'a card': { at: '[data-measure="card"] [data-card]', w: 335, radius: 8 },
+  'a panel card’s label': { at: '[data-measure="card"] > :first-child', h: 26 },
+  'a page card’s label': { at: '[data-measure="card-page"] > :first-child', h: 30 },
+  'a settings card’s label': { at: '[data-measure="card-settings"] > :first-child', h: 20, lines: true },
+  'a folding card’s label': { at: '[data-measure="fold"] > :first-child', h: 26 },
+  'row-two': { h: 56, lines: true, pad: '9px 13px' },
+  'row-one': { h: 38, pad: '9px 13px' },
+  'row-compact': { h: 38, pad: '0px 13px' },
+  kid: { h: 34, pad: '0px 13px 0px 46px' },
+  detail: { pad: '11px 13px 12px 40px' },
+  'file-row': { h: 38, pad: '0px 4px 0px 13px' },
+  'kv-row': { h: 36, pad: '0px 13px' },
+  'bar-row': { h: 36, pad: '0px 13px' },
+  'log-row': { pad: '7px 13px' },
+  'state-row': { h: 38, pad: '0px 13px' },
+  setting: { h: 42, lines: true, pad: '11px 14px' },
+  'setting-select': { h: 49, pad: '11px 14px' },
+  'setting-two': { h: 62, lines: true, pad: '11px 14px' },
+  'setting-icon': { h: 53, pad: '11px 14px' },
+  'add-row': { h: 43, lines: true, pad: '11px 14px' },
+  nav: { h: 30, radius: 6, pad: '0px 10px' },
+  master: { w: 224, h: 48, radius: 6 },
+  'master-add': { w: 224, h: 40, radius: 6 },
+  tree: { h: 28, pad: '0px 8px' },
+  header: { h: 46, pad: '0px 12px 0px 22px' },
+  tabs: { h: 41, pad: '0px 8px' },
+  resize: { w: 6 },
+  strip: { h: 48, pad: '8px 12px 8px 18px' },
+  notice: { radius: 8, pad: '10px 10px 10px 14px' },
+  'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
+  decision: { radius: 14, pad: '16px' },
+  'state-panel': { pad: '16px' },
+  code: { radius: 8 },
+  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
+};
+
+/** The layers the gallery opens (`data-open`), as the reference draws them. */
+export const LAYER_SIZES = {
+  acc: {
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 334.8, radius: 12, pad: '6px' },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 57, radius: 6 },
+    'the row that adds': { at: '[role="menuitem"]', h: 40.3 },
+  },
+  webm: {
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 209, radius: 12, pad: '6px' },
+    'a row': { at: '[role="menuitem"]:not([aria-label])', h: 36, radius: 6 },
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 38, radius: 6 },
+  },
+  action: {
+    'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },
+    'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 57 },
+  },
+  plusf: {
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 352.3, radius: 12, pad: '6px' },
+    'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 32 },
+    'a row': { at: '[data-pick-row]:not(:last-child)', h: 36, radius: 6 },
+  },
+  context: {
+    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 12, pad: '6px' },
+    'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '5px 10px' },
+  },
+  cont: { dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' } },
+  confirm: { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14, pad: '22px' } },
+  long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 440, h: 852, radius: 14 } },
+  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
+  set: { window: { w: 1040, h: 720, radius: 14 } },
+};
+
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
   'the menu': { at: '[data-overlay="menu"]', radius: 12 },
@@ -175,7 +246,9 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
           };
           if (!want.text || withWords)
             off('width', size.w, want.edges === undefined ? want.w : want.w - want.edges * lost);
-          if (!(want.text && want.inner) || withWords) off('height', size.h, want.h);
+          if (!(want.lines || (want.text && want.inner)) || withWords) off('height', size.h, want.h);
+          if (want.pad !== undefined && style.padding !== want.pad)
+            problems.push(`${name}: padding ${style.padding}, not ${want.pad}`);
           off('radius', Math.min(parseFloat(style.borderTopLeftRadius), size.h / 2 + slack), want.radius);
         }
       }

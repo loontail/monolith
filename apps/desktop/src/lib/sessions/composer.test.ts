@@ -386,12 +386,12 @@ describe('the Fable confirmation (L18)', () => {
     expect(home.pickModel('fable', catalog)).toBe(false);
     expect(rt.sessions.send).not.toHaveBeenCalled();
     home.editDraft('Build the parser');
-    const id = await home.startDraft('p1', 'a1');
+    const id = await home.startDraft('p1', 'a1', 'plan');
     expect(id).toBe('n1');
     expect(rt.sessions.start).toHaveBeenCalledWith(
       'p1',
       'a1',
-      expect.objectContaining({ model: 'fable' }),
+      expect.objectContaining({ model: 'fable', permissionMode: 'plan' }),
       expect.any(Function),
     );
     expect(store.options.fableConfirmed.has('n1')).toBe(true);

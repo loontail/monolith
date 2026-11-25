@@ -1,0 +1,26 @@
+<script lang="ts">
+  import { Popover } from 'bits-ui';
+  import { openers } from './focus';
+  import { setPopover } from './popover-state';
+  import type { PopoverRootProps } from './types';
+
+  let { open = $bindable(false), children }: PopoverRootProps = $props();
+
+  let back: readonly HTMLElement[] = [];
+
+  // Before its content is there: a field in it takes the focus as soon as it is.
+  $effect.pre(() => {
+    if (open) back = openers();
+  });
+
+  setPopover({
+    close: () => (open = false),
+    get back() {
+      return back;
+    },
+  });
+</script>
+
+<Popover.Root bind:open>
+  {@render children()}
+</Popover.Root>

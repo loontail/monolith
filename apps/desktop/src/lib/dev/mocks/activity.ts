@@ -23,7 +23,7 @@ import {
 } from './activityView';
 import { stopRunTask } from './running';
 import { p, Script } from './script';
-import { checklistOn, playWorkflowCard, playWorkflows } from './workflowsView';
+import { playWorkflowCard, playWorkflows } from './workflowsView';
 import type { MockSession } from './world';
 
 const TYPE = 'Explore';
@@ -83,13 +83,9 @@ export const activity: MockArea = {
     'act-turn':
       'with act: a new turn runs `cargo test` in the foreground when m1 opens (the activity line; Run in background after 2 s)',
     'act-perf': 'm1 has 20 background tasks that report progress every 50 ms (the frame budget)',
-    wf: 'W3-01c: m1 runs a workflow with planned phases in the background, has a cron and a wakeup scheduled and a checklist with ids; its account shows the checklist',
+    wf: 'W3-01c: m1 runs a workflow with planned phases in the background, has a cron and a wakeup scheduled and a checklist with ids',
     'wf-card': 'with wf: a new turn in m1 asks to run a second workflow (the Workflow card); Ultracode is on',
-    'wf-off':
-      'with wf: the Work account has “Show Claude’s checklist” off (open m2: the hint in its Activity tab)',
-  },
-  init: (world) => {
-    if (world.flags.has('wf') && !world.flags.has('wf-off')) checklistOn(world);
+    'wf-off': 'with wf: the setting "Checklist" is off (open m2: the hint in its Activity tab)',
   },
   gate: (world) =>
     world.flags.has('bg-refusal')

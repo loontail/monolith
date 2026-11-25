@@ -7,7 +7,7 @@
   import { paneKey } from '$lib/browser/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, browserPane } from '$lib/stores';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import BrowserBar from './BrowserBar.svelte';
   import BrowserStrips from './BrowserStrips.svelte';
   import PageState from './PageState.svelte';

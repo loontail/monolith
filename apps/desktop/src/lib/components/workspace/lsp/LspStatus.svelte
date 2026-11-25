@@ -5,7 +5,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { layout, ui } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
@@ -47,8 +47,7 @@
   );
 
   function showProblems(): void {
-    ui.bottomPanel = 'problems';
-    ui.bottomOpen = true;
+    layout.openPanel('files', { list: 'problems' });
   }
 </script>
 

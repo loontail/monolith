@@ -17,7 +17,7 @@ const settle = async (): Promise<void> => {
   await new Promise((done) => setTimeout(done));
   flushSync();
 };
-const row = (): HTMLElement | null => document.querySelector('[data-setting="open-with-windows"]');
+const row = (): HTMLElement | null => document.querySelector('[data-setting-row="open-with-windows"]');
 function control(): HTMLElement {
   const el = row()?.querySelector<HTMLElement>('[role="switch"]');
   if (!el) throw new Error('the row has no switch');

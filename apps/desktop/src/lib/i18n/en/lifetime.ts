@@ -24,9 +24,7 @@ export const lifetime = area(['lifetime.', 'notify.', 'quit.'], {
   'notify.limitReset': '{account}: the limit has reset',
   'notify.limitResetModel': '{account}: the {model} limit has reset',
 
-  'quit.command': 'Quit Monolith',
   'quit.title': 'Quit Monolith?',
-  'quit.body': 'What a quit would stop or lose.',
   'quit.newChat': 'New chat',
   'quit.works': 'Works',
   'quit.needsYou': 'Needs you',

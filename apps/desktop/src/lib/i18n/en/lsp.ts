@@ -1,12 +1,10 @@
-// English UI strings for the language-server manager (W4-12): Settings › Language servers and
+// English UI strings for the language-server manager (W4-12): Settings › Editor and terminal and
 // the first-open prompt.
 
 import { area } from './area';
 
 export const lsp = area(['lsp.'], {
   'lsp.section': 'Language servers',
-  'lsp.section.body':
-    'Code intelligence for the editor. Monolith downloads a server only when you click, from its publisher, and checks every file before it runs.',
   'lsp.unavailable': 'Language servers are managed by the desktop app.',
   'lsp.loading': 'Reading the language servers…',
   'lsp.loadFailed': 'The list could not be read: {message}',
