@@ -165,13 +165,14 @@ mod tests {
     fn what_a_hook_left_running_outlives_a_normal_end() {
         let Some((tmp, git, repo)) = fixture() else { return };
         let done = tmp.path().join("done.txt");
-        hook(&repo, "pre-commit", &format!("(sleep 2; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
+        hook(&repo, "pre-commit", &format!("(sleep 4; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
         let started = Instant::now();
         let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
         let new = NewCommit { message: "with a background child", amend: false, skip_hooks: false };
         git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
-        assert!(appears(&done, Duration::from_secs(10)), "the child was ended with the commit");
+        // The commit did not wait for the child, however busy the machine is.
+        assert!(!done.exists() && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert!(appears(&done, Duration::from_secs(15)), "the child was ended with the commit");
     }
 
     #[test]
