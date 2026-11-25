@@ -1,0 +1,224 @@
+// Settings, Projects and Editor and terminal in a DOM (docs/design/redesign/accounts-settings.md 2.7,
+// 2.8): what a page asks of the core, and that nothing changes, is installed or is removed without
+// the user's click on the control that says so.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { api, bindings, useApi, type Api } from '$lib/ipc/client';
+import { lspPort, useLspPort, type LspPort } from '$lib/lsp/port';
+import { runtime } from '$lib/runtime';
+import { app, cli, keymap, lsp, projects, sessions, settings, ui } from '$lib/stores';
+import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
+import TrustDialog from '../chat/TrustDialog.svelte';
+import { $, all, cleanup, click, press, settle, show, trusted } from '../ui/dom';
+import { SETTINGS } from './sections';
+import SettingsWindow from './SettingsWindow.svelte';
+
+const there = async (selector: string) => {
+  for (let i = 0; i < 100 && all(selector).length === 0; i++) await settle();
+  return $(selector);
+};
+const gone = async (selector: string) => {
+  for (let i = 0; i < 100 && all(selector).length > 0; i++) await settle();
+  expect(all(selector), selector).toHaveLength(0);
+};
+const row = (id: string) => $(`[data-setting-row="${id}"]`);
+const button = (inside: string | HTMLElement, name: string) => {
+  const root = typeof inside === 'string' ? $(inside) : inside;
+  const found = [...root.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name,
+  );
+  if (!found) throw new Error(`no button ${name}`);
+  return found;
+};
+const menuItem = async (name: string) => {
+  const item = all('[data-overlay="menu"] [role="menuitem"]').find((el) => el.textContent?.trim() === name);
+  if (!item) throw new Error(`no menu item ${name}`);
+  await click(item);
+};
+const isOpen = () => all('[data-settings]').length > 0;
+
+/** Every call of the core and of the language manager, each seen. */
+let core: { [K in keyof Api]: Mock<Api[K]> };
+let port: { [K in keyof LspPort]: Mock<LspPort[K]> };
+let revoke: Mock;
+
+beforeAll(async () => {
+  await installDevMocks('ref');
+  // `api` is a proxy over the mocks: their calls are those of the bindings.
+  const seen = Object.fromEntries(
+    Object.keys(bindings).map((key) => [key, vi.fn(api[key as keyof Api] as (...args: never[]) => unknown)]),
+  );
+  core = seen as unknown as typeof core;
+  useApi(seen as unknown as Api);
+  const lspReal = lspPort();
+  port = Object.fromEntries(
+    Object.entries(lspReal).map(([key, f]) => [key, typeof f === 'function' ? vi.fn(f) : f]),
+  ) as unknown as typeof port;
+  useLspPort(port as unknown as LspPort);
+  await Promise.all([settings.load(), app.load(), cli.load(), keymap.load()]);
+  await Promise.all(SETTINGS.map((entry) => entry.view()));
+}, 60_000);
+
+beforeEach(() => {
+  revoke = vi.spyOn(runtime().trust, 'revoke');
+  show(SettingsWindow, {});
+  show(RemoveProjectDialog, {});
+  show(TrustDialog, {});
+});
+
+afterEach(async () => {
+  sessions.cancelTrust();
+  projects.removing = null;
+  ui.closeSettings();
+  await settle();
+  await cleanup();
+  vi.restoreAllMocks();
+  for (const call of [...Object.values(core), ...Object.values(port)]) (call as Mock).mockClear?.();
+});
+
+const openProjects = async (name?: string) => {
+  ui.openSettings('projects');
+  await there('[data-detail-head]');
+  if (name) {
+    const tab = all('[data-master] [role="tab"]').find((t) => t.textContent?.trim() === name);
+    await click(tab as HTMLElement);
+  }
+  await there('[data-setting-row="trust"]');
+};
+const projectMenu = async (item: string) => {
+  await click(button('[data-detail-head]', 'More'));
+  await menuItem(item);
+};
+
+describe('Projects', () => {
+  it('stops trusting only by the dialog’s button, and the row follows', async () => {
+    await openProjects();
+    await there('[data-project-trust="trusted"]');
+    await click(button(row('trust'), 'Review'));
+    await there('[data-trust-revoke]');
+    expect(revoke).not.toHaveBeenCalled();
+    await press('Escape');
+    await gone('[data-trust-revoke]');
+    expect([revoke.mock.calls.length, isOpen()]).toEqual([0, true]);
+    await click(button(row('trust'), 'Review'));
+    await click(await there('[data-trust-revoke]'));
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('atlas');
+    await there('[data-project-trust="untrusted"]');
+    expect(isOpen()).toBe(true);
+  });
+
+  it('a folder is added by the picker and taken away by its button', async () => {
+    await openProjects();
+    expect(core.projectFolderAdd).not.toHaveBeenCalled();
+    await projectMenu('Add folder');
+    expect(core.pickFolder).toHaveBeenCalledOnce();
+    expect(core.projectFolderAdd).toHaveBeenCalledExactlyOnceWith('atlas', 'C:\\src\\picked');
+    const folder = await there('[data-project-folder="C:\\\\src\\\\picked"]');
+    expect(core.projectFolderRemove).not.toHaveBeenCalled();
+    await click(folder.querySelector('button') as HTMLElement);
+    expect(core.projectFolderRemove).toHaveBeenCalledExactlyOnceWith('atlas', 'C:\\src\\picked');
+    await gone('[data-settings-group="folders"]');
+  });
+
+  it('is removed only by the dialog’s Remove, and never while one of its chats works', async () => {
+    await openProjects('loontail-launcher');
+    await projectMenu('Remove');
+    const asks = await there('[data-remove-project]');
+    expect(asks.textContent).toContain('A chat is running');
+    expect([...asks.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Close']);
+    await click(button(asks, 'Close'));
+    await gone('[data-remove-project]');
+    await openProjects('web-admin');
+    await projectMenu('Remove');
+    const dialog = await there('[data-remove-project]');
+    expect(dialog.textContent).toContain('The folder and its files stay.');
+    expect(core.projectRemove).not.toHaveBeenCalled();
+    await click(button(dialog, 'Remove'));
+    await gone('[data-remove-project]');
+    expect(core.projectRemove).toHaveBeenCalledExactlyOnceWith('web-admin', false);
+    expect(isOpen()).toBe(true);
+    expect(all('[data-master] [role="tab"]').map((t) => t.textContent?.trim())).not.toContain('web-admin');
+  });
+
+  it('renames in Settings: the window stays, the side bar does not rename', async () => {
+    await openProjects('billing-api');
+    await projectMenu('Rename');
+    const field = (await there('[data-detail-head] input')) as HTMLInputElement;
+    field.value = 'billing';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+    await press('Enter');
+    expect(core.projectRename).toHaveBeenCalledExactlyOnceWith('billing-api', 'billing');
+    expect([$('[data-detail-head] h3').textContent, isOpen(), projects.renaming]).toEqual([
+      'billing',
+      true,
+      null,
+    ]);
+  });
+});
+
+describe('Editor and terminal', () => {
+  const language = (id: string) => $(`[data-language-row="${id}"]`);
+  const openEditor = async () => {
+    ui.openSettings('editor');
+    await there('[data-language-row="python"]');
+  };
+  const changes = () =>
+    [port.install, port.set, port.remove, port.cancel].reduce((n, call) => n + call.mock.calls.length, 0);
+
+  it('opening it changes nothing; Install asks first, and only the user’s click installs', async () => {
+    await openEditor();
+    expect(port.overview).toHaveBeenCalled();
+    expect(changes()).toBe(0);
+    await click(button(language('python'), 'Install: Python'));
+    const dialog = await there('[data-install-dialog]');
+    expect(dialog.textContent).toContain('basedpyright');
+    expect(changes()).toBe(0);
+    // A click that is not the user's own installs nothing.
+    await click(button(dialog, 'Install'));
+    await gone('[data-install-dialog]');
+    expect(changes()).toBe(0);
+    await click(button(language('python'), 'Install: Python'));
+    await trusted(button(await there('[data-install-dialog]'), 'Install'));
+    expect(port.install).toHaveBeenCalledExactlyOnceWith('python', expect.any(Function));
+    expect(changes()).toBe(1);
+    await there('[data-language-row="python"] [role="switch"]');
+  });
+
+  it('a language’s switch is the consent: the user’s click sets it, nothing else does', async () => {
+    await openEditor();
+    const knob = () => language('typescript').querySelector('[role="switch"]') as HTMLElement;
+    expect(knob().getAttribute('aria-checked')).toBe('true');
+    await click(knob());
+    expect(port.set).not.toHaveBeenCalled();
+    await trusted(knob());
+    expect(port.set).toHaveBeenCalledExactlyOnceWith('typescript', false);
+    expect(lsp.language('typescript')?.on).toBe(false);
+  });
+
+  it('Save automatically, Format on save and the shell are settings', async () => {
+    await openEditor();
+    const set = core.settingsSet;
+    await click(row('autosave').querySelector('[role="switch"]') as HTMLElement);
+    expect(set).toHaveBeenCalledWith('editor.autosave', false);
+    await click(row('format-on-save').querySelector('[role="switch"]') as HTMLElement);
+    expect(set).toHaveBeenCalledWith('editor.formatOnSave', false);
+    await there('[data-setting-row="shell"] button');
+    expect(row('shell').textContent).toContain('PowerShell 7');
+    await click(row('shell').querySelector('button') as HTMLElement);
+    const items = all('[data-overlay="menu"] [role="menuitemradio"]');
+    expect(items.map((el) => el.textContent?.trim())).toEqual([
+      'PowerShell 7',
+      'Windows PowerShell',
+      'Command Prompt',
+      'Git Bash',
+      'Ubuntu-24.04 (WSL)',
+    ]);
+    await click(items[1] as HTMLElement);
+    expect(set).toHaveBeenCalledWith('terminal.defaultShell', 'windowsPowerShell');
+    await settings.set('editor.autosave', true);
+    await settings.set('editor.formatOnSave', true);
+    await settings.set('terminal.defaultShell', 'auto');
+  });
+});

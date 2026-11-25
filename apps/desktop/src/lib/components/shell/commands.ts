@@ -63,7 +63,7 @@ const theme = (id: ThemeSetting, label: MessageKey, icon: Icon): Command => ({
   label,
   icon,
   words: 'theme appearance colours dark light',
-  run: () => void settings.setTheme(id),
+  run: () => void settings.set('ui.theme', id),
 });
 
 export const COMMANDS: readonly Command[] = [

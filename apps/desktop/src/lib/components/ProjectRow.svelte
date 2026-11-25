@@ -29,12 +29,10 @@
   let {
     project,
     chats,
-    totalChats,
     counts: countList = PROJECT_COUNTS,
   }: {
     project: ProjectItem;
     chats: SessionListItem[];
-    totalChats: number;
     counts?: readonly ProjectCount[];
   } = $props();
 
@@ -193,21 +191,9 @@
               {t('project.showArchived')}
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
-            <DropdownMenu.Item
-              variant="destructive"
-              disabled={totalChats > 0}
-              class="h-auto min-h-8 py-1.5"
-              onSelect={() => (projects.removing = project.id)}
-            >
+            <DropdownMenu.Item variant="destructive" onSelect={() => (projects.removing = project.id)}>
               <Trash />
-              <span class="flex min-w-0 flex-col">
-                <span>{t('project.remove')}</span>
-                {#if totalChats > 0}
-                  <span class="text-caption text-muted">
-                    {t('project.removeBlocked', { count: totalChats })}
-                  </span>
-                {/if}
-              </span>
+              {t('project.remove')}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>

@@ -1,6 +1,6 @@
 // English UI strings for code intelligence in the editor (W4-10): the first-start card (L16),
 // the server's status, the edit preview, code actions, the Output dialog, the Problems panel
-// and Settings › Language servers' per-language panel.
+// and the per-language panel of Settings › Editor and terminal.
 
 import { area } from './area';
 
@@ -13,7 +13,6 @@ export const intel = area(['intel.', 'problems.'], {
   'intel.confirm.program': 'Runs',
   'intel.confirm.source.managed': 'Downloaded and verified by Monolith, version {version}',
   'intel.confirm.source.installed': 'Installed on this computer',
-  'intel.confirm.source.custom': 'A custom server you set up',
   'intel.confirm.start': 'Start',
   'intel.confirm.notNow': 'Not now',
   'intel.declined': '{name} is not running for this folder.',
@@ -53,21 +52,6 @@ export const intel = area(['intel.', 'problems.'], {
   'intel.output.empty': 'The server wrote nothing to its error output.',
   'intel.output.note': 'Kept in memory only, never written to Monolith’s logs.',
   'intel.output.close': 'Close',
-  'intel.settings.title': 'Code intelligence by language',
-  'intel.settings.body':
-    'Which server runs for each language, and what the editor does with it. Servers start only in trusted folders, after you confirm them once per folder.',
-  'intel.settings.enabled': 'On',
-  'intel.settings.formatOnSave': 'Format on save',
-  'intel.settings.server': 'Server',
-  'intel.settings.automatic': 'Automatic (the first downloaded server)',
-  'intel.settings.managed': '{name} (downloaded)',
-  'intel.settings.managedMissing': '{name} (not downloaded)',
-  'intel.settings.installed': '{name}: {path}',
-  'intel.settings.custom': 'Custom program…',
-  'intel.settings.customProgram': 'Program (.exe)',
-  'intel.settings.customArgs': 'Arguments',
-  'intel.settings.customSave': 'Use this program',
-  'intel.settings.none': 'No language server is configured yet.',
   'problems.panel': 'Problems',
   'problems.empty': 'No problems in the open files of this project.',
   'problems.emptyHint': 'Language servers report problems for the files you open.',

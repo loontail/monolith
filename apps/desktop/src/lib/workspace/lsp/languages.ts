@@ -1,6 +1,6 @@
 // Which language server a file belongs to (W4-10): the catalog's language id (what the
-// manager resolves and the first-open prompt asks about, crates/monolith-lsp-manager/catalog)
-// and the LSP `languageId` the server sees in `didOpen`. By the file's extension, or its whole
+// manager resolves, crates/monolith-lsp-manager/catalog) and the LSP `languageId` the server
+// sees in `didOpen`. By the file's extension, or its whole
 // name for a few well-known files; anything else has no server.
 
 export interface ServedLanguage {
@@ -56,12 +56,16 @@ const BY_EXTENSION: Readonly<Record<string, ServedLanguage>> = {
   cls: S('latex'),
   bib: S('bibtex'),
   java: S('java'),
+  svelte: S('svelte'),
+  go: S('go'),
 };
 
 const BY_NAME: Readonly<Record<string, ServedLanguage>> = {
   'tsconfig.json': S('jsonc'),
   'jsconfig.json': S('jsonc'),
   '.eslintrc.json': S('jsonc'),
+  'go.mod': S('go', 'go.mod'),
+  'go.work': S('go', 'go.work'),
 };
 
 /** The server language of a file, by its name; null when no catalog language serves it. */

@@ -17,6 +17,7 @@ import {
   type ChatOptions,
   type CommandError,
   type ModelInfo,
+  type PermissionMode,
   type ProfileId,
   type ProjectId,
   type SessionId,
@@ -146,12 +147,13 @@ export class HomeStore {
   /**
    * The home composer's Send for the draft: the start request for `projectId` under
    * `profileId` with the draft's options, text and images (run by `start`, or by the
-   * worktree dialog, W2-11). The sent text and images leave the draft once the chat started;
-   * a later edit stays.
+   * worktree dialog, W2-11), in the mode the composer shows. The sent text and images leave the
+   * draft once the chat started, and the mode that was picked for it; a later edit stays.
    */
   draftRequest(
     projectId: ProjectId,
     profileId: ProfileId,
+    mode: PermissionMode,
     onStarted?: (id: SessionId) => void,
   ): StartRequest {
     const text = this.draft;
@@ -160,7 +162,7 @@ export class HomeStore {
     return {
       projectId,
       profileId,
-      options: this.options,
+      options: { ...this.options, permissionMode: mode },
       text,
       attachments: sent,
       // Also after the trust gate, when the user's "Trust this folder" continued it.
@@ -172,6 +174,7 @@ export class HomeStore {
         if (confirmed) this.#markFable(id);
         this.fableConfirmed = false;
         this.fableAsk = null;
+        this.setOptions({ permissionMode: null });
         // The pick was this draft's; the next draft resolves its account again.
         this.accountPick = null;
         this.keptPick = null;
@@ -185,9 +188,10 @@ export class HomeStore {
   startDraft(
     projectId: ProjectId,
     profileId: ProfileId,
+    mode: PermissionMode,
     onStarted?: (id: SessionId) => void,
   ): Promise<SessionId | null> {
-    return this.start(this.draftRequest(projectId, profileId, onStarted));
+    return this.start(this.draftRequest(projectId, profileId, mode, onStarted));
   }
 
   // -------------------------------------------------------------------------------------

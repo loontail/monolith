@@ -15,6 +15,7 @@ import { workspace } from '$lib/workspace';
 import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 import type { OutlineItem } from './outline';
+import { pickedRoot } from './roots';
 
 export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'tooLarge';
 
@@ -24,8 +25,11 @@ export type SaveOutcome = 'saved' | 'conflict' | 'readOnly' | 'failed' | 'skippe
 export interface SaveOptions {
   /** The user agreed to write over the read-only attribute. */
   overwriteReadOnly?: boolean;
-  /** The user's own Ctrl+S and Save All: format on save runs only then, never for autosave. */
-  explicit?: boolean;
+  /**
+   * Format on save first, where it is on: the user's own Ctrl+S and Save All, and the save when the
+   * focus leaves the file, never the autosave of a pause.
+   */
+  format?: boolean;
   /** Asked once more right before the write: a save that came too late writes nothing. */
   wanted?: () => boolean;
 }
@@ -127,8 +131,8 @@ export class FileDoc implements AutosaveTarget {
     return null;
   }
 
-  save(): Promise<SaveOutcome> {
-    return this.buffer?.save() ?? Promise.resolve('skipped');
+  save(left = false): Promise<SaveOutcome> {
+    return this.buffer?.save({ format: left }) ?? Promise.resolve('skipped');
   }
 }
 
@@ -271,8 +275,10 @@ export class FilesStore {
     return (await this.#roots.get(key)) ?? [];
   }
 
-  /** The root a tab target lies in (by its folder). */
+  /** The root a tab target lies in (by its folder), or the picked file it is. */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
+    const pick = pickedRoot(target);
+    if (pick) return pick;
     const find = (list: RootInfo[]) =>
       list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
     return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));
@@ -349,7 +355,7 @@ export class FilesStore {
 
   /** Save All: every dirty file that can save now (a conflict waits for its banner). */
   async saveAll(): Promise<void> {
-    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
+    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ format: true }))));
   }
 
   /** Files whose edits no save holds: a quit asks about them. */
@@ -390,7 +396,7 @@ export class FilesStore {
     const save = async (doc: FileDoc): Promise<void> => {
       await this.#idle(doc, wanted);
       // A conflict is decided in the file, where both texts show, never by a save from here.
-      if (doc.isDirty && !doc.conflict && wanted()) await doc.buffer?.save({ explicit: true, wanted });
+      if (doc.isDirty && !doc.conflict && wanted()) await doc.buffer?.save({ format: true, wanted });
     };
     await Promise.all(docs.map((doc) => within(save(doc), withinMs)));
     return docs.filter((doc) => doc.isDirty);
@@ -421,14 +427,22 @@ export class FilesStore {
     };
   }
 
+  /** Settings, Save automatically. Turned on, what was edited meanwhile saves itself too. */
+  autosaves(on: boolean): void {
+    this.autosave.enabled = on;
+    for (const doc of this.dirtyDocs())
+      if (on) this.autosave.edited(doc);
+      else this.autosave.cancel(doc.key);
+  }
+
   /** Focus left the editors (the window blurred): autosave what may save. */
   flushAll(): void {
     for (const doc of this.dirtyDocs()) this.autosave.flush(doc);
   }
 
   /**
-   * The tab strip is closing `tabs`: returns the ids to hold back. A dirty file that can
-   * save now is saved first and then closed; the others ask the user.
+   * The tab strip is closing `tabs`: returns the ids to hold back. A dirty file that may save
+   * itself now is saved first and then closed; the others ask the user.
    */
   hold(tabs: readonly TabRef[]): string[] {
     const dirty = tabs.flatMap((t) => {
@@ -445,8 +459,8 @@ export class FilesStore {
     const close: string[] = [];
     await Promise.all(
       dirty.map(async (d) => {
-        if (d.doc.blocker() === null && (await d.doc.save()) === 'saved' && !d.doc.isDirty)
-          close.push(d.tab.id);
+        const saves = this.autosave.enabled && d.doc.blocker() === null;
+        if (saves && (await d.doc.save(true)) === 'saved' && !d.doc.isDirty) close.push(d.tab.id);
         else ask.push(d);
       }),
     );
@@ -468,7 +482,7 @@ export class FilesStore {
       const tab = prompt.tabs[i];
       if (!tab) continue;
       if (doc.conflict) continue;
-      if ((await doc.buffer?.save()) === 'saved' && !doc.isDirty) closable.push(tab.id);
+      if ((await doc.buffer?.save({ format: true })) === 'saved' && !doc.isDirty) closable.push(tab.id);
     }
     if (closable.length) this.closeNow?.(closable);
   }

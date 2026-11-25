@@ -126,6 +126,10 @@ pub struct AppInfo {
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,
+    /// This build can ask for a newer version (updates.rs).
+    pub update_feed: bool,
+    /// The licences of what ships with the app are beside it ([`folders::open_licenses`]).
+    pub licenses: bool,
 }
 
 /// One sidebar row (mirrors `monolith_store::SessionRow`, which has no specta derive).
@@ -174,6 +178,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- App shell (ipc/app.rs) ----
             app::app_info,
             app::settings_get,
+            app::settings_get_all,
             app::settings_set,
             app::list_profiles,
             app::list_sessions,
@@ -182,11 +187,21 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::projects::projects_list,
             crate::projects::project_add,
             crate::projects::project_rename,
-            crate::projects::project_remove,
             crate::projects::project_reveal,
+            crate::project_settings::project_settings_get,
+            crate::project_settings::project_folder_add,
+            crate::project_settings::project_folder_remove,
+            crate::project_settings::project_relocate,
+            crate::project_settings::project_trust_revoke,
+            crate::project_settings::project_remove,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
+            folders::open_data_folder,
+            folders::open_licenses,
             folders::pick_folder,
+            // ---- Programs and updates (programs.rs, updates.rs) ----
+            crate::programs::programs_status,
+            crate::updates::app_update_check,
             // ---- Runtime (runtime.rs) ----
             crate::runtime::cli_status,
             crate::runtime::runtime_status,
@@ -198,7 +213,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::profiles::profile_adopt_default_detect,
             crate::profiles::profile_adopt_default,
             crate::profiles::profile_update,
-            crate::profiles::profile_set_feature,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
             // ---- Terminals (terminals.rs) ----
@@ -359,16 +373,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_ack,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
+            crate::lsp_manager::lsp_language_set,
             crate::lsp_manager::lsp_install,
-            crate::lsp_manager::lsp_install_update,
             crate::lsp_manager::lsp_cancel_install,
             crate::lsp_manager::lsp_remove,
-            crate::lsp_manager::lsp_check_updates,
-            crate::lsp_manager::lsp_set_check_on_start,
-            crate::lsp_manager::lsp_set_choice,
-            crate::lsp_manager::lsp_use_installed_node,
-            crate::lsp_manager::lsp_prompt,
-            crate::lsp_manager::lsp_prompt_answer,
             crate::lsp_manager::lsp_launch_preview,
             crate::lsp_manager::lsp_confirm_start,
             crate::lsp_manager::lsp_start,
@@ -626,9 +634,10 @@ mod tests {
             "shellAttach",
             "shellsList",
             "lspOverview",
+            "lspLanguageSet",
             "lspInstall",
-            "lspCheckUpdates",
-            "lspPrompt",
+            "projectSettingsGet",
+            "projectTrustRevoke",
             "lspStart",
             "lspSend",
             "attentionNotify",

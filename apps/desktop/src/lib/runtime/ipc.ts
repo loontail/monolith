@@ -350,7 +350,6 @@ export const ipcRuntime: Runtime = {
       run(() => commands.projectSetDefaultProfile(projectId, profileId)),
     setRules: (rules) => run(() => commands.accountRulesSet(rules)),
     setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
-    setFeature: (profileId, feature, on) => run(() => commands.profileSetFeature(profileId, feature, on)),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>
@@ -413,6 +412,11 @@ export const ipcRuntime: Runtime = {
       map(
         () => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null, worktreeId ?? null),
         trustStatusOf,
+      ),
+    revoke: (projectId) =>
+      map(
+        () => commands.projectTrustRevoke(projectId),
+        () => null,
       ),
   },
   interactions: {

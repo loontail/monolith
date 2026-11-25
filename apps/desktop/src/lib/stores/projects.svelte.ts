@@ -1,8 +1,9 @@
 // Project actions shared by the sidebar, the home screen, Settings and the palette. Each
-// reports its outcome as a notice; the project list itself lives in AppStore.
+// reports its outcome as a notice; a removal says what is wrong in its own dialog. The project
+// list itself lives in AppStore.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
-import type { Api, IpcError, ProjectId, ProjectItem } from '$lib/ipc/client';
+import type { Api, ProjectId, ProjectItem } from '$lib/ipc/client';
 import type { NoticeStore } from './notices.svelte';
 
 export type ProjectApi = Pick<
@@ -13,17 +14,19 @@ export type ProjectApi = Pick<
 export interface ProjectList {
   readonly projects: readonly ProjectItem[];
   reloadProjects(): Promise<void>;
+  reloadSessions(): Promise<void>;
 }
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
-type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: IpcError };
+type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message: string } };
 
 export class ProjectActions {
   /** A folder picker or an add is in flight. */
   busy = $state(false);
-  /** The project being renamed or removed (their own place asks). */
+  /** The project being renamed in the side bar. */
   renaming = $state<ProjectId | null>(null);
+  /** The project whose removal is asked about (RemoveProjectDialog). */
   removing = $state<ProjectId | null>(null);
 
   readonly #api: ProjectApi;
@@ -38,46 +41,51 @@ export class ProjectActions {
     this.#t = t;
   }
 
-  /** Shows the native folder picker and adds the chosen folder. */
-  async addFromPicker(): Promise<ProjectItem | null> {
+  /** Shows the native folder picker and adds the chosen folder (`quiet`: one that is there is shown). */
+  async addFromPicker(quiet = false): Promise<ProjectItem | null> {
     if (this.busy) return null;
     this.busy = true;
     try {
       const picked = await this.#call(() => this.#api.pickFolder(), 'project.error.picker');
       if (!picked) return null;
-      return await this.#add(picked);
+      return await this.#add(picked, quiet);
     } finally {
       this.busy = false;
     }
   }
 
-  async #add(path: string): Promise<ProjectItem | null> {
+  async #add(path: string, quiet: boolean): Promise<ProjectItem | null> {
     const known = this.#list.projects.map((p) => p.id);
     const added = await this.#call(() => this.#api.projectAdd(path), 'project.error.add');
     if (!added) return null;
     await this.#list.reloadProjects();
-    if (known.includes(added.id))
+    if (known.includes(added.id) && !quiet)
       this.#notices.push('info', this.#t('project.alreadyAdded', { name: added.name }));
     return added;
   }
 
-  async rename(id: ProjectId, name: string): Promise<boolean> {
-    const renamed = await this.#call(() => this.#api.projectRename(id, name), 'project.error.rename');
-    if (!renamed) return false;
-    await this.#list.reloadProjects();
-    return true;
-  }
-
-  async remove(id: ProjectId): Promise<boolean> {
-    const name = this.#list.projects.find((p) => p.id === id)?.name ?? '';
-    const result = await this.#invoke(() => this.#api.projectRemove(id));
+  /** Null, or why it was not renamed (`quiet`: where it was asked for says it). */
+  async rename(id: ProjectId, name: string, quiet = false): Promise<string | null> {
+    const result = await this.#invoke(() => this.#api.projectRename(id, name));
     if (result.status === 'error') {
-      const key: MessageKey = result.error.kind === 'inUse' ? 'project.error.inUse' : 'project.error.remove';
-      this.#notices.push('error', this.#t(key, { name, message: result.error.message }));
-      return false;
+      const { message } = result.error;
+      if (!quiet) this.#notices.push('error', this.#t('project.error.rename', { message }));
+      return message;
     }
     await this.#list.reloadProjects();
-    return true;
+    return null;
+  }
+
+  /**
+   * Removes a project, with its chats when the dialog said so: null, or why it was not. What is
+   * left of its chats in the lists goes with it.
+   */
+  async remove(id: ProjectId, withChats: boolean): Promise<string | null> {
+    const result = await this.#invoke(() => this.#api.projectRemove(id, withChats));
+    if (result.status === 'error') return result.error.message;
+    await this.#list.reloadProjects();
+    if (withChats) await this.#list.reloadSessions();
+    return null;
   }
 
   async reveal(id: ProjectId): Promise<boolean> {
@@ -100,7 +108,7 @@ export class ProjectActions {
     } catch (e) {
       return {
         status: 'error',
-        error: { kind: 'platform', message: e instanceof Error ? e.message : String(e) },
+        error: { message: e instanceof Error ? e.message : String(e) },
       };
     }
   }

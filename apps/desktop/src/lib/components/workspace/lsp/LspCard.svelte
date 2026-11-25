@@ -24,10 +24,9 @@
   const closed = $state<Record<string, boolean>>({});
 
   function sourceText(p: { launch: { source: string; version: string | null } }): string {
-    if (p.launch.source === 'managed')
-      return t('intel.confirm.source.managed', { version: p.launch.version ?? '' });
-    if (p.launch.source === 'installed') return t('intel.confirm.source.installed');
-    return t('intel.confirm.source.custom');
+    return p.launch.source === 'managed'
+      ? t('intel.confirm.source.managed', { version: p.launch.version ?? '' })
+      : t('intel.confirm.source.installed');
   }
 
   const quote = (a: string) => (/[\s"]/u.test(a) ? `"${a.replaceAll('"', '\\"')}"` : a);
@@ -89,7 +88,7 @@
       <button
         type="button"
         class="rounded-xs p-0.5 text-faint hover:bg-hover hover:text-nav"
-        aria-label={t('lsp.prompt.close')}
+        aria-label={t('ui.close')}
         onclick={() => (closed[key] = true)}
       >
         <X class="size-3.5" />

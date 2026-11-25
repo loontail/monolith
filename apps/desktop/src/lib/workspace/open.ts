@@ -3,11 +3,12 @@
 // with a line opens the source; images, media, data and large texts open their viewer.
 // Opening is a tab only: nothing is written to a chat (C4).
 
-import type { FsStat, WsScope } from '$lib/ipc/bindings';
+import type { FsStat, ProjectId, RootInfo, WsScope } from '$lib/ipc/bindings';
 import { targetId, type TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import type { Resolved } from './links';
 import { openAs } from './preview';
+import { pickedFile } from './roots';
 
 export interface OpenFileOptions {
   keep?: boolean;
@@ -60,6 +61,11 @@ export function openResolved(
 ): void {
   if (resolved.isDir) return;
   openTarget(resolved.target, resolved.stat, { ...options, line });
+}
+
+/** Opens a file the core made a read-only root (the app's licences), beside the project in view. */
+export function openPicked(root: RootInfo, projectId: ProjectId | null): void {
+  openTarget(pickedFile({ kind: 'project', id: projectId ?? '' }, root), null, { keep: true });
 }
 
 /** Where a review tab opens (W4-03): at a turn, or at a file (`normPath`). */

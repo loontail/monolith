@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Accounts › Folder rules (profiles.md 3.6, W3-04): new chats in a matching
+  // Settings › AI accounts › Folder rules (profiles.md 3.6, W3-04): new chats in a matching
   // folder start with the rule's account; "warn" says so above the composer when a chat
   // there runs under another account. The longest matching folder wins; a project's own
   // default and the composer's pick come first (`resolveAccount`). Rules are identities and

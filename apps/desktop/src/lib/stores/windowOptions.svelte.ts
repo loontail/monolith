@@ -1,11 +1,10 @@
 // How the app lives beside the window (ADR 0027): "Open when Windows starts" as the system has it,
-// "Keep working in the tray", and whether Windows shows the app's notifications at all. The switches
-// show what the system says: a refused change leaves them where they were, with the reason.
+// and whether Windows shows the app's notifications at all. The switch shows what the system says: a
+// refused change leaves it where it was, with the reason.
 
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { AutostartView, NotificationsState, SettingsPage } from '$lib/runtime/types';
-import type { SettingsStore } from './settings.svelte';
 
 export class WindowOptionsStore {
   /** "Open when Windows starts"; null until the system answered, or where it has no such entry. */
@@ -19,19 +18,9 @@ export class WindowOptionsStore {
   /** Whether Windows shows the app's notifications; null until it answered. */
   notifications = $state<NotificationsState | null>(null);
   readonly #rt: () => Runtime;
-  readonly #settings: Pick<SettingsStore, 'keepInTray' | 'setKeepInTray'>;
 
-  constructor(rt: () => Runtime, settings: Pick<SettingsStore, 'keepInTray' | 'setKeepInTray'>) {
+  constructor(rt: () => Runtime) {
     this.#rt = rt;
-    this.#settings = settings;
-  }
-
-  get keepInTray(): boolean {
-    return this.#settings.keepInTray;
-  }
-
-  setKeepInTray(on: boolean): Promise<boolean> {
-    return this.#settings.setKeepInTray(on);
   }
 
   /** Reads what the system has (when the rows show, and again when the user comes back to them). */
