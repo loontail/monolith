@@ -152,6 +152,10 @@ export const scenes = {
     await pause(page, 600);
     await page.locator("body").click({ position: { x: 600, y: 300 } });
     const before = await focusedText(page);
+    // The element, not its words: a running agent's row counts its seconds.
+    await page.evaluate(() =>
+      document.activeElement?.setAttribute("data-focus-before", ""),
+    );
     await openSettings(page);
     const tab = async () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-section"));
@@ -204,7 +208,10 @@ export const scenes = {
     await pause(page, 250);
     if (await isOpen(page)) throw new Error("Esc does not close the window");
     const after = await focusedText(page);
-    if (after !== before)
+    const back = await page.evaluate(
+      () => document.activeElement?.hasAttribute("data-focus-before") ?? false,
+    );
+    if (!back)
       throw new Error(`the focus went to "${after}", not back to "${before}"`);
     // A click outside closes it, one inside does not; the last section is open the next time.
     await openSettings(page, "Keyboard");

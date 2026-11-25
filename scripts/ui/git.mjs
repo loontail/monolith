@@ -6,7 +6,8 @@ import { mock, pause, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
-const FILE = { h: 38, pad: '0px 4px 0px 13px' };
+// The row's own padding: its 13 px at the left are its button's (DS-3's FileRow).
+const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 335, h: 32, radius: 8 } };
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
@@ -226,7 +227,7 @@ export const scenes = {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 333, h: 38, pad: '0px 14px 0px 13px' },
+      'git-file': { w: 333, h: 38, pad: '0px' },
       'a fact': { at: '[data-git-details] > section:first-of-type [data-card] > *', w: 333, h: 36 },
     },
   }),
