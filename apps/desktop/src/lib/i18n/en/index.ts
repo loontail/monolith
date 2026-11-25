@@ -41,6 +41,7 @@ import { shell } from './shell';
 import { sidebar } from './sidebar';
 import { terminal } from './terminal';
 import { trust } from './trust';
+import { ui } from './ui';
 import { usage } from './usage';
 import { viewers } from './viewers';
 import { worktrees } from './worktrees';
@@ -83,6 +84,7 @@ export const EN_AREAS = {
   search,
   viewers,
   browser,
+  ui,
   shell,
   mark,
 };

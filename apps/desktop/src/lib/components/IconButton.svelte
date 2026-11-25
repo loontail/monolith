@@ -1,14 +1,13 @@
 <script lang="ts">
-  // An icon-only button: always an aria-label and a tooltip (300 ms, from the provider),
-  // with the shortcut in the tooltip when there is one (R4). Extra props (e.g. a menu
-  // trigger's) reach the button. Focus a closing menu hands back (no keyboard focus) opens
-  // no tooltip, so it does not stay after the menu closed (ux-audit P2-10).
-  import type { Tooltip as TooltipPrimitive } from 'bits-ui';
+  // The icon button of the views from before the redesign: the new one's look and tooltip around an
+  // icon given as children. New code takes `IconButton` from $lib/components/ui (DS-4 removes this).
   import type { Snippet } from 'svelte';
-  import { buttonVariants, type ButtonSize } from '$lib/components/ui/button/index.js';
-  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
+  import { Pressable } from '$lib/components/ui';
+  import { iconButton } from '$lib/components/ui/IconButton.svelte';
+  import { ariaKeys } from '$lib/components/ui/press';
+  import { tipProps } from '$lib/components/ui/tip';
   import { cn } from '$lib/utils';
-  import Shortcut from './Shortcut.svelte';
 
   let {
     label,
@@ -18,34 +17,28 @@
     class: className,
     children,
     ...rest
-  }: Omit<TooltipPrimitive.TriggerProps, 'child' | 'children'> & {
+  }: Omit<HTMLButtonAttributes, 'children' | 'title'> & {
     label: string;
     keys?: readonly string[];
     side?: 'top' | 'bottom' | 'left' | 'right';
-    size?: ButtonSize;
+    size?: 'icon' | 'icon-sm' | 'icon-xs';
     children: Snippet;
   } = $props();
+
+  const SIZES = { icon: 'lg', 'icon-sm': 'md', 'icon-xs': 'sm' } as const;
 </script>
 
-<Tooltip.Root ignoreNonKeyboardFocus>
-  <Tooltip.Trigger {...rest}>
-    {#snippet child({ props })}
-      <button
-        type="button"
-        {...props}
-        aria-label={label}
-        class={cn(
-          buttonVariants({ variant: 'ghost', size }),
-          'aria-pressed:bg-selected aria-pressed:text-fg',
-          className,
-        )}
-      >
-        {@render children()}
-      </button>
-    {/snippet}
-  </Tooltip.Trigger>
-  <Tooltip.Content {side}>
-    <span>{label}</span>
-    {#if keys}<Shortcut {keys} />{/if}
-  </Tooltip.Content>
-</Tooltip.Root>
+<Pressable
+  aria-keyshortcuts={ariaKeys(keys)}
+  {...tipProps({ text: label, keys, side })}
+  {...rest}
+  aria-label={label}
+  class={cn(
+    iconButton({ size: SIZES[size] }),
+    "aria-pressed:bg-selected aria-pressed:text-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    size === 'icon-xs' && "[&_svg:not([class*='size-'])]:size-3.5",
+    className,
+  )}
+>
+  {@render children()}
+</Pressable>

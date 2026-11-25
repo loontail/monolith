@@ -1,0 +1,41 @@
+<script lang="ts">
+  // A switch inside a `SearchField`: match case (Aa), whole words (ab), regular expression (.*).
+  import { mergeProps } from 'bits-ui';
+  import { cn } from '$lib/utils';
+  import { ariaKeys } from './press';
+  import Pressable from './Pressable.svelte';
+  import { tipProps } from './tip';
+  import type { FieldToggleProps } from './types';
+
+  let {
+    pressed = $bindable(false),
+    label,
+    text,
+    keys,
+    onchange,
+    class: className,
+    ...rest
+  }: FieldToggleProps = $props();
+
+  function toggle(): void {
+    if (onchange) onchange(!pressed);
+    else pressed = !pressed;
+  }
+</script>
+
+<Pressable
+  {pressed}
+  aria-label={label}
+  aria-keyshortcuts={ariaKeys(keys)}
+  {...tipProps({ text: label, keys })}
+  {...mergeProps(rest, { onclick: toggle })}
+  class={cn(
+    'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-sm border border-transparent font-mono text-code leading-none transition-colors select-none',
+    pressed
+      ? 'bg-selected text-fg forced-colors:border-[Highlight]'
+      : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
+    className,
+  )}
+>
+  {text}
+</Pressable>

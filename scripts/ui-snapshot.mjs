@@ -8,7 +8,7 @@
 //                                [--type=<text>] [--select=<css>::<value>] ...
 //   node scripts/ui-snapshot.mjs --scenario=<name>[,<name>...] | --scenario=all | --list
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
-//   node scripts/ui-snapshot.mjs --scenario=ref:*   (every scenario whose name starts so)
+//   node scripts/ui-snapshot.mjs --scenario=ref:*   (every scenario whose name starts so; design:*)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=build --scenario=...   (a headless Edge of its own over a
 //       development build of the UI: dev-mock captures without a Tauri build or a dev server)
@@ -87,21 +87,22 @@ const actions = args.flatMap((a) => {
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
-async function emulateSize(page, width, height) {
+/** `scale`: the display's scaling, 2 for 200 %; 0 leaves it. */
+async function emulateSize(page, width, height, scale = 0) {
   // A browser of our own (--launch) is simply resized.
-  if (launch) return page.setViewportSize({ width, height });
+  if (launch && scale === 0) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: 0,
+    deviceScaleFactor: scale,
     mobile: false,
   });
 }
 /** Drops the emulated viewport so the page follows the real window again. */
 async function resetViewport(page) {
-  if (launch) return page.setViewportSize({ width: 1280, height: 820 });
   await cdp?.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  if (launch) await page.setViewportSize({ width: 1280, height: 820 });
 }
 
 const { scenes, open } = await loadScenes().catch((e) => {
@@ -257,7 +258,7 @@ try {
     await page.waitForTimeout(waitMs);
     if (run) {
       const tools = {
-        resize: (width, height) => emulateSize(page, width, height),
+        resize: (width, height, scale) => emulateSize(page, width, height, scale),
         shot: (other) => page.screenshot({ path: join(outDir, `${other}.png`) }),
         out: (file) => join(outDir, file),
       };

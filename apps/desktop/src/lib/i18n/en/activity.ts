@@ -168,7 +168,6 @@ export const activity = area(['activity.'], {
 
   // W3-01b: background work on the chat rows, the project rows, the chat tab and the title bar.
   'activity.state.background': 'Background',
-  'activity.state.background.hint': 'The turn is over; Claude Code still works on in the background',
   'activity.running.label': 'In the background: {counts}',
   'activity.running.project': '{count} in the background',
   'activity.running.title': 'Background',
