@@ -7,7 +7,8 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import GitBranchPlus from '@lucide/svelte/icons/git-branch-plus';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import { gitApi, type CommitDetails, type Repo } from '$lib/git/api';
+  import { gitApi } from '$lib/git/api';
+  import { detailsOf, readAgain, type CommitDetails, type Repo } from '$lib/git/compat';
   import { dirName, fileName, fullDate } from '$lib/git/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -40,13 +41,15 @@
     details = null;
     error = null;
     picked = null;
-    void gitApi
-      .gitCommitDetails(repoId, id)
+    void readAgain(
+      () => gitApi.gitCommitView(repoId, id),
+      () => gone,
+    )
       .then((r) => {
         if (gone) return;
         if (r.status === 'ok') {
-          details = r.data;
-          picked = r.data.files[0]?.path ?? null;
+          details = detailsOf(r.data);
+          picked = details.files[0]?.path ?? null;
         } else error = r.error.message;
       })
       .catch((e: unknown) => {
@@ -186,9 +189,7 @@
     <GitDiff
       repoId={repo.id}
       title={file?.path ?? ''}
-      source={file && details
-        ? { kind: 'commit', commit: details.id, path: file.path, from: file.from ?? null }
-        : null}
+      source={file && details ? { kind: 'commit', id: details.id, path: file.path, from: file.from } : null}
     />
   </div>
 </div>

@@ -60,11 +60,11 @@ pub(crate) fn path_text(path: &Path) -> Result<&str> {
     path.to_str().ok_or_else(|| StoreError::Invalid(format!("path is not valid Unicode: {}", path.display())))
 }
 
-/// The comparison key of a project folder. On Windows paths compare case-insensitively:
+/// The comparison key of a folder. On Windows paths compare case-insensitively:
 /// `/` becomes `\`, a `\\?\` prefix and trailing separators are dropped, and the result
 /// is lowercased. Elsewhere only trailing separators are dropped. No file system access:
 /// callers pass absolute, canonical-enough paths.
-pub(crate) fn path_key(path: &Path) -> String {
+pub fn path_key(path: &Path) -> String {
     let raw = path.to_string_lossy();
     if cfg!(windows) {
         let slashed = raw.replace('/', "\\");

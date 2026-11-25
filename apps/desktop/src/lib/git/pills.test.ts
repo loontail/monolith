@@ -3,7 +3,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import CommitGraph from '$lib/components/git/CommitGraph.svelte';
-import type { Commit, GitRef } from './api';
+import type { Commit, GitRef } from './compat';
 import { layoutGraph, type GraphItem } from './graph';
 import { refsByCommit } from './model';
 

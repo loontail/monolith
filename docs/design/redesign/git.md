@@ -272,7 +272,7 @@ Takes the place of the graph column; the toolbar and the other columns do not mo
 | 3 | cherry-pick, revert | "Picking “{subject}”" / "Reverting “{subject}”" | Continue, Skip, Abort |
 | 3 | am / bisect | "Applying patches" / "Bisecting" | Abort / Stop |
 | 4 | autostash conflict after pull or rebase, or a carried change that did not come back | "Your changes conflict and wait in a stash" | Show stash, `x` |
-| 5 | recorded submodule commits changed by the last operation | "Submodules are behind: {paths}" | Update, `x` |
+| 5 | recorded submodule commits changed by the last operation (a rebase is one) | "Submodules are behind: {paths}" | Update, `x` |
 | 6 | detached HEAD, nothing else | "Not on a branch ({label})" | Create branch |
 
 Success says nothing: the arrow, the dot or the row changes. A strip of another checkout never shows here; it waits with its checkout (and its repository gets the dot).
@@ -522,7 +522,7 @@ Wrappers over DS: file rows `FileRow`, diff rows `DiffRow`, pills `RefPill`, let
 
 ### 5.3 Freshness
 
-`git.attach(project, need)` counts visible views; while any is attached one `git_watch(project)` runs. Events: `workTree`, `index` -> `git_repo` (level `full` for the shown checkout, `files` for the others while a tree is attached, else a dirty flag re-read when shown); `head`, `refs`, `stash`, `fetch` -> `git_refs`, then the graph only if the set of tips changed; `op` -> `git_repo`; `config` -> remotes, identity (GP), `git_refs`. One request of a kind per repository in flight, one queued. While Monolith's own operation runs, events of that checkout wait and the operation's own answer carries the fresh detail. Window focus: refresh the shown checkout when its state is older than 5 s. Hidden tabs and panels refresh when shown. A lost watch (`GitEvent::WatchLost`) is replaced by a status every 5 s while visible.
+`git.attach(project, need)` counts visible views; while any is attached one `git_watch(project)` runs. Events: `workTree`, `index` -> `git_repo` (level `full` for the shown checkout, `files` for the others while a tree is attached, else a dirty flag re-read when shown); `head`, `refs`, `stash`, `fetch` -> `git_refs`, then the graph only if the set of tips changed; `op` -> `git_repo`; `config` -> remotes, identity (GP), `git_refs`. One request of a kind per repository in flight, one queued. While Monolith's own operation runs, events of that checkout wait and the operation's own answer carries the fresh detail. Window focus: refresh the shown checkout when its state is older than 5 s. Hidden tabs and panels refresh when shown. A lost watch (`GitEvent::WatchLost`) is replaced by a status every 5 s while visible; without a repository it is the project's folder, whose list is then asked for again whenever it is shown.
 
 Optimism: only stage and unstage. `files` = `detail.files` with the pending paths moved (stage: the unstaged entry leaves, a staged one appears or takes over its letter, untracked becomes A; unstage the other way; counts are added up); the operation's detail replaces it, a failure or a need drops the pending paths. Everything else waits for the answer (its control shows a spinner).
 
@@ -587,12 +587,12 @@ Argument lists never go through a shell. Paths go through `--pathspec-from-file=
 
 ### 6.2 Runner
 
-- `Read`: stdin null or bytes, `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, 60 s limit (status, blame, history 120 s), killable when its view closes. `Write`: no limit, cancellable after 1 s. `Net`: no limit, cancellable at once.
+- `Read`: stdin null or bytes, `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`, 60 s limit (status, blame, history 120 s), killable when its view closes; three at once per folder, of which reads of a whole history (graph, find, blame, file history) take two. `Write`: no limit, cancellable after 1 s. `Net`: no limit, cancellable at once.
 - Both pipes are drained by threads; over the cap (64 MiB stdout, 1 MiB stderr) the child is **killed** and the result is `tooMuchOutput` (today the reader stops and the child blocks, section 9 N2). Streams (graph, blame) parse while git prints. After the process ended the readers get 300 ms to reach the end of the pipes: a background child that inherited them must not hold the operation (today `run.rs:288` joins them without a limit, N20).
 - The end of a normal run is `Proc::finish()`: the job's kill-on-close limit is lifted before its handle closes, so what a hook left running (a build daemon, a file watcher) lives on as after a terminal commit. Cancel and quitting end the whole job. Needs `PipeChild::finish(self)` in `monolith-pty/src/process.rs` (`SetInformationJobObject` with no limit flags, then close).
-- Cancel = end the job, then remove the locks the killed command left: `index.lock`, `HEAD.lock`, `config.lock`, `packed-refs.lock`, `shallow.lock`, `refs/**.lock` of that checkout's and the common folder, only files created after the operation started, only after the job is empty; a lock another process still holds open cannot be deleted and stays. Then the state is read again: what git left half-done (a rebase, a merge) shows as its strip.
+- Cancel = end the job, then remove the locks the killed command left: `index.lock`, `HEAD.lock`, `config.lock`, `packed-refs.lock`, `shallow.lock`, `refs/**.lock` of that checkout's and the common folder, only files written after the operation started, only after the job is empty. "Held open" proves nothing: git closes `index.lock` while the editor or the hooks of `git commit -a` run and still needs it. So only for an operation that holds its locks until it is done (not a commit of the index, fetch, push or a worktree), and only while no `git.exe` runs that Monolith did not start; what stays is "Remove the lock" (older than 60 s). Then the state is read again: what git left half-done (a rebase, a merge) shows as its strip.
 - Progress: stderr split at CR and LF; `^(?:remote: )?([A-Z][A-Za-z ]+):\s+(\d+)%` and `Rebasing \((\d+)/(\d+)\)` become `{ phase, percent }`; any other line becomes `{ line }` (sanitised, 200 characters); at most 10 events a second.
-- After an operation: `git maintenance run --auto --quiet` at below-normal priority, at most once per repository and hour, because every command carries `-c gc.auto=0 -c maintenance.auto=false` (on Windows git would gc in the foreground of a commit); skipped while a `pre-auto-gc` hook is not accepted.
+- After an operation: `git maintenance run --auto --quiet` at below-normal priority, at most once per repository and hour, because every command carries `-c gc.auto=0 -c maintenance.auto=false` (on Windows git would gc in the foreground of a commit); skipped while a `pre-auto-gc` hook is not accepted or the repository's settings name a program for it (`gc.recentObjectsHook`). It reaches no remote, is in no job and is never stopped (a stopped one leaves `objects/maintenance.lock`, which turns git's housekeeping off for good).
 - Busy classes per checkout: `index` (everything that writes index or work tree) and `net` (fetch, push, publish, prune, remote deletes); per common folder: `config` (GP) and `refs` (branch, tag, stash, remote edits). Pull, clone, submodule update take `index` and `net`. A second operation of a busy class is `gitBusy` (the tools are disabled while it runs, so this is a race only). `index.lock` met by any `index` operation is retried five times over 750 ms, then `indexLocked`.
 - Logs: operation name, repository id, exit code, milliseconds. Never arguments, addresses or messages.
 
@@ -666,6 +666,8 @@ Flow of `git_op`: validate arguments (types, `plain_path`, ref names through `va
 | Push preview | `log --format=%s -n 6 <mine>..<theirs>` | force-push dialog |
 | Conflict | `ls-files -u -z`, the stages' sizes and binary flag, the work file's text, encoding and version | |
 | Images | `cat-file blob` (with `--filters` for the work side's eol), 16 MiB | |
+
+Git LFS runs for no read (it takes programs and folders from the repository's settings): what it keeps is compared, diffed and shown without it. A repository whose links or settings lead to another computer is not read ([ADR 0028](../../adr/0028-git-operations-network-and-programs.md)).
 
 Reads of a repository whose programs are not accepted (6.10) blank its **local** filter drivers (`-c filter.<n>.clean= -c filter.<n>.smudge= -c filter.<n>.process= -c filter.<n>.required=false`), because `status` and `diff` run clean filters. (Today's claim that reads run no configured program is wrong for filters.)
 
@@ -793,7 +795,7 @@ struct RepoDetail { brief: RepoBrief, upstream: Option<Upstream { name, remote, 
   push: Option<PushInfo { remote, branch, name, ahead: u32, rewritten: bool, new: bool /* no upstream yet */ }>, remotes: Vec<RemoteView>,
   files: Vec<ChangeEntry>, total: u32, truncated: bool, kept_out: Vec<String> /* protected */, op: Option<InProgress>, stashes: u32,
   identity: RepoIdentity, undo: Option<UndoView { kind: String, label: String }>, undo_off: Option<UndoOff /* nothing|pushed|unfinished|changed */>,
-  redo: Option<UndoView>, redo_off: Option<UndoOff>, pushed_head: bool, head_message: Option<String>, pending_message: Option<String>,
+  redo: Option<UndoView>, redo_off: Option<UndoOff>, pushed_head: bool, head_message: Option<String> /* none also over 64 KiB */, pending_message: Option<String>,
   submodules_behind: Vec<String>, fetched_at: Option<Timestamp> }           // level brief: files empty, messages null; files: no counts
 struct RemoteView { name, address: String /* no user, no secret */, push_address: Option<String>, host: Option<String>, kind: Option<HostKind>, host_id: Option<GitHostId>, web: Option<String> }
 struct ChangeEntry { path, from: Option<String>, group: conflict|staged|unstaged, letter: String /* M T A D R C ! */, untracked: bool, folder: bool,
@@ -853,7 +855,7 @@ enum OpNeed { programs { items: Vec<RepoProgram { kind: hook|config, name, detai
 enum OpAnswer { programs { shas }, carry, stash, force { expected: Oid }, target { name }, host { host }, remote { name },
   publish { to: host { host_id, owner, name, private: bool } | address { address } }, yes, mainline { parent: u32 } }
 struct GitFailure { code: String /* 6.17 */, subject: Option<String>, files: Vec<String>, line: String /* first meaningful line */, output: bool, op: OpId }
-enum GitEvent { repos { list: RepoList }, changed { repo: RepoId, what: Vec<workTree|index|head|refs|stash|op|config|fetch> }, fetched { repo }, watchLost { repo } }
+enum GitEvent { repos { list: RepoList }, changed { repo: RepoId, what: Vec<workTree|index|head|refs|stash|op|config|fetch> }, fetched { repo }, watchLost { repo: Option<RepoId> /* none: the project's folder */ } }
 ```
 
 `CommandError` codes (a git failure is an `OpResult`, not an error): `repoUnknown`, `repoRefused`, `gitMissing`, `gitTooOld`, `gitUnusable`, `gitBusy`, `gitTimeout`, `tooMuchOutput`, `invalid`, `denied`, `protected`, `stale`, `filtered`, `gone`, `notTracked`, `notTrusted`, `gitFailed` (reads: message = first line).

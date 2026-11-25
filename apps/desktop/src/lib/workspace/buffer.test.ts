@@ -237,8 +237,16 @@ describe('an open file (W3-14)', () => {
 });
 
 describe('before the app quits (AI-4, ADR 0027)', () => {
+  // What a test leaves dirty saves itself a second later, into the disk of the test after it.
+  const autosaves: Autosave[] = [];
+  afterEach(() => {
+    for (const autosave of autosaves.splice(0)) autosave.enabled = false;
+  });
+
   async function dirty(chats: ChatLike[] = []) {
-    const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, new Autosave());
+    const autosave = new Autosave();
+    autosaves.push(autosave);
+    const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, autosave);
     const doc = store.open(TAB);
     if (!doc) throw new Error('no doc');
     await loadDoc(doc, store);

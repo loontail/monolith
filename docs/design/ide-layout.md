@@ -263,6 +263,8 @@ One tab is on screen at a time; the user does not want splits for now.
 
 ## 6. Git with several repositories
 
+> Superseded on 2026-11-25 by [redesign/git.md](redesign/git.md) and [ADR 0028](../adr/0028-git-operations-network-and-programs.md): one Git tab per project and the Changes panel. This section describes the view that stays until GT-2 replaces it. Discovery (6.1) is kept, with 100 repositories shown.
+
 ### 6.1 Discovery (W4-04, in Rust, no network: C12)
 
 - **The project's folder.**
