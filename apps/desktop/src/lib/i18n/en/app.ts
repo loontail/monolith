@@ -1,53 +1,22 @@
-// English UI strings for the window shell: title bar, Inbox, warnings, palette, links, About.
+// English UI strings of the app: the window's own buttons, the Inbox, problems, Search, links, About.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const app = area(
-  [
-    'app.',
-    'window.',
-    'titlebar.',
-    'inbox.',
-    'warnings.',
-    'warning.',
-    'palette.',
-    'cmd.',
-    'link.',
-    'about.',
-    'common.',
-  ],
+  ['app.', 'window.', 'inbox.', 'warning.', 'palette.', 'cmd.', 'link.', 'about.', 'common.'],
   {
     'app.name': 'Monolith',
     'app.brand': 'Monolith',
-    'app.dev': 'DEV',
-    'app.devTooltip': 'Debug build {version}',
-    'app.devTooltipCli': 'CLI {version}',
-    'app.devTooltipNoCli': 'no usable CLI',
 
     'window.minimize': 'Minimize',
     'window.maximize': 'Maximize',
     'window.restore': 'Restore down',
     'window.close': 'Close',
 
-    'titlebar.showSidebar': 'Show sidebar',
-    'titlebar.hideSidebar': 'Hide sidebar',
-    'titlebar.search': 'Search…',
-    'titlebar.searchLabel': 'Search and commands',
-    'titlebar.showPanel': 'Show side panel',
-    'titlebar.hidePanel': 'Hide side panel',
-    'titlebar.breadcrumb': 'Location',
-
-    'inbox.label': 'Inbox',
-    'inbox.labelCount': 'Inbox: {count} waiting',
-    'inbox.title': 'Inbox',
-    'inbox.empty': 'Nothing needs you right now.',
-    'inbox.emptyBody': 'Approvals and questions from your chats show up here.',
-    'inbox.waiting': '{count} waiting',
-
-    'warnings.label': 'Warnings ({count})',
-    'warnings.title': 'Warnings',
-    'warnings.openLogs': 'Open logs folder',
+    'inbox.needsYou': 'Needs you',
+    'inbox.empty': 'No chat needs you',
+    'inbox.failed': 'The chats did not load',
 
     'warning.settingsNotSaved': 'Settings last until you close Monolith: the database is not enabled.',
     'warning.storageFailed': 'The database could not be opened; settings last until you close Monolith.',
@@ -96,19 +65,10 @@ export const app = area(
     'palette.hintClose': 'to close',
     'palette.filterHint': 'Filter with account:, state:, is:archived or project:',
 
-    'cmd.newChat': 'New chat',
-    'cmd.addProject': 'Add project',
-    'cmd.settings': 'Open settings',
-    'cmd.toggleSidebar': 'Toggle sidebar',
-    'cmd.toggleTerminal': 'Toggle terminal',
-    'cmd.theme': 'Theme: {name}',
-    'cmd.about': 'About Monolith',
-    'cmd.addAccount': 'Add account…',
     'cmd.filterAccount': 'Chats of {name}',
     'cmd.filterNeedsYou': 'Chats that need you',
     'cmd.filterArchived': 'Archived chats',
     'cmd.filterBackground': 'Background chats',
-    'cmd.newChatIn': 'New chat in {name}',
 
     'link.title': 'Open this link?',
     'link.body': 'Check the address. It opens in your default browser.',

@@ -659,4 +659,4 @@ const SCENES = {
   ...layerScenes,
 };
 
-export default Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));
+export const scenes = Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));

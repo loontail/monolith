@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chatCounts,
   chatsByProject,
   chatState,
   composerProject,
   defaultProfile,
+  LISTED_CHATS,
+  listedChats,
   projectChatCount,
   rowState,
-  visibleChats,
-  VISIBLE_CHATS,
-  waitingProjects,
 } from './chats';
 import { viewFromProfile } from './accounts/model';
 import type { ProfileView } from './runtime/types';
@@ -33,23 +31,42 @@ describe('chatsByProject', () => {
     expect(chatsByProject([]).size).toBe(0);
   });
 
-  it('shows five chats, then the rest on request', () => {
-    const many = Array.from({ length: 8 }, (_, i) => i);
-    expect(VISIBLE_CHATS).toBe(5);
-    expect(visibleChats(many, false)).toEqual({ shown: [0, 1, 2, 3, 4], hidden: 3 });
-    expect(visibleChats(many, true)).toEqual({ shown: many, hidden: 0 });
-    expect(visibleChats([1, 2], false)).toEqual({ shown: [1, 2], hidden: 0 });
+  it('lists the five most recent chats, and every one that waits, works or is open', () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      chat(`c${i}`, 'p', { status: { state: 'idle' } }, 100 - i),
+    );
+    const waiting = chat('old-wait', 'p', { status: { state: 'blocked', kind: 'permission' } }, 2);
+    const working = chat('old-work', 'p', { status: { state: 'working' } }, 1);
+    const chats = [...many, waiting, working];
+    const marks = (c: (typeof chats)[number]) =>
+      c === waiting ? ('needsYou' as const) : c === working ? ('working' as const) : null;
+    expect(LISTED_CHATS).toBe(5);
+    const listed = listedChats(chats, { all: false, openId: 'c8', marks });
+    expect(listed.shown.map((c) => c.session.id)).toEqual([
+      'c0',
+      'c1',
+      'c2',
+      'c3',
+      'c4',
+      'c8',
+      'old-wait',
+      'old-work',
+    ]);
+    expect(listed.hidden).toBe(6);
+    // A new result or a failure is no reason to list an old chat.
+    const failed = listedChats(chats, { all: false, openId: null, marks: () => 'failed' });
+    expect(failed).toEqual({ shown: chats.slice(0, 5), hidden: 9 });
+    expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
+    expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
   });
 
-  it('counts the inbox, background and archived chats', () => {
+  it('counts every chat of a project', () => {
     const items = [
       chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
       chat('b', 'p', { status: { state: 'background' } }),
       chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
       chat('d', 'q'),
     ];
-    expect(chatCounts(items)).toEqual({ inbox: 2, background: 1, archived: 1 });
-    expect(chatCounts([])).toEqual({ inbox: 0, background: 0, archived: 0 });
     // Removing a project is refused while any chat, archived or not, belongs to it.
     expect(projectChatCount(items, 'p')).toBe(3);
     expect(projectChatCount(items, 'none')).toBe(0);
@@ -87,17 +104,6 @@ describe('chatState', () => {
     expect(rowState(chat('a', 'p', exited), true)).toBe('result');
     expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
-  });
-
-  it('lists the projects with a waiting chat', () => {
-    const items = [
-      chat('a', 'p1', { status: { state: 'blocked', kind: 'question' } }),
-      chat('b', 'p2', {}, 0, { openInteractions: 2 }),
-      chat('c', 'p3', { status: { state: 'blocked', kind: 'question' }, archived: true }),
-      chat('d', 'p4', { status: { state: 'working' } }),
-    ];
-    expect([...waitingProjects(items)].sort()).toEqual(['p1', 'p2']);
-    expect(waitingProjects([]).size).toBe(0);
   });
 });
 

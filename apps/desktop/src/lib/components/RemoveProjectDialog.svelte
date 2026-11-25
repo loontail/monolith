@@ -2,15 +2,15 @@
   // Confirms "Remove from Monolith": only Monolith's record goes, never the folder.
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, projects, ui } from '$lib/stores';
+  import { app, projects } from '$lib/stores';
 
   const t = i18n.t;
-  let project = $derived(ui.removing ? app.project(ui.removing) : undefined);
+  let project = $derived(projects.removing ? app.project(projects.removing) : undefined);
   let open = $derived(project !== undefined);
 
   async function confirm(): Promise<void> {
-    const id = ui.removing;
-    ui.removing = null;
+    const id = projects.removing;
+    projects.removing = null;
     if (id) await projects.remove(id);
   }
 </script>
@@ -18,7 +18,7 @@
 <AlertDialog.Root
   {open}
   onOpenChange={(next) => {
-    if (!next) ui.removing = null;
+    if (!next) projects.removing = null;
   }}
 >
   <AlertDialog.Content>

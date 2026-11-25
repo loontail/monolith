@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RootInfo } from '$lib/ipc/bindings';
-import type { TabRef } from '$lib/layout/tabs';
+import type { TabRef } from '$lib/layout/strip';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { Buffer } from './editor/buffer';
 

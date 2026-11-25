@@ -337,10 +337,11 @@ Rejected: Electron (RAM, not Rust-first). GPUI (fast, but pre-1.0 with weekly br
 - **Out of scope:** see §14.
 
 ### 8.2 Layout
+The layout is [redesign/shell.md](design/redesign/shell.md) 2.1 to 2.13 ([ADR 0030](adr/0030-one-strip-and-keymap.md)): one tab strip per window, the side bar, four panels beside a chat or a file, the terminal under them. The list below is what it has to hold.
 - **Left sidebar:** New session; Inbox (sessions waiting for approval or input); sessions grouped by project with status dot, account color/badge, vendor glyph and live running-subagent count; filters (account, vendor, status); search (FTS across all chats and profiles); Background; archived.
 - **Session view:** header (title, project, branch/worktree, profile with "Move to account…", model, transport, permission mode); Chat mirror | Terminal | Split; input box with attachments and @-mentions; inline interaction cards; Interrupt (Esc).
 - **Right dock** (each pane toggles): Changes; Files; Plan; Tasks; Usage; Terminal; Browser (Phase 4).
-- **Status bar:** profiles signed in, latest limits per profile, running subagents/workflows app-wide, CLI version, warnings (policy, version, login expiry, "CLI updated — re-verify").
+- **No status bar** (redesign, SH-2): limits and sign-in are in the account menu and Settings, running work in the Inbox and the Agents panel, the CLI version in Settings, what keeps the app from working in a strip over the content.
 - **Settings:** Profiles (add → login → status/expiry, import, lifecycle); Vendors (every install found, the one launched, absolute path and version); Project → profile rules; Notifications; Appearance; Performance (per-session CLI RSS/CPU, "Stop idle session"); Integrations (global "integrations off", §9.8); Experimental flags.
 
 ### 8.3 New-session dialog
@@ -366,7 +367,7 @@ Project; profile (preselected by rules; shows each profile's login state and las
 - `quota_auto_resume_*` notifications show "waiting for limit reset, resumes at HH:MM".
 
 ### 8.7 Keys
-While a terminal pane has focus, every key goes to the PTY except a short reserved list of Ctrl+Shift chords (e.g. Ctrl+Shift+P command palette, Ctrl+Shift+N new session, Ctrl+Shift+1…4 split focus); there, Ctrl+K/W/Y/J/C, Esc and Shift+Tab belong to Claude Code. The input box edits a local draft (Ctrl+J or Shift+Enter for a newline); Enter submits it through the input gate (§4.2); Esc in the input box sends Interrupt only while the session is Working. All bindings are configurable.
+The keys are [redesign/shell.md](design/redesign/shell.md) 2.14; the 14 drawn ones can be bound to other chords. While a terminal has the focus, every key goes to its program except Ctrl+Shift chords, Ctrl+\` and the tab switchers (Ctrl+Tab, Ctrl+PageUp, Ctrl+PageDown). The chat's own (Send, New line, Allow once, Deny, Stop) act only while the focus is in the chat; a page in the browser never hands one over.
 
 ### 8.8 Notifications
 Windows toasts, taskbar badge and tray for approval needed, question, finished, error, login problems (`auth_storage_failure`) and quota auto-resume. Toast text names only the session and the tool, never command text or prompts.

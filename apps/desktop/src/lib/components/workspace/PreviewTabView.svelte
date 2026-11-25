@@ -14,13 +14,13 @@
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
-  import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { copyText, openWith } from '$lib/workspace/external';
   import { openTarget } from '$lib/workspace/open';
   import { hasSource, hasTree, isExecutable, viewerOf, type ViewerKind } from '$lib/workspace/preview';
   import { rootOf } from '$lib/workspace/roots';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import HeaderBar from '../shell/HeaderBar.svelte';
+  import type { TabViewProps } from '../shell/registry';
   import { VIEWERS, type ViewerModule } from './viewers/types';
 
   let { tab, visible }: TabViewProps = $props();
@@ -111,81 +111,80 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col surface-ground" data-preview-view={ok?.viewer ?? view.status}>
-  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-4 text-caption text-faint">
-    {#each crumbs as crumb, i (i)}
-      {#if i > 0}<span aria-hidden="true">›</span>{/if}
-      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted')}>{crumb}</span>
-    {/each}
-    <span class="flex-1"></span>
-    {#if ok?.viewer === 'html' && tab.target && browser.available}
-      <button
-        type="button"
-        class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
-        title={t('browser.openFileHint')}
-        data-open-in-browser
-        onclick={() => tab.target && browser.openFile(tab.target, name)}
-      >
-        <Globe class="size-3.5" />{t('browser.openFile')}
-      </button>
-    {/if}
-    {#if ok && tab.target && hasSource(ok.viewer, name)}
-      <button
-        type="button"
-        class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
-        data-open-as-text
-        onclick={() => tab.target && openTarget(tab.target, ok?.stat, { asText: true, keep: true })}
-      >
-        <FileText class="size-3.5" />{t('preview.openAsText')}
-      </button>
-    {/if}
-    {#if ok}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <button
-              type="button"
-              {...props}
-              class="flex h-6 shrink-0 items-center gap-1 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
-              data-open-with
-            >
-              {t('preview.openWith')}<ChevronDown class="size-3" />
-            </button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end" class="w-60">
-          {#if !isExecutable(name)}
-            <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'default')}>
-              {t('paths.menu.defaultApp')}
+  <HeaderBar pad={18}>
+    <span class="min-w-0 truncate font-semibold">{crumbs.at(-1)}</span>
+    <span class="min-w-0 shrink-[999] truncate text-muted">{crumbs.slice(0, -1).join('/')}</span>
+    {#snippet end()}
+      {#if ok?.viewer === 'html' && tab.target && browser.available}
+        <button
+          type="button"
+          class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
+          title={t('browser.openFileHint')}
+          data-open-in-browser
+          onclick={() => tab.target && browser.openFile(tab.target, name)}
+        >
+          <Globe class="size-3.5" />{t('browser.openFile')}
+        </button>
+      {/if}
+      {#if ok && tab.target && hasSource(ok.viewer, name)}
+        <button
+          type="button"
+          class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
+          data-open-as-text
+          onclick={() => tab.target && openTarget(tab.target, ok?.stat, { asText: true, keep: true })}
+        >
+          <FileText class="size-3.5" />{t('preview.openAsText')}
+        </button>
+      {/if}
+      {#if ok}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <button
+                type="button"
+                {...props}
+                class="flex h-6 shrink-0 items-center gap-1 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
+                data-open-with
+              >
+                {t('preview.openWith')}<ChevronDown class="size-3" />
+              </button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end" class="w-60">
+            {#if !isExecutable(name)}
+              <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'default')}>
+                {t('paths.menu.defaultApp')}
+              </DropdownMenu.Item>
+            {/if}
+            <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'vscode', tab.line ?? null)}>
+              {t('paths.menu.vscode')}
             </DropdownMenu.Item>
-          {/if}
-          <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'vscode', tab.line ?? null)}>
-            {t('paths.menu.vscode')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'cursor', tab.line ?? null)}>
-            {t('paths.menu.cursor')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'zed', tab.line ?? null)}>
-            {t('paths.menu.zed')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'explorer')}>
-            {t('paths.menu.explorer')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={() => void copyText(absolute)}>
-            {t('paths.menu.copyPath')}
-          </DropdownMenu.Item>
-          {#if relative}
-            <DropdownMenu.Item onSelect={() => void copyText(relative)}>
-              {t('paths.menu.copyRelative')}
+            <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'cursor', tab.line ?? null)}>
+              {t('paths.menu.cursor')}
             </DropdownMenu.Item>
-          {/if}
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    {/if}
-    <span class="ml-1 shrink-0 rounded-xs px-1.5 text-caption ring-1 ring-line">
-      {t('layout.viewer.readOnly')}
-    </span>
-  </div>
+            <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'zed', tab.line ?? null)}>
+              {t('paths.menu.zed')}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => void openWith(ok.root, relative, 'explorer')}>
+              {t('paths.menu.explorer')}
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item onSelect={() => void copyText(absolute)}>
+              {t('paths.menu.copyPath')}
+            </DropdownMenu.Item>
+            {#if relative}
+              <DropdownMenu.Item onSelect={() => void copyText(relative)}>
+                {t('paths.menu.copyRelative')}
+              </DropdownMenu.Item>
+            {/if}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      {/if}
+      <span class="ml-1 shrink-0 rounded-xs px-1.5 text-caption ring-1 ring-line">
+        {t('layout.viewer.readOnly')}
+      </span>
+    {/snippet}
+  </HeaderBar>
 
   {#if view.status === 'loading'}
     <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>

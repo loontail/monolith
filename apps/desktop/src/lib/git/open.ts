@@ -1,28 +1,31 @@
-// Opening a repository's full Git view as a centre tab (W4-04; ide-layout.md §2.1, §6.3):
-// a `gitRepo` tab titled "Git" with the repository's name as its hint. Two repositories
-// are two tabs. Opening is a tab only; nothing is written anywhere.
+// Opening a project's Git tab at a repository (ADR 0030: one Git tab per project). Which of its
+// repositories the tab shows is kept here for this run, until GT-2's store has the pick.
+// Opening is a tab only; nothing is written anywhere.
 
-import { targetId, type TabTarget } from '$lib/layout/tabs';
+import { SvelteMap } from 'svelte/reactivity';
+import type { ProjectId } from '$lib/ipc/bindings';
+import type { TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import type { Repo } from './api';
 import { git } from './index';
 import type { GitFocus } from './store.svelte';
 
+const picked = new SvelteMap<ProjectId, string>();
+
+/** The folder of the repository the project's Git tab shows; null: its first one. */
+export const pickedRepo = (projectId: ProjectId): string | null => picked.get(projectId) ?? null;
+
+export function pickRepo(projectId: ProjectId, path: string): void {
+  picked.set(projectId, path);
+}
+
 export function repoTarget(projectId: string, repo: Pick<Repo, 'path'>): TabTarget {
   return { scope: { kind: 'project', id: projectId }, base: repo.path, path: '' };
 }
 
-/** Opens (or shows) the repository's tab, optionally at a change or commit. */
-export function openRepo(
-  projectId: string,
-  repo: Repo,
-  focus: GitFocus | null = null,
-  background = false,
-): void {
+/** Opens (or shows) the project's Git tab at a repository, optionally at a change or commit. */
+export function openRepo(projectId: string, repo: Repo, focus: GitFocus | null = null): void {
   if (focus) git.focus[repo.id] = focus;
-  const target = repoTarget(projectId, repo);
-  layout.open(
-    { id: targetId('gitRepo', target), kind: 'gitRepo', title: 'Git', target },
-    { keep: true, background },
-  );
+  pickRepo(projectId, repo.path);
+  layout.openGit(projectId);
 }

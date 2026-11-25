@@ -1,17 +1,12 @@
-// W3-03, W3-03b: Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row and
-// the badges, the opt-in dialog's text, the events, the sub-store (the opt-in changes only on
-// its clicks) and the slots that show a bypass chat.
+// W3-03, W3-03b: Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row,
+// the opt-in dialog's text, the events, the sub-store (the opt-in changes only on
+// its clicks).
 
-import type { Component } from 'svelte';
-import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
 import homeSource from '$lib/components/Composer.svelte?raw';
 import dialogSource from '$lib/components/bypass/BypassDialog.svelte?raw';
 import chipsSource from '$lib/components/composer/OptionChips.svelte?raw';
-import HeaderBypassBadge from '$lib/components/bypass/HeaderBypassBadge.svelte';
-import SidebarBypassBadge from '$lib/components/bypass/SidebarBypassBadge.svelte';
-import TitleBarBypassBadge from '$lib/components/bypass/TitleBarBypassBadge.svelte';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
@@ -24,11 +19,8 @@ import {
   type Result,
   type SessionEvent,
 } from '$lib/runtime/types';
-import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { app, ui } from '$lib/stores';
 import { liveBypass } from '$lib/stores/bypass.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
-import { chat } from '$lib/testing';
 import {
   BLOCK_TEXT,
   DIALOG_POINTS,
@@ -66,9 +58,6 @@ const policyView = (effect: PolicyView['keys'][number]['effect']): PolicyView =>
   notes: [],
   mayApplyUnknown: false,
 });
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
-  render(SlotHarness, { props: { component, props } }).body;
 
 describe('the Bypass row (W3-03)', () => {
   const facts = { removed: false, views: [] };
@@ -329,36 +318,5 @@ describe('the bypass sub-store (W3-03)', () => {
     emit(ev(6, 'permissionModeChanged', { permissionMode: 'default', reason: 'bypassUnavailable' }));
     expect(s.options.permissionMode).toBe('default');
     expect(setBypassOptIn).not.toHaveBeenCalled();
-  });
-});
-
-describe('the bypass badges (W3-03)', () => {
-  it('render the shield-off glyph and the word, never colour alone', () => {
-    const header = show(HeaderBypassBadge, {
-      chat: chat('c1', 'p1', {}, 0, { bypass: true }),
-      session: undefined,
-    });
-    expect(header).toContain('data-bypass-badge');
-    expect(header).toContain('>Bypass<');
-    expect(header).toContain('lucide-shield-off');
-    expect(header).toContain('border-error');
-    expect(show(HeaderBypassBadge, { chat: chat('c1', 'p1'), session: undefined })).not.toContain(
-      'data-bypass-badge',
-    );
-    const row = show(SidebarBypassBadge, {
-      item: chat('c2', 'p1', { title: 'Port pin' }, 0, { bypass: true }),
-    });
-    expect(row).toContain('Bypass permissions: Port pin');
-    expect(show(SidebarBypassBadge, { item: chat('c3', 'p1') })).not.toContain('data-bypass-badge');
-  });
-
-  it('the title bar marks the open chat', () => {
-    app.sessions = [chat('c4', 'p1', {}, 0, { bypass: true }), chat('c5', 'p1')];
-    ui.chatId = 'c4';
-    expect(show(TitleBarBypassBadge)).toContain('data-bypass-badge');
-    ui.chatId = 'c5';
-    expect(show(TitleBarBypassBadge)).not.toContain('data-bypass-badge');
-    ui.chatId = null;
-    app.sessions = [];
   });
 });

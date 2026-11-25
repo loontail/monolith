@@ -13,8 +13,6 @@ export const policy = area(['policy.'], {
   'policy.title.limited': 'Limited by policy',
   'policy.title.unknown': 'Policy may apply',
   'policy.title.blocked': 'Blocked by policy',
-  'policy.intro.chat':
-    'Settings for this chat’s account and folder turn these features off. Monolith follows them.',
   'policy.intro.account': 'Settings for {label} turn these features off. Monolith follows them.',
   'policy.managed': 'Managed by your organization',
   'policy.own': 'Your settings',

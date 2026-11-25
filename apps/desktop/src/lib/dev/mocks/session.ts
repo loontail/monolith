@@ -55,12 +55,12 @@ const SLASH = [
 const TOOLS = ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch', 'Workflow'];
 
 /** What a started CLI reports first (the init event). */
-function initPayload(id: string): Record<string, Value> {
+function initPayload(id: string, cwd: string): Record<string, Value> {
   return {
     vendorSessionId: `vendor-${id}`,
     model: 'claude-opus-5-5',
     permissionMode: 'default',
-    cwd: PROJECTS[0]?.path ?? '',
+    cwd,
     tools: TOOLS,
     slashCommands: SLASH,
     mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
@@ -94,14 +94,14 @@ const COMMANDS: Value = (
   ] as Record<string, Value>[]
 ).map((c) => ({ ...c, builtin: true, origin: 'builtin' }));
 
-export function initScript(id: string, catalog = true): Script {
+export function initScript(id: string, catalog = true, cwd = PROJECTS[0]?.path ?? ''): Script {
   const s = new Script(`${id}-init`)
     .add('processStarted', { pid: 4242 }, 0)
     .add('commandsChanged', { commands: COMMANDS }, 100);
   if (catalog) s.add('modelsChanged', { models: MOCK_MODELS as unknown as Value }, 10);
   return s
     .add('settingsReported', { effort: 'medium', ultracode: false }, 40)
-    .add('vendorSessionStarted', initPayload(id), 200);
+    .add('vendorSessionStarted', initPayload(id, cwd), 200);
 }
 
 /** What a CLI that starts now reports, live (a send that starts or resumes the chat). */
@@ -116,7 +116,7 @@ export function initLive(s: MockSession): void {
     vendorSessionId: `vendor-${s.chat.id}`,
     model: resolved(s.options.model),
     permissionMode: s.options.permissionMode ?? 'default',
-    cwd: PROJECTS.find((p) => p.id === s.chat.projectId)?.path ?? 'C:\\src',
+    cwd: s.world.project(s.chat.projectId)?.path ?? 'C:\\src',
     tools: TOOLS,
     slashCommands: SLASH,
     mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
