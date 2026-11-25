@@ -119,6 +119,19 @@ describe('a selected row', () => {
   });
 });
 
+describe('a primary button', () => {
+  it('answers the pointer wherever it is drawn', () => {
+    const buttons = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
+        .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
+    );
+    expect(buttons.length).toBeGreaterThan(10);
+    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    expect(still.map((b) => b.path)).toEqual([]);
+  });
+});
+
 describe('the look', () => {
   it('is read with lookNow() outside components, so building a view does not depend on it', () => {
     const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');
