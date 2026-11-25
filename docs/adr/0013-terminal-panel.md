@@ -67,7 +67,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 * **The UI's input gate** (`lib/terminal/input.ts`) arms a cause from the DOM event being dispatched, through a capture listener on the terminal's element that runs before xterm.js. Data emitted while nothing is armed must parse as a reply, or it is dropped and counted.
 * **The core checks the claim again** (`shells/input.rs`). A "reply" that does not parse as one is refused (`notAReply`).
 * **A write counter per shell** records each cause, the refusals and the resizes (`ShellInfo.input`).
-* **Never offered:** "Run selection in terminal", tasks that type into a shell, retries or timers. Tasks (W4-11) run as their own processes.
+* **Never offered:** "Run selection in terminal", tasks that type into a shell, retries or timers. Tasks (W4-11) and Git operations ([ADR 0028](0028-git-operations-network-and-programs.md)) run as their own processes.
 
 ### Output (C2, C12)
 
