@@ -1,6 +1,7 @@
 <script lang="ts">
   // Find in the active terminal's scrollback (the search addon): Enter finds the next
-  // match, Shift+Enter the previous one, Escape closes. Nothing reaches the shell.
+  // match, Shift+Enter the previous one, Escape closes. Nothing reaches the shell. With another
+  // terminal under it the bar keeps its words and looks for them on the next Enter.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import X from '@lucide/svelte/icons/x';
@@ -8,9 +9,12 @@
   import IconButton from '../IconButton.svelte';
 
   let {
+    target,
     find,
     onclose,
   }: {
+    /** The terminal it looks in. */
+    target: string;
     /** Finds the query; false when there is no match. */
     find: (query: string, backwards: boolean) => boolean;
     onclose: () => void;
@@ -24,9 +28,13 @@
   $effect(() => {
     input?.focus();
   });
+  $effect(() => {
+    void target;
+    missing = false;
+  });
 
   function go(backwards: boolean): void {
-    missing = query !== '' && !find(query, backwards);
+    missing = !find(query, backwards) && query !== '';
   }
 
   function onkeydown(event: KeyboardEvent): void {

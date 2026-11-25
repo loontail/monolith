@@ -285,22 +285,52 @@ export function over(token: string, ground: Rgb): Rgb {
   return mix(ground, [Number(m[1]), Number(m[2]), Number(m[3])], Number(m[4]) / 100);
 }
 
-const READABLE = new Map<string, string>();
+/** Black or white, whichever reads better on a ground: on any ground one of the two has 4.5:1. */
+export function blackOrWhite(ground: Rgb): Rgb {
+  const white: Rgb = [255, 255, 255];
+  const black: Rgb = [0, 0, 0];
+  return contrast(white, ground) >= contrast(black, ground) ? white : black;
+}
+
+const ANSWERS = new Map<string, string>();
 /** Enough for a screenful of true-colour output; then it starts over. */
-const READABLE_MAX = 4096;
+const ANSWERS_MAX = 4096;
+
+/** Remembers an answer: output asks for the same few colours over and over. */
+function remembered(key: string, answer: () => string): string {
+  const known = ANSWERS.get(key);
+  if (known) return known;
+  const hex = answer();
+  if (ANSWERS.size >= ANSWERS_MAX) ANSWERS.clear();
+  ANSWERS.set(key, hex);
+  return hex;
+}
+
+/** Whether a colour, as it is shown (whole numbers), has 4.5:1 on a ground. */
+const reads = (hex: string, ground: Rgb): boolean => contrast(parseHex(hex) ?? ground, ground) >= 4.5;
 
 /**
  * A colour a program asked for, made readable on a ground: mixed towards the text colour `ink`
- * until it has 4.5:1. Remembered, a log asks for the same few colours over and over.
+ * until it has 4.5:1.
  */
 export function readable(color: Rgb, ground: Rgb, ink: Rgb): string {
-  const key = `${color.join()}|${ground.join()}|${ink.join()}`;
-  const known = READABLE.get(key);
-  if (known) return known;
-  let hex = toHex(color);
-  for (let step = 1; step <= 20 && contrast(parseHex(hex) ?? color, ground) < 4.5; step++)
-    hex = toHex(mix(color, ink, step / 20));
-  if (READABLE.size >= READABLE_MAX) READABLE.clear();
-  READABLE.set(key, hex);
-  return hex;
+  return remembered(`${color.join()}|${ground.join()}|${ink.join()}`, () => {
+    let hex = toHex(color);
+    for (let step = 1; step <= 20 && !reads(hex, ground); step++) hex = toHex(mix(color, ink, step / 20));
+    return hex;
+  });
+}
+
+/**
+ * The same for text a program asked to be dim: it steps back towards the ground, at most half the
+ * way and only as far as 4.5:1 allows.
+ */
+export function dimmed(color: Rgb, ground: Rgb, ink: Rgb): string {
+  return remembered(`dim|${color.join()}|${ground.join()}|${ink.join()}`, () => {
+    for (let step = 10; step > 0; step--) {
+      const hex = toHex(mix(color, ground, step / 20));
+      if (reads(hex, ground)) return hex;
+    }
+    return readable(color, ground, ink);
+  });
 }

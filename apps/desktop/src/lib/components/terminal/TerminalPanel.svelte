@@ -66,6 +66,19 @@
     queueMicrotask(() => views.get(id)?.focus());
   });
 
+  // Find belongs to the terminal it was used in: when the bar goes (its toggle, its cross, Escape)
+  // or another terminal comes under it, that one gets its own selection colours back.
+  $effect(() => {
+    const id = activePane?.id;
+    if (!finding || !id || !activePane?.shellId) return;
+    return () => views.get(id)?.clearFind();
+  });
+
+  function closeFind(): void {
+    finding = false;
+    if (activePane) views.get(activePane.id)?.focus();
+  }
+
   function register(paneId: string, view: TerminalController | null): void {
     if (view) views.set(paneId, view);
     else views.delete(paneId);
@@ -210,7 +223,7 @@
         label={t('terminal.find')}
         size="icon-xs"
         aria-pressed={finding}
-        onclick={() => (finding = !finding)}
+        onclick={() => (finding ? closeFind() : (finding = true))}
         disabled={!activePane?.shellId}
       >
         <Search />
@@ -295,12 +308,9 @@
     {/if}
     {#if finding && activePane?.shellId}
       <FindBar
+        target={activePane.shellId}
         find={(query, backwards) => views.get(activePane.id)?.find(query, backwards) ?? false}
-        onclose={() => {
-          finding = false;
-          views.get(activePane.id)?.clearFind();
-          views.get(activePane.id)?.focus();
-        }}
+        onclose={closeFind}
       />
     {/if}
   </div>

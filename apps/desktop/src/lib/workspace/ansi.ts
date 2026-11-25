@@ -4,7 +4,17 @@
 // bidirectional characters show as tokens (BT-06). Output is plain data for spans.
 
 import { token } from '$lib/cards/visibleText';
-import { ANSI, contrast, mix, parseHex, readable, TOKENS, toHex, type Rgb } from '$lib/palette';
+import {
+  ANSI,
+  blackOrWhite,
+  contrast,
+  dimmed,
+  parseHex,
+  readable,
+  TOKENS,
+  toHex,
+  type Rgb,
+} from '$lib/palette';
 import type { Theme } from '$lib/theme.svelte';
 
 /** A colour a program asked for: one of the 16 by number (the theme decides), or its own. */
@@ -157,10 +167,6 @@ const GROUND: Readonly<Record<Theme, Rgb>> = {
   light: rgbOf(TOKENS.light.side),
 };
 
-/** On a program's own ground one of the two always has 4.5:1. */
-const BLACK: Rgb = [0, 0, 0];
-const WHITE: Rgb = [255, 255, 255];
-
 /** A run's colours for the styles of its element; null keeps the text's own. */
 export interface AnsiInk {
   color: string | null;
@@ -185,8 +191,8 @@ export function ansiInk(run: Pick<AnsiRun, 'fg' | 'bg' | 'dim'>, theme: Theme): 
     run.bg === null ? null : typeof run.bg === 'number' ? `var(--ansi-${run.bg})` : toHex(run.bg);
   if (!run.dim && run.bg === null && typeof run.fg === 'number' && contrast(asked, back) >= 4.5)
     return { color: `var(--ansi-${run.fg})`, background };
-  const end = run.bg === null ? ink : contrast(WHITE, back) >= contrast(BLACK, back) ? WHITE : BLACK;
-  return { color: readable(run.dim ? mix(asked, back, 0.3) : asked, back, end), background };
+  const end = run.bg === null ? ink : blackOrWhite(back);
+  return { color: run.dim ? dimmed(asked, back, end) : readable(asked, back, end), background };
 }
 
 /** Whether a line holds any escape sequence (a plain line skips the parser). */
