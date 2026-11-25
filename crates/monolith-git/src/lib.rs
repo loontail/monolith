@@ -33,6 +33,7 @@
 //! caller ([`includes::copy`]).
 
 pub mod discover;
+mod exclude;
 pub mod history;
 pub mod includes;
 pub mod links;
