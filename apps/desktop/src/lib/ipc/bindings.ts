@@ -69,6 +69,12 @@ export const commands = {
 	 *  removed (`chatsRunning`).
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
+	/**
+	 *  How many chats of the project run: those that removal and Locate refuse on (`chatsRunning`),
+	 *  a turn, a card, a background task, a watcher, a schedule or an answer of Claude Code on its
+	 *  way. The Remove dialog asks when it opens.
+	 */
+	projectRunning: (projectId: ProjectId, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("project_running", { projectId }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**

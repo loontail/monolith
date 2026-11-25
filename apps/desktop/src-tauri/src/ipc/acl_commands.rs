@@ -28,6 +28,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_relocate",
     "project_trust_revoke",
     "project_remove",
+    "project_running",
     // ---- Folders and dialogs (ipc/folders.rs) ----
     "open_logs_folder",
     "open_data_folder",

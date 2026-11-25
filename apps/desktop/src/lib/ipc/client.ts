@@ -22,6 +22,7 @@ export type Api = Pick<
   | 'projectFolderRemove'
   | 'projectRelocate'
   | 'projectRemove'
+  | 'projectRunning'
   | 'openLogsFolder'
   | 'openDataFolder'
   | 'openLicenses'

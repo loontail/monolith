@@ -126,6 +126,49 @@ describe('Projects', () => {
     await gone('[data-settings-group="folders"]');
   });
 
+  it('asks the core what runs: a background task, or a refusal for one, leaves only Close', async () => {
+    const buttons = (dialog: HTMLElement) =>
+      [...dialog.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    // A chat whose turn is over holds a background shell: the side bar shows it idle, the core does not.
+    core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 1 });
+    await openProjects('web-admin');
+    await projectMenu('Remove');
+    let dialog = await there('[data-remove-project]');
+    expect(core.projectRunning).toHaveBeenCalledWith('web-admin');
+    expect([dialog.textContent?.includes('A chat is running'), buttons(dialog)]).toEqual([true, ['Close']]);
+    await click(button(dialog, 'Close'));
+    await gone('[data-remove-project]');
+    // One starts after the dialog opened: the core refuses, and the dialog says what runs.
+    await projectMenu('Remove');
+    dialog = await there('[data-remove-project]');
+    expect(buttons(dialog)).toEqual(['Cancel', 'Remove']);
+    core.projectRemove.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'chatsRunning', message: '2 chats are running' },
+    });
+    core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
+    await click(button(dialog, 'Remove'));
+    expect([dialog.textContent?.includes('2 chats are running'), buttons(dialog)]).toEqual([true, ['Close']]);
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    await click(button(dialog, 'Close'));
+    await gone('[data-remove-project]');
+    // Another reason is said, with Try again.
+    await projectMenu('Remove');
+    dialog = await there('[data-remove-project]');
+    core.projectRemove.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', message: 'disk full' },
+    });
+    await click(button(dialog, 'Remove'));
+    expect([dialog.querySelector('[role="alert"]')?.textContent?.trim(), buttons(dialog)]).toEqual([
+      'Not removed: disk full',
+      ['Cancel', 'Try again'],
+    ]);
+    await click(button(dialog, 'Cancel'));
+    await gone('[data-remove-project]');
+    core.projectRemove.mockClear();
+  });
+
   it('is removed only by the dialog’s Remove, and never while one of its chats works', async () => {
     await openProjects('loontail-launcher');
     await projectMenu('Remove');

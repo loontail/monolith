@@ -126,6 +126,7 @@ function projectFixture(initial: ProjectItem[] = []) {
     projectAdd: vi.fn<ProjectApi['projectAdd']>(async () => ok(project('new', 'app'))),
     projectRename: vi.fn<ProjectApi['projectRename']>(async (id, name) => ok(project(id, name))),
     projectRemove: vi.fn<ProjectApi['projectRemove']>(async () => ok(null)),
+    projectRunning: vi.fn<ProjectApi['projectRunning']>(async () => ok(0)),
     projectReveal: vi.fn<ProjectApi['projectReveal']>(async () => ok(null)),
   };
   const t = (key: string, params?: Record<string, string | number>) =>
@@ -182,7 +183,11 @@ describe('ProjectActions', () => {
     const { actions, api, list, notices } = projectFixture([project('p', 'web')]);
     const refused = { kind: 'refused' as const, code: 'chatsRunning', message: '2 chats are running' };
     api.projectRemove.mockResolvedValueOnce({ status: 'error', error: refused });
-    expect(await actions.remove('p', true)).toBe('2 chats are running');
+    expect(await actions.remove('p', true)).toEqual({ running: true });
+    expect(list.reloadProjects).not.toHaveBeenCalled();
+    const locked = { kind: 'storage' as const, code: null, message: 'disk full' };
+    api.projectRemove.mockResolvedValueOnce({ status: 'error', error: locked });
+    expect(await actions.remove('p', true)).toEqual({ running: false, reason: 'disk full' });
     expect(list.reloadProjects).not.toHaveBeenCalled();
     expect(await actions.remove('p', true)).toBeNull();
     expect(api.projectRemove).toHaveBeenLastCalledWith('p', true);
@@ -190,9 +195,18 @@ describe('ProjectActions', () => {
     expect(await actions.remove('p', false)).toBeNull();
     expect(list.reloadSessions).toHaveBeenCalledOnce();
     api.projectRemove.mockRejectedValueOnce(new Error('no IPC'));
-    expect(await actions.remove('p', false)).toBe('no IPC');
+    expect(await actions.remove('p', false)).toEqual({ running: false, reason: 'no IPC' });
     // Its dialog says it.
     expect(notices.items).toEqual([]);
+  });
+
+  it('says how many chats of a project run, as its removal has it', async () => {
+    const { actions, api, err } = projectFixture([project('p', 'web')]);
+    api.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
+    expect(await actions.running('p')).toBe(2);
+    expect(api.projectRunning).toHaveBeenLastCalledWith('p');
+    api.projectRunning.mockResolvedValueOnce(err({ kind: 'notFound', message: 'no project p' }));
+    expect(await actions.running('p')).toBeNull();
   });
 
   it('renames and reveals', async () => {

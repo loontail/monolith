@@ -194,6 +194,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_relocate,
             crate::project_settings::project_trust_revoke,
             crate::project_settings::project_remove,
+            crate::project_settings::project_running,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
             folders::open_data_folder,
