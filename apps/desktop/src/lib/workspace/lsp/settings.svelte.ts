@@ -11,12 +11,18 @@ export const languageSettings = {
   /** The server of `language` may run. */
   enabled: (language: string): boolean => lsp.language(language)?.on === true,
 
-  /** Hears which language was switched, or got another server under its switch. */
-  listen: (listener: (language: string) => void): (() => void) =>
+  /**
+   * Hears which languages were switched, or got another server under their switch: all of one
+   * change in one call, so languages that share a server restart it once.
+   */
+  listen: (listener: (languages: string[]) => void): (() => void) =>
     lsp.listen((before, now) => {
-      for (const l of now.languages) {
-        const was = before?.languages.find((b) => b.id === l.id);
-        if (was?.on !== l.on || (l.on && was.version !== l.version)) listener(l.id);
-      }
+      const changed = now.languages
+        .filter((l) => {
+          const was = before?.languages.find((b) => b.id === l.id);
+          return was?.on !== l.on || (l.on && was.version !== l.version);
+        })
+        .map((l) => l.id);
+      if (changed.length > 0) listener(changed);
     }),
 };
