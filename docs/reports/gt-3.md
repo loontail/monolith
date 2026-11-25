@@ -1,6 +1,6 @@
 # GT-3 Git network, clone, publish, pull requests, prompts
 
-Branch `task/gt-3`, with `task/gt-1b` (then main 523bbb6, which landed it), `task/gt-2`, `task/gp-2` and `task/sh-2` (for main at that time) merged. Spec: [git.md](../design/redesign/git.md) 6.3, 6.4 (network rows), 6.12-6.14, GT-3; plan R7a. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md) (network section amended), [ADR 0003](../adr/0003-threat-model.md) T49 and the new T58.
+Branch `task/gt-3`, with `task/gt-1b`, `task/sh-2`, main 3281562 (both landed), `task/gt-2` and `task/gp-2` merged. Spec: [git.md](../design/redesign/git.md) 6.3, 6.4 (network rows), 6.12-6.14, GT-3; plan R7a. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md) (network section amended), [ADR 0003](../adr/0003-threat-model.md) T49 and the new T58.
 
 ## What is built
 
@@ -18,8 +18,8 @@ Branch `task/gt-3`, with `task/gt-1b` (then main 523bbb6, which landed it), `tas
 
 | What | Result |
 |---|---|
-| `check.ps1 -Fast` after the last merge (gp-2) | all 8 PASS |
-| `cargo test -p monolith-desktop` | 567 passed, 1 ignored (BR-2's helper) |
+| `check.ps1 -Fast` and `-Only script-test` after the last merges | all 8 PASS; PASS (ui-debt's `max` set to its 176 files) |
+| `cargo test -p monolith-desktop` (Rust unchanged since) | 567 passed, 1 ignored (BR-2's helper) |
 | `cargo test` monolith-git, -hosts, -relay, fake-git-tools, -core, -adapter-claude | 283; 17; 9; 19; 46; 332, all passed |
 | `pnpm -C apps/desktop test` | 2149 and 92 passed |
 | Network ops against bare remotes (fetch, pull both ways, push with and without a lease, clone with submodules, download); every push and publish question; clone cancel; background fetch and its skip; prompt token, kinds, one-line answers; pull requests and publish through the stand-in host | `monolith-git` `net`, `git/tests/net.rs`, `git/prompts.rs`, `git_profiles/host_tests.rs` |
