@@ -553,7 +553,7 @@ fn note_sign_in(rt: &Runtime, o: &Opened, code: Option<&str>) {
     }
 }
 
-pub(super) fn run_op(
+pub(crate) fn run_op(
     rt: &Runtime,
     view: &GitView,
     repo: &str,

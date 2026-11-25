@@ -314,12 +314,18 @@ pub async fn git_publish_options(
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         let o = view.open(&rt, &repo)?;
-        let name: String = crate::projects::folder_name(o.dir())
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
-            .collect();
-        let name = name.trim_matches(['.', '-']).to_string();
-        Ok(PublishOptions { hosts: publish_hosts(&rt, &o.git, &o.checkout), name })
+        Ok(options(&rt, &o))
     })
     .await
+}
+
+/// Where a checkout can be published, and the name a new repository of it gets: its folder's,
+/// as the hosts take names.
+pub fn options(rt: &Runtime, o: &Opened) -> PublishOptions {
+    let name: String = crate::projects::folder_name(o.dir())
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
+        .collect();
+    let name = name.trim_matches(['.', '-']).to_string();
+    PublishOptions { hosts: publish_hosts(rt, &o.git, &o.checkout), name }
 }
