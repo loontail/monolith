@@ -1,5 +1,5 @@
 // English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15): the chat
-// menu's actions, the Delete and Compact dialogs and the goal chip.
+// menu's actions, the Delete and Compact dialogs, the goal chip.
 
 import { area } from './area';
 
