@@ -10,6 +10,7 @@
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, EffortSettings, ModelInfo } from '$lib/runtime/types';
+  import { composerWidth, NARROW } from './width';
 
   let {
     model,
@@ -61,6 +62,9 @@
           : t('effort.default'),
   );
   let gap = $derived(effortGap(effort, ultracode, effective ?? null));
+  const width = composerWidth();
+  /** The chip shows its icon only: its name is in its tooltip. */
+  let narrow = $derived(width() < NARROW.effort);
   let tip = $derived(
     later
       ? t('composer.later')
@@ -68,7 +72,9 @@
         ? t('effort.ultracode.off')
         : gap?.kind === 'capped' && gap.level !== 'ultracode'
           ? t('effort.capped', { level: t(EFFORT_LABEL[gap.level]) })
-          : '',
+          : narrow
+            ? label
+            : '',
   );
 
   function pick(next: string): void {

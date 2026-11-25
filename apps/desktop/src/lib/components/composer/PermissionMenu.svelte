@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { modeOff } from '$lib/policy/model';
   import { BYPASS_MODE, PERMISSION_MODES, type ChatMode, type ModelInfo } from '$lib/runtime/types';
+  import { composerWidth, NARROW } from './width';
 
   let {
     mode,
@@ -44,6 +45,9 @@
   const t = i18n.t;
   let bypassed = $derived(mode === BYPASS_MODE);
   let label = $derived(modeName(mode, t));
+  const width = composerWidth();
+  /** The chip shows its icon only: its name is in its tooltip. */
+  let narrow = $derived(width() < NARROW.mode);
 
   function why(m: string): string | undefined {
     const off = modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) });
@@ -63,7 +67,7 @@
 <Menu.Root kind="pick">
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={later ? t('composer.later') : ''}>
+      <Tip text={later ? t('composer.later') : narrow ? label : ''}>
         {#snippet children({ props: tip })}
           <Button
             {...props}

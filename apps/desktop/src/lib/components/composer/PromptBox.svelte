@@ -29,6 +29,7 @@
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';
   import SlashList from './SlashList.svelte';
+  import { provideWidth } from './width';
 
   /** What the `/` list offers. */
   export interface Commands {
@@ -97,6 +98,9 @@
   const t = i18n.t;
   let box = $state<HTMLTextAreaElement | null>(null);
   let card = $state<HTMLElement | null>(null);
+  /** The card's content box: the chips give way to their icons in a narrow one. */
+  let rect = $state.raw<DOMRectReadOnly | undefined>();
+  provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
   let caret = $state(0);
   let dragging = $state(false);
   /** The next paste comes from Ctrl+Shift+V: its picture attaches. */
@@ -323,6 +327,7 @@
 
 <div
   bind:this={card}
+  bind:contentRect={rect}
   class={cn(
     '@container/composer relative grid gap-2.5 rounded-md border border-line-strong surface-card pt-[13px] pr-2.5 pb-[9px] pl-3.5 transition-colors focus-within:border-fg',
     dragging && 'border-dashed bg-hover',

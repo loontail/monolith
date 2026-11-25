@@ -16,6 +16,7 @@
   } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ModelInfo } from '$lib/runtime/types';
+  import { composerWidth, NARROW } from './width';
 
   let {
     catalog,
@@ -69,6 +70,9 @@
   let label = $derived(
     running ? reportedLabel(catalog, running) : (modelLabel(catalog, model, reported) ?? t('model.default')),
   );
+  const width = composerWidth();
+  /** The chip shows its icon only: its name is in its tooltip. */
+  let narrow = $derived(width() < NARROW.model);
   /** A model the catalog does not list yet (no chat of the account ran): the one that is known. */
   let known = $derived(rows.length === 0 ? (model ?? reported) : null);
 </script>
@@ -76,7 +80,7 @@
 <Menu.Root kind="pick">
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={later ? t('composer.later') : ''}>
+      <Tip text={later ? t('composer.later') : narrow ? label : ''}>
         {#snippet children({ props: tip })}
           <Button
             {...props}
