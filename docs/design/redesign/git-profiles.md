@@ -20,7 +20,7 @@ Token names are those of `tokens.json`, primitives those of `design-system.md` 2
 | P6 | What the chip shows is what is used. 0.2 says it for every state. | The chip reads "Commit and push as" |
 | P7 | First start: the user's own git identity becomes the first profile. Nothing is written anywhere. | Drawn screens always have a profile |
 | P8 | The agent and the terminal need nothing injected for the identity: the repository's config carries it. They get only `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` where a profile isolates them. | A chat in one project works in several repositories with different profiles (`gitr`, `gits`) |
-| P9 | Browser identities are keyed by `GitProfileId`; the contract is `browser.md` B2, B3, 6.1, 6.2. This area implements the list, the marks and the retirement. | User's choice `bid: gitp` |
+| P9 | Void (plan R27): browser profiles are a kind of their own, `browser.md` 0.1. This area has nothing to do with the browser. | User, 2026-11-25 |
 | P10 | Colours are given by the app (the first unused ring colour of `design-system.md` 2.3) and not chosen. | Not drawn; a good default exists |
 
 ### 0.1 How the identity reaches git
@@ -558,7 +558,7 @@ pub const TOOL_ENV_UNSET: &[&str] = &["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GI
 
 A changed profile that changes these variables closes idle chat processes of that repository (they resume at the next message), a working one after its turn (the existing idle-close path). `GITHUB_TOKEN`-like variables of the user's own environment pass on as they do today.
 
-### 6.15 Browser
+### 6.15 Browser (void, plan R27)
 
 `impl BrowserProfiles for GitIdentities` (ids in position order, `Err` in memory mode); `remove` calls `BrowserState::retire`. Everything else is `browser.md` 6.2.
 

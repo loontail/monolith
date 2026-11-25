@@ -3,7 +3,8 @@
 
 use std::borrow::Cow;
 
-const MASK: &str = "[redacted]";
+/// What [`redact`] puts in a secret's place.
+pub const MASK: &str = "[redacted]";
 
 /// What a URL has between its scheme and its address.
 const URL: &str = "://";
@@ -141,7 +142,7 @@ fn quote(text: &str) -> Option<(usize, char, &str)> {
 
 /// The string in quotes that `text` starts with: where it begins, and how long it is (all the
 /// rest when nothing ends it). A quote that is escaped once more belongs to the string.
-fn quoted(text: &str) -> Option<(usize, usize)> {
+pub fn quoted(text: &str) -> Option<(usize, usize)> {
     let (depth, mark, string) = quote(text)?;
     let mut escapes = 0;
     for (at, c) in string.char_indices() {

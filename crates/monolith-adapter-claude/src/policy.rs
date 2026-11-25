@@ -668,6 +668,18 @@ pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView
     view
 }
 
+/// Of `wanted`, the hook events the managed settings in force handle (names only; read like
+/// [`read_view`]; [`crate::hooks_config`]).
+pub fn managed_hook_events(config: &PolicyConfig, wanted: &[&'static str]) -> std::collections::BTreeSet<&'static str> {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader).applied;
+    managed
+        .iter()
+        .filter_map(|d| d.value.get("hooks"))
+        .flat_map(|hooks| crate::hooks_config::handled(hooks, wanted))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------
 // MCP servers (W4-07): would the policy let this server be added?
 

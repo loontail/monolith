@@ -81,6 +81,7 @@ pub struct SessionRow {
     pub project_path: PathBuf,
     pub profile_label: String,
     pub profile_color: String,
+    /// The latest event but hook runs, which are no activity of the chat.
     pub last_event_at: Option<Timestamp>,
     pub open_interactions: u32,
     pub running_subagents: u32,
@@ -559,6 +560,26 @@ impl Store {
         row.map(|(seq, item)| Ok((to_u64(seq, "event seq")?, item))).transpose()
     }
 
+    /// Keeps the newest `keep` events of `kind` in a session and deletes the older ones with
+    /// their search rows; returns how many went. For kinds a chat can produce without end
+    /// (hook runs). Like a purge it leaves holes in the numbering and never lowers the last
+    /// seq; the session's other events and its `last_event_at` stay.
+    pub fn cap_kind(&self, session: &SessionId, kind: &monolith_core::EventKind, keep: u32) -> Result<u64> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        self.write(|conn| {
+            let gone = conn
+                .prepare_cached(
+                    "DELETE FROM events
+                     WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                       AND seq <= (SELECT seq FROM events
+                                   WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                                   ORDER BY seq DESC LIMIT 1 OFFSET ?4)",
+                )?
+                .execute(params![session.as_str(), kind, kind_value, i64::from(keep)])?;
+            Ok(u64::try_from(gone).unwrap_or(u64::MAX))
+        })
+    }
+
     // Event log: append-only per session.
     /// Appends `event`, assigning the next per-session `seq` (written back into `event`).
     ///
@@ -773,17 +794,19 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
     Ok(())
 }
 
-/// Assigns the next seq of the event's session and inserts the event; returns the seq.
+/// Assigns the next seq of the event's session and inserts the event; returns the seq. A hook
+/// run is no activity of the chat: hooks run in idle ones too, so it leaves `last_event_at`.
 fn insert_event(conn: &Connection, event: &Event) -> Result<u64> {
+    let active = event.kind != monolith_core::EventKind::HookRun;
     let seq: Option<i64> = conn
         .prepare_cached(
             "UPDATE sessions
              SET last_seq = max(last_seq, coalesce((SELECT max(seq) FROM events WHERE session_id = ?1), 0)) + 1,
-                 last_event_at = max(coalesce(last_event_at, ?2), ?2)
+                 last_event_at = CASE WHEN ?3 THEN max(coalesce(last_event_at, ?2), ?2) ELSE last_event_at END
              WHERE id = ?1
              RETURNING last_seq",
         )?
-        .query_row(params![event.session_id.as_str(), event.ts.0], |row| row.get(0))
+        .query_row(params![event.session_id.as_str(), event.ts.0, active], |row| row.get(0))
         .optional()?;
     let seq = seq.ok_or_else(|| StoreError::NotFound(format!("session {}", event.session_id)))?;
     let (kind, kind_value) = split_tagged(&event.kind, "type", "value")?;
