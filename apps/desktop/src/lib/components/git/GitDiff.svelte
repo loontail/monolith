@@ -6,7 +6,8 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { untrack } from 'svelte';
   import { gitApi, type DiffSource, type FileDiff } from '$lib/git/api';
-  import { diffCounts, diffRows, parseDiff } from '$lib/git/diff';
+  import { readAgain } from '$lib/git/compat';
+  import { diffCounts, diffNotes, diffRows } from '$lib/git/diff';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import VisibleText from '../cards/VisibleText.svelte';
@@ -25,8 +26,11 @@
     if (!s) return;
     let gone = false;
     result = { key: k, diff: null, error: null };
-    void gitApi
-      .gitDiff(repoId, s)
+    const id = repoId;
+    void readAgain(
+      () => gitApi.gitDiff(id, s, null),
+      () => gone,
+    )
       .then((r) => {
         if (gone) return;
         result =
@@ -42,9 +46,25 @@
     };
   });
 
-  let parsed = $derived(result?.diff ? parseDiff(result.diff.text) : null);
-  let rows = $derived(parsed ? diffRows(parsed) : []);
-  let counts = $derived(parsed ? diffCounts(parsed) : { added: 0, removed: 0 });
+  let diff = $derived(result?.diff ?? null);
+  let rows = $derived(diff ? diffRows(diff) : []);
+  let counts = $derived(diff ? diffCounts(diff) : { added: 0, removed: 0 });
+  /** What stands in place of the lines. */
+  let instead = $derived.by(() => {
+    const id = (oid: string | null | undefined) => (oid ?? '').slice(0, 7);
+    switch (diff?.what) {
+      case 'binary':
+        return t('git.diff.binary');
+      case 'protected':
+        return t('git.diff.protected');
+      case 'notDownloaded':
+        return t('git.diff.notDownloaded');
+      case 'submodule':
+        return t('git.diff.submodule', { from: id(diff.submodule?.from), to: id(diff.submodule?.to) });
+      default:
+        return diff && rows.length === 0 ? diffNotes(diff).join(' · ') || t('git.diff.empty') : null;
+    }
+  });
   let numberWidth = $derived(
     Math.max(
       3,
@@ -68,8 +88,8 @@
 <div class="flex h-full min-h-0 flex-col" data-git-diff={title}>
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-line pr-8 pl-3 text-caption text-muted">
     <span class="min-w-0 flex-1 truncate font-mono text-nav" {title}>{title}</span>
-    {#if parsed?.renamedFrom}<span class="shrink-0 truncate text-faint">← {parsed.renamedFrom}</span>{/if}
-    {#if parsed && !parsed.binary}
+    {#if diff?.from}<span class="shrink-0 truncate text-faint">← {diff.from}</span>{/if}
+    {#if diff?.what === 'text'}
       <span class="shrink-0 font-mono tabular-nums">
         <span class="text-ok">+{counts.added}</span>
         <span class="text-error">−{counts.removed}</span>
@@ -84,10 +104,8 @@
     </p>
   {:else if result.error}
     <p class="p-3 text-caption text-error select-text" role="alert">{result.error}</p>
-  {:else if result.diff?.binary || parsed?.binary}
-    <p class="p-3 text-caption text-faint">{t('git.diff.binary')}</p>
-  {:else if rows.length === 0}
-    <p class="p-3 text-caption text-faint">{parsed?.notes.join(' · ') || t('git.diff.empty')}</p>
+  {:else if instead}
+    <p class="p-3 text-caption text-faint">{instead}</p>
   {:else}
     <div
       bind:this={box}
@@ -149,7 +167,7 @@
         </div>
       </div>
     </div>
-    {#if result.diff?.truncated}
+    {#if diff?.truncated}
       <p class="shrink-0 border-t border-line px-3 py-1 text-caption text-faint">
         {t('git.diff.truncated')}
       </p>

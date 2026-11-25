@@ -1,38 +1,63 @@
-//! Finding `git.exe` and running it (module docs in `lib.rs`).
+//! Finding `git.exe` and running it (docs/design/redesign/git.md 6.2).
+//!
+//! Both pipes are drained by their own threads for as long as anything holds them, so a child
+//! never blocks on a full pipe. A read whose output passes its cap is stopped and answers
+//! [`GitError::TooMuchOutput`]; a write keeps the end of what it printed and runs on (a hook may
+//! print a lot). After the process ended the pipes get [`PIPE_GRACE`] to reach their end: a
+//! background child a hook left behind must not hold the operation. What the process itself
+//! printed is handed on, however long its consumer takes and however busy the machine is: with
+//! nothing left running the end of the pipes is waited for.
 
-use std::ffi::OsString;
-use std::io::Read;
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
-/// The oldest git Monolith runs: `worktree list --porcelain -z` arrived in 2.36.
-pub const MIN_VERSION: GitVersion = GitVersion { major: 2, minor: 36, patch: 0 };
+use crate::checkout::Checkout;
+use crate::discover;
+pub use crate::errors::GitError;
+use crate::identity::ProcessIdentity;
+use crate::invocation::{Invocation, Kind};
+use crate::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
+use crate::lfs::Hashed;
+use crate::progress::{Progress, ProgressReader};
+use crate::text;
 
-/// How long a read-only command may run before it is stopped (reads only: a stopped
-/// read leaves nothing half-written).
+/// The oldest git Monolith runs: from 2.38 `safe.directory` counts on the command line.
+pub const MIN_VERSION: GitVersion = GitVersion { major: 2, minor: 38, patch: 0 };
+
+/// How long a read may run before it is stopped.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// The same for reads that look at every file or every commit of one (status, blame, history).
+pub const LONG_READ_TIMEOUT: Duration = Duration::from_secs(120);
+/// What the pipes get to reach their end after the process ended while something it started runs
+/// on and may hold them, counted in waits for what comes (a wait counts [`TICK`] at most).
+pub const PIPE_GRACE: Duration = Duration::from_millis(300);
+/// The same where nothing runs on, and for a read, which leaves nothing running.
+const READ_GRACE: Duration = Duration::from_secs(5);
+/// Pieces of output that wait for their consumer at most.
+const QUEUE: usize = 32;
+/// Taken after the process ended at most. The pipes and the queue hold less, so whatever comes
+/// past it is printed by something the process left behind.
+const AFTER_EXIT: usize = 4 << 20;
 
-/// Largest stdout a command may produce (porcelain of a huge repository stays far below).
-const MAX_STDOUT: usize = 64 << 20;
-/// Kept of stderr for an error message.
-const MAX_STDERR: usize = 4 << 10;
-
-/// Variables that would point git at another repository, index or object store; never
-/// passed on from the environment block.
-pub const REPOSITORY_VARIABLES: &[&str] = &[
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_NAMESPACE",
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
-    "GIT_OPTIONAL_LOCKS",
-    "GIT_TERMINAL_PROMPT",
-];
+/// Largest stdout kept (a read past it is stopped).
+pub const MAX_STDOUT: usize = 64 << 20;
+/// Largest stderr kept (a read past it is stopped, a write keeps the end).
+pub const MAX_STDERR: usize = 1 << 20;
+/// Kept of stderr in an error.
+const MAX_ERROR_TEXT: usize = 16 << 10;
+/// How long it is remembered what a checkout's changes leave out.
+const FAR_AGAIN: Duration = Duration::from_secs(30);
+/// How often a waiting run looks at its cancel token and limits.
+const TICK: Duration = Duration::from_millis(20);
+/// Reads running at once in one folder; the next one waits. One place is never taken by a read
+/// that may go through a whole history ([`RunSpec::long`]).
+pub const READS_AT_ONCE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct GitVersion {
@@ -59,44 +84,6 @@ impl std::fmt::Display for GitVersion {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum GitError {
-    #[error("git.exe was not found in PATH or the usual Git for Windows folders")]
-    Missing,
-    #[error("git {found} is older than {MIN_VERSION}, which Monolith worktrees need")]
-    TooOld { found: GitVersion },
-    #[error("git --version printed something unexpected: {0}")]
-    Version(String),
-    #[error("git could not start: {0}")]
-    Spawn(String),
-    #[error("git {command} failed ({code}): {stderr}")]
-    Failed { command: String, code: String, stderr: String },
-    #[error("git {0} did not finish in time and was stopped")]
-    Timeout(String),
-    #[error("git {command} printed output Monolith cannot read: {detail}")]
-    Parse { command: String, detail: String },
-    #[error("{0}")]
-    Invalid(String),
-    #[error("io: {0}")]
-    Io(#[from] std::io::Error),
-}
-
-impl GitError {
-    /// A stable code for the UI.
-    pub fn code(&self) -> &'static str {
-        match self {
-            GitError::Missing => "gitMissing",
-            GitError::TooOld { .. } => "gitTooOld",
-            GitError::Version(_) | GitError::Spawn(_) => "gitUnusable",
-            GitError::Failed { .. } => "gitFailed",
-            GitError::Timeout(_) => "gitTimeout",
-            GitError::Parse { .. } => "gitOutput",
-            GitError::Invalid(_) => "invalid",
-            GitError::Io(_) => "io",
-        }
-    }
-}
-
 fn value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
     env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
 }
@@ -113,8 +100,8 @@ fn absolute_local(dir: &str) -> Option<PathBuf> {
     ok.then(|| PathBuf::from(d))
 }
 
-/// Where `git.exe` is, from an environment block (module docs): the absolute `PATH`
-/// entries in order, then `%ProgramFiles%`, `%ProgramW6432%` and
+/// Where `git.exe` is, from an environment block (module docs of `lib.rs`): the absolute
+/// `PATH` entries in order, then `%ProgramFiles%`, `%ProgramW6432%` and
 /// `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe`. `is_file` is the file check (tests).
 pub fn locate_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let exe = if cfg!(windows) { "git.exe" } else { "git" };
@@ -136,8 +123,8 @@ pub fn locate(env: &[(String, String)]) -> Result<PathBuf, GitError> {
     locate_in(env, &|p| p.is_file()).ok_or(GitError::Missing)
 }
 
-/// Permission to run a git command that runs the repository's hooks (module docs). Made
-/// only by the caller, after the project's Monolith trust and the user's click.
+/// Permission to run a git command that runs the repository's hooks. Made only by the caller,
+/// after the project's Monolith trust and the user's click.
 #[derive(Debug)]
 pub struct HookConsent(());
 
@@ -149,39 +136,248 @@ impl HookConsent {
     }
 
     /// The caller looked for every hook the command may run and found none: nothing from
-    /// the repository runs (W4-04's writes; the command itself is still the user's click).
+    /// the repository runs (the command itself is still the user's click).
     pub fn none_present() -> HookConsent {
         HookConsent(())
     }
 }
 
-/// What a command may do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    /// Reads: no index refresh, stopped after [`READ_TIMEOUT`].
-    Read,
-    /// A write on the user's click (may run hooks): waited for without a deadline.
-    Write,
+/// Stops a run from another thread.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken(Arc<Flag>);
+
+#[derive(Debug, Default)]
+struct Flag {
+    set: AtomicBool,
+    parent: Option<CancelToken>,
 }
 
-pub(crate) struct Output {
+impl CancelToken {
+    pub fn new() -> CancelToken {
+        CancelToken::default()
+    }
+
+    /// A token that is cancelled with this one, or alone.
+    pub fn child(&self) -> CancelToken {
+        CancelToken(Arc::new(Flag { set: AtomicBool::new(false), parent: Some(self.clone()) }))
+    }
+
+    pub fn cancel(&self) {
+        self.0.set.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.set.load(Ordering::SeqCst) || self.0.parent.as_ref().is_some_and(CancelToken::is_cancelled)
+    }
+}
+
+/// How the runs of one write go: as whom, and how they are stopped.
+#[derive(Clone, Copy, Debug)]
+pub struct WriteRun<'a> {
+    pub identity: &'a ProcessIdentity,
+    pub cancel: &'a CancelToken,
+}
+
+/// One run: what to start and how to wait for it.
+pub struct RunSpec<'a> {
+    invocation: Invocation,
+    kind: Kind,
+    stdin: Option<Vec<u8>>,
+    limit: Option<Duration>,
+    first_output: Option<Duration>,
+    max_stdout: usize,
+    cancel: Option<CancelToken>,
+    long: bool,
+    progress: Option<&'a mut dyn FnMut(Progress)>,
+}
+
+impl<'a> RunSpec<'a> {
+    /// A read has [`READ_TIMEOUT`], anything else no limit.
+    pub fn new(invocation: Invocation, kind: Kind) -> RunSpec<'a> {
+        RunSpec {
+            invocation,
+            kind,
+            stdin: None,
+            limit: (kind == Kind::Read).then_some(READ_TIMEOUT),
+            first_output: None,
+            max_stdout: MAX_STDOUT,
+            cancel: None,
+            long: false,
+            progress: None,
+        }
+    }
+
+    /// Bytes written to stdin, then end of file. Without them stdin ends at once.
+    pub fn stdin(mut self, bytes: Vec<u8>) -> Self {
+        self.stdin = Some(bytes);
+        self
+    }
+
+    pub fn limit(mut self, limit: Duration) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+
+    /// Stopped ([`GitError::Timeout`]) when nothing was printed by then.
+    pub fn first_output(mut self, limit: Duration) -> Self {
+        self.first_output = Some(limit);
+        self
+    }
+
+    /// The cap on stdout ([`MAX_STDOUT`] otherwise).
+    pub fn max_stdout(mut self, bytes: usize) -> Self {
+        self.max_stdout = bytes;
+        self
+    }
+
+    pub fn cancel(mut self, token: &CancelToken) -> Self {
+        self.cancel = Some(token.clone());
+        self
+    }
+
+    /// A read that may go through a whole history: it has [`LONG_READ_TIMEOUT`], and leaves a
+    /// place for the others.
+    pub fn long(mut self) -> Self {
+        self.long = true;
+        self.limit(LONG_READ_TIMEOUT)
+    }
+
+    /// Called with what stderr says about the progress, at most ten times a second.
+    pub fn progress(mut self, sink: &'a mut dyn FnMut(Progress)) -> Self {
+        self.progress = Some(sink);
+        self
+    }
+}
+
+/// What a run that ended by itself left.
+#[derive(Clone, Debug)]
+pub struct RunOut {
+    /// The subcommand.
+    pub command: String,
+    /// `None` when a signal ended it.
+    pub code: Option<i32>,
     pub stdout: Vec<u8>,
+    /// As printed (its last megabyte).
     pub stderr: String,
-    pub success: bool,
-    pub code: String,
+    pub elapsed: Duration,
+    /// The consumer of a stream had enough; the process was stopped.
+    pub stopped: bool,
 }
 
-/// The user's git, ready to run.
+impl RunOut {
+    pub fn success(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.stdout).trim_end_matches(['\r', '\n']).to_string()
+    }
+
+    /// A non-zero exit as [`GitError::Failed`].
+    pub fn ok(self) -> Result<RunOut, GitError> {
+        if self.success() { Ok(self) } else { Err(self.failure()) }
+    }
+
+    pub fn failure(&self) -> GitError {
+        GitError::Failed {
+            command: self.command.clone(),
+            code: self.code.map_or_else(|| "signal".to_string(), |c| c.to_string()),
+            stderr: text::kept(&self.stderr, MAX_ERROR_TEXT),
+        }
+    }
+}
+
+/// What the app adds to git's command line per folder (the user's choices, kept in the store).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderRules {
+    /// Folders of other Windows users that the user trusted: the folder, and the value git
+    /// itself suggested for `safe.directory`.
+    pub safe: Vec<(PathBuf, String)>,
+    /// Common git folders whose checkouts may use long paths.
+    pub long_paths: Vec<PathBuf>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The reads running per folder: all of them, and the long ones.
+#[derive(Default)]
+struct Slots {
+    taken: Mutex<HashMap<PathBuf, (usize, usize)>>,
+    freed: Condvar,
+}
+
+struct Slot<'a> {
+    slots: &'a Slots,
+    dir: PathBuf,
+    long: bool,
+}
+
+impl Slots {
+    /// Waits for a place in `dir`; `None` when cancelled meanwhile.
+    fn take(&self, dir: &Path, long: bool, cancel: Option<&CancelToken>) -> Option<Slot<'_>> {
+        let mut taken = lock(&self.taken);
+        loop {
+            if cancel.is_some_and(CancelToken::is_cancelled) {
+                return None;
+            }
+            let (all, longs) = taken.entry(dir.to_path_buf()).or_default();
+            if *all < READS_AT_ONCE && (!long || *longs < READS_AT_ONCE - 1) {
+                *all += 1;
+                *longs += usize::from(long);
+                return Some(Slot { slots: self, dir: dir.to_path_buf(), long });
+            }
+            let waited = self.freed.wait_timeout(taken, TICK);
+            taken = waited.unwrap_or_else(std::sync::PoisonError::into_inner).0;
+        }
+    }
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut taken = lock(&self.slots.taken);
+        match taken.get_mut(&self.dir) {
+            Some((all, longs)) if *all > 1 => {
+                *all -= 1;
+                *longs -= usize::from(self.long);
+            }
+            _ => {
+                taken.remove(&self.dir);
+            }
+        }
+        drop(taken);
+        self.slots.freed.notify_all();
+    }
+}
+
+/// What every clone of one [`Git`] shares.
+struct Shared {
+    env: Vec<(String, String)>,
+    launcher: Box<dyn Launcher>,
+    slots: Slots,
+    rules: RwLock<FolderRules>,
+    /// The checkouts looked at, by the folder asked for (`checkout.rs`).
+    checkouts: Mutex<HashMap<PathBuf, Arc<Checkout>>>,
+    /// Files compared with what Git LFS keeps of them (`lfs.rs`).
+    hashed: Mutex<HashMap<PathBuf, Hashed>>,
+    /// What is left out of a checkout's changes ([`Git::far_inside`]), and when it was looked for.
+    far: Mutex<HashMap<PathBuf, (Instant, Vec<String>)>>,
+}
+
+/// The user's git, ready to run. Clones share its folder rules and what it knows of checkouts.
 #[derive(Clone)]
 pub struct Git {
     exe: PathBuf,
-    env: Vec<(String, String)>,
     version: GitVersion,
+    shared: Arc<Shared>,
+    /// Ends its reads ([`Git::until`]).
+    cancel: Option<CancelToken>,
 }
 
 impl std::fmt::Debug for Git {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Git").field("exe", &self.exe).field("version", &self.version).finish()
+        f.debug_struct("Git").field("exe", &self.exe).field("version", &self.version).finish_non_exhaustive()
     }
 }
 
@@ -189,17 +385,34 @@ impl Git {
     /// `exe` (absolute) with `env` (the user's default environment block): runs
     /// `git --version` and refuses one older than [`MIN_VERSION`].
     pub fn new(exe: PathBuf, env: Vec<(String, String)>) -> Result<Git, GitError> {
+        Git::with_launcher(exe, env, Box::new(StdLauncher))
+    }
+
+    /// [`Git::new`] with the app's own way to start processes.
+    pub fn with_launcher(
+        exe: PathBuf,
+        env: Vec<(String, String)>,
+        launcher: Box<dyn Launcher>,
+    ) -> Result<Git, GitError> {
         if !exe.is_absolute() {
             return Err(GitError::Invalid(format!("git must be an absolute path: {}", exe.display())));
         }
-        let mut git = Git { exe, env, version: GitVersion { major: 0, minor: 0, patch: 0 } };
-        let cwd = std::env::temp_dir();
-        let out = git.run(&cwd, &["--version"], Kind::Read)?;
-        let text = String::from_utf8_lossy(&out.stdout).to_string();
-        if !out.success {
-            return Err(GitError::Version(out.stderr));
+        let shared = Arc::new(Shared {
+            env,
+            launcher,
+            slots: Slots::default(),
+            rules: RwLock::default(),
+            checkouts: Mutex::default(),
+            hashed: Mutex::default(),
+            far: Mutex::default(),
+        });
+        let mut git = Git { exe, version: GitVersion { major: 0, minor: 0, patch: 0 }, shared, cancel: None };
+        let out = git.run(&std::env::temp_dir(), &["--version"], Kind::Read)?;
+        if !out.success() {
+            return Err(GitError::Version(text::first_line(&out.stderr)));
         }
-        let version = GitVersion::parse(&text).ok_or_else(|| GitError::Version(text.trim().to_string()))?;
+        let printed = out.text();
+        let version = GitVersion::parse(&printed).ok_or(GitError::Version(printed))?;
         if version < MIN_VERSION {
             return Err(GitError::TooOld { found: version });
         }
@@ -213,6 +426,27 @@ impl Git {
         Git::new(exe, env)
     }
 
+    /// [`locate`] then [`Git::with_launcher`].
+    pub fn discover_with(env: Vec<(String, String)>, launcher: Box<dyn Launcher>) -> Result<Git, GitError> {
+        let exe = locate(&env)?;
+        Git::with_launcher(exe, env, launcher)
+    }
+
+    /// The same git, whose reads end when `token` is cancelled.
+    pub fn until(&self, token: &CancelToken) -> Git {
+        Git { cancel: Some(token.clone()), ..self.clone() }
+    }
+
+    /// Its reads were ended.
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(CancelToken::is_cancelled)
+    }
+
+    /// Whether a git runs that this app did not start. `None` where that cannot be told.
+    pub fn others_run(&self) -> Option<bool> {
+        self.shared.launcher.others_run()
+    }
+
     pub fn exe(&self) -> &Path {
         &self.exe
     }
@@ -221,122 +455,451 @@ impl Git {
         self.version
     }
 
-    fn command(&self, dir: &Path, args: &[&str], kind: Kind) -> Command {
-        let mut cmd = Command::new(&self.exe);
-        cmd.env_clear();
-        for (k, v) in &self.env {
-            if !REPOSITORY_VARIABLES.iter().any(|r| r.eq_ignore_ascii_case(k)) {
-                cmd.env(k, v);
-            }
-        }
-        cmd.env("GIT_TERMINAL_PROMPT", "0");
-        if kind == Kind::Read {
-            cmd.env("GIT_OPTIONAL_LOCKS", "0");
-        }
-        cmd.arg("-c").arg("core.fsmonitor=false");
-        cmd.args(args);
-        cmd.current_dir(dir);
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        cmd
+    pub(crate) fn base_env(&self) -> &[(String, String)] {
+        &self.shared.env
     }
 
-    /// Runs `git <args>` in `dir`. Never through a shell; every argument is one argv entry.
-    pub(crate) fn run(&self, dir: &Path, args: &[&str], kind: Kind) -> Result<Output, GitError> {
-        let summary = args.iter().take(3).copied().collect::<Vec<_>>().join(" ");
-        let mut child = self.command(dir, args, kind).spawn().map_err(|e| GitError::Spawn(e.to_string()))?;
-        let mut stdout = child.stdout.take().ok_or_else(|| GitError::Spawn("no stdout pipe".into()))?;
-        let mut stderr = child.stderr.take().ok_or_else(|| GitError::Spawn("no stderr pipe".into()))?;
-        let out_reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let mut chunk = [0u8; 64 << 10];
-            loop {
-                match stdout.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        if buf.len() + n > MAX_STDOUT {
-                            return Err(());
-                        }
-                        buf.extend_from_slice(&chunk[..n]);
-                    }
-                }
+    /// A variable of the user's environment block, when it has a value.
+    pub fn variable(&self, name: &str) -> Option<&str> {
+        value(&self.shared.env, name)
+    }
+
+    pub(crate) fn checkouts(&self) -> MutexGuard<'_, HashMap<PathBuf, Arc<Checkout>>> {
+        lock(&self.shared.checkouts)
+    }
+
+    /// What a status of the checkout at `dir` leaves out, so that git does not look for it on
+    /// another computer: pathspecs behind `--`, when there are any.
+    pub(crate) fn far_inside(&self, dir: &Path) -> Result<Vec<String>, GitError> {
+        let top = &self.checkout(dir)?.roots.top_level;
+        let known = lock(&self.shared.far).get(top).filter(|(at, _)| at.elapsed() < FAR_AGAIN).cloned();
+        let far = match known {
+            Some((_, far)) => far,
+            None => {
+                let far = discover::far_repos(top);
+                lock(&self.shared.far).insert(top.clone(), (Instant::now(), far.clone()));
+                far
             }
-            Ok(buf)
-        });
-        let err_reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = stderr.read_to_end(&mut buf);
-            buf
-        });
-        let started = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break status;
-            }
-            if kind == Kind::Read && started.elapsed() > READ_TIMEOUT {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(GitError::Timeout(summary));
-            }
-            std::thread::sleep(Duration::from_millis(5));
         };
-        let stdout = out_reader.join().map_err(|_| GitError::Spawn("stdout reader failed".into()))?.map_err(|()| {
-            GitError::Parse { command: summary.clone(), detail: format!("more than {MAX_STDOUT} bytes of output") }
-        })?;
-        let raw_err = err_reader.join().unwrap_or_default();
-        let mut stderr = String::from_utf8_lossy(&raw_err).trim().to_string();
-        if stderr.len() > MAX_STDERR {
-            let mut cut = MAX_STDERR;
-            while !stderr.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            stderr.truncate(cut);
-            stderr.push('…');
+        let specs = far.iter().map(|path| format!(":(top,exclude,literal){path}"));
+        Ok(if far.is_empty() { Vec::new() } else { std::iter::once("--".to_string()).chain(specs).collect() })
+    }
+
+    pub(crate) fn hashed(&self) -> MutexGuard<'_, HashMap<PathBuf, Hashed>> {
+        lock(&self.shared.hashed)
+    }
+
+    /// The home folder git sees (Git for Windows: `HOME`, else the home drive's folder, else the
+    /// profile).
+    pub fn home(&self) -> Option<PathBuf> {
+        let of_drive = || {
+            let path = PathBuf::from(format!("{}{}", self.variable("HOMEDRIVE")?, self.variable("HOMEPATH")?));
+            path.is_dir().then_some(path)
+        };
+        self.variable("HOME")
+            .map(PathBuf::from)
+            .or_else(of_drive)
+            .or_else(|| self.variable("USERPROFILE").map(PathBuf::from))
+    }
+
+    /// Where the user's own settings are, or would be.
+    pub(crate) fn own_settings(&self) -> Vec<PathBuf> {
+        if let Some(file) = self.variable("GIT_CONFIG_GLOBAL") {
+            return vec![PathBuf::from(file)];
         }
-        let code = status.code().map_or_else(|| "signal".to_string(), |c| c.to_string());
-        tracing::debug!(command = %summary, code = %code, "git ran");
-        Ok(Output { stdout, stderr, success: status.success(), code })
+        let home = self.home();
+        let xdg = self.variable("XDG_CONFIG_HOME").map(PathBuf::from);
+        let xdg = xdg.or_else(|| home.as_ref().map(|h| h.join(".config")));
+        let xdg = xdg.map(|x| x.join("git").join("config"));
+        xdg.into_iter().chain(home.map(|h| h.join(".gitconfig"))).collect()
+    }
+
+    /// Replaces what the app adds to git's command line per folder. What git said of checkouts
+    /// under the old rules is asked again.
+    pub fn set_folder_rules(&self, rules: FolderRules) {
+        let mut now = self.shared.rules.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *now != rules {
+            *now = rules;
+            drop(now);
+            self.checkouts().clear();
+        }
+    }
+
+    pub fn folder_rules(&self) -> FolderRules {
+        self.rules().clone()
+    }
+
+    fn rules(&self) -> std::sync::RwLockReadGuard<'_, FolderRules> {
+        self.shared.rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The `safe.directory` values for a run in `dir`: the trusted folders around and in it
+    /// (a superproject's status asks git in its submodules too).
+    pub(crate) fn safe_values(&self, dir: &Path) -> Vec<String> {
+        let near = |p: &Path| crate::path_within(dir, p) || crate::path_within(p, dir);
+        self.rules().safe.iter().filter(|(p, _)| near(p)).map(|(_, v)| v.clone()).collect()
+    }
+
+    pub(crate) fn long_paths(&self, dir: &Path) -> bool {
+        let rules = self.rules();
+        if rules.long_paths.is_empty() {
+            return false;
+        }
+        let common = self.checkouts().get(dir).map(|c| c.roots.common_dir.clone());
+        common.is_some_and(|c| rules.long_paths.iter().any(|p| crate::same_path(p, &c)))
+    }
+
+    /// Runs `spec` to its end and keeps its output. A non-zero exit is not an error here.
+    pub fn execute(&self, spec: RunSpec<'_>) -> Result<RunOut, GitError> {
+        let (kind, max, command) = (spec.kind, spec.max_stdout, spec.invocation.command.clone());
+        let mut stdout: Vec<u8> = Vec::new();
+        let mut over = false;
+        let mut out = self.stream(spec, &mut |chunk| {
+            if stdout.len() + chunk.len() <= max {
+                stdout.extend_from_slice(chunk);
+                return ControlFlow::Continue(());
+            }
+            over = true;
+            if kind == Kind::Read {
+                return ControlFlow::Break(());
+            }
+            let room = max - stdout.len();
+            stdout.extend_from_slice(&chunk[..room]);
+            ControlFlow::Continue(())
+        })?;
+        if over && kind == Kind::Read {
+            return Err(GitError::TooMuchOutput(command));
+        }
+        out.stdout = stdout;
+        Ok(out)
+    }
+
+    /// Runs `spec`, handing its stdout to `sink` while git prints. When the sink breaks, the
+    /// process is stopped and the answer is `stopped`.
+    pub fn stream(
+        &self,
+        spec: RunSpec<'_>,
+        sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
+    ) -> Result<RunOut, GitError> {
+        let RunSpec { invocation, kind, stdin, limit, first_output, cancel, long, progress, .. } = spec;
+        let Invocation { exe, args, env, cwd, command, refused } = invocation;
+        let cancel = cancel.or_else(|| self.cancel.clone().filter(|_| kind == Kind::Read));
+        if cancel.as_ref().is_some_and(CancelToken::is_cancelled) && kind == Kind::Read {
+            return Err(GitError::Cancelled { command, gone: true });
+        }
+        if let Some(detail) = refused {
+            return Err(GitError::Failed { command, code: "refused".into(), stderr: detail });
+        }
+        // Waiting for a place does not count towards the limits.
+        let _slot = match kind {
+            Kind::Read => match self.shared.slots.take(&cwd, long, cancel.as_ref()) {
+                Some(slot) => Some(slot),
+                None => return Err(GitError::Cancelled { command, gone: true }),
+            },
+            _ => None,
+        };
+        let proc_spec = ProcSpec { program: exe, args, env, cwd, background: kind == Kind::Upkeep };
+        let started = Instant::now();
+        let mut proc = self.shared.launcher.spawn(&proc_spec).map_err(|e| GitError::Spawn(e.to_string()))?;
+        drop(proc_spec);
+        let pipes = Pipes::open(proc.as_mut(), stdin)?;
+        let mut run = Running {
+            proc,
+            rx: pipes,
+            out_open: true,
+            err_open: true,
+            stderr: Vec::new(),
+            kind,
+            progress: progress.map(|sink| (ProgressReader::default(), sink)),
+            printed: false,
+        };
+        let end = run.drive(started, limit, first_output, cancel.as_ref(), sink);
+        let elapsed = started.elapsed();
+        let Running { mut proc, stderr, .. } = run;
+        let name = || command.clone();
+        let exit = match end {
+            End::Exited(exit) => {
+                // A read leaves nothing behind; after a write, what a hook started lives on.
+                if kind != Kind::Read {
+                    proc.finish();
+                }
+                Some(exit)
+            }
+            End::Stopped => {
+                proc.kill();
+                None
+            }
+            End::Failed(e) => {
+                proc.kill();
+                return Err(GitError::Io(e));
+            }
+            End::TimedOut => {
+                proc.kill();
+                tracing::info!(command = %command, ms = elapsed.as_millis() as u64, "git was stopped: too slow");
+                return Err(GitError::Timeout(name()));
+            }
+            End::TooMuch => {
+                proc.kill();
+                return Err(GitError::TooMuchOutput(name()));
+            }
+            End::Cancelled => {
+                let gone = proc.kill();
+                tracing::info!(command = %command, gone, "git was cancelled");
+                return Err(GitError::Cancelled { command, gone });
+            }
+        };
+        let code = exit.and_then(|e| e.code);
+        tracing::debug!(command = %command, code, ms = elapsed.as_millis() as u64, "git ran");
+        Ok(RunOut {
+            command,
+            code,
+            stdout: Vec::new(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+            elapsed,
+            stopped: exit.is_none(),
+        })
+    }
+
+    /// Runs `git <args>` in `dir` as git's own identity.
+    pub(crate) fn run(&self, dir: &Path, args: &[&str], kind: Kind) -> Result<RunOut, GitError> {
+        self.execute(RunSpec::new(self.invocation(dir, args, kind, &ProcessIdentity::none()), kind))
+    }
+
+    /// A read's specification, to add a limit or a token to.
+    pub(crate) fn read_spec<'a>(&self, dir: &Path, args: &[&str]) -> RunSpec<'a> {
+        RunSpec::new(self.invocation(dir, args, Kind::Read, &ProcessIdentity::none()), Kind::Read)
     }
 
     /// Runs a read and returns its stdout; a non-zero exit is [`GitError::Failed`].
     pub(crate) fn read(&self, dir: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-        let out = self.run(dir, args, Kind::Read)?;
-        if !out.success {
-            return Err(failed(args, out));
-        }
-        Ok(out.stdout)
+        Ok(self.run(dir, args, Kind::Read)?.ok()?.stdout)
     }
 
-    /// Runs a write on the user's click; a non-zero exit is [`GitError::Failed`].
-    pub(crate) fn write(&self, dir: &Path, args: &[OsString]) -> Result<(), GitError> {
-        let strings: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
-        let refs: Vec<&str> = strings.iter().map(String::as_str).collect();
-        let out = self.run(dir, &refs, Kind::Write)?;
-        if !out.success {
-            return Err(failed(&refs, out));
+    /// Runs a write on the user's click, as somebody, with bytes on stdin when there are any; it
+    /// can be cancelled. A non-zero exit is [`GitError::Failed`].
+    pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        stdin: Option<&[u8]>,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
+        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
+        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
+        if let Some(bytes) = stdin {
+            spec = spec.stdin(bytes.to_vec());
         }
-        Ok(())
+        self.execute(spec)?.ok().map(drop)
     }
 }
 
-pub(crate) fn failed(args: &[&str], out: Output) -> GitError {
-    GitError::Failed {
-        command: args.iter().take(2).copied().collect::<Vec<_>>().join(" "),
-        code: out.code,
-        stderr: out.stderr,
+enum Msg {
+    Out(Vec<u8>),
+    Err(Vec<u8>),
+    OutEnd,
+    ErrEnd,
+}
+
+struct Pipes;
+
+impl Pipes {
+    /// Starts the threads that read both pipes (and write stdin).
+    fn open(proc: &mut dyn Proc, stdin: Option<Vec<u8>>) -> Result<Receiver<Msg>, GitError> {
+        let missing = |what: &str| GitError::Spawn(format!("no {what} pipe"));
+        let stdout = proc.stdout().ok_or_else(|| missing("stdout"))?;
+        let stderr = proc.stderr().ok_or_else(|| missing("stderr"))?;
+        let input = proc.stdin();
+        if let (Some(bytes), Some(mut pipe)) = (stdin, input) {
+            thread("git-in", move || {
+                // A child that does not read it all ends the write.
+                let _ = pipe.write_all(&bytes);
+            })?;
+        }
+        let (tx, rx) = sync_channel(QUEUE);
+        let err_tx = tx.clone();
+        thread("git-out", move || drain(stdout, &tx, Msg::Out, Msg::OutEnd))?;
+        thread("git-err", move || drain(stderr, &err_tx, Msg::Err, Msg::ErrEnd))?;
+        Ok(rx)
+    }
+}
+
+fn thread(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), GitError> {
+    std::thread::Builder::new().name(name.into()).spawn(f).map(drop).map_err(GitError::Io)
+}
+
+/// Reads `pipe` to its end. When nobody listens any more the bytes are dropped: whoever still
+/// holds the other end must not block, and must not see a broken pipe.
+fn drain(mut pipe: Box<dyn Read + Send>, tx: &SyncSender<Msg>, msg: fn(Vec<u8>) -> Msg, end: Msg) {
+    let mut chunk = vec![0u8; 64 << 10];
+    let mut heard = true;
+    loop {
+        match pipe.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if heard {
+                    heard = tx.send(msg(chunk[..n].to_vec())).is_ok();
+                }
+            }
+        }
+    }
+    let _ = tx.send(end);
+}
+
+enum End {
+    Exited(Exit),
+    Stopped,
+    TimedOut,
+    TooMuch,
+    Cancelled,
+    Failed(std::io::Error),
+}
+
+struct Running<'a> {
+    proc: Box<dyn Proc>,
+    rx: Receiver<Msg>,
+    out_open: bool,
+    err_open: bool,
+    stderr: Vec<u8>,
+    kind: Kind,
+    progress: Option<(ProgressReader, &'a mut dyn FnMut(Progress))>,
+    printed: bool,
+}
+
+impl Running<'_> {
+    fn drive(
+        &mut self,
+        started: Instant,
+        limit: Option<Duration>,
+        first_output: Option<Duration>,
+        cancel: Option<&CancelToken>,
+        sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
+    ) -> End {
+        let mut exited: Option<Exit> = None;
+        // After the end: how long was waited for output, and how much came.
+        let (mut waited, mut came) = (Duration::ZERO, 0usize);
+        // A child the process left behind may print without a pause: the exit is looked for
+        // by the clock, not only when the pipes are quiet.
+        let mut looked = Instant::now();
+        loop {
+            if let Some(exit) = exited
+                && (!self.out_open && !self.err_open || self.had_its_time(waited) || came > AFTER_EXIT)
+            {
+                // What already waits here came in time.
+                for _ in 0..QUEUE {
+                    let Ok(msg) = self.rx.try_recv() else { break };
+                    if let Some(end) = self.take(msg, sink) {
+                        return end;
+                    }
+                }
+                return End::Exited(exit);
+            }
+            let quiet = if self.out_open || self.err_open {
+                let asked = Instant::now();
+                let msg = self.rx.recv_timeout(TICK);
+                if exited.is_some() {
+                    // Not the time this thread or the reading ones got no processor.
+                    waited += asked.elapsed().min(TICK);
+                    if let Ok(Msg::Out(bytes) | Msg::Err(bytes)) = &msg {
+                        came += bytes.len();
+                    }
+                }
+                match msg {
+                    Ok(msg) => {
+                        if let Some(end) = self.take(msg, sink) {
+                            return end;
+                        }
+                        false
+                    }
+                    Err(RecvTimeoutError::Timeout) => true,
+                    Err(RecvTimeoutError::Disconnected) => {
+                        (self.out_open, self.err_open) = (false, false);
+                        true
+                    }
+                }
+            } else {
+                true
+            };
+            if exited.is_none() && (quiet || looked.elapsed() >= TICK) {
+                let wait = if self.out_open || self.err_open { Duration::ZERO } else { TICK };
+                looked = Instant::now();
+                match self.proc.wait(wait) {
+                    Ok(Some(exit)) => exited = Some(exit),
+                    Ok(None) => {}
+                    Err(e) => return End::Failed(e),
+                }
+            }
+            if let Some((reader, sink)) = &mut self.progress
+                && let Some(p) = reader.due()
+            {
+                sink(p);
+            }
+            let cancelled = cancel.is_some_and(CancelToken::is_cancelled);
+            if exited.is_some() {
+                // A write that ended by itself is done, however late somebody changed their mind.
+                if cancelled && self.kind == Kind::Read {
+                    return End::Cancelled;
+                }
+                continue;
+            }
+            if cancelled {
+                return End::Cancelled;
+            }
+            let slow = limit.is_some_and(|l| started.elapsed() > l)
+                || !self.printed && first_output.is_some_and(|l| started.elapsed() > l);
+            if slow {
+                return End::TimedOut;
+            }
+        }
+    }
+
+    /// After its end: the pipes had the time they get.
+    fn had_its_time(&self, waited: Duration) -> bool {
+        waited >= READ_GRACE
+            || waited >= PIPE_GRACE && self.kind != Kind::Read && self.proc.left_running() != Some(false)
+    }
+
+    /// Takes what a pipe brought; how the run ends when it ends with that.
+    fn take(&mut self, msg: Msg, sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) -> Option<End> {
+        match msg {
+            Msg::Out(bytes) => {
+                self.printed = true;
+                return sink(&bytes).is_break().then_some(End::Stopped);
+            }
+            Msg::Err(bytes) => return self.take_stderr(&bytes).then_some(End::TooMuch),
+            Msg::OutEnd => self.out_open = false,
+            Msg::ErrEnd => self.err_open = false,
+        }
+        None
+    }
+
+    /// Keeps stderr; true when a read printed more than it may.
+    fn take_stderr(&mut self, bytes: &[u8]) -> bool {
+        if let Some((reader, sink)) = &mut self.progress
+            && let Some(p) = reader.feed(bytes)
+        {
+            sink(p);
+        }
+        self.stderr.extend_from_slice(bytes);
+        if self.stderr.len() <= MAX_STDERR {
+            return false;
+        }
+        if self.kind == Kind::Read {
+            return true;
+        }
+        // The end of it says what went wrong.
+        if self.stderr.len() > 2 * MAX_STDERR {
+            self.stderr.drain(..self.stderr.len() - MAX_STDERR);
+        }
+        false
     }
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+    use crate::testing::{git, git_ok, init_repo};
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
@@ -347,8 +910,8 @@ mod tests {
         let v = GitVersion::parse("git version 2.51.0.windows.1\n").unwrap();
         assert_eq!(v, GitVersion { major: 2, minor: 51, patch: 0 });
         assert!(v >= MIN_VERSION);
-        assert_eq!(GitVersion::parse("git version 2.35").unwrap().to_string(), "2.35.0");
-        assert!(GitVersion::parse("git version 2.35.1").unwrap() < MIN_VERSION);
+        assert_eq!(GitVersion::parse("git version 2.37").unwrap().to_string(), "2.37.0");
+        assert!(GitVersion::parse("git version 2.37.9").unwrap() < MIN_VERSION);
         assert_eq!(GitVersion::parse("hello"), None);
     }
 
@@ -384,5 +947,350 @@ mod tests {
         };
         assert!(git.exe().is_absolute());
         assert!(git.version() >= MIN_VERSION);
+    }
+
+    /// A shell alias is how the tests make git itself slow or loud; it runs in Git's own `sh`.
+    fn alias(git: &Git, repo: &Path, name: &str, script: &str) {
+        git_ok(git, repo, &["config", &format!("alias.{name}"), &format!("!{script}")]);
+    }
+
+    #[test]
+    fn output_over_the_cap_stops_a_read_and_the_child() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
+        git_ok(&git, &repo, &["add", "-A"]);
+        let started = Instant::now();
+        let spec = git.read_spec(&repo, &["cat-file", "blob", ":big.txt"]).max_stdout(100 << 10);
+        let err = git.execute(spec).unwrap_err();
+        assert!(matches!(err, GitError::TooMuchOutput(ref c) if c == "cat-file"), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(20), "it did not wait for the limit");
+        // Under the cap everything arrives.
+        let out = git.execute(git.read_spec(&repo, &["cat-file", "blob", ":big.txt"])).unwrap();
+        assert_eq!(out.stdout.len(), 16 * (64 << 10));
+    }
+
+    #[test]
+    fn a_stream_is_read_while_git_prints_and_can_be_left() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("big.txt"), "x\n".repeat(1 << 20)).unwrap();
+        git_ok(&git, &repo, &["add", "-A"]);
+        let mut seen = 0usize;
+        let out = git
+            .stream(git.read_spec(&repo, &["cat-file", "blob", ":big.txt"]), &mut |chunk| {
+                seen += chunk.len();
+                if seen > 1 << 16 { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            })
+            .unwrap();
+        assert!(out.stopped && !out.success());
+        assert!(seen < 2 << 20);
+    }
+
+    #[test]
+    fn a_write_waits_until_it_is_cancelled_and_a_read_until_its_limit() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        alias(&git, &repo, "wait", "sleep 30");
+        let slow = |kind: Kind| RunSpec::new(git.invocation(&repo, &["wait"], kind, &ProcessIdentity::none()), kind);
+        let started = Instant::now();
+        let err = git.execute(slow(Kind::Read).limit(Duration::from_millis(300))).unwrap_err();
+        assert!(matches!(err, GitError::Timeout(_)), "{err}");
+        let err = git.execute(slow(Kind::Read).first_output(Duration::from_millis(300))).unwrap_err();
+        assert!(matches!(err, GitError::Timeout(_)), "{err}");
+        let token = CancelToken::new();
+        let other = token.clone();
+        let canceller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            other.cancel();
+        });
+        let err = git.execute(slow(Kind::Write).cancel(&token)).unwrap_err();
+        canceller.join().unwrap();
+        assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_background_child_that_keeps_the_pipes_does_not_hold_the_run() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        // The child inherits both pipes and lives on for a while.
+        alias(&git, &repo, "leave", "echo started; (sleep 5; echo late) & exit 0");
+        let started = Instant::now();
+        let invocation = git.invocation(&repo, &["leave"], Kind::Write, &ProcessIdentity::none());
+        let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
+        assert!(out.success(), "{out:?}");
+        assert_eq!(out.text(), "started");
+        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_background_child_that_goes_on_printing_does_not_hold_the_run_either() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        for (name, noise) in
+            [("slow", "for i in $(seq 1 300); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
+        {
+            alias(&git, &repo, name, &format!("echo started; (cd /; {noise}) & exit 0"));
+            let started = Instant::now();
+            let invocation = git.invocation(&repo, &[name], Kind::Write, &ProcessIdentity::none());
+            let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
+            assert!(out.success() && out.stdout.starts_with(b"started"), "{name}");
+            assert!(started.elapsed() < Duration::from_secs(6), "{name}: {:?}", started.elapsed());
+        }
+    }
+
+    #[test]
+    fn what_the_process_printed_is_handed_on_however_slow_the_consumer_is() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
+        git_ok(&git, &repo, &["add", "-A"]);
+        for kind in [Kind::Read, Kind::Write] {
+            let invocation = git.invocation(&repo, &["cat-file", "blob", ":big.txt"], kind, &ProcessIdentity::none());
+            let (mut seen, mut slow) = (0usize, 0);
+            let out = git
+                .stream(RunSpec::new(invocation, kind), &mut |chunk| {
+                    seen += chunk.len();
+                    if slow < 12 {
+                        slow += 1;
+                        std::thread::sleep(PIPE_GRACE / 4);
+                    }
+                    ControlFlow::Continue(())
+                })
+                .unwrap();
+            assert!(out.success());
+            assert_eq!(seen, 16 * (64 << 10), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_loud_write_runs_to_its_end_and_keeps_the_end_of_what_it_said() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let line = "0123456789".repeat(10);
+        alias(&git, &repo, "loud", &format!("for i in $(seq 1 30000); do echo {line} >&2; done; echo the end >&2"));
+        let invocation = git.invocation(&repo, &["loud"], Kind::Write, &ProcessIdentity::none());
+        let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
+        assert!(out.success());
+        assert!(out.stderr.trim_end().ends_with("the end"));
+        assert!(out.stderr.len() <= 2 * MAX_STDERR + (64 << 10));
+        // The same as a read is stopped.
+        let err = git.run(&repo, &["loud"], Kind::Read).unwrap_err();
+        assert!(matches!(err, GitError::TooMuchOutput(_)), "{err}");
+    }
+
+    /// A process that prints nothing and ends after a while; counts how many run at once.
+    struct Waiting {
+        now: Arc<std::sync::atomic::AtomicUsize>,
+        most: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    struct WaitingProc {
+        now: Arc<std::sync::atomic::AtomicUsize>,
+        until: Instant,
+    }
+
+    impl Launcher for Waiting {
+        fn spawn(&self, spec: &ProcSpec) -> std::io::Result<Box<dyn Proc>> {
+            if spec.args.iter().any(|a| a == "--version") {
+                return StdLauncher.spawn(spec);
+            }
+            let n = self.now.fetch_add(1, Ordering::SeqCst) + 1;
+            self.most.fetch_max(n, Ordering::SeqCst);
+            Ok(Box::new(WaitingProc { now: Arc::clone(&self.now), until: Instant::now() + Duration::from_millis(150) }))
+        }
+
+        fn others_run(&self) -> Option<bool> {
+            None
+        }
+    }
+
+    impl Drop for WaitingProc {
+        fn drop(&mut self) {
+            self.now.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    impl Proc for WaitingProc {
+        fn stdin(&mut self) -> Option<Box<dyn Write + Send>> {
+            None
+        }
+        fn stdout(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(std::io::empty()))
+        }
+        fn stderr(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(std::io::empty()))
+        }
+        fn wait(&mut self, timeout: Duration) -> std::io::Result<Option<Exit>> {
+            std::thread::sleep(timeout.min(self.until.saturating_duration_since(Instant::now())));
+            Ok((Instant::now() >= self.until).then_some(Exit { code: Some(0) }))
+        }
+        fn kill(&mut self) -> bool {
+            true
+        }
+        fn left_running(&self) -> Option<bool> {
+            None
+        }
+        fn finish(self: Box<Self>) {}
+    }
+
+    /// A process that ended at once and whose output arrives late: the thread that reads it got
+    /// no processor. Something it left behind may hold the pipe.
+    #[derive(Clone)]
+    struct Late {
+        after: Duration,
+        left: Option<bool>,
+    }
+
+    impl Launcher for Late {
+        fn spawn(&self, spec: &ProcSpec) -> std::io::Result<Box<dyn Proc>> {
+            if spec.args.iter().any(|a| a == "--version") {
+                return StdLauncher.spawn(spec);
+            }
+            Ok(Box::new(self.clone()))
+        }
+
+        fn others_run(&self) -> Option<bool> {
+            None
+        }
+    }
+
+    struct Sleeping(Duration, std::io::Cursor<&'static [u8]>);
+
+    impl Read for Sleeping {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(std::mem::take(&mut self.0));
+            self.1.read(buf)
+        }
+    }
+
+    impl Proc for Late {
+        fn stdin(&mut self) -> Option<Box<dyn Write + Send>> {
+            None
+        }
+        fn stdout(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(Sleeping(self.after, std::io::Cursor::new(b"late\n"))))
+        }
+        fn stderr(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(std::io::empty()))
+        }
+        fn wait(&mut self, _timeout: Duration) -> std::io::Result<Option<Exit>> {
+            Ok(Some(Exit { code: Some(0) }))
+        }
+        fn kill(&mut self) -> bool {
+            true
+        }
+        fn left_running(&self) -> Option<bool> {
+            self.left
+        }
+        fn finish(self: Box<Self>) {}
+    }
+
+    #[test]
+    fn output_that_is_late_is_waited_for_unless_something_may_hold_the_pipes() {
+        let Some(real) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let run = |after: Duration, left: Option<bool>, kind: Kind| {
+            let launcher = Box::new(Late { after, left });
+            let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), launcher).unwrap();
+            let started = Instant::now();
+            (git.run(tmp.path(), &["rev-parse", "HEAD"], kind).unwrap().text(), started.elapsed())
+        };
+        let late = PIPE_GRACE * 4;
+        assert_eq!(run(late, Some(false), Kind::Write).0, "late");
+        assert_eq!(run(late, Some(true), Kind::Read).0, "late");
+        for left in [Some(true), None] {
+            let (text, took) = run(Duration::from_secs(60), left, Kind::Write);
+            assert_eq!(text, "");
+            assert!(took < Duration::from_secs(20), "{took:?}");
+        }
+    }
+
+    #[test]
+    fn three_reads_of_a_folder_run_at_once_and_the_next_waits_until_it_is_cancelled() {
+        let Some(real) = git() else { return };
+        let (now, most) = (Arc::default(), Arc::default());
+        let launcher = Waiting { now: Arc::clone(&now), most: Arc::clone(&most) };
+        let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), Box::new(launcher)).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let one = |git: &Git| git.run(tmp.path(), &["rev-parse", "HEAD"], Kind::Read);
+        std::thread::scope(|s| {
+            let all: Vec<_> = (0..8).map(|_| s.spawn(|| one(&git))).collect();
+            assert!(all.into_iter().all(|h| h.join().is_ok_and(|r| r.is_ok())));
+        });
+        assert_eq!(most.load(Ordering::SeqCst), READS_AT_ONCE);
+        assert_eq!(now.load(Ordering::SeqCst), 0);
+        // Writes do not wait for reads, and another folder has its own places.
+        most.store(0, Ordering::SeqCst);
+        let other = tempfile::tempdir().unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..READS_AT_ONCE {
+                s.spawn(|| one(&git));
+                s.spawn(|| git.run(other.path(), &["rev-parse", "HEAD"], Kind::Read));
+            }
+            s.spawn(|| git.run(tmp.path(), &["add"], Kind::Write));
+        });
+        assert_eq!(most.load(Ordering::SeqCst), 2 * READS_AT_ONCE + 1);
+        // Those that may go through a whole history leave a place, whatever waits before.
+        let long = || git.execute(git.read_spec(tmp.path(), &["rev-parse", "HEAD"]).long());
+        for others in [0, 1] {
+            most.store(0, Ordering::SeqCst);
+            std::thread::scope(|s| {
+                (0..6).for_each(|_| drop(s.spawn(long)));
+                while now.load(Ordering::SeqCst) < READS_AT_ONCE - 1 {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                (0..others).for_each(|_| drop(one(&git).unwrap()));
+            });
+            assert_eq!(most.load(Ordering::SeqCst), READS_AT_ONCE - 1 + others);
+        }
+        // A waiting read can be left.
+        let token = CancelToken::new();
+        std::thread::scope(|s| {
+            for _ in 0..READS_AT_ONCE {
+                s.spawn(|| one(&git));
+            }
+            while now.load(Ordering::SeqCst) < READS_AT_ONCE {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            token.cancel();
+            let started = Instant::now();
+            let err = git.execute(git.read_spec(tmp.path(), &["rev-parse", "HEAD"]).cancel(&token)).unwrap_err();
+            assert!(matches!(err, GitError::Cancelled { gone: true, .. }), "{err}");
+            assert!(started.elapsed() < Duration::from_millis(100));
+        });
+        assert!(lock(&git.shared.slots.taken).is_empty(), "nothing is kept for a folder that is not read");
+        // What ends a handle's reads ends no write, and no read of another handle.
+        let parent = CancelToken::new();
+        let ended = git.until(&parent.child());
+        one(&ended).unwrap();
+        parent.cancel();
+        assert!(matches!(one(&ended), Err(GitError::Cancelled { gone: true, .. })));
+        assert!(ended.run(tmp.path(), &["add"], Kind::Write).is_ok() && one(&git).is_ok());
+        // A child ends alone, its parent does not.
+        let parent = CancelToken::new();
+        let child = parent.child();
+        child.cancel();
+        assert!(child.is_cancelled() && !parent.is_cancelled());
+    }
+
+    #[test]
+    fn stdin_reaches_git_and_a_failure_keeps_its_text() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let spec = git.read_spec(&repo, &["hash-object", "--stdin"]).stdin(b"hello\n".to_vec());
+        assert_eq!(git.execute(spec).unwrap().text(), "ce013625030ba8dba906f756967f9e9ca394464a");
+        let err = git.read(&repo, &["cat-file", "blob", "HEAD:nope"]).unwrap_err();
+        assert!(matches!(err, GitError::Failed { ref command, .. } if command == "cat-file"), "{err}");
+        assert!(err.line().contains("nope"), "{}", err.line());
     }
 }
