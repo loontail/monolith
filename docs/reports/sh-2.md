@@ -68,6 +68,18 @@ Fourteen findings of the reviewers, all taken; with them, what was found on the 
 
 Found on the way: opened at a step by a key, the + menu gave the focus to the step's way back, not its list (a popover puts its content on the page after a list focused itself): `PickList.List` now takes the focus after it is on the page, as its field did. Two scenes `problems` and `problems-about` (mock flag `problems`) capture the problems' places.
 
+`main` with GP-1 and BR-2 merged (BR-2's theme of the browser's pages moved into the new `AppShell`; `bindings.ts` regenerated, equal to the merge).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 2087 and 92 pass |
+| `cargo test -p monolith-desktop --lib` | 472 pass, 1 ignored |
+| `node --test scripts/*.test.mjs` | 72 pass |
+| The shell's 33 scenes over the mocks (`problems`, `problems-about` new; `side-keys` follows the core's order) | all pass; `shell-perf` side bar 20.7 ms, tab 5.5 ms |
+| `ref:work\|plus\|plusf\|plusg\|tabs\|bare\|inbox\|new\|files\|term`, Black and Fog | pass sizes.mjs; the projects' order and Context's amber dot as drawn |
+| Headless Edge by hand | the + menu opened at Git by a key keeps the arrows in its list; with no project it says so and Left goes back; with lists that failed it says so with Try again; the unsaved dot stands clear of "Untitled"; the strip's edges fade |
+
 ## Deviations
 
 1. `SideRow` and `ProjectGroup` are `NavRow`, `ProjectRow`, `ChatRow` in the windowed `SideList`. Rows of the + menu are measured by a selector (`PickList.Item` has no `data-measure`).
