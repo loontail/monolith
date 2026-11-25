@@ -632,9 +632,9 @@
       aria-expanded={entry.isDir ? open.has(row.path) : undefined}
       tabindex={focused === row.path || (!focused && row === rows[0]) ? 0 : -1}
       class={cn(
-        'relative flex h-6 w-full items-center gap-1.5 rounded-sm pr-2 text-left text-label text-nav hover:bg-hover',
+        'relative flex h-6 w-full items-center gap-1.5 rounded-sm pr-2 text-left text-label text-nav',
         (entry.ignored || entry.hidden) && 'text-faint',
-        selected.has(row.path) && 'bg-selected text-fg',
+        selected.has(row.path) ? 'bg-selected text-fg' : 'hover:bg-hover',
         current === row.path && !selected.has(row.path) && 'bg-hover text-fg',
         drag?.active && drag.over === row.path && 'bg-selected ring-1 ring-primary',
       )}

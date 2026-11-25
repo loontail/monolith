@@ -92,6 +92,33 @@ describe('the base rules', () => {
   });
 });
 
+describe('a selected row', () => {
+  it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
+    // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
+    const lists = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/cn\(|class=\{\[/g)]
+        .map((m) => {
+          const [open, close] = m[0] === 'cn(' ? ['(', ')'] : ['[', ']'];
+          const from = m.index + m[0].length;
+          let at = from;
+          for (let depth = 1; depth > 0 && at < text.length; at++)
+            depth += text[at] === open ? 1 : text[at] === close ? -1 : 0;
+          return { path, list: text.slice(from, at) };
+        })
+        .filter(
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+        ),
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    const tinted = lists.filter(
+      ({ list }) =>
+        !list.includes('hover:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+    );
+    expect(tinted.map((t) => t.path)).toEqual([]);
+  });
+});
+
 describe('the look', () => {
   it('is read with lookNow() outside components, so building a view does not depend on it', () => {
     const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');

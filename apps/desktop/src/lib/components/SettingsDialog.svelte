@@ -46,8 +46,8 @@
             type="button"
             aria-current={ui.section === section.id ? 'page' : undefined}
             class={cn(
-              'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors hover:bg-hover hover:text-fg',
-              ui.section === section.id && 'bg-selected text-fg',
+              'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors',
+              ui.section === section.id ? 'bg-selected text-fg' : 'hover:bg-hover hover:text-fg',
             )}
             onclick={() => (ui.section = section.id)}
           >

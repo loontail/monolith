@@ -64,9 +64,9 @@
 
 <div
   class={cn(
-    'group/chat relative flex h-[30px] items-center rounded-sm transition-colors hover:bg-hover',
-    selected && 'bg-selected',
-    menuOpen && 'bg-hover',
+    'group/chat relative flex h-[30px] items-center rounded-sm transition-colors',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    menuOpen && !selected && 'bg-hover',
   )}
   data-chat-row-wrap={item.session.id}
 >
