@@ -12,6 +12,7 @@ import { browserMocks } from './browser';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { lifecycle } from './lifecycle';
+import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
@@ -81,6 +82,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   running,
   // W3-11: notifications and the taskbar count (no Windows here).
   attention,
+  lifetime,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

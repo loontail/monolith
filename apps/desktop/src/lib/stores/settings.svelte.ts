@@ -45,14 +45,14 @@ export class SettingsStore {
   showCostEstimate = $state(false);
   /** The shell new terminals start (W3-15; 'auto': PowerShell 7, Windows PowerShell, cmd). */
   defaultShell = $state<ShellSetting>('auto');
-  /** Settings › Notifications (W3-11; each on by default): when a chat needs you. */
+  /** "Notify when" (AI-4): a chat needs you (default on; also the taskbar count). */
   notifyNeedsYou = $state(true);
-  /** When a chat finishes (no agent left). */
-  notifyFinished = $state(true);
-  /** The waiting cards' count on the taskbar button. */
-  notifyBadge = $state(true);
-  /** The Claude Code version whose "updated: re-verify" note was dismissed (W3-11). */
-  cliVersionSeen = $state<string | null>(null);
+  /** A chat finished (default off). */
+  notifyFinished = $state(false);
+  /** A limit resets (default on). */
+  notifyLimitResets = $state(true);
+  /** "Keep working in the tray" (ADR 0027); the core knows the default of this build. */
+  keepInTray = $state(true);
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
@@ -66,7 +66,7 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile, thinking, cost, shell, needsYou, finished, badge, seen] = await Promise.all([
+      const [theme, profile, thinking, cost, shell, needsYou, finished, limits, tray] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
         this.#api.settingsGet('chat.thinkingSummaries'),
@@ -74,8 +74,8 @@ export class SettingsStore {
         this.#api.settingsGet('terminal.defaultShell'),
         this.#api.settingsGet('notifications.needsYou'),
         this.#api.settingsGet('notifications.finished'),
-        this.#api.settingsGet('notifications.badge'),
-        this.#api.settingsGet('attention.cliVersionSeen'),
+        this.#api.settingsGet('notifications.limitResets'),
+        this.#api.settingsGet('window.keepInTray'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
@@ -85,8 +85,8 @@ export class SettingsStore {
       if (shell.status === 'ok') this.defaultShell = parseShell(shell.data) ?? 'auto';
       if (needsYou.status === 'ok' && typeof needsYou.data === 'boolean') this.notifyNeedsYou = needsYou.data;
       if (finished.status === 'ok' && typeof finished.data === 'boolean') this.notifyFinished = finished.data;
-      if (badge.status === 'ok' && typeof badge.data === 'boolean') this.notifyBadge = badge.data;
-      if (seen.status === 'ok' && typeof seen.data === 'string') this.cliVersionSeen = seen.data;
+      if (limits.status === 'ok' && typeof limits.data === 'boolean') this.notifyLimitResets = limits.data;
+      if (tray.status === 'ok' && typeof tray.data === 'boolean') this.keepInTray = tray.data;
     } finally {
       this.loaded = true;
     }
@@ -127,15 +127,14 @@ export class SettingsStore {
     return this.#save('notifications.finished', on);
   }
 
-  setNotifyBadge(on: boolean): Promise<boolean> {
-    this.notifyBadge = on;
-    return this.#save('notifications.badge', on);
+  setNotifyLimitResets(on: boolean): Promise<boolean> {
+    this.notifyLimitResets = on;
+    return this.#save('notifications.limitResets', on);
   }
 
-  /** "Got it" on the status bar's "Claude Code updated" note: it does not show again for it. */
-  setCliVersionSeen(version: string): Promise<boolean> {
-    this.cliVersionSeen = version;
-    return this.#save('attention.cliVersionSeen', version);
+  setKeepInTray(on: boolean): Promise<boolean> {
+    this.keepInTray = on;
+    return this.#save('window.keepInTray', on);
   }
 
   /** The new value stays applied for this run even when saving fails. */
