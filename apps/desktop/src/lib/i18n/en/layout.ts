@@ -20,7 +20,6 @@ export const layout = area(['layout.'], {
   'layout.files.refused.unavailable':
     'This folder is gone or could not be read, so Monolith shows no files there.',
   'layout.files.truncated': 'Only the first entries are listed.',
-  'layout.viewer.loading': 'Loading…',
   'layout.viewer.failed': 'This file could not be read.',
   'layout.viewer.binary': 'This file is not text.',
   'layout.link.open': 'opens it in a tab',

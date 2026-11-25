@@ -24,13 +24,9 @@ export const documents = area(
     'preview.data.hidden': 'hidden',
     'preview.data.view': 'view',
     'preview.data.null': 'null',
-    'preview.data.writtenBy': 'Written by {name}',
     'preview.data.pageFailed': 'These rows could not be read.',
 
     'preview.archive.filter': 'Filter by name',
-    'preview.archive.entries': '{count} entries',
-    'preview.archive.entry': '{count} entry',
-    'preview.archive.unpacked': '{size} unpacked, as the archive says',
     'preview.archive.neverExtracted': 'Listed only: nothing is extracted',
     'preview.archive.pick': 'Select a file to look inside it.',
     'preview.archive.noMatch': 'No entry matches.',
@@ -43,9 +39,7 @@ export const documents = area(
     'preview.archive.cut': 'Only the beginning is shown.',
     'preview.archive.size': '{size} unpacked',
 
-    'preview.document.outline': 'Text, lists, tables and pictures. The page layout is not shown.',
     'preview.document.slide': 'Slide {n}',
-    'preview.document.slides': '{count} slides',
     'preview.document.hiddenSlide': 'hidden',
     'preview.document.notes': 'Speaker notes',
     'preview.document.footnotes': 'Notes',
@@ -53,7 +47,6 @@ export const documents = area(
     'preview.document.imageFailed': 'Picture not shown',
     'preview.document.more': 'Show more',
     'preview.document.empty': 'This document has no text.',
-    'preview.document.by': 'by {name}',
 
     'preview.epub.contents': 'Contents',
     'preview.epub.chapter': 'Part {n}',
@@ -64,8 +57,6 @@ export const documents = area(
 
     'preview.notebook.in': 'In [{n}]',
     'preview.notebook.notRun': 'Nothing runs here: these are the outputs the notebook kept.',
-    'preview.notebook.cells': '{count} cells',
-    'preview.notebook.cell': '{count} cell',
     'preview.notebook.html': 'Show as HTML',
     'preview.notebook.htmlTitle': 'HTML output of In [{n}], without scripts',
     'preview.notebook.htmlTitleNoCount': 'HTML output, without scripts',
@@ -79,8 +70,6 @@ export const documents = area(
     'preview.font.sampleLabel': 'Sample text',
     'preview.font.refused': 'The webview does not accept this font, so only its facts are shown.',
     'preview.font.loading': 'Loading the font…',
-    'preview.font.glyphs': '{count} glyphs',
-    'preview.font.characters': '{count} characters',
     'preview.font.weight': 'Weight {n}',
     'preview.font.italic': 'italic',
     'preview.font.monospaced': 'monospaced',
@@ -88,7 +77,6 @@ export const documents = area(
     'preview.font.characterMap': 'Characters',
     'preview.font.more': 'Show more characters',
     'preview.font.details': 'Details',
-    'preview.font.version': 'Version',
     'preview.font.copyright': 'Copyright',
     'preview.font.trademark': 'Trademark',
     'preview.font.manufacturer': 'Manufacturer',
@@ -100,9 +88,6 @@ export const documents = area(
 
     'preview.tree.open': 'Open as tree',
 
-    'preview.office.show': 'Show pages with LibreOffice',
-    'preview.office.hint':
-      'LibreOffice converts a copy to PDF, with macros and links off. The file itself is not touched.',
     'preview.office.working': 'LibreOffice is converting a copy…',
     'preview.office.back': 'Back to the outline',
     'preview.office.pages': 'Pages drawn by LibreOffice from a copy',
