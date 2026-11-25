@@ -6,9 +6,9 @@ mod windows;
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
-    registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_protected,
+    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
 };
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
@@ -128,11 +128,15 @@ mod fallback {
     pub fn ask_yes_no(_owner: isize, _title: &str, _question: &str) -> io::Result<bool> {
         unsupported("a dialog of the system's own")
     }
+
+    pub fn delete_credentials(_prefix: &str) -> io::Result<usize> {
+        unsupported("removing a Git profile's entries of the system's credential store")
+    }
 }
 
 #[cfg(not(windows))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
-    registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_protected,
+    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
 };

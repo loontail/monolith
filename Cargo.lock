@@ -1157,8 +1157,12 @@ dependencies = [
 name = "fake-git-tools"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
@@ -2740,11 +2744,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "fake-git-tools",
  "futures-util",
  "monolith-adapter-claude",
  "monolith-browser",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
  "monolith-lsp-manager",
  "monolith-pty",
  "monolith-store",
@@ -2784,6 +2790,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "monolith-hosts"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "fake-git-tools",
+ "monolith-core",
+ "monolith-git",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+]
+
+[[package]]
 name = "monolith-lsp-manager"
 version = "0.1.0"
 dependencies = [
@@ -2792,6 +2814,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "minisign-verify",
+ "monolith-core",
  "monolith-pty",
  "rcgen",
  "ring",

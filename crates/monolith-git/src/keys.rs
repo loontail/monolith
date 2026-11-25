@@ -162,7 +162,7 @@ impl ActAs {
 }
 
 /// What Git Credential Manager has to be told of a host it does not know by its name.
-fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
+pub(crate) fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
     let is = |host: &str| name == host || name.ends_with(&format!(".{host}"));
     match kind {
         HostKind::Github => (!(is("github.com") || name.starts_with("github."))).then_some("github"),
@@ -377,6 +377,7 @@ pub(crate) mod tests {
             user_id: None,
             credential_user: Some("sam-user".into()),
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,
@@ -390,12 +391,10 @@ pub(crate) mod tests {
             Some(PathBuf::from(if cfg!(windows) { format!("C:/tools/{name}.exe") } else { format!("/tools/{name}") }))
         };
         Tools {
-            git_root: None,
             credential_manager: program("git-credential-manager").filter(|_| manager),
             gh: program("gh").filter(|_| cli),
             glab: program("glab").filter(|_| cli),
-            ssh: None,
-            gpg: None,
+            ..Tools::default()
         }
     }
 
