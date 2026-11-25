@@ -28,7 +28,14 @@ export const ATLAS = 'atlas';
 export const LOONTAIL = 'loontail-launcher';
 export const BILLING = 'billing-api';
 export const ADMIN = 'web-admin';
-const folder = (project: string): string => `C:\\src\\${project}`;
+/** Their folders, as the picture has them; the core lists projects by folder, so this is their order. */
+const FOLDERS: Readonly<Record<string, string>> = {
+  [ATLAS]: 'C:\\src\\atlas',
+  [LOONTAIL]: 'C:\\src\\loontail',
+  [BILLING]: 'C:\\work\\billing-api',
+  [ADMIN]: 'C:\\work\\web-admin',
+};
+const folder = (project: string): string => FOLDERS[project] ?? `C:\\src\\${project}`;
 
 /** The accounts, by the letter of their avatar. */
 export const ACCOUNT = { P: 'refpersonal', W: 'refwork', C: 'refclient' } as const;
