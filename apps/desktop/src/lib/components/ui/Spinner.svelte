@@ -1,7 +1,8 @@
 <script lang="ts">
   // Something runs (design-system.md 2.10): one turn in 1.1 s. Without a name of its own, what
   // carries it says what runs. With reduced motion it stands still with its quarter lit. On another
-  // ground `--spinner-track` and `--spinner-head` are its colours.
+  // ground `--spinner-track` and `--spinner-head` are its colours, and `--spinner-forced` its head
+  // under forced colours.
   import { cn } from '$lib/utils';
   import type { SpinnerProps } from './types';
 
@@ -39,7 +40,7 @@
     .spinner {
       forced-color-adjust: none;
       border-color: GrayText;
-      border-top-color: CanvasText;
+      border-top-color: var(--spinner-forced, CanvasText);
     }
   }
 </style>
