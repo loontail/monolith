@@ -36,7 +36,6 @@ describe('settings section registry (W2-00b)', () => {
   it('opens Settings at a registered section', () => {
     const ui = new UiStore();
     ui.openSettings('commandLine');
-    expect(ui.settingsOpen).toBe(true);
-    expect(ui.section).toBe('commandLine');
+    expect(ui.settings).toEqual({ open: true, section: 'commandLine', focus: null });
   });
 });

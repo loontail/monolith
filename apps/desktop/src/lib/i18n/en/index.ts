@@ -27,6 +27,7 @@ import { library } from './library';
 import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { lsp } from './lsp';
+import { mark } from './mark';
 import { mcp } from './mcp';
 import { panel } from './panel';
 import { permissions } from './permissions';
@@ -36,6 +37,7 @@ import { review } from './review';
 import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
+import { shell } from './shell';
 import { sidebar } from './sidebar';
 import { terminal } from './terminal';
 import { trust } from './trust';
@@ -81,6 +83,8 @@ export const EN_AREAS = {
   search,
   viewers,
   browser,
+  shell,
+  mark,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

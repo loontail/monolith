@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TabRef } from '$lib/layout/tabs';
+import type { TabRef } from '$lib/layout/strip';
 import { LayoutStore } from '$lib/stores/layout.svelte';
 import { identityKey, type EngineEvent, type Identity, type TabInfo } from './model';
 import {
@@ -160,13 +160,18 @@ interface Known {
   root?: () => Promise<{ id: string } | null>;
 }
 
+/** The app's facts a layout is restored from. */
+const APP = { sessions: [], projects: [{ id: 'p1', name: 'app', path: 'C:\\src\\app', missing: false }] };
+
 function make(known: Known = {}) {
   const stored = new Map<string, string>();
   const layout = new LayoutStore({
-    getItem: (k) => stored.get(k) ?? null,
-    setItem: (k, v) => void stored.set(k, v),
+    storage: {
+      getItem: (k) => stored.get(k) ?? null,
+      setItem: (k, v) => void stored.set(k, v),
+    },
   });
-  layout.use('p1');
+  layout.restore(APP);
   const links: string[] = [];
   const keys: KeyboardEventInit[] = [];
   const notices: (string | null)[] = [];
@@ -175,7 +180,7 @@ function make(known: Known = {}) {
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
-    project: () => layout.key || null,
+    project: () => 'p1',
     loadProfiles: known.load ?? noProfiles.ensure,
     profiles: () => known.profiles ?? noProfiles.list(),
     profileOfProject: () => known.ofProject ?? null,
@@ -184,7 +189,7 @@ function make(known: Known = {}) {
     focusLeft: () => {},
   });
   layout.onRemoved = (tabs) => store.removed(tabs);
-  const tabs = () => layout.set.tabs.filter((t) => t.kind === 'browser');
+  const tabs = () => layout.tabs.filter((t) => t.kind === 'browser');
   return { layout, store, links, keys, notices, stored, tabs };
 }
 
@@ -252,15 +257,18 @@ describe('browser tabs (W4-08b)', () => {
     layout.reopen();
     await tick();
     expect(tabs()).toHaveLength(2);
+    layout.flush();
     const text = [...stored.values()].join('\n');
     expect(text).not.toContain('secret');
     expect(text).not.toContain(id);
     // The file's tab is a file's: kept, and opened again from its folder.
     expect(text).toContain('docs/x.html');
-    const again = new LayoutStore({ getItem: (k) => stored.get(k) ?? null, setItem: () => {} });
-    again.use('p1');
-    expect(again.set.tabs.map((t) => t.kind)).toEqual(['chat', 'browser']);
-    expect(again.set.tabs[1]?.target?.path).toBe('docs/x.html');
+    const again = new LayoutStore({
+      storage: { getItem: (k) => stored.get(k) ?? null, setItem: () => {} },
+    });
+    again.restore(APP);
+    expect(again.tabs.map((t) => t.kind)).toEqual(['new', 'browser']);
+    expect(again.tabs[1]?.target?.path).toBe('docs/x.html');
   });
 
   it('ends a page with its tab, and reopens it from this run only', async () => {
@@ -607,7 +615,7 @@ describe('whose sign-ins a new tab uses', () => {
     await tick();
     const calls = e.calls.length;
     await store.setIdentity(closed, home);
-    store.removed([{ id: closed, kind: 'browser', title: '' }]);
+    store.removed([{ id: closed, kind: 'browser', title: '', projectId: null }]);
     await open(work, 'https://x.example/');
     expect(e.calls.slice(calls)).toEqual(['close 5']);
   });

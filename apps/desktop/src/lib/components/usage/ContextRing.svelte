@@ -33,8 +33,7 @@
   });
 
   function openUsage(): void {
-    ui.panelTab = 'usage';
-    ui.panelOpen = true;
+    ui.openContext('usage');
     open = false;
   }
 </script>

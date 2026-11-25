@@ -4,8 +4,8 @@
 </script>
 
 <script lang="ts">
-  // The `browser` tab kind's entry in CENTER_TAB_VIEWS (W4-08b).
-  import type { TabViewProps } from '../layout/tab-kinds';
+  // The `browser` tab kind's view (W4-08b, one line in shell/registry.ts).
+  import type { TabViewProps } from '../shell/registry';
 
   let props: TabViewProps = $props();
 </script>

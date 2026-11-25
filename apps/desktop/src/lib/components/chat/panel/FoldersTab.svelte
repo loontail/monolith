@@ -9,7 +9,7 @@
   import { sessions } from '$lib/stores';
   import VisibleText from '../../cards/VisibleText.svelte';
   import PanelEmpty from './PanelEmpty.svelte';
-  import type { PanelTabProps } from './tabs';
+  import type { PanelTabProps } from '../../shell/panels/state.svelte';
 
   let { session }: PanelTabProps = $props();
   const t = i18n.t;

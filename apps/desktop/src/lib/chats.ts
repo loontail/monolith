@@ -1,6 +1,7 @@
 // Pure helpers for chats (sessions) in the sidebar, the title bar and the palette.
 
 import { matchRule } from '$lib/accounts/rules';
+import type { ChatMark } from '$lib/attention/marks';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { FolderRule, ProfileId, ProfileView, ProjectDefault } from '$lib/runtime/types';
 
@@ -54,14 +55,6 @@ export function rowState(
   return unseen ? 'result' : 'idle';
 }
 
-/** The projects with a live (not archived) chat that needs the user. */
-export function waitingProjects(items: readonly SessionListItem[]): Set<ProjectId> {
-  const out = new Set<ProjectId>();
-  for (const item of items)
-    if (!item.session.archived && rowState(item) === 'attention') out.add(item.session.projectId);
-  return out;
-}
-
 /** Most recent activity first. */
 export function lastActivity(item: SessionListItem): number {
   return item.lastEventAt ?? item.session.createdAt;
@@ -87,12 +80,32 @@ export function archivedChats(items: readonly SessionListItem[]): SessionListIte
   return items.filter((item) => item.session.archived).sort(byActivity);
 }
 
-/** How many chats an expanded project shows before "Show all (N)". */
-export const VISIBLE_CHATS = 5;
+/** How many of a project's chats are always listed. */
+export const LISTED_CHATS = 5;
 
-export function visibleChats<T>(chats: readonly T[], showAll: boolean): { shown: T[]; hidden: number } {
-  if (showAll || chats.length <= VISIBLE_CHATS) return { shown: [...chats], hidden: 0 };
-  return { shown: chats.slice(0, VISIBLE_CHATS), hidden: chats.length - VISIBLE_CHATS };
+export interface ListedOptions {
+  /** "Show all". */
+  all: boolean;
+  /** The open chat. */
+  openId: string | null;
+  marks(chat: SessionListItem): ChatMark | null;
+}
+
+/**
+ * The chats an expanded project lists: its most recent ones, and every chat that needs the user,
+ * works or is the open one, however old it is. `chats` and the result come most recent first.
+ */
+export function listedChats(
+  chats: readonly SessionListItem[],
+  { all, openId, marks }: ListedOptions,
+): { shown: SessionListItem[]; hidden: number } {
+  const listed = (chat: SessionListItem, i: number): boolean => {
+    if (all || i < LISTED_CHATS || chat.session.id === openId) return true;
+    const mark = marks(chat);
+    return mark === 'needsYou' || mark === 'working';
+  };
+  const shown = chats.filter(listed);
+  return { shown, hidden: chats.length - shown.length };
 }
 
 export interface ChatCounts {

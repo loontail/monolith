@@ -5,15 +5,15 @@ import FileTree from '$lib/components/workspace/FileTree.svelte';
 import GitPanel from '$lib/components/git/GitPanel.svelte';
 import RepoTab from '$lib/components/git/RepoTab.svelte';
 import SearchPanel from '$lib/components/workspace/SearchPanel.svelte';
-import { shownProjectViews, type ProjectViewProps } from '$lib/components/layout/project-views';
+import type { ProjectViewProps } from '$lib/components/shell/panels/state.svelte';
+import GitTab from '$lib/components/shell/views/GitTab.svelte';
 import { git } from '$lib/git';
 import type { GitApi, Repo, RepoList } from '$lib/git/api';
 import { GitStore } from '$lib/git/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { RefusedRoot, RootRefusal } from '$lib/ipc/bindings';
-import { layout } from '$lib/stores';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
+import { gitId, type TabRef } from '$lib/layout/strip';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from './index';
 import { refusals } from './refused.svelte';
 
@@ -57,25 +57,26 @@ const repoList = (over: Partial<RepoList> = {}) => {
     revision: 0,
   };
 };
+const gitTab: TabRef = { id: gitId(P), kind: 'git', title: '', projectId: P };
 const tabText = (base: string) => {
   const target = { scope: { kind: 'project' as const, id: P }, base, path: '' };
-  const tab = { id: 't', kind: 'gitRepo' as const, title: 'Git', target };
+  const tab = { ...gitTab, target };
   return textOf(render(SlotHarness, { props: { component: RepoTab, props: { tab, visible: false } } }).body);
 };
+const gitText = () =>
+  textOf(render(SlotHarness, { props: { component: GitTab, props: { tab: gitTab, visible: false } } }).body);
 
 beforeEach(() => {
   answer = [];
   useWorkspace({
     wsRefusedRoots: async () => ({ status: 'ok', data: answer }),
   } as Partial<WorkspaceApi> as WorkspaceApi);
-  layout.use(P);
   repoList();
 });
 afterEach(async () => {
   answer = [];
   await refusals.check(P);
   useWorkspace(workspaceBindings);
-  layout.use(null);
 });
 
 describe('a project folder that is not a workspace root (SEC-01)', () => {
@@ -131,16 +132,25 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
     expect(show(GitPanel)).not.toContain(i18n.t('git.panel.none'));
   });
 
-  it('Git is listed to show a repository or to say why not', () => {
-    const ids = () => shownProjectViews(PROJECT_VIEWS).map((v) => v.id);
-    expect(ids()).toEqual(['files', 'search']);
-    for (const over of [
-      { refused: 'dataRoot' as const },
-      { refusedRepos: [{ path: 'C:/p', rel: '', reason: 'denied' as const }] },
-    ]) {
-      repoList(over);
-      expect(ids()).toEqual(['files', 'git', 'search']);
-    }
+  it('the Git tab never hides: it says what there is, or why there is nothing', () => {
+    const again = i18n.t('shell.git.again');
+    git.projects[P] = { list: null, loading: true, error: null, revision: 0 };
+    expect(gitText()).toContain(i18n.t('shell.git.loading'));
+    git.projects[P] = {
+      list: null,
+      loading: false,
+      error: { kind: 'platform', code: null, message: 'no such folder' },
+      revision: 0,
+    };
+    expect(gitText()).toContain(i18n.t('shell.git.failed', { reason: 'no such folder' }));
+    expect(gitText()).toContain(again);
+    repoList();
+    expect(gitText()).toContain(i18n.t('shell.git.none'));
+    expect(gitText()).toContain(again);
+    repoList({ refused: 'dataRoot' });
+    expect(gitText()).toContain(TEXT.dataRoot);
+    repoList({ refusedRepos: [{ path: 'C:/p', rel: '', reason: 'denied' }] });
+    expect(gitText()).toContain(i18n.t('git.refused.denied'));
   });
 
   it('a refused id reads the list again', async () => {

@@ -11,7 +11,7 @@ import { initScript } from './session';
 
 const MINUTE = 60_000;
 
-const opt = (
+export const opt = (
   id: string,
   label: string,
   kind: OptionKind,
@@ -21,16 +21,16 @@ const opt = (
 ): InteractionOption => ({ id, label, kind, scope, detail, scopes });
 
 /** The rule destinations a chat card lets the user pick (the CLI's suggestion first). */
-const pickable = (first: string): string[] => [
+export const pickable = (first: string): string[] => [
   first,
   ...['session', 'localSettings', 'projectSettings', 'userSettings'].filter((d) => d !== first),
 ];
 
 /** An "allow" rule suggestion as the CLI sends it (the option's `detail`). */
-const ruleSuggestion = (toolName: string, ruleContent: string, destination: string): string =>
+export const ruleSuggestion = (toolName: string, ruleContent: string, destination: string): string =>
   JSON.stringify({ type: 'addRules', rules: [{ toolName, ruleContent }], behavior: 'allow', destination });
 
-function request(
+export function request(
   id: string,
   sessionId: string,
   kind: InteractionRequest['kind'],

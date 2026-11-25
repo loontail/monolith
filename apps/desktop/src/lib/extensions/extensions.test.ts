@@ -309,7 +309,10 @@ describe('MCP status reads of an open Extensions view (D1)', () => {
       '../components/extensions/mcpReads.svelte.ts',
     ]);
     const tab = sources['../components/extensions/ExtensionsTab.svelte'] ?? '';
-    expect(tab).toMatch(/ui\.panelOpen && ui\.panelTab === 'extensions'/u);
+    expect(tab).toMatch(/open = \$derived\(layout\.panelShown === 'context' && /u);
+    // The panel mounts it only while it is the view that shows.
+    const panel = sources['../components/shell/panels/ContextPanel.svelte'] ?? '';
+    expect(panel).toMatch(/\{:else\}\s*<ExtensionsTab /u);
     // The popover's section is a view only while the popover is open.
     const details = sources['../components/chat/SessionDetails.svelte'] ?? '';
     expect(details).toContain('<ExtensionsSummary {session} {open} />');

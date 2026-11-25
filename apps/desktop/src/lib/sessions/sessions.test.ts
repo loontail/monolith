@@ -50,7 +50,8 @@ describe('composer (chat-structured.md 5)', () => {
     const idle = { working: false, menu: false };
     expect(composerKey(key({ key: 'Enter' }), idle)).toBe('send');
     expect(composerKey(key({ key: 'Enter', shiftKey: true }), idle)).toBe('newline');
-    expect(composerKey(key({ key: 'j', code: 'KeyJ', ctrlKey: true }), idle)).toBe('newline');
+    // Ctrl+J is the window's (the next chat that needs the user).
+    expect(composerKey(key({ key: 'j', code: 'KeyJ', ctrlKey: true }), idle)).toBeNull();
     expect(composerKey(key({ key: 'Enter', isComposing: true }), idle)).toBeNull();
     expect(composerKey(key({ key: 'Escape' }), idle)).toBeNull();
     expect(composerKey(key({ key: 'Escape' }), { working: true, menu: false })).toBe('interrupt');

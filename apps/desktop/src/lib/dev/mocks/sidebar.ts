@@ -90,6 +90,7 @@ export function listItem(
   chat: MockChat,
   views: readonly ProfileView[],
   now: number,
+  projectPath: string | undefined,
   open = 0,
 ): SessionListItem {
   const profile = views.find((v) => v.profile.id === chat.profileId)?.profile;
@@ -116,7 +117,7 @@ export function listItem(
       archived: chat.archived === true,
       fork: chat.fork ?? null,
     },
-    projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
+    projectPath: projectPath ?? '',
     profileLabel: profile?.label ?? '',
     profileColor: profile?.color ?? '#3d4450',
     lastEventAt: now - chat.minutesAgo * MINUTE,
@@ -130,6 +131,7 @@ export function listItem(
 export const sidebar: MockArea = {
   flags: {},
   init: (world) => {
+    world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')
       ? []
       : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
@@ -138,9 +140,15 @@ export const sidebar: MockArea = {
     listSessions: async () =>
       okData(
         world.chats.map((c) =>
-          listItem(c, world.views, world.now, world.sessions.get(c.id)?.cards.length ?? 0),
+          listItem(
+            c,
+            world.views,
+            world.now,
+            world.project(c.projectId)?.path,
+            world.sessions.get(c.id)?.cards.length ?? 0,
+          ),
         ) as SessionListItem_Serialize[],
       ),
-    projectsList: async () => okData(world.flags.has('empty') ? [] : PROJECTS),
+    projectsList: async () => okData(world.projects),
   }),
 };

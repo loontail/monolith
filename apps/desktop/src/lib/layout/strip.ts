@@ -1,0 +1,528 @@
+// The window's one tab strip (docs/design/redesign/shell.md 2.3, 5.1; ADR 0030): first the chat
+// that is open on the left, then the tabs the user opened, each carrying its project, then at
+// most one temporary tab (New chat or Inbox) that goes as soon as another tab shows. Without an
+// open chat the strip starts with New chat instead. Pure functions over plain data, so the model
+// is tested without a window; stores/layout.svelte.ts keeps the strip.
+
+import type { ProjectId, WsScope } from '$lib/ipc/bindings';
+import type { SessionId } from '$lib/runtime/types';
+
+/** The kinds of components/shell/registry.ts (`TABS`). */
+export type TabKind =
+  | 'chat'
+  | 'new'
+  | 'inbox'
+  | 'file'
+  | 'preview'
+  | 'doc'
+  | 'git'
+  | 'browser'
+  // Only until the Changes and Files areas drop them.
+  | 'diff'
+  | 'review';
+
+/** The tabs that show only while they are on screen. */
+export type TempKind = 'new' | 'inbox';
+
+/** Where a file's tab points: a root by its folder (ids last one run) and a path in it. */
+export interface TabTarget {
+  /** The scope whose roots hold `base` (a chat's or a project's). */
+  scope: WsScope;
+  /** The root's folder as the system shows it. */
+  base: string;
+  /** Relative to `base`, with `/`; "" is the root itself. */
+  path: string;
+}
+
+export interface TabRef {
+  /** Unique in the strip. */
+  readonly id: string;
+  readonly kind: TabKind;
+  /** The tab's own name; chat, New chat, Inbox and Git tabs take theirs from the registry. */
+  title: string;
+  /** The project it belongs to; null for a web page and Inbox. */
+  projectId: ProjectId | null;
+  target?: TabTarget;
+  /** An unsaved new file's number (`file:untitled:<n>`). */
+  untitled?: number;
+  /** The chat of the first tab; the chat a document, diff or review belongs to. */
+  chatId?: SessionId | null;
+  /** The line a link asked for (1-based); a review: the turn to show first. */
+  line?: number | null;
+  /** Text to find when no line is known; a review: the file to show first. */
+  find?: string | null;
+  /** What a file's tab shows. */
+  mode?: 'edit' | 'diff' | 'blame';
+  /** Replaced by the next preview until kept. */
+  preview?: boolean;
+}
+
+export interface Strip {
+  /** The chat the first tab shows; null: the strip starts with New chat. */
+  chatId: SessionId | null;
+  /** The closable tabs, in order. */
+  open: TabRef[];
+  /** The temporary tab; it is always the active one. */
+  temp: TempKind | null;
+  active: string;
+  /** Where closing the temporary tab returns. */
+  back: string | null;
+  /** Tab ids, most recently active first. */
+  recent: string[];
+  /** Closed tabs, the last closed first. */
+  closed: TabRef[];
+}
+
+/** The first tab's id while a chat is open, and while none is. */
+export const CHAT_TAB = 'chat';
+export const NEW_TAB = 'new';
+export const INBOX_TAB = 'inbox';
+
+export const MAX_TABS = 60;
+export const MAX_CLOSED = 20;
+
+/** The tabs beside which the right panel can show (shell.md 2.6). */
+const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'file', 'preview', 'doc', 'diff', 'review']);
+
+export const hasPanels = (kind: TabKind): boolean => WITH_PANELS.has(kind);
+
+/**
+ * A path as the strip compares it: two spellings of one file are one tab. The one place to
+ * change when a system with case-sensitive paths is added.
+ */
+export const pathKey = (path: string): string => path.toLowerCase();
+
+/** The id of a tab for `target` of `kind`. */
+export function targetId(kind: TabKind, target: Pick<TabTarget, 'base' | 'path'>): string {
+  return `${kind}:${pathKey(target.base)}|${pathKey(target.path)}`;
+}
+
+export const gitId = (projectId: ProjectId): string => `git:${projectId}`;
+export const docId = (chatId: SessionId, name: string): string => `doc:${chatId}:${name}`;
+export const untitledId = (n: number): string => `file:untitled:${n}`;
+
+export function emptyStrip(): Strip {
+  return { chatId: null, open: [], temp: null, active: NEW_TAB, back: null, recent: [NEW_TAB], closed: [] };
+}
+
+/** The first tab: the open chat's, else New chat's. */
+const firstId = (s: Pick<Strip, 'chatId'>): string => (s.chatId === null ? NEW_TAB : CHAT_TAB);
+
+/** The ids on screen, in order. */
+function idsOf(s: Strip): string[] {
+  return [firstId(s), ...s.open.map((t) => t.id), ...(s.temp ? [s.temp] : [])];
+}
+
+/** The tabs on screen, in order. `projects` are those of the chat and of New chat. */
+export function tabsOf(
+  s: Strip,
+  projects: { chat: ProjectId | null; composer: ProjectId | null } = { chat: null, composer: null },
+): TabRef[] {
+  const plain = (id: 'new' | 'inbox'): TabRef => ({
+    id,
+    kind: id,
+    title: '',
+    projectId: id === 'new' ? projects.composer : null,
+  });
+  const first: TabRef =
+    s.chatId === null
+      ? plain('new')
+      : { id: CHAT_TAB, kind: 'chat', title: '', projectId: projects.chat, chatId: s.chatId };
+  return [first, ...s.open, ...(s.temp ? [plain(s.temp)] : [])];
+}
+
+/** Whether `id` has a close mark: an opened tab or the temporary one, never the first. */
+export function closable(s: Strip, id: string): boolean {
+  return s.temp === id || s.open.some((t) => t.id === id);
+}
+
+const touch = (recent: readonly string[], id: string): string[] => [id, ...recent.filter((x) => x !== id)];
+
+/** Makes `id` the active tab; a temporary tab that is left goes. */
+export function activate(s: Strip, id: string): Strip {
+  if (!idsOf(s).includes(id) || s.active === id) return s;
+  const recent = s.temp ? s.recent.filter((x) => x !== s.temp) : s.recent;
+  return { ...s, temp: null, back: null, active: id, recent: touch(recent, id) };
+}
+
+/**
+ * The chat the first tab shows becomes `id` and comes on screen. `stay`: the page beside the
+ * chat keeps the focus, so the tab that is active stays it (browser.md 2.9).
+ */
+export function showChat(s: Strip, id: SessionId, options: { stay?: boolean } = {}): Strip {
+  let next = s;
+  if (s.chatId === null) {
+    // New chat was the first tab; its place is the chat's now.
+    const swap = (x: string) => (x === NEW_TAB ? CHAT_TAB : x);
+    next = {
+      ...s,
+      chatId: id,
+      active: swap(s.active),
+      back: s.back === null ? null : swap(s.back),
+      recent: s.recent.map(swap),
+    };
+  } else if (s.chatId !== id) next = { ...s, chatId: id };
+  return options.stay ? next : activate(next, CHAT_TAB);
+}
+
+/** New chat or Inbox comes on screen; the other one, if it shows, gives way. */
+export function showTemp(s: Strip, kind: TempKind): Strip {
+  if (kind === 'new' && s.chatId === null) return activate(s, NEW_TAB);
+  if (s.temp === kind) return s;
+  const recent = s.temp ? s.recent.filter((x) => x !== s.temp) : s.recent;
+  return { ...s, temp: kind, back: s.temp ? s.back : s.active, active: kind, recent: touch(recent, kind) };
+}
+
+export interface OpenOptions {
+  /** A kept tab (Ctrl+click, a double click); otherwise a preview. */
+  keep?: boolean;
+  /** Open without switching to it (a middle click). */
+  background?: boolean;
+}
+
+/**
+ * Opens `tab`: one with the same id is activated (and kept when asked, with its line and mode
+ * updated); a preview replaces the last preview in place; anything else goes to the end.
+ */
+export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip {
+  const keep = options.keep === true;
+  let open: TabRef[];
+  let replaced: string | null = null;
+  if (s.open.some((t) => t.id === tab.id)) {
+    open = s.open.map((t) =>
+      t.id === tab.id
+        ? {
+            ...t,
+            line: tab.line ?? t.line,
+            find: tab.find ?? t.find,
+            mode: tab.mode ?? t.mode,
+            preview: keep ? false : t.preview,
+          }
+        : t,
+    );
+  } else {
+    const fresh: TabRef = { ...tab, preview: !keep };
+    const at = keep ? -1 : s.open.findIndex((t) => t.preview);
+    replaced = s.open[at]?.id ?? null;
+    open = at < 0 ? [...s.open, fresh] : s.open.map((t, i) => (i === at ? fresh : t));
+  }
+  // The preview that gave way hands its place over.
+  const swap = (x: string) => (x === replaced ? tab.id : x);
+  const recent = [...new Set(s.recent.map(swap))];
+  const next: Strip = {
+    ...s,
+    open,
+    active: swap(s.active),
+    back: s.back === null ? null : swap(s.back),
+    recent: recent.includes(tab.id) ? recent : [...recent, tab.id],
+    closed: s.closed.filter((t) => t.id !== tab.id),
+  };
+  return options.background ? next : activate(next, tab.id);
+}
+
+/**
+ * The tab that has to give way in a strip that is too full: the least recent file or preview
+ * that is clean and not on screen. Null: there is room, or only tabs that never close by
+ * themselves are left (unsaved edits, Git, browser).
+ */
+export function overflow(s: Strip, dirty: (id: string) => boolean): string | null {
+  if (s.open.length + 1 <= MAX_TABS) return null;
+  const at = (id: string) => {
+    const i = s.recent.indexOf(id);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const candidates = s.open.filter(
+    (t) => (t.kind === 'file' || t.kind === 'preview') && t.id !== s.active && !dirty(t.id),
+  );
+  return candidates.sort((a, b) => at(b.id) - at(a.id))[0]?.id ?? null;
+}
+
+/** Keeps a preview tab (its name stops being italic). */
+export function keepTab(s: Strip, id: string): Strip {
+  if (!s.open.some((t) => t.id === id && t.preview)) return s;
+  return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, preview: false } : t)) };
+}
+
+/**
+ * Closes tabs. The active one hands over to its left neighbour; the temporary one to the tab
+ * the user came from.
+ */
+export function closeTabs(s: Strip, ids: readonly string[]): Strip {
+  const gone = new Set(ids.filter((id) => closable(s, id)));
+  if (gone.size === 0) return s;
+  const order = idsOf(s);
+  /** `id`, or the nearest tab to its left that stays (the first one always does). */
+  const survivor = (id: string): string => {
+    for (let i = Math.max(0, order.indexOf(id)); i > 0; i--) {
+      const at = order[i] as string;
+      if (!gone.has(at) && at !== s.temp) return at;
+    }
+    return firstId(s);
+  };
+  const tempGone = s.temp !== null && gone.has(s.temp);
+  const temp = tempGone ? null : s.temp;
+  const back = s.back === null ? null : survivor(s.back);
+  const active = tempGone ? (back ?? firstId(s)) : temp !== null ? s.active : survivor(s.active);
+  const closed = s.open
+    .filter((t) => gone.has(t.id))
+    .reverse()
+    .map((t) => ({ ...t, preview: false }));
+  return {
+    ...s,
+    open: s.open.filter((t) => !gone.has(t.id)),
+    temp,
+    back: temp === null ? null : back,
+    active,
+    recent: touch(
+      s.recent.filter((id) => !gone.has(id)),
+      active,
+    ),
+    closed: [...closed, ...s.closed].slice(0, MAX_CLOSED),
+  };
+}
+
+/** Close others: every closable tab except `id`, which is on screen afterwards. */
+export function closeOthers(s: Strip, id: string): Strip {
+  const kept = activate(s, id);
+  return closeTabs(
+    kept,
+    idsOf(kept).filter((x) => x !== id),
+  );
+}
+
+/** Close to the right of `id`. */
+export function closeToRight(s: Strip, id: string): Strip {
+  const order = idsOf(s);
+  const at = order.indexOf(id);
+  return at < 0 ? s : closeTabs(s, order.slice(at + 1));
+}
+
+/** Opens the last closed tab again (kept, at the end). */
+export function reopenClosed(s: Strip): Strip {
+  const [last, ...rest] = s.closed;
+  return last ? openTab({ ...s, closed: rest }, last, { keep: true }) : s;
+}
+
+/** Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. */
+export function moveTab(s: Strip, id: string, index: number): Strip {
+  const tab = s.open.find((t) => t.id === id);
+  if (!tab) return s;
+  const rest = s.open.filter((t) => t.id !== id);
+  const at = Math.min(rest.length, Math.max(0, index - 1));
+  const open = [...rest.slice(0, at), tab, ...rest.slice(at)];
+  return open.every((t, i) => t === s.open[i]) ? s : { ...s, open };
+}
+
+/** Updates a tab's title, line, text to find or mode. */
+export function patchTab(
+  s: Strip,
+  id: string,
+  patch: Partial<Pick<TabRef, 'title' | 'line' | 'find' | 'mode'>>,
+): Strip {
+  if (!s.open.some((t) => t.id === id)) return s;
+  return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
+}
+
+/**
+ * Points tab `id` at another file (a rename or move): it takes `next`'s id, title and target
+ * and keeps its place. Nothing happens when `next` is open already.
+ */
+export function retargetTab(s: Strip, id: string, next: TabRef): Strip {
+  if (!s.open.some((t) => t.id === id) || (next.id !== id && s.open.some((t) => t.id === next.id))) return s;
+  const swap = (x: string) => (x === id ? next.id : x);
+  return {
+    ...s,
+    open: s.open.map((t) =>
+      t.id === id
+        ? { ...t, id: next.id, title: next.title, target: next.target, untitled: next.untitled }
+        : t,
+    ),
+    active: swap(s.active),
+    back: s.back === null ? null : swap(s.back),
+    recent: s.recent.map(swap),
+    closed: s.closed.filter((t) => t.id !== next.id),
+  };
+}
+
+/**
+ * The tab `step` away from the active one, around the ends: by recency (Ctrl+Tab) or by place
+ * (Ctrl+PageDown).
+ */
+export function neighbour(s: Strip, step: 1 | -1, order: 'recent' | 'strip'): string {
+  const ids = order === 'recent' ? s.recent : idsOf(s);
+  if (ids.length < 2) return s.active;
+  const at = Math.max(0, ids.indexOf(s.active));
+  return ids[(at + step + ids.length) % ids.length] ?? s.active;
+}
+
+/** The tabs of a project. */
+export const tabsOfProject = (s: Strip, projectId: ProjectId): TabRef[] =>
+  s.open.filter((t) => t.projectId === projectId);
+
+/** A project is gone: so are its tabs, the closed ones too. */
+export function dropProject(s: Strip, projectId: ProjectId): Strip {
+  const open = tabsOfProject(s, projectId).map((t) => t.id);
+  const reopenable = s.closed.some((t) => t.projectId === projectId);
+  if (open.length === 0 && !reopenable) return s;
+  const next = closeTabs(s, open);
+  return { ...next, closed: next.closed.filter((t) => t.projectId !== projectId) };
+}
+
+/** A chat is gone or archived: its documents close, and without it the strip starts with New chat. */
+export function dropChat(s: Strip, chatId: SessionId): Strip {
+  const own = (t: TabRef) => t.chatId === chatId;
+  const next = closeTabs(
+    s,
+    s.open.filter(own).map((t) => t.id),
+  );
+  const closed = next.closed.some(own) ? next.closed.filter((t) => !own(t)) : next.closed;
+  if (next.chatId !== chatId) return closed === next.closed ? next : { ...next, closed };
+  const temp = next.temp === NEW_TAB ? null : next.temp;
+  // The temporary New chat and the chat's tab become the one New chat in front.
+  const swap = (x: string) => (x === CHAT_TAB ? NEW_TAB : x);
+  return {
+    ...next,
+    chatId: null,
+    temp,
+    back: temp === null || next.back === null ? null : swap(next.back),
+    active: swap(next.active),
+    recent: [...new Set(next.recent.map(swap))],
+    closed,
+  };
+}
+
+// ---- Storage ----
+
+/** A web page's tab: its address is the page's, so it is never stored (browser.md 2.13). */
+const isWebPage = (tab: TabRef) => tab.kind === 'browser' && !tab.target;
+
+export type StoredStrip = Pick<Strip, 'chatId' | 'open' | 'active' | 'recent' | 'closed'>;
+
+/**
+ * The strip as it is stored: without web pages (where the user browsed stays in the identity's
+ * own folder; an HTML file's tab is a file's, and is kept) and without the temporary tab.
+ */
+export function storable(s: Strip): StoredStrip {
+  const open = s.open.filter((t) => !isWebPage(t));
+  const here = new Set([firstId(s), ...open.map((t) => t.id)]);
+  const recent = s.recent.filter((id) => here.has(id));
+  const active = [s.temp ? s.back : s.active, ...recent].find((id) => id !== null && here.has(id));
+  return {
+    chatId: s.chatId,
+    open,
+    active: active ?? firstId(s),
+    recent,
+    closed: s.closed.filter((t) => !isWebPage(t)),
+  };
+}
+
+type Raw = Record<string, unknown>;
+const record = (value: unknown): Raw | null =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : null;
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function readTarget(value: unknown): TabTarget | undefined {
+  const v = record(value);
+  const scope = record(v?.scope);
+  if (!v || !scope || typeof v.base !== 'string' || typeof v.path !== 'string') return undefined;
+  if ((scope.kind !== 'chat' && scope.kind !== 'project') || typeof scope.id !== 'string') return undefined;
+  return { scope: { kind: scope.kind, id: scope.id } as WsScope, base: v.base, path: v.path };
+}
+
+const MODES: readonly NonNullable<TabRef['mode']>[] = ['edit', 'diff', 'blame'];
+
+/** One stored tab; null for anything that is not one. */
+function readTab(value: unknown): TabRef | null {
+  const v = record(value);
+  if (!v) return null;
+  const kind = v.kind as TabKind;
+  const target = readTarget(v.target);
+  const chatId = text(v.chatId);
+  const projectId = text(v.projectId) ?? (target?.scope.kind === 'project' ? target.scope.id : null);
+  const title = (text(v.title) ?? '').slice(0, 400);
+  const base = {
+    title,
+    projectId,
+    line: typeof v.line === 'number' ? v.line : null,
+    find: text(v.find)?.slice(0, 400) ?? null,
+    preview: v.preview === true,
+    ...(MODES.includes(v.mode as 'edit') ? { mode: v.mode as TabRef['mode'] } : {}),
+  };
+  switch (kind) {
+    case 'file':
+      if (target) return { ...base, id: targetId(kind, target), kind, target };
+      return projectId && typeof v.untitled === 'number' && Number.isInteger(v.untitled)
+        ? { ...base, id: untitledId(v.untitled), kind, untitled: v.untitled, preview: false }
+        : null;
+    case 'preview':
+    case 'browser':
+      return target ? { ...base, id: targetId(kind, target), kind, target } : null;
+    case 'git':
+      return projectId ? { ...base, id: gitId(projectId), kind, preview: false } : null;
+    case 'doc': {
+      const name = /^doc:[^:]+:([a-z][a-zA-Z0-9-]{0,39})$/u.exec(text(v.id) ?? '')?.[1];
+      return chatId && name ? { ...base, id: docId(chatId, name), kind, chatId, preview: false } : null;
+    }
+    case 'diff':
+      return target && chatId ? { ...base, id: targetId(kind, target), kind, target, chatId } : null;
+    case 'review':
+      return target && chatId ? { ...base, id: `review:${chatId}`, kind, target, chatId } : null;
+    default:
+      // The chat, New chat and Inbox are never among the opened tabs; other kinds are unknown.
+      return null;
+  }
+}
+
+/** What the app knows at start: live chats (not archived) and projects. */
+export interface Known {
+  chats: Iterable<SessionId>;
+  projects: Iterable<ProjectId>;
+}
+
+/**
+ * The strip read back from storage. Tabs of unknown projects, of chats that are gone or
+ * archived, and web pages are left out.
+ */
+export function restore(raw: unknown, known: Known): Strip {
+  const value = record(raw);
+  if (!value) return emptyStrip();
+  const chats = new Set(known.chats);
+  const projects = new Set(known.projects);
+  const stays = (t: TabRef) =>
+    (t.projectId === null || projects.has(t.projectId)) && (!t.chatId || chats.has(t.chatId));
+  /** A file opened from a chat that is gone or archived is looked for in its project. */
+  const scoped = (t: TabRef): TabRef =>
+    t.target?.scope.kind === 'chat' && t.projectId !== null && !chats.has(t.target.scope.id)
+      ? { ...t, target: { ...t.target, scope: { kind: 'project', id: t.projectId } } }
+      : t;
+  const read = (list: unknown, max: number): TabRef[] => {
+    const out: TabRef[] = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      const tab = readTab(item);
+      if (tab && stays(tab) && !out.some((t) => t.id === tab.id)) out.push(scoped(tab));
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+  const chat = text(value.chatId);
+  const chatId = chat !== null && chats.has(chat) ? chat : null;
+  const open = read(value.open, MAX_TABS - 1);
+  const first = firstId({ chatId });
+  const here = new Set([first, ...open.map((t) => t.id)]);
+  const stored = text(value.active);
+  const active = stored !== null && here.has(stored) ? stored : first;
+  const recent = (Array.isArray(value.recent) ? value.recent : []).filter(
+    (id): id is string => typeof id === 'string' && here.has(id),
+  );
+  // A tab the list of recent ones lost still has its place in it, as the least recent.
+  const all = [...new Set([...recent, first, ...open.map((t) => t.id)])];
+  return {
+    chatId,
+    open,
+    temp: null,
+    active,
+    back: null,
+    recent: touch(all, active),
+    closed: read(value.closed, MAX_CLOSED).filter((t) => !here.has(t.id)),
+  };
+}

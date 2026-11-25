@@ -3,7 +3,7 @@
   // LibreOffice shows their pages on a click, or their own app opens them.
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import OfficePages from './OfficePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
