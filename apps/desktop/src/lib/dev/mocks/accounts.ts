@@ -92,12 +92,12 @@ export function baseViews(
 ): ProfileView[] {
   const views = [
     mockView(
-      mockProfile('mockwork', 'Work', '#5b8def', true, now),
+      mockProfile('mockwork', 'Work', '#2f6fd0', true, now),
       flags.has('work-signedout') ? 'signedOut' : 'signedIn',
       now,
       { account: { plan: 'team', planAt: now - DAY, kind: 'organization', zdr: false, hipaa: false } },
     ),
-    mockView(mockProfile('mockhome', 'Personal', '#c26fd6', true, now), 'signedIn', now, {
+    mockView(mockProfile('mockhome', 'Personal', '#b03f8e', true, now), 'signedIn', now, {
       // W3-11: in the warning range; with `login-urgent` past "sign in again by".
       loginExpiresAt: now + (flags.has('login-urgent') ? 2 : 6) * DAY,
       account: { plan: 'max', planAt: now - DAY, kind: null, zdr: null, hipaa: null },
@@ -107,16 +107,16 @@ export function baseViews(
   if (!accounts) return views;
   return [
     ...views,
-    mockView(mockProfile('default', 'Claude Code (existing)', '#3fb6b6', true, now), 'signedIn', now),
-    mockView(mockProfile('mockcli1', 'Client project', '#d0679d', false, now), 'needsSignIn', now),
-    mockView(mockProfile('mockold1', 'Old laptop', '#9a7cf0', true, now), 'signedOut', now, {
+    mockView(mockProfile('default', 'Claude Code (existing)', '#108178', true, now), 'signedIn', now),
+    mockView(mockProfile('mockcli1', 'Client project', '#9c3f6f', false, now), 'needsSignIn', now),
+    mockView(mockProfile('mockold1', 'Old laptop', '#8457c9', true, now), 'signedOut', now, {
       message: 'Not logged in. Run the sign-in again.',
     }),
-    mockView(mockProfile('mockapi1', 'Console', '#7c86e8', true, now), 'mismatch', now, {
+    mockView(mockProfile('mockapi1', 'Console', '#5a5fd0', true, now), 'mismatch', now, {
       message:
         'The CLI reports a Console (API key) sign-in; sessions start only with a claude.ai subscription sign-in.',
     }),
-    mockView(mockProfile('mockgone', 'Retired', '#a3a3a3', false, now), 'signedOut', now, { removed: true }),
+    mockView(mockProfile('mockgone', 'Retired', '#3d4450', false, now), 'signedOut', now, { removed: true }),
   ];
 }
 

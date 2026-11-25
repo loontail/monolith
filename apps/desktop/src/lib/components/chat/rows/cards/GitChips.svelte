@@ -13,7 +13,7 @@
   let { chips }: { chips: GitChip[] } = $props();
   const t = i18n.t;
   const chip =
-    'inline-flex h-[18px] shrink-0 items-center gap-1 self-center rounded-full border border-border px-1.5 text-[11px] text-muted-foreground';
+    'inline-flex h-[18px] shrink-0 items-center gap-1 self-center rounded-full border border-line px-1.5 text-caption text-muted';
 </script>
 
 {#each chips as c, i (i)}
@@ -42,7 +42,7 @@
   {:else if c.url}
     <button
       type="button"
-      class="{chip} hover:text-foreground"
+      class="{chip} hover:text-fg"
       data-git-chip="pr"
       title={c.url}
       onclick={(e) => {

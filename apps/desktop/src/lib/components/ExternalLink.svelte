@@ -9,8 +9,8 @@
 
 <button
   type="button"
-  class="inline-flex items-center gap-0.5 text-foreground underline decoration-border-strong underline-offset-[3px] transition-colors duration-150 hover:decoration-foreground"
+  class="inline-flex items-center gap-0.5 text-fg underline decoration-line-strong underline-offset-[3px] transition-colors hover:decoration-fg"
   onclick={() => links.request(href)}
 >
-  {label}<ArrowUpRight class="size-3 text-muted-foreground" />
+  {label}<ArrowUpRight class="size-3 text-muted" />
 </button>

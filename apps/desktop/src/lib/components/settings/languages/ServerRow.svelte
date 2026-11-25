@@ -42,13 +42,13 @@
   <div class="flex items-start gap-3">
     <span class="mt-0.5 shrink-0" aria-hidden="true">
       {#if status.kind === 'progress'}
-        <LoaderCircle class="size-4 animate-spin text-muted-foreground" />
+        <LoaderCircle class="size-4 animate-spin text-muted" />
       {:else if status.kind === 'installed'}
-        <CircleCheck class="size-4 text-state-done" />
+        <CircleCheck class="size-4 text-ok" />
       {:else if status.kind === 'update'}
-        <CircleArrowUp class="size-4 text-state-attention" />
+        <CircleArrowUp class="size-4 text-attention" />
       {:else if status.kind === 'failed'}
-        <CircleAlert class="size-4 text-state-error" />
+        <CircleAlert class="size-4 text-error" />
       {:else}
         <CircleDashed class="size-4 text-faint" />
       {/if}
@@ -56,18 +56,16 @@
 
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <span class="text-[13px] font-medium text-foreground">{server.name}</span>
-        <span class="font-mono text-[11.5px] text-muted-foreground select-text">
+        <span class="text-base font-medium text-fg">{server.name}</span>
+        <span class="font-mono text-caption text-muted select-text">
           {server.installed?.version ?? server.version}
         </span>
         {#if !isRuntime}
-          <span class="truncate text-[12px] text-muted-foreground">{languageList(server.languages)}</span>
+          <span class="truncate text-caption text-muted">{languageList(server.languages)}</span>
         {/if}
       </div>
 
-      <p
-        class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] leading-5 text-muted-foreground"
-      >
+      <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption leading-5 text-muted">
         <ExternalLink href={server.licenceUrl} label={server.licence} />
         <span aria-hidden="true">·</span>
         <span>
@@ -76,51 +74,46 @@
             : t('lsp.downloadSize', { size: sizeLabel(server.downloadSize) })}
         </span>
       </p>
-      <p class="truncate text-[12px] leading-5 text-muted-foreground" title={server.hosts.join(', ')}>
+      <p class="truncate text-caption leading-5 text-muted" title={server.hosts.join(', ')}>
         {t('lsp.from', { source: server.sourceLabel })}
       </p>
 
       {#if isRuntime}
-        <p class="mt-0.5 text-[12px] leading-5 text-muted-foreground">{t('lsp.runtimeFor')}</p>
+        <p class="mt-0.5 text-caption leading-5 text-muted">{t('lsp.runtimeFor')}</p>
       {/if}
       {#if server.note}
-        <p class="mt-0.5 text-[12px] leading-5 text-muted-foreground">{server.note}</p>
+        <p class="mt-0.5 text-caption leading-5 text-muted">{server.note}</p>
       {/if}
       {#if runtime}
-        <p
-          class={cn(
-            'mt-0.5 text-[12px] leading-5',
-            runtime.ready ? 'text-muted-foreground' : 'text-state-attention',
-          )}
-        >
+        <p class={cn('mt-0.5 text-caption leading-5', runtime.ready ? 'text-muted' : 'text-attention')}>
           {t(runtime.ready ? 'lsp.needs' : 'lsp.needsMissing', { runtime: runtimeName, min: runtime.min })}
         </p>
       {/if}
       {#if server.licenceNote}
-        <p class="mt-0.5 text-[12px] leading-5 text-muted-foreground">{server.licenceNote}</p>
+        <p class="mt-0.5 text-caption leading-5 text-muted">{server.licenceNote}</p>
       {/if}
 
       {#if notice}
         <p
-          class="mt-2 flex items-start gap-2 rounded-lg border border-state-attention/35 bg-state-attention/8 px-2.5 py-1.5 text-[12px] leading-5 text-body"
+          class="mt-2 flex items-start gap-2 rounded-md border border-attention-fill/35 bg-attention-fill/8 px-2.5 py-1.5 text-caption leading-5 text-nav"
           data-lsp-notice
         >
-          <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />
+          <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />
           <span>{notice}</span>
         </p>
       {/if}
 
       {#each server.found as found (found.path)}
-        <div class="mt-1.5 flex items-center gap-2 text-[12px] leading-5 text-muted-foreground">
+        <div class="mt-1.5 flex items-center gap-2 text-caption leading-5 text-muted">
           <span class="shrink-0">{t('lsp.found', { via: t(VIA[found.via] ?? 'lsp.via.path') })}</span>
           <span
-            class="min-w-0 flex-1 truncate text-left font-mono text-[11.5px] select-text [direction:rtl]"
+            class="min-w-0 flex-1 truncate text-left font-mono text-caption select-text [direction:rtl]"
             title={found.path}
           >
             <bdi>{found.path}</bdi>
           </span>
           {#if lsp.usesInstalled(server, found.path)}
-            <span class="shrink-0 text-[11.5px] text-state-done">{t('lsp.inUse')}</span>
+            <span class="shrink-0 text-caption text-ok">{t('lsp.inUse')}</span>
           {:else if !isRuntime}
             <Button size="sm" variant="ghost" onclick={(e) => void lsp.useInstalled(server, found, e)}>
               {t('lsp.useInstalled')}
@@ -131,26 +124,23 @@
 
       {#if status.kind === 'progress'}
         <div class="mt-2 h-1 overflow-hidden rounded-full bg-hover" aria-hidden="true">
-          <div
-            class="h-full rounded-full bg-foreground/70 transition-[width] duration-150"
-            style:width="{status.percent}%"
-          ></div>
+          <div class="h-full rounded-full bg-fg/70 transition-[width]" style:width="{status.percent}%"></div>
         </div>
       {/if}
       {#if status.kind === 'update' && server.update?.kind === 'available' && server.update.verifiable}
-        <p class="mt-1 text-[11.5px] leading-5 text-muted-foreground">{t('lsp.notReviewed')}</p>
+        <p class="mt-1 text-caption leading-5 text-muted">{t('lsp.notReviewed')}</p>
       {/if}
       {#if server.installed || status.kind === 'notInstalled'}
-        <p class="mt-0.5 text-[11.5px] leading-5 text-faint">{checksText(t, server)}</p>
+        <p class="mt-0.5 text-caption leading-5 text-faint">{checksText(t, server)}</p>
       {/if}
     </div>
 
     <div class="flex shrink-0 flex-col items-end gap-1.5">
       <span
         class={cn(
-          'text-[12px] whitespace-nowrap',
-          status.kind === 'failed' ? 'max-w-[180px] truncate text-state-error' : 'text-muted-foreground',
-          status.kind === 'update' && 'text-state-attention',
+          'text-caption whitespace-nowrap',
+          status.kind === 'failed' ? 'max-w-[180px] truncate text-error' : 'text-muted',
+          status.kind === 'update' && 'text-attention',
         )}
         role={status.kind === 'failed' ? 'alert' : undefined}
         title={status.kind === 'failed' ? status.message : undefined}
@@ -190,7 +180,7 @@
           <Button
             size="sm"
             variant="ghost"
-            class="hover:text-destructive"
+            class="hover:text-error"
             aria-label={t('lsp.removeNamed', { name: server.name })}
             onclick={(e) => void lsp.remove(server.id, e)}
           >

@@ -21,6 +21,7 @@ import {
 import { EditorView } from '@codemirror/view';
 import type { FileVersion, TextFile, TextMeta } from '$lib/ipc/bindings';
 import { layout } from '$lib/stores';
+import { onLook } from '$lib/theme.svelte';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import {
   type EolKind,
@@ -45,6 +46,7 @@ import {
   bandFor,
   compartments,
   type Compartments,
+  darkExtension,
   EDIT_MAX_BYTES,
   indentExtension,
   languageExtension,
@@ -127,6 +129,7 @@ export class Buffer implements BufferHandle {
   #checkAgain = false;
   #checking: Promise<void> | null = null;
   #disposed = false;
+  #unlook: () => void;
 
   constructor(doc: FileDoc, store: FilesStore, file: TextFile) {
     this.doc = doc;
@@ -162,8 +165,15 @@ export class Buffer implements BufferHandle {
     doc.indent = indentLabel(this.indentation);
     doc.isDirty = false;
     this.#footer(true);
+    this.#unlook = onLook(() => this.#relook());
     void this.#language(text);
     for (const service of BUFFER_SERVICES) service.attach(this);
+  }
+
+  /** The app's look changed: CodeMirror's dark or light rules, and new sizes to measure. */
+  #relook(): void {
+    this.apply({ effects: this.c.dark.reconfigure(darkExtension()) });
+    this.view?.requestMeasure();
   }
 
   #canWrite(meta: TextMeta): boolean {
@@ -508,6 +518,7 @@ export class Buffer implements BufferHandle {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#unlook();
     this.store.autosave.cancel(this.doc.key);
     for (const service of BUFFER_SERVICES) service.detach(this);
     this.view = null;

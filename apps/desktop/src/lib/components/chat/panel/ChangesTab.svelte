@@ -66,7 +66,7 @@
 {#if files.length === 0}
   <PanelEmpty icon={FileDiff} text={t('panel.changes.empty')} />
 {:else}
-  <p class="flex items-center gap-2 px-4 pt-3 pb-1.5 text-[12px] text-muted-foreground">
+  <p class="flex items-center gap-2 px-4 pt-3 pb-1.5 text-caption text-muted">
     <span class="flex-1">
       {t(files.length === 1 ? 'changes.files.one' : 'changes.files', { count: files.length })}
     </span>
@@ -74,7 +74,7 @@
       {@const id = session.id}
       <button
         type="button"
-        class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-hover"
+        class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
         title={t('review.openTitle')}
         data-changes-review={waiting}
         onclick={() => openReview(id, t('review.title'))}
@@ -88,33 +88,33 @@
       <li>
         <button
           type="button"
-          class="group flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] hover:bg-hover"
+          class="group flex h-9 w-full items-center gap-2 rounded-sm px-2 text-left text-label focus-inset hover:bg-hover"
           aria-expanded={openFile === file.path}
           title={file.path}
           onclick={() => (openFile = openFile === file.path ? null : file.path)}
         >
           <ChevronRight
             class={cn(
-              'size-3.5 shrink-0 text-faint transition-transform duration-150',
+              'size-3.5 shrink-0 text-faint transition-transform',
               openFile === file.path && 'rotate-90',
             )}
           />
           <span class="min-w-0 flex-1 truncate">
-            <span class="font-medium text-foreground">{baseName(file.path)}</span>
+            <span class="font-medium text-fg">{baseName(file.path)}</span>
             <span class="ml-1.5 text-faint">
               {relativePath(file.path, cwd).split('/').slice(0, -1).join('/')}
             </span>
           </span>
-          <span class="shrink-0 font-mono text-[11.5px] tabular-nums">
-            <span class="text-state-done">+{file.added}</span>
-            <span class="text-state-error">−{file.removed}</span>
+          <span class="shrink-0 font-mono text-caption tabular-nums">
+            <span class="text-ok">+{file.added}</span>
+            <span class="text-error">−{file.removed}</span>
           </span>
         </button>
         {#if openFile === file.path}
           <div class="flex flex-col gap-2 px-1 pt-1 pb-3">
             <button
               type="button"
-              class="ml-1 flex items-center gap-1.5 self-start text-[12px] text-muted-foreground hover:text-foreground"
+              class="ml-1 flex items-center gap-1.5 self-start text-caption text-muted hover:text-fg"
               onclick={() => openDiff(file.path)}
               data-open-diff
             >

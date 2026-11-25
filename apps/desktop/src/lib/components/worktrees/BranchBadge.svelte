@@ -20,7 +20,7 @@
 {#if worktree && compact}
   <!-- In the chat tab (W3-13 phase B): the glyph, the branch in the tooltip and the label. -->
   <span
-    class={cn('grid size-4 shrink-0 place-items-center', removed ? 'text-faint' : 'text-muted-foreground')}
+    class={cn('grid size-4 shrink-0 place-items-center', removed ? 'text-faint' : 'text-muted')}
     title={removed ? `${worktree.branch} · ${t('worktree.badge.removed')}` : worktree.branch}
     role="img"
     aria-label={t('worktree.badge', { branch: worktree.branch })}
@@ -31,8 +31,8 @@
 {:else if worktree}
   <span
     class={cn(
-      'flex h-7 max-w-[240px] min-w-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12px]',
-      removed ? 'text-faint' : 'text-body',
+      'flex h-7 max-w-[240px] min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-caption',
+      removed ? 'text-faint' : 'text-nav',
     )}
     title={worktree.path}
     aria-label={t('worktree.badge', { branch: worktree.branch })}

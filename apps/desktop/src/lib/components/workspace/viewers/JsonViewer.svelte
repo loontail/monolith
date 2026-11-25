@@ -149,10 +149,10 @@
   }
 
   const COLORS: Record<string, string> = {
-    string: 'text-[#ce9178]',
-    number: 'text-[#b5cea8]',
-    boolean: 'text-[#569cd6]',
-    null: 'text-[#569cd6]',
+    string: 'text-syn-string',
+    number: 'text-syn-number',
+    boolean: 'text-syn-number',
+    null: 'text-syn-number',
     object: 'text-faint',
     array: 'text-faint',
   };
@@ -160,14 +160,11 @@
 
 <div class="flex h-full min-h-0 flex-col" data-json-viewer={status}>
   {#if status === 'loading'}
-    <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+    <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
   {:else if status === 'failed'}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status" data-json-error>{message}</p>
+    <p class="p-6 text-base text-muted" role="status" data-json-error>{message}</p>
   {:else if rootNode}
-    <div
-      class="min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-[22px] select-text"
-      role="tree"
-    >
+    <div class="min-h-0 flex-1 overflow-auto py-2 font-mono text-code leading-[22px] select-text" role="tree">
       {#if rootNode.size === 0}
         <p class="px-4 text-faint">{rootNode.preview}</p>
       {/if}
@@ -184,7 +181,7 @@
             {#if node.size > 0}
               <button
                 type="button"
-                class="grid size-4 shrink-0 place-items-center self-center text-faint hover:text-foreground"
+                class="grid size-4 shrink-0 place-items-center self-center text-faint hover:text-fg"
                 aria-label={open[row.id] ? t('preview.json.collapse') : t('preview.json.expand')}
                 onclick={() => toggle(row.path)}
               >
@@ -193,10 +190,10 @@
             {:else}
               <span class="size-4 shrink-0"></span>
             {/if}
-            <span class="text-[#9cdcfe]">{node.key}</span><span class="text-faint">:</span>
+            <span class="text-fg">{node.key}</span><span class="text-faint">:</span>
             <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
             {#if node.size > 0}
-              <span class="text-[11px] text-faint">
+              <span class="text-caption text-faint">
                 {sizeText(node)}
               </span>
             {/if}
@@ -204,7 +201,7 @@
         {:else}
           <button
             type="button"
-            class="block py-0.5 text-left text-[12px] text-muted-foreground hover:text-foreground"
+            class="block py-0.5 text-left text-caption text-muted hover:text-fg"
             style:padding-left="{32 + row.depth * 16}px"
             onclick={() => void expand(row.path, true)}
           >
@@ -215,7 +212,7 @@
     </div>
   {/if}
   <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
   >
     {#if rootNode}
       <span>{sizeText(rootNode)}</span>

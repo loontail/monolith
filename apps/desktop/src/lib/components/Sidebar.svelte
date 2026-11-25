@@ -35,10 +35,7 @@
   });
 </script>
 
-<aside
-  aria-label={t('sidebar.label')}
-  class="flex w-[var(--sidebar-w)] shrink-0 flex-col border-r border-border bg-sidebar"
->
+<aside aria-label={t('sidebar.label')} class="flex w-68 shrink-0 flex-col border-r border-line surface-side">
   <nav class="flex flex-col gap-px px-2 pt-1.5">
     <SidebarItem icon={SquarePen} label={t('sidebar.newChat')} active={home} onclick={() => ui.newChat()} />
     <SidebarItem icon={Search} label={t('sidebar.search')} onclick={() => ui.openPalette()} />
@@ -46,7 +43,7 @@
 
   <section class="mt-5 flex min-h-0 flex-1 flex-col" aria-labelledby="projects-heading">
     <header class="group/heading flex h-7 shrink-0 items-center justify-between pr-2 pl-4">
-      <h2 id="projects-heading" class="eyebrow text-faint">{t('sidebar.projects')}</h2>
+      <h2 id="projects-heading" class="text-label text-faint">{t('sidebar.projects')}</h2>
       <IconButton
         size="icon-xs"
         label={t('sidebar.addProject')}
@@ -71,7 +68,7 @@
       {:else if app.loaded}
         <button
           type="button"
-          class="flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+          class="flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left text-base text-muted transition-colors hover:bg-hover hover:text-fg"
           disabled={projects.busy}
           onclick={() => void projects.addFromPicker()}
         >
@@ -104,13 +101,13 @@
         >
           {#snippet trailing()}
             <ChevronRight
-              class={cn('size-3.5 text-faint transition-transform duration-150', archivedOpen && 'rotate-90')}
+              class={cn('size-3.5 text-faint transition-transform', archivedOpen && 'rotate-90')}
             />
           {/snippet}
         </SidebarItem>
         {#if archivedOpen}
           <ul
-            class="ml-[15px] flex max-h-[40vh] flex-col gap-px overflow-y-auto border-l border-border pl-[7px]"
+            class="ml-[15px] flex max-h-[40vh] flex-col gap-px overflow-y-auto border-l border-line pl-[7px]"
             aria-label={t('sidebar.archived')}
             data-archived-section
           >

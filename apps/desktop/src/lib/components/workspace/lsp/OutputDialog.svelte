@@ -23,7 +23,7 @@
         <Dialog.Description>{t('intel.output.note')}</Dialog.Description>
       </Dialog.Header>
       <pre
-        class="max-h-[55vh] overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11.5px] whitespace-pre-wrap text-body select-text">{output.text ||
+        class="max-h-[55vh] overflow-auto rounded-sm border border-line surface-ground p-3 font-mono text-code whitespace-pre-wrap text-fg select-text">{output.text ||
           t('intel.output.empty')}</pre>
       <Dialog.Footer>
         <Button variant="secondary" onclick={() => (lspUi.output = null)}>{t('intel.output.close')}</Button>

@@ -118,7 +118,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 
 ### 2.6 Settings (modal dialog, about 880×600)
 - The dialog has a left nav and these sections:
-  - **General**: theme (Black, Light, System);
+  - **General**: theme (Black, Fog, System);
   - **Accounts**: list, add, sign-in state; Add stays disabled with a one-line note until in-app sign-in lands;
   - **Projects**: folder list (rename, reveal, remove) and the project → account rules (brief §5);
   - **Command line**: the claude install found, its absolute path, version and gate status;
@@ -144,6 +144,8 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 - Each item shows its shortcut right-aligned. The palette has the shadcn Command look.
 
 ## 3. Visual system
+
+> **Superseded** by [redesign/design-system.md](redesign/design-system.md) and [ADR 0025](../adr/0025-design-tokens-and-themes.md) (DS-1, 2026-11-25): Black and Fog, the tokens of `apps/desktop/src/styles/`, one text scale with nothing under 12 px, no `.dark` class, no eyebrows. Kept for the record.
 
 - **Theme.** Black is the default; Light and System stay. The tokens follow the shadcn `:root` / `.dark` convention and are exposed through Tailwind 4 `@theme inline`.
 - **Black palette:**
@@ -205,5 +207,5 @@ Where the build differs from the sections above, and why:
 - **Chat view (§2.5):** the header shows project, account and state (icon and text); the branch is left out until projects carry repo data. The view opens only for a chat that exists; the dev-only demo data (`crates/monolith-store/examples/seed_ui_demo.rs`, data roots named `ui-demo*`) makes it visible before sessions exist. In a narrow chat column the Terminal | Chat | Split control shows icons only.
 - **Title bar:** the `DEV` tag tooltip shows the app version only; the CLI version joins it with install detection. The "N running" chip (§2.7) waits for the Tasks data. Windows 11 snap layouts do not appear on hover over the custom maximize button: that needs native caption-button hit testing, which a webview button cannot provide (snapping by dragging the bar works).
 - **Shortcuts:** Ctrl+Shift+N (new chat, brief 8.7) is added. Ctrl+K, Ctrl+B and Ctrl+, are not taken while a terminal has focus (brief 8.7); the reserved Ctrl+Shift chords always work.
-- **Theme at startup:** the window background is black and the page starts dark; with the Light theme saved, the first frame is black until the settings load (no inline script is allowed to apply it earlier).
+- **Theme at startup:** the window background is black and the page starts dark; with Fog saved, the first frame is black until the settings load (no inline script is allowed to apply it earlier; the shell area's SH-4 ends this).
 - **Fonts:** Geist Sans and Geist Mono are SIL OFL 1.1, which is not on the brief 12.4 license list. They ship as devDependencies bundled by Vite, so `scripts/check-npm-licenses.mjs` (production dependencies) does not see them; the About section credits the license. This needs the lead's decision on a reviewed exception.

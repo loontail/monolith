@@ -111,7 +111,8 @@ describe('notebooks', () => {
       },
     });
     expect(body).toContain('&lt;b>');
-    expect(body).toMatch(/color: ?#f14c4c/u);
+    // One of the 16: a token, so the output follows the theme.
+    expect(body).toMatch(/color: ?var\(--ansi-1\)/u);
     expect(body).toContain('E: v');
   });
 });

@@ -245,16 +245,16 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-file-view data-editor-pane bind:this={pane}>
-  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-4 text-[12px] text-faint">
+<div class="flex h-full min-h-0 flex-col surface-ground" data-file-view data-editor-pane bind:this={pane}>
+  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-4 text-caption text-faint">
     {#each crumbs as crumb, i (i)}
       {#if i > 0}<span aria-hidden="true">›</span>{/if}
-      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted-foreground')}>{crumb}</span>
+      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted')}>{crumb}</span>
     {/each}
     <span class="ml-auto flex shrink-0 items-center gap-2">
       {#if edited}
         <span
-          class="flex max-w-[360px] min-w-0 items-center gap-1 text-[11.5px] text-muted-foreground"
+          class="flex max-w-[360px] min-w-0 items-center gap-1 text-caption text-muted"
           title={t('editor.editedBy', { chat: edited.title })}
           data-edited-by
         >
@@ -266,7 +266,7 @@
         {#if selected}
           <button
             type="button"
-            class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+            class="h-5 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
             title={t('review.editWith.title')}
             data-edit-with-claude
             onclick={editWithClaude}
@@ -276,7 +276,7 @@
         {/if}
         <button
           type="button"
-          class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="h-5 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
           title={t('review.addToChat.title')}
           data-add-to-chat
           onclick={addToChat}
@@ -287,7 +287,7 @@
       {#if pending.length > 0}
         <button
           type="button"
-          class="h-5 rounded border border-border-strong px-1.5 text-[11.5px] text-foreground hover:bg-hover"
+          class="h-5 rounded-xs border border-line-strong px-1.5 text-caption text-fg hover:bg-hover"
           title={t('review.openFile')}
           data-review-open={pending.length}
           onclick={openTheReview}
@@ -296,22 +296,22 @@
         </button>
       {/if}
       {#if doc?.saving}
-        <span class="text-[11.5px]">{t('editor.saving')}</span>
+        <span class="text-caption">{t('editor.saving')}</span>
       {:else if doc?.isDirty && doc.blocker() === 'agent'}
-        <span class="text-[11.5px]" data-autosave-waiting>{t('editor.waitingAgent')}</span>
+        <span class="text-caption" data-autosave-waiting>{t('editor.waitingAgent')}</span>
       {/if}
       {#if readOnly}
-        <span class="rounded-[4px] px-1.5 text-[11px] ring-1 ring-border">{t('editor.readOnly')}</span>
+        <span class="rounded-xs px-1.5 text-caption ring-1 ring-line">{t('editor.readOnly')}</span>
       {/if}
     </span>
   </div>
 
   {#if !doc || doc.status === 'loading'}
-    <p class="p-6 text-[13px] text-faint">{t('editor.loading')}</p>
+    <p class="p-6 text-base text-faint">{t('editor.loading')}</p>
   {:else if doc.status === 'tooLarge'}
-    <div class="flex flex-col items-start gap-3 p-6 text-[13px]" data-too-large>
-      <p class="text-body">{t('editor.tooLarge', { size: size(doc.bytes) })}</p>
-      <p class="text-muted-foreground">{t('editor.tooLargeHint')}</p>
+    <div class="flex flex-col items-start gap-3 p-6 text-base" data-too-large>
+      <p class="text-nav">{t('editor.tooLarge', { size: size(doc.bytes) })}</p>
+      <p class="text-muted">{t('editor.tooLargeHint')}</p>
       <div class="flex gap-2">
         <Button size="sm" variant="secondary" onclick={() => void external('default')}>
           {t('editor.openExternally')}
@@ -332,7 +332,7 @@
       </div>
     </div>
   {:else if doc.status !== 'ready' || !buffer}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">
+    <p class="p-6 text-base text-muted" role="status">
       {doc.status === 'gone'
         ? t('editor.gone')
         : doc.status === 'binary'

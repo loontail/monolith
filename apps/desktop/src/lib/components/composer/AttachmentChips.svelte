@@ -25,23 +25,23 @@
           src={a.url}
           alt={a.name}
           title={t('attachDoc.tip', { name: a.name, size: formatBytes(a.size), kind: how })}
-          class="size-16 rounded-xl border border-border object-cover"
+          class="size-16 rounded-md border border-line object-cover"
         />
       {:else}
         <div
-          class="flex h-16 max-w-60 items-center gap-2.5 rounded-xl border border-border bg-bubble px-3"
+          class="flex h-16 max-w-60 items-center gap-2.5 rounded-md border border-line bg-selected px-3"
           title={t('attachDoc.tip', { name: a.name, size: formatBytes(a.size), kind: how })}
         >
-          <FileText class="size-5 shrink-0 text-muted-foreground" />
+          <FileText class="size-5 shrink-0 text-muted" />
           <span class="flex min-w-0 flex-col">
-            <span class="truncate text-[12.5px] text-foreground">{a.name}</span>
-            <span class="truncate text-[11.5px] text-faint">{formatBytes(a.size)} · {how}</span>
+            <span class="truncate text-label text-fg">{a.name}</span>
+            <span class="truncate text-caption text-faint">{formatBytes(a.size)} · {how}</span>
           </span>
         </div>
       {/if}
       <button
         type="button"
-        class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+        class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
         aria-label={t('composer.removeAttachment', { name: a.name })}
         onclick={() => onRemove?.(a.id)}
       >

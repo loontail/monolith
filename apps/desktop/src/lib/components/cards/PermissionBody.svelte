@@ -65,22 +65,22 @@
 {#if command}
   {#if shell}
     <pre
-      class="max-h-40 overflow-auto rounded-lg border border-border bg-background px-3 py-2 font-mono text-[12.5px] leading-5 whitespace-pre-wrap text-foreground select-text [overflow-wrap:anywhere]"
+      class="max-h-40 overflow-auto rounded-md border border-line surface-ground px-3 py-2 font-mono text-code leading-5 whitespace-pre-wrap text-fg select-text [overflow-wrap:anywhere]"
       data-card-command><span class="text-faint select-none">$ </span><VisibleText text={command} /></pre>
   {:else}
-    <p class="font-mono text-[12.5px] leading-5 break-all text-foreground select-text" data-card-command>
+    <p class="font-mono text-code leading-5 break-all text-fg select-text" data-card-command>
       <VisibleText text={command} />
     </p>
   {/if}
 {/if}
 {#if described}
-  <p class="-mt-1.5 text-[12.5px] leading-[18px] text-body select-text"><VisibleText text={described} /></p>
+  <p class="-mt-1.5 text-label leading-[18px] text-nav select-text"><VisibleText text={described} /></p>
 {/if}
 {#if because || agent || perm.server || blocked}
-  <div class="-mt-1 flex flex-col gap-0.5 text-[12px] leading-[18px] text-muted-foreground select-text">
+  <div class="-mt-1 flex flex-col gap-0.5 text-caption leading-[18px] text-muted select-text">
     {#if because?.kind === 'rule'}
       <p data-card-reason="rule">
-        {t('card.askRule', { source: ruleSource, rule: '' })}<code class="font-mono text-body">
+        {t('card.askRule', { source: ruleSource, rule: '' })}<code class="font-mono text-nav">
           <VisibleText text={because.rule} />
         </code>
       </p>
@@ -109,21 +109,21 @@
   <div class="mb-1.5 flex items-center gap-1">
     <button
       type="button"
-      class="flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+      class="flex items-center gap-1 rounded-sm py-0.5 pr-1.5 text-caption text-muted hover:text-fg"
       aria-expanded={inputOpen}
       onclick={() => (inputOpen = !inputOpen)}
       data-card-input-toggle
     >
-      <ChevronRight class={cn('size-3.5 transition-transform duration-150', inputOpen && 'rotate-90')} />
+      <ChevronRight class={cn('size-3.5 transition-transform', inputOpen && 'rotate-90')} />
       {t('card.fullInput')}
     </button>
     {#if inputOpen && diffs}
       <span class="flex-1"></span>
-      <div class="flex items-center gap-0.5 rounded-md border border-border p-0.5" role="group">
+      <div class="flex items-center gap-0.5 rounded-sm border border-line p-0.5" role="group">
         <button
           type="button"
           aria-pressed={inputView === 'diff'}
-          class="flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
+          class="flex h-6 items-center gap-1 rounded-xs px-2 text-caption text-muted aria-pressed:bg-selected aria-pressed:text-fg"
           onclick={() => (inputView = 'diff')}
         >
           <FileDiff class="size-3" />{t('card.view.diff')}
@@ -131,7 +131,7 @@
         <button
           type="button"
           aria-pressed={inputView === 'json'}
-          class="flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11.5px] text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
+          class="flex h-6 items-center gap-1 rounded-xs px-2 text-caption text-muted aria-pressed:bg-selected aria-pressed:text-fg"
           onclick={() => (inputView = 'json')}
         >
           <Braces class="size-3" />{t('card.view.json')}

@@ -16,17 +16,17 @@
 
 {#if goal}
   <span
-    class="flex h-7 max-w-[260px] min-w-0 items-center gap-1 rounded-full border border-border bg-hover/60 pr-0.5 pl-2.5 text-[12px] text-body"
+    class="flex h-7 max-w-[260px] min-w-0 items-center gap-1 rounded-full border border-line bg-hover/60 pr-0.5 pl-2.5 text-caption text-nav"
     title={`${goal}\n\n${t('goal.hint')}`}
     data-goal-chip
   >
-    <Goal class="size-3.5 shrink-0 text-state-working" />
+    <Goal class="size-3.5 shrink-0 text-fg" />
     {#if !compact}
       <span class="min-w-0 truncate">{t('goal.chip', { goal })}</span>
     {/if}
     <button
       type="button"
-      class="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+      class="grid size-6 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
       aria-label={t('goal.clear')}
       title={t('goal.clear')}
       disabled={busy}

@@ -6,6 +6,7 @@
   import X from '@lucide/svelte/icons/x';
   import { fly } from 'svelte/transition';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { inMs, outMs } from '$lib/motion';
   import { notices } from '$lib/stores';
   import { NOTICE_MS, whileShown, type Notice } from '$lib/stores/notices.svelte';
   import { NOTICE_CARDS } from './notices/slots';
@@ -18,7 +19,7 @@
 </script>
 
 <div
-  class="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2"
+  class="pointer-events-none fixed right-4 bottom-4 z-notice flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2"
   data-notices
 >
   {#each NOTICE_CARDS as card (card.id)}
@@ -27,19 +28,20 @@
   {#each notices.items as notice (notice.id)}
     <div
       use:autoDismiss={notice}
-      transition:fly={{ y: 8, duration: 150 }}
+      in:fly={{ y: 8, duration: inMs() }}
+      out:fly={{ y: 8, duration: outMs() }}
       role={notice.kind === 'error' ? 'alert' : 'status'}
-      class="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-border-strong bg-popover py-2.5 pr-2 pl-3 text-[13px] text-body shadow-popover"
+      class="pointer-events-auto flex items-start gap-2.5 rounded-md border border-line-strong surface-card py-2.5 pr-2 pl-3 text-base text-nav shadow-pop"
     >
       {#if notice.kind === 'error'}
-        <CircleAlert class="mt-0.5 size-4 shrink-0 text-state-error" />
+        <CircleAlert class="mt-0.5 size-4 shrink-0 text-error" />
       {:else}
-        <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <Info class="mt-0.5 size-4 shrink-0 text-muted" />
       {/if}
       <p class="min-w-0 flex-1 leading-5 select-text">{notice.text}</p>
       <button
         type="button"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
         aria-label={t('common.dismiss')}
         onclick={() => notices.dismiss(notice.id)}
       >

@@ -224,10 +224,10 @@
       >
         {#snippet row(r)}
           {#if r.kind === 'queued'}
-            <div style:padding-top="{spacePx(r.space)}px" class="opacity-75" data-queued>
+            <div style:padding-top="{spacePx(r.space)}px" data-queued>
               {#if r.first}
                 <p
-                  class="mb-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-faint"
+                  class="mb-1.5 flex items-center justify-end gap-1.5 text-caption text-faint"
                   title={t('chat.queuedHint')}
                 >
                   <Clock class="size-3" />{t('chat.queued')}
@@ -275,15 +275,15 @@
     {#if live}
       <div class="relative mx-auto w-full max-w-[820px] shrink-0 px-6 pb-4 @max-[560px]/chat:px-4">
         <div
-          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-background to-transparent"
+          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-ground to-transparent"
           aria-hidden="true"
         ></div>
         <!-- At the column's edge, not over the text in its middle (ux-audit P2-10). -->
-        <div class="absolute -top-12 right-6 z-10 flex items-center gap-2 @max-[560px]/chat:right-4">
+        <div class="absolute -top-12 right-6 z-sticky flex items-center gap-2 @max-[560px]/chat:right-4">
           {#if waiting.length > 0 && !atEnd}
             <button
               type="button"
-              class="flex h-8 items-center gap-1.5 rounded-full border border-state-attention/40 bg-popover px-3 text-[12.5px] text-state-attention shadow-popover transition-colors hover:bg-hover"
+              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention transition-colors hover:bg-hover"
               onclick={jumpToCard}
             >
               <CircleAlert class="size-3.5" />
@@ -293,7 +293,7 @@
           {#if !atEnd}
             <button
               type="button"
-              class="grid size-8 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-popover transition-colors hover:text-foreground"
+              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
               aria-label={t('chat.jumpToLatest')}
               title={t('chat.jumpToLatest')}
               onclick={() => list?.scrollToBottom()}
@@ -310,16 +310,16 @@
 
         {#if live.actionError}
           <div
-            class="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-[12.5px] text-body"
+            class="mb-2 flex items-center gap-2.5 rounded-md border border-line surface-card px-3 py-2 text-label text-nav"
             role="alert"
           >
-            <CircleAlert class="size-3.5 shrink-0 text-state-error" />
+            <CircleAlert class="size-3.5 shrink-0 text-error" />
             <span class="min-w-0 flex-1 select-text">
               {t('chat.actionError', { message: live.actionError.message })}
             </span>
             <button
               type="button"
-              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
               aria-label={t('common.dismiss')}
               onclick={() => sessions.dismissActionError(id)}
             >

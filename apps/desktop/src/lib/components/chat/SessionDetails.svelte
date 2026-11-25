@@ -40,21 +40,21 @@
 </script>
 
 <div class="flex flex-col gap-3 p-3.5" data-session-details>
-  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px] leading-5">
-    <dt class="text-muted-foreground">{t('chat.session.model')}</dt>
-    <dd class="min-w-0 truncate text-foreground" title={init?.model ?? undefined}>{model}</dd>
-    <dt class="text-muted-foreground">{t('chat.session.mode')}</dt>
-    <dd class="text-foreground">{modeName(view?.mode ?? 'default', t)}</dd>
-    <dt class="text-muted-foreground">{t('chat.session.effort')}</dt>
-    <dd class="text-foreground">{effort}</dd>
-    <dt class="text-muted-foreground">{t('chat.session.account')}</dt>
-    <dd class="min-w-0 truncate text-foreground">{chat.profileLabel}</dd>
-    <dt class="text-muted-foreground">{t('chat.session.folder')}</dt>
-    <dd class="min-w-0 truncate font-mono text-[11.5px] text-body" title={init?.cwd ?? chat.projectPath}>
+  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label leading-5">
+    <dt class="text-muted">{t('chat.session.model')}</dt>
+    <dd class="min-w-0 truncate text-fg" title={init?.model ?? undefined}>{model}</dd>
+    <dt class="text-muted">{t('chat.session.mode')}</dt>
+    <dd class="text-fg">{modeName(view?.mode ?? 'default', t)}</dd>
+    <dt class="text-muted">{t('chat.session.effort')}</dt>
+    <dd class="text-fg">{effort}</dd>
+    <dt class="text-muted">{t('chat.session.account')}</dt>
+    <dd class="min-w-0 truncate text-fg">{chat.profileLabel}</dd>
+    <dt class="text-muted">{t('chat.session.folder')}</dt>
+    <dd class="min-w-0 truncate font-mono text-caption text-nav" title={init?.cwd ?? chat.projectPath}>
       {init?.cwd ?? chat.projectPath}
     </dd>
-    <dt class="text-muted-foreground">{t('chat.session.tools')}</dt>
-    <dd class="text-foreground">
+    <dt class="text-muted">{t('chat.session.tools')}</dt>
+    <dd class="text-fg">
       {#if init}
         {tools === 1 ? t('chat.session.toolCount.one') : t('chat.session.toolCount', { count: tools })}
       {:else}
@@ -67,17 +67,17 @@
 
   {#if warnings.length > 0}
     <section aria-labelledby="session-warnings">
-      <h3 id="session-warnings" class="eyebrow mb-1 text-faint">{t('chat.session.warnings')}</h3>
+      <h3 id="session-warnings" class="text-label mb-1 text-faint">{t('chat.session.warnings')}</h3>
       <ul class="flex flex-wrap gap-1.5">
         {#each warnings as code (code)}
-          <li class="rounded-md border border-border px-1.5 font-mono text-[11px] text-body">{code}</li>
+          <li class="rounded-sm border border-line px-1.5 font-mono text-caption text-nav">{code}</li>
         {/each}
       </ul>
     </section>
   {/if}
 
   {#if !init || !session?.running}
-    <p class="text-[11.5px] leading-4 text-faint">
+    <p class="text-caption leading-4 text-faint">
       {init ? t('chat.session.reported') : t('chat.session.notYet')}
     </p>
   {/if}

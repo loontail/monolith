@@ -55,12 +55,12 @@
 
 <div class="h-full overflow-auto" data-markdown-viewer>
   {#if failed}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{failed}</p>
+    <p class="p-6 text-base text-muted" role="status">{failed}</p>
   {:else if blocks}
-    <article class="mx-auto max-w-[820px] px-8 py-6 text-[14.5px] leading-[1.7]">
+    <article class="mx-auto max-w-[820px] px-8 py-6 text-base leading-[1.7]">
       <Markdown {blocks} />
     </article>
   {:else}
-    <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+    <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
   {/if}
 </div>

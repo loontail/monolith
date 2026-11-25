@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The sign-in console (docs/design/chat-structured.md 6): xterm.js on true black, bound
+  // The sign-in console (docs/design/chat-structured.md 6): xterm.js, bound
   // to a login TerminalSource, shown only inside the add-account dialog. Links open only
   // through the confirm dialog.
   import type { TerminalSource } from '$lib/runtime/ports';
@@ -53,7 +53,7 @@
   role="group"
   aria-label={label}
   class={cn(
-    'monolith-terminal-frame relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-black',
+    'monolith-terminal-frame relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md border border-line surface-side',
     className,
   )}
 ></div>

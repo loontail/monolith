@@ -64,17 +64,17 @@
 
 <div
   class={cn(
-    'group/chat relative flex h-[30px] items-center rounded-md transition-colors duration-150 hover:bg-hover',
-    selected && 'bg-selected',
-    menuOpen && 'bg-hover',
+    'group/chat relative flex h-[30px] items-center rounded-sm transition-colors',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    menuOpen && !selected && 'bg-hover',
   )}
   data-chat-row-wrap={item.session.id}
 >
   <button
     type="button"
     class={cn(
-      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-md pr-2 pl-1.5 text-left text-[12.5px] text-muted-foreground transition-colors duration-150 group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-foreground',
-      selected && 'text-foreground',
+      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-sm pr-2 pl-1.5 text-left text-label text-muted transition-colors focus-inset group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-fg',
+      selected && 'text-fg',
       menuOpen && 'pr-[60px]',
     )}
     aria-current={selected ? 'page' : undefined}
@@ -90,7 +90,7 @@
   >
     {#if selected}
       <span
-        class="absolute top-[7px] bottom-[7px] -left-[7.5px] w-[2px] rounded-full bg-foreground"
+        class="absolute top-[7px] bottom-[7px] -left-[7.5px] w-[2px] rounded-full bg-fg"
         aria-hidden="true"
       ></span>
     {/if}
@@ -115,7 +115,7 @@
   {#if sessions.available}
     <div
       class={cn(
-        'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/chat:opacity-100 group-hover/chat:opacity-100',
+        'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/chat:opacity-100 group-hover/chat:opacity-100',
         menuOpen && 'opacity-100',
       )}
       data-chat-row-actions

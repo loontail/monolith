@@ -37,19 +37,19 @@
 
 <div class="mt-2.5" data-cap-refusal>
   {#if chats === null}
-    <p class="flex items-center gap-2 text-[12.5px] text-muted-foreground" role="status">
+    <p class="flex items-center gap-2 text-label text-muted" role="status">
       <LoaderCircle class="size-3.5 animate-spin" />{t('refusal.cap.loading')}
     </p>
   {:else if chats.length === 0}
-    <p class="text-[12.5px] text-muted-foreground">{t('refusal.cap.none')}</p>
+    <p class="text-label text-muted">{t('refusal.cap.none')}</p>
   {:else}
     <ul class="flex flex-col gap-1" aria-label={t('refusal.cap.list')}>
       {#each chats as chat (chat.sessionId)}
         <li>
-          <label class="flex items-center gap-2.5 text-[13px] text-body">
+          <label class="flex items-center gap-2.5 text-base text-nav">
             <input
               type="checkbox"
-              class="size-4 accent-foreground"
+              class="size-4 accent-primary"
               disabled={busy}
               checked={!unchecked.includes(chat.sessionId)}
               onchange={(e) => toggle(chat.sessionId, e.currentTarget.checked)}
@@ -60,7 +60,7 @@
         </li>
       {/each}
     </ul>
-    <p class="mt-2 text-[12.5px] leading-5 text-muted-foreground" data-approvals-note>
+    <p class="mt-2 text-label leading-5 text-muted" data-approvals-note>
       {t('refusal.cap.approvals')}
     </p>
     {#if onStop}

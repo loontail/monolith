@@ -23,8 +23,8 @@
   ];
 </script>
 
-<fieldset class="flex flex-col gap-1.5 text-[12.5px] text-body">
-  <legend class="mb-1 text-[12px] text-muted-foreground">{t('mcp.scope')}</legend>
+<fieldset class="flex flex-col gap-1.5 text-label text-nav">
+  <legend class="mb-1 text-caption text-muted">{t('mcp.scope')}</legend>
   {#each SCOPES as s (s.id)}
     {@const usable = s.id === 'user' || project !== ''}
     <label class="flex items-start gap-2 {usable ? '' : 'text-faint'}">
@@ -39,7 +39,7 @@
       />
       <span class="min-w-0">
         {t(s.label, { project: project || t('mcp.scope.aProject') })}
-        <span class="block text-[11.5px] leading-4.5 text-muted-foreground">
+        <span class="block text-caption leading-4.5 text-muted">
           {t(usable ? s.note : 'mcp.scope.pickProject')}
         </span>
       </span>

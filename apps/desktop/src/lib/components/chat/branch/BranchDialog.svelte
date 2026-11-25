@@ -36,24 +36,24 @@
     {#if prompt}
       <div class="flex items-start gap-3.5">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-border-strong bg-hover text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-line-strong bg-hover text-fg"
         >
           <GitFork class="size-[18px]" />
         </span>
         <div class="min-w-0 flex-1">
           <Dialog.Title class="break-words">{t('branch.dialog.title', { title })}</Dialog.Title>
           <Dialog.Description class="mt-2">{t('branch.dialog.body')}</Dialog.Description>
-          <ul class="mt-2 flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground">
+          <ul class="mt-2 flex flex-col gap-1 text-base leading-5 text-muted">
             {#if prompt.fromItem}<li>{t('branch.dialog.here')}</li>{/if}
             <li data-branch-account>{t('branch.dialog.account', { account: prompt.account })}</li>
             <li>{t('branch.dialog.approvals')}</li>
           </ul>
         </div>
       </div>
-      <label class="mt-1 flex flex-col gap-1.5 text-[12.5px] text-muted-foreground">
+      <label class="mt-1 flex flex-col gap-1.5 text-label text-muted">
         {t('branch.dialog.message')}
         <textarea
-          class="min-h-[84px] resize-y rounded-lg border border-border-strong bg-input px-3 py-2 text-[13.5px] leading-5 text-foreground outline-none placeholder:text-faint focus-visible:border-ring disabled:opacity-60"
+          class="min-h-[84px] resize-y rounded-md border border-line-strong surface-card px-3 py-2 text-base leading-5 text-fg outline-none placeholder:text-faint focus-visible:border-fg disabled:opacity-60"
           placeholder={t('branch.dialog.placeholder')}
           maxlength={262144}
           disabled={prompt.busy}
@@ -62,14 +62,14 @@
           {onkeydown}></textarea>
       </label>
       {#if sends}
-        <p class="text-[12px] leading-4 text-muted-foreground" data-branch-sends>
+        <p class="text-caption leading-4 text-muted" data-branch-sends>
           {t('branch.dialog.sends')}
         </p>
       {/if}
       {#if refusal}
-        <div class="rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] leading-5" role="alert">
-          <p class="font-medium text-foreground">{t(refusal.title)}</p>
-          <p class="text-muted-foreground">{t(refusal.body)}</p>
+        <div class="rounded-md border border-line surface-card px-3 py-2 text-label leading-5" role="alert">
+          <p class="font-medium text-fg">{t(refusal.title)}</p>
+          <p class="text-muted">{t(refusal.body)}</p>
           <p class="mt-1 text-faint select-text">{refusal.detail}</p>
         </div>
       {/if}
