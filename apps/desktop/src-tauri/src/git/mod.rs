@@ -67,18 +67,18 @@ pub(crate) fn protected(path: &str) -> bool {
         .any(|part| monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().any(|n| part.eq_ignore_ascii_case(n)))
 }
 
-fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
+pub(crate) fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
     rt.store.get_project(id)?.ok_or_else(|| CommandError::not_found(format!("no project {id}")))
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(CommandError::join)?
 }
 
 /// `f` of each item, a few at a time; `None` where its thread panicked.
-fn in_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
+pub(crate) fn in_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     let per = items.len().div_ceil(THREADS).max(1);
     let f = &f;
     std::thread::scope(|s| {

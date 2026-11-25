@@ -1,0 +1,25 @@
+[package]
+name = "fake-git-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Dev-only stand-ins for the programs beside git that sign in (docs/design/redesign/git-profiles.md 6.1)"
+
+[[bin]]
+name = "fake-gcm"
+path = "src/bin/fake-gcm.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+monolith-core.workspace = true
+monolith-git.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

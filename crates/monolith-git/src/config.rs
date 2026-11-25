@@ -1,10 +1,15 @@
 //! Git's configuration as it applies in one folder: every entry with its scope, from
 //! `git config --show-scope --show-origin --null --list`. Reads only.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::{native_path, reach};
+use monolith_core::{KeyValues, Written};
+
+use crate::invocation::Kind;
+use crate::run::{Git, GitError};
+use crate::settings_file::now_written;
+use crate::{RepoRoots, native_path, reach, same_folder, same_path};
 
 /// A repository with more settings or filter drivers of its own than this is not read: every
 /// read looks at all of them.
@@ -41,6 +46,11 @@ impl ConfigScope {
     /// own setup. An unknown scope counts as the repository's.
     pub fn is_repository(self) -> bool {
         matches!(self, ConfigScope::Local | ConfigScope::Worktree | ConfigScope::Unknown)
+    }
+
+    /// The user's own setup: what no repository can change.
+    pub fn is_protected(self) -> bool {
+        matches!(self, ConfigScope::System | ConfigScope::Global)
     }
 }
 
@@ -127,7 +137,7 @@ pub(crate) fn named_file(value: &str, base: &Path, home: Option<&Path>) -> Optio
 }
 
 /// `section.name` with the case git gives them, or `section.subsection.name`.
-fn same_key(key: &str, asked: &str) -> bool {
+pub(crate) fn same_key(key: &str, asked: &str) -> bool {
     match (key.find('.'), key.rfind('.'), asked.find('.'), asked.rfind('.')) {
         (Some(a), Some(b), Some(x), Some(y)) if a != b && x != y => {
             key[..a].eq_ignore_ascii_case(&asked[..x])
@@ -138,9 +148,114 @@ fn same_key(key: &str, asked: &str) -> bool {
     }
 }
 
+/// Section, subsection and name of a key; section and name in lower case.
+pub(crate) fn key_parts(key: &str) -> Option<(String, Option<&str>, String)> {
+    let (a, b) = (key.find('.')?, key.rfind('.')?);
+    let sub = (a < b).then(|| &key[a + 1..b]);
+    Some((key[..a].to_ascii_lowercase(), sub, key[b + 1..].to_ascii_lowercase()))
+}
+
 impl Config {
     pub fn entries(&self) -> &[ConfigEntry] {
         &self.entries
+    }
+
+    /// The entries of the user's own setup only.
+    pub fn of_the_user(&self) -> Config {
+        Config { entries: self.entries.iter().filter(|e| e.scope.is_protected()).cloned().collect() }
+    }
+
+    /// The settings as git reads them where the entry at `at` includes `file`: the file's entries
+    /// in that entry's place, with its scope. Those after it still win over them.
+    pub fn with_included(&self, at: usize, file: &Config) -> Config {
+        let Some(include) = self.entries.get(at) else { return self.clone() };
+        let mut entries = self.entries[..=at].to_vec();
+        entries.extend(file.entries.iter().map(|e| ConfigEntry { scope: include.scope, ..e.clone() }));
+        entries.extend_from_slice(&self.entries[at + 1..]);
+        Config { entries }
+    }
+
+    /// The value the user's own setup gives a key.
+    pub fn protected(&self, key: &str) -> Option<&str> {
+        let of_key = |e: &&ConfigEntry| e.scope.is_protected() && same_key(&e.key, key);
+        self.entries.iter().rev().find(of_key).and_then(|e| e.value.as_deref())
+    }
+
+    /// Which entries stand in the settings file of the repository itself, and not in one it
+    /// includes.
+    fn own_file(&self, roots: &RepoRoots) -> Vec<bool> {
+        let file = roots.common_dir.join("config");
+        let mut known: HashMap<&Path, bool> = HashMap::new();
+        let own = |e: &'_ ConfigEntry, origin: &Path| {
+            let origin = if origin.is_absolute() { origin.to_path_buf() } else { roots.top_level.join(origin) };
+            e.scope == ConfigScope::Local && (same_path(&origin, &file) || same_folder(&origin, &file))
+        };
+        self.entries
+            .iter()
+            .map(|e| {
+                let Some(origin) = e.origin.as_deref() else { return false };
+                e.scope == ConfigScope::Local && *known.entry(origin).or_insert_with(|| own(e, origin))
+            })
+            .collect()
+    }
+
+    /// The values of `key` among the marked entries.
+    fn values_of(&self, marked: &[bool], key: &str) -> Vec<String> {
+        let of_key = self.entries.iter().zip(marked).filter(|(e, own)| **own && same_key(&e.key, key));
+        of_key.map(|(e, _)| e.value.clone().unwrap_or_else(|| "true".to_string())).collect()
+    }
+
+    /// Which entries are as Monolith wrote them.
+    pub(crate) fn ours(&self, roots: &RepoRoots, written: &Written) -> Vec<bool> {
+        let own = self.own_file(roots);
+        let as_written = |k: &&KeyValues| self.values_of(&own, &k.key) == k.values;
+        let keys: Vec<&KeyValues> = written.applied.iter().filter(as_written).collect();
+        let mine = |e: &ConfigEntry| keys.iter().any(|k| same_key(&k.key, &e.key));
+        self.entries.iter().zip(&own).map(|(e, own)| *own && mine(e)).collect()
+    }
+
+    /// The settings as they would be without what Monolith wrote: a key that still has the
+    /// values it wrote counts as what it was before.
+    pub fn without(&self, roots: &RepoRoots, written: &Written) -> Config {
+        let mut entries = Vec::with_capacity(self.entries.len());
+        let mut back: Vec<&KeyValues> = written.previous.iter().collect();
+        for (e, ours) in self.entries.iter().zip(self.ours(roots, written)) {
+            if !ours {
+                entries.push(e.clone());
+            } else if let Some(at) = back.iter().position(|p| same_key(&p.key, &e.key)) {
+                // Its first entry stands for what was there.
+                let previous = back.swap_remove(at);
+                entries.extend(previous.values.iter().map(|v| ConfigEntry { value: Some(v.clone()), ..e.clone() }));
+            }
+        }
+        Config { entries }
+    }
+
+    /// What Monolith has in the repository's settings, when the app ended while it wrote `next`.
+    pub fn written_now<'a>(&self, roots: &RepoRoots, written: &'a Written, next: Option<&'a Written>) -> &'a Written {
+        let own = self.own_file(roots);
+        now_written(&|key| self.values_of(&own, key), written, next)
+    }
+
+    /// Every key of `written` has the values Monolith wrote.
+    pub fn holds(&self, roots: &RepoRoots, written: &Written) -> bool {
+        let own = self.own_file(roots);
+        written.applied.iter().all(|k| self.values_of(&own, &k.key) == k.values)
+    }
+
+    /// The first key Monolith wrote that something else changed since: in the file, or with a
+    /// value that wins over it.
+    pub fn drift(&self, roots: &RepoRoots, written: &Written) -> Option<String> {
+        let own = self.own_file(roots);
+        let differs = |k: &&KeyValues| {
+            if self.values_of(&own, &k.key) != k.values {
+                return true;
+            }
+            let wins = self.entries.iter().rev().find(|e| e.scope != ConfigScope::Command && same_key(&e.key, &k.key));
+            let wins = wins.map(|e| e.value.as_deref().unwrap_or("true"));
+            wins != k.values.last().map(String::as_str)
+        };
+        written.applied.iter().find(differs).map(|k| k.key.clone())
     }
 
     /// The value that counts: the last one.
@@ -337,6 +452,24 @@ fn is_far(entry: &ConfigEntry, top: &Path, home: Option<&Path>) -> bool {
     !entry.exact || file.is_some_and(|file| reach::follow(&file, top).is_none())
 }
 
+impl Git {
+    /// The user's own setup, as git reads it in `dir` (which is in no repository of anybody's).
+    pub fn user_config(&self, dir: &Path) -> Result<Config, GitError> {
+        let args = ["config", "--show-scope", "--show-origin", "--null", "--list"];
+        let out = self.run(dir, &args, Kind::Read)?.ok()?;
+        let listed = parse(&out.stdout).map_err(|detail| GitError::Parse { command: "config".into(), detail })?;
+        Ok(listed.of_the_user())
+    }
+
+    /// One settings file, without those it includes.
+    pub fn file_config(&self, dir: &Path, file: &Path) -> Result<Config, GitError> {
+        let file = file.to_string_lossy();
+        let args = ["config", "--file", file.as_ref(), "--show-scope", "--show-origin", "--null", "--list"];
+        let out = self.run(dir, &args, Kind::Read)?.ok()?;
+        parse(&out.stdout).map_err(|detail| GitError::Parse { command: "config".into(), detail })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -385,6 +518,25 @@ mod tests {
         assert!(!c.has_promisor());
         assert_eq!(parse(b"").unwrap(), Config::default());
         assert!(parse(b"local\0file:x\0").is_err());
+    }
+
+    #[test]
+    fn an_included_file_counts_where_it_is_included() {
+        let own = config(&[
+            ("global", "file:C:/Users/u/.gitconfig", "user.signingkey", Some("ABC")),
+            ("global", "file:C:/Users/u/.gitconfig", "commit.gpgsign", Some("true")),
+            ("global", "file:C:/Users/u/.gitconfig", "includeif.gitdir:C:/work/.path", Some(".gitconfig-work")),
+            ("global", "file:C:/Users/u/.gitconfig", "user.name", Some("Sam")),
+        ]);
+        let file = config(&[
+            ("command", "file:C:/Users/u/.gitconfig-work", "user.email", Some("sam@corp")),
+            ("command", "file:C:/Users/u/.gitconfig-work", "user.name", Some("Sam at work")),
+        ]);
+        let there = own.with_included(2, &file);
+        assert_eq!((there.get("user.email"), there.get("user.signingkey")), (Some("sam@corp"), Some("ABC")));
+        assert_eq!((there.bool("commit.gpgsign"), there.get("user.name")), (Some(true), Some("Sam")), "after it wins");
+        assert!(there.entries().iter().all(|e| e.scope == ConfigScope::Global));
+        assert_eq!(own.with_included(9, &file), own);
     }
 
     fn pin(pins: &[(String, String)], key: &str) -> Option<String> {
@@ -527,6 +679,64 @@ mod tests {
         assert_eq!(named_file(":(optional)sub/x", top, None), Some(top.join(native_path("sub/x"))));
         assert_eq!((named_file("", top, None), named_file("~/x", top, None)), (None, None));
         assert_eq!(files.iter().filter(|(_, own)| !*own).count(), 1);
+    }
+
+    #[test]
+    fn what_monolith_wrote_is_told_from_what_is_there() {
+        let top = Path::new(if cfg!(windows) { r"C:\r" } else { "/r" });
+        let roots = RepoRoots { top_level: top.into(), git_dir: top.join(".git"), common_dir: top.join(".git") };
+        let entries = [
+            ("global", "file:C:/Users/u/.gitconfig", "user.email", Some("global@x")),
+            ("local", "file:.git/config", "core.bare", Some("false")),
+            ("local", "file:.git/config", "user.email", Some("mine@x")),
+            ("local", "file:.git/config", "credential.https://h.helper", Some("")),
+            ("local", "file:.git/config", "credential.https://h.helper", Some("manager")),
+            ("local", "file:.git/config", "include.path", Some("../extra.inc")),
+            ("local", "file:.git/../extra.inc", "user.name", Some("Included")),
+        ];
+        let c = config(&entries);
+        let values =
+            |key: &str, v: &[&str]| KeyValues { key: key.into(), values: v.iter().map(|s| (*s).to_string()).collect() };
+        let written = Written {
+            applied: vec![values("user.email", &["mine@x"]), values("credential.https://h.helper", &["", "manager"])],
+            previous: vec![values("user.email", &["old@x"]), values("credential.https://h.helper", &[])],
+            lines: vec![],
+        };
+        assert_eq!(c.drift(&roots, &written), None);
+        assert!(c.holds(&roots, &written));
+        let base = c.without(&roots, &written);
+        assert_eq!(base.get("user.email"), Some("old@x"));
+        assert_eq!(base.all("credential.https://h.helper").count(), 0);
+        assert_eq!(base.get("user.name"), Some("Included"));
+        // A key somebody else changed counts as it is.
+        let changed = Written { applied: vec![values("user.email", &["other@x"])], ..written.clone() };
+        assert_eq!(c.drift(&roots, &changed).as_deref(), Some("user.email"));
+        assert!(!c.holds(&roots, &changed));
+        assert_eq!(c.without(&roots, &changed).get("user.email"), Some("mine@x"));
+        // Something that wins over the file: a file it includes, a worktree's own settings.
+        for (scope, origin) in [("local", "file:.git/../extra.inc"), ("worktree", "file:.git/config.worktree")] {
+            let mut more = entries.to_vec();
+            more.push((scope, origin, "user.email", Some("wins@x")));
+            assert_eq!(config(&more).drift(&roots, &written).as_deref(), Some("user.email"), "{scope}");
+            more.push((scope, origin, "user.email", Some("mine@x")));
+            assert_eq!(config(&more).drift(&roots, &written), None, "it says the same");
+        }
+        // The user's own setup.
+        assert_eq!(c.protected("user.email"), Some("global@x"));
+        assert_eq!(c.of_the_user().entries().len(), 1);
+    }
+
+    #[test]
+    fn the_users_own_setup_is_read_without_a_repositorys() {
+        let Some(git) = crate::testing::git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let c = git.user_config(tmp.path()).unwrap();
+        assert_eq!(c.get("user.email"), Some("test@example.invalid"));
+        assert!(c.entries().iter().all(|e| e.scope.is_protected()));
+        let file = tmp.path().join("work.inc");
+        std::fs::write(&file, "[user]\n\temail = work@x\n").unwrap();
+        assert_eq!(git.file_config(tmp.path(), &file).unwrap().get("user.email"), Some("work@x"));
+        assert!(git.file_config(tmp.path(), &tmp.path().join("no")).is_err());
     }
 
     #[test]
