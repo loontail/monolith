@@ -3,7 +3,8 @@
 
 use std::borrow::Cow;
 
-const MASK: &str = "[redacted]";
+/// What [`redact`] puts in a secret's place.
+pub const MASK: &str = "[redacted]";
 
 /// The shortest value of a `code=` or `state=` that is masked: an exit code or a chat's state
 /// is shorter, what an authorization page answers is longer.

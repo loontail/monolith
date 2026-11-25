@@ -548,6 +548,26 @@ impl Store {
         row.map(|(seq, item)| Ok((to_u64(seq, "event seq")?, item))).transpose()
     }
 
+    /// Keeps the newest `keep` events of `kind` in a session and deletes the older ones with
+    /// their search rows; returns how many went. For kinds a chat can produce without end
+    /// (hook runs). Like a purge it leaves holes in the numbering and never lowers the last
+    /// seq; the session's other events and its `last_event_at` stay.
+    pub fn cap_kind(&self, session: &SessionId, kind: &monolith_core::EventKind, keep: u32) -> Result<u64> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        self.write(|conn| {
+            let gone = conn
+                .prepare_cached(
+                    "DELETE FROM events
+                     WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                       AND seq <= (SELECT seq FROM events
+                                   WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                                   ORDER BY seq DESC LIMIT 1 OFFSET ?4)",
+                )?
+                .execute(params![session.as_str(), kind, kind_value, i64::from(keep)])?;
+            Ok(u64::try_from(gone).unwrap_or(u64::MAX))
+        })
+    }
+
     // Event log: append-only per session.
     /// Appends `event`, assigning the next per-session `seq` (written back into `event`).
     ///
