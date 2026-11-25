@@ -40,6 +40,7 @@ let unread: boolean;
 const CAPABILITIES = {
   ...{ tabs: true, identities: true, inPrivate: true, localPages: true, capture: true, endsWithApp: true },
   ...{ prompts: true, downloads: true, localWeb: true, devTools: true, smartScreen: true },
+  ...{ find: true, zoom: true, cutouts: true, contextMenu: true, localServers: true },
   ...{ runtimeServices: true, trustedInput: false, axTree: false, networkLog: false },
   ...{ responseBodies: false, isolatedWorld: false },
   ...{ find: true, zoom: true, cutouts: true, contextMenu: true, localServers: true },

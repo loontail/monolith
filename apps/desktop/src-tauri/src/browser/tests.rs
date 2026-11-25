@@ -1741,12 +1741,11 @@ fn sizes_stay_in_the_identitys_folder() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
     let store = store();
-    // One list for every run, as the database is: "Stay signed in" is the profile's.
+    // The list outlives a run, as the database does.
     let known = profiles(&["work1234", "home1234"]);
     let start = || {
         let engine = Arc::new(Counting::default());
-        let known = Arc::clone(&known);
-        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known, guard(&[], &[]))
+        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
             .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
         Arc::new(state)
     };
