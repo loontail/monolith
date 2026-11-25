@@ -25,7 +25,7 @@
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--lh-code)' },
     '.cm-content': { caretColor: 'var(--fg)', fontVariantLigatures: 'none' },
     '.cm-cursor': { borderLeftColor: 'var(--fg)', borderLeftWidth: '1.5px' },
-    '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
+    '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)', color: 'currentcolor' },
     '.cm-gutters': { backgroundColor: 'var(--ground)', color: 'var(--fg-faint)', border: 'none' },
     '&.cm-merge-a .cm-changedLine': { backgroundColor: 'var(--diff-del)' },
     '&.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--diff-add)' },
@@ -38,6 +38,7 @@
       color: 'var(--fg-muted)',
       fontFamily: 'var(--font-sans)',
       fontSize: 'var(--fs-caption)',
+      cursor: 'default',
     },
   });
 

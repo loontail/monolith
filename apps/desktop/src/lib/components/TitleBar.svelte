@@ -33,7 +33,7 @@
 >
   <div
     class={cn(
-      'flex shrink-0 items-center gap-1.5 pr-3 pl-2 transition-[width,background-color]',
+      'flex shrink-0 items-center gap-1.5 pr-3 pl-2',
       layout.sideBar && 'w-68 border-r border-line surface-side',
     )}
     data-measure={layout.sideBar ? 'title-left' : undefined}

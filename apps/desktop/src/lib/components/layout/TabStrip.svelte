@@ -181,7 +181,7 @@
       >
         {#if mark === 'needsYou'}
           <span class="grid size-3 shrink-0 place-items-center" title={t('mark.needsYou')}>
-            <span class="size-2 rounded-full bg-attention-fill"></span>
+            <span class="size-2 rounded-full dot-attention"></span>
           </span>
         {:else}
           <Icon class="size-3 shrink-0 text-faint" />

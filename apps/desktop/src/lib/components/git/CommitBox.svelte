@@ -74,7 +74,7 @@
   <div class={cn('flex shrink-0 items-center', multiline && 'justify-end')}>
     <button
       type="button"
-      class="flex h-7 items-center gap-1 rounded-l-sm bg-primary px-2.5 text-caption font-medium text-on-primary hover:bg-primary-hover disabled:opacity-40"
+      class="flex h-7 items-center gap-1 rounded-l-sm bg-primary px-2.5 text-caption font-medium text-on-primary transition-colors enabled:hover:bg-primary-hover disabled:opacity-40"
       disabled={!ready}
       title={staged === 0 && !amend ? t('git.commit.nothingStaged') : undefined}
       onclick={() => void commit()}
@@ -89,7 +89,7 @@
           <button
             {...props}
             type="button"
-            class="grid h-7 w-5 place-items-center rounded-r-sm border-l border-on-primary/20 bg-primary text-on-primary hover:bg-primary-hover"
+            class="grid h-7 w-5 place-items-center rounded-r-sm border-l border-on-primary/20 bg-primary text-on-primary transition-colors hover:bg-primary-hover"
             aria-label={t('git.commit.options')}
           >
             <ChevronDown class="size-3" />

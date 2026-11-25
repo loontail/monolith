@@ -11,7 +11,9 @@
 // It is not idempotent by nature (`rounded-md` becomes `rounded-sm`), so each class string is
 // rewritten in one pass and a file without any old colour, size, layer or motion name is left
 // alone. Run `prettier --write` on the result. Not handled, and reported instead: fixed colours
-// (`bg-white`, `text-[#…]`), arbitrary shadows and anything else that needs a decision.
+// (`bg-white`, `text-[#…]`), arbitrary shadows, the syntax variables that are gone (the blue of
+// `--syn-title` was a status letter's and a counter's: `text-attention` or `text-ok`) and anything
+// else that needs a decision.
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -101,7 +103,6 @@ const VARIABLES = {
 
 /** Utilities with a variable in brackets that have a name now. */
 const ARBITRARY = {
-  'text-[var(--syn-title)]': 'text-attention',
   'text-[var(--state-attention)]': 'text-attention',
   'text-[var(--state-error)]': 'text-error',
   'border-[var(--state-error)]': 'border-error',
@@ -357,7 +358,7 @@ export function rewriteSource(source, path) {
     const hit =
       /(?:^|[\s"'`:])((?:bg|text|border|ring|from|to)-(?:white|black)(?:\/\S+)?|\S+-\[(?:#|rgb|hsl|color)[^\s"'`]*|shadow-\[[^\s"'`]*|text-\[[0-9.]+em\]|rounded-\[[^\s"'`]*|uppercase)(?=[\s"'`]|$)/.exec(
         line,
-      );
+      ) ?? /(var\(--syn-(?:title|type|attr|tag|variable|meta)\))/.exec(line);
     if (hit) left.push(`${i + 1}: ${hit[1]}`);
   });
   return { code, left };

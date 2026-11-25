@@ -48,8 +48,87 @@ describe('colours', () => {
     expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
   });
 
+  it('of code stay on the editor’s selection', () => {
+    const rules = sources.flatMap((f) => [...f.text.matchAll(/'[^'\n]*::selection': \{([^}]*)\}/g)]);
+    expect(rules).toHaveLength(2);
+    for (const [rule, body] of rules) expect(body, rule).toContain("color: 'currentcolor'");
+  });
+
+  it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
+    const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
+    // Bars with their percentage beside them, and the Inbox count, which is text on amber.
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'InboxButton'];
+    expect([...new Set(bare)].sort()).toEqual(
+      filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
+    );
+  });
+
   it('follow one switch, data-theme: there is no dark class', () => {
     expect(hits(sources, /(?<![\w-])dark:[a-z-]|:global\(\.dark\)|\.dark\s|class="dark"/g)).toEqual([]);
+  });
+});
+
+describe('the base rules', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+
+  it('give placeholders and native controls the tokens, so no field or box needs a class for it', () => {
+    expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
+    expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
+    expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
+  });
+
+  it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
+    expect(theme).toMatch(
+      /prefers-reduced-motion: reduce\) {[^}]*animation-duration: 1ms !important;[^}]*transition-duration: 0s !important;/,
+    );
+    expect(
+      hits(components, /(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g),
+    ).toEqual([]);
+    expect(hits(sources, /behavior: ?'smooth'/g)).toEqual([]);
+    // A spinner turns once in 1.1 s, everywhere.
+    expect(theme).toContain('--animate-spin: spin 1.1s linear infinite;');
+    expect(hits(components, /\[animation-duration:/g)).toEqual([]);
+  });
+});
+
+describe('a selected row', () => {
+  it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
+    // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
+    const lists = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/cn\(|class=\{\[/g)]
+        .map((m) => {
+          const [open, close] = m[0] === 'cn(' ? ['(', ')'] : ['[', ']'];
+          const from = m.index + m[0].length;
+          let at = from;
+          for (let depth = 1; depth > 0 && at < text.length; at++)
+            depth += text[at] === open ? 1 : text[at] === close ? -1 : 0;
+          return { path, list: text.slice(from, at) };
+        })
+        .filter(
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+        ),
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    const tinted = lists.filter(
+      ({ list }) =>
+        !list.includes('hover:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+    );
+    expect(tinted.map((t) => t.path)).toEqual([]);
+  });
+});
+
+describe('a primary button', () => {
+  it('answers the pointer wherever it is drawn', () => {
+    const buttons = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
+        .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
+    );
+    expect(buttons.length).toBeGreaterThan(10);
+    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    expect(still.map((b) => b.path)).toEqual([]);
   });
 });
 
@@ -72,6 +151,29 @@ describe('text', () => {
     expect(small(walk(viewers, /\.css$/))).toEqual([]);
     // Relative sizes have a floor.
     expect(hits(stylesheets, /font-size:\s*(?!max\(12px)[0-9.]*[0-9](?:em|rem|%)/g)).toEqual([]);
+  });
+
+  it('of CodeMirror’s own is sized by the app: each of its percent sizes has a rule of ours', () => {
+    // An update that brings another one fails here: give it a rule in workspace/editor/setup.ts or
+    // workspace/lsp/features.ts, then list it.
+    const PERCENT: Readonly<Record<string, readonly string[]>> = {
+      autocomplete: ['90%', '50%'], // .cm-completionIcon, .cm-completionIcon-text:after
+      commands: [],
+      language: [],
+      lint: ['70%'], // .cm-diagnosticSource
+      'lsp-client': ['80%', '70%', '80%'], // documentation, signature number, rename's label
+      merge: [],
+      search: ['80%'], // .cm-search label
+      view: ['80%', '70%', '70%'], // .cm-dialog label, .cm-button, .cm-textfield
+    };
+    for (const [name, sizes] of Object.entries(PERCENT)) {
+      const code = readFileSync(
+        fileURLToPath(new URL(`../../node_modules/@codemirror/${name}/dist/index.js`, import.meta.url)),
+        'utf8',
+      );
+      const found = [...code.matchAll(/fontSize: "([0-9.]+(?:%|em))"/g)].map((m) => m[1]);
+      expect(found, name).toEqual(sizes);
+    }
   });
 });
 

@@ -92,7 +92,7 @@
               >
                 {r.short}
               </span>
-              {#if r.ahead > 0}<span class="flex shrink-0 items-center text-caption text-attention">
+              {#if r.ahead > 0}<span class="flex shrink-0 items-center text-caption text-ok">
                   <ArrowUp class="size-2.5" />{r.ahead}
                 </span>{/if}
               {#if r.behind > 0}<span class="flex shrink-0 items-center text-caption text-muted">

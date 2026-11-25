@@ -19,6 +19,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
   import { filterToken } from '$lib/commandPalette';
+  import { inMs } from '$lib/motion';
   import { layout, projects, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
@@ -216,7 +217,7 @@
 
   {#if expanded}
     <!-- The tree line runs under the folder icon's centre; chats sit to its right. -->
-    <ul transition:slide={{ duration: 150 }} class="mt-px mb-1.5 ml-[29.5px] border-l border-line pl-1.5">
+    <ul transition:slide={{ duration: inMs() }} class="mt-px mb-1.5 ml-[29.5px] border-l border-line pl-1.5">
       {#each list.shown as item (item.session.id)}
         <li><ChatRow {item} /></li>
       {:else}

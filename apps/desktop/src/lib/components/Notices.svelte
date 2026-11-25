@@ -8,6 +8,7 @@
   import { fly } from 'svelte/transition';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { inMs, outMs } from '$lib/motion';
   import { notices } from '$lib/stores';
   import { NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
   import { NOTICE_CARDS } from './notices/slots';
@@ -31,7 +32,8 @@
   {#each notices.items as notice (notice.id)}
     <div
       use:autoDismiss={notice}
-      transition:fly={{ y: 8, duration: 150 }}
+      in:fly={{ y: 8, duration: inMs() }}
+      out:fly={{ y: 8, duration: outMs() }}
       role={notice.kind === 'error' ? 'alert' : 'status'}
       class="pointer-events-auto flex items-start gap-2.5 rounded-md border border-line-strong surface-card py-2.5 pr-2 pl-3 text-base text-nav shadow-pop"
     >

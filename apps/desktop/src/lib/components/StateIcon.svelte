@@ -52,7 +52,7 @@
   {:else if state === 'interrupted'}
     <CirclePause class="size-3.5 text-muted" strokeWidth={2.25} />
   {:else if state === 'result'}
-    <span class="size-[7px] rounded-full bg-ok-fill"></span>
+    <span class="size-[7px] rounded-full dot-ok"></span>
   {:else}
     <span class="size-2 rounded-full border-[1.5px] border-faint"></span>
   {/if}

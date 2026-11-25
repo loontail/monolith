@@ -212,7 +212,15 @@ describe('contrast', () => {
       expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('marks are seen: their fill, or their inner edge, has 3:1', () => {
+  it('marks are seen: their fill, or the inner edge a dot draws, has 3:1', () => {
+    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    for (const name of ['attention', 'ok'])
+      expect(sheet).toMatch(
+        new RegExp(
+          String.raw`@utility dot-${name} \{\s+background-color: var\(--${name}-fill\);` +
+            String.raw`\s+box-shadow: inset 0 0 0 1px var\(--edge-${name}\);`,
+        ),
+      );
     for (const theme of themes) {
       const t = TOKENS[theme];
       const on = { ground: rgb(t.ground), side: rgb(t.side), card: rgb(t.card) };

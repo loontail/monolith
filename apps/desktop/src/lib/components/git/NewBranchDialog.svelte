@@ -80,7 +80,7 @@
             }
           }}
         />
-        <label class="flex cursor-pointer items-center gap-2 text-label text-nav">
+        <label class="flex items-center gap-2 text-label text-nav">
           <input type="checkbox" class="size-3.5 accent-primary" bind:checked={andSwitch} />
           {t('git.branch.switch')}
         </label>

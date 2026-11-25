@@ -277,7 +277,7 @@
           class="flex shrink-0 items-center gap-1.5 text-caption text-muted"
           title={status.upstream ?? ''}
         >
-          {#if status.ahead > 0}<span class="flex items-center text-attention">
+          {#if status.ahead > 0}<span class="flex items-center text-ok">
               <ArrowUp class="size-3" />{t('git.tab.toPush', { count: status.ahead })}
             </span>{/if}
           {#if status.behind > 0}<span class="flex items-center">

@@ -448,7 +448,7 @@
       {#if working && onStop}
         <button
           type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-opacity disabled:opacity-40"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-40"
           aria-label={t('composer.stop')}
           title={t('composer.stop')}
           disabled={stopping}
@@ -461,7 +461,7 @@
       {:else if sendAction}
         <button
           type="button"
-          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-label font-medium text-on-primary transition-opacity disabled:opacity-25"
+          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-label font-medium text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
           disabled={busy || disabled}
           data-send-action
           onclick={sendAction.run}
@@ -471,7 +471,7 @@
       {:else}
         <button
           type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-opacity disabled:opacity-25"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
           aria-label={sendLabel ?? t('composer.send')}
           title={sendLabel ?? t('composer.send')}
           disabled={!canSend || busy || disabled}

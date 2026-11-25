@@ -156,7 +156,7 @@
           </h3>
           <p class="flex min-h-8 min-w-0 items-center gap-1.5 px-4 text-label">
             <span
-              class="size-2 shrink-0 rounded-full {line.kind === 'waiting' ? 'bg-attention-fill' : 'bg-fg'}"
+              class="size-2 shrink-0 rounded-full {line.kind === 'waiting' ? 'dot-attention' : 'bg-fg'}"
               aria-hidden="true"
             ></span>
             <span class="shrink-0 font-medium text-fg">{nowText.label}</span>

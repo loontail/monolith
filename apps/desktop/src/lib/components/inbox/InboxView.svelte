@@ -60,7 +60,7 @@
                 data-inbox-row={chat.session.id}
                 onclick={() => open(chat)}
               >
-                <span class="size-2 shrink-0 rounded-full bg-attention-fill" aria-hidden="true"></span>
+                <span class="size-2 shrink-0 rounded-full dot-attention" aria-hidden="true"></span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-base text-fg">{headline(chat)}</span>
                   <span class="block truncate text-row text-muted">

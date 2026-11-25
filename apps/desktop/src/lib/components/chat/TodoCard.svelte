@@ -61,7 +61,7 @@
           <span
             class={cn(
               'mt-[3px] grid size-[14px] shrink-0 place-items-center rounded-full border',
-              todo.status === 'completed' && 'border-transparent bg-ok-fill text-ground',
+              todo.status === 'completed' && 'border-0 dot-ok text-ground',
               todo.status === 'in_progress' && 'border-fg',
               todo.status === 'pending' && 'border-line-strong',
             )}
