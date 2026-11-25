@@ -1,0 +1,228 @@
+<script lang="ts">
+  // The uncommitted changes of a checkout (docs/design/redesign/git.md 2.1): conflicts, changes and what
+  // is staged as cards, and the commit at the foot. The Changes panel and the Git tab's column are the
+  // same pane.
+  import { tick } from 'svelte';
+  import {
+    Button,
+    ContextMenu,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    PanelBody,
+    StickyFoot,
+  } from '$lib/components/ui';
+  import { Check, Minus, Plus } from '$lib/components/ui/icons';
+  import type { ChangeEntry } from '$lib/git/api';
+  import { entryKey, sameSource, sourceOf } from '$lib/git/changes';
+  import { fileTarget, openDiff, openFile } from '$lib/git/open';
+  import { PaneSelection } from '$lib/git/pane.svelte';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import CommitBlock from './CommitBlock.svelte';
+  import FileList from './FileList.svelte';
+  import FileMenu from './FileMenu.svelte';
+  import OpStrip from './OpStrip.svelte';
+
+  interface Props {
+    projectId: string;
+    repo: RepoState;
+    where: 'panel' | 'tab';
+  }
+
+  let { projectId, repo, where }: Props = $props();
+  const t = i18n.t;
+  const picked = new PaneSelection();
+
+  let lists = $state<HTMLElement>();
+  let groups = $derived(repo.groups);
+  let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
+  let empty = $derived(order.length === 0);
+  let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
+
+  const selected = (entry: ChangeEntry): boolean =>
+    picked.has(entry) || (repo.centre !== null && sameSource(sourceOf(entry), repo.centre.source));
+
+  function open(entry: ChangeEntry, event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey) picked.toggle(entry);
+    else if (event.shiftKey) picked.extend(entry, order);
+    else {
+      picked.only(entry);
+      if (!entry.folder) openDiff(projectId, repo, entry);
+    }
+  }
+
+  function edit(entry: ChangeEntry) {
+    const target = fileTarget(projectId, repo.view, entry.path);
+    if (target && entry.letter !== 'D' && !entry.folder && entry.submodule === null) openFile(target);
+  }
+
+  /** The row's button: it acts on every selected file of the group. */
+  function act(entry: ChangeEntry) {
+    const paths = picked.with(entry, order).map((e) => e.path);
+    if (entry.group === 'conflict') void repo.act({ op: 'markResolved', paths });
+    else if (entry.group === 'staged') repo.unstage(paths);
+    else repo.stage(paths);
+  }
+
+  const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: () => act(e) });
+  const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: () => act(e) });
+  const resolve = (e: ChangeEntry) => ({
+    label: t('git.files.resolved'),
+    icon: Check,
+    onclick: () => act(e),
+  });
+
+  // ---- The keys ----
+
+  const rows = () => [...(lists?.querySelectorAll<HTMLElement>('[data-file-row]') ?? [])];
+  const button = (row: HTMLElement | undefined) => row?.querySelector<HTMLElement>('button');
+  const entryOf = (row: Element | null | undefined) => {
+    const key = row instanceof HTMLElement ? row.dataset.fileRow : undefined;
+    return key === undefined ? undefined : order.find((e) => entryKey(e) === key);
+  };
+
+  async function onkeydown(event: KeyboardEvent) {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-file-row]') : null;
+    const entry = entryOf(row);
+    if (!row || !entry) return;
+    const ctrl = event.ctrlKey || event.metaKey;
+    const all = rows();
+    const at = all.indexOf(row);
+    const go = (to: number) => {
+      const next = all[Math.max(0, Math.min(all.length - 1, to))];
+      const found = entryOf(next);
+      if (!next || !found) return;
+      if (event.shiftKey) picked.extend(found, order);
+      else picked.only(found);
+      button(next)?.focus();
+    };
+    if (event.key === 'ArrowDown' && !ctrl) go(at + 1);
+    else if (event.key === 'ArrowUp' && !ctrl) go(at - 1);
+    else if (event.key === 'Home' && !ctrl) go(0);
+    else if (event.key === 'End' && !ctrl) go(all.length - 1);
+    else if (event.key === ' ' && !ctrl) {
+      event.preventDefault();
+      act(entry);
+      // The row went to another list: the focus stays in its place.
+      await tick();
+      const left = rows();
+      button(left[Math.min(at, left.length - 1)])?.focus();
+      return;
+    } else if (event.key === 'Delete' && entry.group !== 'conflict') {
+      const files = picked.with(entry, order);
+      void repo.act({
+        op: 'discard',
+        files: files.map(({ path, from, group, untracked }) => ({ path, from, group, untracked })),
+      });
+    } else if (ctrl && event.code === 'KeyA') picked.all(order);
+    else return;
+    event.preventDefault();
+  }
+
+  /** Tab comes back to the row that had the focus last. */
+  function onfocusin(event: FocusEvent) {
+    const on = event.target instanceof Element ? event.target.closest('[data-file-row]') : null;
+    if (!on) return;
+    for (const row of rows())
+      for (const b of row.querySelectorAll('button')) b.tabIndex = row === on ? 0 : -1;
+  }
+
+  // ---- The menu ----
+
+  let menu = $state.raw<ChangeEntry | null>(null);
+  function oncontextmenucapture(event: MouseEvent) {
+    const row = event.target instanceof Element ? event.target.closest('[data-file-row]') : null;
+    const entry = entryOf(row);
+    menu = entry ?? null;
+    if (!entry) {
+      // Beside the rows there is nothing to ask for.
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (!picked.has(entry)) picked.only(entry);
+  }
+</script>
+
+<PanelBody data-git-scroll data-git-pane={where} data-measure="git-pane">
+  {#if where === 'panel'}<OpStrip {projectId} {repo} look="notice" />{/if}
+  {#if repo.detail === null && repo.error}
+    <ErrorState
+      scale="row"
+      text={repo.error.message}
+      actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
+    />
+  {:else if repo.detail === null}
+    <LoadingState scale="row" />
+  {:else if empty}
+    <EmptyState scale="row" text={t('git.files.none')} />
+  {:else}
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <div
+            {...props}
+            bind:this={lists}
+            class="grid grid-cols-[minmax(0,1fr)] gap-[18px]"
+            {oncontextmenucapture}
+            {onkeydown}
+            {onfocusin}
+          >
+            {#if groups.conflicts.length > 0}
+              <FileList
+                label={t('git.files.conflicts')}
+                entries={groups.conflicts}
+                {selected}
+                action={resolve}
+                onopen={open}
+                ondblclick={edit}
+                first
+              />
+            {/if}
+            {#if groups.changes.length > 0}
+              <FileList
+                label={t('git.files.changes')}
+                entries={groups.changes}
+                {selected}
+                action={stage}
+                onopen={open}
+                ondblclick={edit}
+                {more}
+                first={groups.conflicts.length === 0}
+              >
+                {#snippet head()}
+                  <Button variant="ghost" size="sm" onclick={() => repo.stageAll()}>
+                    {t('git.files.stageAll')}
+                  </Button>
+                {/snippet}
+              </FileList>
+            {/if}
+            {#if groups.staged.length > 0}
+              <FileList
+                label={t('git.files.staged')}
+                entries={groups.staged}
+                {selected}
+                action={unstage}
+                onopen={open}
+                ondblclick={edit}
+                more={groups.changes.length === 0 ? more : undefined}
+                first={groups.conflicts.length === 0 && groups.changes.length === 0}
+              >
+                {#snippet head()}
+                  <Button variant="ghost" size="sm" onclick={() => repo.unstageAll()}>
+                    {t('git.files.unstageAll')}
+                  </Button>
+                {/snippet}
+              </FileList>
+            {/if}
+          </div>
+        {/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Content label={menu?.path}>
+        {#if menu}<FileMenu {projectId} {repo} entry={menu} entries={picked.with(menu, order)} />{/if}
+      </ContextMenu.Content>
+    </ContextMenu.Root>
+  {/if}
+  <StickyFoot>
+    <CommitBlock {repo} />
+  </StickyFoot>
+</PanelBody>

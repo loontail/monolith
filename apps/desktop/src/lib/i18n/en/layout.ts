@@ -7,7 +7,6 @@ export const layout = area(['layout.'], {
   'layout.tab.unsaved': 'Unsaved changes',
   'layout.tab.openHint': 'Open {path} in a tab (Ctrl+click keeps it open)',
   'layout.files': 'Files',
-  'layout.git': 'Git',
   'layout.search': 'Search',
   'layout.files.root': 'Folder',
   'layout.files.refresh': 'Look again',

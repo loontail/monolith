@@ -1,0 +1,156 @@
+<script lang="ts">
+  // Finding a branch to switch to, or making one (docs/design/redesign/git.md 2.9). `pick` only chooses:
+  // "Cherry-pick onto".
+  import { PickList, Popover } from '$lib/components/ui';
+  import { Branch, Check, Folder } from '$lib/components/ui/icons';
+  import type { LocalRef } from '$lib/git/api';
+  import { dashed, validName } from '$lib/git/names';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+
+  interface Props {
+    repo: RepoState;
+    mode: 'switch' | 'pick';
+    open?: boolean;
+    title?: string;
+    anchor?: HTMLElement | null;
+    offset?: number;
+    alignOffset?: number;
+    /** A local branch. */
+    onpick: (branch: LocalRef) => void;
+    /** A remote branch, by its remote and its name. */
+    onremote?: (remote: string, name: string) => void;
+    oncreate?: (name: string) => void;
+  }
+
+  let {
+    repo,
+    mode,
+    open = $bindable(false),
+    title,
+    anchor = null,
+    offset = 4,
+    alignOffset = 0,
+    onpick,
+    onremote,
+    oncreate,
+  }: Props = $props();
+  const t = i18n.t;
+  /** Rows of a group; what is typed finds the others. */
+  const MOST = 300;
+
+  let typed = $state('');
+  $effect(() => {
+    if (!open) return;
+    typed = '';
+    void repo.needRefs();
+  });
+
+  let text = $derived(typed.trim().toLocaleLowerCase());
+  const has = (name: string) => name.toLocaleLowerCase().includes(text);
+  let locals = $derived((repo.refs?.locals ?? []).filter((b) => has(b.name)).slice(0, MOST));
+  let remotes = $derived(
+    mode === 'pick'
+      ? []
+      : (repo.refs?.remotes ?? [])
+          .flatMap((group) =>
+            group.branches.map((b) => ({
+              remote: group.name,
+              name: b.name,
+              full: `${group.name}/${b.name}`,
+            })),
+          )
+          .filter((b) => has(b.full))
+          .slice(0, MOST),
+  );
+  let name = $derived(typed.trim());
+  let fresh = $derived(
+    mode === 'switch' &&
+      oncreate !== undefined &&
+      validName(name) &&
+      !(repo.refs?.locals ?? []).some((b) => b.name === name),
+  );
+
+  function done(run: () => void) {
+    open = false;
+    run();
+  }
+
+  /** While it is typed, a space of a new branch's name is a dash. */
+  function onbeforeinput(event: InputEvent & { currentTarget: HTMLInputElement }) {
+    if (mode !== 'switch' || event.data === null || !/\s/u.test(event.data)) return;
+    event.preventDefault();
+    event.currentTarget.setRangeText(
+      dashed(event.data),
+      event.currentTarget.selectionStart ?? typed.length,
+      event.currentTarget.selectionEnd ?? typed.length,
+      'end',
+    );
+    typed = event.currentTarget.value;
+  }
+</script>
+
+<Popover.Root bind:open>
+  <Popover.Content
+    width={340}
+    {anchor}
+    {offset}
+    {alignOffset}
+    label={title ?? t('git.branch')}
+    data-git-branches
+  >
+    {#if title}<Popover.Head {title} />{/if}
+    <PickList.Root bind:value={typed} label={title ?? t('git.branch')}>
+      <PickList.Field
+        placeholder={mode === 'switch' ? t('git.pick.field') : t('git.pick.fieldOnly')}
+        maxlength={255}
+        {onbeforeinput}
+      />
+      <PickList.List max={320}>
+        {#if repo.refs === null && repo.refsError}
+          <PickList.Failed text={repo.refsError.message} onretry={() => void repo.needRefs()} />
+        {:else if repo.refs === null}
+          <PickList.Loading />
+        {/if}
+        {#if locals.length > 0}
+          <PickList.Group label={t('git.local')}>
+            {#each locals as b (b.name)}
+              <PickList.Item
+                value="local {b.name}"
+                label={b.name}
+                icon={Branch}
+                onselect={() => done(() => onpick(b))}
+              >
+                {#snippet right()}
+                  {#if b.ahead}<span class="text-ok">↑</span>{/if}
+                  {#if b.behind}<span class="text-attention">↓</span>{/if}
+                  {#if b.worktree}<Folder size={13} />{/if}
+                  {#if b.current}<Check size={15} class="text-fg" />{/if}
+                {/snippet}
+              </PickList.Item>
+            {/each}
+          </PickList.Group>
+        {/if}
+        {#if remotes.length > 0}
+          <PickList.Group label={t('git.remote')}>
+            {#each remotes as b (b.full)}
+              <PickList.Item
+                value="remote {b.full}"
+                label={b.full}
+                icon={Branch}
+                onselect={() => done(() => onremote?.(b.remote, b.name))}
+              />
+            {/each}
+          </PickList.Group>
+        {/if}
+        <PickList.Empty />
+        {#if fresh}
+          <PickList.Add
+            label={t('git.pick.create', { name })}
+            onselect={() => done(() => oncreate?.(name))}
+          />
+        {/if}
+      </PickList.List>
+    </PickList.Root>
+  </Popover.Content>
+</Popover.Root>
