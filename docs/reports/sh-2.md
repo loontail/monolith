@@ -1,6 +1,6 @@
 # SH-2: title bar, tab strip, + menu, side bar, panel frame, centre (report)
 
-Date: 2026-11-25. Branch `task/sh-2`; `main` 48e57236 (AI-4, DS-1, DS-2, PT-1, BR-1, CT-2), `task/sh-1` 12b41594 and `task/ds-3` 73bd2f8c merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 2.1-2.7, 2.10, 2.13, 3, 8.
+Date: 2026-11-25. Branch `task/sh-2`; `main` 48e57236 (AI-4, DS-1, DS-2, PT-1, BR-1, CT-2), `task/sh-1` 12b41594 and `task/ds-3` 6cb40f33 merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 2.1-2.7, 2.10, 2.13, 3, 8.
 
 ## What is built
 
