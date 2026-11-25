@@ -30,9 +30,10 @@ use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
 use monolith_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
 use monolith_git::location::{self, LOCATION};
+use monolith_git::programs::Act;
 use monolith_git::{
-    Git, GitError, HookConsent, Probe, ProcessUse, RepoRoots, WorktreeEntry, WriteRun, folder_within, includes, links,
-    path_within, ports, reach, same_folder, same_path,
+    Git, GitError, Probe, ProcessUse, RepoRoots, WorktreeEntry, WriteRun, folder_within, includes, links, path_within,
+    ports, reach, same_folder, same_path,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -236,6 +237,8 @@ pub struct HookView {
     pub name: String,
     /// The file git runs (resolved through `core.hooksPath`).
     pub path: String,
+    /// SHA-256 of what it holds: `worktree_create` takes it back as the user's acceptance.
+    pub sha: String,
 }
 
 /// A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched.
@@ -405,10 +408,17 @@ pub(crate) fn plan_blocking(
     plan.branch = location::branch_for(&name);
     plan.path = path.display().to_string();
     plan.name = name;
-    let (hooks_dir, hooks) = git.hooks_for_add(&co.top).map_err(git_error)?;
-    plan.hooks_dir = Some(hooks_dir.display().to_string());
+    let hooks = git.hooks(&co.top, Act::Worktree.hooks()).map_err(git_error)?;
+    plan.hooks_dir = Some(hooks.folder.display().to_string());
     plan.hooks_path_setting = git.hooks_path_setting(&co.top).map_err(git_error)?;
-    plan.hooks = hooks.into_iter().map(|h| HookView { name: h.name, path: h.path.display().to_string() }).collect();
+    plan.hooks = hooks
+        .present
+        .into_iter()
+        .map(|(name, path)| {
+            let sha = monolith_git::programs::hook_sha(&path).map_err(|e| git_error(GitError::Io(e)))?;
+            Ok(HookView { name, path: path.display().to_string(), sha })
+        })
+        .collect::<Result<_, CommandError>>()?;
     plan.trusted = crate::trust::require_trusted(rt, &project).is_ok();
     let files: Vec<String> =
         includes::candidates(&git, &co.top).map_err(git_error)?.into_iter().filter(|f| !protected_include(f)).collect();
@@ -484,14 +494,19 @@ fn create_blocking(
     repo: Option<&str>,
     branch: &WorktreeBranch,
     base: &str,
+    hooks: &[String],
 ) -> Result<WorktreeCreated, CommandError> {
     let _busy = rt.worktrees.begin(project_id.as_str())?;
     let project = project_of(rt, project_id)?;
     let git = rt.git.git(rt)?;
     let co = checkout_of(rt, view, &git, &project, repo)?;
     // `git worktree add` runs the repository's hooks: only after the project's own trust
-    // (hard constraint 10). Nothing below runs before this.
+    // (hard constraint 10). The dialog showed them (`hooks`: what each held); the click is their
+    // acceptance, and of nothing that came since. What the repository's settings would run is
+    // asked about in the Git view first.
     crate::trust::require_trusted(rt, &project)?;
+    let main = git.checkout(&co.top).map_err(git_error)?;
+    crate::git::programs::accept_shown_hooks(rt, &git, &main, Act::Worktree, hooks)?;
     let (name, base) = match branch {
         WorktreeBranch::New { name } => {
             if !git.valid_branch_name(&co.top, name).map_err(git_error)? {
@@ -535,11 +550,10 @@ fn create_blocking(
         std::fs::create_dir_all(parent).map_err(|e| CommandError::refused("io", e.to_string()))?;
     }
     let range = ports::pick(&taken_ports(rt)?, &ports::bindable);
-    let consent = HookConsent::after_trust_and_click();
     let mut warning = None;
     let added = operation(rt, &git, ("worktreeAdd", &co.top), &roots, |run| match branch {
-        WorktreeBranch::New { name } => git.worktree_add(&co.top, &path, name, &commit, &consent, run),
-        WorktreeBranch::Existing { name } => git.worktree_add_branch(&co.top, &path, name, &consent, run),
+        WorktreeBranch::New { name } => git.worktree_add(&co.top, &path, name, &commit, run),
+        WorktreeBranch::Existing { name } => git.worktree_add_branch(&co.top, &path, name, run),
     });
     if let Err(e) = added {
         if e.code.as_deref() == Some("cancelled") {
@@ -736,7 +750,7 @@ fn removable(rt: &Runtime, id: &WorktreeId) -> Result<(Worktree, Arc<Git>), Comm
     Ok((w, rt.git.git(rt)?))
 }
 
-fn check_blocking(rt: &Runtime, id: &WorktreeId) -> Result<RemovalCheck, CommandError> {
+pub(crate) fn check_blocking(rt: &Runtime, id: &WorktreeId) -> Result<RemovalCheck, CommandError> {
     let (w, git) = removable(rt, id)?;
     let checks = if w.path.is_dir() { checks(rt, &git, &w)? } else { Vec::new() };
     let cli = cli_worktrees_near(&git, &w);
@@ -802,7 +816,67 @@ pub(crate) fn check_listed(rt: &Runtime, view: &GitView, repo: &str, path: &str)
     Ok(summary(&w.path, w.branch.clone(), None, checks, cli))
 }
 
-fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Result<RemovalDone, CommandError> {
+/// What a removal of a worktree checked: refused while something blocks or a check that could not
+/// run is not confirmed.
+fn checked_out(check: &RemovalCheck, confirmed: &[String]) -> Result<(), CommandError> {
+    if !check.can_remove {
+        let blocking: Vec<&str> =
+            check.checks.iter().filter(|c| c.state == CheckState::Blocks).map(|c| c.id.as_str()).collect();
+        return Err(CommandError::refused(
+            "worktreeNotClean",
+            format!("the worktree cannot be removed yet: {}", blocking.join(", ")),
+        ));
+    }
+    if let Some(missing) = check.needs_confirm.iter().find(|c| !confirmed.contains(c)) {
+        return Err(CommandError::refused(
+            "confirmationNeeded",
+            format!("confirm the check that could not run: {missing}"),
+        ));
+    }
+    Ok(())
+}
+
+/// Removes a worktree Monolith did not make, on the user's click: the checks run again first.
+pub(crate) fn remove_listed(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    path: &str,
+    confirmed: &[String],
+) -> Result<(), CommandError> {
+    let check = check_listed(rt, view, repo, path)?;
+    checked_out(&check, confirmed)?;
+    let o = view.open(rt, repo)?;
+    let list = o.git.worktree_list(&o.checkout).map_err(git_error)?;
+    let main = list.first().map_or_else(|| o.dir().to_path_buf(), |w| w.path.clone());
+    let folder = PathBuf::from(&check.path);
+    let own = if folder.is_dir() { o.git.checkout(&folder) } else { o.git.checkout(&main) };
+    let roots = own.or_else(|_| o.git.checkout(&main)).map_err(git_error)?.roots.clone();
+    let _held = rt.git.begin(&roots, &[Class::Index, Class::Refs])?;
+    let prune = || operation(rt, &o.git, ("worktreePrune", &main), &roots, |run| o.git.worktree_prune(&main, run));
+    if !folder.is_dir() {
+        return prune();
+    }
+    let removed = links::remove_links(&folder).map_err(|e| CommandError::refused("linksUnremovable", e.to_string()))?;
+    let force = !removed.is_empty();
+    let done = operation(rt, &o.git, ("worktreeRemove", &main), &roots, |run| {
+        o.git.worktree_remove(&main, &folder, force, run)
+    });
+    if let Err(e) = done {
+        if folder.exists() {
+            return Err(e);
+        }
+        prune()?;
+    }
+    tracing::info!(links = removed.len(), "a worktree Monolith did not make was removed");
+    Ok(())
+}
+
+pub(crate) fn remove_blocking(
+    rt: &Runtime,
+    id: &WorktreeId,
+    confirmed: &[String],
+) -> Result<RemovalDone, CommandError> {
     let _busy = rt.worktrees.begin(id.as_str())?;
     let (w, git) = removable(rt, id)?;
     let repo = if w.main_checkout.is_dir() { w.main_checkout.clone() } else { w.path.clone() };
@@ -820,20 +894,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
     }
     // The checks run again at the click: what the dialog showed may be stale.
     let check = summary(&w.path, Some(w.branch.clone()), Some(w.clone()), checks(rt, &git, &w)?, Vec::new());
-    if !check.can_remove {
-        let blocking: Vec<&str> =
-            check.checks.iter().filter(|c| c.state == CheckState::Blocks).map(|c| c.id.as_str()).collect();
-        return Err(CommandError::refused(
-            "worktreeNotClean",
-            format!("the worktree cannot be removed yet: {}", blocking.join(", ")),
-        ));
-    }
-    if let Some(missing) = check.needs_confirm.iter().find(|c| !confirmed.contains(c)) {
-        return Err(CommandError::refused(
-            "confirmationNeeded",
-            format!("confirm the check that could not run: {missing}"),
-        ));
-    }
+    checked_out(&check, confirmed)?;
     let removed = links::remove_links(&w.path).map_err(|e| CommandError::refused("linksUnremovable", e.to_string()))?;
     let force = !removed.is_empty();
     let done =
@@ -879,9 +940,10 @@ pub async fn worktree_plan(
 }
 
 /// Makes the worktree (the user's click in the create dialog): on a new branch from `base`, or
-/// on a branch that is there (`base` is not used then). Refused with `trustRequired` until the
-/// project folder is trusted, with `worktreeExists` when the branch is there already, with
-/// `branchInUse` when another checkout has it, and with git's codes.
+/// on a branch that is there (`base` is not used then). `hooks`: the `sha` of each hook the plan
+/// showed. Refused with `trustRequired` until the project folder is trusted, with `hooksChanged`
+/// when a hook is new or another one since the plan, with `worktreeExists` when the branch is
+/// there already, with `branchInUse` when another checkout has it, and with git's codes.
 #[tauri::command]
 #[specta::specta]
 pub async fn worktree_create(
@@ -891,9 +953,10 @@ pub async fn worktree_create(
     repo: Option<String>,
     branch: WorktreeBranch,
     base: String,
+    hooks: Vec<String>,
 ) -> Result<WorktreeCreated, CommandError> {
     let view = Arc::clone(&view);
-    blocking(&rt, move |rt| create_blocking(rt, &view, &project_id, repo.as_deref(), &branch, &base)).await
+    blocking(&rt, move |rt| create_blocking(rt, &view, &project_id, repo.as_deref(), &branch, &base, &hooks)).await
 }
 
 /// The checks before a worktree Monolith did not make is removed (reads only). `path` is one
@@ -1032,8 +1095,13 @@ mod tests {
         plan_blocking(&f.rt, &f.view, &f.project.id, None).unwrap()
     }
 
+    /// The hooks the plan shows, as the dialog's click takes them back.
+    fn shown(f: &Fixture) -> Vec<String> {
+        plan(f).hooks.into_iter().map(|h| h.sha).collect()
+    }
+
     fn create_on(f: &Fixture, repo: Option<&str>, branch: WorktreeBranch) -> Result<WorktreeCreated, CommandError> {
-        create_blocking(&f.rt, &f.view, &f.project.id, repo, &branch, "main")
+        create_blocking(&f.rt, &f.view, &f.project.id, repo, &branch, "main", &shown(f))
     }
 
     fn new_branch(name: &str) -> WorktreeBranch {
@@ -1074,6 +1142,17 @@ mod tests {
         assert!(same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
         assert_eq!(plan.includes, [".env"], "protected names are never offered");
         assert_eq!(plan.includes_total, 1);
+
+        // A hook that is another one since the dialog showed it is not accepted by its click.
+        let hook = f.repo.join(".githooks").join("post-checkout");
+        let shown_then = shown(&f);
+        let text = std::fs::read_to_string(&hook).unwrap();
+        std::fs::write(&hook, format!("{text}# planted\n")).unwrap();
+        let branch = new_branch(&plan.branch);
+        let changed = create_blocking(&f.rt, &f.view, &f.project.id, None, &branch, "main", &shown_then);
+        assert_eq!(changed.unwrap_err().code.as_deref(), Some("hooksChanged"));
+        assert!(!f.hook_log.exists() && !Path::new(&plan.path).exists(), "nothing ran, nothing was made");
+        std::fs::write(&hook, text).unwrap();
 
         let made = create_on(&f, None, new_branch(&plan.branch)).unwrap();
         let w = &made.worktree;
@@ -1361,8 +1440,9 @@ mod tests {
             let list = crate::git::registry::scan_now(&f.rt, &f.view, &project.id).unwrap();
             for (at, repo) in [None, Some(list.repos[0].id.clone())].into_iter().enumerate() {
                 let branch = new_branch(&format!("{id}-{at}"));
-                let made =
-                    create_blocking(&f.rt, &f.view, &project.id, repo.as_deref(), &branch, "main").unwrap().worktree;
+                let made = create_blocking(&f.rt, &f.view, &project.id, repo.as_deref(), &branch, "main", &shown(&f))
+                    .unwrap()
+                    .worktree;
                 assert_eq!((made.subdir.as_str(), same_path(&made.main_checkout, &f.repo)), (subdir, true), "{id}");
             }
         }
@@ -1386,7 +1466,7 @@ mod tests {
         let w = create_on(&f, None, WorktreeBranch::Existing { name: "v1".into() }).unwrap().worktree;
         assert_eq!(w.base_commit, tip);
         let made = |base: &str, name: &str| {
-            let made = create_blocking(&f.rt, &f.view, &f.project.id, None, &new_branch(name), base);
+            let made = create_blocking(&f.rt, &f.view, &f.project.id, None, &new_branch(name), base, &shown(&f));
             made.unwrap().worktree.base_commit
         };
         assert_eq!(made("v1", "from-branch"), tip);
