@@ -7,7 +7,7 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
-import { MAX_FRAME_BYTES, OutputBatcher } from './batch';
+import { frameOrTimer, MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
 import { findLinks } from './links';
 import { sizeFor } from './theme';
@@ -63,54 +63,178 @@ describe('terminal keys (brief 8.7)', () => {
 });
 
 describe('OutputBatcher', () => {
-  it('joins the chunks of one frame into a single write', () => {
+  /** A batcher whose frames, next tasks and parsed pieces the test drives. */
+  function batch(options: { hidden?: () => boolean } = {}) {
     const writes: Uint8Array[] = [];
     const frames: (() => void)[] = [];
-    const batcher = new OutputBatcher(
-      (d) => writes.push(d),
-      (run) => frames.push(run),
-    );
-    batcher.push(new Uint8Array([1, 2]).buffer);
-    batcher.push(new Uint8Array([3]).buffer);
-    batcher.push(new Uint8Array([]).buffer);
-    expect(frames).toHaveLength(1);
-    expect(writes).toHaveLength(0);
-    frames.shift()?.();
-    expect(writes).toEqual([new Uint8Array([1, 2, 3])]);
-    expect(batcher.pending).toBe(0);
+    const tasks: (() => void)[] = [];
+    const dones: (() => void)[] = [];
+    let parsed = 0;
+    const batcher = new OutputBatcher({
+      write: (data, done) => {
+        writes.push(data);
+        dones.push(done);
+      },
+      frame: (run) => frames.push(run),
+      soon: (run) => tasks.push(run),
+      parsed: (n) => (parsed += n),
+      ...options,
+    });
+    return {
+      batcher,
+      writes,
+      frames,
+      tasks,
+      dones,
+      frame: () => frames.shift()?.(),
+      task: () => tasks.shift()?.(),
+      done: () => dones.shift()?.(),
+      parsed: () => parsed,
+    };
+  }
+
+  it('joins the chunks of one frame into a single write', () => {
+    const b = batch();
+    b.batcher.push(new Uint8Array([1, 2]).buffer);
+    b.batcher.push(new Uint8Array([3]).buffer);
+    b.batcher.push(new Uint8Array([]).buffer);
+    expect(b.frames).toHaveLength(1);
+    expect(b.writes).toHaveLength(0);
+    b.frame();
+    expect(b.writes).toEqual([new Uint8Array([1, 2, 3])]);
+    expect(b.batcher.pending).toBe(0);
+    // Parsed, with nothing more to do: the next output waits for a frame again.
+    b.done();
+    expect([b.frames.length, b.tasks.length, b.parsed()]).toEqual([0, 0, 3]);
+    b.batcher.push(new Uint8Array([4]));
+    expect(b.frames).toHaveLength(1);
   });
 
-  it('spreads a flood over frames, in order', () => {
-    const writes: Uint8Array[] = [];
-    const frames: (() => void)[] = [];
-    const batcher = new OutputBatcher(
-      (d) => writes.push(d),
-      (run) => frames.push(run),
-    );
+  it('hands a flood over in pieces, in order, the next when the one before is parsed', () => {
+    const b = batch();
     const half = new Uint8Array(MAX_FRAME_BYTES / 2 + 1);
     half[0] = 7;
-    batcher.push(half);
-    batcher.push(new Uint8Array(MAX_FRAME_BYTES / 2 + 1));
-    batcher.push(new Uint8Array([9]));
-    frames.shift()?.();
-    expect(writes).toHaveLength(1);
-    expect(writes[0]?.[0]).toBe(7);
-    expect(frames).toHaveLength(1);
-    frames.shift()?.();
-    expect(writes).toHaveLength(2);
-    expect(writes[1]?.at(-1)).toBe(9);
-    expect(batcher.pending).toBe(0);
+    b.batcher.push(half);
+    b.batcher.push(new Uint8Array(MAX_FRAME_BYTES / 2 + 1));
+    b.batcher.push(new Uint8Array([9]));
+    b.frame();
+    expect(b.writes).toHaveLength(1);
+    expect(b.writes[0]?.[0]).toBe(7);
+    // What comes meanwhile waits: the terminal parses.
+    b.batcher.push(new Uint8Array([10]));
+    expect([b.frames.length, b.tasks.length, b.writes.length]).toEqual([0, 0, 1]);
+    b.done();
+    expect(b.parsed()).toBe(half.byteLength);
+    expect([b.frames.length, b.tasks.length]).toEqual([0, 1]);
+    b.task();
+    expect(b.writes).toHaveLength(2);
+    expect([...(b.writes[1]?.slice(-2) ?? [])]).toEqual([9, 10]);
+    expect(b.batcher.pending).toBe(0);
+    b.done();
+    expect(b.parsed()).toBe(2 * half.byteLength + 2);
   });
 
-  it('writes nothing after dispose', () => {
-    const write = vi.fn();
+  it('drops nothing while the page has no frames, and takes larger pieces then', () => {
+    let hidden = true;
+    const b = batch({ hidden: () => hidden });
+    const part = (n: number) => {
+      const bytes = new Uint8Array(MAX_FRAME_BYTES);
+      bytes[0] = n;
+      return bytes;
+    };
+    for (let n = 1; n <= 20; n++) b.batcher.push(part(n));
+    expect(b.batcher.pending).toBe(20 * MAX_FRAME_BYTES);
+    b.frame();
+    expect(b.writes[0]?.byteLength).toBe(MAX_HIDDEN_BYTES);
+    // On screen again: the pieces are a frame's, and the rest comes in order.
+    hidden = false;
+    for (let n = 0; n < 40 && b.batcher.pending > 0; n++) {
+      b.done();
+      b.task();
+    }
+    const firsts = b.writes.flatMap((w) =>
+      Array.from({ length: w.byteLength / MAX_FRAME_BYTES }, (_, i) => w[i * MAX_FRAME_BYTES]),
+    );
+    expect(firsts).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(b.writes.at(-1)?.byteLength).toBe(MAX_FRAME_BYTES);
+    // A chunk larger than a piece is handed over whole.
+    b.done();
+    b.batcher.push(new Uint8Array(2 * MAX_FRAME_BYTES));
+    b.frame();
+    expect(b.writes.at(-1)?.byteLength).toBe(2 * MAX_FRAME_BYTES);
+  });
+
+  it('a parse that ends within the write goes on', () => {
+    // xterm.js parses the first write after a key at once.
+    const writes: number[] = [];
+    const tasks: (() => void)[] = [];
+    const batcher = new OutputBatcher({
+      write: (data, done) => {
+        writes.push(data.byteLength);
+        done();
+      },
+      frame: (run) => tasks.push(run),
+    });
+    batcher.push(new Uint8Array(MAX_FRAME_BYTES));
+    batcher.push(new Uint8Array(5));
+    while (tasks.length > 0) tasks.shift()?.();
+    expect(writes).toEqual([MAX_FRAME_BYTES, 5]);
+  });
+
+  it('hands over everything before something else is written', () => {
+    const b = batch();
+    b.batcher.push(new Uint8Array([1]));
+    b.frame();
+    b.batcher.push(new Uint8Array([2]));
+    b.batcher.push(new Uint8Array([3]));
+    b.batcher.drain();
+    expect(b.writes.map((w) => [...w])).toEqual([[1], [2, 3]]);
+    b.batcher.drain();
+    expect(b.writes).toHaveLength(2);
+    b.done();
+    b.done();
+    expect(b.parsed()).toBe(3);
+    b.batcher.push(new Uint8Array([4]));
+    b.frame();
+    expect(b.writes).toHaveLength(3);
+  });
+
+  it('writes nothing after dispose, and says that nobody takes the rest in', () => {
+    const b = batch();
+    b.batcher.push(new Uint8Array([1, 2]));
+    b.frame();
+    b.batcher.push(new Uint8Array([3]));
+    b.batcher.dispose();
+    expect(b.parsed()).toBe(3);
+    b.done();
+    b.task();
+    b.frame();
+    b.batcher.push(new Uint8Array([4]));
+    b.batcher.drain();
+    b.batcher.dispose();
+    expect(b.writes).toHaveLength(1);
+    expect(b.parsed()).toBe(3);
+  });
+
+  it('the next frame, or a timer where none comes (a hidden page)', () => {
+    vi.useFakeTimers();
     const frames: (() => void)[] = [];
-    const batcher = new OutputBatcher(write, (run) => frames.push(run));
-    batcher.push(new Uint8Array([1]));
-    batcher.dispose();
-    frames.shift()?.();
-    batcher.push(new Uint8Array([2]));
-    expect(write).not.toHaveBeenCalled();
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    try {
+      const ran: string[] = [];
+      frameOrTimer(() => ran.push('frame'));
+      frames.shift()?.();
+      vi.runAllTimers();
+      expect(ran).toEqual(['frame']);
+      frameOrTimer(() => ran.push('timer'));
+      vi.runAllTimers();
+      frames.shift()?.();
+      expect(ran).toEqual(['frame', 'timer']);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });
 

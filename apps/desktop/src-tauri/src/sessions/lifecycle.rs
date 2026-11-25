@@ -345,6 +345,8 @@ pub async fn session_send(
             .collect(),
     };
     let profile = live.chat.profile_id().clone();
+    // A turn that begins while the app ends would be cut off unseen (quit.rs).
+    rt.check_not_ending()?;
     // At the profile cap (the send had to start the CLI; nothing was written), the oldest
     // idle chat of the same account makes room inside this click and the send runs once
     // more (automatic eviction, BT-10, L19).

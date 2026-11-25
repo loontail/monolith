@@ -1,0 +1,32 @@
+// How the app says a moment that may be on another day (docs/design/redesign/agents-inbox.md 2.0).
+
+import { describe, expect, it } from 'vitest';
+import { formatMoment } from './format';
+
+describe('formatMoment', () => {
+  const now = new Date(2026, 10, 25, 14, 0).getTime();
+  const at = (year: number, month: number, day: number, hour = 9, minute = 0) =>
+    formatMoment(new Date(year, month, day, hour, minute).getTime(), now);
+
+  it('is the time today, the day within six days, else the date', () => {
+    expect(at(2026, 10, 25, 20, 15)).toBe('20:15');
+    expect(at(2026, 10, 25, 0, 5)).toBe('00:05');
+    expect(at(2026, 10, 26)).toBe('Thu 09:00');
+    expect(at(2026, 10, 30)).toBe('Mon 09:00');
+    expect(at(2026, 11, 1, 23, 59)).toBe('Tue 23:59');
+    expect(at(2026, 11, 2)).toBe('2 Dec');
+    expect(at(2026, 11, 24, 20, 15)).toBe('24 Dec');
+    expect(at(2027, 10, 25)).toBe('25 Nov');
+  });
+
+  it('counts calendar days, past ones too', () => {
+    // Less than a day away, and still tomorrow.
+    expect(at(2026, 10, 26, 0, 1)).toBe('Thu 00:01');
+    expect(at(2026, 10, 24, 23, 59)).toBe('Tue 23:59');
+    expect(at(2026, 10, 18)).toBe('18 Nov');
+    // Over the end of daylight saving time, wherever the test runs.
+    const october = new Date(2026, 9, 20, 23, 30).getTime();
+    expect(formatMoment(new Date(2026, 9, 26, 0, 30).getTime(), october)).toBe('Mon 00:30');
+    expect(formatMoment(new Date(2026, 9, 27, 0, 30).getTime(), october)).toBe('27 Oct');
+  });
+});
