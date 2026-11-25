@@ -2,9 +2,8 @@
   // "Git: <project>" until GT-2 draws it: the repository the user was sent to (or the project's
   // own) in the earlier repository view, and every state in place: looking for repositories, a
   // failure with one action, a folder that is refused, no repository. It never hides itself.
-  import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import { Button } from '$lib/components/ui/button/index.js';
+  import { Button, Spinner, Tip } from '$lib/components/ui';
+  import { FolderGit2 } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import { orderRepos } from '$lib/git/model';
   import { pickedRepo, pickRepo, repoTarget } from '$lib/git/open';
@@ -51,15 +50,20 @@
         data-git-pick
       >
         {#each repos as repo (repo.id)}
-          <Button
-            size="sm"
-            variant={repo.path === picked.path ? 'secondary' : 'ghost'}
-            aria-pressed={repo.path === picked.path}
-            title={repo.path}
-            onclick={() => pickRepo(projectId, repo.path)}
-          >
-            <FolderGit2 class="size-3.5" />{repo.name}
-          </Button>
+          <Tip text={repo.path}>
+            {#snippet children({ props })}
+              <Button
+                {...props}
+                size="sm"
+                variant="ghost"
+                icon={FolderGit2}
+                pressed={repo.path === picked.path}
+                onclick={() => pickRepo(projectId, repo.path)}
+              >
+                {repo.name}
+              </Button>
+            {/snippet}
+          </Tip>
         {/each}
       </div>
     {/if}
@@ -90,6 +94,6 @@
   </div>
 {:else}
   <p class="flex h-full items-center justify-center gap-2 text-base text-muted" role="status">
-    <LoaderCircle class="size-4 animate-spin" />{t('shell.git.loading')}
+    <Spinner size={16} />{t('shell.git.loading')}
   </p>
 {/if}

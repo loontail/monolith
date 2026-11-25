@@ -8,7 +8,7 @@
 //   };
 //
 // The flags are those of apps/desktop/src/lib/dev/mocks (FLAGS, and the ones with a value in
-// index.ts). `tools`: `resize(width, height)` the window, `shot(name)` one more picture, and
+// index.ts). `tools`: `resize(width, height, scale?)` the window, `shot(name)` one more picture, and
 // `out(file)` a path beside the pictures. A new file is found by itself; nothing lists it.
 
 import { createRequire } from 'node:module';
