@@ -162,7 +162,14 @@ fn secret_at(rest: &str, prev: Option<char>) -> Option<(usize, usize)> {
     }
     if let Some(len) = starts_with_ci(rest, "password=") {
         let quoted_value = quoted(&rest[len..]).map(|(start, n)| (len + start, n));
-        return Some(quoted_value.unwrap_or_else(|| (len, run(len, |c| !c.is_whitespace()))));
+        // One pair of a list (`Server=db;Password=…;Timeout=3`, `…&password=…&page=2`) ends where
+        // the list's separator comes again; the credential protocol's line ends at its end.
+        let value = match prev {
+            Some(';') => run(len, |c| !c.is_whitespace() && c != ';'),
+            Some('&') => run(len, |c| !c.is_whitespace() && c != '&'),
+            _ => run(len, |c| !c.is_whitespace()),
+        };
+        return Some(quoted_value.unwrap_or((len, value)));
     }
     let name = starts_with_ci(rest, "token")?;
     if let Some(value) = rest[name..].strip_prefix('=') {
@@ -324,6 +331,9 @@ password=[redacted]
         assert_eq!(redact("password=p@ss/w0rd&x next"), "password=[redacted] next");
         assert_eq!(redact(r#"password="a b" next"#), r#"password="[redacted]" next"#);
         assert_eq!(redact("the password is wrong"), "the password is wrong");
+        // A pair of a connection string or a form keeps the pairs after it.
+        assert_eq!(redact("Server=db;Password=a&b;Timeout=3"), "Server=db;Password=[redacted];Timeout=3");
+        assert_eq!(redact("user=sam&password=a;b&page=2"), "user=sam&password=[redacted]&page=2");
     }
 
     #[test]

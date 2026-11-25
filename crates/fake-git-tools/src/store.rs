@@ -119,15 +119,21 @@ pub fn mint(store: &mut Store, login: &str, oauth: bool) -> String {
     format!("{kind}-{login}-{}", store.minted)
 }
 
-/// The login a token of [`mint`] is of, and whether it is one of a browser sign-in.
+/// The login a token of [`mint`] is of, and whether it is one of a browser sign-in. A token
+/// `fakeapi-<login>-<n>` stands for an API token of Bitbucket Cloud ([`is_api_token`]).
 pub fn login_of(token: &str) -> Option<(String, bool)> {
     let (oauth, rest) = match token.strip_prefix("fakeoauth-") {
         Some(rest) => (true, rest),
-        None => (false, token.strip_prefix("fake-")?),
+        None => (false, token.strip_prefix("fake-").or_else(|| token.strip_prefix("fakeapi-"))?),
     };
     let (login, n) = rest.rsplit_once('-')?;
     let plain = !login.is_empty() && login.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
     (plain && n.parse::<u64>().is_ok()).then(|| (login.to_string(), oauth))
+}
+
+/// A Bitbucket Cloud API token: its interface takes it only with the account's e-mail.
+pub fn is_api_token(token: &str) -> bool {
+    token.starts_with("fakeapi-") && login_of(token).is_some()
 }
 
 /// The user's answer: `<user>:<password>` of `FAKE_GCM_ANSWER`, else of the store.
@@ -147,6 +153,8 @@ mod tests {
         let token = mint(&mut store, "sam-x", false);
         assert_eq!(login_of(&token), Some(("sam-x".into(), false)));
         assert_eq!(login_of(&mint(&mut store, "sam", true)), Some(("sam".into(), true)));
+        assert_eq!(login_of("fakeapi-sam-3"), Some(("sam".into(), false)));
+        assert!(is_api_token("fakeapi-sam-3") && !is_api_token("fake-sam-3") && !is_api_token("fakeapi-"));
         for bad in ["fake-", "fake-sam", "fake-sa m-1", "ghp_x", "fake--1"] {
             assert_eq!(login_of(bad), None, "{bad}");
         }

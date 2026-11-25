@@ -91,6 +91,10 @@ fn get() -> ExitCode {
     let (protocol, host, path, user) = (field("protocol"), field("host"), field("path"), field("username"));
     let url = format!("{protocol}://{host}");
     let ns = namespace(&url);
+    // A look that cannot renew what it keeps (`FAKE_GCM_QUIET_FAIL=1`).
+    if !may_ask(&url) && std::env::var("FAKE_GCM_QUIET_FAIL").is_ok_and(|v| v == "1") {
+        return refuse("Failed to renew the sign-in: the network went away");
+    }
     let of_it = |e: &Entry| {
         e.namespace == ns
             && e.protocol == protocol
@@ -196,7 +200,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("--browser") => {
-            // The browser a sign-in opened: it outlives the sign-in.
+            // The browser a sign-in opened: it says it is there (`<file>.started`), and outlives
+            // the sign-in.
+            if let Some(mark) = args.get(1) {
+                let _ = std::fs::write(format!("{mark}.started"), "the browser is there");
+            }
             std::thread::sleep(Duration::from_millis(1500));
             if let Some(mark) = args.get(1) {
                 let _ = std::fs::write(mark, "the browser ran on");

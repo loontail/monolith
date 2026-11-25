@@ -10,17 +10,20 @@ use std::time::{Duration, Instant};
 
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
+use std::path::PathBuf;
+
 use monolith_core::git_profile::{MAX_GIT_HOSTS, host_address};
-use monolith_core::{GitHost, GitHostId, GitProfileId, HostKind, HostState, SignInMethod, SshAuth};
-use monolith_git::CancelToken;
+use monolith_core::{GitHost, GitHostId, GitProfileId, HostKind, SignInMethod, SshAuth, SshKeyRef};
 use monolith_git::credential::{SIGN_IN_LIMIT, Secret};
+use monolith_git::remote_url::RemoteUrl;
 use monolith_git::signin::{self, FlowAnswer, FlowEvent, FlowIo, SignedIn, Start};
 use monolith_git::ssh::Ssh;
+use monolith_git::{ActAs, CancelToken};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use super::hosts::{Hosts, address_error};
+use super::hosts::{Hosts, address_error, draft_host, drop_account_emails, on_host, switched};
 use super::import::random;
 use super::profiles::GitHostView;
 use super::{GitIdentities, lock};
@@ -75,8 +78,9 @@ pub enum SignInAnswer {
     UseActual,
 }
 
-/// What the dialog asks to connect. `token` is the only secret, and is never shown or kept.
-#[derive(Clone, Deserialize, specta::Type)]
+/// What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+/// kept (no `Clone`).
+#[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectRequest {
     pub kind: HostKind,
@@ -108,11 +112,20 @@ impl std::fmt::Debug for ConnectRequest {
     }
 }
 
-/// "Sign in again" (with a new token: "Replace token").
-#[derive(Clone, Default, Deserialize, specta::Type)]
+/// "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+/// and only then stops using the way before).
+#[derive(Default, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AgainRequest {
     pub token: Option<String>,
+    /// A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+    /// out: the one the host has.
+    pub user: Option<String>,
+    /// Another way to sign in than the host's (opened because a sign-in cannot list pull
+    /// requests: Access token).
+    pub method: Option<SignInMethod>,
+    /// That way is an SSH key: which, by its fingerprint.
+    pub ssh_key_id: Option<String>,
     #[serde(default)]
     pub device: bool,
 }
@@ -121,8 +134,9 @@ impl std::fmt::Debug for AgainRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AgainRequest")
             .field("token", &self.token.as_ref().map(|t| t.len()))
+            .field("method", &self.method)
             .field("device", &self.device)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -203,16 +217,32 @@ pub(super) struct Plan {
     pub profile: GitProfileId,
     pub host: GitHost,
     pub start: Start,
-    pub again: bool,
+    /// "Sign in again": the host as it is kept until this one signs in.
+    pub before: Option<GitHost>,
+    /// A repository of a host of unknown kind, read to check the sign-in.
+    pub probe: Option<String>,
 }
 
 fn refused(code: &str, words: &str) -> CommandError {
     CommandError::refused(code, words)
 }
 
-/// A token as it came: a secret from now on, never empty.
+/// What a sign-in found, on a host row as it is now: the row's own choices (its commit e-mail,
+/// its place) stay, but an address of another account than the one signed in now.
+fn take_sign_in(row: &mut GitHost, signed: &GitHost) {
+    let before = row.clone();
+    *row = GitHost { commit_email: row.commit_email.clone(), position: row.position, ..signed.clone() };
+    drop_account_emails(row, &before);
+}
+
+/// A token as it came: a secret from now on, never empty. It is trimmed in its own buffer,
+/// which the secret takes over: no copy of it is left.
 fn secret(token: Option<String>) -> Option<Secret> {
-    token.map(|t| Secret::from_typed(t.trim().to_string())).filter(|s| !s.is_empty())
+    let mut text = token?;
+    text.truncate(text.trim_end().len());
+    let start = text.len() - text.trim_start().len();
+    text.drain(..start);
+    Some(Secret::from_typed(text)).filter(|s| !s.is_empty())
 }
 
 impl GitIdentities {
@@ -231,31 +261,18 @@ impl GitIdentities {
             return Err(refused("tooManyHosts", "no more hosts fit"));
         }
         let checked = host_address(request.kind, &request.address).map_err(address_error)?;
-        let options = self.host_options(Some(git), profile, request.kind, &checked.address)?;
-        if !options.methods.contains(&request.method) {
-            let code = match request.method {
-                SignInMethod::CredentialManager => "noCredentialManager",
-                SignInMethod::GitlabCli if self.glab_taken(git, &act, &checked.address) => "glabTaken",
-                _ => "methodUnavailable",
-            };
-            return Err(refused(code, "this way to sign in is not on this computer"));
-        }
-        let same = |h: &&GitHost| {
-            h.kind == request.kind && h.address.eq_ignore_ascii_case(&checked.address) && h.method == request.method
-        };
+        // A profile has a host of a kind at an address once (the table's own key): another way
+        // to sign in to it is "Sign in again" with that way, before any program starts.
+        let same = |h: &&GitHost| h.kind == request.kind && h.address.eq_ignore_ascii_case(&checked.address);
         if act.hosts.iter().any(|h| same(&h)) {
             return Err(refused("hostExists", &format!("{} is already connected", checked.address)));
         }
+        let options = self.host_options(Some(git), profile, request.kind, &checked.address)?;
+        if !options.methods.contains(&request.method) {
+            return Err(self.method_refused(git, &act, request.method, &checked.address));
+        }
         let key = match (&request.ssh_key_id, request.method) {
-            (Some(id), SignInMethod::SshKey) => {
-                let home = self.ssh_home(git).ok_or_else(|| refused("sshFailed", "no home folder"))?;
-                let tools = self.tools(git);
-                let ssh = Ssh { git, tools: &tools, home: &home, cwd: &self.paths.git() };
-                let found = ssh.keys().map_err(git_error)?.into_iter().find(|k| k.fingerprint == *id);
-                let found = found.ok_or_else(|| CommandError::not_found("no such SSH key"))?;
-                let path = found.path.ok_or_else(|| refused("keyInAgent", "the agent alone holds this key"))?;
-                Some((path, found.fingerprint))
-            }
+            (Some(id), SignInMethod::SshKey) => Some(self.key_file(git, id)?),
             _ => None,
         };
         if let Some(account) = &request.account
@@ -263,53 +280,105 @@ impl GitIdentities {
         {
             return Err(refused("accountUnknown", "no such account is signed in"));
         }
-        let check = match (&request.repo, request.kind) {
-            (Some(repo), HostKind::Https) => {
-                let o = view.open(rt, repo)?;
-                let branch = monolith_git::identity::branch_of(&o.checkout.roots);
-                self.push_plan(&o.git, &o.checkout, branch.as_deref()).map(|p| p.address)
-            }
-            _ => None,
-        };
         let usual = act.profile.machine || request.account.is_some();
         let host = GitHost {
             id: GitHostId::from_random(random()),
-            profile_id: act.profile.id.clone(),
-            kind: request.kind,
-            flavour: None,
-            address: checked.address,
-            method: request.method,
             machine_sign_in: usual,
-            username: None,
-            user_id: None,
-            credential_user: None,
-            commit_email: None,
-            account_email: None,
             ssh: (request.method == SignInMethod::SshKey).then(|| SshAuth {
                 user: checked.ssh_user.unwrap_or_else(|| "git".into()),
                 port: checked.ssh_port,
                 key: None,
             }),
-            api: monolith_core::ApiAccess::Unknown,
-            state: HostState::SignedOut,
-            checked_at: None,
-            position: act.hosts.iter().map(|h| h.position.saturating_add(1)).max().unwrap_or(0),
+            ..draft_host(&act, request.kind, &checked.address, request.method)
         };
+        // A host of unknown kind is checked by reading the repository whose "Sign in" opened
+        // the dialog: its push address, which must be on that host.
+        let probe = match (&request.repo, request.kind) {
+            (Some(repo), HostKind::Https) => {
+                let o = view.open(rt, repo)?;
+                let branch = monolith_git::identity::branch_of(&o.checkout.roots);
+                let address = self.push_plan(&o.git, &o.checkout, branch.as_deref()).map(|p| p.address);
+                address.filter(|a| on_host(&RemoteUrl::parse(a), &host))
+            }
+            _ => None,
+        };
+        if request.kind == HostKind::Https && probe.is_none() {
+            return Err(refused("repoUnknown", "no repository of this host to check the sign-in with"));
+        }
         let start = Start::Connect {
             token: secret(request.token),
             user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
             account: request.account,
             device: request.device,
             key,
-            check,
         };
-        Ok(Plan { profile: act.profile.id, host, start, again: false })
+        Ok(Plan { profile: act.profile.id, host, start, before: None, probe })
     }
 
-    pub(super) fn plan_again(&self, id: &GitHostId, request: AgainRequest) -> Result<Plan, CommandError> {
-        let (act, host) = self.host_of(id)?;
-        let start = Start::Again { token: secret(request.token), device: request.device };
-        Ok(Plan { profile: act.profile.id, host, start, again: true })
+    /// Why a way to sign in is not offered.
+    fn method_refused(
+        &self,
+        git: &monolith_git::Git,
+        act: &ActAs,
+        method: SignInMethod,
+        address: &str,
+    ) -> CommandError {
+        let code = match method {
+            SignInMethod::CredentialManager => "noCredentialManager",
+            SignInMethod::GitlabCli if self.glab_taken(git, act, address) => "glabTaken",
+            _ => "methodUnavailable",
+        };
+        refused(code, "this way to sign in is not on this computer")
+    }
+
+    /// An SSH key of this computer by its fingerprint: its private half's file.
+    fn key_file(&self, git: &monolith_git::Git, id: &str) -> Result<(PathBuf, String), CommandError> {
+        let home = self.ssh_home(git).ok_or_else(|| refused("sshFailed", "no home folder"))?;
+        let tools = self.tools(git);
+        let ssh = Ssh { git, tools: &tools, home: &home, cwd: &self.paths.git() };
+        let found = ssh.keys().map_err(git_error)?.into_iter().find(|k| k.fingerprint == id);
+        let found = found.ok_or_else(|| CommandError::not_found("no such SSH key"))?;
+        let path = found.path.ok_or_else(|| refused("keyInAgent", "the agent alone holds this key"))?;
+        Ok((path, found.fingerprint))
+    }
+
+    /// "Sign in again", "Check", "Replace token", or signing in another way.
+    pub(super) fn plan_again(
+        &self,
+        git: &monolith_git::Git,
+        id: &GitHostId,
+        request: AgainRequest,
+    ) -> Result<Plan, CommandError> {
+        let (act, before) = self.host_of(id)?;
+        let mut host = before.clone();
+        if let Some(method) = request.method.filter(|m| *m != before.method) {
+            let options = self.host_options(Some(git), &act.profile.id, before.kind, &before.address)?;
+            if !options.methods.contains(&method) {
+                return Err(self.method_refused(git, &act, method, &before.address));
+            }
+            host = switched(&act, &before, method);
+        }
+        if let Some(id) = request.ssh_key_id.as_deref().filter(|_| host.method == SignInMethod::SshKey) {
+            let (path, fingerprint) = self.key_file(git, id)?;
+            let mut auth = host.ssh.clone().unwrap_or(SshAuth { user: "git".into(), port: None, key: None });
+            auth.key = Some(SshKeyRef { path: path.to_string_lossy().into_owned(), fingerprint });
+            host.ssh = Some(auth);
+        }
+        let tools = self.tools(git);
+        let user = self.user_config(git)?;
+        if self.reaches_real_manager(&user, &act, &host, &tools) {
+            return Err(refused("noCredentialManager", "a debug build never asks the real Credential Manager"));
+        }
+        let probe = self.probe_of(git, &act, &host);
+        if host.kind == HostKind::Https && probe.is_none() {
+            return Err(refused("repoUnknown", "no repository of this host to check the sign-in with"));
+        }
+        let start = Start::Again {
+            token: secret(request.token),
+            user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
+            device: request.device,
+        };
+        Ok(Plan { profile: act.profile.id, host, start, before: Some(before), probe })
     }
 
     /// Starts a sign-in; its events go to `sink`. Refused while another one runs.
@@ -349,19 +418,19 @@ impl GitIdentities {
                 })
             };
             let ended = me.run_flow(&rt, &view, plan, by, &dialog);
+            cancel.cancel();
+            let _ = watch.join();
+            // The next sign-in may start once the dialog hears how this one ended.
+            *lock(&me.flows.running) = None;
+            me.flows.ended.notify_all();
             match ended {
                 Ok(host) => sink.send(SignInEvent::Done { host: Box::new(host) }),
-                Err(e) if timed_out.load(Ordering::SeqCst) => {
-                    let _ = e;
+                Err(_) if timed_out.load(Ordering::SeqCst) => {
                     sink.send(SignInEvent::Failed { code: "signInTimeout".into(), message: String::new() });
                 }
                 Err(e) if e.code == "cancelled" => {}
                 Err(e) => sink.send(SignInEvent::Failed { code: e.code, message: e.message }),
             }
-            cancel.cancel();
-            let _ = watch.join();
-            *lock(&me.flows.running) = None;
-            me.flows.ended.notify_all();
         });
         if let Err(e) = spawned {
             *lock(&self.flows.running) = None;
@@ -374,7 +443,9 @@ impl GitIdentities {
         Ok(id)
     }
 
-    /// The sign-in, then what it changes: the host row, the profile's repositories.
+    /// The sign-in, then what it changes: the host row (only its sign-in, so that a change of
+    /// the row made meanwhile stays), the profile's repositories, and the sign-in before when
+    /// this one is kept elsewhere (another account, another way).
     fn run_flow(
         &self,
         rt: &Arc<Runtime>,
@@ -392,22 +463,54 @@ impl GitIdentities {
         act.hosts.push(plan.host.clone());
         let tools = self.tools(&git);
         let user = self.user_config(&git).map_err(fail)?;
-        let places = self.places(&git);
+        let places = self.places(&git, &act);
         let client = self.client(&git).map_err(fail)?;
-        let mut t = self.target(&git, &tools, &user, &act, &plan.host, &places);
+        let mut t = self.target(&git, &tools, &user, &act, &plan.host, &places, plan.probe.as_deref());
         t.parent = self.parent_window();
-        tracing::info!(profile = %plan.profile, kind = ?plan.host.kind, method = ?plan.host.method, again = plan.again, "a Git host signs in");
-        let SignedIn { host: mut signed } = signin::sign_in(&t, plan.start, dialog, &Hosts(client))?;
-        signed.checked_at = Some(now());
+        let again = plan.before.is_some();
+        tracing::info!(profile = %plan.profile, kind = ?plan.host.kind, method = ?plan.host.method, again, "a Git host signs in");
         let db = self.store.database().map_err(|e| fail(e.into()))?;
-        db.upsert_git_host(&signed).map_err(|e| fail(e.into()))?;
+        let signed = match signin::sign_in(&t, plan.start, dialog, &Hosts(client)) {
+            Ok(SignedIn { host }) => host,
+            Err(e) => {
+                // What was kept may have changed on the way: the next look at the row is due.
+                if let Some(old) = &plan.before
+                    && let Err(e) = db.update_git_host(&old.id, |row| row.checked_at = None)
+                {
+                    tracing::warn!(error = %e, "a Git host's look could not be made due");
+                }
+                return Err(e);
+            }
+        };
+        let signed = GitHost { checked_at: Some(now()), ..signed };
+        let kept = match &plan.before {
+            None => db.upsert_git_host(&signed).map(|()| Some(signed.clone())),
+            Some(old) => db.update_git_host(&old.id, |row| take_sign_in(row, &signed)),
+        };
+        let kept = kept.map_err(|e| fail(e.into()))?;
+        let Some(kept) = kept else {
+            // Disconnected meanwhile: what signed in goes again.
+            if signed.own_sign_in()
+                && let Err(e) = self.sign_out_host(&git, &act, &signed)
+            {
+                tracing::warn!(code = e.code.as_str(), "a sign-in of a host that went could not be ended");
+            }
+            return Err(signin::FlowError::new("cancelled", ""));
+        };
+        // The sign-in before, kept elsewhere, ends: nothing would end it later.
+        if let Some(old) = plan.before.as_ref().filter(|old| old.own_sign_in() && !signin::same_place(old, &kept)) {
+            match self.sign_out_host(&git, &before, old) {
+                Ok(how) => tracing::info!(host = %old.id, ?how, "the sign-in a Git host had before ended"),
+                Err(e) => tracing::warn!(code = e.code.as_str(), "the sign-in a Git host had before could not end"),
+            }
+        }
         self.make_folders(&plan.profile);
         if let Err(e) = self.hosts_changed(&git, view, &before, &plan.profile) {
             tracing::warn!(error = %e, "a profile's repositories could not follow its new host");
         }
-        tracing::info!(profile = %plan.profile, host = %signed.id, "a Git host signed in");
+        tracing::info!(profile = %plan.profile, host = %kept.id, "a Git host signed in");
         super::follow_chats(rt, by);
-        Ok(GitHostView::of(&signed))
+        Ok(GitHostView::of(&kept))
     }
 
     /// Gives the user's answer to the sign-in that asked.
@@ -483,8 +586,8 @@ pub async fn git_host_again(
     let by = UserAction::clicked("git_host_again");
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
-        rt.git.find(&rt).map_err(git_error)?;
-        let plan = rt.git_identities.plan_again(&host_id, request)?;
+        let git = rt.git.find(&rt).map_err(git_error)?;
+        let plan = rt.git_identities.plan_again(&git, &host_id, request)?;
         rt.git_identities.start_flow(&rt, &view, plan, by, Box::new(on_event))
     })
     .await
@@ -512,4 +615,14 @@ pub async fn git_host_flow_cancel(rt: State<'_, Arc<Runtime>>, flow_id: u32) -> 
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_typed_token_is_trimmed_in_its_own_buffer() {
+        let kept = super::secret(Some("  ghp_example-1 \n".into()));
+        assert_eq!(kept.as_ref().map(|s| s.reveal()), Some("ghp_example-1"));
+        assert!(super::secret(Some(" \t ".into())).is_none() && super::secret(None).is_none());
+    }
 }

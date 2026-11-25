@@ -152,13 +152,18 @@ impl Cli<'_> {
 
     /// The login the folder is signed in to `host` with; `None` when it is not.
     pub fn status(&self, host: &str) -> Result<Option<String>, GitError> {
+        Ok(self.logins(host)?.active)
+    }
+
+    /// Every login the folder has for `host`, and the one it uses.
+    pub fn logins(&self, host: &str) -> Result<Logins, GitError> {
         Self::checked(host)?;
         let out = self.git.execute(self.spec(&["auth", "status", "--hostname", host]))?;
         let said = text::clean(&format!("{}\n{}", out.text(), out.stderr));
-        Ok(read_login(&said, host))
+        Ok(read_logins(&said, host))
     }
 
-    /// Signs the folder out of `host` (gh: the one login).
+    /// Signs the folder out of `host` (gh: the one login; it then uses another one it has).
     pub fn logout(&self, host: &str, user: Option<&str>) -> Result<(), GitError> {
         Self::checked(host)?;
         let mut args = vec!["auth", "logout", "--hostname", host];
@@ -169,6 +174,16 @@ impl Cli<'_> {
             args.extend(["--user", user]);
         }
         let out = self.git.execute(self.spec(&args))?;
+        if out.success() { Ok(()) } else { Err(failed(self.exe_name(), &out)) }
+    }
+
+    /// gh: the folder uses another of its logins for `host`.
+    pub fn switch(&self, host: &str, user: &str) -> Result<(), GitError> {
+        Self::checked(host)?;
+        if self.kind != CliKind::Github || !plain_word(user) {
+            return Err(GitError::Invalid("not an account's name".into()));
+        }
+        let out = self.git.execute(self.spec(&["auth", "switch", "--hostname", host, "--user", user]))?;
         if out.success() { Ok(()) } else { Err(failed(self.exe_name(), &out)) }
     }
 
@@ -219,9 +234,30 @@ pub fn read_code(printed: &str) -> Option<Code> {
     (url.len() <= 2048 && !url.contains(['<', '>'])).then(|| Code { code: word.to_string(), url: url.to_string() })
 }
 
+/// What a config folder has for a host.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Logins {
+    /// Every login, as the status lists them.
+    pub all: Vec<String>,
+    /// The one it signs in with.
+    pub active: Option<String>,
+}
+
+impl Logins {
+    /// The folder has this login, active or not.
+    pub fn has(&self, login: &str) -> bool {
+        self.all.iter().any(|l| l.eq_ignore_ascii_case(login))
+    }
+}
+
 /// The login a status names for `host`: gh's active account ("Logged in to h account sam", or
 /// "as sam" before 2.40), glab's "Logged in to h as sam".
 pub fn read_login(said: &str, host: &str) -> Option<String> {
+    read_logins(said, host).active
+}
+
+/// Every login a status names for `host`, and the active one.
+pub fn read_logins(said: &str, host: &str) -> Logins {
     let mut found: Vec<(String, bool)> = Vec::new();
     let marker = format!("logged in to {}", host.to_ascii_lowercase());
     for line in said.lines() {
@@ -244,8 +280,9 @@ pub fn read_login(said: &str, host: &str) -> Option<String> {
             last.1 = true;
         }
     }
-    let active = found.iter().find(|(_, active)| *active).or(found.first());
-    active.map(|(login, _)| login.clone()).filter(|l| plain_word(l))
+    found.retain(|(login, _)| plain_word(login));
+    let active = found.iter().find(|(_, active)| *active).or(found.first()).map(|(login, _)| login.clone());
+    Logins { all: found.into_iter().map(|(login, _)| login).collect(), active }
 }
 
 #[cfg(test)]
@@ -269,6 +306,13 @@ mod tests {
     fn the_login_is_the_active_accounts() {
         let gh = "github.com\n  ✓ Logged in to github.com account other (keyring)\n  - Active account: false\n  ✓ Logged in to github.com account sam (keyring)\n  - Active account: true\n  - Token: gho_************************************\n";
         assert_eq!(read_login(gh, "github.com").as_deref(), Some("sam"));
+        let all = read_logins(gh, "github.com");
+        assert_eq!(
+            (all.all.as_slice(), all.active.as_deref()),
+            (&["other".to_string(), "sam".to_string()][..], Some("sam"))
+        );
+        assert!(all.has("Other") && !all.has("alex"));
+        assert_eq!(read_logins("You are not logged into any GitHub hosts.", "github.com"), Logins::default());
         assert_eq!(
             read_login("✓ Logged in to github.com as old-style (keyring)", "github.com").as_deref(),
             Some("old-style")

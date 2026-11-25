@@ -193,6 +193,31 @@ fn logout(cli: Cli, args: &[String]) -> ExitCode {
     if done { ExitCode::SUCCESS } else { fail(&format!("not logged in to {host}")) }
 }
 
+/// gh's `auth switch --hostname h --user u`: the folder signs in with another of its logins, and
+/// the slot of the last sign-in holds that login's token.
+fn switch(cli: Cli, args: &[String]) -> ExitCode {
+    let (Some(host), Some(user)) = (option(args, "--hostname"), option(args, "--user")) else {
+        return fail("--hostname and --user are required when not running interactively");
+    };
+    if cli != Cli::Gh {
+        return fail("unknown command \"switch\" for \"glab auth\"");
+    }
+    let done = store::change(|s| {
+        let mut folder = cli.folder(s);
+        let Some(logins) = folder.hosts.get_mut(&host).filter(|l| l.contains(&user)) else { return false };
+        logins.retain(|l| *l != user);
+        logins.push(user.clone());
+        cli.keep_folder(s, folder);
+        let state = cli.state(s);
+        if let Some(token) = state.keyring.iter().find(|k| k.host == host && k.login == user).map(|k| k.token.clone()) {
+            state.keyring.retain(|k| !(k.host == host && k.login.is_empty()));
+            state.keyring.push(Keyring { host: host.clone(), login: String::new(), token });
+        }
+        true
+    });
+    if done { ExitCode::SUCCESS } else { fail(&format!("not logged in to {host} account {user}")) }
+}
+
 fn git_credential(cli: Cli, args: &[String]) -> ExitCode {
     if args.first().map(String::as_str) != Some("get") {
         return ExitCode::SUCCESS;
@@ -258,6 +283,7 @@ pub fn main(cli: Cli) -> ExitCode {
         ["auth", "login", ..] => login(cli, &args[2..]),
         ["auth", "status", ..] => status(cli, &args[2..]),
         ["auth", "logout", ..] => logout(cli, &args[2..]),
+        ["auth", "switch", ..] => switch(cli, &args[2..]),
         ["auth", "git-credential", ..] => git_credential(cli, &args[2..]),
         ["api", ..] => api(cli, &args[1..]),
         _ => fail("unknown command"),

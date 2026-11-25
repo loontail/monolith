@@ -10,13 +10,17 @@ use std::time::Duration;
 use monolith_adapter_claude::session::now;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::git_profile::{check_author_email, host_address, keys_page, token_page};
-use monolith_core::{GitHost, GitHostId, GitProfileId, HostKind, HostState, HostUser, SignInMethod, SshKeyRef};
+use monolith_core::{
+    ApiAccess, GitHost, GitHostId, GitProfileId, HostKind, HostState, HostUser, RemoteProtocol, SignInMethod, SshAuth,
+    SshKeyRef,
+};
 use monolith_git::credential::{CredentialAsk, chain};
 use monolith_git::hosts::helper_chain;
+use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::signin::{self, SignedOut, Target, Verifier, VerifyAuth};
 use monolith_git::ssh::Ssh;
-use monolith_git::tools::keeps_tokens;
-use monolith_git::{ActAs, Config, Git};
+use monolith_git::tools::{is_credential_manager, keeps_tokens};
+use monolith_git::{ActAs, Config, Git, RemoteHost};
 use monolith_hosts::{Auth, Client, current_user};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -54,12 +58,113 @@ pub struct GitHostPatch {
     pub commit_email: Option<String>,
     /// An SSH key, by its fingerprint.
     pub key_id: Option<String>,
-    /// GitHub: the account of the user's other tools this sign-in is.
+    /// GitHub on the machine's sign-in: the account of the user's other tools this sign-in is.
     pub account: Option<String>,
+}
+
+/// What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HostSignOut {
+    /// The profile's own sign-in ends on this computer.
+    SignOut,
+    /// Monolith forgets it: the user's other Git tools, or another profile whose gh folder has
+    /// the same login, stay signed in.
+    Forget,
+    /// An SSH key: Monolith forgets it, the key file stays.
+    KeyStays,
 }
 
 fn refused(code: &str, words: &str) -> CommandError {
     CommandError::refused(code, words)
+}
+
+/// What Git Credential Manager keeps for a host in a profile's own namespace beyond its own
+/// `erase` (Bitbucket's renewal token) goes, by name. A debug build never touches the system's
+/// store; its stand-in keeps no such thing.
+fn forget_entries(namespace: &str, address: &str) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    match crate::platform::delete_host_credentials(namespace, address) {
+        Ok(gone) => tracing::info!(entries = gone, "what a host's sign-in left in Credential Manager went"),
+        Err(e) => tracing::warn!(error = %e, "what a host's sign-in left in Credential Manager could not go"),
+    }
+}
+
+/// A host as a profile would have it, before anything signed in.
+pub(super) fn draft_host(act: &ActAs, kind: HostKind, address: &str, method: SignInMethod) -> GitHost {
+    GitHost {
+        id: GitHostId::new("draft"),
+        profile_id: act.profile.id.clone(),
+        kind,
+        flavour: None,
+        address: address.to_string(),
+        method,
+        machine_sign_in: act.profile.machine,
+        username: None,
+        user_id: None,
+        credential_user: None,
+        commit_email: None,
+        account_email: None,
+        ssh: None,
+        api: ApiAccess::Unknown,
+        state: HostState::SignedOut,
+        checked_at: None,
+        position: act.hosts.iter().map(|h| h.position.saturating_add(1)).max().unwrap_or(0),
+    }
+}
+
+/// The account of a host is another one now: an address of the account before (the host's own
+/// for it, its no-reply one) is no commit e-mail of this one.
+pub(super) fn drop_account_emails(row: &mut GitHost, before: &GitHost) {
+    let same = match (&row.username, &before.username) {
+        (Some(now), Some(was)) => now.eq_ignore_ascii_case(was),
+        _ => false,
+    };
+    let of_before = GitHostView::of(before).commit_emails;
+    if !same && row.commit_email.as_ref().is_some_and(|e| of_before.iter().any(|b| b.eq_ignore_ascii_case(e))) {
+        row.commit_email = None;
+    }
+}
+
+/// An https address of a repository is on `host`.
+pub(super) fn on_host(url: &RemoteUrl, host: &GitHost) -> bool {
+    RemoteHost::of(url, &|_| None).is_some_and(|r| r.protocol == RemoteProtocol::Https && r.is_on(host))
+}
+
+/// Two copies of a host row are of the same sign-in: what a look at one found holds for the
+/// other. A sign-in that ran meanwhile changed when it was looked at.
+fn same_sign_in(a: &GitHost, b: &GitHost) -> bool {
+    a.method == b.method
+        && a.credential_user == b.credential_user
+        && a.machine_sign_in == b.machine_sign_in
+        && a.ssh == b.ssh
+        && a.checked_at == b.checked_at
+}
+
+/// The host signed in another way: signed out until that way signs in; the account it was
+/// stays the hint and the one it is compared with.
+pub(super) fn switched(act: &ActAs, host: &GitHost, method: SignInMethod) -> GitHost {
+    let mut h = host.clone();
+    h.method = method;
+    h.state = HostState::SignedOut;
+    h.credential_user.clone_from(&host.username);
+    h.machine_sign_in = act.profile.machine;
+    h.api = ApiAccess::Unknown;
+    h.checked_at = None;
+    h.ssh = (method == SignInMethod::SshKey)
+        .then(|| host.ssh.clone().unwrap_or(SshAuth { user: "git".into(), port: None, key: None }));
+    h
+}
+
+/// Monolith's git folder, the SSH home, the passphrase window, and the other profiles' folders
+/// (gh may share a token with theirs).
+pub(super) struct Places {
+    pub cwd: PathBuf,
+    pub home: Option<PathBuf>,
+    pub askpass: Option<PathBuf>,
+    pub others: Vec<PathBuf>,
 }
 
 /// The words of an address's problem.
@@ -183,7 +288,8 @@ impl GitIdentities {
         self.host_of(id).map(|(_, host)| host)
     }
 
-    /// What signs in, connects and looks.
+    /// What signs in, connects and looks. `probe`: a repository of a host of unknown kind.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn target<'a>(
         &'a self,
         git: &'a Git,
@@ -191,7 +297,8 @@ impl GitIdentities {
         user: &'a Config,
         act: &'a ActAs,
         host: &'a GitHost,
-        places: &'a (PathBuf, Option<PathBuf>, Option<PathBuf>),
+        places: &'a Places,
+        probe: Option<&'a str>,
     ) -> Target<'a> {
         Target {
             git,
@@ -199,16 +306,34 @@ impl GitIdentities {
             act,
             host,
             user,
-            cwd: &places.0,
-            home: places.1.as_deref(),
+            cwd: &places.cwd,
+            home: places.home.as_deref(),
             parent: None,
-            askpass: places.2.as_deref(),
+            askpass: places.askpass.as_deref(),
+            others: &places.others,
+            probe,
+            forget: Some(forget_entries),
         }
     }
 
-    /// Monolith's git folder, the SSH home and the passphrase window.
-    pub(super) fn places(&self, git: &Git) -> (PathBuf, Option<PathBuf>, Option<PathBuf>) {
-        (self.paths.git(), self.ssh_home(git), self.askpass(git))
+    /// Where `act`'s sign-ins run.
+    pub(super) fn places(&self, git: &Git, act: &ActAs) -> Places {
+        let others = self.known().into_iter().filter(|a| a.profile.id != act.profile.id).map(|a| a.dir).collect();
+        Places { cwd: self.paths.git(), home: self.ssh_home(git), askpass: self.askpass(git), others }
+    }
+
+    /// The address of a repository of the profile's on a host of unknown kind: a sign-in there
+    /// is checked by reading it. `None` for a host of another kind, or without one.
+    pub(super) fn probe_of(&self, git: &Git, act: &ActAs, host: &GitHost) -> Option<String> {
+        if host.kind != HostKind::Https {
+            return None;
+        }
+        let rows = self.store.database().ok()?.git_repos_of(&act.profile.id).ok()?;
+        rows.iter().find_map(|row| {
+            let checkout = git.checkout(&row.data.top_level).ok()?;
+            let urls = remote_url::remotes(&checkout.config).into_iter().flat_map(|r| [r.push.url, r.fetch.url]);
+            urls.map(|url| RemoteUrl::parse(&url)).find_map(|url| on_host(&url, host).then(|| url.shown()))
+        })
     }
 
     /// The ways to sign in to `kind` at `address` that work on this computer.
@@ -240,7 +365,11 @@ impl GitIdentities {
         let gh = view.github_cli.as_ref().is_some_and(|t| t.usable);
         let ssh = tools.ssh.is_some() && tools.ssh_keygen.is_some();
         let url = format!("https://{}", checked.address);
-        let keeps = manager || helper_chain(&user, &url).iter().any(|h| keeps_tokens(h));
+        let stores = |h: &&str| keeps_tokens(h) && (manager || !is_credential_manager(h, &tools));
+        let keeps = manager || helper_chain(&user, &url).iter().any(stores);
+        // A debug build without the stand-ins hands no token to the real Credential Manager.
+        let token_host = draft_host(&act, kind, &checked.address, SignInMethod::Token);
+        let keeps = keeps && !self.reaches_real_manager(&user, &act, &token_host, &tools);
         let glab = view.gitlab_cli.is_some() && !self.glab_taken(git, &act, &name);
         use SignInMethod as M;
         let mut methods: Vec<SignInMethod> = match kind {
@@ -335,57 +464,91 @@ impl GitIdentities {
         id: &GitHostId,
         patch: &GitHostPatch,
     ) -> Result<ProfileSaved, CommandError> {
-        let (act, mut host) = self.host_of(id)?;
-        if let Some(method) = patch.method.filter(|m| *m != host.method) {
+        let (act, host) = self.host_of(id)?;
+        let method = patch.method.filter(|m| *m != host.method);
+        if let Some(method) = method {
             let options = self.host_options(Some(git), &act.profile.id, host.kind, &host.address)?;
             if !options.methods.contains(&method) {
                 return Err(refused("methodUnavailable", "this way to sign in is not on this computer"));
             }
-            // Another way is another sign-in, which the user starts with "Sign in again".
-            host.method = method;
-            host.state = HostState::SignedOut;
-            host.credential_user = None;
-            host.machine_sign_in = act.profile.machine;
-            host.ssh = (method == SignInMethod::SshKey).then(|| {
-                host.ssh.clone().unwrap_or(monolith_core::SshAuth { user: "git".into(), port: None, key: None })
-            });
+            // Another way is another sign-in, which the user starts with "Sign in again": the
+            // way before ends now where the profile kept it on its own, else nothing would.
+            if host.own_sign_in() {
+                let gone = self.sign_out_host(git, &act, &host);
+                gone.map_err(|e| {
+                    refused("signOutFailed", &format!("the sign-in before could not end: {}", e.message))
+                })?;
+            }
         }
-        if let Some(email) = &patch.commit_email {
-            host.commit_email = match email.trim() {
-                "" => None,
-                text => Some(check_author_email(text).ok_or_else(|| {
-                    CommandError::new(CommandErrorKind::InvalidValue, Some("emailInvalid"), "enter an email")
-                })?),
-            };
-        }
-        if let Some(key) = &patch.key_id {
-            let home = self.ssh_home(git).ok_or_else(|| refused("sshFailed", "no home folder"))?;
-            let tools = self.tools(git);
-            let ssh = Ssh { git, tools: &tools, home: &home, cwd: &self.paths.git() };
-            let found = ssh.keys().map_err(git_error)?.into_iter().find(|k| k.fingerprint == *key);
-            let found = found.ok_or_else(|| CommandError::not_found("no such SSH key"))?;
-            let path = found.path.ok_or_else(|| refused("keyInAgent", "the agent alone holds this key"))?;
-            let mut auth =
-                host.ssh.clone().unwrap_or(monolith_core::SshAuth { user: "git".into(), port: None, key: None });
-            auth.key = Some(SshKeyRef { path: path.to_string_lossy().into_owned(), fingerprint: found.fingerprint });
-            host.ssh = Some(auth);
-        }
+        let commit_email = match patch.commit_email.as_deref().map(str::trim) {
+            None => None,
+            Some("") => Some(None),
+            Some(text) => Some(Some(check_author_email(text).ok_or_else(|| {
+                CommandError::new(CommandErrorKind::InvalidValue, Some("emailInvalid"), "enter an email")
+            })?)),
+        };
+        let key = match &patch.key_id {
+            Some(key) => {
+                let home = self.ssh_home(git).ok_or_else(|| refused("sshFailed", "no home folder"))?;
+                let tools = self.tools(git);
+                let ssh = Ssh { git, tools: &tools, home: &home, cwd: &self.paths.git() };
+                let found = ssh.keys().map_err(git_error)?.into_iter().find(|k| k.fingerprint == *key);
+                let found = found.ok_or_else(|| CommandError::not_found("no such SSH key"))?;
+                let path = found.path.ok_or_else(|| refused("keyInAgent", "the agent alone holds this key"))?;
+                Some(SshKeyRef { path: path.to_string_lossy().into_owned(), fingerprint: found.fingerprint })
+            }
+            None => None,
+        };
         if let Some(account) = &patch.account {
+            // The accounts listed are those of the user's other tools: only a host that signs in
+            // with their sign-in has them.
+            let usual = act.profile.machine || host.machine_sign_in;
             let options = self.host_options(Some(git), &act.profile.id, host.kind, &host.address)?;
             let known = options.accounts.iter().chain(host.credential_user.iter()).any(|a| a == account);
-            if host.kind != HostKind::Github || host.method != SignInMethod::CredentialManager || !known {
+            if host.kind != HostKind::Github || host.method != SignInMethod::CredentialManager || !usual || !known {
                 return Err(refused("accountUnknown", "no such account is signed in"));
             }
-            host.credential_user = Some(account.clone());
-            host.username = Some(account.clone());
         }
-        self.store.database()?.upsert_git_host(&host)?;
+        let changed = self.store.database()?.update_git_host(id, |row| {
+            if let Some(method) = method {
+                *row = switched(&act, row, method);
+            }
+            if let Some(email) = &commit_email {
+                row.commit_email.clone_from(email);
+            }
+            if let Some(key) = &key {
+                let mut auth = row.ssh.clone().unwrap_or(SshAuth { user: "git".into(), port: None, key: None });
+                auth.key = Some(key.clone());
+                row.ssh = Some(auth);
+                row.checked_at = None;
+            }
+            if let Some(account) = &patch.account {
+                // Who the account is, the host says at the look below; nothing of the one
+                // before stays (its number would make another's no-reply address).
+                let before = row.clone();
+                row.credential_user = Some(account.clone());
+                row.username = Some(account.clone());
+                row.user_id = None;
+                row.account_email = None;
+                row.api = ApiAccess::Unknown;
+                row.checked_at = None;
+                drop_account_emails(row, &before);
+            }
+        })?;
+        let changed = changed.ok_or_else(|| CommandError::not_found(format!("no Git host {id}")))?;
+        if patch.account.is_some()
+            && let Err(e) = self.check_host(git, id)
+        {
+            tracing::warn!(error = %e.message, "the account a Git host was given could not be looked at");
+        }
         let pending = self.hosts_changed(git, view, &act, &act.profile.id)?;
-        tracing::info!(profile = %act.profile.id, host = %host.id, "a Git host was changed");
+        tracing::info!(profile = %act.profile.id, host = %changed.id, "a Git host was changed");
         self.saved(&act.profile.id, pending, Some((git, &*view.ws)))
     }
 
-    /// Looks at a host's sign-in, at most every five minutes.
+    /// Looks at a host's sign-in, at most every five minutes. Only what the look is about is
+    /// kept, and only while the row is the sign-in that was looked at: a change made meanwhile
+    /// stays.
     pub(super) fn check_host(&self, git: &Git, id: &GitHostId) -> Result<GitHostView, CommandError> {
         let (act, host) = self.host_of(id)?;
         let fresh = host.checked_at.is_some_and(|at| now().0.saturating_sub(at.0) < CHECK_AGAIN.as_millis() as i64);
@@ -394,16 +557,52 @@ impl GitIdentities {
         }
         let tools = self.tools(git);
         let user = self.user_config(git)?;
-        let places = self.places(git);
+        if self.reaches_real_manager(&user, &act, &host, &tools) {
+            return Ok(GitHostView::of(&host));
+        }
+        let places = self.places(git, &act);
         let client = self.client(git)?;
-        let t = self.target(git, &tools, &user, &act, &host, &places);
-        let mut checked = signin::check(&t, &Hosts(client)).host;
-        checked.checked_at = Some(now());
-        self.store.database()?.upsert_git_host(&checked)?;
-        if checked.state != host.state {
+        let probe = self.probe_of(git, &act, &host);
+        let t = self.target(git, &tools, &user, &act, &host, &places, probe.as_deref());
+        let looked = signin::check(&t, &Hosts(client)).host;
+        let kept = self.store.database()?.update_git_host(id, |row| {
+            if same_sign_in(row, &host) {
+                row.state = looked.state;
+                row.username.clone_from(&looked.username);
+                row.user_id.clone_from(&looked.user_id);
+                row.account_email.clone_from(&looked.account_email);
+                row.api = looked.api;
+                row.flavour.clone_from(&looked.flavour);
+                row.checked_at = Some(now());
+            }
+        })?;
+        let kept = kept.ok_or_else(|| CommandError::not_found(format!("no Git host {id}")))?;
+        if kept.state != host.state {
             self.changed(true, Touched::none());
         }
-        Ok(GitHostView::of(&checked))
+        Ok(GitHostView::of(&kept))
+    }
+
+    /// What disconnecting a host would do to its sign-in, before the question is asked.
+    pub(super) fn disconnect_plan(&self, git: Option<&Git>, id: &GitHostId) -> Result<HostSignOut, CommandError> {
+        let (act, host) = self.host_of(id)?;
+        if host.method == SignInMethod::SshKey {
+            return Ok(HostSignOut::KeyStays);
+        }
+        let Some(git) = git.filter(|_| host.own_sign_in() && !act.profile.machine) else {
+            return Ok(HostSignOut::Forget);
+        };
+        let tools = self.tools(git);
+        let user = self.user_config(git)?;
+        if self.reaches_real_manager(&user, &act, &host, &tools) {
+            return Ok(HostSignOut::Forget);
+        }
+        let places = self.places(git, &act);
+        let t = self.target(git, &tools, &user, &act, &host, &places, None);
+        Ok(match signin::sign_out_plan(&t) {
+            SignedOut::Done => HostSignOut::SignOut,
+            SignedOut::FolderOnly | SignedOut::Forgotten => HostSignOut::Forget,
+        })
     }
 
     /// Signs a host out where the profile kept it, and forgets it.
@@ -429,27 +628,23 @@ impl GitIdentities {
         self.saved(&act.profile.id, pending, git.map(|g| (g, &*view.ws)))
     }
 
-    /// Signs one host out, never another folder's sign-in or the user's own.
+    /// Signs one host out, never another folder's sign-in or the user's own. A debug build
+    /// without the stand-ins leaves what the real Credential Manager keeps alone.
     pub(super) fn sign_out_host(&self, git: &Git, act: &ActAs, host: &GitHost) -> Result<SignedOut, signin::FlowError> {
         let tools = self.tools(git);
         let user = self.user_config(git).map_err(|e| signin::FlowError::new("signOutFailed", e.message))?;
-        let places = self.places(git);
-        let t = self.target(git, &tools, &user, act, host, &places);
-        let folder = match host.method {
-            SignInMethod::GithubCli => "gh",
-            _ => "glab",
-        };
-        let others: Vec<Option<PathBuf>> = std::iter::once(None)
-            .chain(
-                self.known().into_iter().filter(|a| a.profile.id != act.profile.id).map(|a| Some(a.dir.join(folder))),
-            )
-            .collect();
-        signin::sign_out(&t, &others)
+        if self.reaches_real_manager(&user, act, host, &tools) {
+            tracing::warn!(host = %host.id, "a debug build forgets a sign-in of the real Credential Manager");
+            return Ok(SignedOut::Forgotten);
+        }
+        let places = self.places(git, act);
+        let t = self.target(git, &tools, &user, act, host, &places, None);
+        signin::sign_out(&t)
     }
 
     /// Ends every sign-in a profile keeps on its own (its removal with "Sign out of"): each
-    /// host's, then what Git Credential Manager still keeps in its namespace (Bitbucket's renewal
-    /// tokens stay behind a sign-out). A debug build never touches the system's store.
+    /// host's, then what Git Credential Manager still keeps in its namespace. A debug build never
+    /// touches the system's store.
     pub(super) fn sign_out_all(&self, git: Option<&Git>, act: &ActAs) {
         if let Some(git) = git {
             for host in act.hosts.iter().filter(|h| h.own_sign_in()) {
@@ -480,7 +675,7 @@ impl GitIdentities {
                     SignInMethod::GithubCli => (monolith_git::clis::CliKind::Github, tools.gh.clone(), "gh"),
                     _ => (monolith_git::clis::CliKind::Gitlab, tools.glab.clone(), "glab"),
                 };
-                let exe = exe.ok_or_else(|| refused("noCli", "the command line is not installed"))?;
+                let exe = exe.ok_or_else(|| refused("methodUnavailable", "the command line is not installed"))?;
                 let dir = act.dir.join(folder);
                 let own = !act.profile.machine && !host.machine_sign_in;
                 let cli = monolith_git::clis::Cli {
@@ -495,23 +690,23 @@ impl GitIdentities {
             }
             SignInMethod::SshKey => Err(refused("hostScope", "this sign-in cannot list pull requests")),
             SignInMethod::CredentialManager | SignInMethod::Token => {
-                if matches!(host.api, monolith_core::ApiAccess::GitOnly | monolith_core::ApiAccess::None) {
+                if matches!(host.api, ApiAccess::GitOnly | ApiAccess::None) {
                     return Err(refused("hostScope", "this sign-in cannot list pull requests"));
                 }
                 if monolith_hosts::api_base(host.kind, &host.address).is_none() {
                     return Err(refused("hostScope", "this host has no interface Monolith knows"));
                 }
                 let user = self.user_config(git)?;
+                if self.reaches_real_manager(&user, &act, &host, &tools) {
+                    return Err(refused("noCredentialManager", "a debug build never asks the real Credential Manager"));
+                }
                 let identity = chain(&user, &act, &host, &tools, false);
                 let found = git.credential_fill(&cwd, &CredentialAsk::for_host(&host), &identity).map_err(git_error)?;
                 let credential = found.ok_or_else(|| refused("authNeeded", "sign in to the host"))?;
                 let client = self.client(git)?;
-                let auth = match host.kind {
-                    HostKind::AzureDevops => Auth::Basic(&credential.username, &credential.password),
-                    HostKind::Bitbucket if credential.username.contains('@') => {
-                        Auth::Basic(&credential.username, &credential.password)
-                    }
-                    _ => Auth::Bearer(&credential.password),
+                let auth = match signin::kept_auth(&host, &credential) {
+                    VerifyAuth::Basic(user, secret) => Auth::Basic(user, secret),
+                    VerifyAuth::Bearer(secret) => Auth::Bearer(secret),
                 };
                 Ok(f(HostApi::Https { client: &client, auth }))
             }
@@ -587,6 +782,21 @@ pub async fn git_host_check(rt: State<'_, Arc<Runtime>>, host_id: GitHostId) -> 
     blocking(move || {
         let git = rt.git.find(&rt).map_err(git_error)?;
         rt.git_identities.check_host(&git, &host_id)
+    })
+    .await
+}
+
+/// What disconnecting a host would do to its sign-in: the words of the question before it.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_host_disconnect_plan(
+    rt: State<'_, Arc<Runtime>>,
+    host_id: GitHostId,
+) -> Result<HostSignOut, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || {
+        let git = rt.git.find(&rt).ok();
+        rt.git_identities.disconnect_plan(git.as_deref(), &host_id)
     })
     .await
 }

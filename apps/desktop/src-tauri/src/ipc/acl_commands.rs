@@ -266,6 +266,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_profile_remove_plan",
     "git_host_options",
     "git_host_check",
+    "git_host_disconnect_plan",
     "git_signing_keys",
     "git_ssh_keys",
     "git_ssh_public_key",

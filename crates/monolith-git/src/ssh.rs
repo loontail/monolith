@@ -118,6 +118,9 @@ pub struct HostKey {
 pub struct SshTest {
     /// The account the host greeted, where it names one.
     pub user: Option<String>,
+    /// The host knows the key, which waits for its passphrase: a test that asks nobody went no
+    /// further.
+    pub locked: bool,
 }
 
 /// Why a key could not be made.
@@ -161,12 +164,27 @@ fn read_fingerprint(line: &str) -> Option<(Option<u32>, String, String, String)>
     Some((bits, fingerprint, comment, kind))
 }
 
+/// Files of the `.ssh` folder that OpenSSH reads as something else than a key.
+const SSH_FILES: &[&str] =
+    &["config", "known_hosts", "known_hosts2", "authorized_keys", "authorized_keys2", "environment", "rc"];
+
 /// A key file's name as Monolith makes one: `[A-Za-z0-9._-]{1,60}`, not starting with a dot or
-/// a dash.
+/// a dash, not ending with a dot, no file OpenSSH reads as something else, no public half's name
+/// and no name Windows keeps for a device.
 pub fn plain_key_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or_default();
+    let device = matches!(stem, "con" | "prn" | "aux" | "nul")
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.as_bytes()[3].is_ascii_digit());
     (1..=60).contains(&name.len())
         && !name.starts_with(['.', '-'])
+        && !name.ends_with('.')
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        && !SSH_FILES.contains(&lower.as_str())
+        && !lower.ends_with(".pub")
+        && !device
 }
 
 /// A host or a user as an argument of the SSH tools: plain, and nothing an option starts with.
@@ -505,8 +523,13 @@ impl Ssh<'_> {
         f.write_all(text.as_bytes()).map_err(GitError::Io)
     }
 
-    /// Signs in to `user@host` with `base` (the user's SSH command) and, when given, one key,
-    /// and asks nothing: no host key is accepted, no passphrase typed.
+    /// Signs in to `user@host` with `base` (the user's SSH command, which speaks OpenSSH's
+    /// options) and, when given, one key. No host key is accepted.
+    ///
+    /// `ask`: the window a key's passphrase is asked in, for a test the user started. Without
+    /// one nothing is asked, and a key that waits for its passphrase is told by the host's
+    /// answer to its public half ([`SshTest::locked`]).
+    #[allow(clippy::too_many_arguments)]
     pub fn test(
         &self,
         base: &str,
@@ -514,14 +537,21 @@ impl Ssh<'_> {
         host: &str,
         port: Option<u16>,
         key: Option<&Path>,
+        ask: Option<&Path>,
+        cancel: Option<&CancelToken>,
     ) -> Result<SshTest, SshFailure> {
         let refuse = |why: &str| SshFailure { code: "sshFailed", message: why.to_string() };
         if !plain_target(host) || !plain_target(user) {
             return Err(refuse("not an address"));
         }
         let sh = self.tools.sh.as_deref().ok_or_else(|| refuse("git's shell is not there"))?;
+        let batch = if ask.is_some() { "no" } else { "yes" };
         let mut line =
-            format!("{base} -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout={CONNECT_SECONDS}");
+            format!("{base} -T -o BatchMode={batch} -o StrictHostKeyChecking=yes -o ConnectTimeout={CONNECT_SECONDS}");
+        if ask.is_none() {
+            // Its debug lines say whether the host knows a key it could not use.
+            line.push_str(" -v");
+        }
         if let Some(port) = port {
             line.push_str(&format!(" -p {port}"));
         }
@@ -530,13 +560,33 @@ impl Ssh<'_> {
             line.push_str(&format!(" -i {path} -o IdentitiesOnly=yes"));
         }
         line.push_str(&format!(" -- {user}@{host}"));
-        let limit = LOOK_LIMIT + Duration::from_secs(u64::from(CONNECT_SECONDS));
-        let out = self.tool(sh, &["-c", &line], None, limit).map_err(|e| refuse(&e.line()))?;
-        let said = format!("{}\n{}", out.text(), out.stderr);
-        if out.code == Some(255) {
-            return Err(failure(&said));
+        let window = ask.map(|p| p.to_string_lossy().into_owned());
+        let set: Vec<(&str, &str)> = match window.as_deref() {
+            Some(window) => vec![("SSH_ASKPASS", window), ("SSH_ASKPASS_REQUIRE", "force"), ("DISPLAY", ":0")],
+            None => vec![("SSH_ASKPASS_REQUIRE", "never")],
+        };
+        let invocation = self.git.tool_invocation(sh, self.cwd, &["-c", &line], &set, &["SSH_ASKPASS"]);
+        let limit =
+            if ask.is_some() { MAKE_LIMIT } else { LOOK_LIMIT + Duration::from_secs(u64::from(CONNECT_SECONDS)) };
+        let mut spec = RunSpec::new(invocation, Kind::Net).limit(limit);
+        if let Some(cancel) = cancel {
+            spec = spec.cancel(cancel);
         }
-        Ok(SshTest { user: greeting_user(&said) })
+        let out = self.git.execute(spec).map_err(|e| match e {
+            GitError::Cancelled { .. } => SshFailure { code: "cancelled", message: String::new() },
+            e => refuse(&e.line()),
+        })?;
+        let printed = format!("{}\n{}", out.text(), out.stderr);
+        let is_debug = |l: &&str| l.starts_with("debug1:") || l.starts_with("debug2:") || l.starts_with("debug3:");
+        let accepted = printed.lines().filter(is_debug).any(|l| l.contains("Server accepts key"));
+        let said = printed.lines().filter(|l| !is_debug(l)).collect::<Vec<_>>().join("\n");
+        match out.code {
+            Some(255) if ask.is_none() && accepted => Ok(SshTest { user: None, locked: true }),
+            Some(255) => Err(failure(&said)),
+            // The shell found no such program, or could not run it.
+            Some(126 | 127) | None => Err(SshFailure { code: "sshFailed", message: message(&said) }),
+            Some(_) => Ok(SshTest { user: greeting_user(&said), locked: false }),
+        }
     }
 }
 
@@ -580,8 +630,18 @@ mod tests {
         for good in ["id_ed25519", "work.key", "a-b_c"] {
             assert!(plain_key_name(good), "{good}");
         }
-        for bad in ["", ".ssh", "-x", "a/b", "a b", "..", &"x".repeat(61)] {
+        for bad in ["", ".ssh", "-x", "a/b", "a b", "..", &"x".repeat(61), "key."] {
             assert!(!plain_key_name(bad), "{bad}");
+        }
+        // Files OpenSSH reads as its own, a public half's name, Windows' devices.
+        for taken in ["config", "Config", "known_hosts", "known_hosts2", "authorized_keys", "rc", "environment"] {
+            assert!(!plain_key_name(taken), "{taken}");
+        }
+        for odd in ["work.pub", "NUL", "con.key", "com1", "LPT9"] {
+            assert!(!plain_key_name(odd), "{odd}");
+        }
+        for fine in ["configs", "work_config", "com", "console", "lpt"] {
+            assert!(plain_key_name(fine), "{fine}");
         }
         assert!(published("github.com", "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"));
         assert!(published("ssh.github.com", "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"));

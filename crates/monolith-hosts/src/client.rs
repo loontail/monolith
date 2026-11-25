@@ -112,8 +112,14 @@ impl Auth<'_> {
                 Some(Secret::from_typed(value))
             }
             Auth::Basic(user, token) => {
-                let pair = Secret::from_typed(format!("{user}:{}", token.reveal()));
-                let mut value = String::from("Basic ");
+                // Each buffer is as large as it gets at once: none is moved, leaving a copy.
+                let mut pair = String::with_capacity(user.len() + 1 + token.len());
+                pair.push_str(user);
+                pair.push(':');
+                pair.push_str(token.reveal());
+                let pair = Secret::from_typed(pair);
+                let mut value = String::with_capacity(6 + pair.len().div_ceil(3) * 4);
+                value.push_str("Basic ");
                 base64::engine::general_purpose::STANDARD.encode_string(pair.reveal().as_bytes(), &mut value);
                 Some(Secret::from_typed(value))
             }
