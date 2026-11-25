@@ -100,7 +100,7 @@
                     {checkText(row, worktree?.base ?? '', t)}
                   </span>
                   {#if row.state === 'unknown'}
-                    <label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-fg">
+                    <label class="flex shrink-0 items-center gap-1.5 text-caption text-fg">
                       <input
                         type="checkbox"
                         class="size-3.5 accent-primary"
