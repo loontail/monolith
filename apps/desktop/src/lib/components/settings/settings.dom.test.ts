@@ -2,6 +2,7 @@
 // closes it, where the focus goes, the row a link opens at, pages that break, the keys that are
 // recorded, and that About asks nobody without a click.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api, useApi, type Api } from '$lib/ipc/client';
 import { installDevMocks } from '$lib/dev/mocks';
@@ -162,12 +163,7 @@ describe('the window', () => {
   it('a page that breaks says so, the menu goes on, and "Try again" shows it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     broken.on = true;
-    vi.spyOn(
-      entryOf('projects') as { view: () => Promise<{ default: typeof Broken }> },
-      'view',
-    ).mockResolvedValue({
-      default: Broken,
-    });
+    vi.spyOn(entryOf('projects'), 'view').mockResolvedValue({ default: Broken as unknown as Component });
     ui.openSettings('projects');
     await there('[data-state-view="error"]');
     expect($('#settings-page').textContent).toContain('This page could not be shown');

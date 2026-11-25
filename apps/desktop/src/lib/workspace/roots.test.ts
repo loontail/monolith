@@ -15,14 +15,14 @@ it('a picked file is a root of its own, for this run', async () => {
     id: 'r1',
     kind: 'pick',
     name: 'THIRD-PARTY.txt',
-    path: 'C:\Monolith\THIRD-PARTY.txt',
+    path: 'C:/Monolith/THIRD-PARTY.txt',
     readOnly: true,
     isFile: true,
     fileBase: '',
     thumbBase: '',
   } as RootInfo;
   const files = new FilesStore({ chats: () => [], chatsOf: () => [] });
-  const other = { scope, base: 'C:\Monolith\other.txt', path: '' };
+  const other = { scope, base: 'C:/Monolith/other.txt', path: '' };
   expect(await files.rootOf(other)).toBeNull();
   wsRoots.mockClear();
   const target = pickedFile(scope, root);
