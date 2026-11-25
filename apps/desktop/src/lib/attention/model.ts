@@ -2,7 +2,7 @@
 // and the Windows notifications show, as pure functions. Limits and expiry only inform: nothing here
 // picks, suggests or names another account (C5), and nothing answers a card (brief 8.4).
 
-import type { RateLimit, TaskKind } from '$lib/chat/events';
+import type { RateLimit } from '$lib/chat/events';
 import { isPast } from '$lib/chat/usage';
 import { chatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -27,19 +27,14 @@ export function needsYouCount(
 }
 
 /**
- * Something works in some chat: a turn runs or starts, or the chat's live set holds more than
- * commands and watchers (`agents`). The tray's tooltip says it.
+ * Something works in some chat: a turn runs or starts, or agents' work runs (`agents`; a command or
+ * a watcher alone is not work). The tray's tooltip says it.
  */
 export function anyWorking(
   chats: readonly Pick<SessionListItem, 'session'>[],
   agents: (id: string) => number,
 ): boolean {
   return chats.some((c) => chatState(c.session.status) === 'working' || agents(c.session.id) > 0);
-}
-
-/** The tasks of a chat's live set that work by themselves: not its commands and watchers. */
-export function agentsIn(live: readonly { kind: TaskKind }[]): number {
-  return live.filter((task) => task.kind !== 'shell' && task.kind !== 'monitor').length;
 }
 
 /**

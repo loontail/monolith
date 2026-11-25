@@ -10,7 +10,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
-  import { agentsIn, anyWorking, needsYouCount } from '$lib/attention/model';
+  import { anyWorking, needsYouCount } from '$lib/attention/model';
   import { quitFlow } from '$lib/quit';
   import { accounts, app, attention, browser, cli, layout, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
@@ -110,7 +110,7 @@
     if (!app.loaded) return;
     attention.sync(
       needsYouCount(sessions.inbox, app.sessions),
-      anyWorking(app.sessions, (id) => agentsIn(sessions.get(id)?.parts.activity.liveTasks ?? [])),
+      anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
       files.unsafe,
     );
   });

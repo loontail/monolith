@@ -1,11 +1,12 @@
 // W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
-// no text for a notification (the core builds it from ids); "finished" is not sent while a
-// background task runs; the sign-in warning starts 10 days before `loginExpiresAt` and
-// escalates after the earlier date. AI-4: the core is told how many chats wait, whether
-// something works and what is not saved; it alone decides whether the user is at the window, so a
-// limit's reset is a notice exactly when Windows did not say it; a click without a chat opens the
-// Inbox. Plus the W3-01b follow-up: after a reload the chats that still run are attached, with
-// reads only.
+// W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
+// no text for a notification (the core builds it from ids); "finished" is not sent while an agent
+// runs, and is sent while a dev server does; the sign-in warning starts 10 days before
+// `loginExpiresAt` and escalates after the earlier date. AI-4: the core is told how many chats
+// wait, whether something works and what is not saved; it alone decides whether the user is at the
+// window, so a limit's reset is a notice exactly when Windows did not say it; a click without a
+// chat opens the Inbox. Plus the W3-01b follow-up: after a reload the chats that still run are
+// attached, with reads only.
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
@@ -19,7 +20,6 @@ import { chat } from '$lib/testing';
 import {
   LOGIN_EARLY_MS,
   LOGIN_WARN_MS,
-  agentsIn,
   anyWorking,
   headlineWindow,
   loginExpiry,
@@ -69,12 +69,12 @@ const card = (sessionId: string, id: string): Record<string, Value> => ({
 const turn = (sessionId: string, extra: Record<string, Value> = {}) =>
   ev(sessionId, 'turnCompleted', { durationMs: 10, usage: {}, ...extra });
 const status = (sessionId: string, state: string) => ev(sessionId, 'statusChanged', { state });
-const taskStarted = (sessionId: string, taskId: string) =>
-  ev(sessionId, 'taskStarted', { taskId, kind: 'agent', depth: 1, background: true, ambient: false });
-const liveSet = (sessionId: string, ids: string[]) =>
+const taskStarted = (sessionId: string, taskId: string, kind = 'agent') =>
+  ev(sessionId, 'taskStarted', { taskId, kind, depth: 1, background: true, ambient: false });
+const liveSet = (sessionId: string, ids: string[], kind = 'agent', ambient = 0) =>
   ev(sessionId, 'backgroundTasksChanged', {
-    tasks: ids.map((taskId) => ({ taskId, kind: 'agent', description: taskId })),
-    ambient: 0,
+    tasks: ids.map((taskId) => ({ taskId, kind, description: taskId })),
+    ambient,
   });
 
 /**
@@ -156,7 +156,7 @@ function world(over: Partial<AttentionDeps> = {}) {
   const deps: AttentionDeps = {
     rt: () => rt,
     enabled: () => true,
-    running: (id) => store.activity.backgroundOf(id).running,
+    agentsRunning: (id) => store.activity.agentsRunning(id),
     openChat: (id) => id !== 'gone' && opened.push(id) > 0,
     showCard: (id) => shown.push(id),
     openInbox: () => inbox.push('inbox'),
@@ -237,7 +237,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     expect([...off.notified, ...replay.notified]).toEqual([]);
   });
 
-  it('"finished" waits while a background task runs, and comes when the last one ends', async () => {
+  it('"finished" waits while an agent runs, and comes when the last one ends', async () => {
     const w = world();
     await running(w, 's1');
     w.emit(
@@ -258,6 +258,57 @@ describe('notifications: needs you and finished (W3-11)', () => {
     w.emit('s1', liveSet('s1', []));
     await Promise.resolve();
     expect(w.notified).toHaveLength(1);
+  });
+
+  it('"finished" comes while a dev server, a watcher or a schedule goes on', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      taskStarted('s1', 'bash_1', 'shell'),
+      liveSet('s1', ['bash_1'], 'shell'),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished']);
+    // The next turn with the server still there, a watcher of the CLI's own and a cron.
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      taskStarted('s1', 'mon_1', 'monitor'),
+      liveSet('s1', ['bash_1', 'mon_1'], 'monitor', 1),
+      ev('s1', 'scheduleChanged', { reason: 'scheduled', jobs: [{ id: 'cron:1', source: 'cron' }] }),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'finished']);
+    expect(w.store.activity.backgroundOf('s1').running).toBe(2);
+  });
+
+  it('"finished" waits for every other kind of work', async () => {
+    for (const kind of ['agent', 'workflow', 'mcp', 'remote', 'other']) {
+      const w = world();
+      await running(w, 's1');
+      w.emit(
+        's1',
+        status('s1', 'working'),
+        taskStarted('s1', 't1', kind),
+        liveSet('s1', ['t1'], kind),
+        turn('s1'),
+        status('s1', 'idle'),
+      );
+      await Promise.resolve();
+      expect(w.notified, kind).toEqual([]);
+      w.emit('s1', ev('s1', 'taskEnded', { taskId: 't1', status: 'completed' }), liveSet('s1', []));
+      await Promise.resolve();
+      expect(
+        w.notified.map((n) => n.kind),
+        kind,
+      ).toEqual(['finished']);
+    }
   });
 
   it('"finished" waits for the turn that delivers a background result, then comes once', async () => {
@@ -388,9 +439,6 @@ describe('what the core is told (W3-11, AI-4)', () => {
     expect(anyWorking([at('idle'), at('working')] as never, agents(0))).toBe(true);
     expect(anyWorking([at('starting')] as never, agents(0))).toBe(true);
     expect(anyWorking([at('idle')] as never, agents(1))).toBe(true);
-    const live = (...kinds: string[]) => kinds.map((kind) => ({ kind })) as never;
-    expect(agentsIn(live('shell', 'monitor'))).toBe(0);
-    expect(agentsIn(live('shell', 'agent', 'workflow', 'mcp', 'remote', 'other'))).toBe(5);
   });
 
   it('is told once per change, with whole numbers', async () => {

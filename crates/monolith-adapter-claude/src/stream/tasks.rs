@@ -156,7 +156,8 @@ impl StreamMapper {
         self.task_signal(out);
     }
 
-    /// `system/task_started` (TS:6792-6838; `prompt` is not kept, the Agent call has it).
+    /// `system/task_started` (TS:6792-6838). `prompt` is what the task was asked, cut at
+    /// [`MAX_LINE`]: the Agent call has all of it, unless its input was too large to keep.
     pub(super) fn task_started(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let Some(task_id) = id(v, "task_id") else { return };
         let run_id = id(v, "run_id");
@@ -202,6 +203,7 @@ impl StreamMapper {
                 "subagentType": line(v, "subagent_type"),
                 "workflowName": line(v, "workflow_name"),
                 "description": line(v, "description").unwrap_or_default(),
+                "prompt": line(v, "prompt").filter(|p| !p.trim().is_empty()),
                 "background": background,
                 "ambient": ambient,
             }),
@@ -330,6 +332,8 @@ impl StreamMapper {
     /// `system/task_notification`: a task completed, failed or was stopped. `toolUseId` is
     /// the call that launched it: the notification's own, else the Agent call whose launch
     /// named this task. An unknown status reads `stopped` (neither completed nor failed).
+    /// `report` says that the summary is the agent's own answer (`summary_is_report`; V1,
+    /// b3-background:41), not the CLI's line about its end.
     /// `output_file` stays in the registry (the output tail reads it); it is never an event.
     pub(super) fn task_notification(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let task_id = id(v, "task_id");
@@ -350,6 +354,7 @@ impl StreamMapper {
             "toolUseId": tool_use_id,
             "status": status,
             "summary": clean_text(summary),
+            "report": v.get("summary_is_report").and_then(Value::as_bool) == Some(true),
             "runId": id(v, "run_id"),
             "reason": s(v, "reason").map(|r| clean_text(truncate(r, 64).0)),
             "usage": task_usage(v.get("usage")),
@@ -578,7 +583,7 @@ mod tests {
         assert_eq!(
             n.events[0].payload,
             json!({ "taskId": "a5c2e8f41b09d7a36", "toolUseId": "toolu_bg", "status": "failed", "summary": "Agent \"Map it\" failed",
-                    "runId": null, "reason": null, "usage": null, "kind": "agent" })
+                    "report": false, "runId": null, "reason": null, "usage": null, "kind": "agent" })
         );
         assert!(EventKind::TaskEnded.persistence() == monolith_core::Persistence::Stored);
         assert!(m.background.is_empty());
@@ -637,7 +642,7 @@ mod tests {
         agent_call(&mut m, "toolu_1");
         let s = m.map(
             &sys("task_started", json!({ "task_id": "a1", "run_id": "r2", "tool_use_id": "toolu_1", "description": "Map\u{202e} it",
-                "task_type": "local_agent", "subagent_type": "Explore", "prompt": "secret prompt", "is_backgrounded": true, "spawn_depth": 1 })),
+                "task_type": "local_agent", "subagent_type": "Explore", "prompt": "Find\u{202e} every\ncaller", "is_backgrounded": true, "spawn_depth": 1 })),
             Timestamp(2),
         );
         assert_eq!(kinds(&s), vec![EventKind::TaskStarted]);
@@ -645,9 +650,8 @@ mod tests {
             s.events[0].payload,
             json!({ "taskId": "a1", "runId": "r2", "toolUseId": "toolu_1", "rootToolUseId": "toolu_1", "parentTaskId": null, "depth": 1,
                     "taskType": "local_agent", "kind": "agent", "subagentType": "Explore", "workflowName": null,
-                    "description": "Map it", "background": true, "ambient": false })
+                    "description": "Map it", "prompt": "Find every\ncaller", "background": true, "ambient": false })
         );
-        assert!(!s.events[0].payload.to_string().contains("secret"), "the prompt is not kept");
         assert_eq!(running(&s), Some(1));
         // A nested agent follows its parent task.
         let c = m.map(
@@ -660,6 +664,7 @@ mod tests {
         );
         assert_eq!(c.events[0].payload["parentTaskId"], "a1");
         assert_eq!(c.events[0].payload["depth"], 2);
+        assert!(c.events[0].payload["prompt"].is_null(), "none was sent");
         // Progress is transient and keyed by the task; a frame of an older run is late.
         let p = m.map(
             &sys("task_progress", json!({ "task_id": "a1", "run_id": "r2", "usage": { "total_tokens": 900, "tool_uses": 3, "duration_ms": 4100 }, "last_tool_name": "Grep" })),
@@ -701,6 +706,63 @@ mod tests {
         let empty = m.map(&sys("background_tasks_changed", json!({ "tasks": [] })), Timestamp(8));
         assert_eq!(running(&empty), Some(0));
         assert!(!m.task_is_live("a1"));
+    }
+
+    /// A call whose input is too large to keep is stored as its size only: the task still
+    /// says what it was asked (its first 2000 bytes, cut at a character).
+    #[test]
+    fn a_long_prompt_survives_in_its_task() {
+        let prompt = format!("Map every caller. {}", "ж".repeat(MAX_INPUT_BYTES));
+        let mut m = mapper();
+        let call = m.map(
+            &json!({ "type": "assistant", "message": { "id": "m", "content": [
+                { "type": "tool_use", "id": "toolu_1", "name": "Agent", "input": { "description": "Map it", "prompt": prompt } }
+            ] } }),
+            Timestamp(1),
+        );
+        assert_eq!(call.events[0].payload["inputTruncated"], true);
+        assert!(call.events[0].payload["input"].get("prompt").is_none());
+        let s = m.map(
+            &sys(
+                "task_started",
+                json!({ "task_id": "a1", "tool_use_id": "toolu_1", "task_type": "local_agent", "prompt": prompt }),
+            ),
+            Timestamp(2),
+        );
+        let kept = s.events[0].payload["prompt"].as_str().unwrap();
+        assert!(kept.starts_with("Map every caller. ж") && kept.ends_with('ж'));
+        assert!((1999..=2000).contains(&kept.len()), "{}", kept.len());
+        // A prompt of nothing is none.
+        let blank = m.map(&sys("task_started", json!({ "task_id": "a2", "prompt": " \n" })), Timestamp(3));
+        assert!(blank.events[0].payload["prompt"].is_null());
+    }
+
+    /// V1 (b3-background:32-41): the prompt on the start, and the end's summary is the agent's
+    /// own answer.
+    #[test]
+    fn the_real_agent_keeps_its_prompt_and_its_end_is_a_report() {
+        let mut m = mapper();
+        let mut started = None;
+        let mut ended = None;
+        for l in include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson").lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] != "out" || !r["line"].is_object() {
+                continue;
+            }
+            for e in m.map(&r["line"], Timestamp(1)).events {
+                let agent = e.payload["kind"] == "agent";
+                match e.kind {
+                    EventKind::TaskStarted if agent => started = Some(e.payload),
+                    EventKind::TaskEnded if agent => ended = Some(e.payload),
+                    EventKind::TaskEnded => assert_eq!(e.payload["report"], false, "a command has none"),
+                    _ => {}
+                }
+            }
+        }
+        let (started, ended) = (started.unwrap(), ended.unwrap());
+        assert_eq!(started["prompt"], "Reply with only the word SUBDONE. Use no tools.");
+        assert_eq!((&ended["summary"], &ended["report"]), (&json!("SUBDONE"), &json!(true)));
+        assert_eq!(ended["usage"]["tokens"], 20_600);
     }
 
     #[test]

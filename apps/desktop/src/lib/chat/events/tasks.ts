@@ -64,6 +64,8 @@ export type TaskEvent =
       subagentType: string | null;
       workflowName: string | null;
       description: string;
+      /** What it was asked (cut at 2000 bytes); null when the CLI did not say. */
+      prompt: string | null;
       background: boolean;
       ambient: boolean;
     }
@@ -91,6 +93,8 @@ export type TaskEvent =
       toolUseId: string | null;
       status: TaskEndStatus;
       summary: string;
+      /** The summary is the agent's own answer, not the CLI's line about its end. */
+      report: boolean;
       /** A task of the CLI's own (not shown in activity). */
       ambient: boolean;
       runId: string | null;
@@ -126,6 +130,15 @@ export function taskKindOf(v: unknown): TaskKind {
   return KINDS.find((k) => k === v) ?? 'other';
 }
 
+/**
+ * Work of an agent's: agents, workflows, MCP tasks, cloud sessions and tasks of an unknown
+ * kind. A chat with one of them at work is working; with a command or a watcher alone it is
+ * not (a dev server runs on while the chat is done).
+ */
+export function isAgentWork(kind: TaskKind): boolean {
+  return kind !== 'shell' && kind !== 'monitor';
+}
+
 const STATES: readonly TaskState[] = ['pending', 'running', 'paused', 'completed', 'failed', 'killed'];
 
 function usageOf(v: unknown): TaskUsage | null {
@@ -153,6 +166,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       subagentType: str(p.subagentType),
       workflowName: str(p.workflowName),
       description: text(p.description).trim(),
+      prompt: text(p.prompt).trim() || null,
       background: p.background === true,
       ambient: p.ambient === true,
     };
@@ -195,6 +209,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       toolUseId,
       status: endStatus(p.status),
       summary: text(p.summary).trim(),
+      report: p.report === true,
       ambient: p.ambient === true,
       runId: str(p.runId),
       usage: usageOf(p.usage),
