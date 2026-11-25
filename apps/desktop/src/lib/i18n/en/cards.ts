@@ -80,7 +80,6 @@ export const cards = area(['card.', 'form.'], {
     'The rule goes into .claude/settings.json and applies to everyone who uses the repository.',
   'card.everyone.confirm': 'Save for everyone',
   'card.task.type': 'Type {type}',
-  'card.skill.args': 'Arguments',
   'card.workflow.phases': 'Planned phases',
   'card.workflow.phases.more': 'and {count} more',
   'card.workflow.phases.none': 'The request does not list its phases',
@@ -135,7 +134,6 @@ export const cards = area(['card.', 'form.'], {
   'card.diff.plain': 'Large edit: shown as removed lines, then added lines',
   'card.diff.comparing': 'Large edit: comparing the lines…',
 
-  'form.yes': 'Yes',
   'form.error.required': 'Required.',
   'form.error.number': 'Enter a number.',
   'form.error.integer': 'Enter a whole number.',
