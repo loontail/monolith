@@ -2,32 +2,30 @@
 // with their status, kept fresh while a Git view shows, and the click-only writes with
 // their hooks dialog.
 //
-// - **Freshness without bursts.** While a view shows, the project's roots are watched
-//   (W3-06a). Changes refresh the listed repositories' status 300 ms after the last batch,
-//   and at least every 2 s while batches keep coming, one status read per repository at a
-//   time: an agent editing 200 files costs a few reads, not 200.
+// - **Freshness without bursts.** While a view shows, the project's repositories are watched;
+//   the core reports a checkout after a pause in its changes (300 ms, 2 s at most). Each report
+//   costs one status read, and while one runs the next ones wait as one.
 // - **Writes only on clicks** (hard constraint 4). A write first asks which of its hooks
 //   are present (`gitHooks`). With none it runs at once; otherwise a dialog names them, and
 //   the write runs on the dialog's button with exactly those names. Hooks run only after
 //   the folder's Monolith trust (hard constraint 10), which the dialog can open for review.
-// - Never fetch, pull or push (hard constraint 12): no command for them exists.
 
-import { Channel } from '@tauri-apps/api/core';
-import type { FsChangeBatch, ProjectId, RootRefusal, WorktreeId } from '$lib/ipc/bindings';
+import type { ProjectId, RootRefusal, WorktreeId } from '$lib/ipc/bindings';
 import {
   gitApi,
+  gitChannel,
   type GitApi,
   type GitError,
+  type GitEvent,
   type GitWrite,
-  type Repo,
-  type RepoList,
-  type RepoStatus,
+  type RepoChange,
+  type RepoDetail,
+  type RepoList as Listed,
 } from './api';
+import { listOf, listRepos, statusOf, type Repo, type RepoList, type RepoStatus } from './compat';
 
-/** Quiet time after the last change batch before the status reads. */
-export const SETTLE_MS = 300;
-/** The longest a refresh waits while batches keep coming. */
-export const MAX_WAIT_MS = 2000;
+/** What may have moved a commit or a ref: the log is read again. */
+const MOVES_REFS: readonly RepoChange[] = ['head', 'refs', 'stash', 'fetch'];
 
 export interface HookPrompt {
   repo: Repo;
@@ -59,8 +57,8 @@ export interface GitDeps {
   api: GitApi;
   /** Opens the folder's trust review; `resume` runs after "Trust this folder". */
   askTrust: (projectId: ProjectId, worktreeId: WorktreeId | null, resume: () => Promise<unknown>) => void;
-  /** A watch channel, or null without a core (tests, the dev mocks). */
-  channel: () => Channel<FsChangeBatch> | null;
+  /** A channel for what a watch sends. */
+  channel: () => ReturnType<typeof gitChannel<GitEvent>>;
 }
 
 interface ProjectState {
@@ -73,13 +71,8 @@ interface ProjectState {
 
 interface Watching {
   views: number;
-  watches: number[];
+  watch: number | null;
   stop: boolean;
-  timer: ReturnType<typeof setTimeout> | null;
-  firstAt: number | null;
-  git: boolean;
-  running: boolean;
-  again: boolean;
 }
 
 const errorOf = (e: unknown): GitError => ({
@@ -87,14 +80,6 @@ const errorOf = (e: unknown): GitError => ({
   code: null,
   message: e instanceof Error ? e.message : String(e),
 });
-
-function defaultChannel(): Channel<FsChangeBatch> | null {
-  try {
-    return new Channel<FsChangeBatch>();
-  } catch {
-    return null;
-  }
-}
 
 export class GitStore {
   projects = $state<Record<string, ProjectState>>({});
@@ -114,12 +99,15 @@ export class GitStore {
   #watching = new Map<string, Watching>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #loads = new Map<string, Promise<void>>();
+  /** Status reads running, and whether one more was asked for meanwhile. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  #reading = new Map<string, { again: boolean }>();
 
   constructor(deps: Partial<GitDeps> = {}) {
     this.#deps = {
       api: deps.api ?? gitApi,
       askTrust: deps.askTrust ?? (() => {}),
-      channel: deps.channel ?? defaultChannel,
+      channel: deps.channel ?? gitChannel<GitEvent>,
     };
   }
 
@@ -196,7 +184,7 @@ export class GitStore {
     p.loading = true;
     const load = (async () => {
       try {
-        const r = await this.#deps.api.gitRepos(projectId);
+        const r = await listRepos(this.#deps.api, projectId, this.#deps.channel);
         const now = this.#project(projectId);
         if (r.status === 'ok') {
           now.list = r.data;
@@ -233,40 +221,38 @@ export class GitStore {
     if (moved) this.#project(projectId).revision++;
   }
 
-  /** Reads one repository's status again. */
+  /** Reads one repository's status again; while a read runs, at most one more waits. */
   async refreshStatus(projectId: string, repoId: string): Promise<void> {
-    this.statusReads++;
+    const running = this.#reading.get(repoId);
+    if (running) {
+      running.again = true;
+      return;
+    }
+    const read = { again: true };
+    this.#reading.set(repoId, read);
     try {
-      const r = await this.#deps.api.gitStatus(repoId);
-      if (r.status === 'ok') this.#setStatus(projectId, repoId, r.data);
-      else this.staleOn(projectId, r.error.code);
+      while (read.again) {
+        read.again = false;
+        this.statusReads++;
+        const r = await this.#deps.api.gitRepo(repoId, 'files');
+        if (r.status === 'ok') this.#setStatus(projectId, repoId, statusOf(r.data));
+        else this.staleOn(projectId, r.error.code);
+      }
     } catch {
       // The next change or the refresh button reads it again.
+    } finally {
+      this.#reading.delete(repoId);
     }
   }
 
-  /** Every listed repository's status, one after another. */
-  async refreshStatuses(projectId: string): Promise<void> {
-    for (const r of this.list(projectId)?.repos ?? []) await this.refreshStatus(projectId, r.id);
-  }
-
   /**
-   * A view of the project shows: its roots are watched until every view is gone. Returns
-   * the view's release.
+   * A view of the project shows: its repositories are watched until every view is gone.
+   * Returns the view's release.
    */
   attach(projectId: string): () => void {
     let w = this.#watching.get(projectId);
     if (!w) {
-      w = {
-        views: 0,
-        watches: [],
-        stop: false,
-        timer: null,
-        firstAt: null,
-        git: false,
-        running: false,
-        again: false,
-      };
+      w = { views: 0, watch: null, stop: false };
       this.#watching.set(projectId, w);
       void this.#watch(projectId, w);
     }
@@ -278,66 +264,48 @@ export class GitStore {
       w.views--;
       if (w.views > 0) return;
       w.stop = true;
-      if (w.timer) clearTimeout(w.timer);
-      for (const id of w.watches) void this.#deps.api.wsUnwatch(id);
+      if (w.watch !== null) void this.#deps.api.gitUnwatch(w.watch);
       this.#watching.delete(projectId);
     };
   }
 
   async #watch(projectId: string, w: Watching): Promise<void> {
-    let roots;
+    const channel = this.#deps.channel();
+    channel.onmessage = (event) => {
+      if (!w.stop) this.heard(projectId, event);
+    };
     try {
-      roots = await this.#deps.api.wsRoots({ kind: 'project', id: projectId });
+      const r = await this.#deps.api.gitWatch(projectId, channel);
+      if (r.status !== 'ok') return;
+      if (w.stop) void this.#deps.api.gitUnwatch(r.data);
+      else w.watch = r.data;
     } catch {
-      return;
-    }
-    if (roots.status !== 'ok') return;
-    for (const root of roots.data) {
-      if (w.stop || root.isFile) continue;
-      const channel = this.#deps.channel();
-      if (!channel) return;
-      channel.onmessage = (batch) => this.changed(projectId, batch.git);
-      try {
-        const r = await this.#deps.api.wsWatch(root.id, channel);
-        if (r.status !== 'ok') continue;
-        if (w.stop) void this.#deps.api.wsUnwatch(r.data);
-        else w.watches.push(r.data);
-      } catch {
-        // Not watched: the refresh button still works.
-      }
+      // Not watched: the refresh button still works.
     }
   }
 
-  /** A change batch arrived for the project: schedule one refresh (see the module notes). */
-  changed(projectId: string, git: boolean, now = Date.now()): void {
-    const w = this.#watching.get(projectId);
-    if (!w || w.stop) return;
-    w.git ||= git;
-    w.firstAt ??= now;
-    if (w.timer) clearTimeout(w.timer);
-    const wait = Math.max(0, Math.min(SETTLE_MS, MAX_WAIT_MS - (now - w.firstAt)));
-    w.timer = setTimeout(() => void this.#flush(projectId, w), wait);
+  /** What a watch of the project sent. */
+  heard(projectId: string, event: GitEvent): void {
+    if (event.kind === 'repos') {
+      // A refresh that runs takes its own.
+      if (!event.list.scanning && !this.#loads.has(projectId))
+        void this.#take(projectId, event.list as Listed);
+    } else if (event.kind === 'changed') {
+      if (event.what.some((c) => MOVES_REFS.includes(c))) this.#project(projectId).revision++;
+      void this.refreshStatus(projectId, event.repo);
+    }
   }
 
-  async #flush(projectId: string, w: Watching): Promise<void> {
-    w.timer = null;
-    w.firstAt = null;
-    if (w.running) {
-      w.again = true;
-      return;
-    }
-    w.running = true;
-    const git = w.git;
-    w.git = false;
+  /** A look through the folder that nobody asked for here: a repository came or went. */
+  async #take(projectId: string, listed: Listed): Promise<void> {
     try {
-      await this.refreshStatuses(projectId);
-      if (git) this.#project(projectId).revision++;
-    } finally {
-      w.running = false;
-    }
-    if (w.again && !w.stop) {
-      w.again = false;
-      await this.#flush(projectId, w);
+      const list = await listOf(this.#deps.api, listed);
+      const p = this.#project(projectId);
+      p.list = list;
+      p.error = null;
+      p.revision++;
+    } catch {
+      // The refresh button reads it again.
     }
   }
 
@@ -449,7 +417,7 @@ export class GitStore {
       'stage',
       'stage',
       (hooks) => this.#deps.api.gitStage(repo.id, paths, hooks),
-      (d) => d as RepoStatus,
+      (d) => statusOf(d as RepoDetail),
     );
   }
 
@@ -460,7 +428,7 @@ export class GitStore {
       'unstage',
       'unstage',
       (hooks) => this.#deps.api.gitUnstage(repo.id, paths, hooks),
-      (d) => d as RepoStatus,
+      (d) => statusOf(d as RepoDetail),
     );
   }
 
@@ -471,7 +439,7 @@ export class GitStore {
       amend ? 'amend' : 'commit',
       amend ? 'amend' : 'commit',
       (hooks) => this.#deps.api.gitCommit(repo.id, message, amend, hooks),
-      (d) => (d as { status: RepoStatus }).status,
+      (d) => statusOf((d as { detail: RepoDetail }).detail),
     );
   }
 
@@ -482,7 +450,7 @@ export class GitStore {
       'switch',
       'switch',
       (hooks) => this.#deps.api.gitSwitch(repo.id, branch, hooks),
-      (d) => d as RepoStatus,
+      (d) => statusOf(d as RepoDetail),
     );
   }
 
@@ -499,7 +467,7 @@ export class GitStore {
       'branchCreate',
       'branchCreate',
       (hooks) => this.#deps.api.gitBranchCreate(repo.id, name, start, andSwitch, hooks),
-      (d) => d as RepoStatus,
+      (d) => statusOf(d as RepoDetail),
     );
   }
 }

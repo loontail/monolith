@@ -77,6 +77,10 @@ id_type!(
     /// folder, so an id is never used again after its profile was removed.
     BrowserProfileId
 );
+id_type!(
+    /// One host a Git profile signs in to.
+    GitHostId
+);
 
 /// 1-32 lowercase letters, digits and dashes, no dash first: safe as (a part of) a folder name.
 fn names_a_folder(id: &str) -> bool {

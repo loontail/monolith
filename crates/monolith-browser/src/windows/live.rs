@@ -8,6 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -1589,8 +1590,14 @@ fn tabs_navigate_hide_and_stop() {
             let _ = PostMessageW(Some(HWND(target as *mut _)), 0x0101, WPARAM(usize::from(key)), LPARAM(0xC000_0001));
         });
     };
-    press(CHORD.key);
+    // The windows of a tab that was just placed show a moment later, and a key sent before that is
+    // lost: it is pressed again.
+    let pressed = Cell::new(None::<Instant>);
     live.wait("the chord", || {
+        if pressed.get().is_none_or(|at| at.elapsed() > Duration::from_secs(1)) {
+            press(CHORD.key);
+            pressed.set(Some(Instant::now()));
+        }
         lock(&live.events)
             .iter()
             .any(|e| matches!(e, EngineEvent::Accelerator { tab, chord } if *tab == other && *chord == CHORD))

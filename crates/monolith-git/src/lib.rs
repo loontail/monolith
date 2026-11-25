@@ -1,58 +1,89 @@
-//! monolith-git: the user's own `git.exe`, for the worktrees Monolith creates for chats
-//! (brief §6.7; roadmap W2-11; docs/design/worktrees.md).
+//! monolith-git: the user's own `git.exe` (ADR 0028; docs/design/redesign/git.md;
+//! docs/design/worktrees.md for the worktrees Monolith makes for chats).
 //!
+//! **Running git.**
 //! - [`locate`] finds `git.exe` once, as an absolute path: the first `git.exe` in the
 //!   absolute `PATH` entries of the user's default environment block, then the standard
 //!   Git for Windows install folders of that block. Relative `PATH` entries are skipped,
 //!   so a repository cannot plant a `git.exe` through the current folder. [`Git::new`]
 //!   checks `git --version` against [`MIN_VERSION`].
-//! - Every command runs with that environment block (minus the variables that point git
-//!   at another repository, [`REPOSITORY_VARIABLES`]), no console window, no stdin,
-//!   `GIT_TERMINAL_PROMPT=0` and `-c core.fsmonitor=false` (an fsmonitor hook is a
-//!   program the repository's config names). Reads also set `GIT_OPTIONAL_LOCKS=0`, so
-//!   they never refresh the index, and are stopped after [`READ_TIMEOUT`].
-//! - Output is porcelain only ([`porcelain`]): `worktree list --porcelain -z`,
-//!   `status --porcelain=v2 -z`, `for-each-ref` with NUL-separated fields.
-//! - Monolith never fetches, pulls or pushes (hard constraint 12), and writes only on the
-//!   user's click (hard constraint 4): `worktree add` and `worktree remove` (W2-11), the
-//!   `.git\info\exclude` line of the in-repository location ([`location`]), the
-//!   `.worktreeinclude` copies ([`includes`]), and the Git view's stage, unstage, commit,
-//!   switch and branch creation (W4-04, [`write`]). A write that may run the repository's
-//!   hooks (`core.hooksPath` may point into the repository) takes a [`HookConsent`]: the
-//!   caller found none of its hooks, or the folder has its Monolith trust (hard
-//!   constraint 10) and the user clicked in a dialog that named them ([`Git::hooks_for_add`],
-//!   [`Git::hooks_present`]).
-//! - The Git view's reads ([`history`]) and the repositories of a project folder
-//!   ([`discover`], a walk with no git process).
-//! - Removal ([`Git::worktree_remove`]) follows the checks the caller ran first
-//!   ([`Git::status`], commits past the base, unpushed commits, locks); junctions and
-//!   directory symlinks inside the worktree are removed as links first and never followed
-//!   ([`links`]).
+//! - [`Git::invocation`] ([`invocation`]) is the only place that builds arguments and
+//!   environment: that block without [`SCRUBBED_VARIABLES`], the run's [`ProcessIdentity`],
+//!   English messages, no prompt, no editor, no pager. Nothing goes through a shell.
+//! - [`Git::execute`] and [`Git::stream`] run it through the app's [`launch::Launcher`], with
+//!   limits, caps, progress and cancel. [`errors`] says what a failure means, [`locks`]
+//!   removes what a killed run left.
+//! - Writes happen on the user's click only (hard constraint 4). A write that may run the
+//!   repository's hooks (`core.hooksPath` may point into the repository) takes a
+//!   [`HookConsent`].
 //!
-//! Nothing here knows about vendors; the §3.2 file names never copied come from the
-//! caller ([`includes::copy`]).
+//! **Reading.** A read changes no byte of the git folder, asks no remote and never runs a program
+//! the repository's own settings name; where these or its links lead to another computer, git is
+//! not started ([`reach`]).
+//! - [`Git::probe`] ([`checkout`]): what git says of a folder, remembered until something it
+//!   depends on changes; [`config`] its settings; [`lfs`] files Git LFS keeps, without running it.
+//! - [`status`], [`state`], [`refs`], [`graph`], [`history`], [`diff`], [`blame`], [`blob`],
+//!   [`conflicts`], [`submodule`]: the views' reads. Their output formats are git's porcelain
+//!   ones; nothing is decoded that line picks need as bytes.
+//! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
+//!   a walk with no git process; [`remote_url`]: addresses, pure.
+//!
+//! **Worktrees.** Their folder and names ([`location`]), the `.worktreeinclude` copies
+//! ([`includes`]), ports ([`ports`]). Removal ([`Git::worktree_remove`]) follows the checks the
+//! caller ran first; junctions and directory symlinks inside the worktree are removed as links
+//! first and never followed ([`links`]).
+//!
+//! Nothing here knows about vendors; names that are never copied or shown come from the caller.
 
+pub mod blame;
+pub mod blob;
+pub mod checkout;
+pub mod checks;
+pub mod config;
+pub mod conflicts;
+pub mod diff;
 pub mod discover;
+pub mod errors;
+pub mod graph;
 pub mod history;
+pub mod identity;
 pub mod includes;
+pub mod invocation;
+pub mod launch;
+pub mod lfs;
 pub mod links;
 pub mod location;
+pub mod locks;
 pub mod porcelain;
 pub mod ports;
+pub mod progress;
+pub mod reach;
+pub mod refs;
+pub mod remote_url;
 mod repo;
 mod run;
+pub mod state;
+pub mod status;
+pub mod submodule;
 #[cfg(test)]
 pub(crate) mod testing;
+pub mod text;
+mod upkeep;
+#[cfg(feature = "watch")]
+pub mod watch;
 pub mod write;
 
 use std::path::{Path, PathBuf};
 
-pub use history::{CommitDetails, DiffText, LogScope};
-pub use porcelain::{
-    Branch, BranchHeader, ChangedFile, FileChange, LogCommit, RefEntry, RefKind, Status, SubmoduleState, WorktreeEntry,
-};
+pub use checkout::{Checkout, Probe};
+pub use config::{Config, ConfigEntry, ConfigScope};
+pub use errors::{FailureCode, GitError};
+pub use identity::{IdentityRefusal, NoIdentities, ProcessIdentities, ProcessIdentity, ProcessUse};
+pub use invocation::{Invocation, Kind, SCRUBBED_VARIABLES};
+pub use porcelain::{Branch, BranchHeader, ChangedFile, FileChange, Status, SubmoduleState, WorktreeEntry};
 pub use run::{
-    Git, GitError, GitVersion, HookConsent, MIN_VERSION, READ_TIMEOUT, REPOSITORY_VARIABLES, locate, locate_in,
+    CancelToken, FolderRules, Git, GitVersion, HookConsent, LONG_READ_TIMEOUT, MAX_STDOUT, MIN_VERSION, READ_TIMEOUT,
+    RunOut, RunSpec, WriteRun, locate, locate_in,
 };
 pub use write::WriteOp;
 
@@ -96,28 +127,37 @@ pub fn native_path(text: &str) -> PathBuf {
     if cfg!(windows) { PathBuf::from(text.replace('/', "\\")) } else { PathBuf::from(text) }
 }
 
+/// What two spellings of one local path have in common (case aside on Windows; separators and a
+/// trailing separator ignored). No IO.
+pub(crate) fn path_text(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('/', "\\");
+    let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
+    let s = s.trim_end_matches('\\').to_string();
+    if cfg!(windows) { s.to_lowercase() } else { s }
+}
+
 /// True when two local paths name the same folder (case-insensitive on Windows,
 /// separators and a trailing separator ignored). No IO.
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| {
-        let s = p.to_string_lossy().replace('/', "\\");
-        let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
-        let s = s.trim_end_matches('\\').to_string();
-        if cfg!(windows) { s.to_lowercase() } else { s }
-    };
-    norm(a) == norm(b)
+    path_text(a) == path_text(b)
+}
+
+/// [`same_path`], or two spellings of one folder that is there (git prints the real path of what
+/// it was pointed at).
+pub fn same_folder(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    same_path(a, b) || real(a).is_some_and(|a| real(b).is_some_and(|b| same_path(&a, &b)))
 }
 
 /// True when `path` is `root` or inside it (the same normalization as [`same_path`]).
 pub fn path_within(path: &Path, root: &Path) -> bool {
-    let norm = |p: &Path| {
-        let s = p.to_string_lossy().replace('/', "\\");
-        let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
-        let s = s.trim_end_matches('\\').to_string();
-        if cfg!(windows) { s.to_lowercase() } else { s }
-    };
-    let (p, r) = (norm(path), norm(root));
+    let (p, r) = (path_text(path), path_text(root));
     p == r || p.strip_prefix(&r).is_some_and(|rest| rest.starts_with('\\'))
+}
+
+/// [`path_within`], also by another spelling of a folder that is there (a link on the way).
+pub fn folder_within(path: &Path, root: &Path) -> bool {
+    path_within(path, root) || path_within(&reach::real(path), &reach::real(root))
 }
 
 #[cfg(test)]

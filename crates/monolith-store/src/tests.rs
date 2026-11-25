@@ -157,6 +157,9 @@ fn the_tables_are_created_once() -> TestResult {
         "search_docs",
         "search_fts",
         "attachments",
+        "git_folders",
+        "git_journal",
+        "git_project_repos",
         "worktrees",
         "browser_profiles",
     ] {
