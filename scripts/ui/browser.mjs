@@ -453,7 +453,7 @@ export const scenes = {
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   // An address of an AI vendor, typed over a page: a note, with the system browser.
   'browser-vendor': mock('demo,open:m1,browser', async (page) => {
-    await pause(page, 1600);
+    await arrived(page);
     await page.locator('[data-browser-address]').fill('claude.ai');
     await page.keyboard.press('Enter');
     await page.locator('[data-browser-note="blockedVendor"]').waitFor();
@@ -463,7 +463,7 @@ export const scenes = {
   'browser-unread': mock('demo,open:m1,browser-unread', async (page) => {
     await pause(page, 600);
     await page.keyboard.press('Control+Shift+KeyB');
-    await page.locator('[data-browser-state="unread"]').waitFor();
+    await page.locator('[data-browser-state="unread"]').waitFor({ timeout: 15_000 });
     await pause(page, 300);
   }),
   // The profiles are not known: Private is all there is to pick.
