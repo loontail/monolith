@@ -623,26 +623,52 @@ pub struct BrowserStatus {
     pub managed_unknown: bool,
 }
 
-/// The pane's rectangle in the window, in CSS pixels.
+/// The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+/// place: the pane hides.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PaneRect {
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub x: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub y: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub width: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub height: f64,
 }
 
-/// What the app draws over the pane, in CSS pixels of the window: the pane leaves it out.
+/// What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+/// a measure that is no number is left out of the holes, not the pane out of its place.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PaneHole {
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub x: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub y: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub width: f64,
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub height: f64,
     /// Of its corners.
+    #[serde(deserialize_with = "css_number")]
+    #[specta(type = f64)]
     pub radius: f64,
+}
+
+/// A measure of the UI's. JSON has no NaN and no infinity, so the UI sends those (a size divided by
+/// zero, say) as `null`: NaN here, which the cut to pixels leaves out.
+fn css_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.unwrap_or(f64::NAN))
 }
 
 /// The holes as the engine cuts them: the first few that touch the pane.

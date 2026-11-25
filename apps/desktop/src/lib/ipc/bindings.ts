@@ -987,7 +987,7 @@ export const commands = {
 	 *  Puts the pane at `rect` (CSS pixels in the window), without `holes`, and shows `active` there;
 	 *  null for either hides it. The rectangle is cut to the window.
 	 */
-	browserPlace: (rect: PaneRect | null, active: TabId | null, holes: PaneHole[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active, holes }, options)),
+	browserPlace: (rect: PaneRect_Deserialize | null, active: TabId | null, holes: PaneHole_Deserialize[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active, holes }, options)),
 	/**
 	 *  Moves the keyboard focus into a tab's page, or (null) back to the app's own UI: the user's
 	 *  action in the pane's UI, or a chord of the app's pressed in a page.
@@ -5116,8 +5116,17 @@ export type Overview_Serialize = {
 	diskUse: number,
 };
 
-/**  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. */
-export type PaneHole = {
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole = PaneHole_Serialize | PaneHole_Deserialize;
+
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole_Deserialize = {
 	x: number | null,
 	y: number | null,
 	width: number | null,
@@ -5126,8 +5135,41 @@ export type PaneHole = {
 	radius: number | null,
 };
 
-/**  The pane's rectangle in the window, in CSS pixels. */
-export type PaneRect = {
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole_Serialize = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**  Of its corners. */
+	radius: number | null,
+};
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect = PaneRect_Serialize | PaneRect_Deserialize;
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect_Deserialize = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect_Serialize = {
 	x: number | null,
 	y: number | null,
 	width: number | null,
