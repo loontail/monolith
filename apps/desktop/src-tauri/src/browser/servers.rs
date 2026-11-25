@@ -204,7 +204,6 @@ fn folders(store: &StoreHandle, in_view: Option<&ProjectId>) -> Result<Vec<(Proj
 
 /// What the chats and the shells started.
 fn owned(rt: &Runtime, shells: &ShellHost, folders: &[(ProjectId, PathBuf)]) -> Vec<Owned> {
-    let keys: Vec<(&ProjectId, String)> = folders.iter().map(|(id, p)| (id, path_key(&lexical(p)))).collect();
     let chats = rt.sessions.all().into_iter().filter_map(|live| {
         let pids: BTreeSet<u32> = live.chat.process_ids().into_iter().collect();
         if pids.is_empty() {
@@ -213,11 +212,18 @@ fn owned(rt: &Runtime, shells: &ShellHost, folders: &[(ProjectId, PathBuf)]) -> 
         let project = rt.db().ok()?.get_session(&live.id).ok().flatten()?.project_id;
         Some(Owned { pids, project: Some(project) })
     });
-    let shells = shells.all().into_iter().map(|shell| Owned {
+    chats.chain(of_shells(shells, folders)).collect()
+}
+
+/// What each shell started belongs to the project whose folder or worktree holds the folder it
+/// started in.
+fn of_shells(shells: &ShellHost, folders: &[(ProjectId, PathBuf)]) -> Vec<Owned> {
+    let keys: Vec<(&ProjectId, String)> = folders.iter().map(|(id, p)| (id, path_key(&lexical(p)))).collect();
+    let of = |shell: Arc<crate::shells::Shell>| Owned {
         pids: shell.process_ids().into_iter().collect(),
         project: folder_of(&keys, &shell.cwd).map(|(id, _)| id.clone()),
-    });
-    chats.chain(shells).collect()
+    };
+    shells.all().into_iter().map(of).collect()
 }
 
 /// The servers of the user's projects that run now, at most eight: those of the project in view
@@ -487,5 +493,86 @@ mod tests {
         assert!(found.len() == MAX_SERVERS || found.contains(&LocalServer { port, project: id("me") }), "{found:?}");
         processes.keep(&[]);
         assert!(lock(&processes.0).is_empty());
+    }
+
+    /// The whole way of a terminal's server: a program started in a shell listens; the system's
+    /// table has it, the shell's job has its process, the shell's folder names the project. The
+    /// program itself lies in another project's folder, which would name that one.
+    #[cfg(windows)]
+    #[test]
+    fn a_server_of_a_shell_is_its_projects() {
+        use tauri::ipc::{Channel, InvokeResponseBody};
+
+        use crate::shells::{ShellHostConfig, ShellKind};
+
+        let project = tempfile::tempdir().unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let folders = [(id("app"), project.path().to_path_buf()), (id("tools"), exe.parent().unwrap().to_path_buf())];
+        let base_env = || monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string());
+        let host =
+            ShellHost::new(ShellHostConfig { bundled_conpty: None, base_env: Box::new(base_env), cdp_blocked: false });
+        let bytes: Arc<Mutex<Vec<u8>>> = Arc::default();
+        let output = {
+            let bytes = Arc::clone(&bytes);
+            Channel::new(move |body| {
+                if let InvokeResponseBody::Raw(b) = body {
+                    lock(&bytes).extend_from_slice(&b);
+                }
+                Ok(())
+            })
+        };
+        let cwd = project.path().to_str().unwrap();
+        let shell = host.open(Some(ShellKind::Cmd), Some(cwd), (200, 30), output, Channel::new(|_| Ok(()))).unwrap();
+        let line = format!(
+            "set {LISTEN_CHILD}=1 && \"{}\" --exact browser::servers::tests::listening_child --ignored --nocapture\r",
+            exe.display()
+        );
+        shell.write(line.as_bytes(), crate::shells::InputCause::Paste).unwrap();
+        let start = std::time::Instant::now();
+        let port: u16 = loop {
+            let text = String::from_utf8_lossy(&lock(&bytes)).into_owned();
+            let digits = text.split("LISTENING AT ").nth(1).map(|rest| rest.chars().take_while(char::is_ascii_digit));
+            if let Some(port) = digits.map(String::from_iter).and_then(|d| d.parse().ok()) {
+                break port;
+            }
+            assert!(start.elapsed() < std::time::Duration::from_secs(30), "the program did not listen: {text}");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        let now = listeners().unwrap();
+        let pid = now.iter().find(|l| l.port == port).unwrap().pid;
+        assert!(shell.process_ids().contains(&pid), "a process of the shell's job");
+        let owned = of_shells(&host, &folders);
+        assert!(owned.iter().any(|o| o.pids.contains(&pid) && o.project == Some(id("app"))));
+        let processes = Processes::default();
+        let facts = |pid| processes.facts(pid);
+        let found = attribute(&now, &owned, &facts, &folders, &BTreeSet::new(), &BTreeSet::new());
+        assert!(found.contains(&LocalServer { port, project: id("app") }), "{found:?}");
+        // What no job of Monolith's started is the program's folder's.
+        let guessed = attribute(&now, &[], &facts, &folders, &BTreeSet::new(), &BTreeSet::new());
+        assert!(guessed.len() == MAX_SERVERS || guessed.contains(&LocalServer { port, project: id("tools") }));
+        // The shell ends with what it started.
+        host.close_all();
+        let start = std::time::Instant::now();
+        while listeners().unwrap().iter().any(|l| l.port == port && l.pid == pid) {
+            assert!(start.elapsed() < std::time::Duration::from_secs(10), "the server stays");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    const LISTEN_CHILD: &str = "MONOLITH_TEST_LISTEN_CHILD";
+
+    /// The program of `a_server_of_a_shell_is_its_projects`: never run on its own.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "started by a_server_of_a_shell_is_its_projects"]
+    fn listening_child() {
+        if std::env::var_os(LISTEN_CHILD).is_none() {
+            return;
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        println!("\nLISTENING AT {}\n", listener.local_addr().unwrap().port());
+        // Until the shell's job ends it.
+        let mut end = String::new();
+        let _ = std::io::stdin().read_line(&mut end);
     }
 }

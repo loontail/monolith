@@ -440,7 +440,7 @@ type Shown = Vec<(String, String, i32)>;
 const SEPARATOR: i32 = -1;
 
 /// A page's context menu is the engine's own with what a page may offer, and nothing else; a link
-/// opens in a tab of the same identity.
+/// opens in a tab of the same identity, but not one of a local page.
 #[test]
 fn the_context_menu_is_filtered() {
     need_runtime!();
@@ -470,25 +470,28 @@ fn the_context_menu_is_filtered() {
     // After the engine's own handler: what it left, and then no menu at all. `pick`: what is chosen.
     let shown: Arc<Mutex<Vec<Shown>>> = Arc::default();
     let pick: Arc<Mutex<Option<String>>> = Arc::default();
-    let (seen, picked) = (Arc::clone(&shown), Arc::clone(&pick));
-    live.with_core(tab, move |core| {
-        let h = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
-            let Some(a) = args else { return Ok(()) };
-            let items = shown_items(&a)?;
-            if let Some(wanted) = lock(&picked).take() {
-                let (_, _, command) = items.iter().find(|(_, label, _)| *label == wanted).unwrap().clone();
-                // SAFETY: answers the event on the UI thread.
-                unsafe { a.SetSelectedCommandId(command)? };
-            }
-            lock(&seen).push(items);
-            // SAFETY: as above.
-            unsafe { a.SetHandled(true) }
-        }));
-        let mut token = 0i64;
-        // SAFETY: registers a handler on the UI thread.
-        unsafe { core.cast::<ICoreWebView2_11>().unwrap().add_ContextMenuRequested(&h, &mut token) }.unwrap();
-    });
-    let right_click = |id: &str| -> Shown {
+    let watch = |tab: TabId| {
+        let (seen, picked) = (Arc::clone(&shown), Arc::clone(&pick));
+        live.with_core(tab, move |core| {
+            let h = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(a) = args else { return Ok(()) };
+                let items = shown_items(&a)?;
+                if let Some(wanted) = lock(&picked).take() {
+                    let (_, _, command) = items.iter().find(|(_, label, _)| *label == wanted).unwrap().clone();
+                    // SAFETY: answers the event on the UI thread.
+                    unsafe { a.SetSelectedCommandId(command)? };
+                }
+                lock(&seen).push(items);
+                // SAFETY: as above.
+                unsafe { a.SetHandled(true) }
+            }));
+            let mut token = 0i64;
+            // SAFETY: registers a handler on the UI thread.
+            unsafe { core.cast::<ICoreWebView2_11>().unwrap().add_ContextMenuRequested(&h, &mut token) }.unwrap();
+        });
+    };
+    watch(tab);
+    let right_click = |tab: TabId, id: &str| -> Shown {
         let before = lock(&shown).len();
         let at = live.eval(
             tab,
@@ -519,28 +522,31 @@ fn the_context_menu_is_filtered() {
 
     // The windows of a page that was just placed show a moment later, and a click before that is
     // lost: the first one is made again.
-    let plain = (0..5).map(|_| right_click("svg")).find(|items| !items.is_empty()).unwrap_or_default();
+    let first_click =
+        |tab: TabId, id: &str| (0..5).map(|_| right_click(tab, id)).find(|items| !items.is_empty()).unwrap_or_default();
+    let no_new_tab = |items: &Shown| items.iter().all(|(_, label, _)| label != "Open link in new tab");
+    let plain = first_click(tab, "svg");
     never(&plain);
     assert!(names(&plain).contains(&"reload".to_string()) && names(&plain).contains(&"inspectElement".to_string()));
-    let link = right_click("link");
+    let link = right_click(tab, "link");
     never(&link);
     assert_eq!(link[0].1, "Open link in new tab");
     assert!(names(&link).contains(&"copyLinkLocation".to_string()));
     for closed in ["vendor", "mail"] {
-        let items = right_click(closed);
+        let items = right_click(tab, closed);
         never(&items);
-        assert!(items.iter().all(|(_, label, _)| label != "Open link in new tab"), "{closed}: {items:?}");
+        assert!(no_new_tab(&items), "{closed}: {items:?}");
     }
-    let field = right_click("field");
+    let field = right_click(tab, "field");
     never(&field);
     for wanted in ["paste", "selectAll"] {
         assert!(names(&field).contains(&wanted.to_string()), "{wanted}: {field:?}");
     }
-    let image = right_click("image");
+    let image = right_click(tab, "image");
     never(&image);
     assert!(names(&image).contains(&"copyImage".to_string()));
     live.eval(tab, "(getSelection().selectAllChildren(document.getElementById('words')), 1)");
-    let words = right_click("words");
+    let words = right_click(tab, "words");
     never(&words);
     assert!(names(&words).contains(&"copy".to_string()));
     for items in [&plain, &link, &field, &image, &words] {
@@ -549,18 +555,39 @@ fn the_context_menu_is_filtered() {
         assert!(separators.windows(2).all(|w| w != [true, true]), "{items:?}");
     }
     // A page that has its own menu keeps it.
-    assert!(right_click("own").is_empty());
+    assert!(right_click(tab, "own").is_empty());
 
     // The user's choice: a tab of the same identity, as a window they open from the page.
     let known: Vec<TabId> = live.engine.tabs().unwrap().iter().map(|t| t.id).collect();
     *lock(&pick) = Some("Open link in new tab".into());
-    right_click("link");
+    right_click(tab, "link");
     let second = server.url("localhost", "second.html");
     let opened = live.wait("the link's tab", || {
         live.engine.tabs().unwrap().into_iter().find(|t| !known.contains(&t.id) && t.url == second)
     });
     assert_eq!((opened.identity, opened.opener), (work, Some(tab)));
     assert!(live.info(tab).is_some_and(|t| t.url == url), "the page stays");
+
+    // A local page's links stay in it, or are handed to the host when they are followed: none
+    // opens in a new tab.
+    let index = "<!doctype html><title>local</title><body style='margin:0'>\
+        <a id='near' href='two.html' style='position:absolute;left:0;top:0'>near</a>\
+        <a id='far' href='https://example.com/' style='position:absolute;left:0;top:60px'>far</a>";
+    let files = HashMap::from([("index.html", index), ("two.html", "<!doctype html><title>two</title>")]);
+    let site = LocalSite::new(Arc::new(Folder(files, Mutex::default())) as Arc<dyn LocalFiles>).unwrap();
+    let index = site.url("index.html").unwrap();
+    let content = TabContent::Local(site.clone(), index.clone());
+    let open = OpenTab { identity: Identity::LocalPages, content, choices: choices() };
+    let local = live.engine.open_tab(cleared(), open).unwrap().id;
+    live.wait_loaded(local, index.as_str());
+    live.engine.place(Some(RECT), Some(local), &[]).unwrap();
+    watch(local);
+    let near = first_click(local, "near");
+    never(&near);
+    assert!(names(&near).contains(&"copyLinkLocation".to_string()), "{near:?}");
+    let far = right_click(local, "far");
+    never(&far);
+    assert!(!far.is_empty() && no_new_tab(&near) && no_new_tab(&far), "{near:?} {far:?}");
     live.stop();
 }
 
@@ -635,8 +662,9 @@ fn a_page_says_when_it_has_the_focus() {
     live.stop();
 }
 
-/// A server a page could be opened at: a child process of a job, as the ones of a terminal are. It
-/// is listed as long as it listens, and nothing is sent to it.
+/// A server a page could be opened at, in a process of its own: it is listed as long as it listens,
+/// and nothing is sent to it. Whose it is (a job of a terminal's or a chat's) the desktop finds
+/// out: `a_server_of_a_shell_is_its_projects` there.
 #[test]
 fn listeners_are_found() {
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
