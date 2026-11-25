@@ -520,6 +520,26 @@ mod tests {
     }
 
     #[test]
+    fn git_settings_take_their_words_only() {
+        let pull = SettingKey::GitPull;
+        assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
+        assert_eq!(pull.as_str(), "git.pull");
+        for good in ["rebase", "merge"] {
+            assert!(pull.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("ff-only"), Value::from(""), Value::Bool(true), Value::Null] {
+            assert!(pull.validate(&bad).is_err(), "{bad}");
+        }
+        let fetch = SettingKey::GitBackgroundFetch;
+        assert_eq!(serde_json::to_string(&fetch).unwrap(), "\"git.backgroundFetch\"");
+        assert_eq!(fetch.as_str(), "git.backgroundFetch");
+        assert!(fetch.validate(&Value::Bool(true)).is_ok());
+        for bad in [Value::from("on"), Value::from(1), Value::Null] {
+            assert!(fetch.validate(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn notification_and_window_switches_are_whitelisted() {
         for (key, name, default) in [
             (SettingKey::NotificationsNeedsYou, "notifications.needsYou", true),

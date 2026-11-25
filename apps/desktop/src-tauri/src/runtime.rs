@@ -170,7 +170,9 @@ pub struct Runtime {
     ending: AtomicBool,
     /// The policy views the UI watches (policy.rs).
     pub policy: crate::policy::PolicyWatch,
-    /// The user's git and the worktree operations in flight (worktrees.rs).
+    /// The user's git and what runs with it (git/state.rs).
+    pub git: crate::git::GitState,
+    /// The worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
@@ -287,6 +289,7 @@ impl Runtime {
             cdp,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
+            git: crate::git::GitState::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })
@@ -306,6 +309,7 @@ impl Runtime {
             cdp: false,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
+            git: crate::git::GitState::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })

@@ -11,7 +11,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { git } from '$lib/git';
-  import type { Repo } from '$lib/git/api';
+  import type { Repo } from '$lib/git/compat';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
