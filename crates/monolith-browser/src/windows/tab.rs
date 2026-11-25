@@ -413,7 +413,7 @@ fn new_window(c: &Ctx, a: &ICoreWebView2NewWindowRequestedEventArgs) -> windows:
         let uri = text(|p| a.Uri(p));
         let by_user = flag(|b| a.IsUserInitiated(b));
         let asked = if uri.is_empty() { "about:blank" } else { uri.as_str() };
-        let blank = asked == "about:blank";
+        let blank = asked.starts_with("about:blank");
         let verdict = c.check(asked, RequestKind::NewWindow).and_then(|_| {
             let allowed = by_user && c.local.is_none();
             if allowed { Ok(()) } else { Err(BlockReason::NewWindow) }
