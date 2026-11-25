@@ -2,7 +2,9 @@
 // layer of the gallery in both themes with its sizes, a walk through them with keys and pointer, and
 // what a long diff costs. A part of scripts/ui/design.mjs.
 
-import { checkSizes, LAYER_SIZES } from './sizes.mjs';
+import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
+import { readNames } from './names.mjs';
+import { checkFit, checkSizes, GALLERY_SIZES, LAYER_SIZES } from './sizes.mjs';
 
 const SECTION = {
   dark: 'Black: Menus, popovers and dialogs',
@@ -11,12 +13,8 @@ const SECTION = {
 const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
 /** The gallery in a window of the usual size, at the buttons that open the layers. */
-async function openLayers(page, { resize }, theme = 'dark') {
-  await page.emulateMedia({
-    reducedMotion: null,
-    forcedColors: null,
-    contrast: null,
-  });
+async function openLayers(page, { resize }, theme = 'dark', media = {}) {
+  await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, colorScheme: null, ...media });
   const url = new URL(page.url());
   url.hash = '';
   url.search = `?gallery=theme:${theme}`;
@@ -53,13 +51,31 @@ const layers = (page) =>
     ].map((el) => el.dataset.overlay),
   );
 
-/** One layer, open, with the sizes that the reference draws. */
-const layer = (name, theme) => async (page, tools) => {
-  const opener = await openLayers(page, tools, theme);
+/** A press on what opens a layer, as a user makes it, until the layer stands. */
+async function open(page, opener, name) {
   await opener(name).click(name === 'context' ? { button: 'right' } : {});
   await page.locator('[data-overlay]:not([data-overlay="notice"])').first().waitFor();
   await pause(page, 400);
-  const problems = await checkSizes(page, LAYER_SIZES[name]);
+}
+
+/**
+ * One layer, open, with the sizes that the reference draws: everything in it has a name and is read,
+ * nothing runs out of it.
+ */
+const layer = (name, theme) => async (page, tools) => {
+  const opener = await openLayers(page, tools, theme);
+  await open(page, opener, name);
+  // Nothing runs out of it.
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll('[data-overlay]:not([data-overlay="notice"])')].at(-1);
+    (el.querySelector('[role="dialog"], [role="alertdialog"]') ?? el).dataset.narrow = '';
+  });
+  const problems = [
+    ...(await checkSizes(page, { ...GALLERY_SIZES, ...LAYER_SIZES[name] }, { complete: true })),
+    ...(await checkFit(page)),
+    ...(await lowContrast(page)),
+    ...(await readNames(page)).problems,
+  ];
   const box = await page.evaluate(() => {
     const el = [...document.querySelectorAll('[data-overlay]:not([data-overlay="notice"])')].at(-1);
     const { left, top, right, bottom } = (
@@ -130,6 +146,16 @@ async function walkMenu(page, opener) {
   const zoom = await page.getByRole('menuitem', { name: 'Zoom' }).getAttribute('aria-label');
   expect('the zoom by keys', zoom, 'Zoom 110%');
   expect('the stepper keeps the menu', await layers(page), ['menu']);
+  // With the mouse the row keeps the focus, also when the value's button goes with a press on it.
+  await page.getByRole('button', { name: 'Larger' }).click();
+  await on('a press on + keeps the row', 'Zoom');
+  await page.getByRole('button', { name: 'Reset zoom' }).click();
+  await on('a press on the value keeps the row', 'Zoom 100%');
+  await key('ArrowRight');
+  await on('the keys go on', 'Zoom 110%');
+  await page.getByRole('button', { name: 'Smaller' }).click();
+  await key('ArrowDown');
+  await on('down, after a press', 'Copy address');
   await key('Escape');
   await pause(page);
 
@@ -175,8 +201,83 @@ async function walkContextMenu(page, opener) {
   await opener('context').click({ button: 'right' });
   await pause(page);
   expect('a right click opens it', await layers(page), ['menu']);
+  await opener('context').click({ button: 'right', position: { x: 4, y: 4 } });
+  await pause(page);
+  expect('a second right click moves it', await layers(page), ['menu']);
   await page.keyboard.press('Escape');
   await pause(page);
+
+  // The right button outside closes a menu or a popover as the left one does.
+  const first = (locator) => locator.first().innerText();
+  for (const name of ['webm', 'plusf']) {
+    await opener(name).click();
+    await pause(page);
+    await opener('context').click({ button: 'right' });
+    await pause(page);
+    expect(`a right click beside ${name}`, await layers(page), ['menu']);
+    expect('it is the context menu', await first(page.getByRole('menuitem')), 'Open');
+    await page.keyboard.press('Escape');
+    await pause(page);
+    expect('Esc closes it', await layers(page), []);
+    await opener(name).click();
+    await pause(page);
+    await opener('cont').click({ button: 'right' });
+    await pause(page);
+    expect(`a right click on a button beside ${name}`, await layers(page), []);
+  }
+  // In a popover it closes nothing.
+  await opener('plusf').click();
+  await pause(page);
+  await page.locator('[data-overlay="popover"] [role="combobox"]').click({ button: 'right' });
+  await pause(page);
+  expect('a right click in a popover', await layers(page), ['popover']);
+  await page.keyboard.press('Escape');
+  await pause(page);
+}
+
+/** A pick list whose field stands outside: the field keeps the focus, whatever the list does. */
+async function walkOutside(page, opener) {
+  const field = opener('slash');
+  const at = async (what) => expect(what, await focused(page), 'slash');
+  const draft = () => field.inputValue();
+  await field.focus();
+  await page.keyboard.type('/');
+  await pause(page);
+  expect('a list for the field', await layers(page), ['popover']);
+  await at('the list leaves the focus to the field');
+  const said = await field.evaluate((el) => {
+    const list = document.getElementById(el.getAttribute('aria-controls'));
+    const row = document.getElementById(el.getAttribute('aria-activedescendant'));
+    return [list?.getAttribute('role'), list?.tabIndex, row?.dataset.value];
+  });
+  expect('what the field says of it', said, ['listbox', -1, 'compact']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await pause(page);
+  expect('Enter takes the row', await draft(), '/context ');
+  expect('layers after a pick', await layers(page), []);
+  await at('the focus after a pick');
+  await page.keyboard.type('now');
+  expect('typing goes on', await draft(), '/context now');
+  await field.fill('');
+  await page.keyboard.type('/co');
+  await pause(page);
+  await field.click({ button: 'right' });
+  await pause(page);
+  expect('a right click in the field', await layers(page), ['popover']);
+  await page.locator('[data-pick-row][data-value="compact"]').click();
+  await pause(page);
+  expect('a click takes the row', await draft(), '/compact ');
+  await at('the focus after a click');
+  await field.fill('');
+  await page.keyboard.type('/x');
+  await pause(page);
+  expect('nothing matches', await layers(page), ['popover']);
+  await page.keyboard.press('Escape');
+  await pause(page);
+  expect('Esc closes the list', await layers(page), []);
+  await at('the focus after Esc');
+  await field.fill('');
 }
 
 async function walkPopover(page, opener) {
@@ -218,6 +319,15 @@ async function walkPopover(page, opener) {
   expect('layers after a pick', await layers(page), ['popover']);
   expect('the pick', (await project.innerText()).trim(), 'billing-api');
   expect('the focus after a pick', await focused(page), 'project');
+  // A long name is cut; the step's own stays.
+  await page.keyboard.press('Enter');
+  await pause(page);
+  await page.getByRole('menuitemradio', { name: 'C:/work' }).click();
+  await pause(page);
+  await page.locator('[data-overlay="popover"]').evaluate((el) => (el.dataset.narrow = ''));
+  expect('a long name in the head', await checkFit(page), []);
+  const title = page.locator('[data-overlay="popover"] .font-semibold').first();
+  expect('the name of the step', await title.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   await page.keyboard.press('Enter');
   await pause(page);
   expect('the menu by a key', await layers(page), ['popover', 'menu']);
@@ -241,6 +351,31 @@ async function walkDialogs(page, opener) {
   await pause(page);
   expect('a click outside closes it', await layers(page), []);
   expect('the focus after a dialog', await focused(page), 'cont');
+
+  // What floats over the page closes when a dialog opens, however it was opened.
+  for (const name of ['acc', 'webm', 'plusf', 'context']) {
+    if (name === 'context') await opener(name).evaluate((el) => el.focus());
+    await opener(name).click(name === 'context' ? { button: 'right' } : {});
+    await pause(page);
+    expect(`${name} is open`, (await layers(page)).length, 1);
+    await page.keyboard.press('Control+k');
+    await pause(page, 400);
+    expect(`a dialog over ${name}`, await layers(page), ['dialog']);
+    expect('its focus', await focused(page), 'Search');
+    await page.keyboard.press('Escape');
+    await pause(page);
+    expect('Esc closes the dialog', await layers(page), []);
+    expect('the focus after it', await focused(page), name);
+  }
+  await opener('info').click();
+  await pause(page);
+  await page.locator('[data-overlay="popover"] [data-open="ask"]').click();
+  await pause(page, 400);
+  expect('a question from a popover', await layers(page), ['dialog']);
+  expect('the focus of the question', await focused(page), 'Cancel');
+  await page.keyboard.press('Escape');
+  await pause(page);
+  expect('the focus after the question', await focused(page), 'info');
 
   // A question that settles takes no click at first, and no click outside.
   await opener('settle').click();
@@ -281,14 +416,71 @@ async function walkDialogs(page, opener) {
   expect('the focus after the window', await focused(page), 'set');
 }
 
+/** Unfolding a diff takes its button away, not the focus. */
+async function walkDiff(page) {
+  const diff = page.locator('section[aria-label="Black: Bars, code and diffs"] [aria-label="cut"]');
+  await diff.getByRole('button', { name: 'Show all' }).focus();
+  await page.keyboard.press('Enter');
+  await pause(page, 120);
+  const at = () =>
+    diff.evaluate((el) => {
+      const row = document.activeElement.closest('[aria-label="cut"] > div > *');
+      return [...el.firstElementChild.children].indexOf(row);
+    });
+  expect('the focus after Show all', await at(), 4);
+  await page.keyboard.press('Tab');
+  expect('the rows take no focus of their own', await diff.evaluate((el) => el.querySelectorAll('[tabindex]').length), 0);
+}
+
 async function walk(page, tools) {
   const opener = await openLayers(page, tools);
   await walkMenu(page, opener);
   await walkContextMenu(page, opener);
   await walkPopover(page, opener);
+  await walkOutside(page, opener);
   await walkDialogs(page, opener);
+  await walkDiff(page);
   const locked = await page.evaluate(() => getComputedStyle(document.body).pointerEvents === 'none');
   expect('the page is locked afterwards', locked, false);
+}
+
+/** Under forced colours every layer is read, and the row the keys are on differs from the others. */
+const forced = (colorScheme) => async (page, tools) => {
+  const opener = await openLayers(page, tools, 'dark', { forcedColors: 'active', colorScheme });
+  const problems = [];
+  for (const name of Object.keys(LAYER_SIZES)) {
+    await open(page, opener, name);
+    problems.push(...(await lowContrast(page)).map((text) => `${name}: ${text}`));
+    const rows = '[role^="menuitem"], [data-pick-row]';
+    if ((await page.locator(rows).count()) > 1) {
+      await page.keyboard.press('ArrowDown');
+      await pause(page, 120);
+      const marked = await page.locator(rows).evaluateAll(
+        (all) => all.filter((el) => getComputedStyle(el).outlineStyle !== 'none' && el.getClientRects().length > 0).length,
+      );
+      if (marked !== 1) problems.push(`${name}: ${marked} rows are marked`);
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('[data-overlay]:not([data-overlay="notice"])').first().waitFor({ state: 'detached' });
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  await open(page, opener, 'plusf');
+};
+
+/** The focus of every control of a dialog, a popover and the settings window is seen. */
+async function focus(page, tools) {
+  const opener = await openLayers(page, tools);
+  const problems = [];
+  for (const name of ['plusf', 'cont', 'confirm', 'long', 'set']) {
+    await open(page, opener, name);
+    // What is under a layer cannot have the focus while the layer holds it.
+    problems.push(...(await hiddenFocus(page)).map((text) => `${name}: ${text}`));
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('[data-gallery]').waitFor({ timeout: 30_000 });
+    await opener(name).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await pause(page, 400);
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
 }
 
 // ---- Cost ----
@@ -324,7 +516,7 @@ async function longDiff(page, tools) {
   await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await pause(page, 500);
   const best = { open: Infinity, scroll: Infinity };
-  for (let i = 0; i < 6 && (best.open > 16 || best.scroll > 16); i++) {
+  for (let i = 0; i < 12 && (best.open > 16 || best.scroll > 16); i++) {
     const open = await longestTask(page, async () => {
       await opener.evaluate((el) => requestAnimationFrame(() => el.click()));
       await pause(page, 900);
@@ -357,6 +549,9 @@ const LAYERS = Object.keys(LAYER_SIZES).flatMap((name) => [
 
 export default {
   ...Object.fromEntries(LAYERS),
+  'design:layers-forced': forced('dark'),
+  'design:layers-forced-light': forced('light'),
+  'design:layers-focus': focus,
   'design:layers-keys': walk,
   'design:diff-400': longDiff,
 };

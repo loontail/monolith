@@ -172,6 +172,8 @@ pub struct Runtime {
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and what runs with it (git/state.rs).
     pub git: crate::git::GitState,
+    /// Who commits and pushes where (git_profiles/).
+    pub git_identities: Arc<crate::git_profiles::GitIdentities>,
     /// The worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
@@ -281,6 +283,7 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -291,7 +294,8 @@ impl Runtime {
             cdp,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             rule_undos: crate::permission_rules::RuleUndos::default(),
@@ -302,9 +306,11 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
+        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
-            adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
+            adapter,
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(Vec::new()),
@@ -312,7 +318,8 @@ impl Runtime {
             cdp: false,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             rule_undos: crate::permission_rules::RuleUndos::default(),
@@ -540,13 +547,8 @@ pub struct CliInfo {
 #[tauri::command]
 #[specta::specta]
 pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandError> {
-    Ok(cli_info(&rt).await)
-}
-
-/// What [`cli_status`] says (also for Settings, About: programs.rs).
-pub(crate) async fn cli_info(rt: &Runtime) -> CliInfo {
     let s = rt.adapter.cli_status().await;
-    CliInfo {
+    Ok(CliInfo {
         selected: s.selected.map(|p| p.display().to_string()),
         version: s.version,
         gate: s.gate,
@@ -556,7 +558,7 @@ pub(crate) async fn cli_info(rt: &Runtime) -> CliInfo {
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
         verified_version: monolith_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
-    }
+    })
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]

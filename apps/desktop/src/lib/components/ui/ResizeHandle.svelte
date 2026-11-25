@@ -1,6 +1,7 @@
 <script lang="ts">
   // The edge between two parts of the window: dragged, or moved with the arrows; a double click puts
   // it back.
+  import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import type { ResizeHandleProps } from './types';
 
@@ -95,14 +96,15 @@
     axis === 'x' ? 'w-1.5 cursor-col-resize justify-center' : 'h-1.5 cursor-row-resize items-center',
     className,
   )}
-  onpointerdown={start}
-  onpointermove={move}
-  onpointerup={end}
-  onpointercancel={end}
-  onlostpointercapture={end}
-  onkeydown={key}
-  ondblclick={restore}
-  {...rest}
+  {...mergeProps(rest, {
+    onpointerdown: start,
+    onpointermove: move,
+    onpointerup: end,
+    onpointercancel: end,
+    onlostpointercapture: end,
+    onkeydown: key,
+    ondblclick: restore,
+  })}
 >
   <span
     class={cn(

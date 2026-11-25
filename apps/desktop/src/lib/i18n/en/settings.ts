@@ -90,6 +90,7 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.about.update': 'How to update',
   'settings.about.old': '{version}, needs {required}',
   'settings.about.silent': 'Version unknown',
+  'settings.about.failed': 'Not usable: {reason}',
   'settings.about.folders': 'Folders',
   'settings.about.folder.data': 'Chats and settings',
   'settings.about.folder.logs': 'Logs',

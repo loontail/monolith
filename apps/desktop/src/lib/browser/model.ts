@@ -6,6 +6,7 @@ import type {
   BlockReason,
   BrowserStatus_Serialize,
   Chord,
+  ColorScheme,
   DownloadInfo_Serialize,
   EngineEvent_Serialize,
   Identity,
@@ -17,6 +18,7 @@ import type {
 } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { codeOfVirtualKey } from '$lib/keys/chord';
+import type { ThemeSetting } from '$lib/theme.svelte';
 
 export type BrowserStatus = BrowserStatus_Serialize;
 export type EngineEvent = EngineEvent_Serialize;
@@ -216,6 +218,12 @@ export const REFUSED_LABEL: Readonly<Record<Refused, MessageKey>> = {
   notification: 'browser.blocked.notification',
   screenCapture: 'browser.blocked.screenCapture',
   saveAs: 'browser.blocked.saveAs',
+  sensors: 'browser.blocked.sensors',
+  fileAccess: 'browser.blocked.fileAccess',
+  localFonts: 'browser.blocked.localFonts',
+  midi: 'browser.blocked.midi',
+  windowPlacement: 'browser.blocked.windowPlacement',
+  autoplay: 'browser.blocked.autoplay',
 };
 
 export const REASON_LABEL: Readonly<Record<BlockReason, MessageKey>> = {
@@ -245,7 +253,11 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   browserDownload: 'browser.error.download',
   browserNotCleared: 'browser.error.notCleared',
   browserNotStored: 'browser.error.notStored',
-  gitProfileGone: 'browser.error.gitProfileGone',
+  profileGone: 'browser.error.profileGone',
+  profileLast: 'browser.error.profileLast',
+  profileLabel: 'browser.error.profileLabel',
+  profileLabelHidden: 'browser.error.profileLabelHidden',
+  profileLabelTaken: 'browser.error.profileLabelTaken',
   tabLimit: 'browser.error.tabLimit',
   noTab: 'browser.error.noTab',
   fileGone: 'browser.error.fileGone',
@@ -283,7 +295,16 @@ export const FEATURE_LABEL: Readonly<Record<SiteFeature, MessageKey>> = {
 };
 
 /** The `key` of a physical key on a US keyboard, where the code does not say it. */
-const KEY_NAMES: Readonly<Record<string, string>> = { Comma: ',', Slash: '/', Backquote: '`' };
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  Comma: ',',
+  Slash: '/',
+  Backquote: '`',
+  Equal: '=',
+  Minus: '-',
+  Numpad0: '0',
+  NumpadAdd: '+',
+  NumpadSubtract: '-',
+};
 
 /** A chord pressed in a page, as the key event the app's own handlers know. */
 export function chordEvent(chord: Chord): KeyboardEventInit | null {
@@ -295,24 +316,85 @@ export function chordEvent(chord: Chord): KeyboardEventInit | null {
 }
 
 /** What the pane itself does with a key (the browser tab is on screen). */
-export type PaneKey = 'address' | 'newTab' | 'reload' | 'devTools' | 'back' | 'forward';
+export type PaneKey =
+  | 'address'
+  | 'newTab'
+  | 'reload'
+  | 'devTools'
+  | 'back'
+  | 'forward'
+  | 'find'
+  | 'findNext'
+  | 'findPrevious'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'zoomReset';
 
-export function paneKey(
-  e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>,
-): PaneKey | null {
-  if (e.metaKey || e.shiftKey) return null;
-  if (e.altKey && !e.ctrlKey) {
+type PaneKeyEvent = Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'> & {
+  key?: string;
+};
+
+/** Plain keys with Ctrl. */
+const WITH_CTRL: Readonly<Record<string, PaneKey>> = {
+  KeyL: 'address',
+  KeyT: 'newTab',
+  KeyR: 'reload',
+  KeyF: 'find',
+  NumpadAdd: 'zoomIn',
+  NumpadSubtract: 'zoomOut',
+  Digit0: 'zoomReset',
+  Numpad0: 'zoomReset',
+};
+
+/**
+ * The sign a key types, wherever the layout has it, as the engine's keys go by it too: plus and
+ * minus are keys of their own on some keyboards and shifted ones on others. Never a letter's or a
+ * digit's key, which stays the app's (Ctrl+1 on a layout that types a plus there).
+ */
+const signOf = (e: PaneKeyEvent): string | undefined => (/^(?:Key|Digit)/u.test(e.code) ? undefined : e.key);
+
+export function paneKey(e: PaneKeyEvent): PaneKey | null {
+  if (e.metaKey) return null;
+  if (e.altKey) {
+    if (e.ctrlKey || e.shiftKey) return null;
     if (e.code === 'ArrowLeft') return 'back';
     return e.code === 'ArrowRight' ? 'forward' : null;
   }
-  if (e.altKey) return null;
   if (e.ctrlKey) {
-    if (e.code === 'KeyL') return 'address';
-    if (e.code === 'KeyT') return 'newTab';
-    return e.code === 'KeyR' ? 'reload' : null;
+    const sign = signOf(e);
+    if (sign === '+' || sign === '=') return 'zoomIn';
+    if (sign === '-') return e.shiftKey ? null : 'zoomOut';
+    return e.shiftKey ? null : (WITH_CTRL[e.code] ?? null);
   }
+  if (e.code === 'F3') return e.shiftKey ? 'findPrevious' : 'findNext';
+  if (e.shiftKey) return null;
   if (e.code === 'F5') return 'reload';
   return e.code === 'F12' ? 'devTools' : null;
+}
+
+/** Whether a pane's key pressed in a page leaves the focus there. */
+export function staysInPage(key: PaneKey | null): boolean {
+  return key !== null && !['address', 'newTab', 'find'].includes(key);
+}
+
+/** The longest text a page is searched for (the engine's `MAX_FIND`). */
+export const MAX_FIND = 256;
+
+/** The sizes a page is shown in, in percent, one step apart. */
+export const ZOOM_STEPS = [
+  25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500,
+] as const;
+
+/** The next size (the wheel leaves one between two steps). */
+export function zoomStep(percent: number, step: 'in' | 'out' | 'reset'): number {
+  if (step === 'reset') return 100;
+  if (step === 'in') return ZOOM_STEPS.find((s) => s > percent) ?? 500;
+  return ZOOM_STEPS.findLast((s) => s < percent) ?? 25;
+}
+
+/** The colours pages are asked for: the app's theme, or the system's. */
+export function colorScheme(theme: ThemeSetting): ColorScheme {
+  return theme === 'system' ? 'auto' : theme;
 }
 
 export interface Rect {

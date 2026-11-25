@@ -8,5 +8,5 @@
   const t = i18n.t;
 </script>
 
-<div role="alert" class="px-2.5 pt-2 pb-1 text-label text-error">{text}</div>
+<div role="alert" class="px-2.5 pt-2 pb-1 text-label wrap-anywhere text-error">{text}</div>
 <PickListItem value="ui.tryAgain" label={t('ui.tryAgain')} onselect={onretry} />

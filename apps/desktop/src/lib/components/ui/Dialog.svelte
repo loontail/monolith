@@ -3,18 +3,20 @@
   // click outside and nothing else ask for it (`onclose`), and neither does while it is `busy`. The
   // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
   // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where the question
-  // changes while it is open, the caller keys it.
-  import { Dialog } from 'bits-ui';
+  // changes while it is open, the caller keys it. Menus and popovers close when it opens: it stands
+  // beside the one it is opened from, not in it.
+  import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
-  import { overlay } from '$lib/overlays.svelte';
+  import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
+  import { setModal } from './around';
   import { focusables, giveBack, openers } from './focus';
   import { tv } from './tv';
   import type { DialogProps } from './types';
 
   let {
-    open,
+    open = $bindable(false),
     title,
     size = 'lg',
     kind = 'dialog',
@@ -31,10 +33,11 @@
   }: DialogProps = $props();
 
   const RADIUS = 14;
+  setModal();
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-xl border border-line-strong surface-card text-base text-fg outline-none',
+      'flex max-w-full flex-col rounded-xl border border-line-strong surface-card text-base wrap-anywhere text-fg outline-none',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
     ],
@@ -59,6 +62,14 @@
   let footer = $state<HTMLElement>();
   let back: HTMLElement[] = [];
 
+  // Before its content is there: a field in it takes the focus as soon as it is, and what floats over
+  // the page would float over it, and hear Esc after it.
+  $effect.pre(() => {
+    if (!open) return;
+    back = openers();
+    overlays.closeFloating();
+  });
+
   $effect(() => {
     if (!open) return;
     gate.show();
@@ -71,17 +82,15 @@
 
   function enter(e: Event) {
     e.preventDefault();
-    back = openers();
-    const first = focusables(body)[0];
-    const last = focusables(footer).at(-1);
     const target =
-      initialFocus === 'safe'
-        ? safe()
+      initialFocus === 'first'
+        ? focusables(body)[0]
         : initialFocus === 'primary'
           ? // Until it settled the action cannot have the focus.
-            (last ?? safe())
-          : (first ?? (kind === 'alert' ? safe() : last));
-    (target ?? content)?.focus({ preventScroll: true });
+            focusables(footer).at(-1)
+          : undefined;
+    // Where nothing else is asked for, Enter answers no.
+    (target ?? safe() ?? content)?.focus({ preventScroll: true });
   }
 
   function leave(e: Event) {
@@ -123,8 +132,7 @@
       >
         {#snippet child({ props })}
           <div
-            {...props}
-            {...rest}
+            {...mergeProps(props, rest)}
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
             class={cn(panel({ size, placement }), className)}
@@ -144,8 +152,11 @@
               </div>
             {/if}
             {#if actions || aside}
-              <div bind:this={footer} class="flex shrink-0 items-center justify-end gap-2">
-                {#if aside}<span class="mr-auto flex items-center gap-2">{@render aside()}</span>{/if}
+              <!-- What does not fit goes to the next line, also at the right. -->
+              <div bind:this={footer} class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {#if aside}
+                  <span class="mr-auto flex min-w-0 flex-wrap items-center gap-2">{@render aside()}</span>
+                {/if}
                 {@render actions?.(gate)}
               </div>
             {/if}

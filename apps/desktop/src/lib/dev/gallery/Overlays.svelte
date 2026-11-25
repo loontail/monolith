@@ -1,5 +1,6 @@
 <script lang="ts">
-  // DEV ONLY: what opens over the page. `acc`, `webm`, `plusf`, `cont` and `set` as drawn.
+  // DEV ONLY: what opens over the page. `acc`, `webm`, `plusf`, `cont` and `set` as drawn. Ctrl K
+  // opens the search, whatever else is open.
   import {
     AccountAvatar,
     Button,
@@ -7,14 +8,17 @@
     ConfirmDialog,
     ContextMenu,
     Dialog,
+    fullText,
     IconButton,
     Input,
     Menu,
     NavRow,
+    PickControl,
     PickList,
     Popover,
     Select,
     SettingRow,
+    Textarea,
     Window,
     type CloseReason,
   } from '$lib/components/ui';
@@ -37,10 +41,10 @@
     Terminal,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
+  import { LONG } from './long';
   import SetPage from './SetPage.svelte';
 
-  let { half = '' }: { half?: string } = $props();
-
+  let root = $state<HTMLElement>();
   let account = $state('work');
   const pick = (to: string) => (account = to);
   let zoom = $state(100);
@@ -48,7 +52,9 @@
   let query = $state('');
   let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
-  let dialog = $state<'cont' | 'confirm' | 'settle' | 'long' | 'set' | 'over' | 'search' | null>(null);
+  let dialog = $state<
+    'cont' | 'confirm' | 'names-ask' | 'settle' | 'long' | 'words' | 'set' | 'over' | 'search' | null
+  >(null);
   let last = $state('');
   const closed = (reason: CloseReason) => {
     last = reason;
@@ -65,6 +71,22 @@
     ['Cargo.toml', ''],
   ] as const;
   let files = $derived(FILES.filter(([name]) => name.includes(query)));
+
+  // The field stands outside, as the composer's: what is typed after a "/" asks for a command.
+  const control = new PickControl({ tab: true });
+  let draft = $state('');
+  let field = $state<HTMLTextAreaElement | null>(null);
+  let over = $state(false);
+  const COMMANDS = ['compact', 'context', 'review'] as const;
+  let commands = $derived(COMMANDS.filter((name) => `/${name}`.startsWith(draft)));
+
+  function key(e: KeyboardEvent): void {
+    if (!e.ctrlKey || e.key !== 'k') return;
+    // The half of the theme that the page has.
+    if (!root?.closest(`[data-theme="${document.documentElement.dataset.theme}"]:not(html)`)) return;
+    e.preventDefault();
+    dialog = 'search';
+  }
   const NAV = [
     [Sliders, 'General'],
     [Sun, 'Appearance'],
@@ -83,7 +105,9 @@
   ] as const;
 </script>
 
-<div class="flex flex-wrap items-center gap-2" data-overlays={half}>
+<svelte:window onkeydown={key} />
+
+<div class="flex flex-wrap items-center gap-2" bind:this={root}>
   <Menu.Root kind="pick">
     <Menu.Trigger>
       {#snippet child({ props })}
@@ -200,15 +224,17 @@
                     variant="ghost"
                     size="sm"
                     chevron
+                    class="min-w-0 shrink"
                     data-open="project"
                   >
-                    {project}
+                    <span class="truncate" use:fullText>{project}</span>
                   </Button>{/snippet}
               </Menu.Trigger>
               <Menu.Content align="end" label="Project">
                 <Menu.Picks bind:value={project} label="Project">
                   <Menu.Pick value="atlas" icon={Folder}>atlas</Menu.Pick>
                   <Menu.Pick value="billing-api" icon={Folder}>billing-api</Menu.Pick>
+                  <Menu.Pick value={LONG} icon={Folder}>{LONG}</Menu.Pick>
                 </Menu.Picks>
               </Menu.Content>
             </Menu.Root>
@@ -255,7 +281,71 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  {#each ['cont', 'confirm', 'settle', 'long', 'search', 'set'] as const as name (name)}
+  <Menu.Root kind="pick">
+    <Menu.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" chevron data-open="names">
+          Long names
+        </Button>{/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={230}>
+      <Menu.Label>{LONG}</Menu.Label>
+      <Menu.Picks bind:value={project}>
+        <Menu.Pick value="long" icon={Folder} detail={LONG} mark="needsYou">{LONG}</Menu.Pick>
+        <Menu.Pick value="off" icon={Folder} why="Not in {LONG}">{LONG}</Menu.Pick>
+      </Menu.Picks>
+      <Menu.Failed text={LONG} onretry={nothing} />
+      <Menu.Add onselect={nothing}>{LONG}</Menu.Add>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Popover.Root>
+    <Popover.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" data-open="info">
+          Long words
+        </Button>{/snippet}
+    </Popover.Trigger>
+    <Popover.Content width={330} pad="info" label="This page">
+      <div class="grid gap-3" data-narrow>
+        <span class="font-semibold">{LONG}</span>
+        <span class="text-muted">Not secure: {LONG}</span>
+        <Button full data-open="ask" onclick={() => (dialog = 'confirm')}>Turn off all…</Button>
+      </div>
+    </Popover.Content>
+  </Popover.Root>
+
+  <div class="w-[230px]">
+    <Textarea
+      bind:ref={field}
+      bind:value={draft}
+      rows={1}
+      aria-label="Describe a task"
+      placeholder="Describe a task"
+      data-open="slash"
+      oninput={() => (over = draft.startsWith('/'))}
+      {@attach control.field}
+    />
+    <Popover.Root bind:open={over}>
+      <Popover.Content label="Commands" width="anchor" side="top" initialFocus="none" anchor={field}>
+        <PickList.Root label="Commands" bind:value={draft} {control}>
+          <PickList.List>
+            {#each commands as name (name)}
+              <PickList.Item
+                value={name}
+                label="/{name}"
+                onselect={() => {
+                  draft = `/${name} `;
+                  over = false;
+                }}
+              />
+            {/each}
+            <PickList.Empty />
+          </PickList.List>
+        </PickList.Root>
+      </Popover.Content>
+    </Popover.Root>
+  </div>
+
+  {#each ['cont', 'confirm', 'names-ask', 'settle', 'long', 'words', 'search', 'set'] as const as name (name)}
     <Button variant="outline" size="sm" data-open={name} onclick={() => (dialog = name)}>{name}</Button>
   {/each}
   <span class="text-label text-muted" data-last>{last}</span>
@@ -297,6 +387,13 @@
   oncancel={() => closed('esc')}
 />
 <ConfirmDialog
+  open={dialog === 'names-ask'}
+  title="Continue in {LONG}?"
+  confirm={{ label: `Continue in ${LONG}` }}
+  onconfirm={() => closed('button')}
+  oncancel={() => closed('esc')}
+/>
+<ConfirmDialog
   open={dialog === 'settle'}
   title="Run its programs?"
   confirm={{ label: 'Allow' }}
@@ -314,6 +411,16 @@
   {#snippet actions()}
     <Button>Save as…</Button>
     <Button variant="primary">Save</Button>
+  {/snippet}
+</Dialog>
+<Dialog open={dialog === 'words'} title="Delete {LONG}?" kind="alert" size="sm" onclose={closed} data-narrow>
+  <p class="text-muted">It is only on this computer: {LONG}</p>
+  {#snippet aside()}
+    <Button variant="ghost" onclick={() => closed('button')}>Cancel and keep the old one</Button>
+  {/snippet}
+  {#snippet actions()}
+    <Button onclick={() => closed('button')}>Open in the system browser instead</Button>
+    <Button variant="danger" onclick={() => closed('button')}>Delete it on this computer</Button>
   {/snippet}
 </Dialog>
 <Dialog open={dialog === 'search'} title="Search" placement="top" size="xl" onclose={closed}>

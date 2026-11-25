@@ -1154,6 +1154,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-git-tools"
+version = "0.1.0"
+dependencies = [
+ "monolith-core",
+ "monolith-git",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "fake-lsp"
 version = "0.1.0"
 dependencies = [

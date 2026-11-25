@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
-use monolith_core::{IdentitySource, RepoIdentity, RepoRemote, RootId, Timestamp};
+use monolith_core::{HostKind, RootId, Timestamp};
 use monolith_git::blame::BlameError;
 use monolith_git::checks::{is_commit_id, plain_path};
 use monolith_git::conflicts::side_names;
@@ -129,61 +129,24 @@ fn check_id(id: &str) -> Result<(), CommandError> {
     if is_commit_id(id) { Ok(()) } else { Err(invalid("not a commit id")) }
 }
 
-// ---- Identity and remotes ----
+// ---- Remotes ----
 
-/// Who git itself would commit and push as.
-pub fn identity(git: &Git, checkout: &Checkout, branch: Option<&str>) -> RepoIdentity {
-    let config = &checkout.config;
-    let value = |variable: &str, keys: &[&str]| -> String {
-        git.variable(variable)
-            .or_else(|| keys.iter().find_map(|k| config.get(k).filter(|v| !v.is_empty())))
-            .unwrap_or_default()
-            .to_string()
-    };
-    let name = value("GIT_AUTHOR_NAME", &["author.name", "user.name"]);
-    let mut email = value("GIT_AUTHOR_EMAIL", &["author.email", "user.email"]);
-    if email.is_empty() {
-        email = git.variable("EMAIL").unwrap_or_default().to_string();
-    }
-    let remote = remote_url::push_remote(config, branch).and_then(|name| {
-        let remote = remote_url::remotes(config).into_iter().find(|r| r.name == name)?;
-        let (fetch, push) = (RemoteUrl::parse(&remote.fetch.url), RemoteUrl::parse(&remote.push.url));
-        Some(RepoRemote {
-            name,
-            protocol: fetch.protocol,
-            push_host: push.host.clone().filter(|_| push.host != fetch.host),
-            host: fetch.host,
-            rewritten: remote.fetch.by_repository || remote.push.by_repository,
-            host_id: None,
-        })
-    });
-    RepoIdentity {
-        profile_id: None,
-        source: if email.is_empty() { IdentitySource::None } else { IdentitySource::Own },
-        name,
-        email,
-        signing: config.bool("commit.gpgsign").unwrap_or(false),
-        drift: None,
-        drift_detail: None,
-        remote,
-        sign_in: None,
-    }
-}
-
-fn remote_views(checkout: &Checkout) -> Vec<RemoteView> {
-    remote_url::remotes(&checkout.config)
+fn remote_views(rt: &Runtime, git: &Git, checkout: &Checkout) -> Vec<RemoteView> {
+    let remotes = remote_url::remotes(&checkout.config);
+    let urls: Vec<RemoteUrl> = remotes.iter().map(|r| RemoteUrl::parse(&r.fetch.url)).collect();
+    let hosts = rt.git_identities.hosts_of(git, checkout, &urls);
+    remotes
         .into_iter()
-        .map(|r| {
-            let fetch = RemoteUrl::parse(&r.fetch.url);
-            RemoteView {
-                address: RemoteUrl::parse(&r.url).shown(),
-                push_address: r.push_url.as_deref().map(|p| RemoteUrl::parse(p).shown()),
-                kind: fetch.kind(),
-                host_id: None,
-                web: fetch.web(),
-                host: fetch.host,
-                name: r.name,
-            }
+        .zip(urls)
+        .zip(hosts)
+        .map(|((r, fetch), host_id)| RemoteView {
+            address: RemoteUrl::parse(&r.url).shown(),
+            push_address: r.push_url.as_deref().map(|p| RemoteUrl::parse(p).shown()),
+            kind: fetch.kind(),
+            host_id,
+            web: fetch.web(),
+            host: fetch.host,
+            name: r.name,
         })
         .collect()
 }
@@ -441,7 +404,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         counted?;
         let head =
             head?.unwrap_or_else(|| HeadView { kind: HeadKind::Unborn, branch: None, oid: None, label: String::new() });
-        let remotes = remote_views(&o.checkout);
+        let remotes = remote_views(rt, &o.git, &o.checkout);
         let brief = RepoBrief {
             head,
             ahead: header.ahead,
@@ -474,7 +437,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             kept_out,
             op,
             stashes: header.stashes,
-            identity: identity(&o.git, &o.checkout, header.head.as_deref()),
+            identity: rt.git_identities.identity(&o.git, &o.checkout, header.head.as_deref()),
             undo: None,
             undo_off: Some(UndoOff::Nothing),
             redo: None,
@@ -1323,7 +1286,8 @@ pub async fn git_prs(
 ) -> Result<PrList, CommandError> {
     let _ = refresh;
     opened(rt, view, repo, |_, _, o| {
-        let merge_requests = remote_views(&o.checkout).iter().any(|r| r.kind == Some(monolith_core::HostKind::Gitlab));
+        let gitlab = |r: &remote_url::Remote| RemoteUrl::parse(&r.fetch.url).kind() == Some(HostKind::Gitlab);
+        let merge_requests = remote_url::remotes(&o.checkout.config).iter().any(gitlab);
         Ok(PrList {
             state: PrState::None,
             label: if merge_requests { PrLabel::MergeRequests } else { PrLabel::PullRequests },
