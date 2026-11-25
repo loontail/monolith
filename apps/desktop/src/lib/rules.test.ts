@@ -77,6 +77,19 @@ describe('the base rules', () => {
     expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
     expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
   });
+
+  it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
+    expect(theme).toMatch(
+      /prefers-reduced-motion: reduce\) {[^}]*animation-duration: 1ms !important;[^}]*transition-duration: 0s !important;/,
+    );
+    expect(
+      hits(components, /(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g),
+    ).toEqual([]);
+    expect(hits(sources, /behavior: ?'smooth'/g)).toEqual([]);
+    // A spinner turns once in 1.1 s, everywhere.
+    expect(theme).toContain('--animate-spin: spin 1.1s linear infinite;');
+    expect(hits(components, /\[animation-duration:/g)).toEqual([]);
+  });
 });
 
 describe('the look', () => {

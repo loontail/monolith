@@ -33,7 +33,7 @@
 <header data-tauri-drag-region="deep" class="relative z-bar flex h-11 shrink-0 items-stretch surface-ground">
   <div
     class={cn(
-      'flex shrink-0 items-center gap-1.5 pr-3 pl-2 transition-[width,background-color]',
+      'flex shrink-0 items-center gap-1.5 pr-3 pl-2',
       ui.sidebarOpen && 'w-68 border-r border-line surface-side',
     )}
   >
