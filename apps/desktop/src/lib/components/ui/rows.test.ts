@@ -1,0 +1,403 @@
+// What rows, cards and bars are and say (design-system.md 2.10, 5.12): a row is a button when it
+// does something and plain when not, and nothing is said by colour alone.
+
+import { createRawSnippet, type Component } from 'svelte';
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import {
+  AddRow,
+  Bar,
+  BarRow,
+  CardList,
+  DetailRow,
+  FileRow,
+  ItemRow,
+  KeyValueRow,
+  KidRow,
+  LogRow,
+  MasterRow,
+  NavRow,
+  SettingRow,
+  Switch,
+  TreeLines,
+  TreeRow,
+  type ItemRowProps,
+  type TreeRowProps,
+} from '.';
+import Nested from './fixtures/Nested.svelte';
+import Settings from './fixtures/Settings.svelte';
+import { Clock, Plus } from './icons';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const show = (component: Component<any>, props: Record<string, unknown>): string =>
+  render(component, { props }).body.replace(/<!--[\s\S]*?-->/g, '');
+/** The attributes of the first tag that has `what` in it; `''` is its name. */
+function tag(html: string, what = ''): Record<string, string> {
+  const tags = [...html.matchAll(/<([a-z]+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/g)];
+  const found = tags.find((m) => m[0].includes(what));
+  const of = [...(found?.[2] ?? '').matchAll(/([\w:-]+)(?:="([^"]*)")?/g)];
+  return { '': found?.[1] ?? '', ...Object.fromEntries(of.map((m) => [m[1], m[2] ?? ''])) };
+}
+const text = (html: string) =>
+  html
+    .replace(/="[^"]*"/g, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const classes = (html: string, what = '') => (tag(html, what).class ?? '').split(' ');
+const children = createRawSnippet(() => ({ render: () => '<i>child</i>' }));
+const nothing = () => undefined;
+
+describe('a row', () => {
+  it('is a button only where it does something', () => {
+    expect(tag(show(ItemRow, { title: 'One', onclick: nothing }))['']).toBe('button');
+    expect(tag(show(ItemRow, { title: 'One' }))['']).toBe('div');
+    expect(tag(show(KidRow, { title: 'One', onclick: nothing }))['']).toBe('button');
+    expect(tag(show(KidRow, { title: 'One' }))['']).toBe('div');
+    expect(tag(show(SettingRow, { label: 'One', onclick: nothing }))['']).toBe('button');
+    expect(tag(show(SettingRow, { label: 'One' }))['']).toBe('div');
+    for (const html of [
+      show(FileRow, { status: 'M', name: 'a.rs', onclick: nothing }),
+      show(NavRow, { label: 'One', onclick: nothing }),
+      show(MasterRow, { label: 'One', onclick: nothing }),
+      show(AddRow, { label: 'One', onclick: nothing }),
+    ])
+      expect(html).toContain('<button');
+  });
+
+  it('that is a button shows the focus inside its card', () => {
+    for (const html of [
+      show(ItemRow, { title: 'One', onclick: nothing }),
+      show(KidRow, { title: 'One', onclick: nothing }),
+      show(SettingRow, { label: 'One', onclick: nothing }),
+      show(FileRow, { status: 'M', name: 'a.rs', onclick: nothing }),
+      show(NavRow, { label: 'One', onclick: nothing }),
+      show(MasterRow, { label: 'One', onclick: nothing }),
+      show(AddRow, { label: 'One', onclick: nothing }),
+    ])
+      expect(classes(html, '<button')).toContain('focus-inset');
+  });
+
+  it('says that it is the current one, and keeps its fill under the pointer', () => {
+    const rows = [
+      show(ItemRow, { title: 'One', selected: true, onclick: nothing }),
+      show(KidRow, { title: 'One', selected: true, onclick: nothing }),
+      show(NavRow, { label: 'One', selected: true, onclick: nothing }),
+      show(MasterRow, { label: 'One', selected: true, onclick: nothing }),
+    ];
+    for (const html of rows) {
+      expect(tag(html)['aria-current']).toBeTruthy();
+      expect(classes(html)).toContain('bg-selected');
+      expect(classes(html)).not.toContain('over:bg-hover');
+    }
+    const file = show(FileRow, { status: 'M', name: 'a.rs', selected: true, onclick: nothing });
+    expect(tag(file, '<button')['aria-current']).toBe('true');
+    expect(classes(file)).not.toContain('hover:bg-hover');
+  });
+
+  it('that cannot be used says why and stays reachable', () => {
+    for (const html of [
+      show(ItemRow, { title: 'One', why: 'Set by your organization', onclick: nothing }),
+      show(NavRow, { label: 'One', why: 'Set by your organization', onclick: nothing }),
+      show(MasterRow, { label: 'One', why: 'Set by your organization', onclick: nothing }),
+      show(AddRow, { label: 'One', why: 'Set by your organization', onclick: nothing }),
+    ]) {
+      const row = tag(html, '<button');
+      expect(row['aria-description']).toBe('Set by your organization');
+      expect(row['aria-disabled']).toBe('true');
+      expect(row).not.toHaveProperty('disabled');
+    }
+  });
+
+  it('that is a button holds no other control: one press would use both', () => {
+    for (const inner of ['item', 'nav', 'setting', 'field'])
+      expect(() => show(Nested, { inner }), inner).toThrow(/one press would use both/);
+    expect(show(Nested, { inner: 'plain' }).match(/<button/g)).toHaveLength(2);
+  });
+
+  it('that runs shows it and is not used', () => {
+    const rows = [
+      show(ItemRow, { title: 'One', busy: true, mark: 'done', onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, icon: Clock, onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, leading: children, onclick: nothing }),
+      show(AddRow, { label: 'One', busy: true, onclick: nothing }),
+      show(MasterRow, { label: 'One', busy: true, mark: 'needsYou', onclick: nothing }),
+      show(MasterRow, { label: 'One', busy: true, add: true, onclick: nothing }),
+    ];
+    for (const html of rows) {
+      expect(html.match(/class="spinner/g)).toHaveLength(1);
+      expect(tag(html, '<button')).toMatchObject({ 'aria-busy': 'true', 'aria-disabled': 'true' });
+      // In the place of its mark or icon, so the words do not move.
+      expect(html).not.toContain('data-mark');
+    }
+    expect(rows[1]?.match(/<svg/g) ?? []).toHaveLength(rows[0]?.match(/<svg/g)?.length ?? 0);
+    expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
+  });
+
+  it('shows names as text, whatever they are', () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    for (const html of [
+      show(ItemRow, { title: hostile, detail: hostile, source: hostile, value: hostile }),
+      show(KidRow, { title: hostile, value: hostile }),
+      show(SettingRow, { label: hostile, detail: hostile, value: hostile }),
+      show(KeyValueRow, { name: hostile, value: hostile }),
+      show(BarRow, { name: hostile, percent: 3, value: hostile }),
+      show(FileRow, { status: 'R', from: hostile, name: hostile, path: hostile, onclick: nothing }),
+      show(LogRow, { time: hostile, kind: hostile, text: hostile }),
+      show(NavRow, { label: hostile, onclick: nothing }),
+      show(MasterRow, { label: hostile, detail: hostile, onclick: nothing }),
+      show(TreeRow, { depth: 0, kind: 'file', name: hostile }),
+      show(CardList, { label: hostile, hint: hostile, children }),
+      show(Bar, { inset: 'panel', title: hostile, subtitle: hostile }),
+    ])
+      // Escaped in text; in an attribute a `<` does nothing.
+      expect(html.replace(/="[^"]*"/g, '')).not.toContain('<img');
+  });
+});
+
+describe('an item', () => {
+  const item = (props: Partial<ItemRowProps>) => show(ItemRow, { title: 'issue-tracker', ...props });
+
+  it('has its mark by name, its source, second line, value and status', () => {
+    const html = item({
+      mark: 'needsYou',
+      source: 'project',
+      detail: 'Sign in again',
+      value: '48k',
+      status: { text: 'off', tone: 'muted' },
+    });
+    expect(tag(html, 'data-mark')).toMatchObject({ 'data-mark': 'needsYou', 'aria-label': 'Needs you' });
+    expect(text(html)).toBe('issue-tracker project Sign in again 48k off');
+  });
+
+  it('is as high as what it holds: one line, two, or a compact one', () => {
+    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-[38px]', 'px-[13px]', 'py-[9px]']));
+    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-[38px]');
+    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-[38px]');
+  });
+
+  it('has an icon or a mark of its own in the place of the state', () => {
+    expect(item({ icon: Clock })).toContain('<svg');
+    expect(item({ leading: children, mark: 'done' })).not.toContain('data-mark');
+  });
+});
+
+describe('a kid', () => {
+  it('stands 33 px further in for every level', () => {
+    const padding = (level: number) =>
+      /padding-left: (\d+)px/.exec(show(KidRow, { title: 'One', level }))?.[1];
+    expect([1, 2, 3].map(padding)).toEqual(['46', '79', '112']);
+  });
+
+  it('has a corner of its own level, a bar for every level that goes on, and none after the last', () => {
+    const lines = (props: Record<string, unknown>) => {
+      const html = show(TreeLines, props);
+      const at = (what: string) =>
+        [...html.matchAll(new RegExp(`class="${what}[^"]*" style="left: ?(\\d+)px`, 'g'))].map((m) =>
+          Number(m[1]),
+        );
+      return { bars: at('bar'), corners: at('corner') };
+    };
+    expect(lines({ level: 1, bars: [], last: false })).toEqual({ bars: [20], corners: [20] });
+    expect(lines({ level: 1, bars: [], last: true })).toEqual({ bars: [], corners: [20] });
+    expect(lines({ level: 3, bars: [true, false], last: false })).toEqual({ bars: [20, 86], corners: [86] });
+    const html = show(TreeLines, { level: 1, bars: [], last: true });
+    expect(tag(html)['aria-hidden']).toBe('true');
+    // No box in the row, whose gap would move the mark and the name.
+    expect(classes(html)).toEqual(['contents']);
+  });
+});
+
+describe('a setting', () => {
+  it('names the control in it by its label, and describes it by its second line', () => {
+    const html = show(Settings, {});
+    const idOf = (words: string) => new RegExp(`id="([^"]+)"[^>]*>\\s*${words}<`).exec(html)?.[1];
+    const label = idOf('Stay signed in');
+    const detail = idOf('Cookies are kept when the app closes');
+    expect(label).toBeTruthy();
+    expect(detail).toBeTruthy();
+    expect(tag(html, 'role="switch"')).toMatchObject({
+      'aria-labelledby': label,
+      'aria-describedby': detail,
+    });
+    expect(tag(html, '<input')['aria-labelledby']).toBe(idOf('Server'));
+    // One with a name of its own keeps it.
+    expect(tag(html, 'role="radiogroup"')['aria-label']).toBe('How to pull');
+  });
+
+  it('leaves a control with a name of its own alone', () => {
+    const own = tag(show(Switch, { checked: true, label: 'Own' }));
+    expect(own).toMatchObject({ 'aria-label': 'Own', 'aria-checked': 'true' });
+    expect(own).not.toHaveProperty('aria-labelledby');
+  });
+});
+
+describe('a value', () => {
+  it('stands beside its name, with its children after it', () => {
+    expect(text(show(KeyValueRow, { name: 'Tokens', value: '48.1k', children }))).toBe('Tokens 48.1k child');
+  });
+
+  it('of a bar is in the number and in the meter', () => {
+    const html = show(BarRow, { name: 'Messages', percent: 14, value: '22.1k' });
+    expect(tag(html, 'role="meter"')).toMatchObject({ 'aria-label': 'Messages', 'aria-valuenow': '14' });
+    expect(text(html)).toBe('Messages 22.1k');
+    expect(show(BarRow, { name: 'Skills', percent: null, value: '2.1k' })).not.toContain('meter');
+    const titled = show(BarRow, { name: 'Messages', percent: 14, value: '22.1k', title: '22,140 tokens' });
+    expect(tag(titled)['data-tip']).toBe('22,140 tokens');
+  });
+});
+
+describe('a changed file', () => {
+  it('says what happened to it, where it is, and how many lines', () => {
+    const html = show(FileRow, {
+      status: 'R',
+      from: 'old.rs',
+      name: 'new.rs',
+      path: 'src',
+      added: 3,
+      removed: 1,
+      onclick: nothing,
+    });
+    const letter = tag(html, 'role="img"');
+    expect(letter['aria-label']).toBe('Renamed');
+    expect(letter['data-tip']).toMatch(/old\.rs.*new\.rs/);
+    expect(text(html)).toBe('R new.rs src +3 −1');
+  });
+
+  it('that is binary or only renamed has no counts', () => {
+    const binary = show(FileRow, { status: 'M', name: 'a.png', binary: true, added: 1, onclick: nothing });
+    expect(text(binary)).toBe('M a.png');
+    const renamed = show(FileRow, { status: 'R', name: 'b', added: 0, removed: 0, onclick: nothing });
+    expect(text(renamed)).toBe('R b');
+  });
+
+  it('has its action beside it, not inside it', () => {
+    const html = show(FileRow, {
+      status: 'M',
+      name: 'a.rs',
+      action: { label: 'Stage', icon: Plus, why: 'A merge is running', onclick: nothing },
+      onclick: nothing,
+    });
+    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html.indexOf('</button>')).toBeLessThan(html.lastIndexOf('<button'));
+    expect(tag(html, 'aria-label="Stage"')['aria-description']).toBe('A merge is running');
+  });
+
+  it('without an action has its counts as far from the edge as the letter', () => {
+    const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
+    expect(classes(plain, '<button')).toEqual(expect.arrayContaining(['pl-[13px]', 'pr-3.5']));
+    expect(classes(plain)).not.toContain('pr-1');
+    const action = { label: 'Stage', icon: Plus, onclick: nothing };
+    const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
+    expect(classes(acts, '<button')).not.toContain('pr-3.5');
+    expect(classes(acts)).toContain('pr-1');
+  });
+});
+
+describe('a log line', () => {
+  it('gives its tone to the text alone', () => {
+    const html = show(LogRow, { time: '19:40', kind: 'hook', text: 'failed', tone: 'error' });
+    const toned = [...html.matchAll(/<span[^>]*text-error[^>]*>([\s\S]*?)<\/span>/g)];
+    expect(toned.map((m) => text(m[1] as string))).toEqual(['failed']);
+  });
+});
+
+describe('a place', () => {
+  it('says its keys to a screen reader, not as part of its name', () => {
+    const html = show(NavRow, { label: 'Search', keys: 'Ctrl K', onclick: nothing });
+    expect(tag(html)['aria-keyshortcuts']).toBe('Control+K');
+    expect(html).toMatch(/aria-hidden="true"[^>]*>Ctrl K</);
+  });
+
+  it('that folds says whether it is open; others say nothing', () => {
+    const at = (disclosure?: string) =>
+      tag(show(NavRow, { label: 'atlas', disclosure, onclick: nothing }))['aria-expanded'];
+    expect([at('open'), at('closed'), at()]).toEqual(['true', 'false', undefined]);
+  });
+
+  it('counts only where there is something to count', () => {
+    expect(text(show(NavRow, { label: 'Inbox', count: 2, onclick: nothing }))).toBe('Inbox 2');
+    expect(text(show(NavRow, { label: 'Inbox', count: 0, onclick: nothing }))).toBe('Inbox');
+  });
+
+  it('of a list is higher, and the row that adds one is lower', () => {
+    expect(classes(show(MasterRow, { label: 'Claude', onclick: nothing }))).toContain('h-12');
+    expect(classes(show(MasterRow, { add: true, label: 'Link account', onclick: nothing }))).toContain(
+      'h-10',
+    );
+  });
+});
+
+describe('a tree row', () => {
+  const row = (props: Partial<TreeRowProps>) =>
+    show(TreeRow, { depth: 1, kind: 'file', name: 'lib.rs', ...props });
+
+  it('is a tree item with its level; only a folder is open or closed', () => {
+    expect(tag(row({}))).toMatchObject({ role: 'treeitem', 'aria-level': '2', 'aria-selected': 'false' });
+    expect(tag(row({}))).not.toHaveProperty('aria-expanded');
+    expect(tag(row({ kind: 'folder' }))['aria-expanded']).toBe('false');
+    expect(tag(row({ kind: 'folder', open: true }))['aria-expanded']).toBe('true');
+    expect(tag(row({})).style).toContain('padding-left: 23px');
+  });
+
+  it('that is selected has the colour of the text, unless its status or Git gives it another', () => {
+    expect(classes(row({}))).toContain('text-nav');
+    expect(classes(row({ selected: true }))).toContain('text-fg');
+    expect(classes(row({ selected: true, status: 'M' }))).toContain('text-attention');
+    expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
+  });
+
+  it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {
+    expect(tag(row({ status: 'M' }), 'role="img"')['aria-label']).toBe('Modified');
+    const folder = row({ kind: 'folder', status: 'A' });
+    expect(tag(folder, 'role="img"')['aria-label']).toBe('Changed inside');
+    expect(classes(folder, 'role="img"')).toContain('dot-ok');
+    expect(tag(row({ dirty: true, status: 'M' }), 'role="img"')['aria-label']).toBe('Unsaved');
+  });
+
+  it('has a field in the place of its name while it is renamed', () => {
+    expect(text(row({ edit: children, status: 'M' }))).toBe('child');
+  });
+});
+
+describe('a card', () => {
+  it('is a region named by its label; without a label it has none', () => {
+    const html = show(CardList, { label: 'Working', hint: 'tokens', children });
+    const id = tag(html)['aria-labelledby'];
+    expect(html).toContain(`id="${id}"`);
+    expect(text(html)).toBe('Working tokens child');
+    expect(tag(show(CardList, { children }))).not.toHaveProperty('aria-labelledby');
+  });
+
+  it('that folds is closed by its label, which says so', () => {
+    const open = show(CardList, { label: 'MCP servers', fold: true, mark: 'needsYou', children });
+    expect(tag(open, 'aria-expanded')['aria-expanded']).toBe('true');
+    expect(open).toContain(`id="${tag(open, 'aria-expanded')['aria-controls']}"`);
+    expect(open).toContain('aria-label="Needs you"');
+    const closed = show(CardList, { label: 'MCP servers', fold: true, open: false, children });
+    expect(tag(closed, 'aria-expanded')['aria-expanded']).toBe('false');
+    expect(tag(closed, 'aria-expanded')).not.toHaveProperty('aria-controls');
+    expect(text(closed)).toBe('MCP servers');
+  });
+
+  it('keeps its rows while it is read again, with a spinner beside its label', () => {
+    const html = show(CardList, { label: 'Branches', busy: true, children });
+    expect(html).toContain('class="spinner');
+    expect(show(CardList, { label: 'Branches', children })).not.toContain('spinner');
+    expect(text(html)).toBe('Branches child');
+  });
+
+  it('has no line between a row and what is unfolded under it', () => {
+    expect(tag(show(DetailRow, { children }))).toHaveProperty('data-attached');
+  });
+});
+
+describe('a bar', () => {
+  it('is 46 px high with its lines, and has no line above under another bar', () => {
+    expect(classes(show(Bar, { inset: 'chat', title: 'One' }))).toEqual(
+      expect.arrayContaining(['h-[46px]', 'border-t', 'border-b']),
+    );
+    expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
+  });
+});

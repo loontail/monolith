@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { cn } from '$lib/utils';
+  import { ChevronRight } from './icons';
+  import { matched } from './match';
+  import { pickOf } from './pick.svelte';
+  import { fullText } from './text';
+  import type { PickItemProps } from './types';
+
+  let {
+    value,
+    label,
+    match = [],
+    hint,
+    detail,
+    path,
+    sub,
+    icon: Icon,
+    iconSize = 16,
+    leading,
+    right,
+    more = false,
+    disabled = false,
+    onselect,
+  }: PickItemProps = $props();
+
+  const { control } = pickOf();
+  const id = $props.id();
+
+  let on = $derived(control.active === value);
+  let parts = $derived(matched(label, match));
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events (the field has the keys) -->
+<div
+  {id}
+  role="option"
+  tabindex="-1"
+  aria-selected={on}
+  aria-disabled={disabled || undefined}
+  data-pick-row
+  data-value={value}
+  class={cn(
+    'flex min-h-9 items-center gap-[11px] rounded-sm px-2.5 py-1.5 outline-none select-none',
+    control.highlight === 'first' ? 'aria-selected:bg-hover' : 'hover:bg-hover aria-selected:bg-selected',
+    disabled && 'opacity-45',
+  )}
+  onclick={() => {
+    if (!disabled) onselect();
+  }}
+  onpointermove={() => {
+    if (!disabled) control.point(value);
+  }}
+  onmousedown={(e) => e.preventDefault()}
+  {@attach () => control.add(value, id)}
+>
+  {#if leading}
+    <span class="flex shrink-0 text-muted">{@render leading()}</span>
+  {:else if Icon}
+    <Icon size={iconSize} class="shrink-0 text-muted" />
+  {/if}
+  <span class="grid min-w-0 flex-1 gap-0.5">
+    <span class="flex min-w-0 gap-1">
+      <!-- What comes after the label gives way first. -->
+      <span class="min-w-0 shrink truncate" use:fullText>
+        {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
+              {part.text}
+            </span>{:else}{part.text}{/if}{/each}
+      </span>
+      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{hint}</span>{/if}
+      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>{detail}</span>{/if}
+      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{path}</span>{/if}
+    </span>
+    {#if typeof sub === 'string'}
+      <span class="truncate text-label text-muted" use:fullText>{sub}</span>
+    {:else if sub}
+      <span class="truncate text-label text-muted" use:fullText>{@render sub()}</span>
+    {/if}
+  </span>
+  {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">
+      {@render right()}
+    </span>{/if}
+  {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}
+</div>

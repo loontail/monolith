@@ -108,21 +108,29 @@
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 @utility surface-ground {
-  background-color: var(--ground);
+  --surface: var(--ground);
+  background-color: var(--surface);
   --selected: var(--selected-base);
 }
 @utility surface-side {
-  background-color: var(--side);
+  --surface: var(--side);
+  background-color: var(--surface);
   --selected: var(--selected-side);
 }
 @utility surface-card {
-  background-color: var(--card);
+  --surface: var(--card);
+  background-color: var(--surface);
   --selected: var(--selected-base);
 }
 /* The unfolded part of a row. Not `var(--selected)`: the property it sets itself would be read. */
 @utility surface-detail {
-  background-color: var(--selected-base);
+  --surface: var(--selected-base);
+  background-color: var(--surface);
   --selected: var(--ground);
+}
+/* The ground of the surface it stands on: what stays in place while the rest scrolls under it. */
+@utility surface-own {
+  background-color: var(--surface);
 }
 /* Documents, PDF pages, SVG previews: white paper in both themes. */
 @utility surface-paper {
