@@ -34,9 +34,16 @@
 </script>
 
 {#if row.kind === 'fold' && onunfold}
-  <Pressable inset class={`${FOLD} w-full text-left over:bg-hover over:text-fg`} onclick={onunfold}>
-    {row.text ?? t('ui.showMore')}
-  </Pressable>
+  <!-- As wide as what is seen of long lines (`@container` of the list). -->
+  <div class="border-y border-line">
+    <Pressable
+      inset
+      class="sticky left-0 flex h-[26px] w-full max-w-[100cqw] items-center px-[18px] text-left text-label text-faint over:bg-hover over:text-fg"
+      onclick={onunfold}
+    >
+      {row.text ?? t('ui.showMore')}
+    </Pressable>
+  </div>
 {:else if row.kind === 'fold'}
   <div class={FOLD}>{row.text}</div>
 {:else if row.kind === 'note'}

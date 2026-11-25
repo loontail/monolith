@@ -53,7 +53,7 @@
   {...rest}
   role="group"
   aria-label={label}
-  class={cn('overflow-x-auto', className)}
+  class={cn('@container overflow-x-auto', className)}
   style="--diff-gutter: max(24px, {digits}ch); {style ?? ''}"
 >
   <div class="w-max min-w-full">
