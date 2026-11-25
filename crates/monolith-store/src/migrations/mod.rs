@@ -1,6 +1,6 @@
 //! The tables, as numbered SQL files. There are no migrations (docs/design/redesign/plan.md
-//! R20): the files are only the way the tables are created. Edit them freely, and add a file
-//! for new tables.
+//! R20): the files are only the way the tables are created, in the order of their numbers.
+//! Edit them freely, and add a file for new tables.
 //!
 //! The files together are a layout, and [`layout`] is its stamp: a hash of their text without
 //! comments and blank lines. A build opens only databases of its own layout: the stamp is in
@@ -17,7 +17,6 @@ pub(crate) const APPLICATION_ID: i64 = 0x4D4E_4C54;
 
 pub(crate) const TABLES: &[&str] = &[
     include_str!("0001_initial.sql"),
-    include_str!("0002_w2-03_started_identity.sql"),
     include_str!("0003_w2-09_attachments.sql"),
     include_str!("0004_w2-11_worktrees.sql"),
 ];

@@ -404,8 +404,7 @@ fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(Stri
 }
 
 /// Startup pass over the store: expire cards left open, mark sessions that were running
-/// as exited, record a started identity for chats stored before it existed (T10), and
-/// record the first two in their event logs (`interactionClosed` `sessionEnded`,
+/// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
 /// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
 /// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
 /// pass (brief §5.6) is not implemented yet (TODO, documented).
@@ -467,8 +466,6 @@ fn startup_pass(db: &Store) {
         }
         Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
     }
-    // T10: chats stored before their started identity existed take their profile's pin.
-    crate::sessions::identity::backfill(db);
     tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
 }
 

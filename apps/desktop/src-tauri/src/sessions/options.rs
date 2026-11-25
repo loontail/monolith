@@ -322,13 +322,9 @@ mod tests {
             serde_json::to_value(&o).unwrap(),
             serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true, "addDirs": [r"C:\notes"], "extensions": null })
         );
-        // Options stored before Ultracode existed still read.
-        let old: ChatOptions =
-            serde_json::from_value(serde_json::json!({ "model": "opus", "permissionMode": null, "effort": "high" }))
-                .unwrap();
-        assert_eq!(old.ultracode, None);
-        assert_eq!(old.add_dirs, None, "options stored before Folders existed still read");
-        assert_eq!(old.extensions, None, "options stored before W3-02b still read");
+        // The window leaves out what the user did not choose.
+        let sent: ChatOptions = serde_json::from_value(serde_json::json!({ "model": "opus" })).unwrap();
+        assert_eq!(sent, ChatOptions { model: Some("opus".into()), ..ChatOptions::default() });
         let m: SendMessage = serde_json::from_value(serde_json::json!({ "text": "hi" })).unwrap();
         assert!(m.attachments.is_empty());
     }

@@ -62,9 +62,7 @@ pub struct PolicyFlags {
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: ProjectId,
-    /// The name shown in the UI. New projects start with the folder name; an empty name
-    /// (rows written before names existed) shows the folder name.
-    #[serde(default)]
+    /// The name shown in the UI (never empty). New projects start with the folder name.
     pub name: String,
     pub path: PathBuf,
     pub repo: Option<RepoInfo>,
@@ -94,27 +92,18 @@ pub struct Worktree {
     /// The branch (or commit) the user picked to start from.
     pub base: String,
     /// The commit `base` named at creation: commits past the base count from it.
-    #[serde(default)]
     pub base_commit: Option<String>,
     /// The checkout the project lives in (its git top level). Chats in the worktree may
     /// not edit it (deny rules, BG-57).
     pub main_checkout: PathBuf,
     /// The project folder relative to `main_checkout` (empty at the top level): chats run
     /// in the same place inside the worktree ([`Worktree::chat_dir`]).
-    #[serde(default)]
     pub subdir: String,
     /// The worktree's own port range, passed to its chats as `PORT` (BG-55).
-    #[serde(default)]
     pub ports: Option<PortRange>,
-    #[serde(default = "epoch")]
     pub created_at: Timestamp,
     /// When "Remove worktree…" removed the folder; its chats stay readable.
-    #[serde(default)]
     pub removed_at: Option<Timestamp>,
-}
-
-fn epoch() -> Timestamp {
-    Timestamp(0)
 }
 
 impl Worktree {
@@ -207,14 +196,12 @@ pub struct Session {
     pub archived: bool,
     /// The fingerprint of the profile's identity pin when the chat first launched (method,
     /// organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-    /// chats stored before it existed, until their profile's stored pin fills it in.
-    #[serde(default)]
+    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+    /// the profile had no pin.
     pub started_identity: Option<String>,
     /// Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-    /// into another account). `None` for every other chat and for rows stored before it
-    /// existed. `parent_session_id` names the same parent.
-    #[serde(default)]
+    /// into another account). `None` for every other chat. `parent_session_id` names the
+    /// same parent.
     pub fork: Option<ForkOrigin>,
 }
 
