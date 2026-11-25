@@ -6,9 +6,11 @@ import { needsYouChats, waitingCard } from '$lib/attention/inbox';
 import { chatMark, strongest } from '$lib/attention/marks';
 import { composerProject } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
+import { lspPort } from '$lib/lsp/port';
 import { ui } from '$lib/stores';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { kTokens, kTokens1 } from '$lib/usage/tokens';
+import { hostPort } from '$lib/workspace/lsp/port';
 import { MOCK_AREAS } from './areas';
 import { ACCOUNT, ADMIN, ATLAS, BILLING, CHAT, LOONTAIL } from './reference';
 import { MockWorld } from './world';
@@ -126,5 +128,36 @@ describe('the world of the approved picture', () => {
       [4, 12],
     ]);
     expect(new Date(world.limits.get(ACCOUNT.W)?.[0]?.resetsAt ?? 0)).toEqual(new Date(2026, 10, 24, 21));
+  });
+
+  it('has the language servers of its files, so no file asks to install one', async () => {
+    await open();
+    const asks = async (language: string) => {
+      const prompt = await lspPort().prompt(language);
+      return prompt.status === 'ok' && prompt.data.ask;
+    };
+    expect([await asks('rust'), await asks('typescript'), await asks('python')]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+
+    const atlas = { projectId: ATLAS, worktreeId: null };
+    const preview = await hostPort().preview('rust', atlas);
+    expect(preview).toMatchObject({ data: { folder: 'C:\\src\\atlas', trusted: true, confirmed: true } });
+    const replies: unknown[] = [];
+    const started = await hostPort().start(
+      'rust',
+      atlas,
+      (body) => replies.push(JSON.parse(new TextDecoder().decode(body))),
+      () => undefined,
+    );
+    const id = started.status === 'ok' ? started.data.hostId : '';
+    await hostPort().send(id, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }));
+    await hostPort().send(id, JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} }));
+    expect(replies).toEqual([{ jsonrpc: '2.0', id: 1, result: { capabilities: {} } }]);
+    expect(await hostPort().start('python', atlas, vi.fn(), vi.fn())).toMatchObject({
+      error: { code: 'notInstalled' },
+    });
   });
 });
