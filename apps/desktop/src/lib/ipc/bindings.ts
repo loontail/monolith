@@ -7166,11 +7166,6 @@ export type SettingKey =
  */
 "chat.thinkingSummaries" | 
 /**
- *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
- *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
- */
-"chat.showCostEstimate" | 
-/**
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */

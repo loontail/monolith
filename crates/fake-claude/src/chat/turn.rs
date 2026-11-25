@@ -84,13 +84,17 @@ pub(super) fn heartbeat_frame(
 /// The `rate_limit_event` of a claude.ai sign-in: allowed, the weekly window, `resetsAt` in
 /// Unix seconds; the use is only in `unifiedWindows` (V1, b1-main:21).
 pub(super) fn rate_limit_frame(now_secs: i64, uuid: &str, session: &str) -> Value {
-    let resets = now_secs + 5 * 86_400;
+    limit_window("allowed", "seven_day", 0.12, now_secs + 5 * 86_400, uuid, session)
+}
+
+/// The `rate_limit_event` of one window.
+pub(super) fn limit_window(status: &str, window: &str, used: f64, resets: i64, uuid: &str, session: &str) -> Value {
     json!({
         "type": "rate_limit_event",
         "rate_limit_info": {
-            "status": "allowed", "resetsAt": resets, "rateLimitType": "seven_day",
+            "status": status, "resetsAt": resets, "rateLimitType": window,
             "overageStatus": "rejected", "overageDisabledReason": "org_level_disabled", "isUsingOverage": false,
-            "unifiedWindows": { "seven_day": { "utilization": 0.12, "resetsAt": resets, "status": "allowed" } }
+            "unifiedWindows": { window: { "utilization": used, "resetsAt": resets, "status": status } }
         },
         "uuid": uuid,
         "session_id": session
@@ -613,9 +617,9 @@ impl Chat {
                 emit(&r);
                 self.end_lifecycle("completed");
             }
-            Ok(Ending::ApiError) => {
-                let mut r = self.result(&acc, "success", true, turn::API_ERROR_TEXT, vec![], started, "api_error");
-                r["api_error_status"] = json!(500);
+            Ok(Ending::ApiError(e)) => {
+                let mut r = self.result(&acc, "success", true, &e.text, vec![], started, "api_error");
+                r["api_error_status"] = json!(e.status);
                 emit(&r);
                 self.end_lifecycle("completed");
             }
@@ -710,10 +714,13 @@ impl Chat {
             return Ok(Ending::Done(text));
         }
         if lower.contains("apierror") {
-            return Ok(Ending::ApiError);
+            return Ok(Ending::ApiError(ApiError { status: 500, text: turn::API_ERROR_TEXT.into() }));
         }
         let mut notes: Vec<String> = Vec::new();
         self.scenarios(lower, prompt, acc, &mut notes)?;
+        if let Some(e) = self.api_failure(lower) {
+            return Ok(Ending::ApiError(e));
+        }
         if lower.contains("crash") {
             return Ok(Ending::Crash);
         }
@@ -760,8 +767,14 @@ pub(super) fn interrupted_error(terminal_reason: &str) -> String {
 
 enum Ending {
     Done(String),
-    ApiError,
+    ApiError(ApiError),
     Crash,
+}
+
+/// A turn the API refused: its HTTP status, and the CLI's sentence about it.
+pub(super) struct ApiError {
+    pub(super) status: u32,
+    pub(super) text: String,
 }
 
 #[derive(Default)]

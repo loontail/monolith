@@ -39,14 +39,31 @@ const dayOf = (ts: number): number => {
 };
 const TIME = { hour: '2-digit', minute: '2-digit' } as const;
 
+const time = (ts: number): string => new Date(ts).toLocaleTimeString('en-GB', TIME);
+/** "Dec 24" */
+const date = (ts: number): string =>
+  new Date(ts).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+
 /**
  * A moment that may be on another day: "20:15" today, "Fri 20:15" up to six days away, else
- * "24 Dec" (docs/design/redesign/agents-inbox.md 2.0; the UI is English, ui-v2 R12).
+ * "Dec 24" (the UI is English, ui-v2 R12).
  */
 export function formatMoment(ts: number, now = Date.now()): string {
   const days = Math.abs(dayOf(ts) - dayOf(now));
-  const text = (options: Intl.DateTimeFormatOptions) =>
-    new Date(ts).toLocaleString('en-GB', options).replace(',', '');
-  if (days === 0) return text(TIME);
-  return days <= 6 ? text({ weekday: 'short', ...TIME }) : text({ day: 'numeric', month: 'short' });
+  if (days === 0) return time(ts);
+  if (days > 6) return date(ts);
+  return `${new Date(ts).toLocaleDateString('en-GB', { weekday: 'short' })} ${time(ts)}`;
+}
+
+/** When something happened: "19:42" today, else "Dec 23, 19:42". */
+export function formatStamp(ts: number, now = Date.now()): string {
+  return dayOf(ts) === dayOf(now) ? time(ts) : `${date(ts)}, ${time(ts)}`;
+}
+
+/** How long something took, as a clock: "0:14", "1:02", "1:00:05". */
+export function formatSpan(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const s = String(total % 60).padStart(2, '0');
+  const m = Math.floor(total / 60);
+  return m < 60 ? `${m}:${s}` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${s}`;
 }

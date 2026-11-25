@@ -1,39 +1,29 @@
-// W3-01a: the activity line, the Activity tab and Stop (docs/design/activity.md). The
-// line's states in ux-audit P0-2's precedence; the Running tree follows `parentTaskId`;
-// Finished keeps the last 50; counts come from the CLI's live set; a background agent and a
-// background shell show with live counts; Stop writes `stop_task` only after the click (and
-// the row's question for agents); Esc leaves background agents running and shows the note;
-// "Stop all" and "Stop chat" list what ends; the output tail reads on the click and then
-// only while its expander shows.
+// W3-01a: the Activity tab and Stop (docs/design/activity.md). The Running tree follows
+// `parentTaskId`; Finished keeps the last 50; counts come from the CLI's live set; a background
+// agent and a background shell show with live counts; Stop writes `stop_task` only after the
+// click (and the row's question for agents); an interrupt leaves background agents running;
+// "Stop all" and "Stop chat" list what ends; the output tail reads on the click and then only
+// while its expander shows. The turns the CLI began say why on their work line.
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent, TaskOutputView } from '$lib/runtime/types';
-import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import { ChatTimeline } from '$lib/chat/timeline.svelte';
 import { STOP_CONFIRM_MS, type BackgroundTask } from '$lib/stores/activity.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import ActivityLine from '$lib/components/activity/ActivityLine.svelte';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
-import KeptNote from '$lib/components/activity/KeptNote.svelte';
-import StopConfirm from '$lib/components/chat/StopConfirm.svelte';
-import TurnFooter from '$lib/components/chat/rows/TurnFooter.svelte';
-import type { TurnItem } from '$lib/chat/timeline.svelte';
+import WorkLine from '$lib/components/chat/rows/WorkLine.svelte';
 import {
   BACKGROUND_LIMIT_MS,
   FINISHED_MAX,
   backgroundCounts,
-  canMoveToBackground,
   finishedTasks,
   flatten,
   foregroundCalls,
   formatElapsed,
-  lineState,
   runningTree,
   taskFacts,
-  type LineFacts,
 } from './model';
 
 let seq = 0;
@@ -56,8 +46,6 @@ function ev(
     ...extra,
   };
 }
-const events = (...list: SessionEvent[]): ChatEvent[] =>
-  list.map(chatEvent).filter((e): e is ChatEvent => e !== null);
 const textOf = (html: string): string =>
   html
     .replace(/<!--[\s\S]*?-->/gu, '')
@@ -221,104 +209,6 @@ async function opened(batch = background()) {
   return { ...r, store, session };
 }
 
-describe('the activity line (ux-audit P0-2)', () => {
-  const base = (timeline: ChatTimeline, over: Partial<LineFacts> = {}): LineFacts => ({
-    working: true,
-    cards: [],
-    items: timeline.items,
-    turnStartedAt: timeline.turnStartedAt,
-    turnOutput: timeline.turnOutput,
-    retrying: null,
-    queued: 0,
-    ...over,
-  });
-
-  it('says what runs, highest precedence first', () => {
-    const timeline = new ChatTimeline((run) => run());
-    timeline.apply(events(ev('userPrompt', { text: 'go' })));
-    expect(lineState(base(timeline, { working: false }))).toBeNull();
-    expect(lineState(base(timeline))).toMatchObject({ kind: 'working' });
-    expect(lineState(base(timeline, { queued: 1 }))).toMatchObject({ kind: 'queued', count: 1 });
-    expect(
-      lineState(base(timeline, { queued: 1, retrying: { attempt: 2, maxRetries: 10, at: 5 } })),
-    ).toMatchObject({
-      kind: 'retrying',
-      attempt: 2,
-      max: 10,
-      at: 5,
-    });
-    timeline.apply(events(ev('compactionStarted', { trigger: 'auto' })));
-    expect(lineState(base(timeline, { queued: 1 }))).toMatchObject({ kind: 'compacting' });
-    timeline.apply(events(ev('compactionFinished', { trigger: 'auto' })));
-    expect(lineState(base(timeline))).toMatchObject({ kind: 'working' });
-    timeline.apply(
-      events(ev('agentTextDelta', { messageId: 'm1', blockIndex: 0, delta: 'Hel' }, { seq: 0 })),
-    );
-    timeline.flush();
-    expect(lineState(base(timeline, { turnOutput: 840 }))).toMatchObject({ kind: 'writing', tokens: 840 });
-    timeline.apply(
-      events(
-        ev(
-          'agentThinkingProgress',
-          { messageId: 'm2', blockIndex: 0, estimatedTokens: 2300, started: true },
-          { seq: 0 },
-        ),
-      ),
-    );
-    expect(lineState(base(timeline))).toMatchObject({ kind: 'thinking', tokens: 2300 });
-    timeline.apply(
-      events(
-        ev('toolCallStarted', {
-          toolUseId: 'ag',
-          name: 'Agent',
-          kind: 'task',
-          input: { subagent_type: 'Explore' },
-        }),
-        ev('subagentStarted', { toolUseId: 'ag', agentType: 'Explore', description: 'Find it' }),
-      ),
-    );
-    expect(lineState(base(timeline))).toMatchObject({ kind: 'agent', item: { agentType: 'Explore' } });
-    timeline.apply(
-      events(
-        ev('toolCallStarted', {
-          toolUseId: 'b1',
-          name: 'Bash',
-          kind: 'bash',
-          input: { command: 'cargo test' },
-        }),
-      ),
-    );
-    expect(lineState(base(timeline))).toMatchObject({ kind: 'tool', item: { key: 'b1' } });
-    expect(lineState(base(timeline, { cards: [{ requestId: 'c1', tool: 'Bash' }] }))).toMatchObject({
-      kind: 'waiting',
-      tool: 'Bash',
-      requestId: 'c1',
-    });
-  });
-
-  it('renders the facts: the command and its seconds, a background count that opens the tab', async () => {
-    const { session, emit } = await opened();
-    emit([
-      ev('userPrompt', { text: 'test it' }),
-      ev('statusChanged', { state: 'working' }),
-      ev(
-        'toolCallStarted',
-        { toolUseId: 'b2', name: 'Bash', kind: 'bash', input: { command: 'cargo test' } },
-        { ts: Date.now() - 41_000 },
-      ),
-    ]);
-    const html = render(ActivityLine, { props: { session, cwd: null } }).body;
-    expect(textOf(html)).toContain('Running cargo test · 41s');
-    // Counts from the CLI's live set, never from start and end pairs (brief §8.5).
-    expect(textOf(html)).toContain('1 agent · 1 command');
-    expect(html).toContain('data-activity-counts');
-    // A foreground Bash call after 2 s can move to the background.
-    expect(html).toContain('data-run-in-background');
-    expect(canMoveToBackground(1000, 2999)).toBe(false);
-    expect(canMoveToBackground(1000, 3000)).toBe(true);
-  });
-});
-
 describe('the Activity tab (W3-01a)', () => {
   it('builds the Running tree from parentTaskId; orphans and cycles become roots', () => {
     const tree = runningTree([
@@ -421,7 +311,8 @@ describe('the Activity tab (W3-01a)', () => {
     expect(text).toContain('1 agent · 1 command');
     expect(text).toContain('Agent Explore Map the crates');
     // The elapsed time counts from the task's start (a minute ago here).
-    expect(text).toMatch(/3 tools · 9\.1k tokens · \d+s · last: Read/u);
+    // A minute ago: "59s" or "1:00", by how long the test took.
+    expect(text).toMatch(/3 tools · 9\.1k tokens · (?:\d+s|\d+:\d\d) · last: Read/u);
     expect(text).toContain('last: Read');
     expect(text).toContain('Command npm run dev');
     expect(text).toMatch(/stops \d{1,2}:\d{2}/u);
@@ -558,7 +449,7 @@ describe('Stop (W3-01a)', () => {
     }
   });
 
-  it('Esc leaves background agents running and shows the note; its Stop all asks with the list', async () => {
+  it('an interrupt leaves background agents running; Stop all asks with the list', async () => {
     const { store, session, calls, emit } = await opened();
     emit([ev('userPrompt', { text: 'and explain it' }), ev('statusChanged', { state: 'working' })]);
     expect(session.parts.activity.perTaskStop).toBe(true);
@@ -567,42 +458,30 @@ describe('Stop (W3-01a)', () => {
     expect(calls).toEqual(['interrupt']);
     expect(session.parts.activity.confirm).toBeNull();
     expect(session.parts.activity.backgroundRunning.map((t) => t.taskId)).toEqual(['a5c2', 'bash_1']);
-    expect(session.parts.activity.kept).not.toBeNull();
     emit([
       ev('turnFailed', { subtype: 'error_during_execution', interrupted: true }),
       ev('statusChanged', { state: 'idle' }),
     ]);
-    const note = textOf(render(KeptNote, { props: { session } }).body);
-    expect(note).toContain('2 background tasks keep running');
-    expect(note).toContain('Stop all');
     // Stop all opens the confirm with the list; nothing is written until its Stop all.
-    expect(store.stopAll('s1', 'chat')).toBe(true);
-    expect(session.parts.activity.confirm).toMatchObject({ action: 'tasks', place: 'chat' });
-    const confirm = textOf(render(StopConfirm, { props: { session } }).body);
-    expect(confirm).toContain('Stop 2 background tasks?');
-    expect(confirm).toContain('Map the crates');
-    expect(confirm).toContain('npm run dev');
+    expect(store.stopAll('s1')).toBe(true);
+    const confirm = session.parts.activity.confirm;
+    expect(confirm?.action).toBe('tasks');
+    expect(confirm?.tasks.map((t) => t.title)).toEqual(['Map the crates', 'npm run dev']);
     expect(calls).toEqual(['interrupt']);
     expect(await store.confirmStop('s1')).toBe(true);
     expect(calls).toEqual(['interrupt', 'stopTask:a5c2', 'stopTask:bash_1']);
-    expect(session.parts.activity.kept).toBeNull();
+    expect(session.parts.activity.confirm).toBeNull();
   });
 
-  it('the Activity tab Stop all asks in the panel; a new message drops the note', async () => {
-    const { store, session, calls, emit } = await opened();
-    expect(store.stopAll('s1', 'panel')).toBe(true);
-    expect(textOf(render(StopConfirm, { props: { session } }).body)).toBe('');
-    expect(textOf(render(StopConfirm, { props: { session, place: 'panel' } }).body)).toContain(
-      'Stop 2 background tasks?',
-    );
+  it('Cancel in the question writes nothing', async () => {
+    const { store, session, calls } = await opened();
+    expect(store.stopAll('s1')).toBe(true);
     store.cancelStop('s1');
+    expect(session.parts.activity.confirm).toBeNull();
     expect(calls).toEqual([]);
-    session.parts.activity.kept = { ts: 1 };
-    emit([ev('userPrompt', { text: 'next' })]);
-    expect(session.parts.activity.kept).toBeNull();
   });
 
-  it('Stop chat lists what ends and offers End process', async () => {
+  it('Stop chat lists what ends, then ends the process', async () => {
     const { store, session, calls, emit } = await opened();
     emit([
       ev('scheduleChanged', {
@@ -612,15 +491,12 @@ describe('Stop (W3-01a)', () => {
     ]);
     expect(await store.stop('s1')).toBe(false);
     expect(calls).toEqual([]);
-    const html = render(StopConfirm, { props: { session } }).body;
-    const text = textOf(html);
-    expect(text).toContain('Map the crates');
-    expect(text).toContain('npm run dev');
-    expect(text).toContain('Wakeup');
-    expect(text).toContain('End process');
-    expect(html).toContain('data-end-now');
-    expect(await store.confirmStop('s1', true)).toBe(true);
-    expect(calls).toEqual(['stop:force']);
+    const confirm = session.parts.activity.confirm;
+    expect(confirm?.action).toBe('stop');
+    expect(confirm?.tasks.map((t) => t.title)).toEqual(['Map the crates', 'npm run dev']);
+    expect(confirm?.jobs.map((j) => j.source)).toEqual(['wakeup']);
+    expect(await store.confirmStop('s1')).toBe(true);
+    expect(calls).toEqual(['stop']);
   });
 });
 
@@ -652,24 +528,25 @@ describe('the output tail (D1 (a), ADR 0009)', () => {
   });
 });
 
-describe('turns the CLI started are labelled from their origin (G13)', () => {
-  it('names a task notification, a scheduled fire, another session; not the user', () => {
-    const label = (origin: Value) => {
-      const timeline = new ChatTimeline((run) => run());
-      timeline.apply(events(ev('turnCompleted', { durationMs: 2900, usage: { output: 120 }, origin })));
-      const turn = timeline.items.at(-1) as TurnItem;
-      return textOf(render(TurnFooter, { props: { item: turn } }).body);
-    };
-    expect(label({ kind: 'task-notification', runId: 'r-unknown' })).toContain(
-      'After a background task finished',
-    );
-    expect(label({ kind: 'scheduled-trigger' })).toContain('Started by a scheduled run');
-    // F2: what the turn's lifecycle frame named (V1: the result itself has no origin).
-    expect(label({ kind: 'wakeup' })).toContain('Started by a wakeup');
-    expect(label({ kind: 'cron' })).toContain('Started by a scheduled job');
-    expect(label({ kind: 'peer' })).toContain('From another session');
-    expect(label({ kind: 'channel' })).toContain('From a channel');
-    expect(label({ kind: 'human' })).not.toMatch(/After|Started by|From /u);
-    expect(label(null)).toBe('2.9s · 0 in · 120 out');
+describe('turns the CLI started say why on their work line (G13)', () => {
+  it('names a finished task, a scheduled run, or that it went on by itself; not the user', async () => {
+    const { session } = await opened();
+    const says = (kind: string, runId: string | null = null) =>
+      textOf(
+        render(WorkLine, {
+          props: { word: { origin: { kind, runId } }, open: false, opens: true, onToggle: () => {} },
+        }).body,
+      );
+    // A task the chats know is named by it; this one ran in no chat the app holds.
+    expect(session.parts.activity.tasks.get('a5c2')?.runId).toBe('r1');
+    expect(says('task-notification', 'r-unknown')).toBe('Continued by itself');
+    expect(says('scheduled-trigger')).toBe('Ran on schedule');
+    expect(says('wakeup')).toBe('Ran on schedule');
+    expect(says('cron')).toBe('Ran on schedule');
+    expect(says('peer')).toBe('Continued by itself');
+    const worked = render(WorkLine, {
+      props: { word: 'worked', open: false, opens: false, onToggle: () => {} },
+    });
+    expect(textOf(worked.body)).toBe('Worked');
   });
 });

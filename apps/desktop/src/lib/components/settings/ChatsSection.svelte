@@ -3,8 +3,7 @@
   // summary of the model's thinking on every chat launch (`--thinking-display summarized`;
   // V1 verified that Claude Code takes the flag, `cli_status` `thinkingDisplay`). Were it not,
   // the row would read "Not available in this Claude Code version" and nothing would be
-  // passed. A change applies from the next chat start. "Show cost estimates"
-  // (W3-05, default off) puts the API-equivalent estimate, labelled, in the turn footer.
+  // passed. A change applies from the next chat start.
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, cli, settings } from '$lib/stores';
   import { cn } from '$lib/utils';
@@ -46,36 +45,6 @@
   >
     <span
       class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
-    ></span>
-  </button>
-</div>
-<div
-  class="mt-3 flex items-start justify-between gap-6 rounded-md border border-line px-4 py-3.5"
-  data-setting="cost-estimate"
->
-  <div class="min-w-0">
-    <p id="cost-estimate-label" class="text-base font-medium text-fg">{t('usage.setting.cost')}</p>
-    <p id="cost-estimate-hint" class="mt-0.5 text-label leading-5 text-muted">
-      {t('usage.setting.costHint')}
-    </p>
-  </div>
-  <button
-    type="button"
-    role="switch"
-    aria-checked={settings.showCostEstimate}
-    aria-labelledby="cost-estimate-label"
-    aria-describedby="cost-estimate-hint"
-    class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors',
-      settings.showCostEstimate ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
-    )}
-    onclick={() => void settings.setShowCostEstimate(!settings.showCostEstimate)}
-  >
-    <span
-      class={cn(
-        'size-4 rounded-full transition-transform',
-        settings.showCostEstimate ? 'translate-x-4 surface-ground' : 'bg-muted',
-      )}
     ></span>
   </button>
 </div>

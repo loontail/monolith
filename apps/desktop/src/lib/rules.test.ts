@@ -57,13 +57,7 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = [
-      'chat/panel/UsageTab',
-      'usage/ContextRing',
-      'InboxButton',
-      'ui/CountBadge',
-      'ui/ProgressBar',
-    ];
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'ui/CountBadge', 'ui/ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -127,9 +121,13 @@ describe('a selected row', () => {
 });
 
 describe('a primary button', () => {
-  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button.
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button,
+  // also the mark of a done task in Markdown.
   it('answers the pointer wherever it is drawn', () => {
-    const drawn = components.filter(({ path }) => path !== 'lib/components/ui/Checkbox.svelte');
+    const drawn = components.filter(
+      ({ path }) =>
+        path !== 'lib/components/ui/Checkbox.svelte' && path !== 'lib/components/markdown/Blocks.svelte',
+    );
     const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
@@ -295,7 +293,6 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
       'workspace/FileTree.svelte',
-      'workspace/QuickOpen.svelte',
       'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);

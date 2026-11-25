@@ -265,7 +265,7 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
     expect(calls).toEqual(['stop']);
   });
 
-  it('the backgroundWork refusal has a Stop behind the same confirm, which ends the process', async () => {
+  it('the backgroundWork refusal has a Stop that ends the process on the click', async () => {
     const refusal = refusalOf({ kind: 'refused', code: 'backgroundWork', message: 'finishing' });
     expect(refusal).toMatchObject({
       kind: 'backgroundWork',
@@ -274,12 +274,32 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
     });
     const { store, session, calls } = await opened();
     session.refusal = { kind: 'refused', code: 'backgroundWork', message: 'finishing' };
-    expect(store.endBackgroundWork('s1')).toBe(true);
-    expect(calls).toEqual([]);
-    expect(session.parts.activity.confirm?.action).toBe('end');
-    await store.confirmStop('s1');
+    expect(await store.endBackgroundWork('s1')).toBe(true);
     expect(calls).toEqual(['stop:force']);
     expect(session.refusal).toBeNull();
+  });
+
+  it('Stop of the chat (Ctrl+.) ends the turn, else the agents that run on, never other work', async () => {
+    const { store, session, calls, emit } = await opened();
+    emit([
+      ev('backgroundTasksChanged', {
+        tasks: [
+          { taskId: 'a5c2', runId: 'r1', kind: 'agent', description: 'Map the crates' },
+          { taskId: 'b1', runId: 'r2', kind: 'shell', description: 'npm run dev' },
+        ],
+        ambient: 0,
+      }),
+      ev('taskStarted', { taskId: 'b1', runId: 'r2', kind: 'shell', background: true, description: 'dev' }),
+    ]);
+    // Nothing runs in the turn: the agent stops, the command goes on.
+    expect(await store.stopWork('s1')).toBe(true);
+    expect(calls).toEqual(['stopTask:a5c2']);
+    // A turn runs: it is interrupted, and the agents are spared.
+    calls.length = 0;
+    emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
+    expect(session.working).toBe(true);
+    expect(await store.stopWork('s1')).toBe(true);
+    expect(calls).toEqual(['interrupt']);
   });
 
   it('a background agent block can be stopped on the click', async () => {

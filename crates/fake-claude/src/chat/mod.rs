@@ -100,7 +100,8 @@
 //! connected), `autodeny` and
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
 //! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
-//! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
+//! (an API error result), `limit-hit`, `limit-hit-weekly`, `auth-error` and `overloaded` (turns
+//! the API refuses, with the CLI's own sentence; after the other scenarios), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
 //! of the turn), `vanish` (asks for a Bash approval, then exits at once), `limits`
 //! (`rate_limit_event`s for the five-hour and weekly windows, the weekly one at 91%). A
 //! message that is exactly `/clear` resets the conversation (`conversation_reset`, a new

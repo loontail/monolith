@@ -31,10 +31,6 @@ pub enum SettingKey {
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     #[serde(rename = "chat.thinkingSummaries")]
     ChatThinkingSummaries,
-    /// "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
-    /// turn footer shows the API-equivalent estimate, with its label, only while it is on.
-    #[serde(rename = "chat.showCostEstimate")]
-    ChatShowCostEstimate,
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     #[serde(rename = "terminal.defaultShell")]
@@ -132,7 +128,6 @@ impl SettingKey {
             SettingKey::UiKeymap => "ui.keymap",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
-            SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
             SettingKey::EditorLanguages => "editor.languages",
             SettingKey::NotificationsNeedsYou => "notifications.needsYou",
@@ -150,9 +145,7 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished | SettingKey::GitBackgroundFetch => {
-                Some(false)
-            }
+            SettingKey::NotificationsFinished | SettingKey::GitBackgroundFetch => Some(false),
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
@@ -177,7 +170,6 @@ impl SettingKey {
                 _ => Err("expected a profile id".to_string()),
             },
             SettingKey::ChatThinkingSummaries
-            | SettingKey::ChatShowCostEstimate
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
@@ -344,11 +336,6 @@ mod tests {
         for bad in [Value::from("true"), Value::from(1), Value::Null] {
             assert!(thinking.validate(&bad).is_err(), "{bad}");
         }
-        let cost = SettingKey::ChatShowCostEstimate;
-        assert_eq!(serde_json::to_string(&cost).unwrap(), "\"chat.showCostEstimate\"");
-        assert_eq!(cost.as_str(), "chat.showCostEstimate");
-        assert!(cost.validate(&Value::Bool(true)).is_ok());
-        assert!(cost.validate(&Value::from("yes")).is_err());
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {

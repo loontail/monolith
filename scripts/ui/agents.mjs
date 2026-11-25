@@ -1,40 +1,28 @@
-// Scenes of agents and background work: the activity line, the Agents panel, workflows, schedules
-// and what Stop does to them (docs/design/activity.md).
+// Scenes of agents and background work: "Started agents" and the live line in the chat, the Agents
+// panel, workflows, schedules and what Stop does to them (docs/design/activity.md).
 
 import { framesP95, mock, openChatMenu, openSettings, pause, typeInComposer } from './lib.mjs';
 
 export const scenes = {
-  // A subagent launched in the background (W2-13, CU-05): running after its turn, then done.
+  // A subagent launched in the background (W2-13, CU-05): "Started agents" while it runs after its
+  // turn, gone from the finished turn once it is done.
   'chat-bg-agent': mock('demo,bg-agent,open:m1', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await page.locator('[data-agents-line]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
-  'chat-bg-agent-done': mock('demo,bg-agent,open:m1', async (page) => {
-    await pause(page, 9000);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
+  'chat-bg-agent-done': mock('demo,bg-agent,open:m1', (page) => pause(page, 9000)),
 
-  // W2-10: the background agent's block with its Stop.
-  'chat-bg-stop': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-subagent] [data-task-stop]').last().scrollIntoViewIfNeeded();
-    await page.locator('[data-subagent] [data-task-stop]').last().hover();
-    await pause(page, 300);
-  }),
-
-  // Esc while a turn runs beside a background agent: since W3-01a's perTaskStopAffordance
-  // the interrupt spares it, and the note says what keeps running (W2-10's confirm is gone).
-  'chat-bg-confirm': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
+  // A turn that runs beside a background agent: Ctrl+. stops the turn, the agent runs on.
+  'chat-bg-stop': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
     await pause(page, 1800);
-    await page.keyboard.press('Escape');
+    await page.locator('[role="log"][aria-label="Conversation"]').click({ position: { x: 20, y: 20 } });
+    await page.keyboard.press('Control+Period');
     await pause(page, 500);
   }),
 
-  // W3-01a (docs/design/activity.md): the activity line while things run (a foreground
-  // `cargo test`, "Run in background", the background counts).
-  'activity-line': mock('demo,act,act-turn,open:m1', (page) => pause(page, 5600)),
+  // The live line while things run: a foreground `cargo test` and "Run in background".
+  'chat-live-line': mock('demo,act,act-turn,open:m1', (page) => pause(page, 5600)),
 
   // The Activity tab: a nested agent tree, a background shell, a scheduled wakeup, the
   // finished agent; then the shell's output tail (read on the click, refreshed while open).
@@ -86,9 +74,9 @@ export const scenes = {
     await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
     await pause(page, 500);
   }),
-  'activity-checklist-chip': mock('demo,wf,open:m1', async (page) => {
+  'activity-checklist-line': mock('demo,wf,open:m1', async (page) => {
     await pause(page, 2600);
-    await page.locator('[data-checklist-chip]').click();
+    await page.locator('[data-todo-line] button[aria-expanded]').click();
     await pause(page, 400);
   }),
   'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:agents', (page) => pause(page, 1500)),

@@ -1,31 +1,11 @@
-// Background work (W2-10, docs/design/activity.md): the Esc and Stop confirm, the
-// minimal Stop on a background agent's block, the notes about held and evicted chats, and
-// the "finishing background work" refusal's action. W3-01a: the activity line, the
-// Activity tab and its rows, the note after an interrupt, and the turns' origins. W3-01c:
-// workflow rows, the Scheduled section with "Ask to cancel", and Claude's checklist.
-// W3-01b: the counts on chat and project rows, the chat tab and the title bar's popover.
+// Background work (docs/design/activity.md): the notes about held and evicted chats, the
+// "finishing background work" refusal's action, the Activity tab and its rows, workflow rows
+// and the Scheduled section with "Ask to cancel".
 
 import { area } from './area';
 
 export const activity = area(['activity.'], {
-  'activity.stop': 'Stop',
-  'activity.stop.hint': 'Stop this background agent',
   'activity.stop.failed': 'Could not stop it: {message}',
-
-  'activity.confirm.title.one': 'Stop also ends 1 background task',
-  'activity.confirm.title': 'Stop also ends {count} background tasks',
-  'activity.confirm.title.agents.one': 'Stop also ends 1 background agent',
-  'activity.confirm.title.agents': 'Stop also ends {count} background agents',
-  'activity.confirm.title.end': 'End Claude Code in this chat now?',
-  'activity.confirm.body.interrupt':
-    'Claude is working in the background. Stopping the turn now ends this work too:',
-  'activity.confirm.body.stop': 'Stopping Claude Code ends everything it runs for this chat:',
-  'activity.confirm.body.end':
-    'Claude Code is finishing this work. Ending it now stops everything it still runs:',
-  'activity.confirm.approvals': 'Approvals you gave in this chat will be asked again.',
-  'activity.confirm.stopAll': 'Stop all',
-  'activity.confirm.cancel': 'Cancel',
-  'activity.confirm.label': 'Confirm Stop',
 
   'activity.kind.agent': 'Agent',
   'activity.kind.shell': 'Command',
@@ -47,14 +27,6 @@ export const activity = area(['activity.'], {
   'activity.evicted.untitled':
     'Closed to make room for a new chat. Approvals you gave in this chat will be asked again.',
 
-  'activity.confirm.title.tasks.one': 'Stop 1 background task?',
-  'activity.confirm.title.tasks': 'Stop {count} background tasks?',
-  'activity.confirm.body.tasks': 'They end now. What they did so far stays in the chat:',
-  'activity.confirm.endNow': 'End process',
-  'activity.confirm.endNow.hint': 'Ends Claude Code at once, without waiting for it to close',
-
-  'activity.tab': 'Activity',
-  'activity.tab.now': 'Now',
   'activity.tab.running': 'Running',
   'activity.tab.scheduled': 'Scheduled',
   'activity.tab.finished': 'Finished',
@@ -64,22 +36,6 @@ export const activity = area(['activity.'], {
     'Commands, agents, workflows and watchers Claude Code runs in this chat show here, each with a Stop.',
   'activity.tab.idle': 'Nothing runs right now.',
 
-  'activity.line.label': 'What Claude Code is doing',
-  'activity.line.waiting': 'Waiting for you',
-  'activity.line.show': 'Show',
-  'activity.line.thinking': 'Thinking',
-  'activity.line.writing': 'Writing',
-  'activity.line.compacting': 'Compacting context',
-  'activity.line.retrying': 'Retrying {attempt}/{max}',
-  'activity.line.retryingPlain': 'Retrying',
-  'activity.line.retryIn': 'in {time}',
-  'activity.line.queued.one': '1 message queued',
-  'activity.line.queued': '{count} messages queued',
-  'activity.line.working': 'Working',
-  'activity.line.background': 'Background',
-  'activity.line.tokensEstimate': '~{tokens} tokens',
-  'activity.line.output': '↓ {tokens} tokens',
-  'activity.line.open': 'Show in the Activity tab',
   'activity.line.runInBackground': 'Run in background',
   'activity.line.runInBackground.hint': 'Let it run on in the background while the chat goes on',
 
@@ -108,7 +64,6 @@ export const activity = area(['activity.'], {
   'activity.row.stopsAt.hint':
     'Claude Code stops a background command that runs without a terminal after 30 minutes, or at its own longer time limit.',
   'activity.row.output': 'Output',
-  'activity.row.output.hide': 'Hide output',
   'activity.row.output.empty': 'No output yet.',
   'activity.row.output.loading': 'Reading the output…',
   'activity.row.output.truncated': 'The last {size} of {total}',
@@ -141,47 +96,4 @@ export const activity = area(['activity.'], {
   'activity.workflow.phases.more': 'and {count} more',
   'activity.workflow.phases.none': 'Phases: not in the request',
   'activity.workflow.progressNote': 'Progress per phase is not reported yet.',
-  'activity.workflow.didNotStart': 'Did not start: {error}',
-
-  'activity.checklist': 'Checklist',
-  'activity.checklist.progress': '{done}/{total}',
-  'activity.checklist.chip': 'Checklist {done}/{total}',
-  'activity.checklist.chip.hint': 'Show Claude’s checklist',
-  'activity.checklist.chip.hide': 'Hide Claude’s checklist',
-  'activity.checklist.empty': 'Claude has not made a checklist in this chat yet.',
-  'activity.checklist.off':
-    'Claude’s checklist is off for this account. Turn on “Show Claude’s checklist” in Settings › Accounts; it applies when a chat starts next.',
-  'activity.checklist.nextStart':
-    'Turned on for this account: Claude gets its checklist tools when this chat starts next.',
-  'activity.checklist.openSettings': 'Settings',
-  'activity.checklist.status.pending': 'to do',
-  'activity.checklist.status.in_progress': 'in progress',
-  'activity.checklist.status.completed': 'done',
-
-  'activity.kept.one': '1 background task keeps running',
-  'activity.kept': '{count} background tasks keep running',
-  'activity.kept.agents.one': '1 background agent keeps running',
-  'activity.kept.agents': '{count} background agents keep running',
-  'activity.kept.show': 'Show',
-  'activity.kept.stopAll': 'Stop all',
-  'activity.kept.dismiss': 'Dismiss',
-
-  // W3-01b: background work on the chat rows, the project rows, the chat tab and the title bar.
-  'activity.state.background': 'Background',
-  'activity.running.label': 'In the background: {counts}',
-  'activity.running.project': '{count} in the background',
-  'activity.running.title': 'Background',
-  'activity.running.trigger': 'Background work: {counts}',
-  'activity.running.summary.one': '{count} in 1 chat',
-  'activity.running.summary': '{count} in {chats} chats',
-  'activity.running.openChat': 'Open “{title}” on its Activity tab',
-
-  'activity.origin.task': 'After {name} finished',
-  'activity.origin.taskNotification': 'After a background task finished',
-  'activity.origin.scheduled': 'Started by a scheduled run',
-  'activity.origin.wakeup': 'Started by a wakeup',
-  'activity.origin.cron': 'Started by a scheduled job',
-  'activity.origin.peer': 'From another session',
-  'activity.origin.channel': 'From a channel',
-  'activity.origin.auto': 'Continued by Claude Code',
 });

@@ -1,7 +1,6 @@
 // English UI strings for Branch chat (W3-12; docs/design/chat-structured.md 20): the chat
-// menu's item, Branch from here on the latest message, the dialog, the lineage dividers above
-// a branch's own messages, the sidebar glyph and the refusals. Nothing here offers or names
-// another account (C5): a branch always runs under the chat's own account.
+// menu's item, the dialog, the sidebar glyph and the refusals. Nothing here offers or names another
+// account (C5): a branch always runs under the chat's own account.
 
 import { area } from './area';
 
@@ -10,7 +9,6 @@ export const branch = area(['branch.'], {
   'branch.item': 'Branch chat',
   'branch.itemHint': 'A new chat goes on from here; this one stays as it is.',
   'branch.afterTurn': 'After the current turn ends.',
-  'branch.here': 'Branch from here',
   'branch.dialog.title': 'Branch “{title}”',
   'branch.dialog.untitled': 'this chat',
   'branch.dialog.body':
@@ -26,15 +24,6 @@ export const branch = area(['branch.'], {
   'branch.dialog.busy': 'Branching…',
   'branch.cancel': 'Cancel',
   'branch.failed': 'The chat could not be branched: {message}',
-  'branch.lineage.from': 'From “{title}”',
-  'branch.lineage.archived': 'archived',
-  'branch.lineage.open': 'Open',
-  'branch.lineage.openHint': 'Open “{title}”',
-  'branch.lineage.gone': 'Earlier messages were in “{title}”, which was deleted.',
-  'branch.lineage.branched': 'Branched · {time}',
-  'branch.lineage.loading': 'Reading the earlier messages…',
-  'branch.lineage.failed': 'The earlier messages could not be read: {message}',
-  'branch.glyph': 'Branched from “{title}”',
   'branch.refusal.sourceBusy.title': 'The chat is busy',
   'branch.refusal.sourceBusy.body':
     'Branch it when its turn has ended and nothing waits for you, or stop it first.',

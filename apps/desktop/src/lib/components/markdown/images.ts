@@ -5,11 +5,19 @@
 // remote ever loads (brief 9.2).
 
 import { getContext, setContext } from 'svelte';
+import type { Picture } from '$lib/components/chat/pictures';
 import { extensionOf } from '$lib/workspace/preview';
 
+export interface MarkdownImage {
+  /** Where it loads from. */
+  src: string;
+  /** It in the lightbox, where a click shows it. */
+  picture?: Picture;
+}
+
 export interface MarkdownImages {
-  /** The address to load `href` from, or null (it stays text). */
-  resolve(href: string): Promise<string | null>;
+  /** The image `href` names, or null (it stays text). */
+  resolve(href: string): Promise<MarkdownImage | null>;
 }
 
 const KEY = Symbol('markdown-images');

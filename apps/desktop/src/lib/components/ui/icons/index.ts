@@ -20,6 +20,7 @@ export { default as SplitView } from './SplitView.svelte';
 export { default as Stop } from './Stop.svelte';
 export { default as WindowMax } from './WindowMax.svelte';
 export { default as WindowMin } from './WindowMin.svelte';
+export { default as WindowRestore } from './WindowRestore.svelte';
 
 // Lucide's.
 export { default as Activity } from '@lucide/svelte/icons/activity';

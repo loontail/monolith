@@ -12,17 +12,11 @@
 // until "Stop all" (orchestration P0 gap 3; L4).
 //
 // W3-01a: the Activity view reads this store (lib/activity/model.ts). With
-// `perTaskStopAffordance` on, Esc's interrupt spares the background tasks; the note "N
-// background tasks keep running · Stop all" follows it instead of W2-10's confirm. "Stop
-// all" (the note's, the Activity tab's) confirms with the list, then stops each task.
+// `perTaskStopAffordance` on, an interrupt spares the background tasks. The Activity tab's
+// "Stop all" asks with the list, then stops each task.
 //
 // W3-01c: "Ask to cancel" on a scheduled row fills the composer with a message for Claude
-// (no control request cancels a cron or a wakeup); it sends nothing. `checklistOpen` is the
-// activity line's checklist chip, expanded or not (a view state).
-//
-// W3-01b: selectors only. `backgroundOf` is one chat's count (its sidebar row, its chat tab,
-// its project's sum) and `appWide` every chat's (the title bar's popover, W3-11's status
-// bar), both from the same live set and jobs as the activity line (lib/activity/aggregates.ts).
+// (no control request cancels a cron or a wakeup); it sends nothing.
 //
 // AI-1: what an agent was asked, its model, its answer, why it failed and whether it waits out
 // an API error are kept with its task, and what its responses used per call (`agentUsage`,
@@ -40,13 +34,6 @@ import {
   type TaskUsage,
 } from '$lib/chat/events';
 import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
-import {
-  NO_APP_BACKGROUND,
-  appBackground,
-  chatBackground,
-  type AppBackground,
-  type Background,
-} from '$lib/activity/aggregates';
 import { stopConfirms } from '$lib/activity/model';
 import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
 import { agentFacts } from '$lib/chat/cards';
@@ -109,16 +96,13 @@ export interface BackgroundTask {
   endedAt: number | null;
 }
 
-/** What a Stop stands for: the turn's interrupt, the process Stop, ending a process that
- * finishes background work (the `backgroundWork` refusal), or "Stop all" of the background
- * tasks (W3-01a: the Activity tab's, and the note's after an interrupt). */
-export type StopAction = 'interrupt' | 'stop' | 'end' | 'tasks';
+/** What a Stop stands for: the turn's interrupt, the process Stop, or "Stop all" of the
+ * background tasks (the Activity tab's). */
+export type StopAction = 'interrupt' | 'stop' | 'tasks';
 
-/** The open confirm of Esc or Stop (it lists what ends; nothing is written meanwhile). */
+/** The open question of a Stop (it lists what ends; nothing is written meanwhile). */
 export interface StopConfirm {
   action: StopAction;
-  /** Where it shows: above the composer, or in the Activity tab (its "Stop all"). */
-  place: 'chat' | 'panel';
   tasks: BackgroundTask[];
   /** Pending wakeups and crons (they end with the process). */
   jobs: ScheduledJob[];
@@ -167,13 +151,6 @@ export class SessionActivity {
   readonly agentUsage = new SvelteMap<string, AgentUsage>();
   /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
   perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
-  /**
-   * An interrupt left background tasks running (W3-01a): the note "N background tasks keep
-   * running · Stop all" shows until they end, the user dismisses it or sends again.
-   */
-  kept = $state.raw<{ ts: number } | null>(null);
-  /** "Show in chat" asked for this row (`n` makes a repeat a new request). */
-  reveal = $state.raw<{ key: string; n: number } | null>(null);
   /** Tasks whose output the user opened (they stay open while the row moves to Finished). */
   outputOpen = $state.raw<readonly string[]>([]);
   /** The last output read per task. */
@@ -186,7 +163,7 @@ export class SessionActivity {
   cliState = $state<'idle' | 'running' | 'requiresAction' | null>(null);
   /** The last note that background work holds the chat open past its idle time. */
   held = $state.raw<{ message: string; ts: number } | null>(null);
-  /** The open Esc or Stop confirm. */
+  /** The open question of a Stop. */
   confirm = $state.raw<StopConfirm | null>(null);
   /**
    * Task ids whose Stop was clicked and whose end has not come ("Stopping…"). The CLI answers
@@ -197,8 +174,6 @@ export class SessionActivity {
   rowConfirm = $state<string | null>(null);
   /** Why the last task Stop failed. */
   stopError = $state.raw<CommandError | null>(null);
-  /** The activity line's checklist chip is expanded (W3-01c; a view state). */
-  checklistOpen = $state(false);
   /**
    * The running process started with Claude's task tools (`processStarted.checklist`); null
    * before a process said, or after it ended.
@@ -278,16 +253,7 @@ export class ActivityStore implements SessionPart {
   }
 
   // -------------------------------------------------------------------------------------
-  // Selectors (W3-01b): reads only
-
-  /**
-   * One chat's background work: the CLI's live set and its pending jobs (brief §8.5). A chat
-   * whose events this run never attached has none to show (every process of this run was
-   * started or resumed from an attached chat).
-   */
-  backgroundOf(id: SessionId): Background {
-    return chatBackground(this.#ctx?.live.get(id)?.parts.activity);
-  }
+  // Selectors: reads only
 
   /**
    * How much of an agent's work runs in a chat (agents, workflows, MCP tasks, cloud sessions,
@@ -297,13 +263,6 @@ export class ActivityStore implements SessionPart {
   agentsRunning(id: SessionId): number {
     const live = this.#ctx?.live.get(id)?.parts.activity.liveTasks ?? [];
     return live.filter((t) => isAgentWork(t.kind)).length;
-  }
-
-  /** Every chat with background work and the app-wide sum (title bar; W3-11's status bar). */
-  get appWide(): AppBackground {
-    const live = this.#ctx?.live;
-    if (!live) return NO_APP_BACKGROUND;
-    return appBackground([...live].map(([id, session]) => [id, session.parts.activity] as const));
   }
 
   onEvent(session: LiveSession, event: ChatEvent): void {
@@ -319,9 +278,6 @@ export class ActivityStore implements SessionPart {
       case 'processStarted':
         activity.perTaskStop = event.perTaskStop ?? PER_TASK_STOP_AFFORDANCE;
         activity.taskTools = event.checklist ?? null;
-        break;
-      case 'userPrompt':
-        activity.kept = null;
         break;
       case 'status':
         if (event.state !== 'working') session.retrying = null;
@@ -488,7 +444,6 @@ export class ActivityStore implements SessionPart {
     const activity = session.parts.activity;
     activity.live = { ids: [], ambient: 0 };
     activity.liveTasks = [];
-    activity.kept = null;
     activity.schedule = [];
     activity.cliState = null;
     activity.confirm = null;
@@ -506,53 +461,35 @@ export class ActivityStore implements SessionPart {
   // Controls: each is the user's click
 
   /**
-   * What `action` would end besides the turn, when that needs the user's confirm first
-   * (Esc, Stop): the running background tasks, and for the process Stop also the pending
-   * jobs and watchers. Null when nothing would end (or the interrupt spares them).
+   * What `action` would end besides the turn, when that needs the user's answer first: the
+   * running background tasks, and for the process Stop also the pending jobs and watchers.
+   * Null when nothing would end (or the interrupt spares them).
    */
   confirmFor(session: LiveSession, action: StopAction): StopConfirm | null {
     const activity = session.parts.activity;
     const tasks = activity.backgroundRunning;
-    const place = 'chat';
     if (action === 'interrupt') {
       // With `perTaskStopAffordance` the interrupt spares them: nothing to confirm (L4).
       if (activity.perTaskStop || tasks.length === 0) return null;
-      return { action, place, tasks, jobs: [], watchers: 0, busy: false };
+      return { action, tasks, jobs: [], watchers: 0, busy: false };
     }
     if (action === 'tasks')
-      return tasks.length === 0 ? null : { action, place, tasks, jobs: [], watchers: 0, busy: false };
+      return tasks.length === 0 ? null : { action, tasks, jobs: [], watchers: 0, busy: false };
     const jobs = [...activity.schedule];
     const watchers = activity.live.ambient;
-    if (action === 'stop' && tasks.length === 0 && jobs.length === 0 && watchers === 0) return null;
-    return { action, place, tasks, jobs, watchers, busy: false };
+    if (tasks.length === 0 && jobs.length === 0 && watchers === 0) return null;
+    return { action, tasks, jobs, watchers, busy: false };
   }
 
   /**
-   * "Stop all" of the background tasks (the Activity tab's, the note's): the confirm that
-   * lists them, where it was clicked. False when nothing runs that it could stop.
+   * "Stop all" of the background tasks (the Activity tab's): the question that lists them.
+   * False when nothing runs that it could stop.
    */
-  askStopAll(session: LiveSession, place: StopConfirm['place']): boolean {
+  askStopAll(session: LiveSession): boolean {
     const confirm = this.confirmFor(session, 'tasks');
     if (!confirm) return false;
-    session.parts.activity.confirm = { ...confirm, place };
+    session.parts.activity.confirm = confirm;
     return true;
-  }
-
-  /** The interrupt went out: background tasks it spared get the "keep running" note. */
-  afterInterrupt(session: LiveSession): void {
-    const activity = session.parts.activity;
-    if (activity.perTaskStop && activity.backgroundRunning.length > 0) activity.kept = { ts: Date.now() };
-  }
-
-  /** The note's ×: it goes, the tasks run on. */
-  dismissKept(session: LiveSession): void {
-    session.parts.activity.kept = null;
-  }
-
-  /** "Show in chat" on a row: the chat scrolls to the call's row (a view change only). */
-  reveal(session: LiveSession, key: string): void {
-    const activity = session.parts.activity;
-    activity.reveal = { key, n: (activity.reveal?.n ?? 0) + 1 };
   }
 
   /**
@@ -637,7 +574,6 @@ export class ActivityStore implements SessionPart {
         // Each listed task's own Stop; a task that ended meanwhile refuses, which is fine.
         let stopped = false;
         for (const task of confirm.tasks) if (await this.stopTask(session, task.taskId)) stopped = true;
-        activity.kept = null;
         return stopped;
       }
       if (confirm.action === 'interrupt')

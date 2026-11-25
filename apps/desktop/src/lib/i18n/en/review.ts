@@ -7,8 +7,9 @@ import { area } from './area';
 export const review = area(['review.'], {
   'review.title': 'Review',
   'review.titleOf': 'Review · {chat}',
+  'review.diff.all': 'Show all {count} lines',
+  'review.diff.less': 'Show less',
   'review.open': 'Review {count}',
-  'review.openTitle': 'Review the changes this chat made',
   'review.openFile': 'Review the changes to this file',
   'review.turn': 'Turn {n}',
   'review.turnSummary.one': '1 file changed',

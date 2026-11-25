@@ -62,6 +62,20 @@ export function openResolved(
   openTarget(resolved.target, resolved.stat, { ...options, line });
 }
 
+/** What a chat changed in a file, as a diff tab. */
+export function openChatDiff(chatId: string, resolved: Resolved): void {
+  const at = resolved.display.lastIndexOf('\\');
+  const target: TabTarget = {
+    scope: { kind: 'chat', id: chatId } as WsScope,
+    base: at > 0 ? resolved.display.slice(0, at) : resolved.display,
+    path: at > 0 ? resolved.display.slice(at + 1) : '',
+  };
+  layout.open(
+    { id: targetId('diff', target), kind: 'diff', title: nameOf(target), chatId, target },
+    { keep: true },
+  );
+}
+
 /** Where a review tab opens (W4-03): at a turn, or at a file (`normPath`). */
 export interface ReviewFocus {
   turn?: number;

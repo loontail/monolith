@@ -1,38 +1,32 @@
 <script lang="ts">
-  // The chat panel's Activity tab (W3-01a; orchestration §7 B, ux-patterns §2): Now (what
-  // the turn does, as the activity line says it), Running (the CLI's tasks as a tree that
-  // follows `parentTaskId`, with guide lines, and the turn's foreground Bash and Agent calls
-  // with "Run in background"), Scheduled (pending wakeups and crons with "Ask to cancel",
-  // W3-01c), Checklist (Claude's task list with ids, W3-01c), Finished (the last 50). Stop
-  // all asks with the list first. Counts come from the CLI's live set (brief §8.5). Every
-  // control is the user's click.
+  // The chat panel's Activity tab (W3-01a; orchestration §7 B, ux-patterns §2) until AI-2 draws the
+  // Agents panel: Running (the CLI's tasks as a tree that follows `parentTaskId`, with guide
+  // lines, and the turn's foreground Bash and Agent calls with "Run in background"), Scheduled
+  // (pending wakeups and crons with "Ask to cancel", W3-01c), Finished (the last 50). Stop all
+  // asks with the list first. Counts come from the CLI's live set (brief §8.5). Every control is
+  // the user's click.
   import Layers from '@lucide/svelte/icons/layers';
   import Square from '@lucide/svelte/icons/square';
   import X from '@lucide/svelte/icons/x';
   import {
     backgroundCounts,
-    canMoveToBackground,
     finishedTasks,
     flatten,
     foregroundCalls,
     formatElapsed,
-    lineState,
     runningTree,
     type ForegroundCall,
   } from '$lib/activity/model';
+  import { canMoveToBackground } from '$lib/chat/live';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
-  import type { CardEntry } from '$lib/stores/cards.svelte';
-  import StopConfirm from '../chat/StopConfirm.svelte';
   import PanelEmpty from '../chat/panel/PanelEmpty.svelte';
   import type { PanelTabProps } from '../shell/panels/state.svelte';
-  import ChecklistSection from './ChecklistSection.svelte';
   import { COUNT_LABEL, KIND_ICON } from './kinds';
-  import { lineText } from './lineText';
   import ScheduledSection from './ScheduledSection.svelte';
   import TaskRow from './TaskRow.svelte';
 
-  let { session, cwd }: PanelTabProps = $props();
+  let { session }: PanelTabProps = $props();
   const t = i18n.t;
 
   let activity = $derived(session?.parts.activity ?? null);
@@ -43,39 +37,19 @@
   let schedule = $derived(activity?.schedule ?? []);
   let counts = $derived(activity ? backgroundCounts(activity.liveTasks, activity.schedule) : []);
   let stopAllCount = $derived(activity?.backgroundRunning.length ?? 0);
-  let todos = $derived(session?.timeline.todos ?? []);
 
-  const cardTool = (entry: CardEntry): string => {
-    const p = entry.request.payload;
-    const name = p !== null && typeof p === 'object' && !Array.isArray(p) ? p.toolName : null;
-    return typeof name === 'string' && name ? name : entry.request.title;
-  };
-  let line = $derived(
-    session
-      ? lineState({
-          working: session.working,
-          cards: session.openCards.map((c) => ({ requestId: c.request.id, tool: cardTool(c) })),
-          items: session.timeline.items,
-          turnStartedAt: session.timeline.turnStartedAt,
-          turnOutput: session.timeline.turnOutput,
-          retrying: session.retrying,
-          queued: session.timeline.queued.length,
-        })
-      : null,
-  );
   let empty = $derived(
-    !line && rows.length === 0 && finished.length === 0 && schedule.length === 0 && todos.length === 0,
+    rows.length === 0 && calls.length === 0 && finished.length === 0 && schedule.length === 0,
   );
 
   // Elapsed times tick while something runs (display only).
   let now = $state(Date.now());
   $effect(() => {
-    if (rows.length === 0 && calls.length === 0 && !line) return;
+    if (rows.length === 0 && calls.length === 0) return;
     now = Date.now();
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
-  let nowText = $derived(line ? lineText(line, now, t, cwd) : null);
 
   let moving = $state<string | null>(null);
   async function moveToBackground(call: ForegroundCall): Promise<void> {
@@ -100,9 +74,6 @@
 
 {#if !session || !activity || empty}
   <PanelEmpty icon={Layers} text={t('activity.tab.empty')} />
-  {#if session && activity}
-    <div class="shrink-0 pb-4"><ChecklistSection {session} {todos} /></div>
-  {/if}
 {:else}
   <div class="flex min-h-0 flex-1 flex-col" data-activity-tab>
     <div class="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
@@ -117,7 +88,7 @@
           class="flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2.5 text-caption text-muted transition-colors hover:bg-hover hover:text-fg"
           title={t('activity.tab.stopAll.hint')}
           data-activity-stop-all
-          onclick={() => sessions.stopAll(session.id, 'panel')}
+          onclick={() => sessions.stopAll(session.id)}
         >
           <Square class="size-3" />{t('activity.tab.stopAll')}
         </button>
@@ -126,7 +97,6 @@
 
     <div class="min-h-0 flex-1 overflow-y-auto pb-4">
       <div class="px-3 pt-3 empty:hidden">
-        <StopConfirm {session} place="panel" />
         {#if activity.stopError}
           <div
             class="mb-2 flex items-start gap-2 rounded-md border border-line surface-card px-2.5 py-2 text-caption"
@@ -148,28 +118,6 @@
           </div>
         {/if}
       </div>
-
-      {#if line && nowText}
-        <section aria-labelledby="activity-now" data-activity-now={line.kind}>
-          <h3 id="activity-now" class="px-4 pt-2 pb-1 text-label text-faint">
-            {t('activity.tab.now')}
-          </h3>
-          <p class="flex min-h-8 min-w-0 items-center gap-1.5 px-4 text-label">
-            <span
-              class="size-2 shrink-0 rounded-full {line.kind === 'waiting' ? 'dot-attention' : 'bg-fg'}"
-              aria-hidden="true"
-            ></span>
-            <span class="shrink-0 font-medium text-fg">{nowText.label}</span>
-            {#if nowText.target}
-              <span class="min-w-0 truncate text-nav" title={nowText.title}>{nowText.target}</span>
-            {/if}
-            {#each nowText.facts as fact (fact)}
-              <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-              <span class="shrink-0 text-faint tabular-nums">{fact}</span>
-            {/each}
-          </p>
-        </section>
-      {/if}
 
       {#if rows.length > 0 || calls.length > 0}
         <section aria-labelledby="activity-running" data-activity-running>
@@ -221,8 +169,6 @@
       {#if schedule.length > 0}
         <ScheduledSection {session} jobs={schedule} />
       {/if}
-
-      <ChecklistSection {session} {todos} />
 
       {#if finished.length > 0}
         <section aria-labelledby="activity-finished" data-activity-finished>

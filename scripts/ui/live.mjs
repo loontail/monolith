@@ -19,11 +19,13 @@ import {
   openModeMenu,
   openPanel,
   openSettings,
+  openWork,
   pause,
   pickChip,
   redactUser,
   renameChat,
   startFromHome,
+  step,
   typeInComposer,
   waitForServer,
 } from './lib.mjs';
@@ -84,16 +86,7 @@ export const scenes = {
     await pause(page, 5000);
   },
   'live-chat': async (page) => {
-    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
-    if ((await chats.count()) === 0) {
-      await page
-        .locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]')
-        .first()
-        .click();
-      await pause(page);
-    }
-    await chats.first().click();
-    await pause(page, 2500);
+    await openLatestChat(page);
   },
   'live-agent': async (page) => {
     await openLatestChat(page);
@@ -468,9 +461,8 @@ export const scenes = {
   },
   'live-branch-top': async (page) => {
     await pause(page, 800);
-    const branch = page.locator('[data-chat-row-wrap]').filter({ has: page.locator('[data-branch-glyph]') });
-    await branch.first().locator('button[data-chat-row]').click();
-    await pause(page, 1500);
+    // The branch is the chat that answered last.
+    await openLatestChat(page);
     await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 800);
   },
@@ -679,14 +671,11 @@ export const scenes = {
     await openLatestChat(page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Period');
     await pause(page, 200);
-    await shot('live-bg-1-esc');
-    const stop = page.locator('[data-subagent] [data-task-stop]').last();
-    if (await stop.isVisible().catch(() => false)) await stop.click();
+    await shot('live-bg-1-stop');
+    await page.locator('[data-agents-line]').last().click();
     await pause(page, 1500);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
-    await pause(page, 300);
   },
 
   // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
@@ -701,15 +690,7 @@ export const scenes = {
       'background nested bgshell wakeup lengthy: map the crates and start the dev server',
     );
     await pause(page, 2000);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-activity-1-tab');
     await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
     await pause(page, 300);
@@ -717,9 +698,9 @@ export const scenes = {
     await page.locator('[data-task-confirm-stop]').click();
     await pause(page, 1200);
     await shot('live-activity-3-stopped');
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Period');
     await pause(page, 1200);
-    await shot('live-activity-4-esc');
+    await shot('live-activity-4-stop');
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
@@ -750,15 +731,7 @@ export const scenes = {
       .first()
       .click();
     await pause(page, 2500);
-    if (
-      !(await page
-        .locator('[data-activity-tab]')
-        .isVisible()
-        .catch(() => false))
-    ) {
-      await page.locator('[data-activity-counts]').click();
-      await pause(page, 600);
-    }
+    await openPanel(page, 'agents');
     await shot('live-workflows-2-tab');
     await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
     await pause(page, 800);
@@ -913,28 +886,26 @@ export const scenes = {
   // screenshot) the Write, the commit chips and the screenshot's image.
   'live-preview-cards': async (page, { shot }) => {
     await openLiveChat(page);
-    const read = await findInChat(
-      page,
-      page.locator('[data-tool-row="read"] > button').filter({ hasText: 'main.rs' }),
-    );
+    await openWork(page);
+    const read = await findInChat(page, step(page, 'read', 'main.rs'));
     await read.click();
     await pause(page, 500);
-    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    const group = step(page, 'group').last();
     if ((await group.count()) > 0) await group.click();
     await pause(page, 300);
-    await page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last().click();
+    await step(page, 'edit', 'README.md').last().click();
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 600);
     await shot('live-preview-cards-1-read-edit');
     for (const kind of ['write', 'bash']) {
-      await page.locator(`[data-tool-row="${kind}"] > button`).last().click();
+      await step(page, kind).last().click();
       await pause(page, 400);
     }
-    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await step(page, 'write').last().scrollIntoViewIfNeeded();
     await pause(page, 800);
     await shot('live-preview-cards-2-write-bash');
-    const mcp = page.locator('[data-tool-row="mcp"] > button').last();
+    const mcp = step(page, 'mcp').last();
     await mcp.scrollIntoViewIfNeeded();
     await mcp.click();
     await pause(page, 800);
@@ -986,7 +957,7 @@ export const scenes = {
     const files = (process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(',')).split(',');
     for (const file of files) {
       await openLiveChat(page);
-      await page.locator('[data-center-tab="chat"]').first().click();
+      await page.locator('[data-tab-kind="chat"]').first().click();
       const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
       await span.click();
       const viewer = page.locator(`[data-tab-view$="|${file}"] [data-model-viewer]`);
