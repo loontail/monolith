@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use monolith_core::{
     ApiAccess, AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState,
@@ -402,6 +403,51 @@ fn what_the_end_of_the_app_cut_off_is_repaired_by_the_next_click() {
     assert_eq!(pending(Some(&git)), ["notWritten"], "the reason of before is none now");
     f.pick(&id, &work).unwrap();
     assert_eq!(f.who(&id).drift, None);
+    f.own(&id).unwrap();
+    assert_eq!(f.config(&f.repo), before);
+}
+
+#[test]
+fn a_pick_beside_another_write_of_the_settings_keeps_what_was_there_before() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let before = f.config(&f.repo);
+    let (one, two) = (add(&f, "one", "one@x.example", false), add(&f, "two", "two@x.example", false));
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let c = git.checkout(&f.repo).unwrap();
+    let act = |id: &GitProfileId| f.ids().acts().unwrap().into_iter().find(|a| a.profile.id == *id).unwrap();
+    let db = f.rt.store.database().unwrap();
+    // Another pick holds the settings and keeps what it wrote only after this one began.
+    let race = |id: &GitProfileId, release: bool| {
+        let done = f.row_of(&f.repo).unwrap();
+        db.delete_git_repo(&done.key).unwrap();
+        let held = f.rt.git.begin(&c.roots, &[Class::Config]).unwrap();
+        let act = act(id);
+        std::thread::scope(|s| {
+            let pick = s.spawn(|| f.ids().assign(&git, &c, &act, AssignmentSource::User).unwrap());
+            std::thread::sleep(Duration::from_millis(150));
+            db.upsert_git_repo(&done).unwrap();
+            if release {
+                drop(held);
+                pick.join().unwrap()
+            } else {
+                let row = pick.join().unwrap();
+                drop(held);
+                row
+            }
+        })
+    };
+    f.pick(&id, &one).unwrap();
+    let first = f.row_of(&f.repo).unwrap();
+    let row = race(&two, true);
+    assert_eq!((row.state, row.profile_id.as_ref()), (AssignmentState::Applied, Some(&two)));
+    assert_eq!(row.data.written.previous, first.data.written.previous, "the values of before the first pick");
+    assert_eq!(f.git(&f.repo, &["config", "user.email"]), "two@x.example");
+    // It cannot write: it waits, and what is kept of the settings stays as the other left it.
+    let second = f.row_of(&f.repo).unwrap();
+    let row = race(&one, false);
+    assert_eq!((row.state, row.data.problem.as_deref()), (AssignmentState::Pending, Some("configLocked")));
+    assert_eq!((row.profile_id.as_ref(), &row.data.written), (Some(&one), &second.data.written));
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
 }

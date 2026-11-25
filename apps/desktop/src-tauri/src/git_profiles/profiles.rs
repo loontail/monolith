@@ -342,13 +342,8 @@ impl GitIdentities {
     fn all_pending(&self, rows: &[GitRepoRow]) -> Vec<PendingRepo> {
         let mut out = Vec::new();
         for row in rows.iter().filter(|r| r.state.assigned()) {
-            let mut row = row.clone();
-            row.state = AssignmentState::Pending;
-            row.data.problem = Some("gitMissing".to_string());
-            if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(&row)) {
-                tracing::warn!(error = %e, "a pending repository cannot be kept");
-            }
-            let (name, path) = name_of(&row);
+            self.wait(row, "gitMissing");
+            let (name, path) = name_of(row);
             out.push(PendingRepo { name, path, code: "gitMissing".to_string() });
         }
         out

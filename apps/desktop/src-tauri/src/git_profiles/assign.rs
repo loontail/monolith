@@ -145,6 +145,8 @@ impl GitIdentities {
     ) -> Result<GitRepoRow, CommandError> {
         let db = self.store.database()?;
         let key = path_key(&c.roots.common_dir);
+        let held = self.hold(&c.roots);
+        // Read only now: what a write that held the settings before kept of them counts.
         let mut row = match db.git_repo(&key)? {
             Some(row) => row,
             None => new_row(&c.roots, act.profile.id.clone(), source.clone()),
@@ -154,17 +156,23 @@ impl GitIdentities {
         row.data.common_dir.clone_from(&c.roots.common_dir);
         row.data.top_level.clone_from(&c.roots.top_level);
         row.state = AssignmentState::Pending;
-        let problem = match self.hold(&c.roots) {
-            Some(_held) => self.write(git, &mut row, act)?,
+        row.data.problem = match &held {
+            Some(_) => {
+                row.data.problem = None;
+                let problem = self.write(git, &mut row, act)?;
+                if problem.is_some() {
+                    // Nothing of it was written.
+                    row.state = AssignmentState::Pending;
+                    row.data.next = None;
+                }
+                problem
+            }
+            // What is kept of the settings stays as it is: whoever holds them is writing them.
             None => Some(SettingsError::Locked.code().to_string()),
         };
         row.updated_at = now();
-        row.data.problem = problem;
-        if row.data.problem.is_some() {
-            row.state = AssignmentState::Pending;
-            row.data.next = None;
-        }
         db.upsert_git_repo(&row)?;
+        drop(held);
         tracing::info!(
             profile = %act.profile.id,
             state = row.state.as_str(),
@@ -263,6 +271,24 @@ impl GitIdentities {
         Err(last)
     }
 
+    /// A repository of a profile waits for "Try again", with why. Only its state and the reason
+    /// change, as its row is now.
+    pub(super) fn wait(&self, row: &GitRepoRow, code: &str) {
+        let kept = self.store.database().and_then(|db| {
+            let Some(mut fresh) = db.git_repo(&row.key)? else { return Ok(()) };
+            if !fresh.state.assigned() || fresh.profile_id != row.profile_id {
+                return Ok(());
+            }
+            fresh.state = AssignmentState::Pending;
+            fresh.data.problem = Some(code.to_string());
+            fresh.updated_at = now();
+            db.upsert_git_repo(&fresh)
+        });
+        if let Err(e) = kept {
+            tracing::warn!(error = %e, "a pending repository cannot be kept");
+        }
+    }
+
     fn forget(&self, key: &str) {
         let gone = self.store.database().and_then(|db| db.delete_git_repo(key));
         if let Err(e) = gone {
@@ -323,12 +349,7 @@ impl GitIdentities {
                 }
                 Err(_) if row.state == AssignmentState::Seen => None,
                 Err(closed) => {
-                    let mut row = row.clone();
-                    row.state = AssignmentState::Pending;
-                    row.data.problem = Some(closed.code().to_string());
-                    if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(&row)) {
-                        tracing::warn!(error = %e, "a pending repository cannot be kept");
-                    }
+                    self.wait(row, closed.code());
                     Some(pending(closed.code()))
                 }
             }
