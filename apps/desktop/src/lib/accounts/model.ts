@@ -5,7 +5,7 @@
 import type { Profile } from '$lib/ipc/client';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import { ACCOUNT_COLORS, identityColor } from '$lib/identity';
+import { ACCOUNT_COLORS } from '$lib/identity';
 import {
   NO_ACCOUNT_META,
   NO_PROFILE_FEATURES,
@@ -57,9 +57,9 @@ export function defaultLabel(used: readonly string[]): string {
   }
 }
 
-/** The first swatch no account uses yet (or the first one); an old stored colour takes its new one. */
+/** The first swatch no account uses yet (or the first one). */
 export function defaultColor(used: readonly string[]): string {
-  const taken = new Set(used.map((c) => identityColor(c).toLocaleLowerCase()));
+  const taken = new Set(used.map((c) => c.toLocaleLowerCase()));
   return ACCOUNT_COLORS.find((c) => !taken.has(c)) ?? (ACCOUNT_COLORS[0] as string);
 }
 

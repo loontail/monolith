@@ -221,7 +221,9 @@ describe('what the styles define', () => {
       .map((f) => f.text)
       .join('\n');
     const utilities = [...style('theme.css').matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
-    expect(utilities.filter((u) => !new RegExp(String.raw`(?<![\w-])${u}(?![\w-])`).test(classes))).toEqual([]);
+    expect(utilities.filter((u) => !new RegExp(String.raw`(?<![\w-])${u}(?![\w-])`).test(classes))).toEqual(
+      [],
+    );
   });
 });
 
