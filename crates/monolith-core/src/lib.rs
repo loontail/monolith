@@ -13,6 +13,7 @@ pub mod interaction;
 pub mod library;
 pub mod mcp_library;
 pub mod model;
+pub mod net;
 pub mod paths;
 pub mod permissions;
 pub mod policy;

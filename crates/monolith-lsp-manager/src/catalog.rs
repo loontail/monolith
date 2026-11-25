@@ -352,20 +352,7 @@ pub fn official_hosts(kind: SourceKind) -> &'static [&'static str] {
 }
 
 /// Hosts no request of Monolith ever reaches (C12), whatever a catalog says.
-pub fn banned_host(host: &str) -> bool {
-    let host = host.split(':').next().unwrap_or(host).trim_end_matches('.').to_ascii_lowercase();
-    const BANNED: &[&str] = &[
-        "anthropic.com",
-        "claude.ai",
-        "claude.com",
-        "claudeusercontent.com",
-        "openai.com",
-        "chatgpt.com",
-        "oaistatic.com",
-        "oaiusercontent.com",
-    ];
-    BANNED.iter().any(|b| host == *b || host.ends_with(&format!(".{b}")))
-}
+pub use monolith_core::net::banned_host;
 
 impl Catalog {
     /// Parses and validates a catalog.
