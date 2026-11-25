@@ -80,7 +80,7 @@
       {#if profiles.length > 0}<DropdownMenu.Separator />{/if}
       {@render pick(PRIVATE)}
       <DropdownMenu.Separator />
-      <DropdownMenu.Item onSelect={manage} data-browser-manage>
+      <DropdownMenu.Item inset onSelect={manage} data-browser-manage>
         <span class="grid size-5 shrink-0 place-items-center"><Settings size={16} /></span>
         {t('browser.identity.manage')}
       </DropdownMenu.Item>

@@ -1,7 +1,7 @@
 // Scenes of the browser pane on the dev mocks (docs/design/browser.md). The real engine needs a
 // desktop.
 
-import { mock, openFiles, openSettings, pause } from './lib.mjs';
+import { mock, openFiles, openSettings, pause, ref } from './lib.mjs';
 
 export const scenes = {
   // W4-08b: the browser pane on the dev mocks (the mock page is a box over the app, as the
@@ -61,6 +61,13 @@ export const scenes = {
     await pause(page, 2200);
     await page.locator('[data-browser-web]').click();
     await pause(page, 500);
+  }),
+  // Whose sign-ins: the profiles, Work (its project's) the one of the page.
+  ...ref('webp', {
+    run: async (page) => {
+      await page.locator('[data-browser-identity="profile:b2"]').click();
+      await page.locator('[data-browser-pick="profile:b2"][data-state="checked"]').waitFor();
+    },
   }),
   'browser-identity': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);

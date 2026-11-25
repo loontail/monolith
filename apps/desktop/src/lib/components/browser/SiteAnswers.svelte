@@ -1,6 +1,7 @@
 <script lang="ts">
   // What the sites were given, over all identities (redesign/browser.md 2.11 "Allowed to sites"): one
   // row for each answer that is remembered, with Forget.
+  import { untrack } from 'svelte';
   import { FEATURE_LABEL, identityKey, siteOf, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import { Button, IconButton } from '$lib/components/ui';
@@ -36,8 +37,14 @@
   let there = $derived(browser.identities.filter((identity) => !browser.clearing(identity)));
   let whose = $derived(there.map(identityKey).join());
   $effect(() => {
-    if (whose) void read(there);
+    if (whose) untrack(() => void read(there));
   });
+  /** Without the profiles nobody knows whose answers there are. */
+  let known = $derived(browser.status !== null && browser.status.profiles !== null);
+  async function again(): Promise<void> {
+    if (!known) await browser.refreshProfiles();
+    await read(there);
+  }
 
   let several = $derived(new Set(given?.map((g) => identityKey(g.identity))).size > 1);
   const host = (rule: SiteRule) => {
@@ -52,7 +59,7 @@
 </script>
 
 <div class="overflow-hidden rounded-md border border-line" aria-busy={reading} data-browser-sites>
-  {#if given}
+  {#if given && known}
     <ul class="divide-y divide-line">
       {#each given as g (`${identityKey(g.identity)}|${g.rule.origin}|${g.rule.feature}`)}
         {@const feature = t(FEATURE_LABEL[g.rule.feature])}
@@ -79,7 +86,7 @@
   {:else}
     <div class="flex items-center gap-2 px-3.5 py-2 text-base text-muted" role="status" data-browser-unread>
       {t('browser.setting.unread')}
-      <Button size="sm" variant="ghost" onclick={() => void read(there)}>
+      <Button size="sm" variant="ghost" onclick={() => void again()}>
         {t('browser.state.tryAgain')}
       </Button>
     </div>

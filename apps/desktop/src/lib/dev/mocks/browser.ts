@@ -31,6 +31,7 @@ import {
 } from '$lib/browser/port';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
+import { ATLAS } from './reference';
 import { later, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -100,7 +101,8 @@ function mockPort(world: MockWorld): BrowserPort {
   /** How often the status was read. */
   let read = 0;
   let profiles = flags.has('browser-none') ? null : flags.has('browser-first') ? FIRST : PROFILES;
-  const choices = new Map<string, string>();
+  // In the reference's world the pages of its project open as Work.
+  const choices = new Map<string, string>(flags.has('ref') ? [[ATLAS, 'b2']] : []);
   let changed: () => void = () => {};
   const told = () => later(30, () => changed());
   let made = 0;

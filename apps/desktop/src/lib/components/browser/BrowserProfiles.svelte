@@ -80,8 +80,9 @@
     field?.select();
   }
 
-  /** Escape closes the form, not the settings. */
-  function escapes(form: HTMLElement): () => void {
+  /** The form is in view as a whole, and Escape closes it, not the settings. */
+  function formed(form: HTMLElement): () => void {
+    form.scrollIntoView({ block: 'nearest' });
     const close = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -107,10 +108,11 @@
       ? browser.createProfile(label, color)
       : browser.updateProfile(id, { label, color }));
     saving = false;
-    if (problem) {
-      wrong = t(errorKey(problem.code));
-      field?.focus();
-    } else await closeForm();
+    if (!problem) return closeForm();
+    wrong = t(errorKey(problem.code));
+    await tick();
+    field?.focus();
+    field?.form?.scrollIntoView({ block: 'nearest' });
   }
 
   // Removed meanwhile, in another window: there is nothing to edit.
@@ -146,7 +148,7 @@
     if (dragged === null || !list) return;
     // Let go outside the window.
     if ((event.buttons & 1) === 0) return drop();
-    const rows = [...list.querySelectorAll<HTMLElement>('[data-profile-row]')].map((row) =>
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-profile-item]')].map((row) =>
       row.getBoundingClientRect(),
     );
     const now = ids();
@@ -192,6 +194,12 @@
   // ---- What cannot be undone ----
 
   let asked = $state.raw<{ what: 'clear' | 'remove'; profile: BrowserProfile } | null>(null);
+  /** The row the question was asked from. */
+  let from = '';
+  function ask(what: 'clear' | 'remove', profile: BrowserProfile): void {
+    from = profile.id;
+    asked = { what, profile };
+  }
   async function confirmed(): Promise<void> {
     const now = asked;
     asked = null;
@@ -206,12 +214,12 @@
 {#snippet form()}
   {#if draft}
     <form
-      class="flex flex-col gap-2 py-2.5 pr-3.5 pl-6"
+      class="flex flex-col gap-2 py-2.5 pr-3.5 pl-[26px]"
       onsubmit={(e) => {
         e.preventDefault();
         void save();
       }}
-      {@attach escapes}
+      {@attach formed}
       data-profile-form={draft.id}
     >
       <div class="flex items-center gap-2.5">
@@ -315,13 +323,13 @@
         <DropdownMenu.Item onSelect={() => void edit(profile)} data-profile-edit>
           {t('browser.profiles.edit')}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => (asked = { what: 'clear', profile })} data-profile-clear>
+        <DropdownMenu.Item onSelect={() => ask('clear', profile)} data-profile-clear>
           {t('browser.profiles.clear')}
         </DropdownMenu.Item>
         <DropdownMenu.Item
           variant="destructive"
           disabled={shown.length < 2}
-          onSelect={() => (asked = { what: 'remove', profile })}
+          onSelect={() => ask('remove', profile)}
           data-profile-remove
         >
           {t('browser.profiles.remove')}
@@ -335,7 +343,7 @@
   {#if known}
     <ul class="divide-y divide-line">
       {#each shown as profile, i (profile.id)}
-        <li>
+        <li data-profile-item>
           {#if draft?.id === profile.id}{@render form()}{:else}{@render row(profile, i)}{/if}
         </li>
       {/each}
@@ -344,14 +352,15 @@
     {#if draft?.id !== NEW}
       <Pressable
         class={cn(
-          'flex h-[42px] w-full items-center gap-2.5 px-6 text-left text-base text-muted over:bg-hover over:text-fg',
+          'flex h-[42px] w-full items-center gap-2.5 pr-3.5 pl-[26px] text-left text-base text-muted over:bg-hover over:text-fg',
           shown.length > 0 && 'border-t border-line',
         )}
         inset
         onclick={() => void edit()}
         data-profile-add
       >
-        <Plus size={16} />{t('browser.profiles.add')}
+        <span class="grid size-6 place-items-center"><Plus size={16} /></span>
+        {t('browser.profiles.add')}
       </Pressable>
     {/if}
   {:else if reading}
@@ -373,7 +382,7 @@
   <AlertDialog.Content
     onCloseAutoFocus={(e) => {
       e.preventDefault();
-      list?.querySelector<HTMLElement>('[data-profile-menu], [data-profile-add]')?.focus();
+      focus('menu', from);
     }}
   >
     {#if asked}
