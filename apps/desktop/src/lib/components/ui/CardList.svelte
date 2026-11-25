@@ -36,6 +36,7 @@
     labelTone,
     action,
     hint,
+    note,
     fold = false,
     open = $bindable(true),
     onfold,
@@ -86,6 +87,7 @@
       {/if}
     </div>
   {/if}
+  {@render note?.()}
   {#if !fold || open}
     <div
       id="{id}-card"

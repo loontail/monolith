@@ -47,8 +47,9 @@ export const openPalette = async (page, text = '') => {
 };
 export const openSettings = async (page, section) => {
   await page.keyboard.press('Control+Comma');
+  await page.locator('[data-settings]').waitFor();
   await pause(page);
-  if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
+  if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
 export const openAddAccount = async (page) => {
@@ -69,9 +70,9 @@ export const checkSignIn = async (page) => {
 
 // ---- The extension library of an account ----
 
-/** Settings › Accounts › <account> › Extensions (W4-06). */
+/** Settings › Tools, for an account (W4-06). */
 export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'Accounts');
+  await openSettings(page, 'AI accounts');
   await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Extensions…' }).click();
   await pause(page, 500);

@@ -388,7 +388,7 @@
                 <KeyRound class="size-3.5 text-muted" />
                 {methodKey
                   ? t(methodKey)
-                  : (step.profile.profile.identityPin?.authMethod ?? t('about.unknown'))}
+                  : (step.profile.profile.identityPin?.authMethod ?? t('cli.unknownVersion'))}
               </dd>
               {#if step.profile.loginExpiresAt !== null}
                 <dt class="text-muted">{t('addAccount.result.expires')}</dt>

@@ -4,19 +4,7 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const app = area(
-  [
-    'app.',
-    'window.',
-    'titlebar.',
-    'inbox.',
-    'warnings.',
-    'warning.',
-    'palette.',
-    'cmd.',
-    'link.',
-    'about.',
-    'common.',
-  ],
+  ['app.', 'window.', 'titlebar.', 'inbox.', 'warnings.', 'warning.', 'palette.', 'cmd.', 'link.', 'common.'],
   {
     'app.name': 'Monolith',
     'app.brand': 'Monolith',
@@ -65,26 +53,13 @@ export const app = area(
     'warning.runtime.parentSessionMarkers':
       'Monolith was started from inside a Claude Code session; its markers are removed for chats.',
     'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+    'warning.runtime.devCliOverrideRefused':
+      'The debug override {detail} is not the workspace-built fake-claude, so it is not used.',
     'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
     'warning.runtime.devElicitationHookOff':
       'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',
     'warning.runtime.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
     'warning.runtime.other': 'Runtime warning {code}: {detail}',
-
-    'about.tagline': 'A cockpit for coding-agent CLIs.',
-    'about.version': 'Version',
-    'about.build': 'Build',
-    'about.webview': 'WebView2',
-    'about.dataFolder': 'Data folder',
-    'about.storage': 'Settings storage',
-    'about.storage.database': 'Database',
-    'about.storage.memory': 'Memory (until the app closes)',
-    'about.unknown': 'unknown',
-    'about.notice':
-      'Monolith is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It runs the Claude Code / Codex CLI that you install and sign in to yourself.',
-    'about.builtWith': 'Built with',
-    'about.license': 'Monolith: MIT or Apache-2.0. Geist fonts: SIL Open Font License 1.1.',
-    'about.openLogs': 'Open logs folder',
 
     'palette.title': 'Search and commands',
     'palette.placeholder': 'Search chats or type a command',

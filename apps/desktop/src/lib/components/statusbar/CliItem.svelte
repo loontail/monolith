@@ -15,12 +15,12 @@
       data-status-cli="ok"
       aria-label={t('attention.cli.versionLabel', { version: cli.info.version })}
       title={t('attention.cli.versionLabel', { version: cli.info.version })}
-      onclick={() => ui.openSettings('commandLine')}
+      onclick={() => ui.openSettings('about')}
     >
       <span class="tabular-nums">{t('attention.cli.version', { version: cli.info.version })}</span>
     </StatusButton>
   {:else}
-    <StatusButton tone="error" data-status-cli="none" onclick={() => ui.openSettings('commandLine')}>
+    <StatusButton tone="error" data-status-cli="none" onclick={() => ui.openSettings('about')}>
       {t('attention.cli.none')}
     </StatusButton>
   {/if}

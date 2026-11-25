@@ -201,7 +201,6 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
     'Input {input}, cache read {cacheRead}, cache write {cacheWrite}, output {output} tokens',
   'turn.thinking': '{tokens} thinking',
   'turn.thinkingTitle': 'Of the output, {tokens} tokens were thinking',
-  'turn.costTitle': 'API-equivalent estimate, not billed on a subscription',
   'turn.failed': 'The turn stopped.',
   'turn.failed.maxTurns': 'It reached the turn limit.',
   'turn.failed.execution': 'An error occurred while it ran.',

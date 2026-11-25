@@ -82,7 +82,7 @@
             <DropdownMenu.Item
               class="h-auto min-h-11 py-1.5"
               data-account-row={view.profile.id}
-              onSelect={() => ui.openSettings('accounts')}
+              onSelect={() => ui.openSettings('aiAccounts')}
             >
               <ProfileAvatar label={view.profile.label} color={view.profile.color} size={22} />
               <span class="min-w-0 flex-1">
@@ -116,7 +116,7 @@
                 <DropdownMenu.Item
                   class="h-10"
                   data-default-row={view.profile.id}
-                  onSelect={() => void settings.setDefaultProfile(view.profile.id)}
+                  onSelect={() => void settings.set('ui.defaultProfile', view.profile.id)}
                 >
                   <ProfileAvatar label={view.profile.label} color={view.profile.color} size={18} />
                   <span class="min-w-0 flex-1">

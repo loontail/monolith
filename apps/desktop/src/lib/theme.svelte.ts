@@ -47,6 +47,17 @@ const FAMILIES: Readonly<Record<CodeFont, string>> = {
   firaCode: "'Fira Code'",
   consolas: 'Consolas',
 };
+/** What each is called. */
+const FONT_NAMES: Readonly<Record<CodeFont, string>> = {
+  geistMono: 'Geist Mono',
+  cascadiaMono: 'Cascadia Mono',
+  cascadiaCode: 'Cascadia Code',
+  jetBrainsMono: 'JetBrains Mono',
+  firaCode: 'Fira Code',
+  consolas: 'Consolas',
+};
+export const codeFontName = (font: CodeFont): string => FONT_NAMES[font];
+
 /** Where a font is missing or lacks a glyph: the app's own, then what Windows has. */
 const FALLBACKS = [FAMILIES.geistMono, FAMILIES.cascadiaMono, FAMILIES.consolas, 'ui-monospace', 'monospace'];
 

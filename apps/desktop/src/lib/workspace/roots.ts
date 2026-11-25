@@ -22,6 +22,12 @@ export async function rootOf(target: TabTarget): Promise<RootInfo | null> {
   }
 }
 
+/** A single file the core made a read-only root: one the user picked, the app's licences. */
+export function pickedFile(scope: WsScope, root: RootInfo): TabTarget {
+  picked.set(root.path.toLowerCase(), root);
+  return { scope, base: root.path, path: '' };
+}
+
 /**
  * "Open read-only…": the system's open dialog, on the user's click. The file they choose
  * becomes a read-only root; null when they cancel or the dialog fails.
@@ -29,9 +35,7 @@ export async function rootOf(target: TabTarget): Promise<RootInfo | null> {
 export async function pickFile(scope: WsScope): Promise<TabTarget | null> {
   try {
     const r = await workspace.wsPickFile();
-    if (r.status !== 'ok' || !r.data) return null;
-    picked.set(r.data.path.toLowerCase(), r.data);
-    return { scope, base: r.data.path, path: '' };
+    return r.status === 'ok' && r.data ? pickedFile(scope, r.data) : null;
   } catch {
     return null;
   }

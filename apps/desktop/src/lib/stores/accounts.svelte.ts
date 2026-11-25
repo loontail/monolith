@@ -22,7 +22,6 @@ import {
   type CliInfo,
   type CommandError,
   type FolderRule,
-  type ProfileFeature,
   type ProfileId,
   type ProfileView,
   type ProjectId,
@@ -190,21 +189,6 @@ export class AccountsStore {
     const result = await call(() => this.#rt().profiles.setKind(id, kind, zdr, hipaa));
     if (result.status === 'error') {
       this.#notices.push('error', this.#t('account.error.kind', { message: errorText(result.error) }));
-      return false;
-    }
-    const view = result.data;
-    this.views = this.views.map((v) => (v.profile.id === id ? view : v));
-    return true;
-  }
-
-  /**
-   * A switch the user set for an account ("Show Claude's checklist", W3-01c): from each of
-   * its chats' next start. False when it was refused (a notice says why).
-   */
-  async setFeature(id: ProfileId, feature: ProfileFeature, on: boolean): Promise<boolean> {
-    const result = await call(() => this.#rt().profiles.setFeature(id, feature, on));
-    if (result.status === 'error') {
-      this.#notices.push('error', this.#t('account.error.feature', { message: errorText(result.error) }));
       return false;
     }
     const view = result.data;

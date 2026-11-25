@@ -171,7 +171,7 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
     );
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(10);
     const actions =
-      /addAccount|openAdd|signInAgain|startSignIn|setDefaultProfile|setProjectDefault|setRules|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
+      /addAccount|openAdd|signInAgain|startSignIn|ui\.defaultProfile|setProjectDefault|setRules|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
     for (const [path, text] of Object.entries(sources)) expect(text, path).not.toMatch(actions);
   });
 });

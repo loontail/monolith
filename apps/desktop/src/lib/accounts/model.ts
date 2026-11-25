@@ -6,13 +6,7 @@ import type { Profile } from '$lib/ipc/client';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { ACCOUNT_COLORS } from '$lib/identity';
-import {
-  NO_ACCOUNT_META,
-  NO_PROFILE_FEATURES,
-  type AccountKind,
-  type ProfileView,
-  type SignInState,
-} from '$lib/runtime/types';
+import { NO_ACCOUNT_META, type AccountKind, type ProfileView, type SignInState } from '$lib/runtime/types';
 
 // The swatches live in $lib/identity; here until the last importer moved.
 export { ACCOUNT_COLORS };
@@ -140,7 +134,6 @@ export function viewFromProfile(profile: Profile): ProfileView {
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
     account: NO_ACCOUNT_META,
-    features: NO_PROFILE_FEATURES,
   };
 }
 

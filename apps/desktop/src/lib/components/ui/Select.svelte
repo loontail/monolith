@@ -48,7 +48,7 @@
       disabled={item.disabled}
       why={item.why}
     >
-      {item.label}
+      <span style:font-family={item.font}>{item.label}</span>
     </Menu.Pick>
   {/each}
 {/snippet}
