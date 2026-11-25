@@ -7,7 +7,7 @@ It accepts the flags Monolith passes, answers `--version`, `auth status`, `agent
 Safety rules it keeps:
 
 - It never calls a model or any network endpoint other than the hook URLs it is configured with.
-- It never reads credential files. Sign-in state comes from `FAKE_CLAUDE_AUTH` only.
+- It never reads credential files. Sign-in state comes from `FAKE_CLAUDE_AUTH` (with `folder`, from the text `fake-sign-in` its own `auth login` left in `CLAUDE_CONFIG_DIR`).
 - It reads only what the command line names: `--settings` and `--plugin-dir`. User, project, local and managed settings are never read. The exceptions are in the launch folder: its `.mcp.json` (the MCP servers it adds) and the entry names of `.claude/skills/` (never their contents).
 - It writes only under an explicit `CLAUDE_CONFIG_DIR` (transcripts, the `mcp login` marker `fake-mcp-auth\<name>`, which never holds a token, the library state `fake-library.json`, which never holds a sensitive option's value, the added MCP servers `fake-mcp-servers.json`, which never hold a value, and the cwd's `.mcp.json` for a project-scope server), and a background shell's output file under an explicit `CLAUDE_CODE_TMPDIR`. Without one it reports the default `%USERPROFILE%\.claude` paths but writes nothing there.
 
@@ -30,7 +30,7 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
 | `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "monolith_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `MONOLITH_*` variables are recorded by name only. |
-| `auth logout`, `install`, `update`, `mcp` other than `mcp login`, `mcp list`, `mcp add-json`, `mcp remove` and `mcp logout` (`mcp add`, `mcp get`, ...), the other `plugin` commands (`plugin update`, `plugin details`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing real is ever installed or signed in. |
+| `auth logout` (with `FAKE_CLAUDE_AUTH=folder` it signs the folder out), `install`, `update`, `mcp` other than `mcp login`, `mcp list`, `mcp add-json`, `mcp remove` and `mcp logout` (`mcp add`, `mcp get`, ...), the other `plugin` commands (`plugin update`, `plugin details`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing real is ever installed or signed in. |
 
 ## Flags
 
@@ -299,7 +299,7 @@ Before W2-01 the fake sent shapes 2.1.330 does not send, and some tests relied o
 
 `FAKE_CLAUDE_LEGACY` takes several items, comma-separated. `session_state_changed` needs `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, so it was never sent by default.
 
-`auth login [--claudeai|--console|--sso]` is simulated for the no-console sign-in: it waits `FAKE_CLAUDE_LOGIN_MS` (200), prints two lines and exits with `FAKE_CLAUDE_LOGIN_EXIT` (0); `FAKE_CLAUDE_LOGIN=tty` makes it exit 1 when stdin is not a console. It never writes credentials; the sign-in state still comes from `FAKE_CLAUDE_AUTH`.
+`auth login [--claudeai|--console|--sso]` is simulated for the no-console sign-in: it waits `FAKE_CLAUDE_LOGIN_MS` (200), prints two lines and exits with `FAKE_CLAUDE_LOGIN_EXIT` (0); `FAKE_CLAUDE_LOGIN=tty` makes it exit 1 when stdin is not a console. It never writes credentials; the sign-in state still comes from `FAKE_CLAUDE_AUTH`. With `FAKE_CLAUDE_AUTH=folder` every account folder has a state of its own: `auth login` that exits 0 writes `<CLAUDE_CONFIG_DIR>\fake-sign-in` (the text of `FAKE_CLAUDE_LOGIN_AS`, `claude.ai`), `auth logout` removes it.
 
 ## Print mode (`-p`)
 
@@ -398,7 +398,8 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 |---|---|
 | `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also records the session, every hook call (status, header names, no values) and turn events. |
 | `FAKE_CLAUDE_VERSION` | Version number for `--version` and init (default `2.1.331`). |
-| `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. |
+| `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. `folder`: each `CLAUDE_CONFIG_DIR` has its own state, changed by `auth login` and `auth logout`. |
+| `FAKE_CLAUDE_LOGIN_AS` | With `FAKE_CLAUDE_AUTH=folder`: the `authMethod` a sign-in leaves (`claude.ai`). |
 | `FAKE_CLAUDE_AUTH_DELAY_MS` | `auth status` sleeps this long before it answers (at most 120 s; a slow token refresh). |
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |
 | `FAKE_CLAUDE_PLUGIN_LIST` | `refuse` (`plugin list` exits 1 with an error on stderr) or `garbage` (it prints text that is not JSON); unset, it answers. |

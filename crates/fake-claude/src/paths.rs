@@ -21,6 +21,18 @@ pub fn config_dir() -> (PathBuf, bool) {
     (home.join(".claude"), false)
 }
 
+/// Where `auth login` leaves what it signed in with, for `FAKE_CLAUDE_AUTH=folder` (under an
+/// explicit `CLAUDE_CONFIG_DIR` only).
+pub fn sign_in_file() -> Option<PathBuf> {
+    let (dir, explicit) = config_dir();
+    explicit.then(|| dir.join("fake-sign-in"))
+}
+
+/// Whether the sign-in state is the account folder's own.
+pub fn sign_in_in_folder() -> bool {
+    std::env::var("FAKE_CLAUDE_AUTH").is_ok_and(|v| v.trim() == "folder")
+}
+
 /// Project folder name: every non-alphanumeric character becomes `-`; names longer than
 /// 200 characters are cut and get a hash suffix (the real hash function is internal and
 /// unknown; this one is FNV-1a in base 36).
