@@ -58,8 +58,8 @@ describe('a menu that picks', () => {
     expect(off.getAttribute('aria-description')).toBe('Off for Claude Work chats');
     await click(off);
     expect(all('[role="menu"]')).toHaveLength(1);
-    await click(row('Codex Personal'));
-    expect(row('Codex Personal').getAttribute('aria-busy')).toBe('true');
+    await click(row('Claude Shared'));
+    expect(row('Claude Shared').getAttribute('aria-busy')).toBe('true');
     expect(all('[role="menu"]')).toHaveLength(1);
     expect($('#pick').textContent).toContain('work');
   });

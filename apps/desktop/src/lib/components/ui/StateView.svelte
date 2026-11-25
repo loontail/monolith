@@ -85,7 +85,7 @@
         <Pressable
           class="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
           aria-expanded={unfolded}
-          aria-controls="{id}-details"
+          aria-controls={unfolded ? `${id}-details` : undefined}
           onclick={() => (unfolded = !unfolded)}
         >
           {#if unfolded}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}

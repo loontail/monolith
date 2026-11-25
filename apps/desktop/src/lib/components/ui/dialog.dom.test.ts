@@ -120,6 +120,13 @@ describe('an action that settles', () => {
 });
 
 describe('a dialog', () => {
+  it('that asks is described by what it says', async () => {
+    show(Settling, { log, kind: 'danger' });
+    await click('#opener');
+    const id = $('[role="alertdialog"]').getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(id)?.textContent?.trim()).toBe('From atlas');
+  });
+
   it('is named by its title, also where the title is not drawn', async () => {
     show(Settling, { log, kind: 'top' });
     await click('#opener');

@@ -20,6 +20,7 @@
   }: ConfirmDialogProps = $props();
 
   const t = i18n.t;
+  const id = $props.id();
 </script>
 
 <Dialog
@@ -31,9 +32,10 @@
   initialFocus={confirm.danger || settleMs ? 'safe' : 'primary'}
   busy={confirm.busy}
   onclose={oncancel}
+  aria-describedby={text ? id : undefined}
   {...rest}
 >
-  {#if text}<p class="text-muted">{text}</p>{/if}
+  {#if text}<p {id} class="text-muted">{text}</p>{/if}
   {@render children?.()}
   {#snippet actions(gate)}
     <Button variant="ghost" data-safe disabled={confirm.busy} onclick={oncancel}>

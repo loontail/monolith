@@ -13,6 +13,7 @@
     add: `${NUMBER} text-muted`,
     del: `${NUMBER} text-muted`,
   };
+  const FOLD = 'flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
   /** Where the numbers do not say it, and where the tint is taken away. */
   const SIGN = {
     both: 'sr-only forced-colors:not-sr-only forced-colors:w-2 forced-colors:shrink-0 select-none',
@@ -32,15 +33,12 @@
   const t = i18n.t;
 </script>
 
-{#if row.kind === 'fold'}
-  <Pressable
-    inset
-    class="flex h-7 w-full items-center border-y border-line px-[18px] text-left text-label text-faint over:bg-hover over:text-fg"
-    disabled={!onunfold}
-    onclick={onunfold}
-  >
+{#if row.kind === 'fold' && onunfold}
+  <Pressable inset class={`${FOLD} w-full text-left over:bg-hover over:text-fg`} onclick={onunfold}>
     {row.text ?? t('ui.showMore')}
   </Pressable>
+{:else if row.kind === 'fold'}
+  <div class={FOLD}>{row.text}</div>
 {:else if row.kind === 'note'}
   <div class="flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
 {:else}

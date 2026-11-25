@@ -110,9 +110,9 @@
           {#snippet leading()}<AccountAvatar letter="C" color={ACCOUNTS[2]} size={26} />{/snippet}
           Claude Client <span class="text-muted">Pro</span>
         </Menu.Pick>
-        <Menu.Pick value="codex" detail="New chat with a summary">
-          {#snippet leading()}<AccountAvatar letter="X" color={ACCOUNTS[3]} size={26} />{/snippet}
-          Codex Personal <span class="text-muted">Plus</span>
+        <Menu.Pick value="lab" detail="Signed out" tone="error">
+          {#snippet leading()}<AccountAvatar letter="L" color={ACCOUNTS[3]} size={26} />{/snippet}
+          Claude Lab <span class="text-muted">Max</span>
         </Menu.Pick>
       </Menu.Picks>
       <Menu.Add onselect={nothing}>Link an AI account</Menu.Add>

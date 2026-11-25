@@ -232,12 +232,14 @@ describe('a diff', () => {
     expect(tag(show(DiffRow, { row: add }))).not.toHaveProperty('aria-current');
   });
 
-  it('unfolds by a button, which stands idle where nobody can unfold', () => {
+  it('unfolds by a button, and is words alone where nobody can unfold', () => {
     const fold: DiffLine = { kind: 'fold', from: 1, count: 40, text: '40 unchanged lines' };
     const html = show(DiffRow, { row: fold, onunfold: nothing });
     expect(text(html)).toBe('40 unchanged lines');
     expect(tag(html, '<button')).not.toHaveProperty('disabled');
-    expect(tag(show(DiffRow, { row: fold }), '<button')).toHaveProperty('disabled');
+    const idle = show(DiffRow, { row: fold });
+    expect(idle).not.toContain('<button');
+    expect(text(idle)).toBe('40 unchanged lines');
     expect(text(show(DiffRow, { row: { kind: 'fold', from: 1, count: 2 }, onunfold: nothing }))).toBe(
       'Show more',
     );

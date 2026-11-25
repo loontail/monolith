@@ -94,9 +94,9 @@ async function walkMenu(page, opener) {
   await on('End', 'Link an AI');
   await key('Home');
   await on('Home', 'Claude Work');
-  await page.keyboard.type('cod');
+  await page.keyboard.type('claude l');
   await pause(page, 120);
-  await on('typing', 'Codex');
+  await on('typing', 'Claude Lab');
   await key('Escape');
   await pause(page);
   expect('layers after Esc', await layers(page), []);
