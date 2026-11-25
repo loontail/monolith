@@ -448,6 +448,27 @@ fn git_top_is(f: &Fixture, dir: &Path) -> bool {
 }
 
 #[test]
+fn an_edit_of_a_profile_does_not_change_how_a_repository_it_never_got_signs() {
+    let Some(f) = fixture() else { return };
+    let (plain, signed) = (f.nested("plain"), f.nested("signed"));
+    let work = add(&f, "work", "sam@work.example", false);
+    for dir in [&plain, &signed] {
+        f.git(dir, &["config", "user.email", "sam@work.example"]);
+    }
+    f.git(&signed, &["config", "commit.gpgsign", "true"]);
+    f.list();
+    assert_eq!(f.row_of(&signed).unwrap().state, AssignmentState::Seen);
+    let before = f.config(&signed);
+    let saved = f.update(&work, "new@work.example");
+    assert!(saved.pending.is_empty(), "{:?}", saved.pending);
+    assert_eq!(f.git(&plain, &["config", "user.email"]), "new@work.example");
+    assert_eq!(f.config(&signed), before, "it signs, and the profile does not");
+    // It is not the profile's any more, nor anybody's.
+    f.list();
+    assert!(f.row_of(&signed).is_none());
+}
+
+#[test]
 fn a_change_of_a_profile_reaches_its_repositories() {
     let Some(f) = fixture() else { return };
     let (assigned, matched) = (f.nested("assigned"), f.nested("matched"));

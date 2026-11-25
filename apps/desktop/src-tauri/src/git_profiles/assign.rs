@@ -294,6 +294,8 @@ impl GitIdentities {
 
     /// Writes a profile into its repositories again. Returns those it could not be written into.
     /// `before`: the profile as it was, which a repository only seen with it has to match still.
+    /// Such a repository neither starts nor stops signing by an edit of the profile: one that
+    /// signs otherwise is left as it is.
     pub(super) fn reapply(
         &self,
         git: &Git,
@@ -309,6 +311,7 @@ impl GitIdentities {
                     self.forget(&row.key);
                     None
                 }
+                Ok(c) if row.state == AssignmentState::Seen && signs(&c) != act.profile.signing.on => None,
                 Ok(c) => match self.assign(git, &c, act, source_again(row)) {
                     Ok(row) => row.data.problem.as_deref().map(pending),
                     Err(e) => Some(pending(e.code.as_deref().unwrap_or("failed"))),
@@ -477,6 +480,11 @@ impl GitIdentities {
 /// Git's own e-mail in a checkout is the profile's.
 fn matches(git: &Git, c: &Checkout, act: &ActAs) -> bool {
     match_email(std::slice::from_ref(act), &own_author(git, &c.config).1).is_some()
+}
+
+/// Git signs commits in a checkout.
+fn signs(c: &Checkout) -> bool {
+    c.config.bool("commit.gpgsign").unwrap_or(false)
 }
 
 /// Who a repository has its profile from, when a change of the profile reaches it.
