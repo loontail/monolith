@@ -34,8 +34,11 @@ $script:NeverSet = @(
 )
 $script:StripFromBase = @('DISABLE_AUTOUPDATER')
 # Dev hand-over variables that only clean-env.ps1 sets, after its own checks (-Harness, or
-# a MONOLITH_DEV_CLAUDE_EXE=<fake-claude> assignment); never taken from the user's environment.
-$script:CleanEnvOnlyNames = @('MONOLITH_DEV_CLAUDE_EXE', 'MONOLITH_DEV_CLAUDE_SETTINGS', 'MONOLITH_DEV_SCRATCH_ROOT')
+# a MONOLITH_DEV_CLAUDE_EXE=<fake-claude> or MONOLITH_DEV_GIT_TOOLS=<folder> assignment);
+# never taken from the user's environment.
+$script:CleanEnvOnlyNames = @(
+    'MONOLITH_DEV_CLAUDE_EXE', 'MONOLITH_DEV_CLAUDE_SETTINGS', 'MONOLITH_DEV_SCRATCH_ROOT', 'MONOLITH_DEV_GIT_TOOLS'
+)
 # fake-claude's knobs (crates/fake-claude): clean-env.ps1 passes FAKE_CLAUDE_<NAME>=value
 # assignments only next to a checked MONOLITH_DEV_CLAUDE_EXE=<fake-claude>; every name with
 # this prefix is stripped from the user's environment, so only those assignments reach a child.
@@ -512,6 +515,40 @@ function Resolve-DevFakeClaudeExe {
     return $full
 }
 
+function Resolve-DevGitToolsFolder {
+    # Validates the value of a MONOLITH_DEV_GIT_TOOLS=<folder> assignment for the dev app
+    # (debug builds take the programs beside git from it, and from nowhere else) and returns its
+    # full path. Only the build output of this workspace passes: <repo>\target\debug or
+    # \release (or the same under CARGO_TARGET_DIR) with the workspace-built fake-gcm.exe in it,
+    # reached without symbolic links or junctions.
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Path,
+        [Parameter(Mandatory = $true)][string]$BaseDirectory
+    )
+    $separators = [char[]]@('\', '/')
+    $roots = @([IO.Path]::GetFullPath((Join-Path (Get-MonolithRepoRoot) 'target')).TrimEnd($separators))
+    if ($env:CARGO_TARGET_DIR) {
+        $roots += [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $env:CARGO_TARGET_DIR)).TrimEnd($separators)
+    }
+    $allowed = @(foreach ($r in $roots) { foreach ($p in @('debug', 'release')) { Join-Path $r $p } })
+    $refuse = {
+        param([string]$Reason)
+        throw ("Refusing MONOLITH_DEV_GIT_TOOLS={0}: {1}. It may only name the folder of the workspace-built stand-ins (cargo build -p fake-git-tools): {2}." -f $Path, $Reason, ($allowed -join ' or '))
+    }
+    if (-not $Path) { & $refuse 'the value is empty' }
+    $full = $null
+    try { $full = [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $Path)).TrimEnd($separators) } catch { & $refuse 'it is not a valid path' }
+    $known = @($allowed | Where-Object { $_ -ieq $full })
+    if ($known.Count -eq 0) { & $refuse "$full is not a target\debug or target\release folder of this workspace" }
+    $tool = Join-Path $full 'fake-gcm.exe'
+    if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { & $refuse "$tool does not exist" }
+    foreach ($p in @($tool, $full, [IO.Path]::GetDirectoryName($full))) {
+        $item = Get-Item -LiteralPath $p -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { & $refuse "$p is a symbolic link, junction or other reparse point" }
+    }
+    return $full
+}
+
 function Invoke-CapturedScript {
     # Runs a PowerShell script in a child powershell.exe with this process's environment and
     # returns ExitCode, StdOut and StdErr separately (for scripts that parse JSON output).
@@ -538,7 +575,7 @@ function ConvertFrom-JsonOutput([string]$Text) {
 
 function Show-MonolithChildEnvironment($Child) {
     # Values are printed only for the names Monolith itself sets.
-    $visible = @('TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'MONOLITH_DEV_CLAUDE_EXE')
+    $visible = @('TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'MONOLITH_DEV_CLAUDE_EXE', 'MONOLITH_DEV_GIT_TOOLS')
     'Child environment: {0} variables, dev profile {1} (values shown only for names Monolith sets)' -f $Child.Variables.Count, $Child.ProfileId
     foreach ($name in @($Child.Variables.Keys | Sort-Object)) {
         if ($visible -contains $name) { '  {0}={1}' -f $name, $Child.Variables[$name] } else { '  {0}' -f $name }
@@ -980,4 +1017,5 @@ Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-Monolit
     Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
     Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuardJson, Assert-NoProjectSettings,
     Test-BareFlag, Assert-DevProfileSignedIn, Test-ClaudeLauncher, Invoke-CapturedScript, ConvertFrom-JsonOutput,
-    Get-HardLinkPaths, Resolve-DevFakeClaudeExe, Test-FakeClaudeKnobName, Split-FakeClaudeKnobs
+    Get-HardLinkPaths, Resolve-DevFakeClaudeExe, Resolve-DevGitToolsFolder, Test-FakeClaudeKnobName,
+    Split-FakeClaudeKnobs

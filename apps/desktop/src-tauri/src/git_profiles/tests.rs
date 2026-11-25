@@ -770,6 +770,37 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     assert_eq!(f.rt.store.setting_get(IMPORTED).unwrap(), Some(true.into()));
 }
 
+#[test]
+fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
+    let Some(f) = fixture() else { return };
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let global = f.tmp.path().join("gitconfig");
+    let paths = &f.rt.adapter.config().paths;
+    // A git alias stands in for the program that lists the accounts.
+    let import = |accounts: &str, named: &str| {
+        let text = format!(
+            "[user]\n\tname = Sam\n\temail = sam@gmail.com\n[alias]\n\tgithub = \"!f() {{ for a in {accounts}; do echo $a; done; }}; f\"\n{named}"
+        );
+        std::fs::write(&global, text).unwrap();
+        let store = Arc::new(StoreHandle::sqlite_in_memory().unwrap());
+        let mut ids = GitIdentities::new(paths, Arc::clone(&store), f.rt.git.held());
+        ids.stand_ins = Some(f.tmp.path().to_path_buf());
+        let tools = monolith_git::Tools { credential_manager: Some(git.exe().to_path_buf()), ..Default::default() };
+        *super::lock(&ids.tools) = Some((std::time::Instant::now(), Arc::new(tools)));
+        ids.import(&git).unwrap();
+        let mut list = ids.list(None).profiles;
+        assert_eq!(list.len(), 1);
+        list.remove(0).hosts
+    };
+    assert!(import("", "").is_empty());
+    let one = import("sam-hub", "").remove(0);
+    assert_eq!((one.name.as_str(), one.host.address.as_str()), ("GitHub", "github.com"));
+    assert_eq!((one.host.username.as_deref(), one.host.machine_sign_in), (Some("sam-hub"), true));
+    assert_eq!(import("sam-hub other", "").remove(0).host.username, None, "the user picks one");
+    let named = "[credential \"https://github.com\"]\n\tusername = Other\n";
+    assert_eq!(import("sam-hub other", named).remove(0).host.username.as_deref(), Some("other"));
+}
+
 /// Nothing but the user's click gives a repository a profile: the commands are named by the
 /// webview's command list alone, and what writes is called by them and by the first step of the
 /// user's own git operation.

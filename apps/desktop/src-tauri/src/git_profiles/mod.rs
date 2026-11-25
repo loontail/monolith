@@ -252,6 +252,8 @@ impl GitIdentities {
         let own = self.paths.root.join("dev-gitconfig");
         env.push(("GIT_CONFIG_GLOBAL".into(), own.to_string_lossy().into_owned()));
         env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
+        let store = self.paths.root.join("dev-git-tools.json");
+        env.push(("FAKE_GIT_TOOLS_STORE".into(), store.to_string_lossy().into_owned()));
     }
 
     /// The programs beside git.
