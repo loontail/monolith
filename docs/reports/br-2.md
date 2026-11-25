@@ -75,3 +75,19 @@ Checked after the fixes and the merge: `scripts\check.ps1 -Fast` all PASS; `carg
 - The chats' part of the local servers end to end (`ChatSession::process_ids` with a CLI that starts a server): the fake CLI starts no server.
 - The firewall rules the old listener test left on this machine (for `monolith_browser-e4ce03595eaba57f.exe` of slots s7 and s10) are still there; removing them is the user's.
 - `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry (DS-3, on `main` since bfe83dc). The engine, `browser_place` and the port take them.
+
+## Integration
+
+`main` up to 838fa2d merged (BP-1 at 664ff14, then GP-1). No migration and no ADR of this package; `0006` (GP-1) and `0007` (BP-1) stay as they are. `bindings.ts` generated again after each merge: no change beyond the merged text.
+
+- **BP-1** (conflicts in the desktop's `browser/mod.rs` and `tests.rs`, `monolith-browser/src/lib.rs`, the port, the store and its test, `stores/index.ts`, ADR 0003 and 0023, `docs/design/browser.md`, `scripts/ui/browser.mjs`): both sides kept. The sizes of sites follow browser profiles: `PROFILE_GONE` is the profiles module's, the crate's zoom tests use `Identity::Profile`, and the desktop's zoom tests set "Stay signed in" (`set_keep`) and read one list over two runs, as the database does. The profiles' DOM test lists this package's capability flags. The store test's project in view is BP-1's (`inView`, else the layout's). The scenes take `main`'s quotes; `browser-find` and `browser-zoom` were captured again over the mocks and looked at.
+- **GP-1** (merged without conflicts): `ShellHostConfig` has a `tool_env`; the servers test's shell gets none.
+
+Full gate (`scripts\check.ps1`) on the last commit: 12 passed, 0 failed (cargo-test 762 s: monolith-browser 112, -desktop 472, -git 216, -store 51, -adapter-claude 321; `pnpm -C apps/desktop test` 2018 + 92).
+
+Fixed on the way: `runtime-tests` `permission_cards_allow_deny_and_expire_into_a_denial` read the fake's second answer before it was written (once, under load). `chat_idle` finds the first idle the recorder ever saw, so the turn of the text queued while the first card was open still ran, and its end passed for the "Always" card's. The test now waits for that turn (5 of 5 runs, then the gate).
+
+Load flakes of earlier full runs (CPU of the shared machine at 88 %), each passed alone three times and in the final run; no test was changed:
+
+- `monolith-browser` live tests that stop an identity and use its folder again at once (BR-1's, the family DS-3 and BP-1 list): `choices_reach_what_is_being_opened` (`Os("0x800700AA")`, ERROR_BUSY, on the next open; in four of eight workspace runs), `stopping_an_identity_ends_what_is_being_opened` (files not free within 8 s, twice), `a_clear_has_the_folder_alone` (the same) and `a_kept_profile_is_signed_in_after_a_restart` (`FolderInUse`), once each. The crate's suite alone passed (112 in 79-90 s against 132-190 s in the failing runs). A product consequence is likely: a page opened at once after its profile's browser was stopped can fail with an unknown error under such load (`creation_error` maps no ERROR_BUSY). Left to the owner of the engine's start (BR-3 or a follow-up).
+- `overlays.dom.test.ts` "closes the menu first, then the dialog, then the window" (DS-3's): 5 s timeout once; alone it passed three times, once after 5.6 s on the loaded machine.
