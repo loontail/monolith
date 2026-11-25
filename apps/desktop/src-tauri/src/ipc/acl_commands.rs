@@ -140,7 +140,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_set_default_profile",
     "account_rules_set",
     "profile_set_kind",
-    "session_terminal_command",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_refused_roots",
@@ -200,6 +199,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "shell_attach",
     "shells_list",
     "shell_ack",
+    "session_open_terminal",
     // ---- Language servers (lsp_manager.rs) ----
     "lsp_overview",
     "lsp_install",

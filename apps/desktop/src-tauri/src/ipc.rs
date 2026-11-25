@@ -309,7 +309,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::project_set_default_profile,
             crate::accounts::account_rules_set,
             crate::accounts::profile_set_kind,
-            crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_refused_roots,
@@ -366,6 +365,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_attach,
             crate::shells::shells_list,
             crate::shells::shell_ack,
+            // CH-4: a chat's CLI in a terminal tab (chat_terminal.rs, the one bridge).
+            crate::chat_terminal::session_open_terminal,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
             crate::lsp_manager::lsp_install,
@@ -570,6 +571,7 @@ mod tests {
             "sessionDelete",
             "sessionExportMarkdown",
             "sessionSendNow",
+            "sessionOpenTerminal",
             "sessionBranch",
             "sessionLineage",
             "sessionLineageEvents",
@@ -592,7 +594,6 @@ mod tests {
             "projectSetDefaultProfile",
             "accountRulesSet",
             "profileSetKind",
-            "sessionTerminalCommand",
             "wsRoots",
             "wsRefusedRoots",
             "wsPickFile",

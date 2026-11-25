@@ -1,12 +1,11 @@
-//! The chat menu's lifecycle actions (W3-08; docs/design/chat-structured.md §15): archive
-//! and unarchive, delete, export as Markdown, and Send now on a queued message. Each
-//! command runs only on the user's click. Archive, delete and export reach no CLI; Send now
-//! is a control request and a message to the chat's running process
-//! ([`ChatSession::send_now`]). Take back is W2-10's `session_cancel_queued` (tasks.rs):
-//! both use the one `cancel_async_message` path.
+//! The chat menu's lifecycle actions (W3-08; docs/design/redesign/chat.md 2.3, 2.15): archive and
+//! unarchive, delete, export as Markdown, and Send now on a queued message. Each command runs only
+//! on the user's click. Archive and export reach no CLI. Send now is a control request and a
+//! message to the chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
+//! `session_cancel_queued` (tasks.rs): both use the one `cancel_async_message` path.
 //!
-//! Delete removes the chat from Monolith: its process ends first (as Stop does), then its
-//! row with its events, cards, search text and attachments, and its stored options. The
+//! Delete removes the chat from Monolith: its process and its terminal end first (as Stop does),
+//! then its row with its events, cards, search text and attachments, and its stored options. The
 //! CLI's own transcript is not touched: it follows the profile's retention
 //! (`cleanupPeriodDays`), which the dialog says. W6-01's archive copy of a transcript joins
 //! this delete when it exists.
@@ -69,6 +68,11 @@ pub async fn session_delete(rt: State<'_, Arc<Runtime>>, session_id: SessionId) 
         }
         live.chat.close().await;
         rt.sessions.remove(&session_id);
+    }
+    // Its terminal ends with it.
+    {
+        let (rt, id) = (Arc::clone(&rt), session_id.clone());
+        tauri::async_runtime::spawn_blocking(move || rt.chat_terminals.end(&id)).await.map_err(CommandError::join)?;
     }
     lock(&rt.sessions.waiting).remove(&session_id);
     let rt2 = Arc::clone(&rt);

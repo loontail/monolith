@@ -360,6 +360,26 @@ pub async fn chat_rename(
         .map_err(CommandError::join)?
 }
 
+/// An app event of a chat (Monolith's own, not its CLI's): stored in its log and sent to its view,
+/// through its pipeline's store and channel when it is open in this run.
+pub(crate) fn record_app_event(
+    rt: &Runtime,
+    id: &SessionId,
+    kind: &str,
+    payload: serde_json::Value,
+) -> Result<(), CommandError> {
+    match rt.sessions.find(id) {
+        Some(live) => {
+            let e =
+                Event::new(id.clone(), now(), EventKind::Other(kind.into()), monolith_core::EventSource::App, payload);
+            let stored = persist(rt, &live, e);
+            live.send_timeline(&[stored]);
+            Ok(())
+        }
+        None => record_closed(rt, id, kind, payload),
+    }
+}
+
 /// An app event of a chat that is not open in this run: stored in its log, and sent to a
 /// view whose channel waits for the chat (BT-01).
 fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::Value) -> Result<(), CommandError> {
@@ -447,6 +467,8 @@ mod tests {
             // "Check for updates": the one request to a feed.
             "updates.check(",
             "start_sign_in(&rt",
+            // CH-4: a chat's CLI in a terminal (chat_terminal.rs).
+            ".resume_command_blocking(",
         ];
         let sources = production_sources();
         let mut seen = 0;

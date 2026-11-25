@@ -238,7 +238,8 @@ impl SettingKey {
                 _ => Err("expected true or false".to_string()),
             },
             SettingKey::TerminalDefaultShell => {
-                let is_kind = serde_json::from_value::<crate::shells::ShellKind>(value.clone()).is_ok();
+                let is_kind = serde_json::from_value::<crate::shells::ShellKind>(value.clone())
+                    .is_ok_and(crate::shells::ShellKind::is_shell);
                 if is_kind || value.as_str() == Some("auto") {
                     Ok(())
                 } else {
@@ -428,7 +429,10 @@ mod tests {
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
             assert!(shell.validate(&Value::from(good)).is_ok(), "{good}");
         }
-        for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
+        // A chat's CLI is no shell to pick.
+        for bad in
+            [Value::from("bash"), Value::from("chat"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null]
+        {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
     }

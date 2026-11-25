@@ -293,10 +293,12 @@ export const commands = {
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
-	 *  Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
-	 *  Archived section, or comes back. Its process, if one runs, is not touched.
+	 *  Archive (`true`) or unarchive a chat, on the user's click: it leaves the side bar and the
+	 *  strip, or comes back. An idle process ends quietly. Work that would stop (a turn, an open card,
+	 *  background tasks, a schedule, its terminal) is refused with `chatWorking` unless `stop`, the
+	 *  answer of "Stop and archive?": then it stops first, as Stop does, and the terminal ends.
 	 */
-	sessionArchive: (sessionId: SessionId, archived: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived }, options)),
+	sessionArchive: (sessionId: SessionId, archived: boolean, stop: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived, stop }, options)),
 	/**
 	 *  Delete…: the chat leaves Monolith (module docs). A running process is stopped first,
 	 *  with Stop's graceful end (open cards are denied), then closed through the job.
@@ -316,6 +318,10 @@ export const commands = {
 	 *  `notRunning` without a process.
 	 */
 	sessionSendNow: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_now", { sessionId, itemId }, options)),
+	/**  The chats in the window's strip, whenever it changes: no pass archives them. */
+	sessionsKeep: (ids: SessionId[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("sessions_keep", { ids }, options)),
+	/**  Undo of a pass (the user's click on its notice): the chats come back. One that is gone is left. */
+	sessionsUnarchive: (ids: SessionId[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("sessions_unarchive", { ids }, options)),
 	/**
 	 *  Branch chat (module docs): the user's click on the chat menu's item or on Branch from here
 	 *  (`from_item`, the latest user message's item id). Events of the new chat arrive on
@@ -604,12 +610,6 @@ export const commands = {
 	 */
 	profileSetKind: (profileId: ProfileId, kind: AccountKind, zdr: boolean | null, hipaa: boolean | null, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_kind", { profileId, kind, zdr, hipaa }, options)),
 	/**
-	 *  "Continue in a terminal…": the command lines that resume the chat in the user's own
-	 *  terminal, and whether Monolith's process still holds the conversation. A read; the UI
-	 *  shows the line before it copies it, and Monolith runs nothing.
-	 */
-	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
-	/**
 	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
 	 *  this run).
 	 */
@@ -800,6 +800,16 @@ export const commands = {
 	 *  reaches the shell.
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
+	/**
+	 *  "Open in terminal" (the user's click in the chat menu; with `stopFirst` after "Stop and open"):
+	 *  the chat's CLI on its conversation in a new tab of the terminal panel, named `label`. Refused
+	 *  with `notStarted` (no conversation yet), `chatWorking` (work runs and `stopFirst` is false),
+	 *  `conversationOpen` (its terminal runs already, or a process holds the conversation),
+	 *  `worktreeRemoved`, `trustRequired`, `projectApiKeyHelper`, `cliMissing`, `belowGate`,
+	 *  `policyVersionBlocked`, `notSignedIn`, `profileRemoved`, `profileBusy`, `tooManyShells`,
+	 *  `devCdpActive` and `spawnFailed`. Returns the tab's shell, which the panel shows as any other.
+	 */
+	sessionOpenTerminal: (sessionId: SessionId, stopFirst: boolean, label: string, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_open_terminal", { sessionId, stopFirst, label, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
@@ -1070,6 +1080,7 @@ export const events = {
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
+	sessionsArchived: makeEvent<SessionsArchived, SessionsArchived>("sessions-archived"),
 };
 
 /* Types */
@@ -7156,6 +7167,13 @@ export type Session_Serialize = {
 	fork: ForkOrigin_Serialize | null,
 };
 
+/**  Emitted (event name `sessions-archived`) when a pass archived chats. */
+export type SessionsArchived = {
+	ids: SessionId[],
+	/**  The first pass that archived anything: the user is told, with Undo. */
+	first: boolean,
+};
+
 export type SettingKey = 
 /**  "dark" (the default, shown as Black), "light" (shown as Fog) or "system". */
 "ui.theme" | 
@@ -7318,16 +7336,6 @@ export type SettingsResult_Serialize = {
 	options: ChatOptions_Serialize,
 };
 
-/**  The shell a command line is written for. */
-export type Shell = "powershell" | "cmd" | 
-/**  Git Bash and other POSIX shells. */
-"posix";
-
-export type ShellCommand = {
-	shell: Shell,
-	line: string,
-};
-
 /**  What a shell reports besides its bytes. */
 export type ShellEvent = ShellEvent_Serialize | ShellEvent_Deserialize;
 
@@ -7348,6 +7356,10 @@ export type ShellInfo = ShellInfo_Serialize | ShellInfo_Deserialize;
 export type ShellInfo_Deserialize = {
 	shellId: string,
 	kind: ShellKind,
+	/**  The tab's name when the core named it (a chat's CLI: "Claude: <title>"). */
+	label?: string | null,
+	/**  Whose it is, as the starter set it (a chat's id); the panel only shows and matches it. */
+	tag?: string | null,
 	/**  The folder it started in. */
 	cwd: string,
 	/**  The asked folder did not exist; it started in the user's home folder instead. */
@@ -7362,6 +7374,10 @@ export type ShellInfo_Deserialize = {
 export type ShellInfo_Serialize = {
 	shellId: string,
 	kind: ShellKind,
+	/**  The tab's name when the core named it (a chat's CLI: "Claude: <title>"). */
+	label: string | null,
+	/**  Whose it is, as the starter set it (a chat's id); the panel only shows and matches it. */
+	tag: string | null,
 	/**  The folder it started in. */
 	cwd: string,
 	/**  The asked folder did not exist; it started in the user's home folder instead. */
@@ -7383,7 +7399,12 @@ export type ShellKind =
 /**  Git Bash (`bash.exe` of Git for Windows). */
 "gitBash" | 
 /**  The default WSL distribution (`wsl.exe`). */
-"wsl";
+"wsl" | 
+/**
+ *  A chat's own CLI on its conversation ("Open in terminal", chat_terminal.rs): never
+ *  detected, never a default, never the user's pick in Settings.
+ */
+"chat";
 
 /**  A detected shell for the panel's menu and the Terminal settings. */
 export type ShellOption = {
@@ -7678,49 +7699,6 @@ export type TaskOutputView = {
 	source: string,
 	/**  The previous read again: the rate does not allow a new one yet. */
 	cached: boolean,
-};
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand = TerminalCommand_Serialize | TerminalCommand_Deserialize;
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Deserialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId?: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir?: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
-};
-
-/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
-export type TerminalCommand_Serialize = {
-	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
-	conversationId: string | null,
-	/**
-	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
-	 *  login, which runs with the variable unset.
-	 */
-	configDir: string | null,
-	/**  The command line per shell; empty without a conversation or for a removed account. */
-	commands: ShellCommand[],
-	/**
-	 *  The chat's process runs in Monolith now and holds the conversation: two processes on
-	 *  one conversation lose messages.
-	 */
-	lockHeld: boolean,
-	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
-	profileRemoved: boolean,
 };
 
 /**  Things a terminal reports besides its bytes. */
