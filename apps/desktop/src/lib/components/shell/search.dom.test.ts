@@ -382,6 +382,88 @@ describe('commands', () => {
   });
 });
 
+describe('the focus', () => {
+  /** A view of the centre, as it comes once its tab is active. */
+  const view = (id: string, inner: string) => {
+    const section = document.createElement('section');
+    section.dataset.tabView = id;
+    section.innerHTML = inner;
+    document.body.append(section);
+    return section;
+  };
+  const composer = '<div data-composer><textarea id="box"></textarea></div>';
+  afterEach(() => document.querySelectorAll('[data-tab-view], [role="tab"]').forEach((el) => el.remove()));
+
+  it('goes to the composer of the chat a row opened, once it is there', async () => {
+    await open('tray');
+    await press('Enter');
+    expect(layout.chatId).toBe('c2');
+    await settle();
+    view(layout.active.id, composer);
+    await wait(80);
+    expect(document.activeElement?.id).toBe('box');
+  });
+
+  it('goes to the composer of the chat of a message', async () => {
+    hits = [hit('c4', 7)];
+    await open('clamped');
+    expect(on()).toBe('message:c4');
+    await press('Enter');
+    view(layout.active.id, composer);
+    await wait(80);
+    expect([document.activeElement?.id, sessions.revealing?.id]).toEqual(['box', 'c4']);
+  });
+
+  it('goes to the editor of a file', async () => {
+    index = { 'root-p1': ['src/resize.rs'] };
+    await open('resize.rs', 'files');
+    await press('Enter');
+    expect(layout.active.kind).toBe('file');
+    view(layout.active.id, '<div class="cm-content" contenteditable="true" tabindex="0" id="code"></div>');
+    await wait(80);
+    expect(document.activeElement?.id).toBe('code');
+  });
+
+  it('goes to the tab a command brought where it has no composer', async () => {
+    await open('inbox');
+    await press('Enter');
+    expect(layout.active.kind).toBe('inbox');
+    const tab = document.createElement('div');
+    tab.setAttribute('role', 'tab');
+    tab.tabIndex = -1;
+    tab.id = 'tab';
+    tab.dataset.tabId = layout.active.id;
+    document.body.append(tab);
+    view(layout.active.id, '<p>Inbox</p>');
+    await wait(80);
+    expect(document.activeElement?.id).toBe('tab');
+  });
+
+  it('goes back where it was with Esc', async () => {
+    const was = document.createElement('textarea');
+    was.id = 'was';
+    view(layout.active.id, '').append(was);
+    was.focus();
+    await open('tray');
+    expect(document.activeElement).toBe(field());
+    await press('Escape');
+    await wait(80);
+    expect(document.activeElement?.id).toBe('was');
+  });
+
+  it('stays where the user put it meanwhile', async () => {
+    await open('tray');
+    await press('Enter');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    view(layout.active.id, composer);
+    await wait(80);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+});
+
 describe('accounts (C5)', () => {
   it('are named by their chats only; the one action links an account, none moves a chat', async () => {
     app.sessions = [

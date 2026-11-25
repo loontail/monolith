@@ -11,9 +11,10 @@
     kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top';
     busy?: boolean;
     open?: boolean;
+    focusBack?: () => boolean;
   };
 
-  let { log, kind = 'form', busy = false, open = $bindable(false) }: Props = $props();
+  let { log, kind = 'form', busy = false, open = $bindable(false), focusBack }: Props = $props();
 
   function close(reason: CloseReason) {
     log(reason);
@@ -42,6 +43,7 @@
     placement={kind === 'top' ? 'top' : 'centre'}
     {busy}
     onclose={close}
+    {focusBack}
   >
     {#if kind === 'form'}<Input aria-label="Name" id="name" />{:else}<p>Only text</p>{/if}
     {#snippet aside()}<Button variant="ghost" id="aside">Help</Button>{/snippet}

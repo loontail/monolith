@@ -55,19 +55,28 @@ export function worktreeOf(projectId: string | null): string | null {
 
 /**
  * A file that was found and picked: text opens as a kept tab, at `line` when it is given, other
- * kinds in their viewer, an HTML file as a page, offline.
+ * kinds in their viewer, an HTML file as a page, offline. Returns the tab that shows it now; null
+ * for a page, which the browser opens later, and for a tab in the background.
  */
 export function openFound(
   projectId: string,
   target: TabTarget,
   line: number | null,
   background = false,
-): void {
+): string | null {
   rememberFile(projectId, { base: target.base, path: target.path });
   const name = nameOf(target);
-  if (line === null && viewerOf(name, null) === 'html') browser.openFile(target, name);
-  else if (background) openTarget(target, null, { keep: true, background: true, line });
-  else void openAt(target, line, true);
+  if (line === null && viewerOf(name, null) === 'html') {
+    browser.openFile(target, name);
+    return null;
+  }
+  if (background) {
+    openTarget(target, null, { keep: true, background: true, line });
+    return null;
+  }
+  // It activates the tab before it waits for anything.
+  void openAt(target, line, true);
+  return layout.active.id;
 }
 
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */

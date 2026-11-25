@@ -635,6 +635,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** Left in the footer. */
   aside?: Snippet;
   onclose: (reason: CloseReason) => void;
+  /**
+   * Asked as it closes: false where the caller gives the focus to what it opened; otherwise the focus
+   * goes back to where it was.
+   */
+  focusBack?: () => boolean;
 }
 
 export interface ConfirmDialogProps {

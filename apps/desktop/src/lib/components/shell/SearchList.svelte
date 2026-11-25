@@ -42,6 +42,9 @@
   import { chatTitle } from './registry';
   import { readAgain } from './start';
 
+  /** `onopened`: a row brought this tab; the keyboard goes into it. */
+  let { onopened }: { onopened: (tab: string) => void } = $props();
+
   const t = i18n.t;
 
   /** The places every window has, while nothing is typed. */
@@ -192,6 +195,7 @@
     // Where an earlier pick asked for a message, this one asks for none.
     sessions.revealing = null;
     ui.openChat(session.id, session.projectId);
+    onopened(layout.active.id);
   }
 
   function openMessage({ item, hit }: MessageRow): void {
@@ -201,7 +205,12 @@
 
   function openFile({ projectId, row, line }: FoundFile): void {
     ui.closeSearch();
-    openFound(projectId, { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path }, line);
+    const tab = openFound(
+      projectId,
+      { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path },
+      line,
+    );
+    if (tab !== null) onopened(tab);
   }
 
   function find(): void {
@@ -211,8 +220,11 @@
   }
 
   function run(command: Command): void {
+    const before = layout.active.id;
     ui.closeSearch();
     command.run();
+    // One that brought another tab gives it the keys; the others put the focus where they want it.
+    if (layout.active.id !== before) onopened(layout.active.id);
   }
 
   /** Tab and Shift+Tab go through the scopes; the focus stays in the field. */
