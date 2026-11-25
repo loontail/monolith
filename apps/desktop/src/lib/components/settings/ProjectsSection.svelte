@@ -106,4 +106,3 @@
   <FolderPlus />
   {t('settings.projects.add')}
 </Button>
-<p class="mt-6 text-label text-faint">{t('settings.projects.rulesNote')}</p>

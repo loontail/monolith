@@ -10,6 +10,7 @@
 
   let {
     label,
+    tone = 'fg',
     detail,
     detailTone = 'muted',
     icon: Icon,
@@ -39,7 +40,7 @@
     <Icon size={16} class="shrink-0" />
   {/if}
   <span class="grid min-w-0 flex-1">
-    <span id="{id}-label" class={cn('truncate', mono && 'mono')} use:fullText>{label}</span>
+    <span id="{id}-label" class={cn('truncate', toneText[tone], mono && 'mono')} use:fullText>{label}</span>
     {#if detail}
       <!-- Why it was not done is read out when it comes. -->
       <span

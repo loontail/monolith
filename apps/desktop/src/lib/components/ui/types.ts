@@ -640,6 +640,8 @@ export interface CardListProps extends Plain {
 
 export interface SettingRowProps extends Plain {
   label: string;
+  /** The label says that something is wrong. */
+  tone?: Tone;
   detail?: string | Snippet;
   detailTone?: Tone;
   icon?: IconComponent;

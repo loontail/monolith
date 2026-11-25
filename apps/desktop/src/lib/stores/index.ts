@@ -14,6 +14,7 @@ import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
+import type { ProfileId } from '$lib/runtime/types';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
@@ -21,6 +22,8 @@ import { ChatActionsStore } from './chatActions.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
+import { LimitsStore } from './limits.svelte';
+import { LinkStore } from './link.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
@@ -66,12 +69,30 @@ export const sessions = new SessionsStore(runtime, {
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
+  started: () => void accounts.reload(),
 });
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));
 }
-export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
+/** The sign-in of the CLI on screen: a new account, or an account again. */
+export const link: LinkStore = new LinkStore({
+  rt: runtime,
+  labels: () => accounts.live.map((v) => v.profile.label),
+  view: (id) => accounts.view(id),
+  changed: () => accounts.reload(),
+  done: (id, linked) => {
+    if (linked || accounts.view(id)?.signIn === 'identityChanged')
+      ui.openSettings('aiAccounts', { account: id });
+  },
+});
+export const accounts: AccountsStore = new AccountsStore({
+  rt: runtime,
+  link: () => link,
+  reloadSessions: () => app.reloadSessions(),
+});
+/** What the plan limits of the accounts come to. */
+export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
 /** What is wrong with the app itself. */
 export const problems = new ProblemStore({
@@ -110,11 +131,6 @@ export const attention = new AttentionStore({
         ? i18n.t('notify.limitReset', { account: label })
         : i18n.t('notify.limitResetModel', { account: label, model: window }),
     ),
-  expiryReported: (id, at) => {
-    const profile = app.chat(id)?.session.profileId;
-    const view = profile ? accounts.view(profile) : undefined;
-    if (view && view.loginExpiresAt !== at) void accounts.loadViews();
-  },
   cliChanged: () => void cli.load(),
 });
 sessions.observe(attention);
@@ -223,10 +239,8 @@ export const chatActions = new ChatActionsStore({
   openChat: (id, projectId) => ui.openChat(id, projectId),
 });
 
-/** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */
-export function addAccount(): void {
-  if (accounts.canAdd) {
-    ui.closeSearch();
-    accounts.openAdd();
-  } else ui.openSettings('aiAccounts');
+/** "Link an AI account" everywhere outside Settings: the dialog over its page. */
+export function linkAccount(then: ((id: ProfileId) => void) | null = null): void {
+  ui.openSettings('aiAccounts');
+  accounts.openLink(then);
 }

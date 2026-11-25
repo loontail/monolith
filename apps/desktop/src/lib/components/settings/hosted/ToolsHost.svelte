@@ -6,6 +6,7 @@
   import { EmptyState, Select } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts, app, library, ui } from '$lib/stores';
+  import AccountSelect from '../../accounts/AccountSelect.svelte';
   import AccountExtensions from '../../extensions/library/AccountExtensions.svelte';
   import SettingsPage from '../SettingsPage.svelte';
 
@@ -29,13 +30,7 @@
 <SettingsPage title={t('settings.nav.tools')}>
   {#snippet actions()}
     {#if live.length > 0}
-      <Select
-        label={t('settings.tools.account')}
-        value={library.profileId}
-        items={live.map((view) => ({ value: view.profile.id, label: view.profile.label }))}
-        onchange={(id) => void library.show(id, null, 'library')}
-        data-library-account
-      />
+      <AccountSelect value={library.profileId} onchange={(id) => void library.show(id, null, 'library')} />
       <Select
         label={t('library.project')}
         value={library.projectId ?? ''}

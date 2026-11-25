@@ -64,7 +64,7 @@ const VIEWS: Readonly<Partial<Record<SettingsSection, Pick<SettingsEntry, 'group
   aiAccounts: {
     group: 1,
     label: 'settings.nav.aiAccounts',
-    view: () => import('./hosted/AccountsHost.svelte'),
+    view: () => import('./accounts/AccountsPage.svelte'),
   },
   projects: {
     group: 2,

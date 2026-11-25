@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { defaultColor } from './accounts/model';
 import * as chats from './chats';
 import {
   AVATAR_COLORS,
@@ -34,12 +33,6 @@ describe('account colours', () => {
     expect(identityColor('#123456')).toBe('#123456');
     expect(identityColor('red; background: url(https://x)')).toBe('#3d4450');
     expect(identityColor('')).toBe('#3d4450');
-  });
-
-  it('go to new accounts in their order: the first one nobody has', () => {
-    expect(defaultColor([])).toBe(AVATAR_COLORS[0]);
-    expect(defaultColor([(AVATAR_COLORS[0] as string).toUpperCase()])).toBe(AVATAR_COLORS[1]);
-    expect(defaultColor([...AVATAR_COLORS])).toBe(AVATAR_COLORS[0]);
   });
 });
 
