@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::cli::Parsed;
+use crate::hook_frames;
 use crate::hooks::{CallEnv, HookEnv, Outcome, Runner};
 use crate::log::log;
 use crate::paths;
@@ -364,6 +365,31 @@ impl Session {
     pub fn fire(&self, event: &str, extra: Value) -> Vec<Outcome> {
         let payload = self.payload(event, extra);
         self.runner.run(event, &payload, &self.call_env(event), None)
+    }
+
+    /// [`Session::fire`], each run reported on the stream ([`hook_frames`]): its start before
+    /// the hooks run, its response when all have. `emit` writes a frame; `included` is
+    /// `--include-hook-events`.
+    pub fn fire_reported(&mut self, event: &str, extra: Value, included: bool, emit: &dyn Fn(&Value)) -> Vec<Outcome> {
+        if !hook_frames::reported(event, included) {
+            return self.fire(event, extra);
+        }
+        let payload = self.payload(event, extra);
+        let name = hook_frames::hook_name(event, &payload);
+        let ids: Vec<String> = self.runner.matching(event, &payload).iter().map(|_| self.rng.uuid()).collect();
+        for id in &ids {
+            let uuid = self.rng.uuid();
+            emit(&hook_frames::Run { id, event, name: &name, session: &self.session_id }.started(uuid));
+        }
+        let outs = self.runner.run(event, &payload, &self.call_env(event), None);
+        for (id, o) in ids.iter().zip(&outs) {
+            let uuid = self.rng.uuid();
+            let run = hook_frames::Run { id, event, name: &name, session: &self.session_id };
+            if let Some(frame) = run.outcome(uuid, o) {
+                emit(&frame);
+            }
+        }
+        outs
     }
 
     /// SessionEnd within the shared budget; hooks still running when it expires are left

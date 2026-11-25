@@ -1007,6 +1007,63 @@ fn purge_respects_profile_and_time_and_never_reuses_seqs() -> TestResult {
     Ok(())
 }
 
+/// CT-2: a hook may run in an idle chat (a settings change, a watched file); the chat list
+/// neither moves the chat nor dates it by that.
+#[test]
+fn a_hook_run_is_no_activity_of_its_chat() -> TestResult {
+    let store = seeded()?;
+    store.append_event(&mut event("s1", 5000, EventKind::UserPrompt))?;
+    store.append_event(&mut event("s3", 6000, EventKind::UserPrompt))?;
+    let filter = SessionFilter::default();
+    let before = store.list_sessions(&filter)?;
+    assert_eq!(session_ids(&before), ["s3", "s1", "s2"]);
+    assert_eq!(store.append_event(&mut event("s1", 7000, EventKind::HookRun))?, 2, "it is in the log");
+    // A chat that only ran hooks (at its start) has had no activity.
+    store.append_event(&mut event("s2", 7000, EventKind::HookRun))?;
+    assert_eq!(store.list_sessions(&filter)?, before);
+    // An `other` event of that name is one like any other.
+    store.append_event(&mut event("s1", 8000, EventKind::Other("hookRun".into())))?;
+    let rows = store.list_sessions(&filter)?;
+    assert_eq!(session_ids(&rows), ["s1", "s3", "s2"]);
+    assert_eq!((rows[0].last_event_at, rows[2].last_event_at), (Some(Timestamp(8000)), None));
+    Ok(())
+}
+
+/// CT-2: a chat's hook runs are trimmed to the newest ones; nothing else goes with them.
+#[test]
+fn a_kind_is_capped_to_its_newest_events() -> TestResult {
+    let store = seeded()?;
+    let keep = |n: u32| store.cap_kind(&sid("s1"), &EventKind::HookRun, n);
+    assert_eq!(keep(3)?, 0, "nothing stored yet");
+    // Two other events first, hook runs at 3 to 7, then one `other` of the same name and a
+    // reply; another chat's runs too.
+    index(&store, "s1", 1, "a prompt that stays")?;
+    store.append_event(&mut event("s1", 2, EventKind::AgentText))?;
+    for ts in 3..=7 {
+        store.append_event(&mut event("s1", ts, EventKind::HookRun))?;
+        store.append_event(&mut event("s3", ts, EventKind::HookRun))?;
+    }
+    store.append_event(&mut event("s1", 8, EventKind::Other("hookRun".into())))?;
+    store.append_event(&mut event("s1", 9, EventKind::AgentText))?;
+    let seqs =
+        |s: &str| -> Result<Vec<u64>> { Ok(store.events_after(&sid(s), 0, 100)?.iter().map(|e| e.seq).collect()) };
+    assert_eq!(keep(5)?, 0, "not more than that");
+    assert_eq!(keep(3)?, 2);
+    assert_eq!(seqs("s1")?, [1, 2, 5, 6, 7, 8, 9], "the oldest runs went");
+    assert_eq!(seqs("s3")?.len(), 5, "another chat keeps its own");
+    assert_eq!(keep(3)?, 0);
+    assert_eq!(store.cap_kind(&sid("s1"), &EventKind::Other("hookRun".into()), 1)?, 0, "another kind");
+    assert_eq!(keep(0)?, 3);
+    assert_eq!(seqs("s1")?, [1, 2, 8, 9]);
+    assert_eq!(store.search("stays", 10)?.len(), 1);
+    // The numbering goes on.
+    assert_eq!(store.append_event(&mut event("s1", 10, EventKind::HookRun))?, 10);
+    assert_eq!(store.last_seq(&sid("s1"))?, Some(10));
+    assert_eq!(store.cap_kind(&sid("nope"), &EventKind::HookRun, 0)?, 0);
+    assert_fts_consistent(&store)?;
+    Ok(())
+}
+
 // Performance (brief 10.5 3c: search across accounts in under 200 ms over 1 000 chats)
 
 struct Lcg(u64);

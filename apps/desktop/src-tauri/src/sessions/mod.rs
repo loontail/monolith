@@ -38,6 +38,7 @@ pub(crate) mod attach;
 pub(crate) mod branch;
 pub(crate) mod bypass;
 mod export;
+mod hooks;
 pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
@@ -69,6 +70,7 @@ pub struct LiveSession {
     timeline: Mutex<Option<Channel<Vec<Event>>>>,
     /// Open cards by id (for the store projection and `interaction_answer`).
     requests: Mutex<HashMap<RequestId, InteractionRequest>>,
+    hook_runs: hooks::HookRuns,
 }
 
 impl LiveSession {
@@ -263,6 +265,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             // W3-12: a branch's fork launch takes its fork point now; a fork the CLI did
             // not make is never tried again.
             EventKind::ProcessStarted | EventKind::TurnFailed => branch::note_fork_event(db, &live.id, &e)?,
+            EventKind::HookRun => live.hook_runs.stored(db, &live.id)?,
             _ => {}
         }
         // The images the event references (W2-09): indexed, then the chat's cap.
@@ -307,6 +310,7 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
         handle,
         timeline: Mutex::new(on_events),
         requests: Mutex::new(HashMap::new()),
+        hook_runs: hooks::HookRuns::default(),
     });
     rt.sessions.insert(Arc::clone(&live));
     tauri::async_runtime::spawn(pump(Arc::clone(rt), Arc::clone(&live), events));
