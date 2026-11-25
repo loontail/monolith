@@ -23,8 +23,10 @@ use crate::reach;
 pub const MAX_DEPTH: usize = 4;
 /// Folders visited at most (a huge tree stops early; the list says so).
 pub const MAX_VISITS: usize = 20_000;
-/// Folders a look for repositories on other computers visits at most, and how many it names.
-const FAR_VISITS: usize = 2_000;
+/// A look for repositories on other computers: levels, folders visited at most, and how many it
+/// names.
+const FAR_DEPTH: usize = 16;
+const FAR_VISITS: usize = 5_000;
 const MAX_FAR: usize = 100;
 /// Folders never entered, at any depth.
 pub const SKIPPED: &[&str] = &["node_modules", "target", ".venv", "venv", "__pycache__", "bower_components"];
@@ -138,7 +140,8 @@ struct Walk {
 }
 
 impl Walk {
-    fn new(folder: &Path, hidden: bool, enter: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Walk {
+    /// `enter` says which folders; hidden ones only with `hidden`.
+    fn new(folder: &Path, depth: usize, hidden: bool, enter: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Walk {
         let excluded: Arc<Mutex<Vec<Gitignore>>> =
             Arc::new(Mutex::new(nearest(folder).and_then(excludes).into_iter().collect()));
         let rules = Arc::clone(&excluded);
@@ -147,7 +150,7 @@ impl Walk {
         };
         let mut walker = ignore::WalkBuilder::new(folder);
         walker
-            .max_depth(Some(MAX_DEPTH))
+            .max_depth(Some(depth))
             .hidden(!hidden)
             .ignore(false)
             .git_global(false)
@@ -181,13 +184,13 @@ fn is_named(dir: &Path, names: &[&str]) -> bool {
 }
 
 /// The folders in the checkout at `top` whose repository is on another computer (relative, forward
-/// slashes), as far as a quick look finds them: submodules, and what is not ignored up to
-/// [`MAX_DEPTH`] levels deep. Git would look there when it lists changes.
+/// slashes), as far as a quick look finds them: submodules, and what is not ignored. Git would look
+/// there when it lists changes.
 pub fn far_repos(top: &Path) -> Vec<String> {
     let far = |dir: &Path| std::fs::symlink_metadata(dir.join(".git")).is_ok() && reach::check(dir, None).is_err();
     let mut out: BTreeSet<String> =
         submodule_paths(top).into_iter().filter(|p| far(&top.join(crate::native_path(p)))).collect();
-    for dir in Walk::new(top, true, |dir| !is_named(dir, &[".git"])).take(FAR_VISITS) {
+    for dir in Walk::new(top, FAR_DEPTH, true, |dir| !is_named(dir, &[".git"])).take(FAR_VISITS) {
         if far(&dir)
             && let Ok(rel) = dir.strip_prefix(top)
         {
@@ -200,7 +203,7 @@ pub fn far_repos(top: &Path) -> Vec<String> {
 
 /// [`find_repos`] without the folders `skip` names: they are not entered or listed.
 pub fn find_repos_except(folder: &Path, skip: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Found {
-    let walk = Walk::new(folder, false, move |dir| !is_named(dir, SKIPPED) && !skip(dir));
+    let walk = Walk::new(folder, MAX_DEPTH, false, move |dir| !is_named(dir, SKIPPED) && !skip(dir));
     let mut found = Found::default();
     let mut visits = 0usize;
     // Submodule paths of each repository seen so far (absolute, lowercased on Windows).
@@ -343,10 +346,11 @@ mod tests {
         lead("[n]", ".git", "gitdir: //192.0.2.120/share/x\n");
         lead(".hid/den", ".git", "gitdir: //192.0.2.121/share/x\n");
         lead("common", ".git/commondir", "//192.0.2.122/share/x\n");
+        lead("de/e/e/e/e/e/ep", ".git", "gitdir: //192.0.2.125/share/x\n");
         lead("a/b/c/d/e/sub", ".git", "gitdir: //192.0.2.123/share/x\n");
         // Ignored: git does not look there either.
         lead("target/n", ".git", "gitdir: //192.0.2.124/share/x\n");
-        assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common"]);
+        assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common", "de/e/e/e/e/e/ep"]);
         let started = std::time::Instant::now();
         let paths = |changes: Vec<String>| changes.into_iter().filter(|p| !p.starts_with("near/")).collect::<Vec<_>>();
         for coarse in [false, true] {
