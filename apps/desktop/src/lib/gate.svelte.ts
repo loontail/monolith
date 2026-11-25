@@ -38,8 +38,10 @@ export class Gate {
   show(): void {
     this.#since = this.#now();
     clearTimeout(this.#timer);
-    this.armed = this.#ms <= 0;
-    if (!this.armed) this.#timer = setTimeout(() => (this.armed = true), this.#ms);
+    // An effect that shows it must not depend on `armed`.
+    const open = this.#ms <= 0;
+    this.armed = open;
+    if (!open) this.#timer = setTimeout(() => (this.armed = true), this.#ms);
   }
 
   /** The button went: nothing is taken until it is shown again. */
