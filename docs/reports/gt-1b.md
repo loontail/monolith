@@ -23,7 +23,7 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2a
 | Undo matrix: 32 operations (and a rebase, an outside commit, switch and merge, a first commit) from a work tree with a change, a staged file, a new file and CRLF; Undo gives back every byte of files, index, refs, stash list and HEAD, Redo the operation's result, Undo again | `git/tests/undo.rs` |
 | Line picks: 20 random files (CRLF, no final newline, non-UTF-8, autocrlf) stage, unstage block by block equal `git add`, discard equals the index | `patch.rs` |
 | No hook outside an operation's list runs; no program of a submodule runs (also with the user's `submodule.recurse`) | `programs.rs` |
-| After the review fixes (main 838fa2d merged): `check.ps1 -Fast`; `cargo test -p monolith-git -p monolith-desktop`; `vitest run` | all 8 PASS (466 s); git 260, desktop 494; 1996 |
+| After the review fixes and main e4866d6 (AS-1) merged: `check.ps1 -Fast`; `cargo test -p monolith-git -p monolith-desktop -p monolith-store`; `vitest run` | all 8 PASS (408 s); git 260, desktop 526 (1 ignored: BR-2's helper process, started by another test), store 52; 2079 |
 | Live, dev app with fake-claude and fake-git-tools (ports 1560, 9306), real IPC over CDP: stage all, commit, Undo with the draft, Redo, a hook asked then run, discard asked, undone byte for byte, an answer to no question refused, push `notBuilt`, the old `git_stage` | all passed; the log names operations only, no file of the data root holds the commit message; processes stopped, data deleted |
 
 ## Deviations
@@ -75,3 +75,4 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2a
 
 - `main` 2aaf6e1 (GP-1 landed) merged without conflicts. The GP-1 code that landed is the code merged here before (183c6b3), so the merge only brought gp-1's report: no code, IPC type or binding changed, and nothing of this package was waiting on it. GP-1's follow-ups for this package are already in place: `Config::risky` with acceptance by key and `sha` in `git_folders.programs` (`programs.rs`), and `follow_tool_env` after an operation that may assign (`ops.rs`). `push_plan`, `note_failure` and `note_success` belong to gt-3.
 - `check.ps1 -Fast` after the merge: all 8 steps PASS (517 s). The old product name is absent (`git grep -i` is empty).
+- `main` e4866d6 (AS-1 and BR-2 landed) merged after the review fixes: one conflict, the imports of `src-tauri/store.rs` (this package's `Timestamp` and `JournalRow` beside main's `path_key`); no new migration, bindings up to date after the merge.
