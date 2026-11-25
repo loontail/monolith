@@ -15,7 +15,7 @@ import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import { later, type MockArea } from './registry';
 import { Script } from './script';
-import { initScript } from './session';
+import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 
@@ -28,7 +28,14 @@ export const ATLAS = 'atlas';
 export const LOONTAIL = 'loontail-launcher';
 export const BILLING = 'billing-api';
 export const ADMIN = 'web-admin';
-const folder = (project: string): string => `C:\\src\\${project}`;
+/** Their folders, as the picture has them; the core lists projects by folder, so this is their order. */
+const FOLDERS: Readonly<Record<string, string>> = {
+  [ATLAS]: 'C:\\src\\atlas',
+  [LOONTAIL]: 'C:\\src\\loontail',
+  [BILLING]: 'C:\\work\\billing-api',
+  [ADMIN]: 'C:\\work\\web-admin',
+};
+const folder = (project: string): string => FOLDERS[project] ?? `C:\\src\\${project}`;
 
 /** The accounts, by the letter of their avatar. */
 export const ACCOUNT = { P: 'refpersonal', W: 'refwork', C: 'refclient' } as const;
@@ -801,13 +808,24 @@ function currency(): InteractionRequest {
   );
 }
 
+/**
+ * The MCP servers of atlas's chats, as the picture's Context has them: the database wants its
+ * sign-in again (the amber dot on the Context button), a plugin's server failed.
+ */
+const ATLAS_SERVERS: InitServers = [
+  { name: 'issue-tracker', status: 'connected' },
+  { name: 'browser', status: 'connected' },
+  { name: 'database', status: 'needs-auth' },
+  { name: 'plugin:ui-kit:design-bridge', status: 'failed' },
+];
+
 /** A chat whose process runs: its history ends `secondsAgo`. */
 function running(world: MockWorld, id: string): MockSession {
   const s = world.session(world.chat(id));
   s.running = true;
   s.options = { ...s.options, model: 'opus', effort: 'medium', permissionMode: 'default' };
   const project = world.project(s.chat.projectId)?.path ?? '';
-  s.record(initScript(id, true, project));
+  s.record(initScript(id, true, project, s.chat.projectId === ATLAS ? ATLAS_SERVERS : undefined));
   return s;
 }
 

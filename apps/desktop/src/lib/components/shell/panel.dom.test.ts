@@ -7,8 +7,10 @@ import type { TabRef } from '$lib/layout/strip';
 import { app, layout, ui } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
+import { runAction } from './actions';
 import Frame from './fixtures/Frame.svelte';
 import { PANELS } from './registry';
+import SideBar from './SideBar.svelte';
 
 const inTab = () => all('#tab [data-panel-button]').map((el) => el.dataset.panelButton);
 const inPanel = () => all('[data-panel] [data-panel-button]').map((el) => el.dataset.panelButton);
@@ -182,5 +184,40 @@ describe('the panel', () => {
     edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
     expect(layout.panelWidth).toBe(392);
+  });
+});
+
+describe('the keys that hide a side', () => {
+  it('leave the focus of the panel on its button', async () => {
+    layout.openPanel('files');
+    show(Frame, {});
+    await settle();
+    const inside = document.createElement('input');
+    $('[data-panel]').append(inside);
+    inside.focus();
+    runAction('rightSide');
+    await settle();
+    expect([panel(), document.activeElement]).toEqual([null, button('files')]);
+    // Reopened, the focus stays where it is.
+    runAction('rightSide');
+    await settle();
+    expect([panel(), document.activeElement]).toEqual(['files', button('files')]);
+  });
+
+  it('leave the focus of the side bar on the title bar’s toggle', async () => {
+    const toggle = document.createElement('button');
+    toggle.dataset.sideToggle = '';
+    document.body.append(toggle);
+    app.loaded = app.chatsRead = app.projectsRead = true;
+    layout.setSideBar(true);
+    show(SideBar, {});
+    await settle();
+    $('[data-side-row="settings"]').focus();
+    runAction('leftSide');
+    expect([layout.sideBar, document.activeElement]).toEqual([false, toggle]);
+    // Shown again, nothing moves the focus.
+    runAction('leftSide');
+    expect([layout.sideBar, document.activeElement]).toEqual([true, toggle]);
+    app.loaded = app.chatsRead = app.projectsRead = false;
   });
 });

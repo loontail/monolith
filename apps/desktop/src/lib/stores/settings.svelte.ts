@@ -42,8 +42,6 @@ export class SettingsStore {
   /** Settings, Appearance: the text size and the code font (design-system.md 2.5). */
   textSize = $state<TextSize>(DEFAULT_TEXT_SIZE);
   codeFont = $state<CodeFont>(DEFAULT_CODE_FONT);
-  /** The profile new chats start with (an identity choice; brief 3.5). */
-  defaultProfile = $state<string | null>(null);
   /** "Show thinking summaries" (E1; default on): chats ask for them from their next start. */
   thinkingSummaries = $state(true);
   /** The shell new terminals start (W3-15; 'auto': PowerShell 7, Windows PowerShell, cmd). */
@@ -56,7 +54,7 @@ export class SettingsStore {
   notifyLimitResets = $state(true);
   /** "Keep working in the tray" (ADR 0027); the core knows the default of this build. */
   keepInTray = $state(true);
-  /** The last failed save, shown among the title bar warnings until a save succeeds. */
+  /** The last failed save, a problem in the strip over the content until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
 
@@ -69,23 +67,20 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, size, font, profile, thinking, shell, needsYou, finished, limits, tray] =
-        await Promise.all([
-          this.#api.settingsGet('ui.theme'),
-          this.#api.settingsGet('ui.textSize'),
-          this.#api.settingsGet('ui.codeFont'),
-          this.#api.settingsGet('ui.defaultProfile'),
-          this.#api.settingsGet('chat.thinkingSummaries'),
-          this.#api.settingsGet('terminal.defaultShell'),
-          this.#api.settingsGet('notifications.needsYou'),
-          this.#api.settingsGet('notifications.finished'),
-          this.#api.settingsGet('notifications.limitResets'),
-          this.#api.settingsGet('window.keepInTray'),
-        ]);
+      const [theme, size, font, thinking, shell, needsYou, finished, limits, tray] = await Promise.all([
+        this.#api.settingsGet('ui.theme'),
+        this.#api.settingsGet('ui.textSize'),
+        this.#api.settingsGet('ui.codeFont'),
+        this.#api.settingsGet('chat.thinkingSummaries'),
+        this.#api.settingsGet('terminal.defaultShell'),
+        this.#api.settingsGet('notifications.needsYou'),
+        this.#api.settingsGet('notifications.finished'),
+        this.#api.settingsGet('notifications.limitResets'),
+        this.#api.settingsGet('window.keepInTray'),
+      ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (size.status === 'ok') this.textSize = parseTextSize(size.data) ?? DEFAULT_TEXT_SIZE;
       if (font.status === 'ok') this.codeFont = parseCodeFont(font.data) ?? DEFAULT_CODE_FONT;
-      if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
       if (thinking.status === 'ok' && typeof thinking.data === 'boolean')
         this.thinkingSummaries = thinking.data;
       if (shell.status === 'ok') this.defaultShell = parseShell(shell.data) ?? 'auto';
