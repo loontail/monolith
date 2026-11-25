@@ -186,6 +186,8 @@ export const scenes = {
   // ---- First steps ----
   ...both('first-steps', 'empty,cli-missing', (page) => pause(page, 900)),
   ...both('first-steps-old', 'empty,cli-old', (page) => pause(page, 900)),
+  // New enough, but the launches cannot start it: it says why, not "old".
+  ...both('first-steps-unusable', 'empty,about-unusable', (page) => pause(page, 900)),
   'first-steps-row': checked('first-steps-row', 'empty,cli-missing', async (page) => {
     await pause(page, 900);
     const steps = await page.locator('[data-step]').evaluateAll((all) => all.map((el) => el.dataset.step));
