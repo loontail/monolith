@@ -1,0 +1,270 @@
+// The tab strip (docs/design/redesign/shell.md 2.3): its tabs, the keys along it, closing, and its
+// menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { targetId, type TabTarget } from '$lib/layout/strip';
+import { app, layout, ui } from '$lib/stores';
+import { chat, project } from '$lib/testing';
+import { files, untitled } from '$lib/workspace/files';
+import TabStrip from './TabStrip.svelte';
+
+const tabs = () => all('[role="tab"]');
+const ids = () => tabs().map((el) => el.dataset.tabId);
+const tab = (id: string) => {
+  const el = tabs().find((t) => t.dataset.tabId === id);
+  if (!el) throw new Error(`no tab ${id}`);
+  return el;
+};
+const active = () => tabs().find((el) => el.getAttribute('aria-selected') === 'true')?.dataset.tabId;
+const focused = () => (document.activeElement as HTMLElement | null)?.dataset.tabId;
+const stops = () =>
+  tabs()
+    .filter((el) => el.tabIndex === 0)
+    .map((el) => el.dataset.tabId);
+
+const target = (path: string): TabTarget => ({
+  scope: { kind: 'project', id: 'p1' },
+  base: 'C:\\src\\p1',
+  path,
+});
+const openFile = (path: string, keep = true) =>
+  layout.open(
+    {
+      id: targetId('file', target(path)),
+      kind: 'file',
+      title: path.split('/').at(-1) ?? '',
+      target: target(path),
+    },
+    { keep },
+  );
+const A = targetId('file', target('a/lib.rs'));
+
+beforeEach(async () => {
+  app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+  app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' })];
+  ui.openChat('c1', 'p1');
+  layout.openGit('p1');
+  openFile('a/lib.rs');
+  layout.activate('chat');
+  show(TabStrip, {});
+  await settle();
+});
+afterEach(async () => {
+  await cleanup();
+  layout.forceClose(layout.tabs.map((t) => t.id));
+  if (layout.chatId) layout.dropChat(layout.chatId);
+  untitled.forget(['file:untitled:1']);
+  app.projects = [];
+  app.sessions = [];
+});
+
+describe('a tab', () => {
+  it('stands in its order, named with what its mark says', async () => {
+    expect(ids()).toEqual(['chat', 'git:p1', A]);
+    expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime');
+    expect(tab('chat').dataset.tip).toBe('Map the runtime, atlas');
+    expect(tab('git:p1').getAttribute('aria-label')).toBe('Git: atlas');
+    expect(tab(A).dataset.tip).toBe('C:\\src\\p1\\a\\lib.rs');
+    app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { openInteractions: 1 })];
+    await settle();
+    expect(tab('chat').getAttribute('aria-label')).toBe('Map the runtime, Needs you');
+    expect(tab('chat').dataset.tabMark).toBe('needsYou');
+    app.sessions = [chat('c1', 'p1', { status: { state: 'exited' }, title: 'x' }, 0, { interrupted: true })];
+    await settle();
+    expect(tab('chat').getAttribute('aria-label')).toBe('x, Interrupted: Monolith closed during its turn');
+  });
+
+  it('is activated by a click, and kept by a double click', async () => {
+    openFile('b.rs', false);
+    layout.activate('chat');
+    await settle();
+    const b = targetId('file', target('b.rs'));
+    expect(tab(b).querySelector('.italic')).toBeTruthy();
+    await click(tab(b));
+    expect(active()).toBe(b);
+    tab(b).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(tab(b).querySelector('.italic')).toBeNull();
+  });
+
+  it('closes by its mark, which the chat’s tab does not have', async () => {
+    expect(tab('chat').querySelector('[data-tab-close]')).toBeNull();
+    const close = tab('git:p1').querySelector<HTMLElement>('[data-tab-close]');
+    expect(close?.getAttribute('aria-label')).toBe('Close Git: atlas');
+    expect(close?.tabIndex).toBe(-1);
+    await click(close as HTMLElement);
+    expect(ids()).toEqual(['chat', A]);
+    // It closed without coming on screen first.
+    expect(active()).toBe('chat');
+  });
+
+  it('closes by the middle button, the chat’s never', async () => {
+    for (const id of ['git:p1', 'chat'])
+      tab(id).dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    await settle();
+    expect(ids()).toEqual(['chat', A]);
+  });
+
+  it('says that its file is not saved, and stays until the user has answered', async () => {
+    layout.openUntitled('p1');
+    untitled.set('file:untitled:1', 'notes');
+    await settle();
+    const name = tab('file:untitled:1');
+    expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
+    expect(name.dataset.tabDirty).toBe('true');
+    // The dot stands where the close mark does, on a tab that is not active too: the name keeps
+    // the room of both.
+    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
+    expect(room(name)).toBe(true);
+    layout.activate('chat');
+    await settle();
+    expect([room(name), room(tab(A))]).toEqual([true, false]);
+    layout.activate('file:untitled:1');
+    await settle();
+    await click(name.querySelector('[data-tab-close]') as HTMLElement);
+    expect(ids()).toContain('file:untitled:1');
+    expect(untitled.asking.map((t) => t.id)).toEqual(['file:untitled:1']);
+    untitled.answer(false);
+    expect(ids()).toContain('file:untitled:1');
+    layout.close('file:untitled:1');
+    untitled.answer(true);
+    await settle();
+    expect(ids()).not.toContain('file:untitled:1');
+    expect(untitled.text('file:untitled:1')).toBe('');
+    expect(files.prompt).toBeNull();
+  });
+
+  it('is told apart from another file of its name by a folder', async () => {
+    openFile('b/lib.rs');
+    await settle();
+    expect(tab(A).getAttribute('aria-label')).toBe('lib.rs a');
+    expect(tab(targetId('file', target('b/lib.rs'))).getAttribute('aria-label')).toBe('lib.rs b');
+  });
+});
+
+describe('the keys', () => {
+  it('move along the strip, one tab stop, and activate', async () => {
+    expect(stops()).toEqual(['chat']);
+    tab('chat').focus();
+    await press('ArrowRight');
+    expect([focused(), active()]).toEqual(['git:p1', 'chat']);
+    expect(stops()).toEqual(['git:p1']);
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(focused()).toBe(A);
+    await press('Home');
+    expect(focused()).toBe('chat');
+    await press('End');
+    await press('Enter');
+    expect(active()).toBe(A);
+    await press('ArrowLeft');
+    await press(' ');
+    expect(active()).toBe('git:p1');
+  });
+
+  it('close with Delete, and the focus goes to what comes on screen', async () => {
+    tab('git:p1').focus();
+    await press('Enter');
+    await press('Delete');
+    expect([ids(), active(), focused()]).toEqual([['chat', A], 'chat', 'chat']);
+    await press('Delete');
+    expect(ids()).toEqual(['chat', A]);
+  });
+
+  it('leave chords to the window', async () => {
+    tab('chat').focus();
+    const event = await press('ArrowRight', { ctrlKey: true });
+    expect([event.defaultPrevented, focused()]).toEqual([false, 'chat']);
+  });
+
+  it('keep a preview with Enter', async () => {
+    openFile('b.rs', false);
+    await settle();
+    tab(targetId('file', target('b.rs'))).focus();
+    await press('Enter');
+    expect(layout.tabs.at(-1)?.preview).toBe(false);
+  });
+});
+
+describe('too many tabs', () => {
+  it('fade the edge that has tabs beyond it', async () => {
+    const list = $('[data-tab-strip]');
+    Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
+    // happy-dom lays nothing out, so it would keep the strip unscrolled.
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    const fades = async (to: number) => {
+      list.scrollLeft = to;
+      list.dispatchEvent(new Event('scroll'));
+      await settle();
+      return (['l', 'r'] as const).filter((edge) =>
+        [...list.classList].some((name) => name.startsWith(`mask-${edge}-from-`)),
+      );
+    };
+    expect(await fades(0)).toEqual(['r']);
+    expect(await fades(200)).toEqual(['l', 'r']);
+    expect(await fades(600)).toEqual(['l']);
+  });
+});
+
+describe('the temporary tab', () => {
+  it('stands last with a close mark, and goes with the next one', async () => {
+    layout.showInbox();
+    await settle();
+    expect([ids().at(-1), active()]).toEqual(['inbox', 'inbox']);
+    expect(tab('inbox').dataset.tip).toBeUndefined();
+    await click(tab('inbox').querySelector('[data-tab-close]') as HTMLElement);
+    expect([ids(), active()]).toEqual([['chat', 'git:p1', A], 'chat']);
+    layout.showInbox();
+    layout.showNew();
+    await settle();
+    expect(ids()).toEqual(['chat', 'git:p1', A, 'new']);
+    await click(tab(A));
+    expect(ids()).toEqual(['chat', 'git:p1', A]);
+  });
+
+  it('is the first one while no chat is open, without a close mark', async () => {
+    layout.dropChat('c1');
+    await settle();
+    expect(ids()[0]).toBe('new');
+    expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
+  });
+});
+
+describe('the menu of a right click', () => {
+  const rightClick = async (id: string) => {
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    tab(id).dispatchEvent(event);
+    await settle();
+    return event;
+  };
+  const words = () => all('[role="menuitem"]').map((el) => el.textContent?.trim());
+
+  it('closes this tab, others, and those to the right; a file has its path', async () => {
+    await rightClick('git:p1');
+    expect(words()).toEqual(['Close', 'Close others', 'Close to the right']);
+    await press('Escape');
+    await rightClick(A);
+    expect(words()).toEqual(['Close', 'Close others', 'Close to the right', 'Copy path']);
+    await click(all('[role="menuitem"]')[1] as HTMLElement);
+    expect(ids()).toEqual(['chat', A]);
+  });
+
+  it('is not there for the chat', async () => {
+    const event = await rightClick('chat');
+    expect(event.defaultPrevented).toBe(true);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+});
+
+it('every tab keeps the window from being dragged', () => {
+  // Tauri's `deep` drag region leaves out what has a role of its own.
+  for (const el of tabs()) expect(el.getAttribute('role')).toBe('tab');
+  expect($('[role="tablist"]').getAttribute('aria-label')).toBe('Open tabs');
+});

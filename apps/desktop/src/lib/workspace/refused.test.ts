@@ -140,7 +140,10 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
       error: { kind: 'platform', code: null, message: 'no such folder' },
       revision: 0,
     };
-    expect(gitText()).toContain(i18n.t('shell.git.failed', { reason: 'no such folder' }));
+    expect(gitText()).toContain(i18n.t('shell.git.failed'));
+    // What was said is the detail, folded away: no raw message in the sentence.
+    expect(gitText()).not.toContain('no such folder');
+    expect(gitText()).toContain(i18n.t('ui.details'));
     expect(gitText()).toContain(again);
     repoList();
     expect(gitText()).toContain(i18n.t('shell.git.none'));

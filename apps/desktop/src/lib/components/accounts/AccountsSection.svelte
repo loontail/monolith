@@ -32,7 +32,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import type { Slot } from '$lib/slots';
-  import { accounts, settings, ui } from '$lib/stores';
+  import { accounts, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
@@ -42,7 +42,6 @@
 
   let { badges = ACCOUNT_ROW_BADGES }: { badges?: Slot<AccountRowProps> } = $props();
   const t = i18n.t;
-  let current = $derived(accounts.defaultView(settings.defaultProfile)?.profile ?? null);
   let list = $derived(accounts.list);
   let live = $derived(accounts.canAdd);
 
@@ -139,13 +138,6 @@
             )}
           >
             <span class="truncate">{view.profile.label}</span>
-            {#if current?.id === view.profile.id}
-              <span
-                class="shrink-0 rounded-full border border-line px-1.5 py-px text-caption font-normal text-muted"
-              >
-                {t('settings.accounts.default')}
-              </span>
-            {/if}
             {#each badges as badge (badge.id)}
               <badge.component {view} />
             {/each}

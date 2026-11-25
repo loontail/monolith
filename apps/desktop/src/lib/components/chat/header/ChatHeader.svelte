@@ -1,0 +1,120 @@
+<script lang="ts">
+  // The header of a chat (docs/design/redesign/chat.md 2.2; the account chip and the new menu are the
+  // accounts' and CH-4's): its title, renamed in place with F2, a double click or the menu, the branch
+  // of its worktree, and the chat menu. The four panel buttons are the shell's.
+  import { tick } from 'svelte';
+  import { Input, Tip } from '$lib/components/ui';
+  import { Branch } from '$lib/components/ui/icons';
+  import { TitleEdit } from '$lib/chat/titleEdit.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
+  import { modalOpen } from '$lib/keys/modal';
+  import { plainTitle } from '$lib/layout/title';
+  import { layout, sessions, worktrees } from '$lib/stores';
+  import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import { cn } from '$lib/utils';
+  import HeaderBar from '../../shell/HeaderBar.svelte';
+  import ChatMenu from './ChatMenu.svelte';
+
+  interface Props {
+    chat: SessionListItem;
+    session: LiveSession | undefined;
+    visible: boolean;
+  }
+
+  let { chat, session, visible }: Props = $props();
+  const t = i18n.t;
+
+  const edit = new TitleEdit();
+  let field: HTMLInputElement | null = $state(null);
+
+  let title = $derived(session?.title ?? chat.session.title);
+  let shown = $derived(plainTitle(title));
+
+  let worktreeId = $derived(chat.session.worktreeId ?? null);
+  $effect(() => {
+    if (worktreeId) void worktrees.ensure();
+  });
+  let worktree = $derived(worktrees.get(worktreeId));
+  let removed = $derived(!!worktree?.removedAt);
+
+  async function rename(): Promise<void> {
+    if (!sessions.available) return;
+    edit.begin(title);
+    await tick();
+    field?.focus();
+    field?.select();
+  }
+
+  async function save(): Promise<void> {
+    // Esc (or a save already done) ended the edit; the blur of the field that goes must not save.
+    const next = edit.commit(title);
+    if (next !== null) await sessions.rename(chat.session.id, next);
+  }
+
+  function fieldKeys(event: KeyboardEvent): void {
+    if (event.key === 'Enter') void save();
+    else if (event.key === 'Escape') edit.cancel();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // F2, while the chat is on screen and no field has the focus.
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key !== 'F2' || event.defaultPrevented || !visible || modalOpen()) return;
+    if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    const at = event.target instanceof Element ? event.target : null;
+    if (at?.closest('input, textarea, [contenteditable="true"], [data-own-esc]')) return;
+    // Beside a page the keys are the column's that has the focus.
+    if (layout.active.kind !== 'chat' && !at?.closest('[data-center-view="chat"]')) return;
+    event.preventDefault();
+    void rename();
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<HeaderBar>
+  {#if edit.editing}
+    <Input
+      bind:ref={field}
+      bind:value={edit.draft}
+      size="xs"
+      class="max-w-[480px]"
+      aria-label={t('shell.chat.title')}
+      maxlength={200}
+      onkeydown={fieldKeys}
+      onblur={() => void save()}
+    />
+  {:else}
+    <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename it, too) -->
+    <span
+      class={cn('min-w-10 truncate', shown ? 'font-semibold' : 'text-muted')}
+      ondblclick={() => void rename()}
+      data-chat-title
+    >
+      {shown || t('shell.tab.new')}
+    </span>
+  {/if}
+  {#if worktree}
+    <Tip text={removed ? t('shell.chat.worktreeRemoved') : worktree.path}>
+      {#snippet children({ props })}
+        <span
+          {...props}
+          class={cn(
+            'flex max-w-40 min-w-0 items-center gap-1.5 text-label text-muted',
+            removed && 'line-through',
+          )}
+          data-worktree-badge={removed ? 'removed' : 'live'}
+        >
+          <Branch size={14} class="shrink-0" />
+          <span class="truncate">{worktree.branch.split('/').at(-1)}</span>
+        </span>
+      {/snippet}
+    </Tip>
+  {/if}
+  {#snippet end()}
+    <ChatMenu {chat} {session} rename={() => void rename()} />
+  {/snippet}
+</HeaderBar>

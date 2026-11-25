@@ -6,11 +6,7 @@ import { area } from './area';
 export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.add': 'Add account',
   'account.addMenu': 'Add account…',
-  'account.menuFor': 'Account menu: {label}, {state}',
-  'account.footerLabel': 'Default for new chats',
   'account.signedIn': 'Signed in',
-  'account.settings': 'Settings',
-  'account.about': 'About Monolith',
   'account.signIn': 'Sign in',
   'account.signInAgain': 'Sign in again',
   'account.edit': 'Rename and colour…',
@@ -56,7 +52,6 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.reason.project': 'Project default',
   'account.reason.rule': 'Folder rule {pattern}',
   'account.reason.recent': 'Last used in this project',
-  'account.reason.default': 'Default for new chats',
   'account.reason.first': 'First signed-in account',
   'account.contradiction.project':
     '“{project}” is set to use {expected}. This chat will run under {picked} and its data terms.',
@@ -101,13 +96,6 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
     'This chat’s account was removed with its folder, so the chat cannot be resumed.',
   'account.terminal.loading': 'Reading the chat…',
   'account.terminal.error': 'The command could not be read: {message}',
-
-  // The footer overview (profiles.md 3.8): identities, never capacity.
-  'account.footer.accounts': 'Accounts',
-  'account.footer.newChatsUse': 'New chats use',
-  'account.footer.working': '{count} working',
-  'account.footer.needsYou': '{count} need you',
-  'account.footer.idle': 'No chats running',
 
   // Settings › AI accounts › Folder rules (profiles.md 3.6).
   'account.rules.title': 'Folder rules',

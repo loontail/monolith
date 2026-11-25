@@ -30,7 +30,6 @@ describe('SettingsStore', () => {
     expect(DEFAULT_THEME).toBe('dark');
     expect(store.textSize).toBe('normal');
     expect(store.codeFont).toBe('geistMono');
-    expect(store.defaultProfile).toBeNull();
     const switches: [SettingKey, boolean][] = [
       ['notifications.needsYou', true],
       ['notifications.finished', false],
@@ -51,7 +50,6 @@ describe('SettingsStore', () => {
       'ui.theme': 'light',
       'ui.textSize': 'Large',
       'ui.codeFont': 'consolas',
-      'ui.defaultProfile': 3,
       'ui.keymap': ['Ctrl+KeyK'],
       'chat.defaultPermission': 'bypassPermissions',
       'chat.archiveAfterDays': 1,
@@ -66,7 +64,6 @@ describe('SettingsStore', () => {
     expect(settingsGetAll).toHaveBeenCalledTimes(1);
     expect(store.loaded).toBe(true);
     expect([store.theme, store.textSize, store.codeFont]).toEqual(['light', 'normal', 'consolas']);
-    expect(store.defaultProfile).toBeNull();
     expect(store.get('ui.keymap')).toEqual({});
     expect(store.get('chat.defaultPermission')).toBe('default');
     expect(store.get('chat.archiveAfterDays')).toBe(30);
