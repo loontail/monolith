@@ -51,4 +51,4 @@ Branch `task/ai-4`; main was still cf29ba1 at the end (nothing to merge). Spec: 
 ## Follow-ups
 
 - Merge with AI-1: its `sessions.activity.agentsRunning(id)` replaces `agentsIn` in `AppShell` and `attention/model.ts`; AI-1 owns B2.
-- After DS-1: its codemod over `components/settings/general/`, `QuitDialog.svelte`. AS-1 draws the rows and the dialog; FE-3: `flushForQuit` and `files.unsafe` leave out texts a draft holds; PC-2 drops `verifiedVersion` from `cli_status`.
+- Merge with PC-1: `limits.rs` takes `now` from `monolith_agent::bus`. After DS-1: its codemod over `components/settings/general/`, `QuitDialog.svelte`. AS-1 draws the rows and the dialog; FE-3: `flushForQuit` and `files.unsafe` leave out texts a draft holds; PC-2 drops `verifiedVersion` from `cli_status`.
