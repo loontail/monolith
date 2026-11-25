@@ -28,7 +28,7 @@ const MAX_KEYS: usize = 64;
 const MAX_PUBLIC: u64 = 16 << 10;
 
 /// The host keys the hosts publish themselves, by their SHA-256 fingerprints (the hosts' own
-/// documentation, 2026-11): a scanned key with one of these is marked as theirs.
+/// documentation, read again on 2026-11-25): a scanned key with one of these is marked as theirs.
 const PUBLISHED: &[(&str, &[&str])] = &[
     (
         "github.com",
@@ -70,7 +70,7 @@ fn publisher(host: &str) -> &str {
     match host {
         "ssh.github.com" => "github.com",
         "altssh.gitlab.com" => "gitlab.com",
-        "altssh.bitbucket.org" => "bitbucket.org",
+        "altssh.bitbucket.org" | "ssh.bitbucket.org" => "bitbucket.org",
         "vs-ssh.visualstudio.com" => "ssh.dev.azure.com",
         other => other,
     }
