@@ -18,7 +18,6 @@
   };
   const runtimeText: Record<string, MessageKey> = {
     bridgeUnavailable: 'warning.runtime.bridgeUnavailable',
-    relayMissing: 'warning.runtime.relayMissing',
     bundledConptyMissing: 'warning.runtime.bundledConptyMissing',
     providerVariablesIgnored: 'warning.runtime.providerVariablesIgnored',
     parentSessionMarkers: 'warning.runtime.parentSessionMarkers',

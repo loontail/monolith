@@ -230,8 +230,8 @@ fn read_stderr(file: File, tail: Arc<Mutex<Tail>>) {
 }
 
 /// T10: the chat started under another identity pin of its profile than the one it has
-/// now (the stored fingerprints only; nothing new is read). A chat stored before the
-/// fingerprint existed has none and is not refused.
+/// now (the stored fingerprints only; nothing new is read). A chat of a profile without a
+/// pin has none and is not refused.
 fn identity_changed(start: &StartSession) -> bool {
     match (&start.session.started_identity, &start.profile.identity_pin) {
         (Some(started), Some(pin)) => crate::identity::pin_fingerprint(pin) != *started,
@@ -477,7 +477,7 @@ impl ChatShared {
         extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
-        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode, Some(&choices)).await?;
+        let prepared = self.adapter.prepare(&req, &extra, settings_ultracode, Some(&choices)).await?;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
         // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
         // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
@@ -621,7 +621,6 @@ impl ChatShared {
                 "profileId": req.start.profile.id,
                 "exe": cli.exe,
                 "cliVersion": cli.version.to_string(),
-                "transport": "streamJson",
                 "vendorSessionId": vendor_id,
                 "resumed": resumed,
                 "cwd": cwd,
@@ -682,11 +681,10 @@ impl ChatShared {
         (mode.to_string(), events)
     }
 
-    /// Managed `allowManagedPermissionRulesOnly` (configured, or in the policy of the latest
-    /// launch): cards offer no rule-saving options (B2 HOOK-37, SET-25).
+    /// Managed `allowManagedPermissionRulesOnly` in the policy of the latest launch: cards
+    /// offer no rule-saving options (B2 HOOK-37, SET-25).
     pub(super) fn rules_only(&self) -> bool {
-        self.options.managed_rules_only
-            || lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
+        lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
     }
 
     pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {
@@ -1103,7 +1101,7 @@ async fn run(
     shared: Arc<ChatShared>,
     proc: Arc<Proc>,
     mut lines: mpsc::Receiver<Line>,
-    bridge: Arc<SessionQueue>,
+    mut bridge: SessionMessages,
     mut code_rx: oneshot::Receiver<Option<u32>>,
     runtime_dir: PathBuf,
     launch: LaunchGuard,
@@ -1177,9 +1175,9 @@ async fn run(
     guard.done = true;
 }
 
-/// Exit cleanup, as for the pseudo-console transport: open cards close (the call is gone
-/// with the process), running tool calls fail, the tokens are revoked, the job ends what
-/// is left, the runtime folder goes, the locks are released, then `processExited`.
+/// Exit cleanup: open cards close (the call is gone with the process), running tool calls
+/// fail, the token is revoked, the job ends what is left, the runtime folder goes, the locks
+/// are released, then `processExited`.
 async fn finish(
     shared: &Arc<ChatShared>,
     proc: &Arc<Proc>,

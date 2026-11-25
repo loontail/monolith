@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::*;
-use monolith_pty::{ConptySource, EventSink, OSC7501_PROBE_REPLY, PtyError, PtyEvent, PtySession, StatusReport};
+use monolith_pty::{ConptySource, EventSink, PtyError, PtyEvent, PtySession};
 
 /// Defines `mod $name { inbox, bundled }` running `fn $name(source)`.
 macro_rules! both_sources {
@@ -38,7 +38,7 @@ macro_rules! both_sources {
 both_sources!(
     echo_round_trip,
     resize_reaches_the_child,
-    osc7501_probe_titles_bell_and_reports,
+    output_passes_through_unparsed,
     environment_is_isolated,
     exit_is_reported_once_after_all_output,
     close_is_idempotent_and_ends_the_session,
@@ -46,10 +46,6 @@ both_sources!(
     output_is_coalesced_and_complete,
     large_writes_arrive_complete,
 );
-
-fn is_bundled(source: &ConptySource) -> bool {
-    matches!(source, ConptySource::Bundled(_))
-}
 
 fn echo_round_trip(source: &ConptySource) {
     let dir = tempfile::tempdir().unwrap();
@@ -89,52 +85,22 @@ fn resize_reaches_the_child(source: &ConptySource) {
     assert!(matches!(session.resize(80, 24), Err(PtyError::Closed)));
 }
 
-fn osc7501_probe_titles_bell_and_reports(source: &ConptySource) {
+/// Titles, bells and status sequences of a program are the emulator's: nothing is parsed,
+/// removed, reported or answered here.
+fn output_passes_through_unparsed(source: &ConptySource) {
     let dir = tempfile::tempdir().unwrap();
     let (_session, mut rec) = spawn_child(source, dir.path(), &["osc"]);
     assert!(rec.wait_for_output("DONE"), "{:?}", rec.text());
     assert!(rec.wait_disconnected(TIMEOUT));
-    assert_eq!(rec.exit_code(), Some(Some(0)));
-
-    // The probe (split over two child writes) is reported and never forwarded.
-    assert!(rec.events.contains(&PtyEvent::StatusProbe), "{:?}", rec.events);
-    assert!(find(&rec.output, b"\x1b]7501;?\x1b\\").is_none());
-    assert!(find(&rec.output, b"\x1b]7501;?\x07").is_none());
-
-    let replies = rec.text().lines().find_map(|l| l.split_once("REPLIES:").map(|(_, r)| r.to_string()));
-    let replies = replies.expect("no REPLIES line");
-    let expected = String::from_utf8_lossy(OSC7501_PROBE_REPLY).replace('\\', "\\\\").replace('\x1b', "\\e");
-    if is_bundled(source) {
-        // The round trip: the fixed reply reaches the child unchanged.
-        assert_eq!(replies.trim_end(), expected, "reply did not reach the child");
-    } else {
-        // Inbox ConPTY drops the reply (S1); nothing to assert beyond the stripping.
-        eprintln!("inbox ConPTY delivered to the child: {replies:?}");
+    assert_eq!(rec.events, vec![PtyEvent::Exited(Some(0))], "only output and the exit are reported");
+    assert!(rec.text().contains("REPLIES:\r\n"), "nothing answered the program's query: {:?}", rec.text());
+    assert!(find(&rec.output, b"monolith-title-2").is_some(), "{:?}", rec.text());
+    assert!(find(&rec.output, b"\x07").is_some(), "{:?}", rec.text());
+    if matches!(source, ConptySource::Bundled(_)) {
+        // The bundled console host passes sequences it does not know (S1).
+        assert!(find(&rec.output, b"\x1b]7501;?\x1b\\").is_some(), "{:?}", rec.text());
+        assert!(find(&rec.output, b"\x1b]7501;state=working\x1b\\").is_some(), "{:?}", rec.text());
     }
-
-    // Reports: parsed in order, the invalid one ignored, the bytes forwarded.
-    let pairs = |r: &StatusReport| r.pairs.clone();
-    let statuses: Vec<_> = rec.statuses().into_iter().map(pairs).collect();
-    assert_eq!(
-        statuses,
-        vec![
-            vec![("state".to_string(), "working".to_string())],
-            vec![("state".to_string(), "blocked".to_string()), ("kind".to_string(), "permission".to_string())],
-        ]
-    );
-    assert!(find(&rec.output, b"\x1b]7501;state=working").is_some());
-    assert!(find(&rec.output, b"\x1b]7501;STATE=idle").is_some());
-
-    // Titles (inbox rewrites OSC 2 as OSC 0) and the bell.
-    let titles = rec.titles();
-    assert_eq!(titles.last(), Some(&"monolith-title-2"), "{titles:?}");
-    assert!(
-        titles
-            .iter()
-            .all(|t| *t == "monolith-title-0" || *t == "monolith-title-2" || t.ends_with("pty-test-child.exe")),
-        "{titles:?}"
-    );
-    assert!(rec.events.contains(&PtyEvent::Bell), "{:?}", rec.events);
 }
 
 fn environment_is_isolated(source: &ConptySource) {
@@ -257,42 +223,6 @@ fn large_writes_arrive_complete(source: &ConptySource) {
 }
 
 // --- single-source tests --------------------------------------------------------------------
-
-#[test]
-fn probe_is_stripped_but_not_answered_when_disabled() {
-    let Some(dll) = bundled_conpty() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let mut config = child_config(&ConptySource::Bundled(dll), dir.path(), &["osc"]);
-    config.answer_osc7501 = false;
-    let (_session, mut rec) = spawn_with(config);
-    assert!(rec.wait_disconnected(TIMEOUT), "{:?}", rec.text());
-    assert!(rec.events.contains(&PtyEvent::StatusProbe));
-    assert!(find(&rec.output, b"\x1b]7501;?\x1b\\").is_none());
-    assert!(!rec.text().contains("states="), "replied although disabled: {:?}", rec.text());
-}
-
-/// The reader answers the probe at parse time, without waiting for the sink: the child gets
-/// its reply (and exits 0) while every sink call is blocked.
-#[test]
-fn probe_is_answered_while_the_sink_is_stalled() {
-    let Some(dll) = bundled_conpty() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let (gate_tx, gate_rx) = mpsc::channel::<()>();
-    let (tx, rx) = mpsc::channel::<PtyEvent>();
-    let sink: EventSink = Box::new(move |e| {
-        // Blocks until the test drops `gate_tx`.
-        let _ = gate_rx.recv();
-        let _ = tx.send(e);
-    });
-    let session =
-        PtySession::spawn(child_config(&ConptySource::Bundled(dll), dir.path(), &["probe-wait"]), sink).unwrap();
-    let code = session.wait(TIMEOUT);
-    drop(gate_tx);
-    assert_eq!(code, Some(0), "the child did not get the reply while the sink was stalled");
-    let events: Vec<PtyEvent> = rx.iter().collect();
-    assert!(events.contains(&PtyEvent::StatusProbe));
-    assert_eq!(events.last(), Some(&PtyEvent::Exited(Some(0))));
-}
 
 /// The sink runs on the frames thread; it may write to the session and even drop it.
 #[test]

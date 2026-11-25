@@ -313,7 +313,6 @@ impl Fake {
         }
         c.env("CLAUDE_CONFIG_DIR", tmp.path().join("config"))
             .env("CLAUDE_CODE_TMPDIR", tmp.path().join("tmp"))
-            .env("FAKE_CLAUDE_STEP_MS", "0")
             .env("FAKE_CLAUDE_STREAM_DELAY_MS", "0")
             .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
             .env("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1")

@@ -210,7 +210,7 @@ pub async fn policy_view(
 
 #[cfg(test)]
 mod tests {
-    use monolith_core::{PolicyFlags, PolicySourceKind, Profile, Project, ProviderId, Timestamp};
+    use monolith_core::{PolicySourceKind, Profile, Project, ProviderId, Timestamp};
 
     use super::*;
     use crate::store::StoreHandle;
@@ -234,7 +234,6 @@ mod tests {
             home_dir: Some(config),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         let project = Project { id: ProjectId::new("j1"), name: "p".into(), path: folder, repo: None };

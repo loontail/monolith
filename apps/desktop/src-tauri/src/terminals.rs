@@ -42,14 +42,6 @@ pub enum LoginMode {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalEvent {
-    /// The program set the terminal title. Not sent at present: the sign-in output is
-    /// never parsed (brief §3.2).
-    #[allow(dead_code)]
-    #[serde(rename_all = "camelCase")]
-    Title { title: String },
-    /// Not sent at present (see `Title`).
-    #[allow(dead_code)]
-    Bell,
     /// The sign-in process runs (sent first, for both modes).
     #[serde(rename_all = "camelCase")]
     Started { mode: LoginMode },
@@ -72,11 +64,6 @@ pub enum TerminalEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalKind {
-    /// Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
-    /// session UI knows stays valid until that UI is replaced.
-    #[allow(dead_code)]
-    #[serde(rename_all = "camelCase")]
-    Session { session_id: SessionId },
     #[serde(rename_all = "camelCase")]
     Login { profile_id: ProfileId, mode: LoginMode },
     /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.

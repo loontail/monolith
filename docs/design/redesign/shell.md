@@ -338,7 +338,7 @@ Card: `card`, border `line` (errors `lineStrong`), radius 8, padding 9 6 9 12, 1
 | Level | Which | Where |
 |---|---|---|
 | strip | database not opened, settings not saved (memory), core unreachable, a setting failed to save | 48 px strip above the tab's header over the whole content column: `card`, border-bottom `line`, padding 8 12 8 18, icon 17 `attentionText`, text, one action ("Open logs" / "Try again"), x (for this run) |
-| about | folders not protected, log file, bridge unavailable, relay or console host missing, provider variables ignored, parent markers | Settings, About, card "Problems" (Settings area) |
+| about | folders not protected, log file, bridge unavailable, console host missing, provider variables ignored, parent markers | Settings, About, card "Problems" (Settings area) |
 | dev | override, fake knobs, elicitation hook off | About in debug builds |
 
 Core unreachable at start: the centre shows "Monolith could not start" + Try again + Open logs.

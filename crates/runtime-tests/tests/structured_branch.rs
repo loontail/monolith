@@ -1,9 +1,8 @@
 //! W3-12 "Branch chat" end to end on the structured transport, against fake-claude: a
 //! branch's first launch forks its parent's conversation into its own (`--resume <parent>
 //! --fork-session --session-id <own>`), the init guard in its three cases, the parent's
-//! transcript unchanged, nothing written before the user's message, a fork made again when
-//! the branch's own conversation has no transcript yet, and a terminal-era conversation
-//! continued as a chat.
+//! transcript unchanged, nothing written before the user's message, and a fork made again
+//! when the branch's own conversation has no transcript yet.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -16,7 +15,7 @@ use common::*;
 use monolith_adapter_claude::adapter::error_code;
 use monolith_adapter_claude::structured::{ChatRequest, ChatSession, FORBIDDEN_FLAGS, STREAM_FLAGS};
 use monolith_adapter_claude::vendor;
-use monolith_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp, TransportKind};
+use monolith_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp};
 use serde_json::Value;
 
 /// The transcript of conversation `id` in the profile's own `projects\` folder.
@@ -334,34 +333,4 @@ async fn a_fork_needs_the_parents_transcript_in_the_accounts_own_folder() {
     req.fork = Some(r"C:\elsewhere\x.jsonl".into());
     let e = h.adapter.check_fork_source(req.fork.as_deref().unwrap(), &req.start.session, &profile, "own");
     assert_eq!(e.unwrap_err().code(), "invalid", "never a path");
-}
-
-/// STATUS follow-up: a stored terminal-era chat continues as a structured chat through a
-/// same-account branch of its conversation.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_terminal_era_conversation_continues_as_a_chat_through_a_branch() {
-    let h = Harness::new(Options::default()).await;
-    let profile = h.signed_in_profile().await;
-    let config = profile.home_dir.clone().unwrap();
-    let pty = h.session(&profile);
-    assert_eq!(pty.transport, TransportKind::Pty);
-    let pty_id = pty.vendor_sessions[0].vendor_session_id.clone();
-    let (s, mut prec) = h.launch_with(&h.adapter, &profile, pty.clone(), None).await.unwrap();
-    ready(&mut prec).await;
-    s.stop().await.unwrap();
-    prec.wait_kind(EventKind::ProcessExited).await;
-    let pty_file = transcript(&config, &pty_id).expect("the TUI wrote its transcript at SessionStart");
-    let before = sha256(&pty_file);
-
-    let (chat, mut rec) = open(&h, &profile, branch_of(&h, &profile, &pty, &pty_id));
-    chat.launch().await.unwrap();
-    chat_idle(&mut rec).await;
-    let from = rec.mark();
-    chat.send(text("continue it here")).await.unwrap();
-    rec.next_kind(from, EventKind::TurnCompleted).await;
-    let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
-    assert_eq!(started.payload["fork"]["source"], pty_id.as_str());
-    assert_eq!(started.payload["transport"], "streamJson");
-    assert_eq!(sha256(&pty_file), before, "the terminal chat's transcript is unchanged");
-    chat.terminate().await.unwrap();
 }

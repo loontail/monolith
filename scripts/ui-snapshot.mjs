@@ -1062,9 +1062,6 @@ const SCENARIOS = {
     await page.locator('[data-chat-row-wrap="m7"]').hover();
     await pause(page, 900);
   }),
-  'branch-terminal': mock('demo,open:m6', async (page) => {
-    await pause(page, 900);
-  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -2116,7 +2113,7 @@ const SCENARIOS = {
   }),
 
   // Live scenarios: the real core and the structured transport with fake-claude
-  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
+  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native files"), on a
   // throwaway data root. They change that data root; run them in the order listed.
   // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
   // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
