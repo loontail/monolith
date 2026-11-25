@@ -203,11 +203,14 @@ describe('ProjectActions', () => {
   });
 
   it('says how many chats of a project run, as its removal has it', async () => {
-    const { actions, api, err } = projectFixture([project('p', 'web')]);
+    const { actions, api } = projectFixture([project('p', 'web')]);
     api.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 2 });
     expect(await actions.running('p')).toBe(2);
     expect(api.projectRunning).toHaveBeenLastCalledWith('p');
-    api.projectRunning.mockResolvedValueOnce(err({ kind: 'notFound', message: 'no project p' }));
+    api.projectRunning.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'notFound', code: null, message: 'no project p' },
+    });
     expect(await actions.running('p')).toBeNull();
   });
 

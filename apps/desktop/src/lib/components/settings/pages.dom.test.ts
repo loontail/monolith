@@ -157,7 +157,7 @@ describe('Projects', () => {
     dialog = await there('[data-remove-project]');
     core.projectRemove.mockResolvedValueOnce({
       status: 'error',
-      error: { kind: 'storage', message: 'disk full' },
+      error: { kind: 'storage', code: null, message: 'disk full' },
     });
     await click(button(dialog, 'Remove'));
     expect([dialog.querySelector('[role="alert"]')?.textContent?.trim(), buttons(dialog)]).toEqual([
