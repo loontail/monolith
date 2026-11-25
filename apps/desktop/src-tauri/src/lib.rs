@@ -21,6 +21,7 @@ mod library;
 mod limits;
 mod links;
 mod logging;
+mod look;
 mod lsp_manager;
 mod mcp_library;
 mod navigation;
@@ -46,6 +47,7 @@ mod trust;
 mod viewproto;
 mod webview_env;
 mod window;
+mod window_state;
 mod workspace;
 mod worktrees;
 
@@ -191,6 +193,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
+        .manage(window_state::Keeper::default())
         .manage(quit::Pending::default())
         .manage(Arc::clone(&instance))
         .manage(git_view)
@@ -221,15 +224,23 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                window_state::keep(app);
                 if tray::keeps(app, &runtime) {
                     tray::hide_main(app, &runtime);
                 } else {
                     quit::request(app);
                 }
             }
-            // The pane's own windows follow the main window.
-            tauri::WindowEvent::Moved(_) => browser.window_moved(),
-            tauri::WindowEvent::Resized(_) => browser.window_resized(app),
+            // The pane's own windows follow the main window; its place is kept.
+            tauri::WindowEvent::Moved(_) => {
+                browser.window_moved();
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::Resized(_) => {
+                browser.window_resized(app);
+                window_state::changed(app);
+            }
+            tauri::WindowEvent::ThemeChanged(_) => look::follow(app),
             _ => {}
         },
         tauri::RunEvent::Exit => {

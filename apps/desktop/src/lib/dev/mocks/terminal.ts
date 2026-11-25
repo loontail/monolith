@@ -1,7 +1,7 @@
-// DEV ONLY. The terminal panel (W3-15) without a desktop core: a pretend shell that echoes
-// what the user types and answers `dir`, `ls`, `git status`, `cls` and `exit`. There is no
-// process; the mock only answers the user's own keys. With `terminal` the panel opens at
-// load, as Ctrl+` would open it.
+// DEV ONLY. The terminal panel without a desktop core: a pretend shell that echoes what the user
+// types and answers `dir`, `ls`, `git status`, `cls`, `title <text>` and `exit [code]`. There is no
+// process; the mock only answers the user's own keys. With `terminal` the panel opens at load, as
+// Ctrl+` would open it.
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';
 import { BufferedTerminal } from '$lib/runtime/terminal';
@@ -54,13 +54,13 @@ class MockShell {
   #line = '';
   readonly #counts: InputCounts = { key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 };
 
-  /** `ran`: a command the user ran in it before. */
-  constructor(id: string, kind: ShellKind, cwd: string, ran: string | null) {
+  /** `ran`: a command the user ran in it before; `gone`: the folder it was asked for is gone. */
+  constructor(id: string, kind: ShellKind, cwd: string, ran: string | null, gone: boolean) {
     this.info = {
       shellId: id,
       kind,
-      cwd,
-      cwdFallback: false,
+      cwd: gone ? HOME : cwd,
+      cwdFallback: gone,
       ended: false,
       exitCode: null,
       input: this.#counts,
@@ -124,10 +124,12 @@ class MockShell {
     if (command === 'git status') return lines(STATUS);
     if (command === TESTED) return lines(TEST);
     if (command === 'cls' || command === 'clear') return '\x1b[2J\x1b[H';
-    if (command === 'exit') {
+    if (command.startsWith('title ')) return `\x1b]0;${command.slice(6)}\x07`;
+    if (/^exit( \d+)?$/u.test(command)) {
+      const exitCode = Number(command.slice(5));
       this.info.ended = true;
-      this.info.exitCode = 0;
-      queueMicrotask(() => this.source.emit({ type: 'exited', exitCode: 0 }));
+      this.info.exitCode = exitCode;
+      queueMicrotask(() => this.source.emit({ type: 'exited', exitCode }));
       return '';
     }
     const name = command.split(/\s+/u)[0] ?? command;
@@ -135,30 +137,43 @@ class MockShell {
   }
 }
 
-function mockShells(folder: () => string, ran: string | null): ShellPort {
+const SHELLS: ShellsView = {
+  shells: [
+    {
+      kind: 'windowsPowerShell',
+      program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    },
+    { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
+    { kind: 'gitBash', program: 'C:\\Program Files\\Git\\bin\\bash.exe' },
+  ],
+  default: 'windowsPowerShell',
+};
+const NO_SHELLS: ShellsView = { shells: [], default: null };
+
+function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPort {
   const shells = new Map<string, MockShell>();
   let counter = 0;
-  const view: ShellsView = {
-    shells: [
-      {
-        kind: 'windowsPowerShell',
-        program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-      },
-      { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
-      { kind: 'gitBash', program: 'C:\\Program Files\\Git\\bin\\bash.exe' },
-    ],
-    default: 'windowsPowerShell',
-  };
   return {
     available: true,
-    detect: async () => ok(view),
+    detect: async () => ok(has('terminal-none') ? NO_SHELLS : SHELLS),
     open: async (kind, cwd) => {
+      if (has('terminal-slow')) return new Promise(() => {});
+      if (has('terminal-refused'))
+        return {
+          status: 'error',
+          error: {
+            kind: 'refused',
+            code: 'devCdpActive',
+            message: 'the debug webview accepts CDP; shells start only with the fake-claude override',
+          },
+        };
       counter += 1;
       const shell = new MockShell(
         `sh-${counter}`,
         kind ?? 'windowsPowerShell',
-        cwd ?? folder(),
+        cwd ?? `${HOME}\\src\\monolith`,
         counter === 1 ? ran : null,
+        has('terminal-gone'),
       );
       shells.set(shell.info.shellId, shell);
       return ok({ info: shell.info, source: shell.source });
@@ -175,12 +190,17 @@ function mockShells(folder: () => string, ran: string | null): ShellPort {
 
 export const terminal: MockArea = {
   flags: {
-    terminal: 'opens the terminal panel at load with a pretend PowerShell (dir, git status, cls, exit)',
+    terminal:
+      'opens the terminal panel at load with a pretend PowerShell (dir, git status, cls, title, exit)',
+    'terminal-slow': 'with `terminal`: a shell never starts',
+    'terminal-refused': 'with `terminal`: no shell may start',
+    'terminal-none': 'with `terminal`: no shell is installed',
+    'terminal-gone': 'with `terminal`: the folder a shell is asked for is gone',
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;
     const ran = world.flags.has('ref') ? TESTED : null;
-    useShellPort(mockShells(() => `${HOME}\\src\\monolith`, ran));
+    useShellPort(mockShells((flag) => world.flags.has(flag), ran));
     // Once the chats are there: the shell starts in the folder of the project in view.
     if (world.flags.has('terminal')) later(0, () => layout.toggleTerminal());
   },

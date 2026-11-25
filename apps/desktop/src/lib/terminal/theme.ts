@@ -2,32 +2,28 @@
 // text size (docs/design/redesign/design-system.md 2.3, `lib/palette.ts`). A change of the look
 // reaches open terminals (./controller.ts).
 
-import type { ISearchOptions } from '@xterm/addon-search';
 import type { ITerminalOptions } from '@xterm/xterm';
-import { codeMetrics, terminalFindTheme, terminalSearch, terminalTheme } from '$lib/palette';
+import { codeMetrics, terminalTheme } from '$lib/palette';
 import { codeFamily, lookNow } from '$lib/theme.svelte';
 
 /** Lines kept above the screen (memory is bounded by this, brief 11). */
 export const SCROLLBACK = 10_000;
 
-/** What follows the app's look; `finding` while find is open. */
-export function terminalLook(finding = false): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
+/** What follows the app's look. */
+export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
   const { theme, textSize, codeFont } = lookNow();
   return {
-    theme: finding ? terminalFindTheme(theme) : terminalTheme(theme),
+    theme: terminalTheme(theme),
     fontFamily: codeFamily(codeFont),
     fontSize: codeMetrics(textSize).fontSize,
   };
 }
 
-/** Find in the scrollback, in the app's colours. */
-export const findOptions = (): ISearchOptions => ({ decorations: terminalSearch(lookNow().theme) });
-
 export const TERMINAL_OPTIONS: ITerminalOptions = {
   lineHeight: 1.2,
   scrollback: SCROLLBACK,
   cursorBlink: true,
-  cursorStyle: 'bar',
+  cursorStyle: 'block',
   cursorInactiveStyle: 'outline',
   allowProposedApi: true,
   // ConPTY reflows on resize itself; tell xterm.js so it does not do it twice.
@@ -36,14 +32,20 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
   macOptionIsMeta: false,
   rightClickSelectsWord: false,
   drawBoldTextInBrightColors: false,
-  // The app's scroll bar is 8 px wide (styles/editor.css); find's matches are marked on it.
+  // The app's scroll bar is 8 px wide (styles/editor.css).
   overviewRuler: { width: 8 },
   // Text a program draws in a colour too close to its ground is moved until it reads.
   minimumContrastRatio: 4.5,
 };
 
-/** Inner padding of the terminal frame, in CSS pixels. */
-export const TERMINAL_PADDING = 12;
+/** What a frame keeps clear around the text, both sides together, in CSS pixels (styles/editor.css). */
+export interface Inset {
+  x: number;
+  y: number;
+}
+export const CONSOLE_INSET: Inset = { x: 24, y: 24 };
+/** The panel: 16 px on both sides; on the right the scroll bar stands in them. */
+export const PANEL_INSET: Inset = { x: 32, y: 0 };
 
 /** Resizes are sent at most this often while the view is being resized. */
 export const RESIZE_DEBOUNCE_MS = 50;
@@ -54,12 +56,15 @@ export function cellSize(): { width: number; height: number } {
   return { width: fontSize * 0.6, height: fontSize * 1.65 };
 }
 
-/** Columns and rows that fit a box of `width` × `height` CSS pixels (padding included). */
-export function sizeFor(width: number, height: number): { cols: number; rows: number } {
-  const inner = (px: number) => Math.max(0, px - 2 * TERMINAL_PADDING);
+/** Columns and rows that fit a box of `width` × `height` CSS pixels. */
+export function sizeFor(
+  width: number,
+  height: number,
+  inset: Inset = CONSOLE_INSET,
+): { cols: number; rows: number } {
   const cell = cellSize();
   return {
-    cols: Math.max(20, Math.floor(inner(width) / cell.width)),
-    rows: Math.max(6, Math.floor(inner(height) / cell.height)),
+    cols: Math.max(20, Math.floor((width - inset.x) / cell.width)),
+    rows: Math.max(6, Math.floor((height - inset.y) / cell.height)),
   };
 }

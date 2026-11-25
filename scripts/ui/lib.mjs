@@ -37,6 +37,39 @@ export function ref(id, { flags = '', run = async () => {}, sizes = {} } = {}) {
 
 export const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
+// ---- Checks ----
+
+/** A scene that must get there: what it finds wrong fails the run. */
+export const checked = (name, mocks, run) =>
+  mock(mocks, async (page, tools) => {
+    try {
+      await run(page, tools);
+    } catch (e) {
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${name}`);
+      console.log(
+        `    ${String(e?.message ?? e)
+          .split('\n')
+          .slice(0, 4)
+          .join('\n    ')}`,
+      );
+    }
+  });
+
+/** Throws when something is not what it should be. */
+export function same(what, is, should) {
+  const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
+  if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
+}
+
+/** Keys, one after another. */
+export const press = async (page, ...keys) => {
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    await pause(page, 120);
+  }
+};
+
 // ---- Search, Settings ----
 
 export const openPalette = async (page, text = '') => {
