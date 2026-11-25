@@ -42,6 +42,7 @@
     Sun,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS, RINGS } from './colors';
+  import { LONG } from './long';
 
   let tray = $state(true);
   let mode = $state('ask');
@@ -336,4 +337,44 @@
   <TreeRow depth={0} kind="file" name="new file" onclick={nothing}>
     {#snippet edit()}<Input size="xs" value="notes.md" aria-label="Name" class="h-6" />{/snippet}
   </TreeRow>
+</div>
+
+<!-- Words without a place to break: they are cut, or they wrap. -->
+<div class="grid max-w-[363px] gap-[18px] surface-side p-3.5">
+  <CardList label={LONG} hint="tokens" data-narrow>
+    <ItemRow mark="done" title={LONG} detail={LONG} value={LONG} onclick={nothing} />
+    <ItemRow
+      size="compact"
+      mark="needsYou"
+      title={LONG}
+      source={LONG}
+      status={{ text: LONG, tone: 'attention' }}
+      chevron="right"
+      onclick={nothing}
+    />
+    <KidList><KidRow mark="done" title={LONG} value={LONG} last onclick={nothing} /></KidList>
+    <DetailRow><span class="wrap-anywhere">{LONG}</span></DetailRow>
+    <FileRow status="M" name={LONG} path={LONG} added={12345} removed={12345} onclick={nothing} />
+    <KeyValueRow name={LONG} value={LONG} mono />
+    <BarRow name={LONG} percent={14} value="1,022.1k" />
+    <LogRow time="19:40:02" kind="permission" text={LONG} />
+  </CardList>
+  <CardList label={LONG} density="settings" data-narrow>
+    <SettingRow label={LONG} detail={LONG} value={LONG} />
+    <SettingRow label={LONG}>
+      <Select value="long" label="Model" items={[{ value: 'long', label: LONG }]} class="max-w-[50%]" />
+    </SettingRow>
+    <AddRow label={LONG} onclick={nothing} />
+  </CardList>
+  <!-- The chevron hangs 2 px over the label's edge. -->
+  <div class="px-0.5" data-narrow>
+    <CardList label={LONG} fold mark="needsYou"><KeyValueRow name={LONG} value={LONG} /></CardList>
+  </div>
+  <div class="grid" data-narrow>
+    <NavRow icon={Plus} label={LONG} keys="Ctrl Shift G" onclick={nothing} />
+    <MasterRow icon={Folder} label={LONG} detail={LONG} mark="needsYou" onclick={nothing} />
+  </div>
+  <div class="grid" role="tree" aria-label="Long names" data-narrow>
+    <TreeRow depth={3} kind="file" name={LONG} status="M" onclick={nothing} />
+  </div>
 </div>

@@ -159,10 +159,14 @@ export const ROW_SIZES = {
   notice: { radius: 8, pad: '10px 10px 10px 14px' },
   'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
   decision: { radius: 14, pad: '16px' },
+  'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },
   'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
 };
+
+/** Everything the gallery names before a layer is open. */
+export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES };
 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
@@ -189,9 +193,15 @@ export const LAYER_SIZES = {
     'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 12, pad: '6px' },
     'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '5px 10px' },
   },
-  cont: { dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' } },
+  cont: {
+    dialog: { w: 520, h: 258.7, radius: 14, pad: '22px' },
+    move: { w: 474, h: 64.4, radius: 8, pad: '13px 16px' },
+  },
   confirm: { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14, pad: '22px' } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 440, h: 852, radius: 14 } },
+  words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 440, radius: 14 } },
+  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 12 } },
+  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
   search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 14 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
 };
@@ -214,9 +224,13 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
   return page.evaluate(
     ([table, slack, withWords, all]) => {
       const problems = [];
-      if (all)
+      if (all) {
+        const named = new Set(Object.keys(table));
+        for (const { at } of Object.values(table))
+          for (const [, name] of (at ?? '').matchAll(/data-measure="([^"]+)"/g)) named.add(name);
         for (const el of document.querySelectorAll('[data-measure]'))
-          if (!Object.hasOwn(table, el.dataset.measure)) problems.push(`${el.dataset.measure}: not in the table`);
+          if (!named.has(el.dataset.measure)) problems.push(`${el.dataset.measure}: not in the table`);
+      }
       // A line is a whole number of the display's pixels: at 150 % it is one, two thirds of a CSS px.
       const line = document.createElement('div');
       line.style.borderLeft = '1px solid';

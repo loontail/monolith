@@ -37,6 +37,7 @@
     Terminal,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
+  import { LONG } from './long';
   import SetPage from './SetPage.svelte';
 
   let { half = '' }: { half?: string } = $props();
@@ -48,7 +49,9 @@
   let query = $state('');
   let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
-  let dialog = $state<'cont' | 'confirm' | 'settle' | 'long' | 'set' | 'over' | 'search' | null>(null);
+  let dialog = $state<'cont' | 'confirm' | 'settle' | 'long' | 'words' | 'set' | 'over' | 'search' | null>(
+    null,
+  );
   let last = $state('');
   const closed = (reason: CloseReason) => {
     last = reason;
@@ -255,7 +258,39 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  {#each ['cont', 'confirm', 'settle', 'long', 'search', 'set'] as const as name (name)}
+  <Menu.Root kind="pick">
+    <Menu.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" chevron data-open="names">
+          Long names
+        </Button>{/snippet}
+    </Menu.Trigger>
+    <Menu.Content width={230}>
+      <Menu.Label>{LONG}</Menu.Label>
+      <Menu.Picks bind:value={project}>
+        <Menu.Pick value="long" icon={Folder} detail={LONG} mark="needsYou">{LONG}</Menu.Pick>
+        <Menu.Pick value="off" icon={Folder} why="Not in {LONG}">{LONG}</Menu.Pick>
+      </Menu.Picks>
+      <Menu.Failed text={LONG} onretry={nothing} />
+      <Menu.Add onselect={nothing}>{LONG}</Menu.Add>
+    </Menu.Content>
+  </Menu.Root>
+
+  <Popover.Root>
+    <Popover.Trigger>
+      {#snippet child({ props })}<Button {...props} variant="outline" size="sm" data-open="info">
+          Long words
+        </Button>{/snippet}
+    </Popover.Trigger>
+    <Popover.Content width={330} pad="info" label="This page">
+      <div class="grid gap-3" data-narrow>
+        <span class="font-semibold">{LONG}</span>
+        <span class="text-muted">Not secure: {LONG}</span>
+        <Button full>Turn off all</Button>
+      </div>
+    </Popover.Content>
+  </Popover.Root>
+
+  {#each ['cont', 'confirm', 'settle', 'long', 'words', 'search', 'set'] as const as name (name)}
     <Button variant="outline" size="sm" data-open={name} onclick={() => (dialog = name)}>{name}</Button>
   {/each}
   <span class="text-label text-muted" data-last>{last}</span>
@@ -315,6 +350,11 @@
     <Button>Save as…</Button>
     <Button variant="primary">Save</Button>
   {/snippet}
+</Dialog>
+<Dialog open={dialog === 'words'} title="Delete {LONG}?" kind="alert" size="sm" onclose={closed} data-narrow>
+  <p class="text-muted">It is only on this computer: {LONG}</p>
+  {#snippet aside()}<Button variant="ghost" onclick={() => closed('button')}>Cancel</Button>{/snippet}
+  {#snippet actions()}<Button variant="danger" onclick={() => closed('button')}>Delete</Button>{/snippet}
 </Dialog>
 <Dialog open={dialog === 'search'} title="Search" placement="top" size="xl" onclose={closed}>
   <PickList.Root bind:value={query} label="Search" class="flex-1">
