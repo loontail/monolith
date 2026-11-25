@@ -61,7 +61,7 @@ const MANY = [
 // ---- Checks ----
 
 /** A scene that must get there: what it finds wrong fails the run. */
-const checked = (name, mocks, run) =>
+export const checked = (name, mocks, run) =>
   mock(mocks, async (page, tools) => {
     try {
       await run(page, tools);
@@ -77,17 +77,17 @@ const checked = (name, mocks, run) =>
     }
   });
 
-function same(what, is, should) {
+export function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
 }
 
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
-const activeTab = (page) =>
+export const activeTab = (page) =>
   page.locator('[role="tab"][aria-selected="true"]').first().getAttribute('data-tab-id');
 /** What has the focus: a tab, a row of the side bar, a panel's button, else its name. */
-const focus = (page) =>
+export const focus = (page) =>
   page.evaluate(() => {
     const el = document.activeElement;
     const { tabId, sideRow, panelButton } = el?.dataset ?? {};
@@ -96,13 +96,13 @@ const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
-const press = async (page, ...keys) => {
+export const press = async (page, ...keys) => {
   for (const key of keys) {
     await page.keyboard.press(key);
     await pause(page, 120);
   }
 };
-const box = async (page, selector) => {
+export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
   return at;
