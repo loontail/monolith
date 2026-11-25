@@ -23,7 +23,8 @@ import type {
   TurnOrigin,
 } from './events';
 import { todosOf } from './events';
-import { ChatTokens } from '$lib/usage/chatTokens.svelte';
+import { ChatTokens, type AgentStand } from '$lib/usage/chatTokens.svelte';
+import type { ModelUsage } from '$lib/usage/tokens';
 import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
 import { groupKind, toolDiffs, totalCounts, type ToolPhase } from './tools';
@@ -413,6 +414,9 @@ export class ChatTimeline {
   readonly #byItemId = new Map<string, UserItem>();
   /** Background subagents by their task id (a task's end may name only that). */
   readonly #byTask = new Map<string, SubagentItem>();
+  /** The background task a call started, and the tasks the CLI lists now (`#stand`). */
+  readonly #taskOf = new Map<string, string>();
+  #live: readonly string[] = [];
   readonly #dirty = new Set<SubagentItem | ToolItem | null>();
   /** The call each open card asks about (`payload.toolUseId`), by request id (E8). */
   readonly #cardTool = new Map<string, string>();
@@ -909,6 +913,7 @@ export class ChatTimeline {
         // The settle rule's input (W2-10): a subagent moved to the background (Ctrl+B) runs
         // on past its call's result and the turn's end, as a launched one does.
         const sub = this.#byKey.get(e.toolUseId);
+        if (e.taskId) this.#taskOf.set(e.toolUseId, e.taskId);
         if (sub instanceof SubagentItem && sub.phase === 'running') {
           sub.background = true;
           if (e.taskId && !sub.taskId) {
@@ -918,6 +923,12 @@ export class ChatTimeline {
         }
         break;
       }
+      case 'taskStarted':
+        if (e.background && e.toolUseId) this.#taskOf.set(e.toolUseId, e.taskId);
+        break;
+      case 'backgroundTasks':
+        this.#live = e.tasks.map((t) => t.taskId);
+        break;
       case 'taskEnded': {
         const known = e.toolUseId ? this.#byKey.get(e.toolUseId) : undefined;
         const sub = known instanceof SubagentItem ? known : e.taskId ? this.#byTask.get(e.taskId) : undefined;
@@ -989,7 +1000,7 @@ export class ChatTimeline {
           contextTokens: e.contextTokens ?? u.contextTokens,
           contextWindow: e.contextWindow ?? u.contextWindow,
         };
-        if (e.modelUsage) this.tokens.turnCompleted(e.modelUsage);
+        this.#totals(e.modelUsage, false);
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
@@ -1013,7 +1024,7 @@ export class ChatTimeline {
                 e.startFailed ? { reason: e.startReason } : null,
               ),
         );
-        if (e.modelUsage) this.tokens.turnCompleted(e.modelUsage);
+        this.#totals(e.modelUsage, true);
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
@@ -1032,7 +1043,7 @@ export class ChatTimeline {
         if (e.usage) this.tokens.main(e.messageId ?? `seq-${e.seq}`, e.model, e.usage);
         break;
       case 'agentUsage':
-        this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage);
+        this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage, e.agentId);
         break;
       case 'init':
         if (e.reset) this.tokens.reset();
@@ -1065,9 +1076,10 @@ export class ChatTimeline {
         break;
       }
       case 'processStarted':
-        // A new process may warn again, and counts its tokens anew.
+        // A new process may warn again, lists its own tasks and counts its tokens anew.
         this.#warned.clear();
-        this.tokens.processStarted();
+        this.tokens.processStarted({ agent: (call, agent) => this.#stand(call, agent) });
+        this.#live = [];
         break;
       case 'processExited':
         this.flush();
@@ -1243,6 +1255,27 @@ export class ChatTimeline {
     if (item instanceof ToolItem) item.waiting = false;
     if (item instanceof ToolItem && item.durationMs === null)
       item.durationMs = Math.max(0, ts - item.startedAt);
+  }
+
+  /** The CLI's totals at a turn's end (the turn's own calls have settled). */
+  #totals(rows: readonly ModelUsage[] | null, cut: boolean): void {
+    if (rows) this.tokens.turnCompleted(rows, { agent: (call, agent) => this.#stand(call, agent), cut });
+  }
+
+  /**
+   * Where an agent stands when a turn ended, or its process. It may be at a response while the
+   * CLI lists its task (for a workflow's agents the workflow's) or, within a background agent's
+   * work, while its call runs. Else it answered, or it was cut.
+   */
+  #stand(call: string, agent: string): AgentStand {
+    const task = this.#taskOf.get(call);
+    if (this.#live.includes(agent) || (task !== undefined && this.#live.includes(task))) return 'works';
+    const item = this.#byTask.get(agent) ?? this.#byKey.get(call);
+    if (item instanceof SubagentItem && item.taskStatus !== null)
+      return item.taskStatus === 'completed' ? 'done' : 'cut';
+    // A task the CLI lists no more, without an end of it.
+    if (task !== undefined || !(item instanceof SubagentItem || item instanceof ToolItem)) return 'cut';
+    return item.phase === 'running' ? 'works' : item.phase === 'done' ? 'done' : 'cut';
   }
 
   /** The item is a running background subagent, or part of one's work. */

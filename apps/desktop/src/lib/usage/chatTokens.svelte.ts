@@ -3,16 +3,32 @@
 // earlier processes included) plus the responses since then, so the number moves while a turn
 // or an agent works. Two things the totals alone do not say:
 //
-// - A process that resumes the conversation goes on from its totals (V1, b2 and b4), but need
-//   not: what it does after a hard end, or after another session of the folder, is not
-//   recorded. So the first report of a process is compared with nothing and with the totals
-//   the chat's earlier processes ended with.
-// - A background agent's response may be under way when the turn that started it ends: it has
-//   been seen, but the totals do not have it yet.
+// - What a process that resumes the conversation goes on from. After a process that ended well
+//   it is its totals (V1, b2 and b4); after a hard end, or after another session of the folder,
+//   it may be the last result's, an earlier process's, a part of them or nothing (not recorded).
+//   So a process's first report is compared with what the chat's earlier ones may have left
+//   (`restored`), and what the CLI does not have stays counted.
+// - A response may be under way when a turn ends: it has been seen, but the totals do not have
+//   it yet. Only the newest one of an agent that works can be; it stays counted. One that was
+//   cut (a stopped agent's, an interrupted turn's) may never get there.
 //
 // `/clear` starts a new conversation: its tokens count from there.
 
 import { countOnce, type ModelUsage, type Usage } from './tokens';
+import {
+  explain,
+  minus,
+  NOTHING,
+  plus,
+  restored,
+  sum,
+  together,
+  within,
+  type Open,
+  type Response,
+  type State,
+  type Totals,
+} from './totals';
 
 /** One model's part of a chat's tokens. */
 export interface ModelTokens {
@@ -24,21 +40,23 @@ export interface ModelTokens {
   usage: Usage;
 }
 
-/** Usage by model (`keyOf`). */
-type Totals = ReadonlyMap<string, Usage>;
+/** An agent now: it may be at a response, its last one may have been cut, or it answered. */
+export type AgentStand = 'works' | 'cut' | 'done';
 
-interface Response {
-  /** The call it ran in, '' for the main conversation. */
-  call: string;
-  model: string;
-  usage: Usage;
-  /** It stayed counted at a turn's end whose totals did not have it. */
-  held: boolean;
+/** What is known when a turn ended besides the totals, and when a process did. */
+export interface Ended {
+  /** Where an agent stands, by its call and its id (it may work, if not said). */
+  agent?: (call: string, agent: string) => AgentStand;
+  /** It was cut, and with it perhaps the main conversation's last response. */
+  cut?: boolean;
 }
 
-const NOTHING: Totals = new Map();
-/** How many ends of processes are compared with a first report. */
-const MAX_ENDS = 64;
+/** How many states of earlier processes a first report is compared with. */
+const MAX_STATES = 64;
+/** From how many of them a process that gave no report may have gone on. */
+const MAX_FROM = 16;
+/** How many responses may be open, the newest (selections of them are compared). */
+const MAX_OPEN = 8;
 
 /** One key per model: the long-context mark, a date and the case do not make another one. */
 const keyOf = (model: string): string =>
@@ -47,28 +65,6 @@ const keyOf = (model: string): string =>
     .toLowerCase()
     .replace(/\[1m\]$/u, '')
     .replace(/-\d{8}$/u, '');
-
-const plus = (a: Usage | undefined, b: Usage): Usage => ({
-  input: (a?.input ?? 0) + b.input,
-  output: (a?.output ?? 0) + b.output,
-  cacheRead: (a?.cacheRead ?? 0) + b.cacheRead,
-  cacheWrite: (a?.cacheWrite ?? 0) + b.cacheWrite,
-});
-
-const less = (a: Usage, b: Usage | undefined): Usage => ({
-  input: Math.max(0, a.input - (b?.input ?? 0)),
-  output: Math.max(0, a.output - (b?.output ?? 0)),
-  cacheRead: Math.max(0, a.cacheRead - (b?.cacheRead ?? 0)),
-  cacheWrite: Math.max(0, a.cacheWrite - (b?.cacheWrite ?? 0)),
-});
-
-const tokensOf = (usage: Usage | undefined): number => (usage ? countOnce(usage) : 0);
-
-function sum(totals: Totals): number {
-  let n = 0;
-  for (const usage of totals.values()) n += countOnce(usage);
-  return n;
-}
 
 // Plain maps, not state: views read `models` and `total`, which follow `#version`.
 /* eslint-disable svelte/prefer-svelte-reactivity */
@@ -92,12 +88,12 @@ export class ChatTokens {
   #before: Totals = NOTHING;
   /** The CLI's totals at the last turn end of the running process. */
   #reported: Totals = NOTHING;
-  /** Responses since then, by call and message id. */
+  /** Responses since then, by call and message id, oldest first. */
   #since = new Map<string, Response>();
   /** The responses the last report has: reported again, they count no more. */
   #counted = new Set<string>();
-  /** The totals the CLI had when its processes ended: what a later one may go on from. */
-  #ends: Totals[] = [];
+  /** What earlier processes may have left, newest first: a later one may go on from it. */
+  #states: readonly State[] = [];
   /** No report came from the running process yet. */
   #fresh = false;
   /** How a model's id was first written. */
@@ -107,51 +103,65 @@ export class ChatTokens {
 
   /** A response of the main conversation (`usageUpdated`); its last figures count. */
   main(messageId: string, model: string | null, usage: Usage): void {
-    if (this.#respond('', messageId, model, usage) && model) this.#main = model;
+    if (this.#respond('', '', messageId, model, usage) && model) this.#main = model;
   }
 
   /** A response inside a call: a subagent's, a forked skill's (`agentUsage`). */
-  agent(toolUseId: string, messageId: string, model: string | null, usage: Usage): void {
-    this.#respond(toolUseId, messageId, model, usage);
+  agent(
+    toolUseId: string,
+    messageId: string,
+    model: string | null,
+    usage: Usage,
+    agentId: string | null = null,
+  ): void {
+    this.#respond(toolUseId, agentId ?? '', messageId, model, usage);
   }
 
   /** A turn ended with the CLI's running totals (`modelUsage`). */
-  turnCompleted(rows: readonly ModelUsage[]): void {
+  turnCompleted(rows: readonly ModelUsage[], end: Ended = {}): void {
     if (rows.length === 0) return;
     const reported = new Map<string, Usage>();
     for (const row of rows) {
       const key = this.#key(row.model);
       reported.set(key, plus(reported.get(key), row));
     }
+    const { sure, open } = this.#responses(end);
     let known = this.#reported;
     if (this.#fresh) {
-      known = this.#restored(reported);
-      this.#before = new Map([...this.#before].map(([key, usage]) => [key, less(usage, known.get(key))]));
+      known = this.#since.size === 0 ? reported : restored(this.#states, reported, sure, open);
+      // Of that state, the CLI has no more than the report holds besides this process's own.
+      this.#before = minus(this.#before, within(known, minus(reported, sure)));
       this.#fresh = false;
     }
-    // What the responses add up to beyond what the totals grew by: agents' that are under way
-    // (the newest), each held over one turn's end. The main conversation's are complete.
-    let missing = -(sum(reported) - sum(known));
-    for (const { usage } of this.#since.values()) missing += countOnce(usage);
-    const held = new Map<string, Response>();
-    for (const [key, response] of [...this.#since].reverse()) {
-      const tokens = countOnce(response.usage);
-      if (response.call === '' || response.held || 2 * missing < tokens) continue;
-      held.set(key, { ...response, held: true });
-      missing -= tokens;
-    }
+    // A response under way that the totals turn out not to have stays counted.
+    const { taken } = explain(reported, known, sure, open);
+    const held = new Set(open.filter((o) => o.works && !taken.includes(o)).map((o) => o.key));
     this.#counted = new Set([...this.#since.keys()].filter((key) => !held.has(key)));
-    this.#since = new Map([...held].reverse());
+    this.#since = new Map([...this.#since].filter(([key]) => held.has(key)));
     this.#reported = reported;
     this.#version += 1;
   }
 
-  /** A process of the chat started: its CLI counts from what it restored, or from nothing. */
-  processStarted(): void {
+  /** A process of the chat started, after the last one ended as `end` says. */
+  processStarted(end: Ended = {}): void {
     const totals = this.#totals();
-    // What the CLI counted until now; without a report of it, what it went on from is open.
-    const ends = this.#fresh ? [this.#sum(), totals] : [this.#sum(this.#reported)];
-    this.#ends = [...this.#ends, ...ends.filter((end) => end.size > 0)].slice(-MAX_ENDS);
+    // What the last process may have left: its last report (while it gave none, the newest of
+    // what it may have gone on from itself), with and without the responses since.
+    const { sure, open } = this.#responses({ ...end, cut: true });
+    const from: readonly State[] = this.#fresh
+      ? [...this.#states.slice(0, MAX_FROM), { totals: NOTHING, open: [] }]
+      : [{ totals: this.#reported, open: [] }];
+    const all = this.#since.size > 0 ? from : [];
+    this.#states = [
+      ...all.map((state) => ({
+        totals: together([state.totals, sure], []),
+        open: [...open, ...state.open].slice(0, MAX_OPEN),
+      })),
+      ...(this.#fresh ? [] : from),
+      ...this.#states,
+    ]
+      .filter((state) => state.totals.size > 0 || state.open.length > 0)
+      .slice(0, MAX_STATES);
     this.#before = totals;
     this.#reported = NOTHING;
     this.#since = new Map();
@@ -165,16 +175,16 @@ export class ChatTokens {
     this.#reported = NOTHING;
     this.#since = new Map();
     this.#counted = new Set();
-    this.#ends = [];
+    this.#states = [];
     this.#fresh = false;
     this.#version += 1;
   }
 
   /** Counts a response; false for one that used nothing or that the totals have. */
-  #respond(call: string, messageId: string, model: string | null, usage: Usage): boolean {
+  #respond(call: string, agent: string, messageId: string, model: string | null, usage: Usage): boolean {
     const key = `${call}\n${messageId}`;
     if (this.#counted.has(key) || (countOnce(usage) <= 0 && usage.cacheRead <= 0)) return false;
-    this.#since.set(key, { call, model: this.#key(model ?? this.#main), usage, held: false });
+    this.#since.set(key, { call, agent, model: this.#key(model ?? this.#main), usage });
     this.#version += 1;
     return true;
   }
@@ -186,44 +196,27 @@ export class ChatTokens {
   }
 
   #totals(): Totals {
-    return this.#sum(this.#before, this.#reported);
-  }
-
-  /** `totals` and the responses since the last report. */
-  #sum(...totals: readonly Totals[]): Totals {
-    const out = new Map<string, Usage>();
-    for (const part of totals) for (const [key, usage] of part) out.set(key, plus(out.get(key), usage));
-    for (const { model, usage } of this.#since.values()) out.set(model, plus(out.get(model), usage));
-    return out;
+    return together([this.#before, this.#reported], this.#since.values());
   }
 
   /**
-   * What the process's CLI went on from, by its first report: that report holds it, the main
-   * conversation's responses since, and some or all of its agents'. Of nothing and the totals
-   * the chat's processes ended with, the nearest (of two as near, the larger).
+   * The responses since the last report: what the totals have of them for sure, and the open
+   * ones, newest first: the last of each agent that did not answer, and the main conversation's
+   * when the turn was cut. An earlier one is complete.
    */
-  #restored(reported: Totals): Totals {
-    const main = new Map<string, number>();
-    const agents = new Map<string, number>();
-    for (const { call, model, usage } of this.#since.values()) {
-      const part = call === '' ? main : agents;
-      part.set(model, (part.get(model) ?? 0) + countOnce(usage));
+  #responses({ agent: stand = () => 'works', cut = false }: Ended): { sure: Totals; open: readonly Open[] } {
+    const seen = new Set<string>();
+    const open: Open[] = [];
+    const rest: Response[] = [];
+    for (const [key, response] of [...this.#since].reverse()) {
+      const { call, agent } = response;
+      const who = agent || call;
+      const at = seen.has(who) ? 'done' : call !== '' ? stand(call, agent) : cut ? 'cut' : 'done';
+      seen.add(who);
+      if (at === 'done' || open.length === MAX_OPEN) rest.push(response);
+      else open.push({ key, ...response, works: at === 'works' });
     }
-    let best = NOTHING;
-    let off = Infinity;
-    for (const totals of [NOTHING, ...this.#ends]) {
-      let distance = 0;
-      for (const key of new Set([...reported.keys(), ...totals.keys()])) {
-        const tokens = tokensOf(totals.get(key));
-        const most = tokensOf(reported.get(key)) - (main.get(key) ?? 0);
-        const least = most - (agents.get(key) ?? 0);
-        distance += Math.max(0, tokens - most, least - tokens);
-      }
-      if (distance > off || (distance === off && sum(totals) < sum(best))) continue;
-      best = totals;
-      off = distance;
-    }
-    return best;
+    return { sure: together([], rest), open };
   }
 }
 /* eslint-enable svelte/prefer-svelte-reactivity */

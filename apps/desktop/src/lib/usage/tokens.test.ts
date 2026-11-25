@@ -9,7 +9,7 @@ import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { modelName } from '$lib/chat/models';
 import { ChatTimeline, SubagentItem } from '$lib/chat/timeline.svelte';
 import type { SessionEvent } from '$lib/runtime/types';
-import { ChatTokens } from './chatTokens.svelte';
+import { ChatTokens, type Ended } from './chatTokens.svelte';
 import { agentResponse, agentTokens, contextOf, countOnce, kTokens, kTokens1, type Usage } from './tokens';
 import b1 from '../../../../../fixtures/claude/2.1.331/events/b1-main.json';
 import b2 from '../../../../../fixtures/claude/2.1.331/events/b2-resume.json';
@@ -273,16 +273,77 @@ describe("a chat's tokens between the turns", () => {
     expect(t.total).toBe(10_966 + 36_106);
   });
 
-  it('a response of an agent that was stopped under way is held over one turn only', () => {
+  it('it stays counted while its agent works, over several turns, and goes with a stopped one', () => {
     const t = new ChatTokens();
+    let working = true;
+    const end: Ended = {
+      agent: (call, agent) => (call === 'a' && agent === 'a-1' && working ? 'works' : 'cut'),
+    };
     t.main('m1', 'claude-opus-5-5', usage(2, 10_000, 300));
-    t.agent('a', 'a1', 'claude-haiku-5-5', usage(2, 20_000, 8));
-    t.turnCompleted([row('claude-opus-5-5', usage(2, 10_000, 300))]);
+    t.agent('a', 'a1', 'claude-haiku-5-5', usage(2, 20_000, 8), 'a-1');
+    t.turnCompleted([row('claude-opus-5-5', usage(2, 10_000, 300))], end);
     expect(t.total).toBe(10_302 + 20_010);
     t.main('m2', 'claude-opus-5-5', usage(2, 100, 20));
+    t.turnCompleted([row('claude-opus-5-5', usage(4, 10_100, 320))], end);
     expect(t.total).toBe(10_424 + 20_010);
-    t.turnCompleted([row('claude-opus-5-5', usage(4, 10_100, 320))]);
-    expect(t.total).toBe(10_424);
+    // Stopped under way: no totals will have it.
+    working = false;
+    t.main('m3', 'claude-opus-5-5', usage(2, 10, 5));
+    expect(t.total).toBe(10_441 + 20_010);
+    t.turnCompleted([row('claude-opus-5-5', usage(6, 10_110, 325))], end);
+    expect(t.total).toBe(10_441);
+  });
+
+  it('only the newest response of an agent that works can be under way', () => {
+    const haiku = (n: number) => row('claude-haiku-5-5', usage(0, n, 0));
+    const start = () => {
+      const t = new ChatTokens();
+      t.main('m1', 'claude-opus-5-5', usage(0, 1_000, 0));
+      t.agent('a', 'a1', 'claude-haiku-5-5', usage(0, 30_000, 0), 'id-a');
+      t.agent('b', 'b1', 'claude-haiku-5-5', usage(0, 24_000, 0), 'id-b');
+      // "a" was resumed by another call: the same agent.
+      t.agent('a-again', 'a2', 'claude-haiku-5-5', usage(0, 4_000, 0), 'id-a');
+      return t;
+    };
+    const main = row('claude-opus-5-5', usage(0, 1_000, 0));
+    // The older response of "a" is complete; of the two newest "b"'s is missing, or "a"'s, or both.
+    for (const missing of [0, 4_000, 24_000, 28_000]) {
+      const t = start();
+      t.turnCompleted([main, haiku(58_000 - missing)]);
+      expect(t.total, `${missing}`).toBe(59_000);
+      // The totals get it: each once.
+      t.turnCompleted([main, haiku(58_000)]);
+      expect(t.total, `${missing}`).toBe(59_000);
+    }
+    // "b" was stopped under way: the totals have all they will ever have of it.
+    const t = start();
+    t.turnCompleted([main, haiku(34_000)], { agent: (_, id) => (id === 'id-a' ? 'works' : 'cut') });
+    expect(t.total).toBe(35_000);
+    // It answered: whatever is missing is not its.
+    const done = start();
+    done.turnCompleted([main, haiku(54_000)], { agent: (_, id) => (id === 'id-a' ? 'works' : 'done') });
+    expect(done.total).toBe(59_000);
+    // Of two as large, the newest is the one under way; a call of another model hides neither.
+    const same = new ChatTokens();
+    same.agent('a', 'a1', 'claude-haiku-5-5', usage(0, 9_000, 0));
+    same.agent('b', 'b1', 'claude-haiku-5-5', usage(0, 9_000, 0));
+    same.turnCompleted([haiku(9_000), row('claude-opus-5-5', usage(0, 9_000, 0))]);
+    expect(same.total).toBe(27_000);
+    same.agent('b', 'b1', 'claude-haiku-5-5', usage(0, 9_000, 500));
+    expect(same.total).toBe(27_500);
+    same.agent('a', 'a1', 'claude-haiku-5-5', usage(0, 9_000, 700));
+    expect(same.total).toBe(27_500);
+  });
+
+  it('many agents at once: the newest responses are the ones that may be under way', () => {
+    const t = new ChatTokens();
+    for (let n = 1; n <= 40; n++) t.agent(`c${n}`, `r${n}`, 'claude-haiku-5-5', usage(0, 1_000 + n, 0));
+    const all = t.total;
+    const missing = 1_040 + 1_033;
+    t.turnCompleted([row('claude-haiku-5-5', usage(0, all - missing, 0))]);
+    expect(t.total).toBe(all);
+    t.turnCompleted([row('claude-haiku-5-5', usage(0, all, 0))]);
+    expect(t.total).toBe(all);
   });
 
   it('calls the totals have and no response showed (a title, a summary) do not keep an agent', () => {
@@ -300,6 +361,9 @@ describe("a chat's tokens between the turns", () => {
 describe("a chat's tokens across processes", () => {
   const opus = (n: number) => row('claude-opus-5-5', usage(0, n, 0));
   const said = (t: ChatTokens, id: string, n: number) => t.main(id, 'claude-opus-5-5', usage(0, n, 0));
+  const HAIKU = 'claude-haiku-5-5';
+  const worked = (t: ChatTokens, call: string, id: string, n: number, model = 'claude-opus-5-5') =>
+    t.agent(call, id, model, usage(0, n, 0));
 
   it('a process that did not restore the totals adds to what the chat used before', () => {
     const t = new ChatTokens();
@@ -366,6 +430,163 @@ describe("a chat's tokens across processes", () => {
     expect([small(true), small(false)]).toEqual([62_000, 62_000]);
   });
 
+  it('what came after the last result stays counted when a later process has only that result', () => {
+    const t = new ChatTokens();
+    t.processStarted();
+    said(t, 'm1', 100_000);
+    t.turnCompleted([opus(100_000)]);
+    // Five agents work while the chat is idle; then their process is ended hard.
+    for (const n of [1, 2, 3, 4, 5]) worked(t, `a${n}`, 'r1', 19_000, HAIKU);
+    expect(t.total).toBe(195_000);
+    t.processStarted();
+    said(t, 'm2', 1_000);
+    t.turnCompleted([opus(101_000)]);
+    expect(t.total).toBe(196_000);
+    expect(t.models.map((m) => [m.model, m.tokens])).toEqual([
+      ['claude-opus-5-5', 101_000],
+      [HAIKU, 95_000],
+    ]);
+    said(t, 'm3', 500);
+    t.turnCompleted([opus(101_500)]);
+    expect(t.total).toBe(196_500);
+    // A process that kept all of it goes on from there.
+    t.processStarted();
+    said(t, 'm4', 200);
+    t.turnCompleted([opus(101_700)]);
+    expect(t.total).toBe(196_700);
+  });
+
+  it('a turn that was cut stays counted when the next process goes on from the result before it', () => {
+    const t = new ChatTokens();
+    t.processStarted();
+    said(t, 'm1', 20_000);
+    t.turnCompleted([opus(20_000)]);
+    said(t, 'm2', 9_000);
+    t.processStarted();
+    said(t, 'm3', 1_000);
+    t.turnCompleted([opus(21_000)]);
+    expect(t.total).toBe(30_000);
+    // A process ended before its first result; what it added may be kept too, or not.
+    const after = (kept: number) => {
+      const c = new ChatTokens();
+      c.processStarted();
+      said(c, 'm1', 100_000);
+      c.turnCompleted([opus(100_000)]);
+      worked(c, 'a', 'r1', 95_000, HAIKU);
+      c.processStarted();
+      said(c, 'm2', 4_000);
+      c.processStarted();
+      said(c, 'm3', 500);
+      c.turnCompleted([opus(kept + 500)]);
+      return c.total;
+    };
+    expect([after(100_000), after(104_000), after(4_000), after(0)]).toEqual(Array(4).fill(199_500));
+  });
+
+  it('what the CLI kept only a part of stays counted', () => {
+    const run = (kept: number) => {
+      const t = new ChatTokens();
+      t.processStarted();
+      said(t, 'm1', 100_000);
+      t.turnCompleted([opus(100_000)]);
+      for (const n of [1, 2, 3, 4, 5]) worked(t, `a${n}`, 'r1', 19_000, HAIKU);
+      t.processStarted();
+      said(t, 'm2', 1_000);
+      t.turnCompleted([opus(101_000), row(HAIKU, usage(0, kept * 19_000, 0))]);
+      return t.total;
+    };
+    expect([1, 2, 3, 4, 5].map(run)).toEqual(Array(5).fill(196_000));
+    // Its main conversation's, without its agents': fewer tokens than it lost.
+    const t = new ChatTokens();
+    t.processStarted();
+    said(t, 'm1', 100_000);
+    worked(t, 'a', 'r1', 60_000);
+    worked(t, 'b', 'r1', 95_000, HAIKU);
+    t.turnCompleted([opus(160_000), row(HAIKU, usage(0, 95_000, 0))]);
+    t.processStarted();
+    said(t, 'm2', 1_000);
+    t.turnCompleted([opus(101_000)]);
+    expect(t.total).toBe(256_000);
+  });
+
+  it('a first turn of agents on the chat’s model tells restored totals from their work', () => {
+    const first = (reported: number, working: boolean) => {
+      const t = new ChatTokens();
+      t.processStarted();
+      said(t, 'm1', 40_000);
+      t.turnCompleted([opus(40_000)]);
+      t.processStarted();
+      said(t, 'm2', 3_000);
+      worked(t, 'a', 'r1', 50_000);
+      expect(t.total).toBe(93_000);
+      t.turnCompleted([opus(reported)], { agent: () => (working ? 'works' : 'done') });
+      return t;
+    };
+    const next = (t: ChatTokens, reported: number) => {
+      said(t, 'm3', 1_000);
+      t.turnCompleted([opus(reported)], { agent: () => 'done' });
+      return t.total;
+    };
+    // The CLI started from nothing, and has the agent's response (it ended, or works on).
+    for (const working of [false, true]) {
+      const t = first(53_000, working);
+      expect(t.total).toBe(93_000);
+      expect(next(t, 54_000)).toBe(94_000);
+    }
+    // It restored the totals, and has the response.
+    for (const working of [false, true]) {
+      const t = first(93_000, working);
+      expect(t.total).toBe(93_000);
+      expect(next(t, 94_000)).toBe(94_000);
+    }
+    // It restored them, and the response is under way.
+    const t = first(43_000, true);
+    expect(t.total).toBe(93_000);
+    expect(next(t, 94_000)).toBe(94_000);
+    // Calls no response showed (a title) move neither.
+    expect(next(first(44_500, true), 95_500)).toBe(95_500);
+    expect(next(first(53_900, true), 54_900)).toBe(94_900);
+  });
+
+  it('a response that was cut before the totals had it does not hide what the CLI restored', () => {
+    const t = new ChatTokens();
+    t.processStarted();
+    said(t, 'm1', 150_000);
+    t.turnCompleted([opus(150_000)]);
+    // The cache is cold, and the user stops the first answer: the report may not have it.
+    t.processStarted();
+    said(t, 'm2', 110_000);
+    t.turnCompleted([opus(150_000)], { cut: true });
+    expect(t.total).toBe(150_000);
+    said(t, 'm3', 2_000);
+    t.turnCompleted([opus(152_000)]);
+    expect(t.total).toBe(152_000);
+    // Or it has.
+    const has = new ChatTokens();
+    has.processStarted();
+    said(has, 'm1', 150_000);
+    has.turnCompleted([opus(150_000)]);
+    has.processStarted();
+    said(has, 'm2', 110_000);
+    has.turnCompleted([opus(260_000)], { cut: true });
+    expect(has.total).toBe(260_000);
+  });
+
+  it('a report before any response is what the CLI went on from', () => {
+    const t = new ChatTokens();
+    t.processStarted();
+    said(t, 'm1', 20_000);
+    t.turnCompleted([opus(20_000)]);
+    said(t, 'm2', 9_000);
+    t.processStarted();
+    // A typed command's result, which makes no call; the CLI kept a part of the cut turn.
+    t.turnCompleted([opus(21_000)]);
+    expect(t.total).toBe(29_000);
+    said(t, 'm3', 500);
+    t.turnCompleted([opus(21_500)]);
+    expect(t.total).toBe(29_500);
+  });
+
   it('a turn the last process was cut in stays counted; a first process has nothing before it', () => {
     const t = new ChatTokens();
     t.processStarted();
@@ -397,5 +618,232 @@ describe("a chat's tokens across processes", () => {
     said(t, 'm3', 5);
     t.turnCompleted([opus(75)]);
     expect(t.total).toBe(75);
+  });
+});
+
+describe("a chat's tokens and where its agents stand", () => {
+  const OPUS = 'claude-opus-5-5';
+  const HAIKU = 'claude-haiku-5-5';
+  const chat = () => {
+    const timeline = new ChatTimeline((run) => run());
+    let n = 0;
+    const send = (...rows: Row[]) => timeline.apply(events(rows));
+    const listed = (...ids: string[]) =>
+      other('backgroundTasksChanged', {
+        tasks: ids.map((taskId) => ({ taskId, kind: 'agent' })),
+        ambient: 0,
+      });
+    return {
+      send,
+      listed,
+      total: () => timeline.tokens.total,
+      said: (tokens: number) =>
+        send(other('usageUpdated', { messageId: `m${++n}`, model: OPUS, usage: { ...usage(0, tokens, 0) } })),
+      worked: (toolUseId: string, agentId: string | null, tokens: number, model = HAIKU) =>
+        send(
+          other('agentUsage', {
+            toolUseId,
+            agentId,
+            messageId: `m${++n}`,
+            model,
+            usage: { ...usage(0, tokens, 0) },
+          }),
+        ),
+      ends: (kind: 'turnCompleted' | 'turnFailed', opus: number, haiku = 0) =>
+        send(
+          other(kind, {
+            modelUsage: [
+              { model: OPUS, cacheWriteTokens: opus },
+              { model: HAIKU, cacheWriteTokens: haiku },
+            ],
+          }),
+        ),
+      /** An Agent call that launches its agent in the background, or (no task) waits for it. */
+      calls: (toolUseId: string, taskId: string | null, parentToolUseId: string | null = null) => {
+        send(
+          other('toolCallStarted', { toolUseId, name: 'Agent', kind: 'task', input: {}, parentToolUseId }),
+        );
+        if (taskId === null) return;
+        send(
+          other('taskStarted', { taskId, toolUseId, kind: 'agent', background: true }),
+          other('toolCallFinished', { toolUseId, background: { status: 'async_launched', taskId } }),
+        );
+      },
+      over: (taskId: string, status: string) => send(other('taskEnded', { taskId, status, summary: '' })),
+    };
+  };
+
+  it('a response under way is held while the CLI lists its agent', () => {
+    const c = chat();
+    c.send(started());
+    c.said(10_000);
+    c.calls('a', 'id-a');
+    c.calls('b', 'id-b');
+    c.send(c.listed('id-a', 'id-b'));
+    c.worked('a', 'id-a', 20_000);
+    c.worked('b', 'id-b', 15_000);
+    c.ends('turnCompleted', 10_000, 20_000);
+    expect(c.total()).toBe(45_000);
+    // Over the next turn too: the response goes on.
+    c.said(500);
+    c.ends('turnCompleted', 10_500, 20_000);
+    expect(c.total()).toBe(45_500);
+    // Its answer is in the totals.
+    c.over('id-b', 'completed');
+    c.send(c.listed('id-a'));
+    c.ends('turnCompleted', 10_500, 35_100);
+    expect(c.total()).toBe(45_600);
+  });
+
+  it('one that a Stop cut goes with the next totals, also when the end of its task is lost', () => {
+    for (const end of ['stopped', 'failed', 'lost']) {
+      const c = chat();
+      c.send(started());
+      c.said(10_000);
+      c.calls('a', 'id-a');
+      c.calls('b', 'id-b');
+      c.send(c.listed('id-a', 'id-b'));
+      c.worked('a', 'id-a', 20_000);
+      c.worked('b', 'id-b', 24_000);
+      if (end !== 'lost') c.over('id-b', end);
+      c.send(c.listed('id-a'));
+      // The totals have what "a" used, and will never have the rest of "b".
+      c.ends('turnCompleted', 10_000, 20_000);
+      expect(c.total(), end).toBe(30_000);
+    }
+  });
+
+  it('what an agent that answered used is in the totals: it does not pass for restored ones', () => {
+    for (const how of ['background', 'foreground', 'skill']) {
+      const c = chat();
+      c.send(started());
+      c.said(40_000);
+      c.ends('turnCompleted', 40_000);
+      // This process's CLI starts from nothing.
+      c.send(started());
+      c.said(3_000);
+      if (how === 'skill')
+        c.send(other('toolCallStarted', { toolUseId: 'a', name: 'Skill', kind: 'skill', input: {} }));
+      else c.calls('a', how === 'background' ? 'id-a' : null);
+      c.send(c.listed(...(how === 'background' ? ['id-a'] : [])));
+      c.worked('a', how === 'skill' ? null : 'id-a', 40_000, OPUS);
+      if (how === 'background') c.over('id-a', 'completed');
+      else c.send(other('toolCallFinished', { toolUseId: 'a', result: { text: 'Done' } }));
+      c.send(c.listed());
+      expect(c.total(), how).toBe(83_000);
+      c.ends('turnCompleted', 43_000);
+      expect(c.total(), how).toBe(83_000);
+      c.said(1_000);
+      c.ends('turnCompleted', 44_000);
+      expect(c.total(), how).toBe(84_000);
+    }
+  });
+
+  it('agents inside an agent, a workflow’s and a resumed one are held while they work', () => {
+    const held = (prepare: (c: ReturnType<typeof chat>) => void, worked: [string, string | null]) => {
+      const c = chat();
+      c.send(started());
+      c.said(10_000);
+      prepare(c);
+      c.worked(...worked, 20_000);
+      c.ends('turnCompleted', 10_000);
+      const now = c.total();
+      c.send(c.listed());
+      c.ends('turnCompleted', 10_000);
+      return [now, c.total()];
+    };
+    // One that its parent waits for: not a task of its own, its call runs.
+    expect(
+      held(
+        (c) => {
+          c.calls('a', 'id-a');
+          c.send(c.listed('id-a'));
+          c.calls('inner', null, 'a');
+          c.send(
+            other('toolCallStarted', {
+              toolUseId: 'x',
+              name: 'Read',
+              kind: 'read',
+              parentToolUseId: 'inner',
+            }),
+          );
+        },
+        ['inner', 'id-inner'],
+      )[0],
+    ).toBe(30_000);
+    // A workflow lists itself, not its agents.
+    expect(
+      held(
+        (c) => {
+          c.send(
+            other('toolCallStarted', { toolUseId: 'wf', name: 'Workflow', kind: 'workflow', input: {} }),
+            other('toolCallFinished', { toolUseId: 'wf', result: { text: 'Launched' } }),
+            other('taskStarted', { taskId: 'w1', toolUseId: 'wf', kind: 'workflow', background: true }),
+            c.listed('w1'),
+          );
+        },
+        ['wf', 'inner'],
+      ),
+    ).toEqual([30_000, 10_000]);
+    // An agent that another call resumed: its block ended once, its task runs.
+    expect(
+      held(
+        (c) => {
+          c.calls('a', 'id-a');
+          c.over('id-a', 'completed');
+          c.send(
+            other('toolCallStarted', { toolUseId: 'msg', name: 'SendMessage', kind: 'other', input: {} }),
+            other('taskStarted', { taskId: 'id-a', toolUseId: 'msg', rootToolUseId: 'a', background: true }),
+            other('toolCallFinished', { toolUseId: 'msg', result: { text: 'Sent' } }),
+            c.listed('id-a'),
+          );
+        },
+        ['msg', 'id-a'],
+      ),
+    ).toEqual([30_000, 10_000]);
+    // An agent whose frames name no id, moved to the background by the user.
+    expect(
+      held(
+        (c) => {
+          c.calls('a', null);
+          c.send(
+            other('subagentBackgrounded', { toolUseId: 'a', taskId: 'id-a', via: 'moved' }),
+            c.listed('id-a'),
+          );
+        },
+        ['a', null],
+      ),
+    ).toEqual([30_000, 10_000]);
+  });
+
+  it('a new process lists its own tasks', () => {
+    const c = chat();
+    c.send(started());
+    c.said(10_000);
+    c.calls('a', 'id-a');
+    c.send(c.listed('id-a'));
+    c.worked('a', 'id-a', 20_000);
+    c.ends('turnCompleted', 10_000);
+    expect(c.total()).toBe(30_000);
+    // Ended hard; the next one restores the last result and runs no agent.
+    c.send(started());
+    c.said(2_000);
+    c.ends('turnCompleted', 12_000);
+    expect(c.total()).toBe(32_000);
+    c.said(1_000);
+    c.ends('turnCompleted', 13_000);
+    expect(c.total()).toBe(33_000);
+  });
+
+  it('a turn the user stopped in its first answer does not hide what the CLI restored', () => {
+    const c = chat();
+    c.send(started());
+    c.said(150_000);
+    c.ends('turnCompleted', 150_000);
+    c.send(started());
+    c.said(110_000);
+    expect(c.total()).toBe(260_000);
+    c.ends('turnFailed', 150_000);
+    expect(c.total()).toBe(150_000);
   });
 });
