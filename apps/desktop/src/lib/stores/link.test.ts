@@ -355,6 +355,22 @@ describe('an account signs in again', () => {
     expect(w.last().run.cancelled).toBe(true);
   });
 
+  it('“Link account” while it runs brings it forward and ends nothing; once it ended, the form', async () => {
+    const w = world();
+    w.store.again('acc1', 'card');
+    await flush();
+    const signIn = w.last();
+    w.store.open();
+    expect([w.store.kind, w.store.account, w.store.place]).toEqual(['again', 'acc1', 'dialog']);
+    expect(signIn.run.cancelled).toBe(false);
+    signIn.on({ type: 'exited', exitCode: 1 });
+    signIn.on({ type: 'signIn', profile: view('acc1', { signIn: 'signedOut' }) });
+    await flush();
+    expect(w.store.state).toBe('notFinished');
+    w.store.open();
+    expect([w.store.kind, w.store.label]).toEqual(['link', 'Claude Work']);
+  });
+
   it('waits for the sign-in before it in the core, a little', async () => {
     let calls = 0;
     const w = world({

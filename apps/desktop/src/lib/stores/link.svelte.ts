@@ -109,11 +109,18 @@ export class LinkStore {
 
   // ---- A new account ----
 
-  /** The form; where one is open already, that stays. `then`: what asked for it wants the account. */
+  /**
+   * The form; where one is open already, that stays. `then`: what asked for it wants the account.
+   * One sign-in at a time: while an account's own runs, that one comes forward instead.
+   */
   open(then: Then | null = null): void {
     if (!this.available) return;
     if (this.kind === 'link') {
       this.#then = then ?? this.#then;
+      return;
+    }
+    if (this.running) {
+      this.place = 'dialog';
       return;
     }
     if (this.kind === 'again') this.cancel();
