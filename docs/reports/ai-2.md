@@ -1,0 +1,48 @@
+# AI-2 Agents panel
+
+Branch `task/ai-2` (slot s12): `main` ccfbb606 (BR-2 landed) and `task/sh-2` 58d5c9d3, `task/ch-1` 175d9a42 merged (the last merges brought docs only). Spec: [agents-inbox.md](../design/redesign/agents-inbox.md) 2.0-2.2, 2.7.1, 5, 8 (AI-2). No Rust, IPC or dependency change.
+
+## Built
+
+- **Model** `lib/agents/model.ts` (pure): `agentsView` joins the task registry (not housekeeping, not page fetches), what only the live set names (Stop takes it) and the turn's own subagents of any depth without a task, into Working (tree by `parentTaskId`, else by the call that started it; orphans and cycles start the tree), Background (commands, watchers, then schedules) and Finished (newest first). `nowLine`, `stepsOf`, `treeRows`, `subtree`, `stoppables`, `agentTime`, `agentsBusy`, `callTimeout`/`commandStopsAt` (moved from `activity/model.ts`, deleted). Words: `lib/agents/words.ts`, area `agents.` in i18n.
+- **Views** `components/agents/`: `AgentsPanel`/`AgentsBody` (states, Esc, focus back to the row, "Started agents" marks rows 1.2 s), `AgentList` (CardList, ItemRow, KidList, KidRow, the tree line), `AgentView` (agent and workflow: facts, Task, Phases, Steps with the chat's `StepDetails`, Report, Stop), `CommandView` + `TaskOutput`, `ScheduleView`, `StepRow`, `StopButton`, `StopAllDialog`, `AgentsStopAll` (header). Registry: view, action and the button's mark.
+- **Store** (`stores/activity.svelte.ts`): `stopMany` (unknown tasks count as stopped), `stopErrors` per task (10 s rule), `readOutput`, `cancelSchedule` (the user's own visible message; "Asked to cancel" until the job goes or 60 s), `askedToCancel`; timeline `agents`; `ui.showAgent`.
+- **Removed** (grep-clean): `components/activity/*`, `shell/panels/AgentsPanel` and `agentsMark`, `activity/model.ts`, `activity.test.ts`, `stopFromRow`, `rowConfirm`, `askStopAll`, `sessions.stopAll`, the `tasks` Stop action, open/close/refresh output, `askToCancel`, `withCancelMessage`, 72 `activity.*` keys and `stop.tasks.title`, four `ui-debt.json` entries (max 160), the `activity-*` scenes.
+- **Mocks and scenes**: the world of the picture gets correct nested root calls, the check as a CronCreate call, Stop and the dev server's output, flags `ref-workflow`, `attach-slow`, `attach-failed` (ref); `scripts/ui/agents.mjs` rewritten; `live-agents`, `live-workflows` on the new panel.
+
+## Checked
+
+| What | Result |
+|---|---|
+| `scripts/check.ps1 -Fast` (after both merges) | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop bindings` (after both merges) | up to date |
+| `pnpm -C apps/desktop test` | 2134 and 92 passed |
+| `node --test scripts/*.test.mjs` | 73 passed |
+| New tests | `agents/model.test.ts` (18: tree, orphans, cycle, depth 5 capped at 3, live-only rows, never a page or the turn's command, states and reasons, now words, steps, Stop order, `stopMany`, 10 s rule, chat Stop), `components/agents/agents.dom.test.ts` (6: keys, Esc and focus, states, Stop only on the click and children first, output read for the click, schedule cancel once, Stop all asks and writes nothing before the click); `facts`, `workflows`, `c5` moved to the panel |
+| `ref:work`, `ref:one`, `ref-light:*` (Vite dev mocks) | pass `sizes.mjs` (rows 56/34/38, facts and steps 36, Stop 32); looked at beside the pictures: same but the data notes below |
+| `agents-list/one/command/schedule/workflow/empty/loading/error/stop-all` (+ `-light`), `agents-stop-all-done`, `agents-stop`, `agents-keys`, `agents-started` | all pass; looked at |
+| `perf-agents` (20 agents, progress every 50 ms) | a frame's work p95 2.7 ms, frame interval p95 6.2 ms (budget 8) |
+| Running app, fake-claude `agents bgshell cron` (1620, 9312, `FAKE_CLAUDE_AGENT_STEP_MS=1500`) | live tree (parent "Waiting for 2 agents", its two children), steps coming in, Stop of the parent ends it and both children (three rings in Finished), dev server runs on, its output read; `live-workflows`: workflow view with phases, cron cancelled by the user's message |
+
+Found and fixed by these: a chat started in this run never counts as "loaded" and the panel said "Loading…"; rows without a second line did not say "Stopping…"; the reference mock put nested agents' usage under the parent's call (10k read 11k).
+
+## Deviations
+
+1. `WorkflowView` is `AgentView` with the workflow's cards; `AgentRow` is the primitives' `ItemRow`/`KidRow` with `treeRows`; `clock` is the chat's `formatSpan`. `askText` (Inbox line 1) is left to AI-3.
+2. Steps list a nested agent as "Agent <title>" (spec 2.2); the `one` picture shows only the five tool calls of the same agent.
+3. Stop of an agent sends Stop to what it started first, then to it (the CLI does the same; a task it no longer knows counts as stopped).
+4. A watcher alone does not spin the Agents button (spec: "command"; SH-2's test). An MCP step's target is its server.
+5. Loading and error show only while the chat has nothing yet, as the chat view does.
+6. `copied` is exported from `components/ui` for the output's copy button.
+7. Frame budget measured as the work of a frame (rAF start to after its picture); headless Edge runs rAF faster than 60 Hz.
+
+## Not verified
+
+- The real CLI (V2): `task_progress` cadence, `stop_task` on nested and foreground agents, frames of depth 2.
+- Screen readers, forced colours, 125 %/200 % scaling of the panel; the light theme in the running app.
+
+## Follow-ups
+
+- AI-3: `askText`; the Inbox's "Stop all" can use `StopAllDialog` (`place` = project) and `stopMany` per chat.
+- Home start (`stores/home.svelte.ts`) never sets `loaded`: a new chat looks unread to anything that asks.
+- `live.mjs` `openLatestChat` misses the side bar right after a reload (needs `--wait`); the first `ref:` scene of a cold Vite run fails its sizes.
