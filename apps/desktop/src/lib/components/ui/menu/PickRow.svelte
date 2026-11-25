@@ -6,6 +6,7 @@
   import { cn } from '$lib/utils';
   import { Check } from '../icons';
   import StateMark from '../StateMark.svelte';
+  import { fullText } from '../text';
   import type { IconComponent, MarkState, Tone } from '../types';
   import { menuDetail } from './look';
 
@@ -34,8 +35,8 @@
   <Icon size={17} class="shrink-0 text-muted" />
 {/if}
 <span class="grid min-w-0 flex-1 gap-0.5">
-  <span class="truncate">{@render children()}</span>
-  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])}>{detail}</span>{/if}
+  <span class="truncate" use:fullText>{@render children()}</span>
+  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>{/if}
 </span>
 {#if mark}<StateMark state={mark} />{/if}
 {#if checked}<Check size={16} class="shrink-0" />{/if}

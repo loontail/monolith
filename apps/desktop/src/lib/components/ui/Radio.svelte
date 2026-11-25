@@ -13,7 +13,7 @@
   class={cn('flex w-full items-start gap-2.5 rounded-xs text-left select-none', className)}
 >
   {#snippet children({ checked })}
-    <!-- A line of text is 20.25 px high. -->
+    <!-- As high as a line of the text, so the ring stands beside the first. -->
     <span class="flex h-[1.5em] shrink-0 items-center">
       <span
         class={cn(

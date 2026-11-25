@@ -9,6 +9,7 @@
   import { menuLabel, menuPanel, menuRow } from './menu/look';
   import PickRow from './menu/PickRow.svelte';
   import { typeahead } from './menu/typeahead';
+  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { Choice, SelectProps } from './types';
 
@@ -108,6 +109,7 @@
             width !== undefined && 'flex-1 text-left',
             !current && 'text-faint',
           )}
+          use:fullText
         >
           {current?.label ?? placeholder}
         </span>

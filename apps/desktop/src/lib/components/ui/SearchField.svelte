@@ -31,9 +31,9 @@
 <Input
   bind:ref
   bind:value
+  role="searchbox"
   {...rest}
   size="sm"
-  role="searchbox"
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn('pr-1', size === 'pop' && 'h-[34px]', className)}
