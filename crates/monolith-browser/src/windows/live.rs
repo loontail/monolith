@@ -89,6 +89,12 @@ unsafe extern "system" fn ui_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     }
 }
 
+/// Where no screen is, and no window of another run of these tests: what is topmost there is asked.
+fn off_screen() -> (i32, i32) {
+    let pid = i32::try_from(std::process::id() / 4 % 240).unwrap_or(0);
+    (-10_000 - pid % 15 * 1400, -12_000 - pid / 15 * 1000)
+}
+
 struct UiThread {
     hwnd: isize,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -111,6 +117,7 @@ impl UiThread {
         let thread = std::thread::spawn(move || unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
             let module = GetModuleHandleW(None).unwrap();
+            let (x, y) = off_screen();
             let class = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(ui_proc),
@@ -124,8 +131,8 @@ impl UiThread {
                 w!("MonolithBrowserLiveTest"),
                 w!("live test"),
                 WS_POPUP,
-                -30000,
-                -30000,
+                x,
+                y,
                 1300,
                 900,
                 None,
