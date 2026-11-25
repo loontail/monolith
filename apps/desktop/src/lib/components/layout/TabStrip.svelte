@@ -262,7 +262,7 @@
           <span class="shrink-0 text-caption text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {:else if tab.kind === 'gitRepo' && tab.target}
           <!-- W4-04: "Git" with the repository's folder name as the faint hint. -->
-          <span class="max-w-[120px] shrink-0 truncate text-caption text-faint">
+          <span class="max-w-[120px] min-w-0 shrink-[4] truncate text-caption text-faint">
             {tab.target.base.split(/[\\/]/u).pop()}
           </span>
         {/if}

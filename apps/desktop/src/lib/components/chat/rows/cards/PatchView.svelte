@@ -63,7 +63,7 @@
   <header class="flex items-center gap-2 border-b border-line bg-hover px-3 py-1.5 text-caption text-muted">
     {#if facts.created}<FilePlus class="size-3.5 shrink-0" />{:else}<FilePen class="size-3.5 shrink-0" />{/if}
     <span class="min-w-0 flex-1 truncate font-mono text-nav">
-      <PathLink {path} {line} text={shownPath} />
+      <PathLink {path} {line} text={shownPath} class="focus-inset" />
     </span>
     {#if facts.created}<span class="shrink-0">{t('toolCard.patch.created')}</span>{/if}
     {#if facts.userModified}<span class="shrink-0 text-attention">

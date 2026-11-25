@@ -80,6 +80,7 @@ function readTexts(page) {
       const shownAs = opacityOf(el) * (pseudo ? Number(style.opacity) : 1);
       if (shownAs < 0.1) return null; // shown on hover only
       const ink = [...parse(style.color)];
+      if (ink[3] < 0.1) return null; // the address field under its own drawing of the address
       ink[3] *= shownAs;
       const shown = over(ink, ground);
       return { ratio: ratioOf(shown, ground), ink: hex(shown), ground: hex(ground) };
@@ -245,6 +246,10 @@ export function hiddenFocus(page) {
     /** The sides of a ring that are cut away. */
     const cut = ({ e, reach, width }) => {
       const b = e.getBoundingClientRect();
+      const around = clips(e);
+      // A page longer than its scroller scrolls: its far edges are off screen, not cut.
+      const taller = around.some((c) => b.height > c.bottom - c.top);
+      const wider = around.some((c) => b.width > c.right - c.left);
       const near = reach;
       const far = reach + width;
       const bands = {
@@ -253,9 +258,9 @@ export function hiddenFocus(page) {
         left: [b.left - far, b.top, b.left - near, b.bottom],
         right: [b.right + near, b.top, b.right + far, b.bottom],
       };
-      const around = clips(e);
       return Object.entries(bands)
         .filter(([side, [l, t, r, btm]]) => {
+          if (side === 'top' || side === 'bottom' ? taller : wider) return false;
           let box = { l, t, r, b: btm };
           for (const c of around)
             box = { l: Math.max(box.l, c.left), t: Math.max(box.t, c.top), r: Math.min(box.r, c.right), b: Math.min(box.b, c.bottom) };
