@@ -1,11 +1,14 @@
 <script lang="ts">
-  // The commit at the foot of a pane (docs/design/redesign/git.md 2.1): its message, Amend and Commit. The
-  // draft is the checkout's, so the panel and the Git tab have the same.
+  // The commit at the foot of a pane (docs/design/redesign/git.md 2.1): its message, who it is made as
+  // (git-profiles.md 2.3), Amend and Commit. The draft is the checkout's, so the panel and the Git tab
+  // have the same.
   import { Button, CardList, Checkbox, Textarea } from '$lib/components/ui';
+  import { gitProfiles } from '$lib/git-profiles';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
   import { continueWhy } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
+  import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
 
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
@@ -13,14 +16,18 @@
   let box = $state<HTMLTextAreaElement | null>(null);
   let busy = $derived(repo.runs('commit') !== null);
   let given = $derived(repo.given);
+  /** Git has no identity here: nobody to commit as until a profile is picked. */
+  let nobody = $derived(gitProfiles.identityOf(repo)?.source === 'none');
+  let pickFailed = $derived(gitProfiles.pickFailed.get(repo.id) ?? null);
   let why = $derived.by(() => {
     const op = repo.detail?.op;
     if (op && given !== null) return continueWhy(op);
-    return repo.groups.conflicts.length > 0 ? t('git.commit.conflicts') : undefined;
+    if (repo.groups.conflicts.length > 0) return t('git.commit.conflicts');
+    return nobody ? t('gitProfiles.picker.choose') : undefined;
   });
 
   function commit() {
-    if (repo.canCommit && !repo.busy('index')) void repo.commit();
+    if (repo.canCommit && !nobody && !repo.busy('index')) void repo.commit();
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -62,7 +69,7 @@
     {/if}
   </label>
   <div class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">
-    <span class="min-w-0 flex-1"></span>
+    <span class="flex min-w-0 flex-1"><IdentityPicker {repo} /></span>
     {#if repo.canAmend}
       <Checkbox size="sm" checked={repo.amend} onchange={(on) => (repo.amend = on)}>
         {t('git.commit.amend')}
@@ -70,6 +77,12 @@
     {/if}
   </div>
 </CardList>
+{#if pickFailed}
+  <p class="flex min-w-0 items-center gap-2 text-label text-error" role="alert" data-identity-failed>
+    <span class="min-w-0 flex-1">{t('gitProfiles.picker.failed', { message: pickFailed.message })}</span>
+    <Button variant="ghost" size="sm" onclick={() => void gitProfiles.again(repo)}>{t('ui.tryAgain')}</Button>
+  </p>
+{/if}
 {#if repo.amend && repo.detail?.pushedHead}
   <p class="text-label text-attention" role="status">{t('git.commit.pushed')}</p>
 {/if}
@@ -78,7 +91,7 @@
   full
   {busy}
   {why}
-  disabled={!repo.canCommit || repo.busy('index')}
+  disabled={!repo.canCommit || nobody || repo.busy('index')}
   onclick={commit}
   data-measure="git-commit"
   data-git-commit

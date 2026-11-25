@@ -5,6 +5,7 @@
   import { Ban, Branch, Info, TriangleAlert } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs, gitOps } from '$lib/git';
+  import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
   import { openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
@@ -19,7 +20,7 @@
     type FailureAction,
   } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { links, ui } from '$lib/stores';
+  import { links } from '$lib/stores';
   import Working from './Working.svelte';
 
   interface Props {
@@ -95,10 +96,23 @@
     const { failure, op } = failed;
     switch (action) {
       case 'signIn':
-      case 'connect':
-      case 'choose':
+      case 'connect': {
+        // The Connect dialog for the repository's profile, with its host filled in.
         signedIn = failure;
-        ui.openSettings();
+        const identity = gitProfiles.identityOf(repo);
+        const need = identity?.signIn ?? null;
+        const kind = need?.kind ?? remote?.kind ?? undefined;
+        const address = need?.address ?? identity?.remote?.host ?? remote?.host ?? undefined;
+        gitProfiles.signIn(identity?.profileId ?? null, {
+          ...(kind ? { kind } : {}),
+          ...(address ? { address } : {}),
+          repo: repo.id,
+          ...(action === 'connect' ? { step: 'hostKey' as const } : {}),
+        });
+        break;
+      }
+      case 'choose':
+        gitProfiles.pickerFor = repo.id;
         break;
       case 'output':
         showOutput();

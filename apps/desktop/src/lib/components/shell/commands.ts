@@ -24,7 +24,8 @@ import {
   X,
 } from '$lib/components/ui/icons';
 import { GIT_COMMANDS } from '$lib/git/commands';
-import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+import { ADD_GIT_PROFILE, profileCommands } from '$lib/git-profiles/commands';
+import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
@@ -35,6 +36,8 @@ import { PANELS } from './registry';
 export interface Command {
   readonly id: string;
   readonly label: MessageKey;
+  /** What the label's placeholders are filled with (a profile's name). */
+  readonly params?: Params;
   readonly icon: IconComponent;
   /** The action whose chord its row shows. */
   readonly action?: ActionId;
@@ -144,6 +147,7 @@ export const COMMANDS: readonly Command[] = [
   theme('dark', 'shell.command.themeBlack', Moon),
   theme('light', 'shell.command.themeFog', Sun),
   theme('system', 'shell.command.themeSystem', SunMoon),
+  ADD_GIT_PROFILE,
   {
     id: 'link-account',
     label: 'shell.command.linkAccount',
@@ -178,13 +182,16 @@ export const COMMANDS: readonly Command[] = [
   },
 ];
 
-/** The commands that apply now. */
+/** The commands that apply now, with one for each Git profile. */
 export function shownCommands(): readonly Command[] {
-  return COMMANDS.filter((command) => command.shown?.() ?? true);
+  return [...COMMANDS.filter((command) => command.shown?.() ?? true), ...profileCommands()];
 }
+
+/** A command's label as it is shown. */
+export const commandLabel = (command: Command): string => i18n.t(command.label, command.params);
 
 /** Every word occurs in a command's label or its other words. */
 export function matchesCommand(command: Command, words: readonly string[]): boolean {
-  const text = `${i18n.t(command.label)} ${command.words ?? ''}`.toLocaleLowerCase();
+  const text = `${commandLabel(command)} ${command.words ?? ''}`.toLocaleLowerCase();
   return words.every((word) => text.includes(word));
 }

@@ -11,7 +11,7 @@
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import AuthorRing from './AuthorRing.svelte';
+  import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import GraphCell from './GraphCell.svelte';
 
   interface Props {
@@ -87,7 +87,7 @@
   {#if commit}
     <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(commit.subject)}</span>
     <span class="grid w-5 shrink-0 place-items-center @max-[700px]/content:hidden">
-      <AuthorRing name={commit.author.name} email={commit.author.email} />
+      <AuthorMark name={commit.author.name} email={commit.author.email} />
     </span>
     <Tip text={fullTime(commit.at)}>
       {#snippet children({ props })}
