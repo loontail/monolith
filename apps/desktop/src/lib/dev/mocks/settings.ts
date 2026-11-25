@@ -7,6 +7,16 @@ import type { CliInfo } from '$lib/runtime/types';
 import { ok, okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
+/** What the runtime warns of with the flag `problems` (mocks/app.ts): names and paths only. */
+const PROBLEMS = [
+  { code: 'bridgeUnavailable', detail: 'the port could not be bound' },
+  { code: 'bundledConptyMissing', detail: null },
+  { code: 'providerVariablesIgnored', detail: 'ANTHROPIC_BASE_URL, ANTHROPIC_MODEL' },
+  { code: 'parentSessionMarkers', detail: 'CLAUDECODE' },
+  { code: 'devCliOverride', detail: 'C:\\src\\monolith\\target\\debug\\fake-claude.exe' },
+  { code: 'devFakeKnobs', detail: 'FAKE_CLAUDE_SCRIPT' },
+];
+
 function cliInfo(world: MockWorld): CliInfo {
   const path = 'C:\\Users\\<user>\\.local\\bin\\claude.exe';
   if (world.flags.has('cli-missing'))
@@ -71,7 +81,7 @@ export const settings: MockArea = {
           bridgeRejected: 0,
           bundledConpty: true,
           runningSessions: [...world.sessions.values()].filter((s) => s.running).length,
-          warnings: [],
+          warnings: world.flags.has('problems') ? PROBLEMS : [],
         }),
     },
   }),

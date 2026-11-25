@@ -529,6 +529,9 @@ export const scenes = {
 
   // Nothing yet: no account, no project, no chat.
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
+  // Every problem the core can name: the strip over the content, the rest in Settings › About.
+  problems: mock('demo,problems', (page) => pause(page, 600)),
+  'problems-about': mock('demo,problems,settings:about', (page) => pause(page, 900)),
 
   // 60 projects with 2,000 chats (acceptance: the side bar and a tab switch under 50 ms).
   'shell-perf': checked('shell-perf', 'many,open:many-0,tabs:git=many0+git=many1+chat', async (page) => {
