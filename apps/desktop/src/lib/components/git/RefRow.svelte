@@ -39,11 +39,8 @@
   aria-selected={selected || current}
   class={cn(
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row',
-    selected || current
-      ? 'bg-selected text-fg'
-      : warns
-        ? 'text-error over:bg-hover'
-        : 'text-nav over:bg-hover over:text-fg',
+    selected || current ? 'bg-selected text-fg' : 'over:bg-hover',
+    !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
     row.kind === 'addRemote' && 'text-muted',
     (row.kind === 'more' || row.kind === 'prsLoading') && 'text-faint',
   )}

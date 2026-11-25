@@ -44,6 +44,8 @@ export const RUNTIME_PROBLEMS: Readonly<Record<string, Place>> = {
   bridgeUnavailable: { level: 'about', key: 'warning.runtime.bridgeUnavailable', action: 'logs' },
   identityUnavailable: { level: 'about', key: 'warning.runtime.identityUnavailable', action: 'logs' },
   bundledConptyMissing: { level: 'about', key: 'warning.runtime.bundledConptyMissing', action: null },
+  relayMissing: { level: 'about', key: 'warning.runtime.relayMissing', action: null },
+  relayNotInstalled: { level: 'about', key: 'warning.runtime.relayNotInstalled', action: 'logs' },
   providerVariablesIgnored: { level: 'about', key: 'warning.runtime.providerVariablesIgnored', action: null },
   parentSessionMarkers: { level: 'about', key: 'warning.runtime.parentSessionMarkers', action: null },
   devCliOverride: { level: 'dev', key: 'warning.runtime.devCliOverride', action: null },
