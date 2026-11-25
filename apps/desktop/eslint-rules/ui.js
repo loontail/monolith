@@ -1,6 +1,10 @@
 // The design system's lint rules (docs/design/redesign/design-system.md 5.8). `ui-tokens` holds
 // everywhere, without exceptions: colours, text sizes, radii, layers, shadows and times have
-// names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px.
+// names (src/styles/tokens.css, src/styles/theme.css), and nothing is under 12 px. `ui-classes`
+// keeps what the primitives draw in the primitives (./primitives.js).
+
+import uiClasses from './ui-classes.js';
+import { utilityOf } from './utility.js';
 
 const COLOUR =
   '(?:bg|text|border(?:-[trblxyse])?|divide|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|accent|caret|decoration|placeholder|shadow|inset-shadow)';
@@ -28,19 +32,6 @@ const FORBIDDEN = [
 ];
 /** The bare forms mean nothing in the closed scales; only in a list of classes, they are words too. */
 const FORBIDDEN_IN_LISTS = [['radius', /^rounded$/]];
-
-/** A utility without its variants, `!` and the minus of a negative one. */
-function utilityOf(token) {
-  let depth = 0;
-  let cut = 0;
-  for (let i = 0; i < token.length; i++) {
-    const c = token[i];
-    if (c === '[' || c === '(') depth++;
-    else if (c === ']' || c === ')') depth--;
-    else if (c === ':' && depth === 0) cut = i + 1;
-  }
-  return token.slice(cut).replace(/^!/, '');
-}
 
 const HEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/i;
 const SMALL_TEXT = /font-size:\s*([0-9.]+)px/gi;
@@ -127,4 +118,4 @@ const uiTokens = {
   },
 };
 
-export default { meta: { name: 'monolith' }, rules: { 'ui-tokens': uiTokens } };
+export default { meta: { name: 'monolith' }, rules: { 'ui-tokens': uiTokens, 'ui-classes': uiClasses } };

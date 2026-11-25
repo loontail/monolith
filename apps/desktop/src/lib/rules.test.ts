@@ -75,6 +75,29 @@ describe('text', () => {
   });
 });
 
+describe('the primitives', () => {
+  /** The new ones; the folders of the old ones go with their last users (DS-4). */
+  const primitives = sources.filter((f) =>
+    /^lib\/components\/ui\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path),
+  );
+
+  it('take their icons from ui/icons, the one place that knows lucide', () => {
+    expect(primitives.length).toBeGreaterThan(40);
+    expect(hits(primitives, /@lucide\/svelte[^']*/g)).toEqual([]);
+  });
+
+  it('hold no text of their own: words are props or in i18n', () => {
+    const markup = primitives
+      .filter((f) => f.path.endsWith('.svelte'))
+      .map((f) => ({
+        path: f.path,
+        text: f.text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ''),
+      }));
+    expect(hits(markup, /(?:aria-label|placeholder|alt)="[^"{]+"/g)).toEqual([]);
+    expect(hits(markup, />\s*[A-Za-z][A-Za-z ]{2,}\s*</g)).toEqual([]);
+  });
+});
+
 describe('names from before the redesign', () => {
   it('are gone: variables, classes, utilities', () => {
     expect(
