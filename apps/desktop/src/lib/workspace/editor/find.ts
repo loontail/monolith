@@ -22,7 +22,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view';
-import { preserveCase } from '../preserveCase';
+import { preserveCase } from '../find/preview';
 import { findWords, type FindText } from './findWords.svelte';
 
 export interface Span {

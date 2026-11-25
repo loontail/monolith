@@ -35,9 +35,9 @@
   const LIST_PX = 8 * 36 + 47;
   const MAX_SYMBOLS = 300;
   const REFUSED: Readonly<Record<RootRefusal, MessageKey>> = {
-    dataRoot: 'layout.files.refused.dataRoot',
-    denied: 'layout.files.refused.denied',
-    unavailable: 'layout.files.refused.unavailable',
+    dataRoot: 'files.refused.dataRoot',
+    denied: 'files.refused.denied',
+    unavailable: 'files.refused.unavailable',
   };
 
   /** What is typed; asked again while it is open, what it is asked with. */

@@ -46,6 +46,7 @@ import { findField } from './find';
 import { changedLines, FLASH_MS, flashLines } from './flash';
 import { outlineOf } from './outline';
 import { BUFFER_SERVICES } from './services';
+import { editorCommands } from '../lsp/features';
 import { darkExtension } from './theme';
 import {
   type Band,
@@ -583,6 +584,56 @@ export class Buffer implements BufferHandle {
   /** The file's definitions and headings. */
   outline(): OutlineItem[] {
     return outlineOf(this.view?.state ?? this.state);
+  }
+
+  text(): string {
+    return this.state.doc.toString();
+  }
+
+  selection(): string {
+    const { ranges, main } = this.state.selection;
+    if (ranges.length !== 1 || main.empty) return '';
+    const doc = this.state.doc;
+    if (doc.lineAt(main.from).number !== doc.lineAt(main.to).number) return '';
+    return this.state.sliceDoc(main.from, main.to);
+  }
+
+  replaceText(next: string): (() => boolean) | null {
+    if (this.#disposed || !this.#canWrite(this.disk.meta)) return null;
+    const old = this.state.doc.toString();
+    if (old === next) return null;
+    // One change from the first to the last character that differ: one step of undo.
+    let head = 0;
+    while (head < old.length && head < next.length && old.charCodeAt(head) === next.charCodeAt(head)) head++;
+    let tail = 0;
+    while (
+      tail < old.length - head &&
+      tail < next.length - head &&
+      old.charCodeAt(old.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail)
+    )
+      tail++;
+    const inserted = next.slice(head, next.length - tail);
+    this.apply({
+      changes: { from: head, to: old.length - tail, insert: inserted },
+      userEvent: 'input.replace.all',
+    });
+    const after = this.state.doc;
+    return () => {
+      if (this.#disposed || !this.state.doc.eq(after)) return false;
+      this.apply({
+        changes: { from: head, to: head + inserted.length, insert: old.slice(head, old.length - tail) },
+        userEvent: 'input.replace.all',
+      });
+      return true;
+    };
+  }
+
+  command(name: 'quickFix'): boolean {
+    const view = this.view;
+    const commands = view?.state.facet(editorCommands)[0];
+    if (!view || !commands?.[name]()) return false;
+    view.focus();
+    return commands.run[name](view);
   }
 
   dispose(): void {

@@ -99,6 +99,8 @@ export const shell = area(['shell.'], {
   // The commands of Search (2.9).
   'shell.command.inbox': 'Inbox',
   'shell.command.findInFiles': 'Find in files',
+  'shell.command.replaceInFiles': 'Replace in files',
+  'shell.command.problems': 'Problems',
   'shell.command.sideBar': 'Hide or show the sidebar',
   'shell.command.addProject': 'Add project',
   'shell.command.settings': 'Settings',

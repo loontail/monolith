@@ -1,35 +1,46 @@
 <script lang="ts">
-  // Why a folder shows nothing (a refused or missing root), where the Files, Git and Search
-  // views and a repository's tab would otherwise be empty. With `repository` (its name) it is
-  // about one repository the Git view does not list.
-  import FolderX from '@lucide/svelte/icons/folder-x';
+  // Why a folder shows nothing (files-editor.md 2.1): the core refuses it as a root (Monolith's data
+  // folder, a protected place) or it is not there. With `repository` (its name) it is about one
+  // repository Git does not list. The action that helps: Show in Explorer, or Try again for a folder
+  // that is not available.
+  import { EmptyState } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { RootRefusal } from '$lib/ipc/bindings';
 
-  let { reason, repository }: { reason: RootRefusal | null; repository?: string } = $props();
+  interface Props {
+    reason: RootRefusal | null;
+    repository?: string;
+    /** Shows the folder in Explorer. */
+    onreveal?: () => void;
+    /** Asks the core again. */
+    onretry?: () => void;
+  }
+
+  let { reason, repository, onreveal, onretry }: Props = $props();
   const t = i18n.t;
   const FOLDER: Readonly<Record<RootRefusal, MessageKey>> = {
-    dataRoot: 'layout.files.refused.dataRoot',
-    denied: 'layout.files.refused.denied',
-    unavailable: 'layout.files.refused.unavailable',
+    dataRoot: 'files.refused.dataRoot',
+    denied: 'files.refused.denied',
+    unavailable: 'files.refused.unavailable',
   };
   const REPOSITORY: Readonly<Record<RootRefusal, MessageKey>> = {
     dataRoot: 'git.refused.dataRoot',
     denied: 'git.refused.denied',
     unavailable: 'git.refused.unavailable',
   };
+
+  let action = $derived.by(() => {
+    if (reason === 'unavailable' && onretry) return [{ label: t('ui.tryAgain'), onclick: onretry }];
+    if (reason !== 'unavailable' && onreveal) return [{ label: t('files.reveal'), onclick: onreveal }];
+    return [];
+  });
 </script>
 
 {#if reason}
-  <p
-    class="flex shrink-0 gap-2 px-3 py-2 text-label text-muted select-text"
-    role="status"
+  <EmptyState
+    title={repository}
+    text={t((repository === undefined ? FOLDER : REPOSITORY)[reason])}
+    actions={action}
     data-refused-folder={reason}
-  >
-    <FolderX class="mt-0.5 size-3.5 shrink-0 text-faint" aria-hidden="true" />
-    <span class="min-w-0">
-      {#if repository}<span class="block truncate text-fg" title={repository}>{repository}</span>{/if}
-      {t((repository === undefined ? FOLDER : REPOSITORY)[reason])}
-    </span>
-  </p>
+  />
 {/if}

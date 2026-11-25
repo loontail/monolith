@@ -10,7 +10,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import RepoTab from '../../git/RepoTab.svelte';
-  import RefusedFolder from '../../workspace/RefusedFolder.svelte';
+  import RefusedFolder from '../../files/RefusedFolder.svelte';
   import type { TabViewProps } from '../registry';
 
   let { tab, visible }: TabViewProps = $props();

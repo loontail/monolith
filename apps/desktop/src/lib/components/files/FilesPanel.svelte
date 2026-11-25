@@ -1,0 +1,234 @@
+<script lang="ts">
+  // The Files panel (files-editor.md 2.1-2.3): the field "Find in files" over the tree of the folder
+  // the tab on screen belongs to, the results in place of the tree while the field has text, and the
+  // Problems and References lists. Each folder keeps its tree and its search for the run; an open
+  // panel watches its folder and counts as a view of the project's Git (its marks stay fresh).
+  import { tick, untrack } from 'svelte';
+  import { EmptyState } from '$lib/components/ui';
+  import { git } from '$lib/git';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { api } from '$lib/ipc/client';
+  import type { RootInfo, WsScope } from '$lib/ipc/bindings';
+  import { layout, worktrees } from '$lib/stores';
+  import { files } from '$lib/workspace/files';
+  import { findOf, filesPanel, rootFor, sameWant, trees, wantOf } from '$lib/workspace/filesPanel.svelte';
+  import type { ReplacePlan } from '$lib/workspace/find/plan';
+  import { escapeRegex } from '$lib/workspace/find/preview';
+  import { marksOf } from '$lib/workspace/gitMarks';
+  import { refusals } from '$lib/workspace/refused.svelte';
+  import { addProject } from '../shell/actions';
+  import type { PanelContext } from '../shell/registry';
+  import FileTree from './FileTree.svelte';
+  import FindField from './FindField.svelte';
+  import FindResults from './FindResults.svelte';
+  import RefusedFolder from './RefusedFolder.svelte';
+  import ReplaceDialog from './ReplaceDialog.svelte';
+  import ResultList from './ResultList.svelte';
+
+  let { context }: { context: PanelContext } = $props();
+  const t = i18n.t;
+
+  let project = $derived(context.projectId);
+
+  // ---- The folder ----
+
+  let chatPlace = $derived.by(() => {
+    const chat = context.chat;
+    if (!chat || chat.session.projectId !== project) return null;
+    const worktree = chat.session.worktreeId ? (worktrees.get(chat.session.worktreeId)?.path ?? null) : null;
+    return { id: chat.session.id, projectId: chat.session.projectId, worktree };
+  });
+  // Inbox and a page keep the last folder; nothing else reads it.
+  let want = $derived(project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last) : null);
+  let place = $state.raw<{ scope: WsScope; root: RootInfo } | null>(null);
+  let missing = $state(false);
+  let asked = 0;
+
+  async function resolve(): Promise<void> {
+    const w = want;
+    const id = project;
+    const n = ++asked;
+    if (!w || !id) {
+      place = null;
+      return;
+    }
+    const [roots] = await Promise.all([files.roots(w.scope), refusals.check(id)]);
+    let root = rootFor(w, roots);
+    let scope = w.scope;
+    // A file of a picked root, or a chat whose roots are not known: the project's folder.
+    if (!root && w.scope.kind !== 'project') {
+      scope = { kind: 'project', id };
+      root = rootFor({ scope, prefer: ['project'] }, await files.roots(scope));
+    }
+    if (n !== asked) return;
+    missing = root === null;
+    place = root ? { scope, root } : null;
+    if (
+      root &&
+      layout.active.kind !== 'inbox' &&
+      layout.active.kind !== 'browser' &&
+      !sameWant(filesPanel.last, w)
+    )
+      filesPanel.last = w;
+  }
+
+  $effect(() => {
+    void want;
+    void project;
+    untrack(() => void resolve());
+  });
+
+  let tree = $derived(place ? trees.of(place.root.path) : null);
+  let find = $derived(place && project ? findOf(place.root, place.scope, project) : null);
+
+  $effect(() => {
+    filesPanel.find = find;
+  });
+
+  // The tree lists its top and open folders as it shows.
+  $effect(() => {
+    const p = place;
+    const t2 = tree;
+    if (p && t2) untrack(() => t2.show(p.root));
+  });
+
+  // What changes in the folder: the tree lists again, the results search again.
+  $effect(() => {
+    const root = place?.root;
+    const t2 = tree;
+    const s = find;
+    if (!root) return;
+    return files.watch(root, (batch) => {
+      t2?.changed(batch);
+      s?.changed(batch);
+    });
+  });
+
+  // Git's marks, fresh while the panel shows.
+  $effect(() => {
+    const id = project;
+    if (!id) return;
+    void git.ensure(id);
+    return git.attach(id);
+  });
+  let marks = $derived(marksOf(project ? git.list(project) : null));
+
+  // ---- What a command asked for ----
+
+  let query: HTMLInputElement | null = $state(null);
+  let results: FindResults | undefined = $state();
+
+  $effect(() => {
+    const focus = layout.panelFocus('files');
+    const s = find;
+    if (!focus || !s) return;
+    untrack(() => {
+      layout.takePanelFocus('files');
+      if (focus.list) filesPanel.list = focus.list;
+      if (focus.find === undefined && focus.include === undefined && !focus.replace) return;
+      filesPanel.list = 'tree';
+      if (focus.include !== undefined) {
+        s.include = focus.include;
+        s.showFilter = true;
+      }
+      if (focus.replace) s.showReplace = true;
+      const text = focus.find ?? '';
+      if (text) s.query = s.regex ? escapeRegex(text) : text;
+      if (text || focus.include !== undefined) void s.run();
+      void tick().then(() => {
+        query?.focus();
+        query?.select();
+      });
+    });
+  });
+
+  $effect(() => {
+    filesPanel.rootPath = place?.root.path ?? null;
+  });
+
+  function focusTree(): void {
+    document.querySelector<HTMLElement>('[data-files-panel] [data-tree-top]')?.focus();
+  }
+
+  function backToQuery(letter?: string): void {
+    const s = find;
+    query?.focus();
+    if (s && letter) {
+      s.query += letter;
+      s.edited();
+    }
+  }
+
+  // ---- Replace all ----
+
+  let confirming = $state.raw<ReplacePlan | null>(null);
+
+  function askReplaceAll(): void {
+    const plan = find?.plan() ?? null;
+    if (plan && plan.disk.length + plan.editors.length > 0) confirming = plan;
+  }
+
+  function reveal(): void {
+    if (project) void api.projectReveal(project);
+  }
+
+  function retry(): void {
+    if (project) void refusals.check(project).then(resolve);
+  }
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-files-panel>
+  {#if !project}
+    <EmptyState
+      text={t('files.noProject')}
+      actions={[{ label: t('files.addProject'), onclick: () => void addProject() }]}
+    />
+  {:else if filesPanel.list !== 'tree'}
+    <ResultList list={filesPanel.list} projectId={project} />
+  {:else if place && find && tree}
+    <FindField
+      session={find}
+      projectId={project}
+      bind:ref={query}
+      onfirst={() => results?.enter()}
+      onleave={focusTree}
+      onreplaceall={askReplaceAll}
+    />
+    {#if find.active}
+      <FindResults
+        bind:this={results}
+        session={find}
+        root={place.root}
+        {marks}
+        onquery={backToQuery}
+        onreplaceall={askReplaceAll}
+      />
+    {:else}
+      <FileTree
+        {tree}
+        root={place.root}
+        scope={place.scope}
+        {marks}
+        onfind={(folder) => filesPanel.findIn({ include: `${folder}/**` })}
+      />
+    {/if}
+  {:else if missing}
+    {#if refusals.of(project)}
+      <RefusedFolder reason={refusals.of(project)} onreveal={reveal} onretry={retry} />
+    {:else}
+      <EmptyState text={t('files.rootFailed')} actions={[{ label: t('ui.tryAgain'), onclick: retry }]} />
+    {/if}
+  {/if}
+</div>
+
+{#if find}
+  <ReplaceDialog
+    plan={confirming}
+    session={find}
+    onconfirm={(plan) => {
+      confirming = null;
+      void find?.replace(plan);
+    }}
+    oncancel={() => (confirming = null)}
+  />
+{/if}

@@ -17,7 +17,7 @@
   import { app, sessions, worktrees } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../shell/panels/state.svelte';
-  import RefusedFolder from '../workspace/RefusedFolder.svelte';
+  import RefusedFolder from '../files/RefusedFolder.svelte';
   import RepoRow from './RepoRow.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();

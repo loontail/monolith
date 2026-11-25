@@ -1,10 +1,9 @@
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import FileTree from '$lib/components/workspace/FileTree.svelte';
+import RefusedFolder from '$lib/components/files/RefusedFolder.svelte';
 import GitPanel from '$lib/components/git/GitPanel.svelte';
 import RepoTab from '$lib/components/git/RepoTab.svelte';
-import SearchPanel from '$lib/components/workspace/SearchPanel.svelte';
 import type { ProjectViewProps } from '$lib/components/shell/panels/state.svelte';
 import GitTab from '$lib/components/shell/views/GitTab.svelte';
 import { git } from '$lib/git';
@@ -20,9 +19,7 @@ import { refusals } from './refused.svelte';
 
 const P = 'p-refused';
 const PANELS: Record<string, Component<ProjectViewProps>> = {
-  files: FileTree,
   git: GitPanel,
-  search: SearchPanel,
 };
 const TEXT: Record<RootRefusal, string> = {
   dataRoot: "This folder is inside Monolith's data folder, so Monolith shows no files there.",
@@ -78,11 +75,17 @@ afterEach(async () => {
 });
 
 describe('a project folder that is not a workspace root (SEC-01)', () => {
-  it.each(Object.keys(TEXT) as RootRefusal[])('Files, Git and Search say why: %s', async (reason) => {
+  it.each(Object.keys(TEXT) as RootRefusal[])('Files and Git say why: %s', async (reason) => {
     answer = [{ kind: 'project', reason }];
     await refusals.check(P);
     repoList({ refused: reason });
     for (const [name, panel] of Object.entries(PANELS)) expect(show(panel), name).toContain(TEXT[reason]);
+    // The Files panel's words, with the one thing that helps.
+    const files = textOf(
+      render(RefusedFolder, { props: { reason, onreveal: () => {}, onretry: () => {} } }).body,
+    );
+    expect(files).toContain(TEXT[reason]);
+    expect(files).toContain(reason === 'unavailable' ? i18n.t('ui.tryAgain') : i18n.t('files.reveal'));
     // Not beside a sentence that says something else, and nothing to commit with.
     expect(show(GitPanel)).not.toContain(i18n.t('git.panel.none'));
     expect(show(GitPanel)).not.toContain(i18n.t('git.commit.button'));

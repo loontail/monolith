@@ -6,6 +6,8 @@ import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
 import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
 import { editorFocus } from '$lib/workspace/editorFocus.svelte';
+import { files } from '$lib/workspace/files';
+import { filesPanel, stepResult } from '$lib/workspace/filesPanel.svelte';
 
 /** Git of the project in view; with several projects and none in view, the user picks one. */
 export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
@@ -45,6 +47,12 @@ function go(move: () => void): void {
   if (layout.active.id !== before && layout.active.kind === 'file') editorFocus.request(layout.active.id);
 }
 
+/** The text selected on one line of the file on screen: what find in files looks for. */
+function selectedText(): string {
+  const tab = layout.active;
+  return tab.kind === 'file' ? (files.get(tab.id)?.buffer?.selection?.() ?? '') : '';
+}
+
 /** Finds a place in the file on screen: `:` a line, `@` a symbol. */
 function findInFile(query: ':' | '@'): void {
   if (layout.active.kind === 'file' && layout.active.target) findFile(query);
@@ -68,8 +76,12 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   findFile: () => findFile(),
   nextNeedsYou: () => attention.openNext(),
   settings: () => ui.openSettings(),
-  findInFiles: () => layout.openPanel('files', { find: '' }),
-  filesPanel: () => layout.openPanel('files', { list: 'tree' }),
+  findInFiles: () => filesPanel.findIn({ query: selectedText() }),
+  replaceInFiles: () => filesPanel.findIn({ query: selectedText(), replace: true }),
+  filesPanel: () => filesPanel.show('tree'),
+  problems: () => filesPanel.show('problems'),
+  nextResult: () => void stepResult(1),
+  prevResult: () => void stepResult(-1),
   closeTab: () =>
     go(() => {
       if (layout.closable(layout.active.id)) layout.close(layout.active.id);

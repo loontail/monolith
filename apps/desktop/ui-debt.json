@@ -1,5 +1,5 @@
 {
-  "max": 188,
+  "max": 184,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -151,10 +151,6 @@
     "src/lib/components/terminal/ShellView.svelte",
     "src/lib/components/terminal/TerminalPanel.svelte",
     "src/lib/components/usage/ContextRing.svelte",
-    "src/lib/components/workspace/FileTree.svelte",
-    "src/lib/components/workspace/ProblemsPanel.svelte",
-    "src/lib/components/workspace/RefusedFolder.svelte",
-    "src/lib/components/workspace/SearchPanel.svelte",
     "src/lib/components/workspace/lsp/CodeActionMenu.svelte",
     "src/lib/components/workspace/lsp/EditPreviewDialog.svelte",
     "src/lib/components/workspace/lsp/LspCard.svelte",

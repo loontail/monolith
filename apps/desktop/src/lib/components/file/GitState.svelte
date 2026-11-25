@@ -4,7 +4,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { FolderState } from '$lib/git/api';
   import type { GitFileView } from '$lib/workspace/gitFile.svelte';
-  import RefusedFolder from '../workspace/RefusedFolder.svelte';
+  import RefusedFolder from '../files/RefusedFolder.svelte';
 
   interface Props {
     view: GitFileView<unknown>;

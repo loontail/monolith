@@ -3,7 +3,7 @@
 
 import { area } from './area';
 
-export const editor = area(['file.', 'files.'], {
+export const editor = area(['file.'], {
   'file.mode.label': 'View',
   'file.mode.preview': 'Preview',
   'file.mode.edit': 'Edit',
@@ -190,34 +190,4 @@ export const editor = area(['file.', 'files.'], {
   'file.unsaved.conflict': 'A file that changed on disk stays open until you choose in it.',
   'file.unsaved.discard': 'Don’t save',
   'file.unsaved.save': 'Save',
-
-  'files.newFile': 'New file',
-  'files.newFolder': 'New folder',
-  'files.collapse': 'Collapse all',
-  'files.rename': 'Rename',
-  'files.duplicate': 'Duplicate',
-  'files.delete': 'Delete',
-  'files.copyPath': 'Copy path',
-  'files.copyRelative': 'Copy relative path',
-  'files.reveal': 'Show in Explorer',
-  'files.open': 'Open',
-  'files.openAsText': 'Open as text',
-  'files.junction': 'Junction',
-  'files.symlink': 'Symbolic link',
-  'files.nameLabel': 'Name',
-  'files.nameInvalid': 'Names cannot hold \\ / : * ? " < > | or end with a dot or a space.',
-  'files.exists': 'Something with this name is already there.',
-  'files.denied': 'Monolith does not create, move or delete this here.',
-  'files.tooLarge': 'This folder is too large to check before moving it. Use Explorer.',
-  'files.failed': 'The file operation failed.',
-  'files.deleteTitle': 'Move to the Recycle Bin?',
-  'files.deleteOne': '{name} goes to the Recycle Bin.',
-  'files.deleteMany': '{count} items go to the Recycle Bin.',
-  'files.deleteConfirm': 'Move to the Recycle Bin',
-  'files.noBin': 'This drive has no Recycle Bin, so nothing was deleted.',
-  'files.moveTitle': 'Move here?',
-  'files.moveOne': '{name} moves into {folder}.',
-  'files.moveMany': '{count} items move into {folder}.',
-  'files.moveConfirm': 'Move',
-  'files.rootFolder': 'the top folder',
 });

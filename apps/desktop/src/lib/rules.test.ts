@@ -280,6 +280,8 @@ describe('the focus', () => {
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
+      'files/FileTree.svelte',
+      'files/FindResults.svelte',
       'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
@@ -288,8 +290,6 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
-      'workspace/FileTree.svelte',
-      'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.
