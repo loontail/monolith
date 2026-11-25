@@ -10,10 +10,12 @@ import {
   dropChat,
   dropProject,
   emptyStrip,
+  forgetClosed,
   gitId,
   hasPanels,
   INBOX_TAB,
   keepTab,
+  makeRoom,
   MAX_CLOSED,
   MAX_TABS,
   moveTab,
@@ -29,6 +31,7 @@ import {
   showChat,
   showTemp,
   storable,
+  strangers,
   tabsOf,
   tabsOfProject,
   targetId,
@@ -185,6 +188,14 @@ describe('opening', () => {
     s = sound(openTab(s, file('d.rs'), { background: true }));
     expect(s.active).toBe(file('d.rs').id);
     expect(names(s)).toEqual(['chat', 'a.rs', 'b.rs', 'd.rs']);
+  });
+
+  it('in the background is the next by recency: where Ctrl+Tab goes, and not the first to give way', () => {
+    const s = sound(openTab(withFiles('a.rs', 'b.rs'), file('c.rs'), { keep: true, background: true }));
+    expect(s.recent).toEqual([file('b.rs').id, file('c.rs').id, file('a.rs').id, CHAT_TAB]);
+    expect(neighbour(s, 1, 'recent')).toBe(file('c.rs').id);
+    // One that is open already keeps its place.
+    expect(openTab(s, file('a.rs'), { background: true }).recent).toEqual(s.recent);
   });
 
   it('keeps a preview', () => {
@@ -408,6 +419,23 @@ describe('a full strip', () => {
     expect(overflow(s, () => false)).toBeNull();
     expect(overflow(activate(s, CHAT_TAB), () => false)).toBe(file('only.rs').id);
   });
+
+  it('makes room until there is some, or nothing more may go', () => {
+    const s = full(MAX_TABS + 14);
+    const roomy = sound(makeRoom(s, () => false));
+    expect(ids(roomy)).toHaveLength(MAX_TABS);
+    // The least recent went, the last of them first in the list of closed ones.
+    expect(roomy.closed.map((t) => t.title).slice(0, 2)).toEqual(['f14.rs', 'f13.rs']);
+    expect(makeRoom(roomy, () => false)).toBe(roomy);
+    expect(makeRoom(s, () => true)).toBe(s);
+    expect(ids(makeRoom(s, (id) => id !== file('f9.rs').id))).toHaveLength(MAX_TABS + 14);
+  });
+
+  it('can let what went come back after everything closed before it', () => {
+    const before = closeTabs(full(MAX_TABS + 2), [file('f5.rs').id]);
+    const s = sound(makeRoom(before, () => false, { last: true }));
+    expect(s.closed.map((t) => t.title)).toEqual(['f5.rs', 'f0.rs', 'f1.rs']);
+  });
 });
 
 describe('a project or chat that is gone', () => {
@@ -449,6 +477,31 @@ describe('a project or chat that is gone', () => {
     const inbox = sound(dropChat(showTemp(activate(withFiles('a.rs'), CHAT_TAB), 'inbox'), 'm1'));
     expect(names(inbox)).toEqual(['new', 'a.rs', 'inbox']);
     expect(inbox.back).toBe(NEW_TAB);
+  });
+});
+
+describe('what is gone', () => {
+  it('is known of the open tabs and the closed ones', () => {
+    let s = openTab(showChat(emptyStrip(), 'm1'), doc('m2'), keep);
+    s = openTab(s, file('a.rs', 'p2'), keep);
+    s = openTab(s, file('b.rs', 'p3'), keep);
+    s = openTab(s, web(1), keep);
+    s = closeTabs(s, [file('b.rs', 'p3').id]);
+    expect(strangers(s, { chats: ['m1', 'm2'], projects: ['p1', 'p2', 'p3'] })).toEqual({
+      chats: [],
+      projects: [],
+    });
+    expect(strangers(s, { chats: ['m9'], projects: [] })).toEqual({
+      chats: ['m1', 'm2'],
+      projects: ['p1', 'p2', 'p3'],
+    });
+    expect(strangers(emptyStrip(), { chats: [], projects: [] })).toEqual({ chats: [], projects: [] });
+  });
+
+  it('is forgotten among the closed ones, where that changes something', () => {
+    const s = closeTabs(withFiles('a.rs', 'b.rs'), [file('a.rs').id, file('b.rs').id]);
+    expect(forgetClosed(s, () => true)).toBe(s);
+    expect(forgetClosed(s, (t) => t.title === 'a.rs').closed.map((t) => t.title)).toEqual(['a.rs']);
   });
 });
 
@@ -547,11 +600,24 @@ describe('storage', () => {
     expect(back.active).toBe(CHAT_TAB);
   });
 
-  it('never restores more than a strip holds', () => {
-    const many = Array.from({ length: 200 }, (_, i) => file(`f${i}.rs`));
-    const back = restore({ chatId: 'm1', open: many, closed: many }, known);
-    expect(ids(back)).toHaveLength(MAX_TABS);
-    expect(back.closed.length).toBeLessThanOrEqual(MAX_CLOSED);
+  it('brings back every tab it holds, and makes room as a full strip does', () => {
+    const many = Array.from({ length: 70 }, (_, i) => file(`f${i}.rs`));
+    const unsaved = file('f1.rs').id;
+    const stored = { chatId: 'm1', open: [...many, git('p1'), html('x.html')], active: gitId('p1') };
+    const back = sound(restore({ ...stored, closed: many }, known));
+    expect(ids(back)).toHaveLength(73);
+    expect(back.active).toBe(gitId('p1'));
+    expect(back.closed).toEqual([]);
+    const roomy = sound(makeRoom(back, (id) => id === unsaved, { last: true }));
+    expect(ids(roomy)).toHaveLength(MAX_TABS);
+    expect(roomy.active).toBe(gitId('p1'));
+    expect(ids(roomy)).toEqual(expect.arrayContaining([unsaved, html('x.html').id]));
+    expect(restore({ ...stored, open: [], closed: many }, known).closed).toHaveLength(MAX_CLOSED);
+  });
+
+  it('reads a broken record without end', () => {
+    const open = Array.from({ length: 5000 }, (_, i) => file(`f${i}.rs`));
+    expect(ids(restore({ chatId: 'm1', open }, known)).length).toBeLessThan(1000);
   });
 });
 

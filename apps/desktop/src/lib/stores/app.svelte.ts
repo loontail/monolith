@@ -4,20 +4,51 @@ import type { Api, AppInfo, AppWarning, Profile, ProjectItem, SessionListItem } 
 
 export type AppApi = Pick<Api, 'appInfo' | 'listProfiles' | 'listSessions' | 'projectsList'>;
 
+/** The chats and the projects, as the core has them. */
+export interface Lists {
+  readonly sessions: readonly SessionListItem[];
+  readonly projects: readonly ProjectItem[];
+}
+
+/** The answer of a call; null when it did not reach the core. */
+async function ask<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    return await call();
+  } catch {
+    return null;
+  }
+}
+
+type Answer<T> = { status: 'ok'; data: T } | { status: 'error' } | null;
+
 export class AppStore {
   info = $state<AppInfo | null>(null);
   profiles = $state<Profile[]>([]);
   projects = $state<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
   sessions = $state<SessionListItem[]>([]);
-  /** True when the core could not be reached at all (e.g. the UI runs outside the app). */
+  /** The last call did not reach the core at all (e.g. the UI runs outside the app). */
   unreachable = $state(false);
+  /** The first load is over, whatever came of it. */
   loaded = $state(false);
+  /** A load is on its way: the first one, or "Try again". */
+  loading = $state(false);
+  /** The chats were read once; until then their list is empty only because it is not known. */
+  chatsRead = $state(false);
+  projectsRead = $state(false);
+  /** Null until both were read: nothing is concluded from what is not in them. */
+  readonly lists: Lists | null = $derived(
+    this.chatsRead && this.projectsRead ? { sessions: this.sessions, projects: this.projects } : null,
+  );
+  /** Settles once `lists` are there, however many loads that takes. */
+  readonly known: Promise<void>;
 
   readonly #api: AppApi;
+  #tellKnown: () => void = () => {};
 
   constructor(api: AppApi) {
     this.#api = api;
+    this.known = new Promise((resolve) => (this.#tellKnown = resolve));
   }
 
   get warnings(): AppWarning[] {
@@ -25,49 +56,53 @@ export class AppStore {
   }
 
   async load(): Promise<void> {
-    try {
-      const [info, profiles, sessions, projects] = await Promise.all([
-        this.#api.appInfo(),
-        this.#api.listProfiles(),
-        this.#api.listSessions(true),
-        this.#api.projectsList(),
-      ]);
-      if (info.status === 'ok') this.info = info.data;
-      if (profiles.status === 'ok') this.profiles = profiles.data;
-      if (sessions.status === 'ok') this.sessions = sessions.data;
-      if (projects.status === 'ok') this.projects = sortProjects(projects.data);
-    } catch {
-      this.unreachable = true;
-    } finally {
-      this.loaded = true;
-    }
+    this.loading = true;
+    const [info, profiles, sessions, projects] = await Promise.all([
+      ask(() => this.#api.appInfo()),
+      ask(() => this.#api.listProfiles()),
+      ask(() => this.#api.listSessions(true)),
+      ask(() => this.#api.projectsList()),
+    ]);
+    if (info?.status === 'ok') this.info = info.data;
+    if (profiles?.status === 'ok') this.profiles = profiles.data;
+    this.#takeSessions(sessions);
+    this.#takeProjects(projects);
+    this.unreachable = [info, profiles, sessions, projects].includes(null);
+    this.loading = false;
+    this.loaded = true;
   }
 
   async reloadProjects(): Promise<void> {
-    try {
-      const projects = await this.#api.projectsList();
-      if (projects.status === 'ok') this.projects = sortProjects(projects.data);
-    } catch {
-      this.unreachable = true;
-    }
+    const projects = await ask(() => this.#api.projectsList());
+    this.#takeProjects(projects);
+    this.unreachable = projects === null;
   }
 
   async reloadSessions(): Promise<void> {
-    try {
-      const sessions = await this.#api.listSessions(true);
-      if (sessions.status === 'ok') this.sessions = sessions.data;
-    } catch {
-      this.unreachable = true;
-    }
+    const sessions = await ask(() => this.#api.listSessions(true));
+    this.#takeSessions(sessions);
+    this.unreachable = sessions === null;
   }
 
   async reloadProfiles(): Promise<void> {
-    try {
-      const profiles = await this.#api.listProfiles();
-      if (profiles.status === 'ok') this.profiles = profiles.data;
-    } catch {
-      this.unreachable = true;
-    }
+    const profiles = await ask(() => this.#api.listProfiles());
+    if (profiles?.status === 'ok') this.profiles = profiles.data;
+    this.unreachable = profiles === null;
+  }
+
+  /** A read that failed keeps the list there was. */
+  #takeSessions(answer: Answer<SessionListItem[]>): void {
+    if (answer?.status !== 'ok') return;
+    this.sessions = answer.data;
+    this.chatsRead = true;
+    if (this.projectsRead) this.#tellKnown();
+  }
+
+  #takeProjects(answer: Answer<ProjectItem[]>): void {
+    if (answer?.status !== 'ok') return;
+    this.projects = sortProjects(answer.data);
+    this.projectsRead = true;
+    if (this.chatsRead) this.#tellKnown();
   }
 
   /**

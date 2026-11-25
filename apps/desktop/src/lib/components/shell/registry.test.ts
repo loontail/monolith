@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
 import { BINDABLE_ACTIONS, FIXED_ACTIONS } from '$lib/keys/actions';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
-import { app, layout, projects, ui } from '$lib/stores';
+import { MAX_TITLE } from '$lib/layout/title';
+import { app, browser, layout, projects, ui } from '$lib/stores';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
@@ -77,6 +78,39 @@ describe('tabs', () => {
     expect(tabTitle(tab('browser', { title: '<img src=x onerror=alert(1)>' }))).toBe(
       '<img src=x onerror=alert(1)>',
     );
+  });
+
+  it('have tooltips as plain as their titles', () => {
+    const hostile = `a${String.fromCodePoint(0x202e)}gnp.exe${String.fromCodePoint(7)}`;
+    const long = 'x'.repeat(500);
+    app.projects = [project('p1', hostile, { path: `C:\\${hostile}` }), project('p2', 'billing')];
+    app.sessions = [chat('c1', 'p1', { title: hostile }), chat('c2', 'p2', { title: long })];
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src', path: hostile };
+    const shown = [
+      tab('chat', { chatId: 'c1' }),
+      tab('doc', { chatId: 'c1', title: 'Plan' }),
+      tab('file', { title: hostile, target }),
+      tab('browser', { title: hostile, target }),
+      tab('diff', { title: hostile, target }),
+      tab('review', { title: hostile }),
+      tab('git', { projectId: 'p1' }),
+    ].map((t) => `${tabTitle(t)} ${tabTip(t)}`);
+    for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
+    expect(tabTip(tab('chat', { chatId: 'c1' }))).toBe('a gnp.exe, a gnp.exe');
+    expect([...(tabTip(tab('chat', { chatId: 'c2' })) ?? '')]).toHaveLength(MAX_TITLE + ', billing'.length);
+  });
+
+  it('tell a page that keeps nothing and a local one from the others', () => {
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'a.html' };
+    const ids = [
+      browser.newTab(null, { kind: 'private' }),
+      browser.newTab(null, { kind: 'git', id: 'work' }),
+    ];
+    const icons = ids.map((id) => TABS.browser.icon({ ...tab('browser'), id }));
+    icons.push(TABS.browser.icon(tab('browser', { target })));
+    expect(new Set(icons).size).toBe(3);
+    expect(TABS.browser.icon(tab('browser'))).toBe(icons[1]);
+    expect(TABS.file.icon(tab('file'))).toBe(icons[2]);
   });
 
   it('carry the mark of their chat', () => {

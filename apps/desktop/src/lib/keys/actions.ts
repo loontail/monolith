@@ -107,11 +107,15 @@ export const FIXED_ACTIONS: readonly FixedAction[] = [
   { id: 'save', group: null, chord: 'Ctrl+KeyS', pageKeeps: true },
 ];
 
-/** Chords nothing may be bound to besides the fixed ones: the system's and text editing's. */
+/**
+ * Chords nothing may be bound to besides the fixed ones: the system's, text editing's, and Copy
+ * and Paste of a terminal, where Ctrl+Shift chords act.
+ */
 export const KEPT_CHORDS: readonly string[] = [
   'Alt+F4',
   'Shift+F10',
   ...['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ'].map((code) => `Ctrl+${code}`),
+  ...['KeyC', 'KeyV'].map((code) => `Ctrl+Shift+${code}`),
 ];
 
 /** The tab a `tabN` action means, 1-based; null for every other action. */

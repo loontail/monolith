@@ -15,6 +15,11 @@ export const shell = area(['shell.'], {
   'shell.tab.tip': '{title}, {project}',
   'shell.tab.docGone': 'This chat is gone.',
 
+  // The side bar (2.5).
+  'shell.side.loading': 'Loading…',
+  'shell.side.failed': 'Chats and projects could not be read',
+  'shell.side.again': 'Try again',
+
   // The right panel (2.6).
   'shell.panel.agents': 'Agents',
   'shell.panel.changes': 'Changes',

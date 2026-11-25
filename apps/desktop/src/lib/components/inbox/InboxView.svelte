@@ -42,11 +42,11 @@
     <div class="flex flex-col gap-2">
       <h2 class="pl-0.5 text-base font-semibold text-fg">{t('inbox.needsYou')}</h2>
       <ul class="overflow-hidden rounded-md border border-line surface-card">
-        {#if !app.loaded}
+        {#if !app.chatsRead && (app.loading || !app.loaded)}
           <li class="flex h-10 items-center gap-2 px-3.5 text-base text-muted" role="status">
             <LoaderCircle class="size-4 animate-spin" />{t('inbox.loading')}
           </li>
-        {:else if app.unreachable}
+        {:else if !app.chatsRead}
           <li class="flex items-center gap-3 px-3.5 py-2 text-base text-muted" role="alert">
             <span class="flex-1">{t('inbox.failed')}</span>
             <Button size="sm" variant="outline" onclick={() => void app.load()}>{t('inbox.again')}</Button>

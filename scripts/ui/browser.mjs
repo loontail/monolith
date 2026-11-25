@@ -114,6 +114,7 @@ export const scenes = {
     await page.locator('[data-browser-confirm]').click();
     await pause(page, 500);
   }),
+
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page, { shot }) => {
     await pause(page, 600);

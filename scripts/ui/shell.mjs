@@ -50,6 +50,22 @@ const MANY = [
 const tabIds = (page) =>
   page.locator('[role="tablist"] [data-tab-id]').evaluateAll((all) => all.map((el) => el.dataset.tabId));
 
+/** The focus is in an open card of the chat on screen, and stays there. */
+const expectFocusInCard = async (page, what) => {
+  const card = '[data-center-view="chat"]:not([inert]) [data-card-status="open"]';
+  await page.locator(card).first().waitFor({ timeout: 10_000 });
+  // What else wants the focus of a chat that opens has taken it by now.
+  await pause(page, 700);
+  const at = await page.evaluate(
+    (sel) => (document.activeElement?.closest(sel) ? null : (document.activeElement?.outerHTML ?? 'nothing')),
+    card,
+  );
+  if (at !== null) throw new Error(`${what}: the focus is not in the card but on ${at.slice(0, 120)}`);
+};
+/** The chat of the first tab. */
+const shownChat = (page) =>
+  page.locator('[data-center-view="chat"]:not([inert]) section[aria-label]').getAttribute('aria-label');
+
 export const scenes = {
   ...ref('work', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
   ...ref('plus', { sizes: { ...WINDOW, ...HEADER, ...PLUS } }),
@@ -112,6 +128,59 @@ export const scenes = {
     const after = await tabIds(page);
     if (before.join() !== after.join())
       throw new Error(`the tabs after a reload: ${after.join(', ')}, not ${before.join(', ')}`);
+  }),
+
+  // Ctrl+J and a row of the Inbox open a chat for its card, which takes the focus.
+  'needs-you-next': mock('ref,open:done,tabs:git=atlas+chat', async (page) => {
+    await pause(page, 900);
+    const seen = [];
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Control+KeyJ');
+      await expectFocusInCard(page, `press ${i + 1}`);
+      seen.push(await shownChat(page));
+    }
+    if (seen[0] === seen[1] || seen[0] !== seen[2])
+      throw new Error(`Ctrl+J goes through the waiting chats, around the end: ${seen.join(', ')}`);
+    // Pressed on another tab, for the chat that is open already.
+    await page.locator('[data-tab-kind="git"]').click();
+    await page.keyboard.press('Control+KeyJ');
+    await expectFocusInCard(page, 'from the Git tab');
+    for (const id of ['decide', 'invoice', 'invoice']) {
+      await page.getByRole('button', { name: /^Inbox/ }).click();
+      await page.locator(`[data-inbox-row="${id}"]`).click();
+      await expectFocusInCard(page, `the Inbox's row of ${id}`);
+    }
+    // A chat that is opened to write in has its composer.
+    await page.locator('[data-chat-row="done"]').click();
+    await pause(page, 700);
+    if (!(await page.evaluate(() => document.activeElement?.matches('textarea'))))
+      throw new Error('the composer of a chat the user opened has no focus');
+    await page.keyboard.press('Control+KeyJ');
+    await expectFocusInCard(page, 'the last press');
+  }),
+  // The chats and projects cannot be read at the start: "Try again" brings back them and the tabs.
+  'start-failed': mock('ref,open:done,tabs:git=atlas+file=atlas/README.md', async (page, { shot }) => {
+    await pause(page, 900);
+    const before = await tabIds(page);
+    const url = new URL(page.url());
+    url.searchParams.set('devMocks', 'ref,keep-layout,lists-locked');
+    await page.goto(url.href, { waitUntil: 'load' });
+    await page.locator('[data-side-failed]').waitFor({ timeout: 10_000 });
+    await pause(page, 900);
+    await shot('start-failed-home');
+    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await pause(page, 400);
+    await shot('start-failed-inbox');
+    await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();
+    await page.locator('[data-chat-row="done"]').waitFor({ timeout: 10_000 });
+    await pause(page, 900);
+    if ((await page.locator('[data-inbox] [role="alert"], [data-side-failed]').count()) > 0)
+      throw new Error('what was read still shows as failed');
+    if ((await page.locator('[data-inbox-row]').count()) === 0)
+      throw new Error('the Inbox has no rows after the retry');
+    const after = (await tabIds(page)).filter((id) => id !== 'inbox');
+    if (before.join() !== after.join())
+      throw new Error(`the tabs after the retry: ${after.join(', ')}, not ${before.join(', ')}`);
   }),
 
   // Nothing yet: no account, no project, no chat.

@@ -33,9 +33,9 @@ import {
   type TabInfo,
   zoomStep,
 } from './model';
-import type { TabInput } from '$lib/stores/layout.svelte';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings, type SiteRule } from './port';
 import type { BrowserProfile } from './profiles.svelte';
+import type { TabInput } from '$lib/stores/layout.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
@@ -978,7 +978,7 @@ export class BrowserStore {
     return page.info?.title || (page.target ? '' : hostOf(page.address));
   }
 
-  /** Where the page is; null while it is nowhere yet. */
+  /** Where the page is, or opens; null while it is nowhere yet. */
   address(id: string): string | null {
     return this.pages.get(id)?.address || null;
   }

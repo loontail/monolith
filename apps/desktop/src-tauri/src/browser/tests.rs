@@ -1270,7 +1270,7 @@ fn the_kept_chords_cover_the_ui_shortcuts() {
 #[test]
 fn the_chords_follow_the_user_and_the_pane_keeps_its_own() {
     let tmp = tempfile::tempdir().unwrap();
-    let state = BrowserState::with_guard(&paths(tmp.path()), store(), profiles(&[]), guard(&[], &[]));
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
     assert!(state.chords.contains(&ctrl(letter('K'))), "the defaults until the UI sends them");
     // Before the engine starts: what it will start with.
     state.set_chords(vec![ctrl(letter('M'))]).unwrap();
@@ -1326,7 +1326,7 @@ fn the_pane_has_its_own_chords() {
 fn chords_of_the_chat_and_plain_keys_are_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let engine = Arc::new(Counting::default());
-    let state = BrowserState::with_guard(&paths(tmp.path()), store(), profiles(&[]), guard(&[], &[]))
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]))
         .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
     let refused = |chord: Chord| {
         // Not even beside chords that are fine.
