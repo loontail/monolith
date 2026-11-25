@@ -74,11 +74,7 @@
   {:else if list?.refused}
     <div class="p-4"><RefusedFolder reason={list.refused} /></div>
   {:else if list}
-    <EmptyState
-      scale="page"
-      text={list.problem ?? t('shell.git.none')}
-      actions={again}
-    />
+    <EmptyState scale="page" text={list.problem ?? t('shell.git.none')} actions={again} />
     {#if list.refusedRepos.length > 0}
       <div class="shrink-0 p-4">
         {#each list.refusedRepos as entry (entry.path)}
