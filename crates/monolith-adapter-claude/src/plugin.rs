@@ -941,6 +941,7 @@ mod tests {
             format!("{root}/runtime/**"),
             format!("{root}/db/**"),
             format!("{root}/browser/**"),
+            format!("{root}/git/**"),
             format!("{root}/bin/**"),
         ]
         .iter()
