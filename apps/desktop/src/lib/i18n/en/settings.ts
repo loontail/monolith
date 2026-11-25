@@ -103,7 +103,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.accounts': 'Accounts',
   'settings.accounts.empty': 'No accounts yet.',
   'settings.accounts.addNote': 'Signing in from Monolith arrives with the session runtime.',
-  'settings.accounts.default': 'Default',
   'settings.projects.empty': 'No projects yet.',
   'settings.projects.add': 'Add project',
   'settings.projects.rulesNote': 'Rules that pick an account per folder arrive with sessions.',

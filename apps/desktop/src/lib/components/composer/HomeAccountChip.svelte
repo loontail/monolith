@@ -1,7 +1,6 @@
 <script lang="ts">
   // The home composer's account chip (W3-04, profiles.md 3.2, T1). A pick here chooses the
-  // account of this draft only: it never changes the global default (the footer's "New
-  // chats use" does). The menu lists the live accounts with their sign-in state and plan,
+  // account of this draft only: it never changes the global default. The menu lists the live accounts with their sign-in state and plan,
   // never their usage or limits, in a fixed order (C5); the chosen row says why it is
   // chosen (the reason line). A signed-out account stays chosen: Send then reads "Sign in
   // to <account>". The checkbox sets the project's own default account.

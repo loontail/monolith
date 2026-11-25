@@ -2,20 +2,6 @@
 // shows, and the right panel's four views. An area fills or replaces its part here with one
 // line. The types are complete records, so nothing can be listed without a view.
 
-import Book from '@lucide/svelte/icons/book';
-import EyeOff from '@lucide/svelte/icons/eye-off';
-import File from '@lucide/svelte/icons/file';
-import Files from '@lucide/svelte/icons/files';
-import GitBranch from '@lucide/svelte/icons/git-branch';
-import GitCompare from '@lucide/svelte/icons/git-compare';
-import GitPullRequestArrow from '@lucide/svelte/icons/git-pull-request-arrow';
-import Globe from '@lucide/svelte/icons/globe';
-import Inbox from '@lucide/svelte/icons/inbox';
-import Layers from '@lucide/svelte/icons/layers';
-import MessageSquare from '@lucide/svelte/icons/message-square';
-import Network from '@lucide/svelte/icons/network';
-import Plus from '@lucide/svelte/icons/plus';
-import SquarePlus from '@lucide/svelte/icons/square-plus';
 import type { Component } from 'svelte';
 import { chatMark, type ChatMark } from '$lib/attention/marks';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -25,6 +11,23 @@ import { plainPlace, plainTitle } from '$lib/layout/title';
 import { app, browser, sessions, ui } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
+import type { IconComponent } from '$lib/components/ui';
+import {
+  Book,
+  EyeOff,
+  File,
+  Git,
+  GitCompare,
+  GitPullRequestArrow,
+  Globe,
+  Inbox,
+  MessageSquare,
+  PanelAgents,
+  PanelChanges,
+  PanelContext as ContextIcon,
+  PanelFiles,
+  Plus,
+} from '$lib/components/ui/icons';
 import BrowserTab from '../browser/BrowserTab.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import EditorTab from '../workspace/EditorTab.svelte';
@@ -34,12 +37,12 @@ import AgentsPanel from './panels/AgentsPanel.svelte';
 import ChangesPanel from './panels/ChangesPanel.svelte';
 import ContextPanel from './panels/ContextPanel.svelte';
 import FilesPanel from './panels/FilesPanel.svelte';
+import { agentsMark, contextMark } from './panels/marks';
+import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
 import GitTab from './views/GitTab.svelte';
 import NewTab from './views/NewTab.svelte';
-
-export type Icon = Component<{ class?: string }>;
 
 // ---- Tabs ----
 
@@ -51,7 +54,7 @@ export interface TabViewProps {
 
 export interface TabEntry {
   readonly view: Component<TabViewProps>;
-  icon(tab: TabRef): Icon;
+  icon(tab: TabRef): IconComponent;
   /** The right panel can show beside it. */
   readonly panels: boolean;
   /** What happens to its view while another tab shows: kept, kept for the last three, or gone. */
@@ -75,22 +78,18 @@ export function chatTitle(chat: SessionListItem | undefined): string {
   return title === '' ? i18n.t('shell.tab.new') : title;
 }
 
-/** Where a tab's file is, as the system spells it. */
-function fullPath(tab: TabRef): string | null {
-  const target = tab.target;
-  if (!target) return null;
-  if (target.path === '') return target.base;
-  const separator = target.base.includes('/') && !target.base.includes('\\') ? '/' : '\\';
-  const base = target.base.endsWith(separator) ? target.base.slice(0, -1) : target.base;
-  return `${base}${separator}${target.path.split('/').join(separator)}`;
+/** "Untitled", then "Untitled 2"; '' for a file that has a name. */
+function untitledName(n: number | undefined): string {
+  if (n === undefined) return '';
+  return n === 1 ? i18n.t('shell.tab.untitled') : i18n.t('shell.tab.untitledMore', { n });
 }
 
 const file = {
   icon: () => File,
   panels: hasPanels('file'),
   keep: 'never',
-  title: (tab: TabRef) => tab.title || (tab.untitled === undefined ? '' : i18n.t('shell.tab.untitled')),
-  tip: fullPath,
+  title: (tab: TabRef) => tab.title || untitledName(tab.untitled),
+  tip: filePath,
 } as const;
 
 export const TABS: Readonly<Record<TabKind, TabEntry>> = {
@@ -140,7 +139,7 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   git: {
     // GT-2 replaces the view.
     view: GitTab,
-    icon: () => GitBranch,
+    icon: () => Git,
     panels: hasPanels('git'),
     keep: 'recent',
     title: (tab) => i18n.t('shell.tab.git', { project: app.project(tab.projectId ?? '')?.name ?? '' }),
@@ -159,14 +158,14 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
       return page && browser.asked(page).length > 0 ? 'needsYou' : null;
     },
     title: (tab) => tab.title || browser.title(tab.id) || i18n.t('shell.tab.newPage'),
-    tip: (tab) => fullPath(tab) ?? browser.address(tab.id),
+    tip: (tab) => filePath(tab) ?? browser.address(tab.id),
   },
   diff: {
     view: ReviewTab,
     icon: () => GitCompare,
     panels: hasPanels('diff'),
     keep: 'never',
-    tip: fullPath,
+    tip: filePath,
   },
   review: {
     view: ReviewTab,
@@ -198,21 +197,29 @@ export interface PanelContext {
   session: LiveSession | null;
 }
 
+export type PanelMark = 'working' | 'needsYou' | 'failed' | null;
+
 export interface PanelEntry {
   readonly id: PanelId;
   readonly label: MessageKey;
-  readonly icon: Icon;
+  readonly icon: IconComponent;
   readonly view: Component<{ context: PanelContext }>;
   /** The panel's own action, in its header after the name. */
   readonly actions?: Component<{ context: PanelContext }>;
   /** What its button shows besides its icon. */
-  mark?(context: PanelContext): 'working' | 'needsYou' | 'failed' | null;
+  mark?(context: PanelContext): PanelMark;
 }
 
 /** In the order of their buttons. A panel area replaces its line (AI-2, GT-2, FE-2, CT-1). */
 export const PANELS: readonly PanelEntry[] = [
-  { id: 'agents', label: 'shell.panel.agents', icon: Network, view: AgentsPanel },
-  { id: 'changes', label: 'shell.panel.changes', icon: SquarePlus, view: ChangesPanel },
-  { id: 'files', label: 'shell.panel.files', icon: Files, view: FilesPanel },
-  { id: 'context', label: 'shell.panel.context', icon: Layers, view: ContextPanel },
+  { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
+  { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },
+  { id: 'files', label: 'shell.panel.files', icon: PanelFiles, view: FilesPanel },
+  {
+    id: 'context',
+    label: 'shell.panel.context',
+    icon: ContextIcon,
+    view: ContextPanel,
+    mark: contextMark,
+  },
 ];

@@ -1,0 +1,156 @@
+<script lang="ts">
+  // The window (docs/design/redesign/shell.md 2.1; ADR 0030): the title bar with the one tab strip,
+  // then the side bar and the content: the centre with the active tab, the terminal panel under it,
+  // and the right panel beside both, which floats over them under 1100 px.
+  import { onMount, untrack } from 'svelte';
+  import { anyWorking } from '$lib/attention/model';
+  import { colorScheme, paneKey } from '$lib/browser/model';
+  import { browserPort } from '$lib/browser/port';
+  import { Tooltip } from '$lib/components/ui';
+  import { modalOpen } from '$lib/keys/modal';
+  import { quitFlow } from '$lib/quit';
+  import { app, attention, keymap, layout, sessions, settings, ui, waitingChats, win } from '$lib/stores';
+  import { applyLook } from '$lib/theme.svelte';
+  import { files, untitled } from '$lib/workspace/files';
+  import Notices from '../Notices.svelte';
+  import { runAction } from './actions';
+  import CenterArea from './CenterArea.svelte';
+  import { APP_DIALOGS } from './dialogs';
+  import ProblemStrip from './ProblemStrip.svelte';
+  import RightPanel from './RightPanel.svelte';
+  import SideBar from './SideBar.svelte';
+  import { start } from './start';
+  import TerminalPlace from './TerminalPlace.svelte';
+  import TitleBar from './TitleBar.svelte';
+
+  let prefersDark = $state(true);
+  /** Under 1100 px the right panel floats. */
+  let narrow = $state(false);
+  /** Of the content column: it decides what stands beside what. */
+  let contentWidth = $state(0);
+  /** What the tab and the terminal share. */
+  let mainHeight = $state(800);
+
+  onMount(() => {
+    void start();
+    settings.load().catch(() => {
+      // Unreachable core: AppStore.load reports it; the defaults stay.
+    });
+    const stopWindow = win.init();
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    const small = window.matchMedia('(max-width: 1099.98px)');
+    const onMedia = () => {
+      prefersDark = dark.matches;
+      narrow = small.matches;
+    };
+    onMedia();
+    dark.addEventListener('change', onMedia);
+    small.addEventListener('change', onMedia);
+    // What the last moments changed is written before the page goes.
+    const onPageHide = () => layout.flush();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      dark.removeEventListener('change', onMedia);
+      small.removeEventListener('change', onMedia);
+      window.removeEventListener('pagehide', onPageHide);
+      stopWindow();
+      attention.stop();
+      quitFlow.stop();
+    };
+  });
+
+  $effect(() => {
+    layout.contentWidth = contentWidth;
+  });
+
+  // What the core should know: the chats that need the user, as the Inbox lists them, whether
+  // something works, and the files no save holds (the taskbar count, the tray icon, a quit).
+  $effect(() => {
+    if (!app.loaded) return;
+    attention.sync(
+      waitingChats().length,
+      anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
+      files.unsafe + untitled.unsafe,
+    );
+  });
+
+  // Pages in the browser pane are asked for the app's colours.
+  $effect(() => {
+    if (settings.loaded) void browserPort().setTheme(colorScheme(settings.theme));
+  });
+
+  // The look the user chose, once it is known: until then the page keeps what it started with.
+  $effect(() => {
+    if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
+  });
+
+  // Settings that could not be read are read once the core answers again (after a load, or a "Try
+  // again"), and the keys with them (accounts-settings.md 5.1).
+  $effect(() => {
+    if (!app.loaded || app.loading || app.unreachable || !settings.loaded || settings.known) return;
+    untrack(() => {
+      void settings.load().then(() => {
+        if (settings.known) void keymap.load();
+      });
+    });
+  });
+
+  // The tabs as they were left (nothing of them loads before it shows), and from then on without
+  // the chats and the projects that are gone.
+  $effect(() => {
+    const lists = app.lists;
+    if (lists) untrack(() => layout.follow(lists));
+  });
+
+  // The chat the user looks at has no new result.
+  $effect(() => {
+    const id = layout.chatOnScreen;
+    if (id !== null && win.focused && win.visible) untrack(() => ui.seen(id));
+  });
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    // A page, its bar and its tab keep their own keys (shell.md 2.14).
+    if (layout.active.kind === 'browser' && !ui.terminalFocused && paneKey(event)) return;
+    const modal = modalOpen() && (ui.search.open ? 'search' : true);
+    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false });
+    if (action && runAction(action)) event.preventDefault();
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<Tooltip.Provider>
+  <div class="flex h-screen flex-col overflow-hidden surface-ground">
+    <TitleBar />
+    <div class="flex min-h-0 flex-1">
+      {#if layout.sideBar}<SideBar />{/if}
+      <div
+        class="content flex min-w-0 flex-1 flex-col"
+        bind:clientWidth={contentWidth}
+        data-measure="content"
+      >
+        <ProblemStrip />
+        <div class="relative flex min-h-0 flex-1">
+          <div class="flex min-w-0 flex-1 flex-col" bind:clientHeight={mainHeight} data-measure="main">
+            <CenterArea />
+            <TerminalPlace centre={mainHeight} />
+          </div>
+          {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {#each APP_DIALOGS as dialog (dialog.id)}
+    <dialog.component />
+  {/each}
+  <Notices />
+</Tooltip.Provider>
+
+<style>
+  /* Areas ask how wide the content is with container queries. */
+  .content {
+    container: content / inline-size;
+  }
+</style>

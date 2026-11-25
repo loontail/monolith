@@ -23,10 +23,12 @@ type Answer<T> = { status: 'ok'; data: T } | { status: 'error' } | null;
 
 export class AppStore {
   info = $state<AppInfo | null>(null);
-  profiles = $state<Profile[]>([]);
-  projects = $state<ProjectItem[]>([]);
+  // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
+  profiles = $state.raw<Profile[]>([]);
+  /** In the core's order: by folder, so the projects of one parent folder stand together. */
+  projects = $state.raw<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
-  sessions = $state<SessionListItem[]>([]);
+  sessions = $state.raw<SessionListItem[]>([]);
   /** The last call did not reach the core at all (e.g. the UI runs outside the app). */
   unreachable = $state(false);
   /** The first load is over, whatever came of it. */
@@ -100,7 +102,7 @@ export class AppStore {
 
   #takeProjects(answer: Answer<ProjectItem[]>): void {
     if (answer?.status !== 'ok') return;
-    this.projects = sortProjects(answer.data);
+    this.projects = answer.data;
     this.projectsRead = true;
     if (this.chatsRead) this.#tellKnown();
   }
@@ -154,13 +156,4 @@ export class AppStore {
   chat(id: string): SessionListItem | undefined {
     return this.sessions.find((s) => s.session.id === id);
   }
-}
-
-/** Projects by name (the sidebar order), then by folder. */
-export function sortProjects(projects: readonly ProjectItem[]): ProjectItem[] {
-  return [...projects].sort(
-    (a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
-      a.path.localeCompare(b.path),
-  );
 }
