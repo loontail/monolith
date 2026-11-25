@@ -1,15 +1,16 @@
 <script lang="ts">
   // The window's one tab strip (shell.md 2.3): the chat that is open on the left, then the tabs the
   // user opened, then New chat or Inbox while it shows, and the + menu after them. Tabs shrink, then
-  // the strip scrolls and "All tabs" lists them. A drag moves a tab, a middle click closes it, a
+  // the strip scrolls, an edge with tabs beyond it fades, and "All tabs" lists them. A drag moves a tab, a middle click closes it, a
   // right click opens its menu; one tab stop, the arrows move along the strip.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { ContextMenu, IconButton, Menu } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
   import { layout, notices } from '$lib/stores';
+  import { cn } from '$lib/utils';
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
   import { TABS, tabTitle } from './registry';
@@ -22,6 +23,8 @@
 
   let list: HTMLElement | undefined = $state();
   let overflows = $state(false);
+  /** Tabs are out of view beyond the left or the right edge: that edge fades. */
+  let beyond = $state({ left: false, right: false });
   /** The tab the keyboard is on, while it is in the strip. */
   let focused = $state<string | null>(null);
   let stop = $derived(layout.tabs.some((tab) => tab.id === focused) ? focused : layout.active.id);
@@ -47,24 +50,45 @@
 
   // ---- Too many tabs ----
 
+  /** How wide an edge fades that has tabs beyond it, px. */
+  const FADE_PX = 24;
+
+  /** What is beyond the edges now; the active tab's effect does not follow it. */
+  function edges(): void {
+    if (!list) return;
+    const left = list.scrollLeft > 0;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    untrack(() => {
+      if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
+    });
+  }
+
   $effect(() => {
     const root = list;
     void layout.tabs;
     if (!root) return;
-    const measure = () => (overflows = root.scrollWidth > root.clientWidth + 1);
+    const measure = () => {
+      overflows = root.scrollWidth > root.clientWidth + 1;
+      edges();
+    };
     const sizes = new ResizeObserver(measure);
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
     return () => sizes.disconnect();
   });
 
+  /** Scrolls a tab into view, clear of the fade unless it is the first or the last. */
   function reveal(id: string): void {
     const tab = element(id);
     if (!tab || !list) return;
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
-    if (left < list.scrollLeft) list.scrollLeft = left;
-    else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth;
+    const before = left <= 0 ? 0 : FADE_PX;
+    const after = right >= list.scrollWidth ? 0 : FADE_PX;
+    if (left - before < list.scrollLeft) list.scrollLeft = left - before;
+    else if (right + after > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = right + after - list.clientWidth;
+    edges();
   }
 
   // The active tab stays in view, also when the strip gets narrower.
@@ -199,8 +223,13 @@
           role="tablist"
           tabindex="-1"
           aria-label={t('shell.tab.list')}
-          class="flex min-w-0 items-center gap-[3px] overflow-hidden"
+          class={cn(
+            'flex min-w-0 items-center gap-[3px] overflow-hidden',
+            beyond.left && 'mask-l-from-[calc(100%-24px)]',
+            beyond.right && 'mask-r-from-[calc(100%-24px)]',
+          )}
           oncontextmenucapture={oncontextmenu}
+          onscroll={edges}
           {onclick}
           {ondblclick}
           {onauxclick}

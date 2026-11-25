@@ -187,6 +187,32 @@ describe('the keys', () => {
   });
 });
 
+describe('too many tabs', () => {
+  it('fade the edge that has tabs beyond it', async () => {
+    const list = $('[data-tab-strip]');
+    Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
+    // happy-dom lays nothing out, so it would keep the strip unscrolled.
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    const fades = async (to: number) => {
+      list.scrollLeft = to;
+      list.dispatchEvent(new Event('scroll'));
+      await settle();
+      return (['l', 'r'] as const).filter((edge) =>
+        [...list.classList].some((name) => name.startsWith(`mask-${edge}-from-`)),
+      );
+    };
+    expect(await fades(0)).toEqual(['r']);
+    expect(await fades(200)).toEqual(['l', 'r']);
+    expect(await fades(600)).toEqual(['l']);
+  });
+});
+
 describe('the temporary tab', () => {
   it('stands last with a close mark, and goes with the next one', async () => {
     layout.showInbox();
