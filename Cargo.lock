@@ -2744,11 +2744,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "fake-git-tools",
  "futures-util",
  "monolith-adapter-claude",
  "monolith-browser",
  "monolith-core",
  "monolith-git",
+ "monolith-hosts",
  "monolith-lsp-manager",
  "monolith-pty",
  "monolith-store",

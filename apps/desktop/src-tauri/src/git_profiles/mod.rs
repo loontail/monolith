@@ -8,15 +8,22 @@
 //!   out again.
 //! - [`import`]: the user's own git identity as the first profile.
 //! - [`profiles`], [`repos`]: the commands of the Git profiles page and of the commit button.
+//! - [`hosts`], [`signin`], [`keys`]: a profile's hosts and their sign-ins (the Connect
+//!   dialog's flows), its signing, and the SSH keys of this computer.
 //!
 //! The database is the only store: without it there are no profiles, and git's own answer counts
 //! everywhere. No password and no token is kept, shown or logged here, and nothing here is
 //! reachable from a bridge endpoint or an agent: a repository gets a profile on a click alone.
 
 pub mod assign;
+#[cfg(test)]
+mod host_tests;
+pub mod hosts;
 mod import;
+pub mod keys;
 pub mod profiles;
 pub mod repos;
+pub mod signin;
 #[cfg(test)]
 mod tests;
 
@@ -38,7 +45,7 @@ use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::settings_file::sweep_drafts;
 use monolith_git::{
     ActAs, Checkout, Config, FailureCode, Git, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse,
-    RemoteHost, RepoRoots, Tools, discover, keys,
+    RemoteHost, RepoRoots, Tools, discover,
 };
 use monolith_store::{GitRepoRow, StoreError, path_key};
 use serde::{Deserialize, Serialize};
@@ -105,6 +112,14 @@ pub struct GitIdentities {
     importing: AtomicBool,
     import_began: AtomicBool,
     sink: RwLock<Option<Sink>>,
+    /// The client of the hosts' interfaces, once made.
+    client: Mutex<Option<Arc<monolith_hosts::Client>>>,
+    /// A development run's stand-in hosts.
+    fake_host: Mutex<Option<hosts::FakeHost>>,
+    /// The sign-ins of this run.
+    flows: signin::Flows,
+    /// The main window, which Git Credential Manager's windows belong to.
+    window: Mutex<Option<isize>>,
 }
 
 /// The app's git and who it acts as; the adapter's chats get what their folder's profile changes.
@@ -116,8 +131,26 @@ pub fn with_git(paths: &Paths, store: &Arc<StoreHandle>, adapter: &ClaudeAdapter
     (git, identities)
 }
 
+/// What a click changed for the programs of chats (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`): idle
+/// chats follow at once, a working one after its turn.
+pub(crate) fn follow_chats(rt: &Arc<Runtime>, by: monolith_adapter_claude::structured::UserAction) {
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
+}
+
 /// From now on changes reach the window.
 pub fn tell(app: &AppHandle, rt: &Arc<Runtime>, view: &Arc<GitView>) {
+    #[cfg(windows)]
+    if let Some(window) = tauri::Manager::get_webview_window(app, "main")
+        && let Ok(hwnd) = window.hwnd()
+    {
+        *lock(&rt.git_identities.window) = Some(hwnd.0 as isize);
+    }
     let (app, weak, view) = (app.clone(), Arc::downgrade(rt), Arc::downgrade(view));
     rt.git_identities.on_change(Box::new(move |change| {
         let (Some(rt), Some(view)) = (weak.upgrade(), view.upgrade()) else { return };
@@ -226,6 +259,10 @@ impl GitIdentities {
             importing: AtomicBool::new(false),
             import_began: AtomicBool::new(false),
             sink: RwLock::new(None),
+            client: Mutex::default(),
+            fake_host: Mutex::default(),
+            flows: signin::Flows::default(),
+            window: Mutex::default(),
         }
     }
 
@@ -240,14 +277,22 @@ impl GitIdentities {
         }
     }
 
-    /// With stand-ins for the programs beside git, the user's own settings are kept out too.
+    /// With stand-ins for the programs beside git, the user's own settings are kept out too:
+    /// git's global settings, and the home folder git's SSH tools see (`~/.ssh`).
     pub fn prepare_env(&self, env: &mut Vec<(String, String)>) {
         if self.stand_ins.is_none() {
             return;
         }
         env.retain(|(k, _)| {
-            !["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM"].iter().any(|n| n.eq_ignore_ascii_case(k))
+            !["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "HOME"]
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(k))
         });
+        let home = self.paths.root.join("dev-home");
+        if let Err(e) = std::fs::create_dir_all(&home) {
+            tracing::warn!(error = %e, "the home folder of a development run cannot be made");
+        }
+        env.push(("HOME".into(), home.to_string_lossy().into_owned()));
         let own = self.paths.root.join("dev-gitconfig");
         env.push(("GIT_CONFIG_GLOBAL".into(), own.to_string_lossy().into_owned()));
         env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
@@ -283,7 +328,7 @@ impl GitIdentities {
         let act = |profile: GitProfile| ActAs {
             hosts: hosts.remove(&profile.id).unwrap_or_default(),
             dir: self.paths.git_profile_dir(&profile.id),
-            namespace: keys::namespace(&profile.id, cfg!(debug_assertions)),
+            namespace: monolith_git::keys::namespace(&profile.id, cfg!(debug_assertions)),
             profile,
         };
         Ok(db.git_profiles()?.into_iter().map(act).collect())
@@ -449,7 +494,6 @@ impl GitIdentities {
 
     /// Where a push of the branch goes, after every rule that moves it. `None`: there is no
     /// remote.
-    #[cfg_attr(not(test), expect(dead_code, reason = "push and publish ask it (GT-3)"))]
     pub fn push_plan(&self, git: &Git, c: &Checkout, branch: Option<&str>) -> Option<PushPlan> {
         let name = remote_url::push_remote(&c.config, branch)?;
         let remote = remote_url::remotes(&c.config).into_iter().find(|r| r.name == name)?;
