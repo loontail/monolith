@@ -1,5 +1,5 @@
 {
-  "max": 189,
+  "max": 190,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -51,6 +51,7 @@
     "src/lib/components/chat/TrustDialog.svelte",
     "src/lib/components/chat/branch/BranchDialog.svelte",
     "src/lib/components/chat/branch/BranchItem.svelte",
+    "src/lib/components/chat/header/ChatMenu.svelte",
     "src/lib/components/chat/header/RenameItem.svelte",
     "src/lib/components/chat/header/StopItem.svelte",
     "src/lib/components/chat/lifecycle/DeleteChatDialog.svelte",
