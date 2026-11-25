@@ -1,10 +1,12 @@
-// Usage reports (chat-structured.md 2, 14): the context use of each API response, the
-// plan's rate limits, the context breakdown an open Usage view asked for (D1), the plan
-// usage of "Check plan usage", and the structured copy of a typed `/context` or `/usage`
-// answer. Data to show only: limits inform, they never choose an account (C5).
+// Usage reports (chat-structured.md 2, 14, 24): what each API response used (the main
+// conversation's and the subagents'), the CLI's running totals per model, the plan's rate
+// limits, the context breakdown an open Usage view asked for (D1), the plan usage of "Check
+// plan usage", and the structured copy of a typed `/context` or `/usage` answer. Data to show
+// only: limits inform, they never choose an account (C5).
 
 import type { Value } from '$lib/ipc/client';
 import type { PlanWindow } from '$lib/runtime/types';
+import type { ModelUsage, Usage } from '$lib/usage/tokens';
 import { list, num, obj, str, text } from './read';
 import type { EventParsers } from './registry';
 
@@ -67,7 +69,25 @@ export type AnswerReport =
   { kind: 'context'; report: ContextReport } | { kind: 'usage'; report: UsageReport };
 
 export type UsageEvent =
-  | { type: 'usage'; contextTokens: number | null; model: string | null }
+  | {
+      /** An API response of the main conversation. */
+      type: 'usage';
+      /** The response, by its message id; without one its usage is not counted. */
+      messageId: string | null;
+      usage: Usage | null;
+      contextTokens: number | null;
+      model: string | null;
+    }
+  | {
+      /** An API response inside a call: a subagent's, a forked skill's, a workflow's agent's. */
+      type: 'agentUsage';
+      toolUseId: string;
+      /** The agent (its task id), when the CLI named it. */
+      agentId: string | null;
+      messageId: string;
+      model: string | null;
+      usage: Usage;
+    }
   | { type: 'rateLimits'; limits: RateLimit[] }
   | { type: 'contextReport'; report: ContextReport }
   | { type: 'planUsage'; available: boolean; limits: RateLimit[] };
@@ -80,6 +100,37 @@ export const ms = (v: Value | undefined): number | null => {
   const n = num(v);
   return n === null || n <= 0 ? null : n < 1e12 ? n * 1000 : n;
 };
+
+/** What one response used (`{input, output, cacheRead, cacheWrite}`); null when it does not say. */
+export function usageOf(raw: Value | undefined): Usage | null {
+  const u = obj(raw);
+  if (!u) return null;
+  return {
+    input: count(u.input),
+    output: count(u.output),
+    cacheRead: count(u.cacheRead),
+    cacheWrite: count(u.cacheWrite),
+  };
+}
+
+/** The CLI's running totals per model (`modelUsage` of a turn's end); null without any. */
+export function modelUsageOf(raw: Value | undefined): ModelUsage[] | null {
+  const rows = list(raw).flatMap((v): ModelUsage[] => {
+    const row = obj(v);
+    const model = str(row?.model);
+    if (!row || !model) return [];
+    return [
+      {
+        model,
+        input: count(row.inputTokens),
+        output: count(row.outputTokens),
+        cacheRead: count(row.cacheReadTokens),
+        cacheWrite: count(row.cacheWriteTokens),
+      },
+    ];
+  });
+  return rows.length > 0 ? rows : null;
+}
 
 /** The context breakdown of `contextUsageReported` or an answer's `contextReport`. */
 export function contextReportOf(raw: Value | undefined): ContextReport | null {
@@ -216,9 +267,26 @@ export const usageParsers: EventParsers<UsageEvent> = {
   usageUpdated: ({ p, base }) => ({
     ...base,
     type: 'usage',
+    messageId: str(p.messageId) || null,
+    usage: usageOf(p.usage),
     contextTokens: num(p.contextTokens),
     model: str(p.model),
   }),
+  agentUsage: ({ p, base }) => {
+    const toolUseId = str(p.toolUseId);
+    const messageId = str(p.messageId);
+    const usage = usageOf(p.usage);
+    if (!toolUseId || !messageId || !usage) return null;
+    return {
+      ...base,
+      type: 'agentUsage',
+      toolUseId,
+      agentId: str(p.agentId) || null,
+      messageId,
+      model: str(p.model) || null,
+      usage,
+    };
+  },
   rateLimitUpdated: ({ p, base }) => {
     // The window that decided (`rateLimitType`, `utilization` a fraction, `resetsAt` in ms),
     // then every other one the CLI reported (`windows`, 2.1.331).

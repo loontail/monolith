@@ -912,6 +912,225 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     assert_eq!(result["permission_denials"][0]["tool_name"], "Workflow");
 }
 
+/// AI-1: `agents` starts two agents by one response; the first starts two of its own. Each
+/// makes five responses with a tool call and then answers, with the frames' fields of V1
+/// (b3-background:39), and ends after its children with its answer as the summary.
+#[test]
+fn ai_1_agents_work_step_by_step_and_end_with_their_answers() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &["--forward-subagent-text"], &[("FAKE_CLAUDE_AGENT_STEP_MS", "40")]);
+    chat.user("agents please", None);
+    let first = chat.result();
+    let turn = |v: &Value| v["type"] == "result" && v["origin"]["kind"] == "task-notification";
+    chat.wait("the first agent's turn", turn);
+    let last = chat.wait("the second agent's turn", turn);
+    let frames = chat.finish();
+
+    // The launch: two Agent calls of one response, each with its set, start and result.
+    let calls: Vec<&Value> = frames
+        .iter()
+        .filter(|v| v["type"] == "assistant" && v["parent_tool_use_id"].is_null())
+        .flat_map(|v| v["message"]["content"].as_array().unwrap())
+        .filter(|b| b["name"] == "Agent")
+        .collect();
+    let described = |b: &Value| b["input"]["description"].as_str().unwrap().to_string();
+    assert_eq!(
+        calls.iter().map(|b| described(b)).collect::<Vec<_>>(),
+        ["Trace how a session starts", "Check resize callers"]
+    );
+    assert!(calls.iter().all(|b| b["input"]["run_in_background"] == true));
+    let started: Vec<&Value> = frames.iter().filter(|v| is(v, "system", Some("task_started"))).collect();
+    assert_eq!(started.len(), 4, "two agents and two children");
+    let (top, children) = started.split_at(2);
+    for s in &started {
+        assert!(s["prompt"].as_str().is_some_and(|p| !p.is_empty()));
+        let out = &result_of(&frames, s["tool_use_id"].as_str().unwrap())["tool_use_result"];
+        assert_eq!((out["status"].as_str(), &out["agentId"]), (Some("async_launched"), &s["task_id"]));
+    }
+    let model = |s: &Value| {
+        result_of(&frames, s["tool_use_id"].as_str().unwrap())["tool_use_result"]["resolvedModel"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(top.iter().map(|s| model(s)).collect::<Vec<_>>(), ["claude-sonnet-5-5", "fake-model"]);
+    assert_eq!(children.iter().map(|s| model(s)).collect::<Vec<_>>(), ["claude-haiku-5-5", "claude-haiku-5-5"]);
+    assert!(children.iter().all(|c| c["parent_task_id"] == top[0]["task_id"] && c["spawn_depth"] == 2));
+
+    for s in &started {
+        let (task, call) = (s["task_id"].clone(), s["tool_use_id"].clone());
+        let own: Vec<&Value> =
+            frames.iter().filter(|v| v["type"] == "assistant" && v["parent_tool_use_id"] == call).collect();
+        // Every frame says whose it is, its model and the start placeholder of its usage.
+        for v in &own {
+            assert_eq!((&v["agent_id"], &v["subagent_type"]), (&task, &s["subagent_type"]));
+            assert_eq!((&v["task_description"], &v["message"]["model"]), (&s["description"], &json!(model(s))));
+            let usage = &v["message"]["usage"];
+            assert_eq!((&usage["input_tokens"], &usage["output_tokens"]), (&json!(2), &json!(8)));
+        }
+        let mut ids: Vec<&str> = own.iter().map(|v| v["message"]["id"].as_str().unwrap()).collect();
+        ids.dedup();
+        assert_eq!(ids.len(), 6, "five steps and the answer: {}", s["description"]);
+        let tools = own
+            .iter()
+            .filter(|v| {
+                v["message"]["content"][0]["type"] == "tool_use" && v["message"]["content"][0]["name"] != "Agent"
+            })
+            .count();
+        assert_eq!(tools, 5);
+        // The progress after each step counts every response once, as the CLI does.
+        let progress: Vec<u64> = frames
+            .iter()
+            .filter(|v| is(v, "system", Some("task_progress")) && v["task_id"] == task)
+            .map(|v| v["usage"]["total_tokens"].as_u64().unwrap())
+            .collect();
+        assert_eq!(progress.len(), 5);
+        assert!(progress.windows(2).all(|w| w[1] > w[0]), "{progress:?}");
+        let end = frames.iter().find(|v| is(v, "system", Some("task_notification")) && v["task_id"] == task).unwrap();
+        assert_eq!((end["status"].as_str(), end["summary_is_report"].as_bool()), (Some("completed"), Some(true)));
+        assert_eq!(end["usage"]["tool_uses"], 5);
+        assert!(end["usage"]["total_tokens"].as_u64().unwrap() > progress[4]);
+        let answer = own.last().unwrap();
+        assert_eq!(answer["message"]["content"][0]["text"], end["summary"], "the answer is the summary");
+    }
+    // The second response of the first agent is one message: a Glob and its two agents.
+    let spawning = frames
+        .iter()
+        .find(|v| v["parent_tool_use_id"] == top[0]["tool_use_id"] && v["message"]["content"][0]["name"] == "Agent")
+        .unwrap();
+    let blocks = frames.iter().filter(|v| v["message"]["id"] == spawning["message"]["id"]).count();
+    assert_eq!(blocks, 3);
+    // Children end before their parent.
+    let end_at = |s: &Value| {
+        position(&frames, "its end", |v| is(v, "system", Some("task_notification")) && v["task_id"] == s["task_id"])
+    };
+    assert!(children.iter().all(|c| end_at(c) < end_at(top[0])));
+    // The process totals have every model; each agent's responses are in them once.
+    let totals = |v: &Value, model: &str| {
+        let row = &v["modelUsage"][model];
+        let n = |k: &str| row[k].as_u64().unwrap_or(0);
+        n("inputTokens") + n("cacheCreationInputTokens") + n("outputTokens")
+    };
+    assert_eq!((totals(&first, "claude-sonnet-5-5"), totals(&first, "claude-haiku-5-5")), (0, 0), "not yet");
+    let task_total = |s: &Value| {
+        frames.iter().find(|v| is(v, "system", Some("task_notification")) && v["task_id"] == s["task_id"]).unwrap()["usage"]["total_tokens"].as_u64().unwrap()
+    };
+    assert_eq!(totals(&last, "claude-sonnet-5-5"), task_total(top[0]));
+    assert_eq!(totals(&last, "claude-haiku-5-5"), task_total(children[0]) + task_total(children[1]));
+
+    // Stopping the parent ends its children first; nothing of them comes after.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_AGENT_STEP_MS", "60"), ("FAKE_CLAUDE_EOF_LINGER_MS", "0")]);
+    chat.user("agents bgshell cron", None);
+    chat.result();
+    chat.wait("the first child", |v| is(v, "system", Some("task_started")) && v["parent_task_id"].is_string());
+    let parent = chat.wait("the second child", |v| is(v, "system", Some("task_started")) && v["parent_task_id"].is_string())["parent_task_id"].clone();
+    chat.control("stop-1", json!({ "subtype": "stop_task", "task_id": parent }));
+    chat.reply("stop-1");
+    let stopped: Vec<Value> =
+        chat.seen.iter().filter(|v| is(v, "system", Some("task_notification"))).cloned().collect();
+    assert_eq!(stopped.len(), 3, "two children, then the parent");
+    assert!(stopped.iter().all(|v| v["status"] == "stopped") && stopped[2]["task_id"] == parent);
+    let set = chat.seen.iter().rfind(|v| is(v, "system", Some("background_tasks_changed"))).unwrap();
+    let kinds: Vec<&str> = set["tasks"].as_array().unwrap().iter().filter_map(|t| t["task_type"].as_str()).collect();
+    assert_eq!(kinds, ["local_agent", "local_bash"], "the other agent and the dev server run on");
+    chat.finish();
+}
+
+/// Each token once: input, cache write and output of an API usage.
+fn once(usage: &Value) -> u64 {
+    ["input_tokens", "cache_creation_input_tokens", "output_tokens"].iter().map(|k| usage[k].as_u64().unwrap()).sum()
+}
+
+/// The same of a `result`'s totals, all models.
+fn totals_once(result: &Value) -> u64 {
+    let rows = result["modelUsage"].as_object().unwrap();
+    let n = |row: &Value, key: &str| row[key].as_u64().unwrap();
+    rows.values().map(|r| n(r, "inputTokens") + n(r, "cacheCreationInputTokens") + n(r, "outputTokens")).sum()
+}
+
+/// AI-1: the process totals count the calls of every subagent, not only of `agents`: the main
+/// conversation's own usage and what the agents' results and ends say. The frames carry the
+/// placeholder of the output, so what they add up to never exceeds the totals.
+#[test]
+fn ai_1_the_totals_have_the_calls_of_every_subagent() {
+    let dirs = Dirs::new();
+    for (forward, word, tasks) in
+        [(false, "agent", 0), (true, "agent", 0), (true, "background", 1), (true, "background nested", 2)]
+    {
+        let args: &[&str] = if forward { &["--forward-subagent-text"] } else { &[] };
+        let mut chat = Chat::start(&dirs, args, &[]);
+        chat.user("hello", None);
+        let first = chat.result();
+        assert_eq!(totals_once(&first), once(&first["usage"]), "the main conversation alone");
+        chat.user(word, None);
+        let mut results = vec![first, chat.result()];
+        if tasks > 0 {
+            let turn = |v: &Value| v["type"] == "result" && v["origin"]["kind"] == "task-notification";
+            results.push(chat.wait("its notification turn", turn));
+        }
+        chat.user("hello again", None);
+        results.push(chat.result());
+        let frames = chat.finish();
+
+        // One response each: a message id; the output count is a placeholder.
+        let own: Vec<&Value> =
+            frames.iter().filter(|v| v["type"] == "assistant" && v["parent_tool_use_id"].is_string()).collect();
+        assert_eq!(own.len(), if forward && tasks != 1 { 2 } else { 1 }, "{word}");
+        assert!(own.iter().all(|v| v["message"]["usage"]["output_tokens"] == 8), "{word}");
+        let framed: u64 = own.iter().map(|v| once(&v["message"]["usage"])).sum();
+        let ends: Vec<u64> = frames
+            .iter()
+            .filter(|v| is(v, "system", Some("task_notification")))
+            .map(|v| v["usage"]["total_tokens"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ends.len(), tasks, "{word}");
+        let said = match tasks {
+            0 => {
+                let call = frames.iter().find(|v| v["tool_use_result"]["status"] == "completed").unwrap();
+                call["tool_use_result"]["totalTokens"].as_u64().unwrap()
+            }
+            _ => ends.iter().sum(),
+        };
+        let main: u64 = results.iter().map(|r| once(&r["usage"])).sum();
+        assert_eq!(totals_once(results.last().unwrap()), main + said, "{word}");
+        assert!(framed < said && framed > 0, "{word}: {framed} of {said}");
+        let grows: Vec<u64> = results.iter().map(totals_once).collect();
+        assert!(grows.windows(2).all(|w| w[1] > w[0]), "{word}: {grows:?}");
+    }
+}
+
+/// The CLI's own texts make no call: the answer to `/usage` has no usage.
+#[test]
+fn ai_1_a_text_of_the_clis_own_has_no_usage() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("hello", None);
+    let first = chat.result();
+    chat.user("/usage", None);
+    let second = chat.result();
+    let frames = chat.finish();
+    let own = frames.iter().find(|v| v["message"]["model"] == "<synthetic>").unwrap();
+    assert_eq!(once(&own["message"]["usage"]), 0);
+    assert_eq!(totals_once(&second), totals_once(&first));
+}
+
+/// V1 (b1-main:170): `/clear`'s result has no totals, and they start over after it.
+#[test]
+fn ai_1_the_totals_start_over_with_a_cleared_conversation() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("hello", None);
+    let first = chat.result();
+    assert!(first["modelUsage"]["fake-model"]["outputTokens"].as_u64().unwrap() > 0);
+    chat.user("/clear", None);
+    let cleared = chat.result();
+    assert_eq!((&cleared["modelUsage"], &cleared["total_cost_usd"]), (&json!({}), &json!(0.0)));
+    chat.user("hello", None);
+    let next = chat.result();
+    assert_eq!(next["modelUsage"]["fake-model"]["inputTokens"], first["modelUsage"]["fake-model"]["inputTokens"]);
+    chat.finish();
+}
+
 #[test]
 fn w3_14_editfile_changes_the_file_only_after_its_edit_is_in_flight() {
     let dirs = Dirs::new();

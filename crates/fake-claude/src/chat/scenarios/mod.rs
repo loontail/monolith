@@ -5,6 +5,7 @@
 //! added to `knobs`.
 
 mod agent;
+mod agents;
 mod ask;
 mod background;
 mod bash;
@@ -47,6 +48,7 @@ pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
     [
         thinking::KNOBS,
         background::KNOBS,
+        agents::KNOBS,
         work::KNOBS,
         results::KNOBS,
         settings::KNOBS,
@@ -93,7 +95,9 @@ impl Chat {
         if lower.contains("big") {
             self.big_result(acc, notes)?;
         }
-        if lower.contains("agent") {
+        if lower.contains("agents") {
+            self.agents(acc, notes)?;
+        } else if lower.contains("agent") {
             self.subagent(acc, notes)?;
         }
         if lower.contains("background") {

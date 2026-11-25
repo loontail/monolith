@@ -9,7 +9,14 @@
 //! - **Usage (P9).** The `assistant` messages carry the `message_start` usage, whose
 //!   `output_tokens` is a placeholder. A streamed message's `usageUpdated` comes with its
 //!   `message_delta` (the real output count, the input and cache counts from the delta or
-//!   else from `message_start`); a message without partial events keeps its own usage.
+//!   else from `message_start`); a message without partial events keeps its own usage. The
+//!   event names its API response (`messageId`), so that a reader counts each one once. A
+//!   message whose usage is all zero made no API call (the CLI's own texts): no usage.
+//! - **Agent usage.** A message inside a call (a subagent, a forked skill, a workflow's agent)
+//!   gives `agentUsage { toolUseId, agentId, messageId, model, usage }`, once per call and
+//!   response (again only when its figures change). Its output count is the placeholder: the
+//!   CLI streams no `message_delta` of a subagent (V1, b3-background:39 says 7 output tokens,
+//!   the result's totals 8).
 //! - **Interrupted partials.** A block an interrupt cut arrives as an `assistant` message
 //!   with `aborted: true` and the text so far: it is the block's final text, marked
 //!   `interrupted`.
@@ -42,26 +49,76 @@ fn report(v: &Value) -> Option<(&'static str, Value)> {
     v.get("usage_report").filter(|r| r.is_object()).map(|r| ("usageReport", super::usage::usage_report(r)))
 }
 
+/// Responses inside calls whose `agentUsage` is remembered at most (oldest dropped first).
+const MAX_AGENT_RESPONSES: usize = 512;
+
+/// Every token of an API usage object, cache reads included.
+fn all_tokens(us: &Value) -> u64 {
+    u(us, "input_tokens")
+        + u(us, "cache_read_input_tokens")
+        + u(us, "cache_creation_input_tokens")
+        + u(us, "output_tokens")
+}
+
 impl StreamMapper {
     /// `usageUpdated` for one main-conversation API response, when it changed.
-    fn usage_updated(&mut self, us: &Value, model: Option<&str>, ts: Timestamp, out: &mut Mapped) {
-        let total = u(us, "input_tokens")
-            + u(us, "cache_read_input_tokens")
-            + u(us, "cache_creation_input_tokens")
-            + u(us, "output_tokens");
+    fn usage_updated(&mut self, message_id: &str, us: &Value, model: Option<&str>, ts: Timestamp, out: &mut Mapped) {
+        let total = all_tokens(us);
+        if total == 0 {
+            return;
+        }
         self.context_tokens = Some(total);
         if let Some(m) = model.filter(|m| !m.is_empty()) {
             self.context_model = Some(m.to_string());
         }
         let usage = usage(us);
-        if self.last_usage.as_ref() != Some(&usage) {
-            self.last_usage = Some(usage.clone());
+        if self.last_usage.as_ref().is_none_or(|(id, last)| id != message_id || *last != usage) {
+            self.last_usage = Some((message_id.to_string(), usage.clone()));
             out.events.push(self.event(
                 ts,
                 EventKind::UsageUpdated,
-                json!({ "usage": usage, "contextTokens": total, "model": model }),
+                json!({ "messageId": message_id, "usage": usage, "contextTokens": total, "model": model }),
             ));
         }
+    }
+
+    /// `agentUsage` for one API response inside `call` (module docs), when it is new or its
+    /// figures changed.
+    fn agent_usage(
+        &mut self,
+        v: &Value,
+        message: &Value,
+        call: &str,
+        message_id: &str,
+        ts: Timestamp,
+        out: &mut Mapped,
+    ) {
+        let Some(us) = message.get("usage").filter(|us| us.is_object() && all_tokens(us) > 0) else { return };
+        let usage = usage(us);
+        let key = (call.to_string(), message_id.to_string());
+        match self.agent_usage.insert(key.clone(), usage.clone()) {
+            Some(known) if known == usage => return,
+            Some(_) => {}
+            None => {
+                self.agent_usage_order.push_back(key);
+                while self.agent_usage_order.len() > MAX_AGENT_RESPONSES {
+                    if let Some(old) = self.agent_usage_order.pop_front() {
+                        self.agent_usage.remove(&old);
+                    }
+                }
+            }
+        }
+        out.events.push(self.event(
+            ts,
+            EventKind::Other("agentUsage".into()),
+            json!({
+                "toolUseId": call,
+                "agentId": super::tasks::id(v, "agent_id"),
+                "messageId": message_id,
+                "model": s(message, "model").filter(|m| !m.is_empty()).map(|m| clean_text(truncate(m, 100).0)),
+                "usage": usage,
+            }),
+        ));
     }
 
     pub(super) fn assistant(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -83,9 +140,11 @@ impl StreamMapper {
                     }
                 } else {
                     let model = s(&message, "model").map(str::to_string);
-                    self.usage_updated(us, model.as_deref(), ts, out);
+                    self.usage_updated(&message_id, us, model.as_deref(), ts, out);
                 }
             }
+        } else if let Some(call) = &parent {
+            self.agent_usage(v, &message, call, &message_id, ts, out);
         }
         if let Some(err) = s(v, "error") {
             out.events.push(Event::new(
@@ -272,7 +331,7 @@ impl StreamMapper {
                         "output_tokens": tokens,
                     });
                     let model = self.stream_model.clone();
-                    self.usage_updated(&combined, model.as_deref(), ts, out);
+                    self.usage_updated(&message_id, &combined, model.as_deref(), ts, out);
                 }
             }
             Some("content_block_delta") => {
@@ -406,6 +465,133 @@ mod tests {
         let a = m.map(&json!({ "type": "assistant", "message": { "id": "m2", "content": [], "usage": { "input_tokens": 5, "output_tokens": 7 } } }), Timestamp(1));
         assert_eq!(kinds(&a), vec![EventKind::UsageUpdated]);
         assert_eq!(a.events[0].payload["usage"]["output"], 7);
+    }
+
+    /// Each response is reported once, by its message id: two with the same figures are two,
+    /// the blocks of one are one, and a message of the CLI's own (no API call, all zero) is
+    /// none and does not empty the context.
+    #[test]
+    fn usage_names_its_response() {
+        let said = |id: &str, usage: Value| json!({ "type": "assistant", "message": { "id": id, "model": "claude-opus-5-5", "content": [], "usage": usage }, "parent_tool_use_id": null });
+        let usage = json!({ "input_tokens": 2, "cache_creation_input_tokens": 100, "output_tokens": 8 });
+        let mut m = mapper();
+        let a = m.map(&said("m1", usage.clone()), Timestamp(1));
+        assert_eq!(
+            a.events[0].payload,
+            json!({ "messageId": "m1", "model": "claude-opus-5-5", "contextTokens": 110,
+                    "usage": { "input": 2, "output": 8, "cacheRead": 0, "cacheWrite": 100 } })
+        );
+        assert!(m.map(&said("m1", usage.clone()), Timestamp(2)).events.is_empty(), "another block of it");
+        let b = m.map(&said("m2", usage), Timestamp(3));
+        assert_eq!((kinds(&b), &b.events[0].payload["messageId"]), (vec![EventKind::UsageUpdated], &json!("m2")));
+        let own = json!({ "input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0 });
+        assert!(m.map(&said("m3", own), Timestamp(4)).events.is_empty());
+        let end = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(5));
+        assert_eq!(end.events[0].payload["contextTokens"], 110);
+    }
+
+    /// The streamed message's id names the `message_delta` usage too.
+    #[test]
+    fn a_streamed_usage_names_its_response() {
+        let mut m = mapper();
+        for (id, at) in [("msg_1", 1), ("msg_2", 3)] {
+            m.map(&ev(json!({ "type": "message_start", "message": { "id": id, "model": "claude-opus-5-5", "usage": { "input_tokens": 3, "output_tokens": 1 } } })), Timestamp(at));
+            let d = m.map(
+                &ev(json!({ "type": "message_delta", "delta": {}, "usage": { "output_tokens": 40 } })),
+                Timestamp(at + 1),
+            );
+            assert_eq!(kinds(&d), vec![EventKind::OutputProgress, EventKind::UsageUpdated], "{id}");
+            assert_eq!(d.events[1].payload["messageId"], id);
+        }
+    }
+
+    fn agent_usage(m: &Mapped) -> Vec<&Value> {
+        m.events.iter().filter(|e| e.kind == EventKind::Other("agentUsage".into())).map(|e| &e.payload).collect()
+    }
+
+    /// A subagent's response gives its model and usage once per (call, message id), again only
+    /// when the figures change; the main conversation's context does not move.
+    #[test]
+    fn a_subagents_response_gives_its_model_and_usage_once() {
+        let frame = |call: &str, id: &str, block: Value, output: u64| {
+            json!({ "type": "assistant", "parent_tool_use_id": call, "agent_id": "a1\u{202e}",
+                "message": { "id": id, "model": "claude-haiku-5-5", "content": [block],
+                    "usage": { "input_tokens": 2, "cache_creation_input_tokens": 900, "cache_read_input_tokens": 40, "output_tokens": output } } })
+        };
+        let text = json!({ "type": "text", "text": "hm" });
+        let read = json!({ "type": "tool_use", "id": "r1", "name": "Read", "input": { "file_path": "a" } });
+        let mut m = mapper();
+        let first = m.map(&frame("call_1", "m1", text.clone(), 7), Timestamp(1));
+        assert_eq!(kinds(&first), vec![EventKind::Other("agentUsage".into()), EventKind::AgentText]);
+        assert_eq!(
+            first.events[0].payload,
+            json!({ "toolUseId": "call_1", "agentId": "a1", "messageId": "m1", "model": "claude-haiku-5-5",
+                    "usage": { "input": 2, "output": 7, "cacheRead": 40, "cacheWrite": 900 } })
+        );
+        assert!(!first.events[0].kind.is_transient(), "stored: a reload keeps it");
+        assert!(!first.signals.contains(&Signal::Activity));
+        assert!(
+            agent_usage(&m.map(&frame("call_1", "m1", read.clone(), 7), Timestamp(2))).is_empty(),
+            "its next block"
+        );
+        let grown = m.map(&frame("call_1", "m1", text.clone(), 31), Timestamp(3));
+        assert_eq!(agent_usage(&grown)[0]["usage"]["output"], 31, "the last figures count");
+        assert_eq!(
+            agent_usage(&m.map(&frame("call_2", "m1", text.clone(), 31), Timestamp(4))).len(),
+            1,
+            "another call"
+        );
+        assert_eq!(
+            agent_usage(&m.map(&frame("call_1", "m2", text.clone(), 31), Timestamp(5))).len(),
+            1,
+            "another response"
+        );
+        // No usage, or none at all: no event. Without an agent id and a model it still counts.
+        let bare = m.map(&json!({ "type": "assistant", "parent_tool_use_id": "call_1", "message": { "id": "m3", "content": [text] } }), Timestamp(6));
+        assert!(agent_usage(&bare).is_empty());
+        let zero = m.map(&json!({ "type": "assistant", "parent_tool_use_id": "call_1", "message": { "id": "m4", "content": [], "usage": { "input_tokens": 0, "output_tokens": 0 } } }), Timestamp(7));
+        assert!(agent_usage(&zero).is_empty());
+        let plain = m.map(&json!({ "type": "assistant", "parent_tool_use_id": "call_1", "message": { "id": "m5", "content": [], "usage": { "input_tokens": 1 } } }), Timestamp(8));
+        assert_eq!(
+            (&agent_usage(&plain)[0]["agentId"], &agent_usage(&plain)[0]["model"]),
+            (&Value::Null, &Value::Null)
+        );
+        // The main conversation has no usage of its own yet.
+        let end = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(9));
+        assert!(end.events[0].payload.get("contextTokens").is_none());
+    }
+
+    /// The remembered responses are bounded; the oldest goes first.
+    #[test]
+    fn the_remembered_agent_responses_are_bounded() {
+        let frame = |id: usize| json!({ "type": "assistant", "parent_tool_use_id": "c", "message": { "id": format!("m{id}"), "content": [], "usage": { "input_tokens": 1 } } });
+        let mut m = mapper();
+        for id in 0..600 {
+            assert_eq!(agent_usage(&m.map(&frame(id), Timestamp(1))).len(), 1);
+        }
+        assert_eq!((m.agent_usage.len(), m.agent_usage_order.len()), (512, 512));
+        assert!(agent_usage(&m.map(&frame(599), Timestamp(2))).is_empty(), "remembered");
+        assert_eq!(agent_usage(&m.map(&frame(0), Timestamp(2))).len(), 1, "forgotten: reported again");
+    }
+
+    /// V1 (b3-background:39): the only real subagent frame, with its model and its usage (the
+    /// output count is the placeholder: the totals say 8).
+    #[test]
+    fn the_real_agent_reports_its_model_and_usage() {
+        let mut m = mapper();
+        let mut seen = Vec::new();
+        for l in include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson").lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] == "out" && r["line"].is_object() {
+                let out = m.map(&r["line"], Timestamp(1));
+                seen.extend(agent_usage(&out).into_iter().cloned());
+            }
+        }
+        assert_eq!(
+            seen,
+            vec![json!({ "toolUseId": "toolu_0003", "agentId": "a2a24abab4b24dfab", "messageId": "msg_0004",
+                "model": "claude-haiku-5-5", "usage": { "input": 2, "output": 7, "cacheRead": 0, "cacheWrite": 20_590 } })]
+        );
     }
 
     /// P14 (Q16): one `assistant` per non-empty block, before its `content_block_stop`
