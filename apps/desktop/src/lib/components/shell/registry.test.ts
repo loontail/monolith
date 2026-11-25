@@ -187,6 +187,18 @@ describe('the commands', () => {
     run('settings');
     expect(ui.settings.open).toBe(true);
   });
+
+  it('open Settings at Permissions, found by its name and by what it lists', () => {
+    const command = COMMANDS.find((c) => c.id === 'settings-permissions');
+    if (!command) throw new Error('no command');
+    expect(en[command.label]).toBe('Settings: Permissions');
+    expect(matchesCommand(command, ['permis'])).toBe(true);
+    expect(matchesCommand(command, ['deny'])).toBe(true);
+    ui.settings.open = false;
+    ui.showSection('about');
+    command.run();
+    expect([ui.settings.open, ui.settings.section]).toEqual([true, 'permissions']);
+  });
 });
 
 describe('what keys do', () => {

@@ -22,4 +22,6 @@ export const permissions = area(['permissions.'], {
   'permissions.notUsed.why': 'Your organization allows only its own rules',
   'permissions.noAccounts': 'No AI accounts',
   'permissions.addAccount': 'Add an account',
+  // The command of Search that opens this page.
+  'permissions.command': 'Settings: Permissions',
 });

@@ -16,6 +16,7 @@ import PanelLeft from '@lucide/svelte/icons/panel-left';
 import Plus from '@lucide/svelte/icons/plus';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Settings from '@lucide/svelte/icons/settings';
+import Shield from '@lucide/svelte/icons/shield';
 import Sun from '@lucide/svelte/icons/sun';
 import SunMoon from '@lucide/svelte/icons/sun-moon';
 import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -152,6 +153,13 @@ export const COMMANDS: readonly Command[] = [
     icon: Settings,
     action: 'settings',
     run: () => ui.openSettings(),
+  },
+  {
+    id: 'settings-permissions',
+    label: 'permissions.command',
+    icon: Shield,
+    words: 'rules allow ask deny',
+    run: () => ui.openSettings('permissions'),
   },
   theme('dark', 'shell.command.themeBlack', Moon),
   theme('light', 'shell.command.themeFog', Sun),
