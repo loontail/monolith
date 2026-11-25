@@ -65,9 +65,9 @@
     {#if flow}
       {#if flow.phase === 'form'}
         <label class="flex flex-col gap-1">
-          <span class="text-[12px] text-muted-foreground">{t('mcp.add.name')}</span>
+          <span class="text-caption text-muted">{t('mcp.add.name')}</span>
           <input
-            class="h-7 w-full rounded-md border border-border-strong bg-input px-2 font-mono text-[12.5px] text-foreground outline-none focus-visible:border-foreground/50"
+            class="h-7 w-full rounded-sm border border-line-strong surface-card px-2 font-mono text-code text-fg outline-none focus-visible:border-fg"
             maxlength="200"
             spellcheck="false"
             autocomplete="off"
@@ -76,7 +76,7 @@
           />
         </label>
         <ScopePicker scope={flow.scope} {project} onPick={(s) => flow && (flow.scope = s)} />
-        <label class="flex items-start gap-2 text-[12.5px] text-body">
+        <label class="flex items-start gap-2 text-label text-nav">
           <input type="checkbox" class="mt-0.5" bind:checked={flow.signOut} />
           {t('mcp.remove.signOut')}
         </label>
@@ -84,7 +84,7 @@
 
       {#if (flow.phase === 'review' || flow.phase === 'ownSetup') && flow.plan}
         {#if flow.phase === 'review' && !flow.plan.blocked}
-          <label class="flex items-start gap-2 text-[12.5px] text-body">
+          <label class="flex items-start gap-2 text-label text-nav">
             <input
               type="checkbox"
               class="mt-0.5"
@@ -97,7 +97,7 @@
         {/if}
         <PlanView plan={flow.plan} warnings={[t('mcp.remove.body')]} />
         {#if flow.scope === 'project' && flow.phase === 'review' && !flow.plan.blocked}
-          <label class="flex items-start gap-2 text-[12.5px] text-state-attention">
+          <label class="flex items-start gap-2 text-label text-attention">
             <input type="checkbox" class="mt-0.5" bind:checked={flow.share} data-share />
             {t('mcp.scope.share')}
           </label>
@@ -105,7 +105,7 @@
       {/if}
 
       {#if flow.phase === 'planning' || flow.phase === 'running'}
-        <p class="flex items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite">
+        <p class="flex items-center gap-2 text-label text-muted" aria-live="polite">
           <LoaderCircle class="size-3.5 shrink-0 animate-spin" />
           {flow.phase === 'planning'
             ? t('mcp.add.planning')
@@ -114,7 +114,7 @@
       {/if}
 
       {#if flow.phase === 'done' && flow.outcome}
-        <div class="flex flex-col gap-1 text-[12.5px] leading-5 text-body" data-outcome="ok">
+        <div class="flex flex-col gap-1 text-label leading-5 text-nav" data-outcome="ok">
           <p class="whitespace-pre-wrap select-text">{flow.outcome.message}</p>
           {#if flow.outcome.signedOut}<p>{t('mcp.remove.signedOut')}</p>{/if}
         </div>
@@ -122,7 +122,7 @@
 
       {#if flow.phase === 'failed'}
         <div
-          class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error"
+          class="flex items-start gap-1.5 text-label leading-5 text-error"
           role="alert"
           data-outcome="failed"
           data-mcp-error={flow.error?.code ?? flow.outcome?.state}

@@ -45,6 +45,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
+import { lookNow } from '$lib/theme.svelte';
 import type { Indentation } from '../indent';
 import { editorCompletion, lspSlot } from '../lsp/features';
 import { reviewMarks } from './review';
@@ -109,109 +110,178 @@ export const EDITOR_EXTENSIONS: readonly EditorExtension[] = [
   { id: 'review', build: (ctx) => (ctx.band === 'plain' ? [] : reviewMarks()) },
 ];
 
-/** The app's syntax colours (the chat's `syn-*` classes, so the theme follows the app's). */
+/**
+ * The app's syntax colours: the chat's `syn-*` classes (styles/prose.css), so the theme follows
+ * the app's. Keywords with `self`, primitive types and tag names, strings, numbers, comments;
+ * names of functions, types and fields are plain text.
+ */
 const appHighlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.modifier, tags.controlKeyword, tags.operatorKeyword], class: 'syn-keyword' },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp, tags.character], class: 'syn-string' },
+  {
+    tag: [
+      tags.keyword,
+      tags.modifier,
+      tags.controlKeyword,
+      tags.operatorKeyword,
+      tags.self,
+      tags.standard(tags.typeName),
+      tags.tagName,
+    ],
+    class: 'syn-keyword',
+  },
+  {
+    tag: [tags.string, tags.special(tags.string), tags.regexp, tags.character, tags.attributeValue],
+    class: 'syn-string',
+  },
   { tag: [tags.number, tags.bool, tags.null, tags.atom], class: 'syn-number' },
-  {
-    tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.heading],
-    class: 'syn-title',
-  },
-  { tag: [tags.typeName, tags.className, tags.namespace, tags.standard(tags.name)], class: 'syn-type' },
-  { tag: [tags.attributeName, tags.propertyName], class: 'syn-attr' },
-  { tag: [tags.tagName, tags.angleBracket], class: 'syn-tag' },
-  {
-    tag: [tags.special(tags.variableName), tags.self, tags.labelName, tags.macroName],
-    class: 'syn-variable',
-  },
-  { tag: [tags.meta, tags.processingInstruction, tags.annotation], class: 'syn-meta' },
   { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], class: 'syn-comment' },
   { tag: [tags.inserted], class: 'syn-addition' },
   { tag: [tags.deleted, tags.invalid], class: 'syn-deletion' },
+  { tag: tags.heading, class: 'syn-heading' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strong, fontWeight: '600' },
   { tag: tags.link, textDecoration: 'underline' },
 ]);
 
+/** CodeMirror sizes its own controls in percent; nothing in the app is under 12 px. */
+const SMALL = 'var(--fs-caption)';
+
+/** The marks that close a panel: the find panel's, a dialog's (a line number, a new name). */
+const closeMarks = (state = '') =>
+  ['.cm-panel.cm-search [name=close]', '.cm-dialog-close'].map((s) => `${s}${state}`).join(', ');
+
 /** One theme for both app themes: every colour is an app token. */
-const appTheme = EditorView.theme({
-  '&': { height: '100%', color: 'var(--body)', backgroundColor: 'var(--background)', fontSize: '12.5px' },
-  '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '20px' },
-  '.cm-content': { caretColor: 'var(--foreground)', padding: '6px 0' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)', borderLeftWidth: '1.5px' },
-  '.cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },
-  '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
-  '.cm-gutters': { backgroundColor: 'var(--background)', color: 'var(--faint)', border: 'none' },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 10px 0 14px', minWidth: '44px' },
-  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--body)' },
-  '.cm-activeLine': { backgroundColor: 'var(--editor-line)' },
-  '.cm-selectionMatch': { backgroundColor: 'var(--editor-match)' },
-  '&.cm-focused .cm-matchingBracket': {
-    backgroundColor: 'var(--editor-match)',
-    outline: '1px solid var(--border-strong)',
+export const appTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    color: 'var(--fg)',
+    backgroundColor: 'var(--ground)',
+    fontSize: 'var(--fs-code)',
   },
-  '&.cm-focused .cm-nonmatchingBracket': { color: 'var(--state-error)' },
-  '.cm-searchMatch': { backgroundColor: 'var(--editor-find)', outline: '1px solid var(--border-strong)' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--lh-code)' },
+  '.cm-content': { caretColor: 'var(--fg)', padding: '6px 0', fontVariantLigatures: 'none' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fg)', borderLeftWidth: '1.5px' },
+  '.cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },
+  // Selected code keeps its colours (the app's own selection is plain text).
+  '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)', color: 'currentcolor' },
+  '.cm-gutters': { backgroundColor: 'var(--ground)', color: 'var(--fg-faint)', border: 'none' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 10px 0 14px', minWidth: '44px' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--fg-muted)' },
+  '.cm-activeLine': { backgroundColor: 'var(--hover)' },
+  '.cm-selectionMatch': { backgroundColor: 'var(--hover)' },
+  '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selected)', color: 'inherit' },
+  '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent', color: 'var(--error-text)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--editor-find)' },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--editor-find-current)' },
+  // Text in a match is plain: a syntax colour would not read on amber.
+  '.cm-searchMatch, .cm-searchMatch *': { color: 'var(--fg)' },
   '.cm-foldPlaceholder': {
     backgroundColor: 'var(--hover)',
-    border: '1px solid var(--border)',
-    color: 'var(--muted-foreground)',
+    border: '1px solid var(--line)',
+    color: 'var(--fg-muted)',
     padding: '0 4px',
     borderRadius: '4px',
+    cursor: 'default',
   },
-  '.cm-foldGutter .cm-gutterElement': { color: 'var(--faint)', padding: '0 4px', cursor: 'pointer' },
+  '.cm-foldGutter .cm-gutterElement': { color: 'var(--fg-faint)', padding: '0 4px', cursor: 'default' },
+  '.cm-foldGutter span': { cursor: 'default' },
   '.cm-tooltip': {
-    backgroundColor: 'var(--popover)',
-    color: 'var(--popover-foreground)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '6px',
-    boxShadow: '0 8px 24px var(--shadow-color)',
+    backgroundColor: 'var(--card)',
+    color: 'var(--fg)',
+    border: '1px solid var(--line-strong)',
+    borderRadius: '8px',
+    boxShadow: 'var(--depth-pop)',
   },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px', fontFamily: 'var(--font-mono)' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-    backgroundColor: 'var(--selected)',
-    color: 'var(--foreground)',
-  },
-  '.cm-panels': { backgroundColor: 'var(--background)', color: 'var(--body)' },
-  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
-  '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--border)' },
-  '.cm-panel.cm-search': { padding: '6px 10px', fontSize: '12px', fontFamily: 'var(--font-sans)' },
-  '.cm-panel.cm-search label': { fontSize: '12px', color: 'var(--muted-foreground)' },
-  '.cm-panel.cm-search [name=close]': { color: 'var(--faint)', cursor: 'pointer' },
-  '.cm-textfield': {
-    backgroundColor: 'var(--input)',
-    color: 'var(--foreground)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '5px',
-    padding: '2px 6px',
-    fontSize: '12px',
-  },
-  '.cm-button': {
-    backgroundImage: 'none',
-    backgroundColor: 'var(--secondary)',
-    color: 'var(--foreground)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: '5px',
+  '.cm-tooltip .cm-tooltip-section:not(:first-child)': { borderTopColor: 'var(--line)' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
     padding: '2px 8px',
-    fontSize: '12px',
+    fontFamily: 'var(--font-mono)',
+    cursor: 'default',
   },
-  '.cm-gotoLine': { fontSize: '12px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+    backgroundColor: 'var(--selected-base)',
+    color: 'var(--fg)',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section': {
+    borderBottomColor: 'var(--line)',
+    color: 'var(--fg-muted)',
+    opacity: '1',
+  },
+  '.cm-completionDetail': { color: 'var(--fg-muted)' },
+  // What an entry is, one letter or sign of the list's own size; a word of the file is an "a".
+  '.cm-completionIcon': { fontSize: 'inherit', color: 'var(--fg-muted)', opacity: '1' },
+  '.cm-completionIcon-text:after': { content: '"a"', fontSize: 'inherit', verticalAlign: 'baseline' },
+  '.cm-completionListIncompleteTop:before, .cm-completionListIncompleteBottom:after': {
+    color: 'var(--fg-faint)',
+    opacity: '1',
+  },
+  '.cm-snippetField': { backgroundColor: 'var(--hover)' },
+  '.cm-snippetFieldPosition': { borderLeftColor: 'var(--fg-faint)' },
+  '.cm-panels': { backgroundColor: 'var(--ground)', color: 'var(--fg)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--line)' },
+  '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--line)' },
+  '.cm-panel.cm-search, .cm-dialog': {
+    padding: '6px 38px 6px 10px',
+    fontSize: SMALL,
+    fontFamily: 'var(--font-sans)',
+  },
+  '.cm-panel.cm-search label, .cm-dialog label': { fontSize: SMALL, color: 'var(--fg-muted)' },
+  [closeMarks()]: {
+    top: '5px',
+    right: '8px',
+    width: '24px',
+    height: '24px',
+    borderRadius: '6px',
+    backgroundColor: 'transparent',
+    color: 'var(--fg-muted)',
+    fontSize: '16px',
+    lineHeight: '1',
+  },
+  [closeMarks(':hover')]: { backgroundColor: 'var(--hover)', color: 'var(--fg)' },
+  [closeMarks(':active')]: { backgroundColor: 'var(--pressed)' },
+  '.cm-textfield': {
+    backgroundColor: 'var(--card)',
+    color: 'var(--fg)',
+    border: '1px solid var(--line-strong)',
+    borderRadius: '6px',
+    padding: '2px 6px',
+    fontSize: SMALL,
+  },
+  '.cm-textfield:focus': { borderColor: 'var(--fg)', outline: 'none' },
+  '.cm-button, .cm-button:active': {
+    backgroundImage: 'none',
+    backgroundColor: 'var(--selected)',
+    color: 'var(--fg)',
+    border: '1px solid transparent',
+    borderRadius: '6px',
+    padding: '2px 8px',
+    fontSize: SMALL,
+  },
+  '.cm-button:hover': { backgroundImage: 'linear-gradient(var(--hover), var(--hover))' },
+  '.cm-button:active': { backgroundImage: 'linear-gradient(var(--pressed), var(--pressed))' },
   '.cm-highlightSpace': {
-    backgroundImage: 'radial-gradient(circle at 50% 55%, var(--faint) 12%, transparent 5%)',
+    backgroundImage: 'radial-gradient(circle at 50% 55%, var(--fg-faint) 12%, transparent 5%)',
   },
-  '.cm-highlightTab': { backgroundImage: 'none', borderBottom: '1px dotted var(--faint)' },
-  '.cm-specialChar': { color: 'var(--state-attention)' },
+  '.cm-highlightTab': { backgroundImage: 'none', borderBottom: '1px dotted var(--fg-faint)' },
+  '.cm-specialChar': { color: 'var(--attention-text)' },
+  '.cm-trailingSpace': { backgroundColor: 'var(--diff-del)' },
+  '.cm-placeholder': { color: 'var(--fg-faint)' },
   '.cm-changeBar': { width: '3px', marginLeft: '2px' },
   '.cm-changeBar .cm-gutterElement': { padding: '0' },
-  '.cm-changeBar .cm-changed': { height: '100%', backgroundColor: 'var(--state-attention)', opacity: '0.75' },
+  '.cm-changeBar .cm-changed': {
+    height: '100%',
+    backgroundColor: 'var(--attention-fill)',
+    boxShadow: 'inset 0 0 0 1px var(--edge-attention)',
+  },
   '.cm-flashLine': { backgroundColor: 'var(--editor-flash)', transition: 'background-color 0.7s' },
 });
 
+/** Which of CodeMirror's own rules apply (`&dark` or `&light`), where the app has no token for it. */
+export const darkExtension = (): Extension => EditorView.darkTheme.of(lookNow().theme === 'dark');
+
 /** The compartments a buffer reconfigures. */
 export interface Compartments {
+  dark: Compartment;
   language: Compartment;
   band: Compartment;
   readOnly: Compartment;
@@ -223,6 +293,7 @@ export interface Compartments {
 
 export function compartments(): Compartments {
   return {
+    dark: new Compartment(),
     language: new Compartment(),
     band: new Compartment(),
     readOnly: new Compartment(),
@@ -247,10 +318,10 @@ export function bandExtension(band: Band): Extension {
     indentationMarkers({
       thickness: 1,
       colors: {
-        light: 'rgb(0 0 0 / 8%)',
-        dark: 'rgb(255 255 255 / 7%)',
-        activeLight: 'rgb(0 0 0 / 20%)',
-        activeDark: 'rgb(255 255 255 / 18%)',
+        light: 'var(--line)',
+        dark: 'var(--line)',
+        activeLight: 'var(--line-strong)',
+        activeDark: 'var(--line-strong)',
       },
     }),
   ];
@@ -318,6 +389,7 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
       ...completionKeymap,
       indentWithTab,
     ]),
+    c.dark.of(darkExtension()),
     appTheme,
   ];
 }

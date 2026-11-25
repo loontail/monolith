@@ -68,67 +68,66 @@
     {@const collapsed = collapseBig && big && !opened[i]}
     {@const shown = collapsed ? 0 : Math.min(view.rows.length, limits[i] ?? DIFF_ROW_CAP)}
     <section
-      class="overflow-hidden rounded-lg border border-border bg-background"
+      class="overflow-hidden rounded-md border border-line surface-ground"
       data-diff-rows={view.rows.length}
       data-diff-shown={shown}
     >
       <header
-        class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1.5 text-[12px] text-muted-foreground"
+        class="flex items-center gap-2 border-b border-line bg-hover px-3 py-1.5 text-caption text-muted"
       >
         {#if diff.whole}<FilePlus class="size-3.5 shrink-0" />{:else}<FilePen
             class="size-3.5 shrink-0"
           />{/if}
         <span
-          class="min-w-0 flex-1 truncate font-mono text-body select-text [direction:rtl] text-left"
+          class="min-w-0 flex-1 truncate font-mono text-nav select-text [direction:rtl] text-left"
           title={diff.file}
         >
           <bdi><VisibleText text={diff.file || t('card.diff.noFile')} /></bdi>
         </span>
         {#if diff.index !== null}<span class="shrink-0">{t('card.diff.edit', { n: diff.index })}</span>{/if}
-        {#if diff.replaceAll}<span class="shrink-0 text-state-attention">
+        {#if diff.replaceAll}<span class="shrink-0 text-attention">
             {t('card.diff.replaceAll')}
           </span>{/if}
         {#if diff.whole}<span class="shrink-0">{t('card.diff.whole')}</span>{/if}
         <span class="shrink-0 font-mono tabular-nums">
-          <span class="text-state-done">+{view.counts.added}</span>
-          <span class="text-state-error">−{view.counts.removed}</span>
+          <span class="text-ok">+{view.counts.added}</span>
+          <span class="text-error">−{view.counts.removed}</span>
         </span>
       </header>
       {#if view.plain}
-        <p class="border-b border-border px-3 py-1 text-[11.5px] text-faint" data-diff-plain>
+        <p class="border-b border-line px-3 py-1 text-caption text-faint" data-diff-plain>
           {view.comparing ? t('card.diff.comparing') : t('card.diff.plain')}
         </p>
       {/if}
       {#if collapsed}
         <button
           type="button"
-          class="flex w-full items-center px-3 py-2 text-left text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="flex w-full items-center px-3 py-2 text-left text-caption text-muted focus-inset hover:bg-hover hover:text-fg"
           onclick={() => (opened = { ...opened, [i]: true })}
           data-diff-open
         >
           {t('card.diff.show', { count: view.rows.length })}
         </button>
       {:else}
-        <div class="max-h-80 overflow-auto py-1 font-mono text-[12px] leading-[1.55] select-text">
+        <div class="max-h-80 overflow-auto py-1 font-mono text-code select-text">
           {#each view.rows.slice(0, shown) as row, r (r)}
             {#if row.kind === 'gap'}
-              <div class="px-3 py-0.5 text-[11.5px] text-faint">
+              <div class="px-3 py-0.5 text-caption text-faint">
                 {t('card.diff.unchanged', { count: row.count })}
               </div>
             {:else}
               <div
                 class={[
                   'flex min-w-max',
-                  row.kind === 'add' && 'bg-state-done/10 text-foreground',
-                  row.kind === 'del' && 'bg-state-error/10 text-body',
-                  row.kind === 'context' && 'text-muted-foreground',
+                  row.kind === 'add' && 'bg-diff-add',
+                  row.kind === 'del' && 'bg-diff-del',
                 ]}
               >
                 <span
                   class={[
                     'w-6 shrink-0 text-center select-none',
-                    row.kind === 'add' && 'text-state-done',
-                    row.kind === 'del' && 'text-state-error',
+                    row.kind === 'add' && 'text-ok',
+                    row.kind === 'del' && 'text-error',
                   ]}
                   aria-hidden="true"
                 >
@@ -140,10 +139,10 @@
           {/each}
         </div>
         {#if shown < view.rows.length}
-          <div class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-[11.5px]">
+          <div class="flex items-center gap-3 border-t border-line px-3 py-1.5 text-caption">
             <button
               type="button"
-              class="text-muted-foreground hover:text-foreground"
+              class="text-muted hover:text-fg"
               onclick={() => showAll(i, view.rows.length)}
               data-diff-show-all
             >

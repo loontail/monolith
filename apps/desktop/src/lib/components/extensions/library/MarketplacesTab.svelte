@@ -31,7 +31,7 @@
     }}
   >
     <input
-      class="h-7 min-w-0 flex-1 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50"
+      class="h-7 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg"
       placeholder={t('library.market.source')}
       aria-label={t('library.market.addTitle')}
       spellcheck="false"
@@ -48,36 +48,36 @@
 
 {#if library.lists}
   {#if library.lists.marketplaces.length === 0}
-    <p class="py-2 text-[12.5px] text-muted-foreground">{t('library.market.none')}</p>
+    <p class="py-2 text-label text-muted">{t('library.market.none')}</p>
   {:else}
     <ul
-      class="divide-y divide-border overflow-hidden rounded-lg border border-border"
+      class="divide-y divide-line overflow-hidden rounded-md border border-line"
       aria-label={t('library.tab.marketplaces')}
     >
       {#each library.lists.marketplaces as m (m.name)}
         {@const changed = library.changes.get(`@${m.name}`)}
         <li class="flex items-center gap-3 py-1.5 pr-1.5 pl-3" data-market-row={m.name}>
           <div class="min-w-0 flex-1">
-            <p class="flex items-baseline gap-1.5 text-[12.5px]">
-              <span class="truncate font-medium text-foreground">{m.name}</span>
+            <p class="flex items-baseline gap-1.5 text-label">
+              <span class="truncate font-medium text-fg">{m.name}</span>
               <span
-                class="shrink-0 rounded-full border border-border px-1.5 text-[10.5px] leading-4 text-muted-foreground"
+                class="shrink-0 rounded-full border border-line px-1.5 text-caption leading-4 text-muted"
                 data-tier={m.tier}
               >
                 {t(TIER_KEY[m.tier])}
               </span>
               {#if changed}
-                <span class="shrink-0 text-[11px] text-state-attention" data-changed>
+                <span class="shrink-0 text-caption text-attention" data-changed>
                   {t(`library.change.${changed}`)}
                 </span>
               {/if}
             </p>
-            <p class="truncate text-[11.5px] leading-4.5 text-muted-foreground">
+            <p class="truncate text-caption leading-4.5 text-muted">
               {[m.location, m.gitRef].filter(Boolean).join(' @ ')}
             </p>
           </div>
           <span
-            class="shrink-0 text-[11px] text-faint"
+            class="shrink-0 text-caption text-faint"
             title={t('library.market.autoHint')}
             data-auto-update={m.autoUpdate}
           >

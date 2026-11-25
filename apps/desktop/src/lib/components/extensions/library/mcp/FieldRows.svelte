@@ -10,12 +10,12 @@
   let { flow, which }: { flow: AddFlow; which: 'env' | 'headers' } = $props();
   const t = i18n.t;
   const field =
-    'h-7 min-w-0 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50';
+    'h-7 min-w-0 rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg';
   let rows = $derived(flow.form[which]);
 </script>
 
 <div class="flex flex-col gap-1.5" data-mcp-rows={which}>
-  <span class="text-[12px] text-muted-foreground">
+  <span class="text-caption text-muted">
     {t(which === 'env' ? 'mcp.add.env' : 'mcp.add.headers')}
   </span>
   {#each rows as row (row.id)}
@@ -41,7 +41,7 @@
         oninput={(e) => flow.setRow(which, row.id, { value: e.currentTarget.value })}
         data-mcp-row-value
       />
-      <label class="flex shrink-0 items-center gap-1 text-[12px] text-body">
+      <label class="flex shrink-0 items-center gap-1 text-caption text-nav">
         <input
           type="checkbox"
           checked={row.secret}
@@ -61,7 +61,7 @@
     <Button
       variant="outline"
       size="sm"
-      class="h-6 px-2 text-[12px]"
+      class="h-6 px-2 text-caption"
       onclick={() => flow.addRow(which)}
       data-mcp-add-row={which}
     >

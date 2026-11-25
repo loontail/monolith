@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ansiLine, ansiStart, color256 } from './ansi';
+import { contrast, parseHex, TOKENS, type Rgb } from '$lib/palette';
+import { ansiInk, ansiLine, ansiStart, color256 } from './ansi';
 import { asciiOf, hex, inspect, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
 import { handle } from './json.worker';
 import { childrenOf, lineColumn, parseJson, stripJsonc, summarize } from './jsonTree';
@@ -51,17 +52,19 @@ describe('ANSI colours in the line viewer', () => {
   it('turns SGR into runs and drops every other sequence', () => {
     const runs = ansiLine('\u001b[1;31mERROR\u001b[0m done \u001b]0;title\u0007\u001b[2Kok');
     expect(runs.map((r) => r.text).join('')).toBe('ERROR done ok');
-    expect(runs[0]).toMatchObject({ text: 'ERROR', bold: true, fg: '#f14c4c' });
+    expect(runs[0]).toMatchObject({ text: 'ERROR', bold: true, fg: 1 });
     expect(runs[1]).toMatchObject({ bold: false, fg: null });
-    expect(ansiLine('\u001b[38;5;196mred\u001b[38;2;1;2;3mrgb')[1]?.fg).toBe('rgb(1, 2, 3)');
-    expect(color256(196)).toBe('rgb(255, 0, 0)');
-    expect(color256(244)).toBe('rgb(128, 128, 128)');
+    expect(ansiLine('\u001b[38;5;196mred\u001b[38;2;1;2;3mrgb')[1]?.fg).toEqual([1, 2, 3]);
+    expect(color256(196)).toEqual([255, 0, 0]);
+    expect(color256(244)).toEqual([128, 128, 128]);
+    expect(color256(9)).toBe(9);
+    expect(color256(256)).toBeNull();
   });
 
   it('keeps the style across lines and shows controls as tokens', () => {
     const style = ansiStart();
     ansiLine('\u001b[32mgreen', style);
-    expect(ansiLine('still', style)[0]?.fg).toBe('#23d18b');
+    expect(ansiLine('still', style)[0]?.fg).toBe(2);
     const shown = ansiLine('a‮b\u0007c')
       .map((r) => r.text)
       .join('');
@@ -72,6 +75,60 @@ describe('ANSI colours in the line viewer', () => {
         .map((r) => r.text)
         .join(''),
     ).toBe('100%');
+  });
+});
+
+describe('ANSI colours in a theme', () => {
+  const ink = (theme: 'dark' | 'light', sgr: string) => {
+    const run = ansiLine(`\u001b[${sgr}mx`)[0];
+    if (!run) throw new Error('no run');
+    return ansiInk(run, theme);
+  };
+  const rgb = (hex: string | null) => parseHex(hex ?? '') as Rgb;
+
+  it('the 16 colours are tokens, so they follow the theme', () => {
+    expect(ink('dark', '33')).toEqual({ color: 'var(--ansi-3)', background: null });
+    expect(ink('light', '93')).toEqual({ color: 'var(--ansi-11)', background: null });
+    expect(ink('dark', '0')).toEqual({ color: null, background: null });
+    expect(ink('dark', '2')).toEqual({ color: 'var(--fg-faint)', background: null });
+  });
+
+  it('every other text colour is readable on every ground of its theme', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      const grounds = [TOKENS[theme].ground, TOKENS[theme].side, TOKENS[theme].card].map(rgb);
+      // Black on Black, navy, a pale yellow, white, and the same dimmed.
+      for (const sgr of [
+        '30',
+        '38;5;17',
+        '38;5;230',
+        '38;2;255;255;255',
+        '38;2;0;0;0',
+        '2;31',
+        '2;38;5;17',
+      ]) {
+        const { color } = ink(theme, sgr);
+        if (color?.startsWith('var(')) continue;
+        for (const ground of grounds)
+          expect(contrast(rgb(color), ground), `${sgr} in ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('text on a colour of its own reads on that colour', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      // The program's yellow and white grounds with default text, and red on red.
+      for (const [sgr, back] of [
+        ['48;2;255;255;0', '#ffff00'],
+        ['48;2;255;255;255', '#ffffff'],
+        ['38;2;250;0;0;48;2;255;0;0', '#ff0000'],
+        ['48;2;0;0;0', '#000000'],
+      ] as const) {
+        const drawn = ink(theme, sgr);
+        expect(drawn.background).toBe(back);
+        expect(contrast(rgb(drawn.color), rgb(back)), `${sgr} in ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(ink(theme, '41').background).toBe('var(--ansi-1)');
+    }
   });
 });
 

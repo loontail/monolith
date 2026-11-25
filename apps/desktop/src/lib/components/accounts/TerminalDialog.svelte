@@ -96,24 +96,24 @@
     </Dialog.Header>
 
     {#if error}
-      <p class="text-[12.5px] text-state-error" role="alert">
+      <p class="text-label text-error" role="alert">
         {t('account.terminal.error', { message: error.message || error.code || error.kind })}
       </p>
     {:else if !command}
-      <p class="text-[12.5px] text-muted-foreground" role="status">{t('account.terminal.loading')}</p>
+      <p class="text-label text-muted" role="status">{t('account.terminal.loading')}</p>
     {:else if command.profileRemoved}
-      <p class="text-[12.5px] text-muted-foreground" role="status">{t('account.terminal.removed')}</p>
+      <p class="text-label text-muted" role="status">{t('account.terminal.removed')}</p>
     {:else if !command.conversationId || !line}
-      <p class="text-[12.5px] text-muted-foreground" role="status">{t('account.terminal.none')}</p>
+      <p class="text-label text-muted" role="status">{t('account.terminal.none')}</p>
     {:else}
       {#if command.lockHeld}
         <div
-          class="flex items-start gap-3 rounded-xl border border-state-attention/40 bg-card px-3.5 py-3"
+          class="flex items-start gap-3 rounded-md border border-attention-fill/40 surface-card px-3.5 py-3"
           role="alert"
           data-lock-held
         >
-          <TriangleAlert class="mt-0.5 size-4 shrink-0 text-state-attention" aria-hidden="true" />
-          <p class="min-w-0 flex-1 text-[12.5px] leading-5 text-body">{t('account.terminal.lockHeld')}</p>
+          <TriangleAlert class="mt-0.5 size-4 shrink-0 text-attention" aria-hidden="true" />
+          <p class="min-w-0 flex-1 text-label leading-5 text-nav">{t('account.terminal.lockHeld')}</p>
           {#if running}
             <Button size="sm" variant="outline" disabled={stopping} onclick={() => void stop()}>
               <Square class="size-3 fill-current" />{t('account.terminal.stop')}
@@ -124,7 +124,7 @@
 
       <div class="flex flex-col gap-2">
         <div
-          class="flex w-fit gap-0.5 rounded-lg border border-border p-0.5"
+          class="flex w-fit gap-0.5 rounded-md border border-line p-0.5"
           role="radiogroup"
           aria-label={t('account.terminal.shells')}
         >
@@ -134,10 +134,8 @@
               role="radio"
               aria-checked={shell === option.shell}
               class={cn(
-                'h-7 rounded-md px-2.5 text-[12.5px] transition-colors duration-150',
-                shell === option.shell
-                  ? 'bg-selected text-foreground'
-                  : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+                'h-7 rounded-sm px-2.5 text-label transition-colors',
+                shell === option.shell ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
               )}
               onclick={() => {
                 shell = option.shell;
@@ -149,12 +147,12 @@
           {/each}
         </div>
         <pre
-          class="max-h-40 overflow-auto rounded-lg border border-border bg-background px-3 py-2.5 font-mono text-[12px] leading-5 break-all whitespace-pre-wrap text-foreground select-text"
+          class="max-h-40 overflow-auto rounded-md border border-line surface-ground px-3 py-2.5 font-mono text-caption leading-5 break-all whitespace-pre-wrap text-fg select-text"
           aria-label={t('account.terminal.command')}
           data-terminal-line>{line}</pre>
       </div>
 
-      <ul class="flex flex-col gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
+      <ul class="flex flex-col gap-1.5 text-caption leading-[1.45] text-muted">
         <li class="flex gap-2">
           <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('account.terminal.notInResume')}
         </li>
@@ -168,7 +166,7 @@
         </li>
       </ul>
       {#if copied === 'failed'}
-        <p class="text-[12px] text-state-attention" role="status">{t('account.terminal.copyFailed')}</p>
+        <p class="text-caption text-attention" role="status">{t('account.terminal.copyFailed')}</p>
       {/if}
     {/if}
 

@@ -11,6 +11,11 @@
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
+//   ... --look=theme:light,text:large,font:consolas   (dev mocks: the look to capture in)
+//   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
+//   ... --focus   (lists controls whose keyboard focus cannot be seen)
+//
+// Every capture also counts the text under 12 px: there must be none (scripts/lib/ui-checks.mjs).
 //
 // --port picks the CDP port of an app started with MONOLITH_DEV_CDP_PORT (a second app beside
 // the user's, roadmap 2.1); the default is 9222, the user app's.
@@ -30,9 +35,10 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
+import { hiddenFocus, lowContrast, smallText } from './lib/ui-checks.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -51,7 +57,11 @@ try {
   process.exit(2);
 }
 const endpoint = `http://127.0.0.1:${cdpPort}`;
-const outDir = join(root, 'target', 'ui');
+const outDir = join(root, option('out') ?? join('target', 'ui'));
+/** Dev-mock flags of the look (theme, text size, code font) added to every mock scenario. */
+const lookFlags = option('look');
+const checkContrast = args.includes('--contrast');
+const checkFocus = args.includes('--focus');
 
 // UI actions, run in the order given after the load.
 const actions = args.flatMap((a) => {
@@ -531,13 +541,13 @@ const SCENARIOS = {
     await page.getByRole('button', { name: /^Hide sidebar/ }).hover();
     await pause(page, 700);
   },
-  light: async (page) => setTheme(page, 'light'),
+  light: async (page) => setTheme(page, 'fog'),
   'light-settings': async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await openSettings(page);
   },
   'light-menu': async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await page.getByRole('button', { name: 'Account menu' }).click();
     await pause(page);
   },
@@ -1267,7 +1277,7 @@ const SCENARIOS = {
     await scrollChat(page, 1);
   }),
   'chat-light': mock('demo,open:m1', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await pause(page, 500);
   }),
   'chat-narrow': mock('demo,open:m1,panel:changes', async (page) => {
@@ -1629,7 +1639,7 @@ const SCENARIOS = {
     await pause(page, 300);
   }),
   'settings-window-light': mock('demo,autostart-blocked,notify-off', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await showLifetimeRows(page);
   }),
   'limit-notice': mock('demo,open:m1', async (page) => {
@@ -1653,7 +1663,7 @@ const SCENARIOS = {
     await askQuit(page);
   }),
   'quit-light': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
-    await setTheme(page, 'light');
+    await setTheme(page, 'fog');
     await askQuit(page);
   }),
   'quit-files': mock('demo,open:m1,write-fails', async (page) => {
@@ -3038,9 +3048,12 @@ const SCENARIOS = {
     await page
       .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
+    // The mock's language server asks at every Rust file, and covers the tree at this size.
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/tests/resize.rs"]')
       .dblclick();
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/src/lib.rs"]')
       .dblclick();
@@ -3595,7 +3608,7 @@ try {
   for (const { prefix, run, mocks } of runs) {
     log.length = 0;
     const target = new URL(home);
-    if (mocks) target.searchParams.set('devMocks', mocks);
+    if (mocks) target.searchParams.set('devMocks', lookFlags ? `${mocks},${lookFlags}` : mocks);
     if (page.url() !== target.href)
       await page
         .goto(target.href, { waitUntil: 'load' })
@@ -3655,12 +3668,23 @@ try {
     } else if (editorStyles.length) {
       console.log(`ui-snapshot: ${prefix.slice(0, -1)}: editor styles apply (.cm-scroller overflow-x: auto)`);
     }
+    const small = await smallText(page);
+    if (small.length) {
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${prefix.slice(0, -1)}: text under 12 px`);
+      for (const line of small) console.log(`    ${line}`);
+    }
+    if (checkContrast)
+      for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${prefix.slice(0, -1)}: ${line}`);
+    // Last: it moves the focus through the page.
+    if (checkFocus)
+      for (const line of await hiddenFocus(page)) console.log(`ui-snapshot: focus ${prefix.slice(0, -1)}: ${line}`);
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),
       lines.length ? `${lines.join('\n')}\n` : '(no messages)\n',
     );
-    console.log(`ui-snapshot: target/ui/${prefix}screenshot.png (${lines.length} console/CSP message(s))`);
+    console.log(`ui-snapshot: ${relative(root, outDir)}/${prefix}screenshot.png (${lines.length} console/CSP message(s))`);
 
     // Leave the shared state as found: the theme is saved, the viewport is emulated.
     if (run && (prefix.startsWith('light') || prefix.startsWith('chat-light'))) {

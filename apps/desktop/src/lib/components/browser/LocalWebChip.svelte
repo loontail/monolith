@@ -27,9 +27,7 @@
 </script>
 
 {#snippet hosts(list: string[])}
-  <ul
-    class="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto font-mono text-[11.5px] text-body select-text"
-  >
+  <ul class="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto font-mono text-caption text-nav select-text">
     {#each list as host (host)}<li class="truncate">{host}</li>{/each}
   </ul>
 {/snippet}
@@ -37,8 +35,8 @@
 <Popover.Root bind:open>
   <Popover.Trigger
     class={cn(
-      'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] hover:bg-hover',
-      on ? 'text-state-attention' : 'text-muted-foreground hover:text-foreground',
+      'flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-caption hover:bg-hover',
+      on ? 'text-attention' : 'text-muted hover:text-fg',
     )}
     data-browser-web={on ? allowed.length : 'offline'}
   >
@@ -49,9 +47,9 @@
         : t('browser.local.web', { count: allowed.length })
       : t('browser.local.offline')}
   </Popover.Trigger>
-  <Popover.Content align="end" class="w-80 p-3 text-[12px]">
-    <p class="text-[12.5px] font-medium text-foreground">{t('browser.local.title')}</p>
-    <p class="mt-1 leading-5 text-muted-foreground">
+  <Popover.Content align="end" class="w-80 p-3 text-caption">
+    <p class="text-label font-medium text-fg">{t('browser.local.title')}</p>
+    <p class="mt-1 leading-5 text-muted">
       {on ? t('browser.local.webNote') : t('browser.local.offlineNote')}
     </p>
     {#if on}{@render hosts(allowed)}{/if}
@@ -73,7 +71,7 @@
         </Button>
       {/if}
       {#if on || wanted.length > 0}
-        <span class="text-[11.5px] text-faint">{t('browser.local.reloads')}</span>
+        <span class="text-caption text-faint">{t('browser.local.reloads')}</span>
       {/if}
     </div>
   </Popover.Content>

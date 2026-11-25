@@ -114,7 +114,7 @@ export function listItem(
     },
     projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
     profileLabel: profile?.label ?? '',
-    profileColor: profile?.color ?? '#a3a3a3',
+    profileColor: profile?.color ?? '#3d4450',
     lastEventAt: now - chat.minutesAgo * MINUTE,
     openInteractions: open,
     runningSubagents: 0,

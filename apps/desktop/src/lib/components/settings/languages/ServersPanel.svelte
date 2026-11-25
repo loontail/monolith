@@ -37,15 +37,13 @@
 </script>
 
 {#if !lsp.available}
-  <p class="rounded-xl border border-border px-4 py-3.5 text-[13px] text-muted-foreground">
+  <p class="rounded-md border border-line px-4 py-3.5 text-base text-muted">
     {t('lsp.unavailable')}
   </p>
 {:else if !overview}
-  <div
-    class="flex items-center gap-2.5 rounded-xl border border-border px-4 py-3.5 text-[13px] text-muted-foreground"
-  >
+  <div class="flex items-center gap-2.5 rounded-md border border-line px-4 py-3.5 text-base text-muted">
     {#if lsp.error}
-      <CircleAlert class="size-4 shrink-0 text-state-error" />
+      <CircleAlert class="size-4 shrink-0 text-error" />
       <span class="min-w-0 flex-1 select-text">{t('lsp.loadFailed', { message: errorText(lsp.error) })}</span>
       <Button size="sm" variant="outline" onclick={() => void lsp.load()}>{t('lsp.retry')}</Button>
     {:else}
@@ -54,11 +52,11 @@
   </div>
 {:else}
   <section class="flex flex-col gap-5" aria-label={t('lsp.section')}>
-    <div class="flex items-start gap-3 rounded-xl border border-border px-4 py-3">
-      <ShieldCheck class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div class="min-w-0 flex-1 text-[12.5px] leading-5">
-        <p class="text-foreground">{t('lsp.noNetwork')}</p>
-        <p class="text-muted-foreground">
+    <div class="flex items-start gap-3 rounded-md border border-line px-4 py-3">
+      <ShieldCheck class="mt-0.5 size-4 shrink-0 text-muted" />
+      <div class="min-w-0 flex-1 text-label leading-5">
+        <p class="text-fg">{t('lsp.noNetwork')}</p>
+        <p class="text-muted">
           {lastCheck}
           {#if overview.diskUse > 0}
             <span class="ml-1 inline-flex items-center gap-1">
@@ -74,22 +72,22 @@
       </Button>
     </div>
 
-    <label class="flex items-start gap-2.5 px-1 text-[12.5px] leading-5">
+    <label class="flex items-start gap-2.5 px-1 text-label leading-5">
       <input
         type="checkbox"
-        class="mt-[3px] size-3.5 accent-foreground"
+        class="mt-[3px] size-3.5 accent-primary"
         checked={overview.checkOnStart}
         onchange={(e) => void lsp.setCheckOnStart(e.currentTarget.checked, e)}
       />
       <span>
-        <span class="text-foreground">{t('lsp.checkOnStart')}</span>
-        <span class="block text-muted-foreground">{t('lsp.checkOnStartHint')}</span>
+        <span class="text-fg">{t('lsp.checkOnStart')}</span>
+        <span class="block text-muted">{t('lsp.checkOnStartHint')}</span>
       </span>
     </label>
 
     <div>
-      <h3 class="eyebrow mb-2 text-faint">{t('lsp.servers')}</h3>
-      <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border">
+      <h3 class="text-label mb-2 text-faint">{t('lsp.servers')}</h3>
+      <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
         {#each servers as server (server.id)}
           <ServerRow {server} />
         {/each}
@@ -98,8 +96,8 @@
 
     {#if runtimes.length > 0}
       <div>
-        <h3 class="eyebrow mb-2 text-faint">{t('lsp.runtimes')}</h3>
-        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <h3 class="text-label mb-2 text-faint">{t('lsp.runtimes')}</h3>
+        <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
           {#each runtimes as server (server.id)}
             <ServerRow {server} />
           {/each}

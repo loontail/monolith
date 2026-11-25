@@ -100,7 +100,7 @@
   <section
     bind:this={section}
     aria-label={t('terminal.panel')}
-    class={cn('relative flex shrink-0 flex-col border-t border-border', !ui.bottomOpen && 'hidden')}
+    class={cn('relative flex shrink-0 flex-col border-t border-line', !ui.bottomOpen && 'hidden')}
     data-own-esc
     data-bottom-panel={layout.bottomMaximized ? 'maximized' : 'open'}
     style:height="{shown}px"
@@ -110,7 +110,7 @@
       type="button"
       aria-label={t('terminal.resize')}
       title={`${shown} px (${MIN_HEIGHT}–${Math.floor(centreHeight * MAX_SHARE)})`}
-      class="absolute inset-x-0 -top-[3px] z-10 h-[6px] cursor-row-resize outline-none hover:bg-ring/40 focus-visible:bg-ring/60"
+      class="absolute inset-x-0 -top-[3px] z-resize h-[6px] cursor-row-resize outline-none hover:bg-line-strong focus-visible:bg-line-strong"
       {onpointerdown}
       {onpointermove}
       {onpointerup}

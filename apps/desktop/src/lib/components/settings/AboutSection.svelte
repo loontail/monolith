@@ -22,47 +22,47 @@
 </script>
 
 <div class="mb-6 flex items-center gap-4">
-  <span class="grid size-14 place-items-center rounded-2xl border border-border bg-hover">
+  <span class="grid size-14 place-items-center rounded-xl border border-line bg-hover">
     <Mark size={30} />
   </span>
   <div>
-    <h2 class="text-[18px] leading-7 font-semibold text-foreground">{t('app.name')}</h2>
-    <p class="text-[13px] text-muted-foreground">{t('about.tagline')}</p>
+    <h2 class="text-page text-fg">{t('app.name')}</h2>
+    <p class="text-base text-muted">{t('about.tagline')}</p>
   </div>
 </div>
 {#if app.info}
-  <dl class="mb-6 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 text-[13px]">
-    <dt class="text-muted-foreground">{t('about.version')}</dt>
-    <dd class="font-mono text-[12.5px] text-foreground select-text">{app.info.version}</dd>
-    <dt class="text-muted-foreground">{t('about.build')}</dt>
-    <dd class="font-mono text-[12.5px] text-foreground select-text">
+  <dl class="mb-6 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 text-base">
+    <dt class="text-muted">{t('about.version')}</dt>
+    <dd class="font-mono text-code text-fg select-text">{app.info.version}</dd>
+    <dt class="text-muted">{t('about.build')}</dt>
+    <dd class="font-mono text-code text-fg select-text">
       {app.info.build.target} · {app.info.build.profile} · Tauri {app.info.build.tauriVersion}
     </dd>
-    <dt class="text-muted-foreground">{t('about.webview')}</dt>
-    <dd class="font-mono text-[12.5px] text-foreground select-text">
+    <dt class="text-muted">{t('about.webview')}</dt>
+    <dd class="font-mono text-code text-fg select-text">
       {app.info.build.webviewVersion ?? t('about.unknown')}
     </dd>
-    <dt class="text-muted-foreground">{t('about.dataFolder')}</dt>
-    <dd class="font-mono text-[12.5px] break-all text-foreground select-text">
+    <dt class="text-muted">{t('about.dataFolder')}</dt>
+    <dd class="font-mono text-code break-all text-fg select-text">
       {app.info.dataRoot}
     </dd>
-    <dt class="text-muted-foreground">{t('about.storage')}</dt>
-    <dd class="text-foreground">
+    <dt class="text-muted">{t('about.storage')}</dt>
+    <dd class="text-fg">
       {app.info.storage === 'database' ? t('about.storage.database') : t('about.storage.memory')}
     </dd>
   </dl>
 {/if}
 <p
-  class="mb-5 max-w-[560px] rounded-xl border border-border bg-hover px-4 py-3 text-[12.5px] leading-5 text-body select-text"
+  class="mb-5 max-w-[560px] rounded-md border border-line bg-hover px-4 py-3 text-label leading-5 text-nav select-text"
 >
   {t('about.notice')}
 </p>
-<p class="mb-1 text-[12.5px] text-muted-foreground">
+<p class="mb-1 text-label text-muted">
   {t('about.builtWith')}
   <ExternalLink href="https://tauri.app/" label="Tauri" />,
   <ExternalLink href="https://svelte.dev/" label="Svelte" />.
 </p>
-<p class="mb-6 text-[12.5px] text-muted-foreground">{t('about.license')}</p>
+<p class="mb-6 text-label text-muted">{t('about.license')}</p>
 <Button variant="outline" onclick={() => void openLogs()}>
   <FolderOpen />
   {t('about.openLogs')}

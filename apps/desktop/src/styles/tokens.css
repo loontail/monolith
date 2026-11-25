@@ -1,0 +1,226 @@
+/*
+ * The colours, sizes and depths of the app (docs/design/redesign/design-system.md 2): Black
+ * (`data-theme='dark'`, the default) and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets
+ * the attributes on <html>. Only styles/theme.css turns these into utilities, and only
+ * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks
+ * the contrast of every text colour on every ground it stands on.
+ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #000000;
+  --side: #0a0a0a;
+  --card: #101010;
+  --selected-base: #1c1c1c;
+  --selected-side: #1c1c1c;
+  --hover: rgb(255 255 255 / 6%);
+  --pressed: rgb(255 255 255 / 10%);
+  --line: #232323;
+  --line-strong: #3a3a3a;
+  --fg: #f5f5f5;
+  --fg-nav: #d4d4d4;
+  --fg-muted: #b0b0b0;
+  --fg-faint: #8c8c8c;
+  --primary: #f5f5f5;
+  --primary-hover: #d8d8d8;
+  --on-primary: #000000;
+  --attention-text: #f0b03f;
+  --attention-fill: #f0b03f;
+  --edge-attention: transparent;
+  --ok-text: #4cc38a;
+  --ok-fill: #4cc38a;
+  --edge-ok: transparent;
+  --error-text: #f2776c;
+  --error-fill: #f2776c;
+  --thumb: rgb(255 255 255 / 18%);
+  --thumb-hover: rgb(255 255 255 / 30%);
+
+  /* Code: keywords and primitive types, strings, numbers and comments; the rest is --fg. */
+  --syn-keyword: #c4a7ff;
+  --syn-string: #8fd9b0;
+  --syn-number: #f0c27a;
+  --syn-comment: #8c8c8c;
+  --editor-selection: rgb(255 255 255 / 14%);
+
+  /* The lines of the commit graph: blue, amber, green, violet, red, teal. */
+  --lane-0: #5b9dff;
+  --lane-1: #e8a33d;
+  --lane-2: #4cc38a;
+  --lane-3: #c58bff;
+  --lane-4: #f2776c;
+  --lane-5: #3fb5ac;
+
+  /* The terminal and the log viewer: black, red, green, yellow, blue, magenta, cyan, white. */
+  --ansi-0: #3a3a3a;
+  --ansi-1: #f2776c;
+  --ansi-2: #4cc38a;
+  --ansi-3: #f0b03f;
+  --ansi-4: #5b9dff;
+  --ansi-5: #c58bff;
+  --ansi-6: #3fb5ac;
+  --ansi-7: #d4d4d4;
+  --ansi-8: #8c8c8c;
+  --ansi-9: #ff9c92;
+  --ansi-10: #7fdcae;
+  --ansi-11: #f7cb7c;
+  --ansi-12: #93bfff;
+  --ansi-13: #dab5ff;
+  --ansi-14: #7bd3cb;
+  --ansi-15: #f5f5f5;
+
+  --checker-a: #1b1b1b;
+  --checker-b: #262626;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --ground: #eef0f2;
+  --side: #e2e6e9;
+  --card: #f8f9fa;
+  --selected-base: #dde2e6;
+  --selected-side: #d0d7dd;
+  --hover: rgb(0 0 0 / 5%);
+  --pressed: rgb(0 0 0 / 9%);
+  --line: #d0d6db;
+  --line-strong: #adb6bf;
+  --fg: #14181c;
+  --fg-nav: #2a3138;
+  --fg-muted: #48515a;
+  --fg-faint: #525c66;
+  --primary: #14181c;
+  --primary-hover: #33363a;
+  --on-primary: #eef0f2;
+  --attention-text: #825200;
+  --attention-fill: #e8a51f;
+  --edge-attention: #b0770e;
+  --ok-text: #156b39;
+  --ok-fill: #2c9a5c;
+  --edge-ok: #1f8049;
+  --error-text: #b02a19;
+  --error-fill: #b02a19;
+  --thumb: rgb(0 0 0 / 20%);
+  --thumb-hover: rgb(0 0 0 / 34%);
+
+  --syn-keyword: #6d35c9;
+  --syn-string: #036a34;
+  --syn-number: #805202;
+  --syn-comment: #525c66;
+  --editor-selection: rgb(0 0 0 / 11%);
+
+  --lane-0: #0c5fd1;
+  --lane-1: #8d5901;
+  --lane-2: #037439;
+  --lane-3: #8441c7;
+  --lane-4: #bc2e27;
+  --lane-5: #01716b;
+
+  --ansi-0: #14181c;
+  --ansi-1: #b02a19;
+  --ansi-2: #156b39;
+  --ansi-3: #825200;
+  --ansi-4: #1f5fa8;
+  --ansi-5: #6d35c9;
+  --ansi-6: #0f6b64;
+  --ansi-7: #48515a;
+  --ansi-8: #525c66;
+  --ansi-9: #bc2e27;
+  --ansi-10: #037439;
+  --ansi-11: #8d5901;
+  --ansi-12: #0c5fd1;
+  --ansi-13: #8441c7;
+  --ansi-14: #01716b;
+  --ansi-15: #14181c;
+
+  --checker-a: #ffffff;
+  --checker-b: #e6e6e6;
+}
+
+/* Derived values stand on every element that carries a theme, so a themed subtree is right. */
+:root,
+[data-theme] {
+  --selected: var(--selected-base);
+  --on-attention: #1c1303;
+  --scrim: rgb(0 0 0 / 55%);
+  --paper: #ffffff;
+  --paper-ink: #14181c;
+  --diff-add: color-mix(in srgb, var(--ok-text) 15%, transparent);
+  --diff-del: color-mix(in srgb, var(--error-text) 15%, transparent);
+  --diff-add-strong: color-mix(in srgb, var(--ok-text) 30%, transparent);
+  --diff-del-strong: color-mix(in srgb, var(--error-text) 30%, transparent);
+  --diff-hunk: var(--hover);
+  --editor-find: color-mix(in srgb, var(--attention-fill) 26%, transparent);
+  --editor-find-current: color-mix(in srgb, var(--attention-fill) 52%, transparent);
+  --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
+  --ref-head: #2a5ea8;
+  --ref-local: #7a5310;
+  --ref-worktree: #1d6a45;
+  --on-ref: #ffffff;
+  /* The window's close button under the pointer, as Windows draws it. */
+  --window-close: #c42b1c;
+  --on-window-close: #ffffff;
+  --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
+  --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
+}
+
+:root {
+  --code-font: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --fs-caption: 12px;
+  --fs-label: 12.5px;
+  --fs-row: 13px;
+  --fs-base: 13.5px;
+  --fs-title: 17px;
+  --fs-dialog: 19px;
+  --fs-page: 21px;
+  --fs-hero: 29px;
+  --fs-code: 12.5px;
+  --lh-code: 21px;
+}
+
+/* Settings, Appearance, Size: only text changes, never under 12 px. */
+[data-text-size='small'] {
+  --fs-caption: 12px;
+  --fs-label: 12px;
+  --fs-row: 12.5px;
+  --fs-base: 13px;
+  --fs-title: 16px;
+  --fs-dialog: 18px;
+  --fs-page: 20px;
+  --fs-hero: 27px;
+  --fs-code: 12px;
+  --lh-code: 20px;
+}
+
+[data-text-size='large'] {
+  --fs-caption: 13px;
+  --fs-label: 13.5px;
+  --fs-row: 14px;
+  --fs-base: 14.5px;
+  --fs-title: 18px;
+  --fs-dialog: 20px;
+  --fs-page: 22px;
+  --fs-hero: 31px;
+  --fs-code: 13.5px;
+  --lh-code: 22px;
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme='dark'] {
+    --line: #4d4d4d;
+    --line-strong: #8a8a8a;
+    --fg-muted: #c8c8c8;
+    --fg-faint: #a8a8a8;
+    --syn-comment: #a8a8a8;
+  }
+
+  [data-theme='light'] {
+    --line: #8d98a3;
+    --line-strong: #5f6a75;
+    --fg-muted: #343c44;
+    --fg-faint: #404a54;
+    --syn-comment: #404a54;
+  }
+}

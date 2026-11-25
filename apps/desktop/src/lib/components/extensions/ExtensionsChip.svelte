@@ -41,8 +41,8 @@
   <button
     type="button"
     class={cn(
-      'flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] transition-colors duration-150 hover:bg-hover',
-      count > 0 ? 'text-state-attention' : 'text-muted-foreground',
+      'flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-label transition-colors hover:bg-hover',
+      count > 0 ? 'text-attention' : 'text-muted',
     )}
     aria-label={label}
     title={count > 0 ? t('extensions.chip.title') : label}

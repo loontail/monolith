@@ -6368,8 +6368,15 @@ export type Session_Serialize = {
 };
 
 export type SettingKey = 
-/**  "dark" (the default, shown as Black), "light" or "system". */
+/**  "dark" (the default, shown as Black), "light" (shown as Fog) or "system". */
 "ui.theme" | 
+/**  "small", "normal" (the default) or "large": Settings, Appearance, Size. */
+"ui.textSize" | 
+/**
+ *  The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
+ *  "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
+ */
+"ui.codeFont" | 
 /**
  *  The profile new chats start with (an identity choice, never a capacity switch):
  *  a valid profile id.

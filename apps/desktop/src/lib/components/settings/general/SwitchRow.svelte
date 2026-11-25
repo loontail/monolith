@@ -23,9 +23,9 @@
 
 <div class="flex items-center justify-between gap-3.5 px-3.5 py-2.5" data-setting={id}>
   <div class="min-w-0">
-    <p id="{id}-label" class="text-[13px] text-foreground">{label}</p>
+    <p id="{id}-label" class="text-base text-fg">{label}</p>
     {#if note}
-      <div id="{id}-note" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+      <div id="{id}-note" class="mt-0.5 text-label leading-5 text-muted">
         {@render note()}
       </div>
     {/if}
@@ -38,16 +38,13 @@
     aria-describedby={note ? `${id}-note` : undefined}
     {disabled}
     class={cn(
-      'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
-      on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+      'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
+      on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={() => onset(!on)}
   >
     <span
-      class={cn(
-        'size-4 rounded-full transition-transform duration-150',
-        on ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
-      )}
+      class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
     ></span>
   </button>
 </div>

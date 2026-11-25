@@ -23,7 +23,7 @@
 >
   <DropdownMenu.Content customAnchor={anchor} align="start" class="max-w-[440px] min-w-56" data-lsp-actions>
     <DropdownMenu.Group>
-      <DropdownMenu.GroupHeading class="text-[11px] text-faint">
+      <DropdownMenu.GroupHeading class="text-caption text-faint">
         {t('intel.actions.label')}
       </DropdownMenu.GroupHeading>
       {#each pending?.items ?? [] as action, i (i)}
@@ -34,7 +34,7 @@
         >
           <span class="truncate">{action.title}</span>
           {#if action.isPreferred}
-            <span class="ml-auto text-[11px] text-faint">{t('intel.actions.preferred')}</span>
+            <span class="ml-auto text-caption text-faint">{t('intel.actions.preferred')}</span>
           {/if}
         </DropdownMenu.Item>
       {/each}

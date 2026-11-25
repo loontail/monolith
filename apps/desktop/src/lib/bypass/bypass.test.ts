@@ -341,7 +341,7 @@ describe('the bypass badges (W3-03)', () => {
     expect(header).toContain('data-bypass-badge');
     expect(header).toContain('>Bypass<');
     expect(header).toContain('lucide-shield-off');
-    expect(header).toContain('border-state-error');
+    expect(header).toContain('border-error');
     expect(show(HeaderBypassBadge, { chat: chat('c1', 'p1'), session: undefined })).not.toContain(
       'data-bypass-badge',
     );

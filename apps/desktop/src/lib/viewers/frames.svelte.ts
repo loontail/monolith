@@ -11,6 +11,7 @@
 // (its tab makes a new one, restored from the last view it reported). A closed tab's frame is
 // reset and kept as the kind's one warm spare, or removed.
 
+import { lookNow } from '$lib/theme.svelte';
 import {
   PAGE_URL,
   VIEW_ORIGIN,
@@ -235,9 +236,5 @@ export function lastView(owner: string): ViewState | null {
 
 export const frames = new FramePool();
 
-/** The app's theme as AppShell set it on the root element. */
-export function appTheme(): Theme {
-  return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
-    ? 'light'
-    : 'dark';
-}
+/** The theme a document opens with; a change reaches open frames by message. */
+export const appTheme = (): Theme => lookNow().theme;

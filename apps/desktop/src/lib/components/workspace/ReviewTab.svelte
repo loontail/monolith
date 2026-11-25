@@ -128,9 +128,9 @@
   });
 </script>
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-review-view={tab.kind}>
-  <div class="flex h-8 shrink-0 items-center gap-2 border-b border-border px-4 text-[12px]">
-    <span class="min-w-0 truncate text-muted-foreground">
+<div class="flex h-full min-h-0 flex-col surface-ground" data-review-view={tab.kind}>
+  <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-4 text-caption">
+    <span class="min-w-0 truncate text-muted">
       {#if only && tab.target}{tab.target.path}{:else}{title
           ? t('review.titleOf', { chat: title })
           : t('review.title')}{/if}
@@ -144,7 +144,7 @@
       {#if total}
         <button
           type="button"
-          class="h-6 rounded px-2 text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="h-6 rounded-xs px-2 text-muted hover:bg-hover hover:text-fg"
           aria-pressed={showDone}
           onclick={() => (showDone = !showDone)}
         >
@@ -154,7 +154,7 @@
       {#if comments.length > 0}
         <button
           type="button"
-          class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-hover"
+          class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
           title={t('review.comments.title')}
           data-review-to-draft={comments.length}
           onclick={toDraft}
@@ -165,7 +165,7 @@
       {#if waiting > 0 && chatId}
         <button
           type="button"
-          class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-hover"
+          class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
           data-review-keep-all
           onclick={() => {
             if (!chatId) return;
@@ -181,17 +181,17 @@
 
   <div class="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6" bind:this={scroller}>
     {#if !live}
-      <p class="text-[13px] text-faint">{t('review.noChat')}</p>
+      <p class="text-base text-faint">{t('review.noChat')}</p>
     {:else if !total}
-      <p class="text-[13px] text-faint">{t(only ? 'review.fileEmpty' : 'review.empty')}</p>
+      <p class="text-base text-faint">{t(only ? 'review.fileEmpty' : 'review.empty')}</p>
     {:else if shown.length === 0}
-      <p class="text-[13px] text-faint" data-review-all-done>{t('review.allDone')}</p>
+      <p class="text-base text-faint" data-review-all-done>{t('review.allDone')}</p>
     {:else}
       <div class="mx-auto flex max-w-[1040px] flex-col gap-5">
         {#each shown as item (item.turn.turn)}
           <section class="flex flex-col gap-2" data-review-turn={item.turn.turn}>
-            <header class="flex h-6 items-center gap-2 text-[12px] text-muted-foreground">
-              <span class="font-medium text-foreground">{t('review.turn', { n: item.turn.turn + 1 })}</span>
+            <header class="flex h-6 items-center gap-2 text-caption text-muted">
+              <span class="font-medium text-fg">{t('review.turn', { n: item.turn.turn + 1 })}</span>
               {#if item.turn.at}<span class="text-faint tabular-nums">{formatClock(item.turn.at)}</span>{/if}
               <span class="text-faint">·</span>
               <span>
@@ -199,14 +199,14 @@
                   count: item.turn.files.length,
                 })}
               </span>
-              <span class="font-mono text-[11.5px] tabular-nums">
-                <span class="text-state-done">+{item.turn.added}</span>
-                <span class="text-state-error">−{item.turn.removed}</span>
+              <span class="font-mono text-caption tabular-nums">
+                <span class="text-ok">+{item.turn.added}</span>
+                <span class="text-error">−{item.turn.removed}</span>
               </span>
               {#if !only && item.files.some((f) => f.waiting.length > 0)}
                 <button
                   type="button"
-                  class="ml-auto h-6 rounded px-2 text-muted-foreground hover:bg-hover hover:text-foreground"
+                  class="ml-auto h-6 rounded-xs px-2 text-muted hover:bg-hover hover:text-fg"
                   onclick={() => keep(item.files.flatMap((f) => f.waiting))}
                 >
                   {t('review.keepTurn')}
@@ -218,8 +218,8 @@
               {@const fold = `${item.turn.turn}|${file.key}`}
               {@const blocked = dirty(file)}
               {@const busy = !!chatId && review.busy.has(`${chatId}|${file.key}`)}
-              <article class="overflow-hidden rounded-lg border border-border" data-review-file={file.key}>
-                <header class="flex h-8 items-center gap-2 border-b border-border bg-hover px-2 text-[12px]">
+              <article class="overflow-hidden rounded-md border border-line" data-review-file={file.key}>
+                <header class="flex h-8 items-center gap-2 border-b border-line bg-hover px-2 text-caption">
                   <button
                     type="button"
                     class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -233,26 +233,26 @@
                         !folded[fold] && 'rotate-90',
                       )}
                     />
-                    {#if file.created}<FilePlus
-                        class="size-3.5 shrink-0 text-muted-foreground"
-                      />{:else}<FilePen class="size-3.5 shrink-0 text-muted-foreground" />{/if}
-                    <span class="truncate font-medium text-foreground">{baseName(file.path)}</span>
+                    {#if file.created}<FilePlus class="size-3.5 shrink-0 text-muted" />{:else}<FilePen
+                        class="size-3.5 shrink-0 text-muted"
+                      />{/if}
+                    <span class="truncate font-medium text-fg">{baseName(file.path)}</span>
                     <span class="truncate text-faint">
                       {relativePath(file.path, cwd).split('/').slice(0, -1).join('/')}
                     </span>
                   </button>
-                  <span class="shrink-0 font-mono text-[11.5px] tabular-nums">
-                    <span class="text-state-done">+{file.added}</span>
-                    <span class="text-state-error">−{file.removed}</span>
+                  <span class="shrink-0 font-mono text-caption tabular-nums">
+                    <span class="text-ok">+{file.added}</span>
+                    <span class="text-error">−{file.removed}</span>
                   </span>
-                  <span class="shrink-0 text-[11.5px] text-faint">
+                  <span class="shrink-0 text-caption text-faint">
                     {entry.waiting.length
                       ? t('review.waiting', { count: entry.waiting.length })
                       : t('review.done')}
                   </span>
                   <button
                     type="button"
-                    class="h-6 shrink-0 rounded px-2 text-muted-foreground hover:bg-background hover:text-foreground"
+                    class="h-6 shrink-0 rounded-xs px-2 text-muted hover:bg-ground hover:text-fg"
                     onclick={() => void openFile(file)}
                   >
                     {t('review.openFileTab')}
@@ -260,7 +260,7 @@
                   {#if entry.waiting.length > 0}
                     <button
                       type="button"
-                      class="h-6 shrink-0 rounded border border-border-strong px-2 text-foreground hover:bg-background"
+                      class="h-6 shrink-0 rounded-xs border border-line-strong px-2 text-fg hover:bg-ground"
                       data-review-keep-file
                       onclick={() => keep(entry.waiting)}
                     >
@@ -269,7 +269,7 @@
                     {#if entry.waiting.some((c) => c.kind !== 'opaque')}
                       <button
                         type="button"
-                        class="h-6 shrink-0 rounded border border-border-strong px-2 text-foreground hover:bg-background disabled:opacity-50"
+                        class="h-6 shrink-0 rounded-xs border border-line-strong px-2 text-fg hover:bg-ground disabled:opacity-50"
                         disabled={busy || blocked}
                         title={blocked ? t('review.error.dirty') : undefined}
                         data-review-revert-file

@@ -17,7 +17,8 @@
   import { VISIBLE_CHATS, visibleChats } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
-  import { filterToken } from '$lib/palette';
+  import { filterToken } from '$lib/commandPalette';
+  import { inMs } from '$lib/motion';
   import { projects, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
@@ -85,10 +86,10 @@
 
 <li>
   {#if renaming}
-    <div class="flex h-8 items-center gap-2.5 rounded-md bg-hover pr-1 pl-2">
-      <Folder class="size-4 shrink-0 text-muted-foreground" />
+    <div class="flex h-8 items-center gap-2.5 rounded-sm bg-hover pr-1 pl-2">
+      <Folder class="size-4 shrink-0 text-muted" />
       <input
-        class="h-6 min-w-0 flex-1 rounded-[5px] bg-input px-1.5 text-[13px] text-foreground outline-1 outline-border-strong focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-ring"
+        class="h-6 min-w-0 flex-1 rounded-xs surface-card px-1.5 text-base text-fg outline-1 outline-line-strong focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-primary"
         aria-label={t('project.renameLabel')}
         maxlength={80}
         spellcheck="false"
@@ -102,15 +103,15 @@
   {:else}
     <div
       class={cn(
-        'group/project relative flex h-8 items-center rounded-md transition-colors duration-150 hover:bg-hover',
+        'group/project relative flex h-8 items-center rounded-sm transition-colors hover:bg-hover',
         menuOpen && 'bg-hover',
       )}
     >
       <button
         type="button"
         class={cn(
-          'flex h-8 min-w-0 flex-1 items-center rounded-md pr-[60px] pl-1 text-left text-[13px] font-medium text-body group-hover/project:text-foreground',
-          current && !expanded && 'text-foreground',
+          'flex h-8 min-w-0 flex-1 items-center rounded-sm pr-[60px] pl-1 text-left text-base font-medium text-nav group-hover/project:text-fg',
+          current && !expanded && 'text-fg',
         )}
         aria-expanded={expanded}
         title={project.missing ? `${t('project.missing')}: ${project.path}` : project.path}
@@ -118,11 +119,11 @@
       >
         <ChevronRight
           class={cn(
-            'size-3.5 shrink-0 text-faint transition-transform duration-150 group-hover/project:text-muted-foreground',
+            'size-3.5 shrink-0 text-faint transition-transform group-hover/project:text-muted',
             expanded && 'rotate-90',
           )}
         />
-        <span class="ml-1 grid size-4 shrink-0 place-items-center text-muted-foreground">
+        <span class="ml-1 grid size-4 shrink-0 place-items-center text-muted">
           {#if project.missing}
             <FolderX class="size-4 text-faint" />
           {:else if expanded}
@@ -131,7 +132,7 @@
             <Folder class="size-4" />
           {/if}
         </span>
-        <span class={cn('ml-2 min-w-0 truncate', project.missing && 'text-muted-foreground')}>
+        <span class={cn('ml-2 min-w-0 truncate', project.missing && 'text-muted')}>
           {project.name}
         </span>
         {#if project.missing}
@@ -142,7 +143,7 @@
       {#if !expanded && counts.length > 0}
         <span
           class={cn(
-            'pointer-events-none absolute right-2 flex items-center gap-2 text-[11.5px] tabular-nums transition-opacity duration-150 group-focus-within/project:opacity-0 group-hover/project:opacity-0',
+            'pointer-events-none absolute right-2 flex items-center gap-2 text-caption tabular-nums transition-opacity group-focus-within/project:opacity-0 group-hover/project:opacity-0',
             menuOpen && 'opacity-0',
           )}
           data-project-counts
@@ -155,7 +156,7 @@
 
       <div
         class={cn(
-          'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/project:opacity-100 group-hover/project:opacity-100',
+          'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/project:opacity-100 group-hover/project:opacity-100',
           menuOpen && 'opacity-100',
         )}
       >
@@ -200,7 +201,7 @@
               <span class="flex min-w-0 flex-col">
                 <span>{t('project.remove')}</span>
                 {#if totalChats > 0}
-                  <span class="text-[11.5px] text-muted-foreground">
+                  <span class="text-caption text-muted">
                     {t('project.removeBlocked', { count: totalChats })}
                   </span>
                 {/if}
@@ -214,17 +215,17 @@
 
   {#if expanded}
     <!-- The tree line runs under the folder icon's centre; chats sit to its right. -->
-    <ul transition:slide={{ duration: 150 }} class="mt-px mb-1.5 ml-[29.5px] border-l border-border pl-1.5">
+    <ul transition:slide={{ duration: inMs() }} class="mt-px mb-1.5 ml-[29.5px] border-l border-line pl-1.5">
       {#each list.shown as item (item.session.id)}
         <li><ChatRow {item} /></li>
       {:else}
-        <li class="flex h-[30px] items-center pl-1.5 text-[12px] text-faint">{t('project.noChats')}</li>
+        <li class="flex h-[30px] items-center pl-1.5 text-caption text-faint">{t('project.noChats')}</li>
       {/each}
       {#if chats.length > VISIBLE_CHATS}
         <li>
           <button
             type="button"
-            class="flex h-7 w-full items-center rounded-md pl-1.5 text-left text-[12px] text-faint hover:bg-hover hover:text-foreground"
+            class="flex h-7 w-full items-center rounded-sm pl-1.5 text-left text-caption text-faint hover:bg-hover hover:text-fg"
             onclick={toggleShowAll}
           >
             {showAll ? t('project.showFewer') : t('project.showAll', { count: chats.length })}

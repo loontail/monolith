@@ -76,10 +76,7 @@
 </script>
 
 <section aria-labelledby="activity-scheduled" data-activity-scheduled>
-  <h3
-    id="activity-scheduled"
-    class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-  >
+  <h3 id="activity-scheduled" class="px-4 pt-3 pb-1 text-label text-faint">
     {t('activity.tab.scheduled')}
   </h3>
   <ul class="flex flex-col">
@@ -87,11 +84,11 @@
       {@const call = jobCall(job, (key) => session.timeline.get(key))}
       {@const facts = [next(job), until(job)].filter((f): f is string => f !== null)}
       <li class="min-w-0 pb-1.5" data-scheduled-job={job.id} data-source={job.source}>
-        <div class="flex min-h-8 min-w-0 items-center gap-2 pr-2 pl-3 text-[12.5px]">
+        <div class="flex min-h-8 min-w-0 items-center gap-2 pr-2 pl-3 text-label">
           <span class="size-4 shrink-0" aria-hidden="true"></span>
-          <SCHEDULE_ICON class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <SCHEDULE_ICON class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
           <span
-            class="min-w-0 truncate font-medium text-foreground"
+            class="min-w-0 truncate font-medium text-fg"
             title={t(job.source === 'cron' ? 'activity.kind.cron' : 'activity.kind.wakeup')}
             data-job-name
           >
@@ -101,7 +98,7 @@
           {#if session.running}
             <button
               type="button"
-              class="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border-strong px-1.5 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+              class="flex h-6 shrink-0 items-center gap-1 rounded-sm border border-line-strong px-1.5 text-caption text-muted transition-colors hover:bg-hover hover:text-fg"
               title={`${t('activity.job.askToCancel.hint')}\n\n${preview(job)}`}
               data-ask-to-cancel
               onclick={() => askToCancel(job)}
@@ -111,10 +108,10 @@
           {/if}
         </div>
         {#if facts.length > 0 || call.prompt}
-          <p class="flex min-w-0 gap-1.5 pr-3 pl-[52px] text-[11.5px] leading-4 text-faint" data-job-detail>
+          <p class="flex min-w-0 gap-1.5 pr-3 pl-[52px] text-caption leading-4 text-faint" data-job-detail>
             {#each facts as fact, i (fact)}
               {#if i > 0}<span aria-hidden="true">·</span>{/if}
-              <span class={i === 0 ? 'shrink-0 text-muted-foreground tabular-nums' : 'shrink-0 tabular-nums'}>
+              <span class={i === 0 ? 'shrink-0 text-muted tabular-nums' : 'shrink-0 tabular-nums'}>
                 {fact}
               </span>
             {/each}
@@ -125,11 +122,7 @@
           </p>
         {/if}
         {#if asked?.id === job.id}
-          <p
-            class="pr-3 pl-[52px] text-[11.5px] leading-4 text-muted-foreground"
-            role="status"
-            data-job-asked
-          >
+          <p class="pr-3 pl-[52px] text-caption leading-4 text-muted" role="status" data-job-asked>
             {t('activity.job.asked')}
           </p>
         {/if}

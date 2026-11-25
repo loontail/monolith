@@ -19,20 +19,15 @@
   <pre
     aria-label={label}
     class={cn(
-      'max-h-72 overflow-auto rounded-lg border border-border bg-background px-3 py-2.5 font-mono text-[12px] leading-[1.55] whitespace-pre-wrap text-body select-text [overflow-wrap:anywhere]',
+      'max-h-72 overflow-auto rounded-md border border-line surface-ground px-3 py-2.5 font-mono text-code whitespace-pre-wrap text-fg select-text [overflow-wrap:anywhere]',
       cut.more && !all && 'rounded-b-none',
       className,
     )}><VisibleText text={shown} /></pre>
   {#if cut.more && !all}
     <div
-      class="flex items-center gap-3 rounded-b-lg border border-t-0 border-border bg-background px-3 py-1.5 text-[11.5px]"
+      class="flex items-center gap-3 rounded-b-md border border-t-0 border-line surface-ground px-3 py-1.5 text-caption"
     >
-      <button
-        type="button"
-        class="text-muted-foreground hover:text-foreground"
-        onclick={() => (all = true)}
-        data-code-show-all
-      >
+      <button type="button" class="text-muted hover:text-fg" onclick={() => (all = true)} data-code-show-all>
         {t('card.code.showAll', { count: cut.lines })}
       </button>
     </div>

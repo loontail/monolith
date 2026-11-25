@@ -166,7 +166,7 @@
   {/snippet}
 </PromptBox>
 {#if note}
-  <p class="mt-1.5 px-4 text-[12px] leading-4 text-muted-foreground" role="status" data-next-start>
+  <p class="mt-1.5 px-4 text-caption leading-4 text-muted" role="status" data-next-start>
     {note}
   </p>
 {/if}

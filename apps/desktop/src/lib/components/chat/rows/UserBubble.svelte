@@ -39,11 +39,11 @@
             image={a.image}
             url={a.url}
             alt={t('user.attachment', { name: a.name })}
-            class="size-20 rounded-xl border border-border"
+            class="size-20 rounded-md border border-line"
           />
         {:else}
           <span
-            class="flex h-9 max-w-56 items-center gap-2 rounded-xl border border-border bg-bubble px-3 text-[12.5px] text-muted-foreground"
+            class="flex h-9 max-w-56 items-center gap-2 rounded-md border border-line bg-selected px-3 text-label text-muted"
             title={a.name}
           >
             <!-- W3-06b: a PDF or text file went as a document. -->
@@ -60,7 +60,7 @@
     <div class="relative max-w-[min(85%,640px)]">
       <div
         class={[
-          'rounded-[20px] bg-bubble px-4 py-2.5 text-[14.5px] leading-[1.62] whitespace-pre-wrap text-foreground transition-opacity duration-200 select-text [overflow-wrap:anywhere]',
+          'rounded-xl bg-selected px-4 py-2.5 text-base leading-[1.62] whitespace-pre-wrap text-fg transition-opacity select-text [overflow-wrap:anywhere]',
           item.pending && 'opacity-70',
         ]}
       >
@@ -68,7 +68,7 @@
       </div>
       <button
         type="button"
-        class="absolute right-full bottom-1.5 mr-1.5 grid size-7 place-items-center rounded-md text-faint opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100"
+        class="absolute right-full bottom-1.5 mr-1.5 grid size-7 place-items-center rounded-sm text-faint opacity-0 transition-opacity group-hover/user:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
         aria-label={copied ? t('code.copied') : t('user.copy')}
         title={copied ? t('code.copied') : t('user.copy')}
         onclick={() => void copy()}
@@ -78,7 +78,7 @@
       {#if onBranch}
         <button
           type="button"
-          class="absolute right-full bottom-1.5 mr-9 grid size-7 place-items-center rounded-md text-faint opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100"
+          class="absolute right-full bottom-1.5 mr-9 grid size-7 place-items-center rounded-sm text-faint opacity-0 transition-opacity group-hover/user:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
           aria-label={t('branch.here')}
           title={t('branch.here')}
           data-branch-here
@@ -91,11 +91,11 @@
   {/if}
   {@render actions?.()}
   {#if item.notSent}
-    <p class="mr-1 flex items-center gap-1.5 text-[12px] text-state-error" role="status">
+    <p class="mr-1 flex items-center gap-1.5 text-caption text-error" role="status">
       <CircleAlert class="size-3.5" />{t('user.notSent')}
     </p>
   {:else if item.cancelled}
-    <p class="mr-1 flex items-center gap-1.5 text-[12px] text-muted-foreground" role="status" data-cancelled>
+    <p class="mr-1 flex items-center gap-1.5 text-caption text-muted" role="status" data-cancelled>
       <CircleSlash class="size-3.5" />{t('user.cancelled')}
     </p>
   {/if}

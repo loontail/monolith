@@ -40,21 +40,21 @@
 </script>
 
 {#if tail === 'starting'}
-  <p class="flex h-8 items-center gap-2.5 text-[13px] text-muted-foreground" role="status">
+  <p class="flex h-8 items-center gap-2.5 text-base text-muted" role="status">
     <LoaderCircle class="size-4 animate-spin" />{t('chat.starting')}
   </p>
 {:else if tail === 'error'}
   <div
-    class="flex items-start gap-3.5 rounded-xl border border-state-error/30 bg-state-error/[0.06] px-4 py-3.5"
+    class="flex items-start gap-3.5 rounded-md border border-error/30 bg-error-fill/[0.06] px-4 py-3.5"
     role="alert"
   >
-    <CircleX class="mt-0.5 size-[18px] shrink-0 text-state-error" />
+    <CircleX class="mt-0.5 size-[18px] shrink-0 text-error" />
     <div class="min-w-0 flex-1">
-      <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.error.title')}</p>
-      <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('chat.error.body')}</p>
+      <p class="text-base leading-5 font-medium text-fg">{t('chat.error.title')}</p>
+      <p class="mt-0.5 text-label leading-5 text-muted">{t('chat.error.body')}</p>
       {#if session.stateReason}
         <p
-          class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
+          class="mt-2 rounded-sm border border-line surface-ground px-2.5 py-1.5 font-mono text-caption leading-[1.55] break-words text-nav select-text"
         >
           {session.stateReason}
         </p>
@@ -77,17 +77,17 @@
   />
 {:else if tail === 'attachFailed'}
   <div
-    class="flex items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5"
+    class="flex items-start gap-3.5 rounded-md border border-line surface-card px-4 py-3.5"
     role="alert"
     data-attach-failed
   >
-    <DatabaseZap class="mt-0.5 size-[18px] shrink-0 text-muted-foreground" />
+    <DatabaseZap class="mt-0.5 size-[18px] shrink-0 text-muted" />
     <div class="min-w-0 flex-1">
-      <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.attachFailed.title')}</p>
-      <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('chat.attachFailed.body')}</p>
+      <p class="text-base leading-5 font-medium text-fg">{t('chat.attachFailed.title')}</p>
+      <p class="mt-0.5 text-label leading-5 text-muted">{t('chat.attachFailed.body')}</p>
       {#if session.attachError?.message}
         <p
-          class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
+          class="mt-2 rounded-sm border border-line surface-ground px-2.5 py-1.5 font-mono text-caption leading-[1.55] break-words text-nav select-text"
         >
           {session.attachError.message}
         </p>
@@ -98,16 +98,14 @@
     </Button>
   </div>
 {:else if tail === 'exited'}
-  <p class="flex h-8 items-center gap-2.5 text-[12.5px] text-faint">
+  <p class="flex h-8 items-center gap-2.5 text-label text-faint">
     <Power class="size-3.5" />{worktreeRemoved ? `${t('worktree.chat.removed')}.` : t('chat.exited')}
   </p>
 {:else if tail === 'empty'}
   <div class="flex flex-col items-center gap-2.5 pt-[18vh] text-center">
-    <span
-      class="grid size-10 place-items-center rounded-full border border-border bg-card text-muted-foreground"
-    >
+    <span class="grid size-10 place-items-center rounded-full border border-line surface-card text-muted">
       <MessageSquareText class="size-[18px]" />
     </span>
-    <p class="text-[13.5px] text-muted-foreground">{t('chat.empty')}</p>
+    <p class="text-base text-muted">{t('chat.empty')}</p>
   </div>
 {/if}
