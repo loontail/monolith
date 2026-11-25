@@ -8,8 +8,8 @@ mod windows;
 pub use self::windows::{
     Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
     local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
-    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
-    wsl_distribution,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place,
+    small_icon_size, to_front, wsl_distribution,
 };
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
@@ -131,6 +131,10 @@ mod fallback {
         unsupported("bringing a window to the front")
     }
 
+    pub fn set_restored_place(_window: isize, _x: i32, _y: i32, _width: u32, _height: u32) -> io::Result<()> {
+        unsupported("the place a maximized window goes back to")
+    }
+
     pub fn in_front(_window: isize) -> io::Result<bool> {
         unsupported("asking which window is in front")
     }
@@ -144,6 +148,6 @@ mod fallback {
 pub use fallback::{
     Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
     local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
-    registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
-    wsl_distribution,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place,
+    small_icon_size, to_front, wsl_distribution,
 };

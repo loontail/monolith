@@ -2,7 +2,8 @@
 // (Send, New line, Allow once, Deny, Stop) are the chat area's, Save is the editor's.
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
-import { app, attention, browser, layout, ui } from '$lib/stores';
+import { api, type ProjectItem } from '$lib/ipc/client';
+import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
 
 /** Git of the project in view; with several projects and none in view, the user picks one. */
 export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
@@ -14,6 +15,25 @@ export function openGit(open: (projectId: string) => void = (id) => layout.openG
 /** Find a file of the project in view. */
 export function findFile(query = ''): void {
   if (app.projects.length > 0) ui.openPlus('file', layout.projectId, query);
+}
+
+/** The folder picker; the new project opens expanded, and New chat on screen takes it. */
+export async function addProject(): Promise<ProjectItem | null> {
+  const added = await projects.addFromPicker();
+  if (!added) return null;
+  if (!ui.expanded.has(added.id)) ui.toggleExpanded(added.id);
+  if (layout.active.kind === 'new') ui.composerProjectId = added.id;
+  return added;
+}
+
+/** The folder of the app's log files, in Explorer. */
+export async function openLogs(): Promise<void> {
+  try {
+    const result = await api.openLogsFolder();
+    if (result.status === 'error') notices.push('error', result.error.message);
+  } catch (e) {
+    notices.push('error', e instanceof Error ? e.message : String(e));
+  }
 }
 
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {

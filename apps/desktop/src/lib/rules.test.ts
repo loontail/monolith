@@ -57,13 +57,7 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = [
-      'chat/panel/UsageTab',
-      'usage/ContextRing',
-      'InboxButton',
-      'ui/CountBadge',
-      'ui/ProgressBar',
-    ];
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'ui/CountBadge', 'ui/ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -287,7 +281,6 @@ describe('the focus', () => {
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
       'git/RepoTab.svelte',
-      'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
       'ui/PickListList.svelte',
@@ -295,7 +288,6 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
       'workspace/FileTree.svelte',
-      'workspace/QuickOpen.svelte',
       'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);

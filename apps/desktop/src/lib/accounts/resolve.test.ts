@@ -3,7 +3,7 @@
 // contradiction line, folder-rule patterns as the core checks them, and the sidebar
 // avatars hidden with one account.
 import { describe, expect, it } from 'vitest';
-import { accountContradiction, resolveAccount, showsAccountAvatars, type AccountInputs } from '$lib/chats';
+import { accountContradiction, resolveAccount, type AccountInputs } from '$lib/chats';
 import type { FolderRule, ProfileView, SignInState } from '$lib/runtime/types';
 import { chat, profile } from '$lib/testing';
 import { TOKENS } from '$lib/palette';
@@ -256,18 +256,6 @@ describe('folder-rule patterns (as accounts.rs `normalize_pattern`)', () => {
     expect(matchRule('C:\\src\\other', rules)?.profileId).toBe('b');
     expect(matchRule('C:\\tmp', rules)?.profileId).toBe('a');
     expect(matchRule('D:\\tmp', rules)).toBeNull();
-  });
-});
-
-describe('sidebar avatars (profiles.md 3.7)', () => {
-  it('hide while one account is in sight', () => {
-    expect(showsAccountAvatars([work], [chat('a', 'p1', { profileId: 'work' })])).toBe(false);
-    expect(showsAccountAvatars([work, gone], [])).toBe(false);
-    expect(showsAccountAvatars([work], [])).toBe(false);
-    expect(showsAccountAvatars([work, home], [])).toBe(true);
-    // A chat of a removed account still names its account.
-    expect(showsAccountAvatars([work], [chat('a', 'p1', { profileId: 'gone' })])).toBe(true);
-    expect(showsAccountAvatars([work], [chat('a', 'p1', { profileId: 'gone', archived: true })])).toBe(false);
   });
 });
 

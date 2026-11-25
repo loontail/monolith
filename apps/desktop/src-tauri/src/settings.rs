@@ -145,6 +145,13 @@ pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapt
     adapter.set_checklist(flag(store, SettingKey::ChatChecklist));
 }
 
+/// A choice among words as stored (unset or not one of them: none).
+pub fn chosen(store: &crate::store::StoreHandle, key: SettingKey) -> Option<String> {
+    let value = store.setting_get(key.as_str()).ok().flatten()?;
+    key.validate(&value).ok()?;
+    value.as_str().map(str::to_string)
+}
+
 /// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).
 const TRAY_NOTICED: &str = "window.trayNoticed";
 

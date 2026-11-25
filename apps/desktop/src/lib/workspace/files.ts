@@ -7,6 +7,7 @@ import { type ChatLike, normPath } from './agents';
 import { ReviewQueue } from './review.svelte';
 import { followAutosave } from './saving.svelte';
 import { FilesStore } from './store.svelte';
+import { UntitledTexts } from './untitled.svelte';
 
 function chatLike(s: LiveSession) {
   return {
@@ -57,14 +58,23 @@ export const review: ReviewQueue = new ReviewQueue({
   storage: storage(),
 });
 
+/** Unsaved new files. */
+export const untitled: UntitledTexts = new UntitledTexts(storage(), (ids) => layout.forceClose(ids));
+
 // The tab strip asks before it closes a file with unsaved edits, and says when one closed.
 layout.closeHooks = {
-  hold: (tabs) => files.hold(tabs),
-  closed: (tabs) => files.closed(tabs),
-  dirty: (id) => files.isDirty(id),
+  hold: (tabs) => [...files.hold(tabs), ...untitled.hold(tabs)],
+  closed: (tabs) => {
+    files.closed(tabs);
+    untitled.forget(tabs.filter((tab) => tab.untitled !== undefined).map((tab) => tab.id));
+  },
+  dirty: (id) => files.isDirty(id) || untitled.isDirty(id),
 };
 files.closeNow = (ids) => layout.forceClose(ids);
 followAutosave(files, () => settings.get('editor.autosave'));
 
 // The window lost focus: what may autosave, saves (L11).
-if (typeof window !== 'undefined') window.addEventListener('blur', () => files.flushAll());
+if (typeof window !== 'undefined') {
+  window.addEventListener('blur', () => files.flushAll());
+  window.addEventListener('pagehide', () => untitled.flush());
+}

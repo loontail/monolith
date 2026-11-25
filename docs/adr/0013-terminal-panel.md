@@ -47,10 +47,11 @@ Chosen option: **A**. The sign-in terminals are tied to profiles and the sign-in
   * Git Bash: `bin\bash.exe` beside the `git.exe` that `monolith-git` locates, never a `bash.exe` from `PATH` (`System32\bash.exe` is WSL's);
   * WSL, only when WSL itself is installed (`%ProgramFiles%\WSL\wsl.exe`). The inbox `wsl.exe` alone is a stub that offers to install WSL on a key press.
 
-  The default is the user's pick in Settings › Terminal. Without a pick, it is PowerShell 7, then Windows PowerShell, then Command Prompt.
-* **Folder:** the open chat's working folder (its worktree's for a worktree chat), else its project's, else the home composer's project, else the user's home folder. A folder that is gone falls back to home, and the terminal says so.
+  The default is the user's pick in Settings › Editor and terminal. Without a pick, it is PowerShell 7, then Windows PowerShell, then Command Prompt.
+* **One shell per tab** (SH-4, redesign/shell.md 2.8, plan.md R19). A new tab starts the default shell. There is no split, no name of the user's own, no find, clear or kill button and no menu of shells: a tab's close mark ends its shell.
+* **Folder:** the working folder of the chat on screen (its worktree's for a worktree chat), else the folder of the project in view, else the user's home folder. A folder that is gone falls back to home, and the terminal says so.
 * **Process:** `PtySession::spawn` runs an absolute program with a complete, explicit environment block in a kill-on-close job. The bundled ConPTY is preferred, with the inbox one as the fallback. Output is never parsed and no query is answered by the core (`monolith-pty` has no parser), so a `claude` started in a shell gets no Monolith status integration.
-* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Monolith` (C3, Appendix B). Nothing from Monolith's own environment, no account, bridge or telemetry variable. *Amended on 2026-11-25 (ADR 0029): in a repository whose Git profile signs in by itself also `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR`, so that `gh` and `glab` are that profile's; nothing of the user's block is taken away.* A `MONOLITH_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Monolith chat; the first-use tip and Settings say so.
+* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Monolith` (C3, Appendix B). Nothing from Monolith's own environment, no account, bridge or telemetry variable. *Amended on 2026-11-25 (ADR 0029): in a repository whose Git profile signs in by itself also `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR`, so that `gh` and `glab` are that profile's; nothing of the user's block is taken away.* A `MONOLITH_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Monolith chat; Settings says so.
 * **Exit:** closing the app ends every shell through its job, and with it everything the shell started (`close_all` on `RunEvent::Exit`). A crash ends them the same way: the job closes with the process.
 
 ### The input rule (C4)
@@ -85,7 +86,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 ### Availability
 
 * **Hidden at every start**; the open state is never remembered.
-* **Lazy:** nothing is detected or started before the user opens the panel. Ctrl+\` toggles it, also while a terminal has focus, on any layout (the `Backquote` code), as in W3-13's key table.
+* **Lazy:** nothing is detected or started before the user opens the panel. With its last tab the panel goes; the next opening starts a shell. Ctrl+\` toggles it, also while a terminal has focus, on any layout (the `Backquote` code), as in W3-13's key table.
 * **Debug builds with CDP:** while the debug webview accepts CDP without the fake-claude override, no shell starts (`devCdpActive`), as review finding 19 already rules for sessions and sign-in terminals.
 
 ### Consequences
@@ -93,7 +94,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 * Good, because builds, tests and git run without another app, and a chat's working folder is one key away.
 * Good, because every byte that reaches a shell is attributed to a user event or a parsed reply, and the counter shows it.
 * Good, because the shell's environment is exactly what the user's own terminal would get.
-* Bad, because users who expect "Run selection" do not get it; the tip explains why.
+* Bad, because users who expect "Run selection" do not get it.
 * Neutral, because a focus report caused by a click or Ctrl+\` counts under that event, not under `reply`. It is still the user's event.
 
 ### Confirmation
@@ -111,9 +112,10 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
   * the reply grammar;
   * the input gate, including IME timing and drags;
   * the panel hidden at start and lazy;
-  * tabs, split, rename, kill and restart;
+  * tabs, their names, close and restart, and a shell the core starts (the focus stays);
   * no write without a user event, across output floods, tab switches and timers;
   * Ctrl+\` while a terminal has focus;
+  * a change of theme, text size or code font in an open terminal (`controller.test.ts`);
   * OSC 52 write-only;
   * the source checks.
 * **Live** (docs/reports/w3-15.md):
@@ -141,7 +143,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 ## More Information
 
 * U3 and W3-15: docs/design/ide-program.md (§2.3 W3-15, §3.3 threat row "Shell PTYs", §5).
-* The layout: docs/design/ide-layout.md §7 and §10. W3-13 phase B owns the bottom panel region. W3-15 adds a minimal region (`BOTTOM_PANELS`, `components/layout/`) that phase B moves.
+* The layout and the look: docs/design/redesign/shell.md 2.8; the colours follow the theme ([ADR 0025](0025-design-tokens-and-themes.md)). The walks with the keyboard and the pointer are `scripts/ui/terminal.mjs`.
 * The threat-model rows are ADR 0003 T25-T28 (proposed; ide-program §3.3): T25 input the user did not cause, T26 secrets in the environment, T27 scrollback on disk, T28 a link to a chat. The mitigations are the ones above.
 * **Revisit when:**
   * WSL path mapping for links lands (Ctrl+click on a path opens the editor once W3-14 is in);

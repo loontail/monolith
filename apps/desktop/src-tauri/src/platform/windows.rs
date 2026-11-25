@@ -13,8 +13,9 @@ use std::ptr::null_mut;
 
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
-    ERROR_UNSUPPORTED_TYPE, HANDLE, HLOCAL, HWND, LocalFree, RPC_E_CHANGED_MODE, WIN32_ERROR,
+    ERROR_UNSUPPORTED_TYPE, HANDLE, HLOCAL, HWND, LocalFree, RECT, RPC_E_CHANGED_MODE, WIN32_ERROR,
 };
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows::Win32::Security::Authorization::{
     EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
     SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_TYPE, TRUSTEE_W,
@@ -43,8 +44,9 @@ use windows::Win32::UI::Shell::{
     SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IDYES, IsIconic, IsWindowVisible, MB_DEFBUTTON2,
-    MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW, SM_CXSMICON, SW_SHOWNORMAL, SetForegroundWindow,
+    GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowPlacement, IDYES, IsIconic,
+    IsWindowVisible, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW, SM_CXSMICON,
+    SW_SHOWNORMAL, SetForegroundWindow, SetWindowPlacement, WINDOWPLACEMENT,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -543,6 +545,36 @@ pub fn set_registry_string(key: StartupKey, name: &str, value: &str) -> io::Resu
 /// Deletes a value of a startup key; one that is not there is fine.
 pub fn delete_registry_value(key: StartupKey, name: &str) -> io::Result<()> {
     THIS_USER.delete(key, name)
+}
+
+/// Where a window goes back to from maximized: `x`, `y`, `width` × `height` in screen pixels, its
+/// invisible edges included. Its state stays as it is.
+pub fn set_restored_place(window: isize, x: i32, y: i32, width: u32, height: u32) -> io::Result<()> {
+    let window = HWND(window as *mut c_void);
+    let (width, height) =
+        (i32::try_from(width).map_err(io::Error::other)?, i32::try_from(height).map_err(io::Error::other)?);
+    let rect = RECT { left: x, top: y, right: x.saturating_add(width), bottom: y.saturating_add(height) };
+    // The place is in workspace coordinates: less what a taskbar at the top or left of that screen takes.
+    let mut screen = MONITORINFO {
+        cbSize: u32::try_from(std::mem::size_of::<MONITORINFO>()).map_err(io::Error::other)?,
+        ..Default::default()
+    };
+    // SAFETY: plain calls with a rectangle and a structure that outlive them.
+    let found = unsafe { GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &mut screen) };
+    if !found.as_bool() {
+        return Err(io::Error::other("Windows gave no screen for the window's place"));
+    }
+    let (dx, dy) = (screen.rcWork.left - screen.rcMonitor.left, screen.rcWork.top - screen.rcMonitor.top);
+    let mut placement = WINDOWPLACEMENT {
+        length: u32::try_from(std::mem::size_of::<WINDOWPLACEMENT>()).map_err(io::Error::other)?,
+        ..Default::default()
+    };
+    // SAFETY: reads and writes the placement of a window of this process; a handle that is gone is refused.
+    unsafe { GetWindowPlacement(window, &mut placement) }.map_err(io::Error::other)?;
+    placement.rcNormalPosition =
+        RECT { left: rect.left - dx, top: rect.top - dy, right: rect.right - dx, bottom: rect.bottom - dy };
+    // SAFETY: as above.
+    unsafe { SetWindowPlacement(window, &placement) }.map_err(io::Error::other)
 }
 
 /// The size of the icons in the notification area, in pixels.

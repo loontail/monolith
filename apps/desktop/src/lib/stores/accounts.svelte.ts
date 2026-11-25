@@ -81,7 +81,7 @@ export class AccountsStore {
   }
 
   /**
-   * The accounts the footer, the composer and the home steps list (profiles.md T2-T4): every
+   * The accounts the composer and the home steps list (profiles.md T2-T4): every
    * account that was not removed, with its live sign-in state (`profiles_list`), never the
    * pin's.
    */

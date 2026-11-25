@@ -121,8 +121,7 @@ export class HomeStore {
   }
 
   /**
-   * The account chip's pick: this draft's account only. It never writes `ui.defaultProfile`
-   * (the footer's "New chats use" does that).
+   * The account chip's pick: this draft's account only. It never writes `ui.defaultProfile`.
    */
   pickAccount(id: ProfileId): void {
     if (this.accountPick !== id) this.keptPick = null;

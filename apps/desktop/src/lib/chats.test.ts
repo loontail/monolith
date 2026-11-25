@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chatCounts,
   chatsByProject,
   chatState,
   composerProject,
@@ -58,17 +57,6 @@ describe('chatsByProject', () => {
     expect(failed).toEqual({ shown: chats.slice(0, 5), hidden: 9 });
     expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
     expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
-  });
-
-  it('counts the inbox, background and archived chats', () => {
-    const items = [
-      chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
-      chat('b', 'p', { status: { state: 'background' } }),
-      chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
-      chat('d', 'q'),
-    ];
-    expect(chatCounts(items)).toEqual({ inbox: 2, background: 1, archived: 1 });
-    expect(chatCounts([])).toEqual({ inbox: 0, background: 0, archived: 0 });
   });
 });
 

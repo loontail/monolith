@@ -1,43 +1,13 @@
-// English UI strings for the terminal panel (W3-15). Its Settings row is in settings.ts.
+// English names of the shells (W3-15), for Settings. The panel's strings are in ./shell.ts, the rows
+// of Settings › Editor and terminal in ./settings.ts.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const terminal = area(['terminal.'], {
-  'terminal.panel': 'Terminal',
-  'terminal.tabs': 'Terminals',
-  'terminal.new': 'New terminal',
-  'terminal.newShell': 'New {shell}',
-  'terminal.shells': 'Choose a shell',
-  'terminal.split': 'Split terminal',
-  'terminal.find': 'Find',
-  'terminal.clear': 'Clear terminal',
-  'terminal.kill': 'Kill terminal',
-  'terminal.hide': 'Hide panel',
-  'terminal.closeTab': 'Close {name}',
-  'terminal.renameLabel': 'Terminal name',
-  'terminal.restart': 'Restart',
-  'terminal.view': '{name} terminal',
-  'terminal.starting': 'Starting {shell}…',
-  'terminal.exited': '{shell} exited with code {code}.',
-  'terminal.exitedNoCode': '{shell} exited.',
-  'terminal.failed': '{shell} did not start: {message}',
-  'terminal.cwdFallback': 'The folder is gone, so this terminal started in your home folder.',
-  'terminal.noShell': 'No shell was found for your account.',
-  'terminal.problem': 'The terminal could not start: {message}',
-  'terminal.tip':
-    'This is your own shell with your usual environment. A Claude Code you start here uses your default sign-in and is not a Monolith chat. Monolith never types into a terminal, so there is no “Run selection”.',
-  'terminal.tipDismiss': 'Got it',
-  'terminal.findPlaceholder': 'Find in terminal',
-  'terminal.findNext': 'Next match',
-  'terminal.findPrevious': 'Previous match',
-  'terminal.findClose': 'Close find',
-  'terminal.findNone': 'No results',
-  'terminal.resize': 'Resize the panel',
   'terminal.shell.pwsh': 'PowerShell',
   'terminal.shell.windowsPowerShell': 'Windows PowerShell',
   'terminal.shell.cmd': 'Command Prompt',
   'terminal.shell.gitBash': 'Git Bash',
   'terminal.shell.wsl': 'WSL',
-  'terminal.shell.unknown': 'Shell',
 });
