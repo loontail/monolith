@@ -314,6 +314,8 @@ pub struct ClaudeAdapter {
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// One change of a settings file at a time ([`crate::settings_edit`]).
+    pub(crate) settings_locks: crate::settings_edit::SettingsLocks,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -353,6 +355,7 @@ impl ClaudeAdapter {
             checklist: AtomicBool::new(false),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            settings_locks: crate::settings_edit::SettingsLocks::default(),
         }
     }
 

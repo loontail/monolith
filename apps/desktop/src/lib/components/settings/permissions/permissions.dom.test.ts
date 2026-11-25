@@ -1,0 +1,276 @@
+// Settings, Permissions in a DOM (docs/design/redesign/context-tools.md 2.9, 2.11): the groups and their
+// states, X and Undo with the focus in the row, what the organization set, and files that cannot be read.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { runtime, useRuntime } from '$lib/runtime';
+import type { PermissionsPort, Runtime } from '$lib/runtime/ports';
+import type { FileProblem, RuleRow, RulesView } from '$lib/runtime/types';
+import { accounts, ownSetup, rules, settingsAccount, ui } from '$lib/stores';
+import { $, all, cleanup, click, settle, show } from '../../ui/dom';
+import OwnSetup from '../OwnSetup.svelte';
+import PermissionsPage from './PermissionsPage.svelte';
+
+const row = (raw: string, extra: Partial<RuleRow> = {}): RuleRow => ({
+  file: { kind: 'user' },
+  list: 'allow',
+  index: 0,
+  raw,
+  scope: { kind: 'user', projectId: null, label: '' },
+  place: 'C:\\x\\settings.json',
+  etag: 'e1',
+  locked: false,
+  inEffect: true,
+  ...extra,
+});
+const ofAtlas = (raw: string, extra: Partial<RuleRow> = {}) =>
+  row(raw, {
+    file: { kind: 'local', projectId: 'atlas' },
+    scope: { kind: 'local', projectId: 'atlas', label: 'atlas' },
+    place: 'C:\\src\\atlas\\.claude\\settings.local.json',
+    ...extra,
+  });
+const view = (rows: RuleRow[], extra: Partial<RulesView> = {}): RulesView => ({
+  rows,
+  problems: [],
+  managedOnly: false,
+  truncated: false,
+  ...extra,
+});
+
+const ok = <T>(data: T) => ({ status: 'ok' as const, data });
+const port = {
+  list: vi.fn<PermissionsPort['list']>(),
+  remove: vi.fn<PermissionsPort['remove']>(),
+  restore: vi.fn<PermissionsPort['restore']>(),
+  showFile: vi.fn<PermissionsPort['showFile']>(),
+};
+let before: Runtime;
+
+beforeAll(async () => {
+  await installDevMocks('ref');
+  await accounts.load();
+  before = runtime();
+}, 60_000);
+
+beforeEach(() => {
+  useRuntime({ ...before, permissions: port });
+  port.list.mockResolvedValue(ok(view([row('Bash(git push:*)'), ofAtlas('Read(./.env)', { list: 'deny' })])));
+  port.remove.mockResolvedValue(ok({ etag: 'e2', undo: 'rule-1' }));
+  port.restore.mockResolvedValue(ok({ before: 'e2', etag: 'e3', index: 0 }));
+  port.showFile.mockResolvedValue(ok(null));
+});
+
+afterEach(async () => {
+  await cleanup();
+  settingsAccount.closed();
+  ui.settings.focus = null;
+  useRuntime(before);
+  vi.clearAllMocks();
+});
+
+const open = async () => {
+  show(PermissionsPage, {});
+  await settle();
+};
+const card = (list: string) => $(`[data-rules="${list}"] [data-card]`);
+const rule = (raw: string) => $(`[data-rule="${raw}"]`);
+const button = (raw: string) => rule(raw).querySelector('button') as HTMLButtonElement;
+const text = (el: HTMLElement) => el.textContent.replace(/\s+/gu, ' ').trim();
+
+describe('the page', () => {
+  it('lists the rules in words under their list, with whose they are', async () => {
+    await open();
+    expect(port.list).toHaveBeenCalledExactlyOnceWith(settingsAccount.current?.profile.id);
+    expect(text(card('allow'))).toBe('git push * All projects');
+    expect(text(card('ask'))).toBe('No rules');
+    expect(text(card('deny'))).toBe('Read .env atlas');
+    expect(button('Bash(git push:*)').getAttribute('aria-label')).toBe('Remove git push *');
+    expect($('[data-rule="Read(./.env)"] [data-tip]').dataset.tip).toBe(
+      'Read(./.env)\nC:\\src\\atlas\\.claude\\settings.local.json',
+    );
+  });
+
+  it('says that it reads, and why it could not', async () => {
+    let answer: (v: Awaited<ReturnType<PermissionsPort['list']>>) => void = () => {};
+    port.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await open();
+    expect(text(card('allow'))).toBe('Reading the settings files');
+    answer({ status: 'error', error: { kind: 'storage', code: null, message: 'no database' } });
+    await settle();
+    expect(text(card('allow'))).toContain('The rules could not be read: no database');
+    await click(card('allow').querySelector('button') as HTMLElement);
+    expect(text(card('allow'))).toBe('git push * All projects');
+  });
+
+  it('another account is read anew', async () => {
+    await open();
+    await click(button('Bash(git push:*)'));
+    expect(rule('Bash(git push:*)').dataset.ruleState).toBe('removed');
+    const other = accounts.live[1]?.profile.id ?? '';
+    settingsAccount.pick(other);
+    await settle();
+    expect(port.list).toHaveBeenLastCalledWith(other);
+    expect(rule('Bash(git push:*)').dataset.ruleState).toBe('set');
+  });
+
+  it('opens on the account a link names', async () => {
+    const other = accounts.live[2]?.profile.id ?? '';
+    ui.settings.focus = { account: other };
+    await open();
+    expect(port.list).toHaveBeenLastCalledWith(other);
+    expect(ui.settings.focus).toBe(null);
+  });
+
+  it('says that there are more rules than it lists', async () => {
+    port.list.mockResolvedValue(ok(view([row('WebFetch')], { truncated: true })));
+    await open();
+    expect(text($('[data-rules-truncated]'))).toBe('There are more rules than are listed here');
+  });
+});
+
+describe('X and Undo', () => {
+  it('a removed rule stays, struck, and the focus is on Undo; Undo puts it back', async () => {
+    await open();
+    button('Bash(git push:*)').focus();
+    await click(button('Bash(git push:*)'));
+    const gone = rule('Bash(git push:*)');
+    expect(text(gone)).toBe('git push * Removed Undo');
+    expect(gone.querySelector('.line-through')?.textContent).toBe('git push *');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Undo the removal of git push *');
+    await click(button('Bash(git push:*)'));
+    expect(text(rule('Bash(git push:*)'))).toBe('git push * All projects');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove git push *');
+    expect(port.remove).toHaveBeenCalledTimes(1);
+    expect(port.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Deny rule is removed the same way', async () => {
+    await open();
+    await click(button('Read(./.env)'));
+    expect(port.remove.mock.calls[0]?.[1]).toEqual({
+      file: { kind: 'local', projectId: 'atlas' },
+      list: 'deny',
+      index: 0,
+      raw: 'Read(./.env)',
+      etag: 'e1',
+    });
+    expect(text(rule('Read(./.env)'))).toBe('Read .env Removed Undo');
+  });
+
+  it('a refusal stands in the row', async () => {
+    port.remove.mockResolvedValue({
+      status: 'error',
+      error: { kind: 'refused', code: 'settingsReadOnly', message: 'x' },
+    });
+    await open();
+    await click(button('Read(./.env)'));
+    expect(text(rule('Read(./.env)').querySelector('[role="alert"]') as HTMLElement)).toBe(
+      'settings.local.json of atlas is marked read-only',
+    );
+    expect(rule('Read(./.env)').dataset.ruleState).toBe('set');
+  });
+
+  it("what the organization set cannot be removed, and the others' rules say that they are not used", async () => {
+    port.list.mockResolvedValue(
+      ok(
+        view(
+          [
+            row('Bash(curl:*)', {
+              file: { kind: 'managed', index: 0 },
+              scope: { kind: 'managed', projectId: null, label: '' },
+              list: 'deny',
+              locked: true,
+              etag: '',
+            }),
+            row('WebFetch', { inEffect: false }),
+          ],
+          { managedOnly: true },
+        ),
+      ),
+    );
+    await open();
+    expect(text(rule('Bash(curl:*)'))).toBe('curl * Organization');
+    expect(button('Bash(curl:*)').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Bash(curl:*)').dataset.tip).toBe('Set by your organization');
+    await click(button('Bash(curl:*)'));
+    expect(port.remove).not.toHaveBeenCalled();
+    expect(text(rule('WebFetch'))).toBe('WebFetch All projects Not used');
+    expect(rule('WebFetch').dataset.ruleState).toBe('unused');
+    await click(button('WebFetch'));
+    expect(port.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("the user's own setup is asked about first", async () => {
+    const allows = vi
+      .spyOn(accounts, 'view')
+      .mockImplementation(
+        (id) => ({ ...accounts.list.find((v) => v.profile.id === id), isDefault: true }) as never,
+      );
+    show(OwnSetup, {});
+    await open();
+    await click(button('Read(./.env)'));
+    expect(ownSetup.asking).toBe(settingsAccount.current?.profile.id);
+    expect(text($('[role="alertdialog"]'))).toContain('Change your own Claude Code setup?');
+    expect(port.remove).not.toHaveBeenCalled();
+    ownSetup.answer(false);
+    await settle();
+    expect(port.remove).not.toHaveBeenCalled();
+    expect(rule('Read(./.env)').dataset.ruleState).toBe('set');
+    allows.mockRestore();
+  });
+});
+
+describe('files that cannot be read', () => {
+  const problem = (extra: Partial<FileProblem>): FileProblem => ({
+    file: { kind: 'user' },
+    scope: { kind: 'user', projectId: null, label: '' },
+    place: 'C:\\x\\settings.json',
+    code: 'settingsLink',
+    line: null,
+    ...extra,
+  });
+
+  it('stand in the first card with what can be done; one that cannot be shown says so', async () => {
+    const atlas = problem({
+      file: { kind: 'project', projectId: 'atlas' },
+      scope: { kind: 'project', projectId: 'atlas', label: 'atlas' },
+      code: 'settingsInvalid',
+      line: 12,
+    });
+    const managed = problem({
+      file: { kind: 'managed', index: 1 },
+      scope: { kind: 'managed', projectId: null, label: '' },
+      place: 'C:\\m\\10.json',
+      code: 'settingsInvalid',
+    });
+    port.list.mockResolvedValue(ok(view([], { problems: [problem({}), atlas, managed] })));
+    port.showFile.mockResolvedValue({
+      status: 'error',
+      error: { kind: 'platform', code: 'notShown', message: 'x' },
+    });
+    await open();
+    const rows = all('[data-file-problem]');
+    expect(rows.map(text)).toEqual([
+      'settings.json is a link Show in folder',
+      'settings.json of atlas is not valid JSON, line 12 Open',
+      'C:\\m\\10.json is not valid JSON',
+    ]);
+    expect(text(card('ask'))).toBe('No rules');
+    await click(rows[0]?.querySelector('button') as HTMLElement);
+    expect(port.showFile).toHaveBeenLastCalledWith(settingsAccount.current?.profile.id, { kind: 'user' });
+    expect(text(rows[0] as HTMLElement)).toContain('The folder could not be opened');
+    await click(rows[1]?.querySelector('button') as HTMLElement);
+    expect(port.showFile).toHaveBeenLastCalledWith(settingsAccount.current?.profile.id, {
+      kind: 'project',
+      projectId: 'atlas',
+    });
+  });
+});
+
+it('nothing is kept when the page goes', async () => {
+  await open();
+  await click(button('Read(./.env)'));
+  await cleanup();
+  expect([rules.profileId, rules.items.length]).toEqual([null, 0]);
+});

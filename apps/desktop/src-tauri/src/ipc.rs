@@ -295,8 +295,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::registry::registry_add,
             crate::registry::registry_remove,
             crate::registry::registry_search,
-            // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
-            crate::sessions::permissions::session_permission_rules,
+            // ---- Settings files and permission rules (permission_rules.rs, settings_files.rs) ----
+            crate::permission_rules::permission_rules_list,
+            crate::permission_rules::permission_rule_remove,
+            crate::permission_rules::permission_rule_restore,
+            crate::settings_files::tools_show_file,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -435,7 +438,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::notifications::AttentionActivated,
             crate::browser::BrowserChanged,
             crate::limits::LimitReset,
-            crate::tray::OpenInbox
+            crate::tray::OpenInbox,
+            crate::settings_files::ToolsChanged
         ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.

@@ -514,9 +514,13 @@ export const ipcRuntime: Runtime = {
         (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
       ),
   },
-  // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
   permissions: {
-    rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
+    list: (profileId) => run(() => commands.permissionRulesList(profileId)),
+    remove: (profileId, rule, confirmed) =>
+      run(() => commands.permissionRuleRemove(profileId, rule, confirmed)),
+    restore: (profileId, undo, confirmed) =>
+      run(() => commands.permissionRuleRestore(profileId, undo, confirmed)),
+    showFile: (profileId, file) => run(() => commands.toolsShowFile(profileId, file)),
   },
   // W3-11, AI-4: notifications, the taskbar count and the tray icon; a click only opens the chat,
   // the card or the Inbox.

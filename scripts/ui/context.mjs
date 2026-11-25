@@ -1,24 +1,8 @@
-// Scenes of the Context panel: what is loaded, usage, the folders, and the rules in Settings.
+// Scenes of the Context panel: what is loaded, usage and the folders.
 
-import { mock, openSettings, pause } from './lib.mjs';
+import { mock, pause } from './lib.mjs';
 
 export const scenes = {
-  // W3-07: Settings › Permissions (rules from every scope, session grants), under a managed
-  // allowManagedPermissionRulesOnly, with skipped settings files and a withheld answer, a refused
-  // read, and without a chat.
-  permissions: mock('demo,perm-rules,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-filtered': mock('demo,perm-rules,open:m1,settings:permissions', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-permissions-filter]').fill('git');
-    await pause(page, 300);
-  }),
-  'permissions-managed': mock('demo,perm-managed,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-errors': mock('demo,perm-errors,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-refused': mock('demo,perm-refuse,open:m1,settings:permissions', (page) => pause(page, 900)),
-  'permissions-settings-none': mock('empty', async (page) => {
-    await openSettings(page, 'Permissions');
-    await pause(page, 300);
-  }),
   // W3-02a: the Extensions tab (servers in several states, plugins with a load error,
   // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
   // a server's details, the sign-in in the browser and in the console.

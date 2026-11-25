@@ -58,7 +58,7 @@
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { scrollBehavior } from '$lib/motion';
-  import { accounts, app, layout, links, permissions, policy, sessions } from '$lib/stores';
+  import { accounts, app, layout, links, policy, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -704,9 +704,8 @@
         </div>
       {/if}
 
-      {#if kind === 'permission' && !unanswerable}
-        <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. W3-07:
-             the chat's rules for this tool, read-only. -->
+      {#if kind === 'permission' && !unanswerable && ((noteOption && !draft.reasonOpen) || (canStop && denyOption))}
+        <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. -->
         <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption">
           {#if noteOption && !draft.reasonOpen}
             <button
@@ -731,16 +730,6 @@
               {t('card.denyStop')}
             </button>
           {/if}
-          <span class="flex-1"></span>
-          <button
-            type="button"
-            class="text-muted hover:text-fg"
-            title={t('card.viewRules.title', { tool: perm.tool })}
-            onclick={() => permissions.openFor(perm.tool)}
-            data-card-view-rules
-          >
-            {t('card.viewRules')}
-          </button>
         </div>
       {/if}
     </div>

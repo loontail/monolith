@@ -174,6 +174,8 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// The permission rules taken out in this run, for their Undo (permission_rules.rs).
+    pub rule_undos: crate::permission_rules::RuleUndos,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -289,6 +291,7 @@ impl Runtime {
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 
@@ -308,6 +311,7 @@ impl Runtime {
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            rule_undos: crate::permission_rules::RuleUndos::default(),
         })
     }
 

@@ -1,0 +1,99 @@
+<script lang="ts">
+  // One permission rule (context-tools.md 2.9): what it allows, asks about or denies, whose it is, and
+  // the X that takes it out of its file. A removed rule stays where it stood, with Undo.
+  import { tick } from 'svelte';
+  import { Button, IconButton, SettingRow, Tip } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { describeRule } from '$lib/permissions/describe';
+  import type { RuleItem } from '$lib/permissions/model';
+  import { rules } from '$lib/stores';
+  import { refusalText } from '$lib/tools/file';
+
+  let { item }: { item: RuleItem } = $props();
+
+  const t = i18n.t;
+  let row = $derived(item.row);
+  let words = $derived(describeRule(row.raw));
+  let scope = $derived(
+    row.scope.kind === 'managed'
+      ? t('permissions.organization')
+      : row.scope.kind === 'user'
+        ? t('tools.scope.all')
+        : visibleText(row.scope.label),
+  );
+  let gone = $derived(item.gone !== null);
+  let host = $state<HTMLElement>();
+
+  /**
+   * Runs a click's change. Its control is another one then: the focus stays in the row with it, unless
+   * the user went on in the window meanwhile (a question over it is part of the change).
+   */
+  async function run(change: () => Promise<void>): Promise<void> {
+    const had = host?.contains(document.activeElement) ?? false;
+    const page = host?.closest('[data-settings]');
+    const acted = new AbortController();
+    for (const act of ['keydown', 'pointerdown'])
+      window.addEventListener(
+        act,
+        (e) => {
+          if (e.target instanceof Node && page?.contains(e.target)) acted.abort();
+        },
+        { capture: true, signal: acted.signal },
+      );
+    await change();
+    await tick();
+    if (had && !acted.signal.aborted && !host?.contains(document.activeElement))
+      host?.querySelector<HTMLElement>('button')?.focus();
+    acted.abort();
+  }
+</script>
+
+<div
+  bind:this={host}
+  data-rule={row.raw}
+  data-rule-state={gone ? 'removed' : row.inEffect ? 'set' : 'unused'}
+>
+  <SettingRow
+    label={words}
+    tip={`${visibleText(row.raw)}\n${visibleText(row.place)}`}
+    mono
+    tone={gone || !row.inEffect ? 'faint' : 'fg'}
+    struck={gone}
+    detail={item.failed ? refusalText(t, row, item.failed) : undefined}
+    detailTone="error"
+    value={gone ? undefined : scope}
+    class="min-h-[52px]"
+    data-measure="rule-row"
+  >
+    {#if gone}
+      <span class="shrink-0 text-muted" role="status">{t('permissions.removed')}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        busy={item.busy}
+        aria-label={t('permissions.undoOf', { rule: words })}
+        onclick={() => void run(() => rules.undo(item.key))}
+      >
+        {t('permissions.undo')}
+      </Button>
+    {:else}
+      {#if !row.inEffect}
+        <Tip text={t('permissions.notUsed.why')}>
+          {#snippet children({ props })}
+            <span {...props} class="shrink-0 text-muted">{t('permissions.notUsed')}</span>
+          {/snippet}
+        </Tip>
+      {/if}
+      <IconButton
+        icon={X}
+        iconSize={15}
+        label={t('permissions.remove', { rule: words })}
+        busy={item.busy}
+        why={row.locked ? t('tools.locked') : undefined}
+        onclick={() => void run(() => rules.remove(item.key))}
+      />
+    {/if}
+  </SettingRow>
+</div>

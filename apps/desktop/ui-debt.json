@@ -1,5 +1,5 @@
 {
-  "max": 220,
+  "max": 218,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -149,8 +149,6 @@
     "src/lib/components/markdown/CodeFence.svelte",
     "src/lib/components/markdown/CodeSpan.svelte",
     "src/lib/components/markdown/Inlines.svelte",
-    "src/lib/components/permissions/PermissionsSection.svelte",
-    "src/lib/components/permissions/PermissionsView.svelte",
     "src/lib/components/policy/AccountPolicyBadge.svelte",
     "src/lib/components/policy/PolicyBadge.svelte",
     "src/lib/components/policy/PolicyDetails.svelte",
