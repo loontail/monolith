@@ -15,6 +15,7 @@ import { lifecycle } from './lifecycle';
 import { lifetime } from './lifetime';
 import { chat } from './chat';
 import { composer } from './composer';
+import { continueIn } from './continue';
 import { extensions } from './extensions';
 import { library } from './library';
 import { lsp } from './lsp';
@@ -42,6 +43,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   reference,
   app,
   accounts,
+  // After accounts: Continue in another account, its gate and the hand-off.
+  continueIn,
   sidebar,
   session,
   composer,

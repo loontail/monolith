@@ -7,7 +7,7 @@ import type { T } from './steps';
 import type { Failure } from './timeline.svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 
-export type LineAction = 'signIn' | 'retry' | 'compact' | 'model' | 'newChat';
+export type LineAction = 'signIn' | 'retry' | 'compact' | 'model' | 'newChat' | 'handOff';
 
 export interface TurnLine {
   icon: 'clock' | 'alert';
@@ -69,8 +69,15 @@ export function lineOf(failure: Failure, ctx: LineContext): TurnLine {
       return { icon: 'clock', text: limitText(failure, ctx), says: '', details: '', action: null };
     case 'start':
       if (failure.reason === 'conversationNotFound') return line(t('line.start.gone', { agent }), 'newChat');
+      // A move the CLI refused was taken back (plan R11): what is left is a summary to that account.
       if (failure.subtype === 'continueFailed')
-        return line(t('line.start.notContinued', { agent, account: ctx.movedTo ?? ctx.account }), null);
+        return line(
+          t('line.start.notContinued', {
+            agent,
+            account: failure.account?.name ?? ctx.movedTo ?? ctx.account,
+          }),
+          failure.account ? 'handOff' : null,
+        );
       // A branch the CLI did not make has no conversation to go on with.
       return line(t('line.start', { agent }), failure.subtype === 'forkFailed' ? 'newChat' : 'retry');
     default:

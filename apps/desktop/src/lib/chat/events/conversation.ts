@@ -122,6 +122,8 @@ export type ConversationEvent =
       interrupted: boolean;
       /** Why the process refused to start, when the CLI said. */
       startReason: string | null;
+      /** The account a moved chat's first launch was refused in (`continueFailed`). */
+      account: { id: string; name: string } | null;
       /** As on `turnCompleted`: an interrupted turn's result has the totals too. */
       modelUsage: ModelUsage[] | null;
       queuedTurns: number;
@@ -174,6 +176,14 @@ function originOf(v: Value | undefined): TurnOrigin | null {
 }
 
 const isCause = (v: string | null): v is FailCause => (FAIL_CAUSES as readonly (string | null)[]).includes(v);
+
+/** An account as an event names it: its id and its name then. */
+function accountOf(v: Value | undefined): { id: string; name: string } | null {
+  const a = obj(v);
+  const id = str(a?.id);
+  const name = str(a?.name);
+  return id && name ? { id, name } : null;
+}
 
 function limitOf(v: Value | undefined): FailLimit | null {
   const l = obj(v);
@@ -277,6 +287,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
     startReason: str(p.startupFailureReason),
+    account: accountOf(p.account),
     modelUsage: modelUsageOf(p.modelUsage),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),

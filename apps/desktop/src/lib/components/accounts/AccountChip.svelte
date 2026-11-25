@@ -79,7 +79,7 @@
 {#if chat}
   <span bind:this={place} class="flex min-w-0 shrink-0">
     {#if view && !view.removed}
-      <AccountMenu current={view} mode="chat" align="end" offset={16} alignOffset={-11} {chip} />
+      <AccountMenu current={view} mode="chat" {sessionId} align="end" offset={16} alignOffset={-11} {chip} />
     {:else}
       {@render chip({ disabled: true })}
     {/if}

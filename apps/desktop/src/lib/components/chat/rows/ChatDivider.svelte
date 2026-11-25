@@ -1,6 +1,7 @@
 <script lang="ts">
   // A divider of the conversation: the context was compacted, the chat goes on in another account,
-  // its history is a parent's up to here, or a summary of it started another chat.
+  // its history is a parent's up to here, a summary of it started another chat, or a summary of
+  // another chat started this one.
   import { Button, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
@@ -19,16 +20,22 @@
   const t = i18n.t;
 
   let link = $derived(
-    divider.kind === 'branched'
+    divider.kind === 'branched' || divider.kind === 'handedFrom'
       ? { id: divider.exists ? divider.sessionId : null, title: divider.title, at: divider.at }
       : divider.kind === 'handedOff'
         ? { id: divider.item.sessionId, title: divider.item.title, at: divider.item.at }
         : null,
   );
+  const WORDS = {
+    branched: 'divider.branched',
+    handedOff: 'divider.handedOff',
+    handedFrom: 'divider.handedFrom',
+  } as const;
   // "Branched from {title}, 19:42": the words around the title, which is a link.
   let parts = $derived.by(() => {
     if (!link) return null;
-    const words = t(divider.kind === 'branched' ? 'divider.branched' : 'divider.handedOff', {
+    const kind = divider.kind === 'branched' || divider.kind === 'handedFrom' ? divider.kind : 'handedOff';
+    const words = t(WORDS[kind], {
       title: '\u0000',
       time: formatStamp(link.at),
     });

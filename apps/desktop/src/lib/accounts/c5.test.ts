@@ -207,9 +207,28 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/Composer.svelte',
       'components/Home.svelte',
       'components/accounts/AccountMenu.svelte',
+      'components/accounts/ContinueDialog.svelte',
+      'components/accounts/HandOffDialog.svelte',
       'components/accounts/SignInCard.svelte',
       'components/chat/Transcript.svelte',
       'components/chat/dock/ChatDock.svelte',
+    ]);
+    // A move and a hand-off happen only in their dialogs, on their buttons; the account menu opens
+    // the move's, and the summary is offered where the CLI no longer has the conversation or did not
+    // take the move (plan R11). Undo is the divider's.
+    expect(uses(/continuing\.confirm\(/u)).toEqual(['components/accounts/ContinueDialog.svelte']);
+    expect(uses(/continuing\.startHandOff\(/u)).toEqual(['components/accounts/HandOffDialog.svelte']);
+    expect(uses(/continuing\.ask\(/u)).toEqual([
+      'components/accounts/AccountMenu.svelte',
+      'components/accounts/ContinueDialog.svelte',
+    ]);
+    expect(uses(/continuing\.openHandOff\(/u)).toEqual([
+      'components/accounts/ContinueDialog.svelte',
+      'components/chat/Transcript.svelte',
+    ]);
+    expect(uses(/continuing\.undo\(/u)).toEqual(['components/chat/Transcript.svelte']);
+    expect(uses(/sessions\.(continueIn|continueUndo|handOffDraft|continuePreview)\(/u)).toEqual([
+      'stores/continue.svelte.ts',
     ]);
   });
 
@@ -219,7 +238,12 @@ describe('R1-R5: where an account can change (source scan)', () => {
       .filter((line) => !line.trimStart().startsWith('//'))
       .join('\n');
     expect(menu).toContain("mode === 'new' ? accounts.live : [current]");
-    expect(menu).not.toMatch(/\.sort\(|\.filter\(|disabled|why=/u);
+    // Continue in: every other account, in the same order; the chat's own is the only one left out.
+    expect(menu).toContain('accounts.live.filter((v) => v.profile.id !== current.profile.id)');
+    expect(menu.match(/\.filter\(/gu)).toHaveLength(1);
+    expect(menu).not.toMatch(/\.sort\(|why=/u);
+    // Held back only while the chat answers, and only the rows that would move it.
+    expect(menu.match(/disabled=\{[^}]*\}/gu)).toEqual(["disabled={step === 'continue' && answering}"]);
     expect(menu).not.toMatch(/limits\.(state|of)\(/u);
   });
 

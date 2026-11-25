@@ -138,6 +138,16 @@ export class AccountsStore {
     link.again(id, place);
   }
 
+  /**
+   * "Chats may continue in" of an organization's account (A5): the user's switch for one target.
+   * What the core said when it did not take it.
+   */
+  async setContinue(from: ProfileId, to: ProfileId, on: boolean): Promise<CommandError | null> {
+    const result = await call(() => this.#deps.rt().profiles.continueSet(from, to, on));
+    await this.reload();
+    return result.status === 'error' ? result.error : null;
+  }
+
   /** Renames; what the core said when it did not. */
   async rename(id: ProfileId, label: string): Promise<CommandError | null> {
     const result = await call(() => this.#deps.rt().profiles.rename(id, label.trim()));

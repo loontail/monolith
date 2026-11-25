@@ -13,7 +13,7 @@
   import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, chatActions, layout, lineage, sessions, ui } from '$lib/stores';
+  import { accounts, chatActions, continuing, layout, lineage, sessions, ui } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import AgentsLine from './rows/AgentsLine.svelte';
@@ -242,6 +242,13 @@
       case 'newChat':
         ui.newChat(chat.session.projectId);
         break;
+      case 'handOff': {
+        // The move the CLI refused was taken back: its summary goes to that account (plan R11).
+        const failed = items.findLast((i) => i.kind === 'failed');
+        const target = failed?.kind === 'failed' ? failed.failure.account?.id : undefined;
+        if (target) void continuing.openHandOff(id, target);
+        break;
+      }
     }
   }
 
@@ -324,7 +331,11 @@
           busy={session.pending === 'retry'}
         />
       {:else}
-        <ChatDivider divider={r.divider} onOpen={openChat} />
+        <ChatDivider
+          divider={r.divider}
+          onOpen={openChat}
+          onUndo={idle && r.divider.kind === 'moved' ? () => void continuing.undo(id) : undefined}
+        />
       {/if}
     </div>
   {/snippet}

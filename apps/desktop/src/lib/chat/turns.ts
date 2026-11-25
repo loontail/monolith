@@ -60,6 +60,8 @@ export type DividerData =
   | { kind: 'handedOff'; item: HandOffItem }
   /** Under a parent's history: this chat branched from it. */
   | { kind: 'branched'; sessionId: string; title: string; exists: boolean; at: number }
+  /** First of a chat that a summary of another one started (accounts-settings.md 2.11). */
+  | { kind: 'handedFrom'; sessionId: string; title: string; exists: boolean; at: number }
   /** A parent's history that is on its way, or could not be read. */
   | { kind: 'parent'; title: string; error: string | null };
 

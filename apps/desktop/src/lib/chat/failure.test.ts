@@ -100,6 +100,16 @@ describe('the line of a failed turn', () => {
       action: null,
     });
     expect(lineOf(failure('start', { subtype: 'forkFailed' }), ctx).action).toBe('newChat');
+    // The move was taken back (plan R11): the line names the account it went to, from its own
+    // event, and offers that account the summary.
+    const refused = failure('start', {
+      subtype: 'continueFailed',
+      account: { id: 'pers1234', name: 'Claude Personal' },
+    });
+    expect(lineOf(refused, { ...ctx, movedTo: null })).toMatchObject({
+      text: 'Claude did not continue this chat in Claude Personal',
+      action: 'handOff',
+    });
   });
 });
 

@@ -18,6 +18,7 @@ import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { ContinueStore, handOffOptions } from './continue.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
@@ -135,6 +136,32 @@ export const attention = new AttentionStore({
 sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
+/** Continue in another account, its Undo, and the hand-off (accounts-settings.md 6.6, 6.7). */
+export const continuing = new ContinueStore({
+  rt: runtime,
+  chat: (id) => {
+    const chat = app.chat(id);
+    return chat ? { projectId: chat.session.projectId, worktreeId: chat.session.worktreeId ?? null } : null;
+  },
+  newOptions: () => handOffOptions(settings.get('chat.defaultPermission')),
+  launch: (start) =>
+    sessions.launch({
+      projectId: start.projectId,
+      profileId: start.profileId,
+      options: start.options,
+      text: start.text,
+      attachments: [],
+      worktreeId: start.worktreeId,
+      handoffFrom: start.handoffFrom,
+    }),
+  moved: async (id) => {
+    await sessions.moved(id);
+    await accounts.reload();
+  },
+  open: (id, projectId) => ui.openChat(id, projectId),
+  notice: (message) => notices.push('error', message),
+  undoFailed: (reason) => i18n.t('continue.undoFailed', { reason }),
+});
 export const policy = new PolicyStore(runtime);
 /** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
 export const permissions = new PermissionsStore({

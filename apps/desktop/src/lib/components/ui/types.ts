@@ -437,6 +437,8 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
+  /** Shown as off, though it still acts: it leads to where it is switched on. */
+  dim?: boolean;
   busy?: boolean;
   onselect: (event: Event) => void;
 }
