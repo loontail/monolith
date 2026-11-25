@@ -149,7 +149,7 @@ The permission mode is not an input (D4). Scope: `read` or `act`. Lifetime: `onc
 The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte.ts`; holes come with its new face, BR-3):
 
 - it is placed exactly over its slot and hidden the moment the slot is gone (another tab, another project, a page that failed);
-- while a dialog, menu or popover touches the slot, a picture (`browser_capture`) stands in and the engine's window is hidden;
+- while a dialog, menu or popover touches the slot, a picture (`browser_capture`) stands in and the engine's window is hidden; over a page that has not arrived there is nothing to picture, and the pane is hidden all the same, since the engine shows the tab on screen the moment something arrives;
 - what stays longer takes its part of the slot: the floating context panel (a column), notices (rows);
 - tooltips of the pane's own bar open upwards.
 
@@ -157,7 +157,7 @@ The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte
 
 ## What the pane does with a page
 
-- **Find** (`browser_find(tab, start | next | previous | stop)`): the engine's own search (`ICoreWebView2Find`), case-insensitive, inside words too, every match marked, without a window of the engine's and without anything put into the page. `find` events say how many there are and which one is marked. The same text again goes on; an empty one ends it; it ends with its document, not with a move within one. At most 256 characters. PDFs and other documents the engine shows find nothing. A runtime without it (before 139) refuses the call as `browserUnsupported`.
+- **Find** (`browser_find(tab, start | next | previous | stop)`): the engine's own search (`ICoreWebView2Find`), case-insensitive, inside words too, every match marked, without a window of the engine's and without anything put into the page. `find` events say how many there are and which one is marked, and name the text they are of as it was asked for; nothing is said of a search before it has begun, so nothing of the text before is said of the next one. The same text again goes on; an empty one ends it; it ends with its document, not with a move within one. At most 256 characters. PDFs and other documents the engine shows find nothing. A runtime without it (before 139) refuses the call as `browserUnsupported`.
 - **Zoom** (`browser_zoom(tab, percent)`, 25 to 500): per identity and site (`ZoomBook`, at most 500 sites, only sizes other than 100 %). A size the host sets lasts through navigations, one of the wheel only for the page, so the host sets that one too; every document gets its site's size when it begins to load, and the site's other open tabs follow a change. A blank page has no site.
 - **Context menu** (`windows/menu.rs`): the engine's, from which every item is removed that is not on a fixed list (back, forward, reload, the editing commands, spelling, copy link, copy image and its address, inspect) with the separators that would be left alone; "Open link in new tab" is added on an http or https link the policy lets open, as a tab of the same identity with its opener. A menu that could not be looked through does not show. A page may have its own.
 - **Colours** (`browser_set_theme(auto | light | dark)`): pages are asked for the app's colours (Black is dark, Fog is light, System is the system's), and the engine's menus follow. An InPrivate profile takes the value and asks for the system's all the same (runtime 158), so there the tab itself is told (`Emulation.setEmulatedMedia`, the one DevTools method the engine uses; frames of another site keep the system's).
@@ -184,7 +184,7 @@ The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte
 | `accelerator` | `tab`, `chord` |
 | `focusLeaves` | `tab`, `forward`: Tab left the page; the UI moves its focus |
 | `focused`, `blurred` | `tab`: its page got, or lost, the keyboard focus |
-| `find` | `tab`, `active` (1 is the first, 0 none), `count` |
+| `find` | `tab`, `text` (as asked; empty: none), `active` (1 is the first, 0 none), `count` |
 | `prompt` | `prompt: {id, tab, ask}`; `ask` is `feature`, `dialog` or `download` |
 | `promptGone` | `tab`, `prompt`: answered, or its page was left |
 | `download` | `download: {id, tab, fileName, received, total, state}` |
@@ -209,7 +209,7 @@ W5-01 (ADR 0023 "The agent route").
 A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Monolith" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
 
 - **Bar (32 px):** back, forward, reload or stop; the address with the site as the engine spells it (punycode) and the connection (encrypted, not secure, this computer, a file, an invalid certificate); what was blocked; a local page's "Offline" / "Web: n"; the identity; the menu (new tab, copy address, open in the system browser through the link dialog, developer tools, settings). While a page has the focus Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's; the app's chords stay the app's.
-- **Find in page** (Ctrl+F, the menu): a strip under the bar, 120 ms after the last key; Enter and Shift+Enter, F3 and Shift+F3 go on; Esc closes it and gives the page the focus. It opens with what was looked for last, and closes with the document. **Zoom:** Ctrl with plus, minus and 0, and the wheel; the last of several quick steps counts.
+- **Find in page** (Ctrl+F, the menu): a strip under the bar, 120 ms after the last key; the count shows once the engine has said it for the text in the strip (nothing before, "No results" only then); Enter and Shift+Enter, F3 and Shift+F3 go on; Esc closes it and gives the page the focus. It opens with what was looked for last, and closes with the document. **Zoom:** Ctrl with plus, minus and 0, and the wheel; plus and minus wherever the layout has them, never on a digit's or a letter's key; the last of several quick steps counts.
 - **Identity:** chosen per tab from the Git profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). Without a Git profile the chip is plain "Private". It is the same in every state (C5). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
 - **What is entered** waits while the settings and the Git profiles are read, and while a page opens; the last entry counts, and Esc drops it. A blank tab shows it in the bar meanwhile.
 - **Until its first page answers** a tab is `about:blank` for the engine. The bar, the tab's title and "Copy address" then have the address it opens at (`Page.address`), without a mark of the connection; a pick of another identity, "Reload" and the tab opened again go there (`Page.goal`). Only a tab the user opened that has shown nothing yet lends its blank page an address: a page could write on the blank one it leads to, and on a window it opens. Over a page that is there the bar keeps that page's address until it moves; a pick opens what was entered.
