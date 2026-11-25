@@ -258,7 +258,8 @@ export const scenes = {
     },
     sizes: { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...COMMIT },
   }),
-  ...ref('gitm', { run: drafted('tab'), sizes: TAB }),
+  // Its message and the open menu of profiles are git-profiles.mjs's part.
+  ...ref('gitm', { sizes: TAB }),
   ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: TAB }),
   ...ref('git0', { flags: 'git-none', run: (page) => pause(page, 600) }),
   ...ref('gite', { flags: 'git-foreign', run: (page) => pause(page, 600) }),
