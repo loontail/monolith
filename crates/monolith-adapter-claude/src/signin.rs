@@ -1,21 +1,27 @@
-//! Profile lifecycle on top of the CLI (brief §5.1-§5.4; B2 CLN-17, CLI-38, ENV-07,
-//! ENV-90): add a profile, the login terminal's command, "Check sign-in", default-login
-//! detection and adoption, logout and removal of Monolith-owned folders.
+//! Accounts on top of the CLI (brief §5.1-§5.4; B2 CLN-17, CLI-38, ENV-07, ENV-90): a profile
+//! that is being linked, the login terminal's command, the no-console sign-in, "Check sign-in",
+//! logout and removal of Monolith-owned folders.
 //!
 //! Sign-in state comes only from `claude auth status` (hard constraint 2). The CLI runs
 //! its own sign-in in a terminal the user drives; Monolith never chooses a login method,
 //! never answers a screen and never reads credential or account files.
+//!
+//! **Linking** (docs/design/redesign/accounts-settings.md 6.4): a new profile's folder carries a
+//! marker ([`LINK_MARKER`]) from its first moment on, and the marker goes once the account is
+//! stored. A folder with a marker and no stored account is a link that did not end: the next start
+//! finds it ([`ClaudeAdapter::pending_links`]).
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use monolith_core::{AuthStatus, CommandSpec, IdentityPin, Profile, ProfileId, ProviderId, Timestamp};
+use serde::{Deserialize, Serialize};
 
 use crate::adapter::{AdapterError, ClaudeAdapter};
 use crate::auth::{self, IdentityMismatch};
 use crate::detect::path_inside;
-use crate::env::{self, ChildEnvSpec, ProfileEnv};
 use crate::identity::{self, PinMismatch};
 use crate::profiles::{self, LOGIN_FOLDER};
 use crate::runner::RunRequest;
@@ -42,6 +48,11 @@ impl SignInVerdict {
         }
     }
 
+    /// Signed in with something else than a claude.ai subscription (an API key, a provider).
+    pub fn wrong_method(&self) -> bool {
+        matches!(self, SignInVerdict::Mismatch(IdentityMismatch::AuthMethod { .. }))
+    }
+
     pub fn message(&self) -> Option<String> {
         match self {
             SignInVerdict::SignedIn | SignInVerdict::NotSignedIn => None,
@@ -61,20 +72,24 @@ pub struct SignInCheck {
     pub pin: Option<IdentityPin>,
 }
 
-/// The user's existing login, found with `CLAUDE_CONFIG_DIR` unset (brief §5.1).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DefaultLogin {
-    pub check: SignInCheck,
-    /// A `CLAUDE_CONFIG_DIR` persisted in the user's environment: the existing login lives
-    /// there, and the adopted profile spawns with it (B2 ENV-90).
-    pub config_dir: Option<PathBuf>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogoutOutcome {
     pub exit_code: Option<i32>,
     /// `auth status` afterwards reports no login.
     pub signed_out: bool,
+}
+
+/// The file that says a profile folder belongs to a link (`profiles\<id>\link-pending.json`).
+pub const LINK_MARKER: &str = "link-pending.json";
+
+/// What the marker keeps: enough to finish a link whose sign-in worked when the app ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkMarker {
+    provider: ProviderId,
+    label: String,
+    color: String,
+    created_at: Timestamp,
 }
 
 /// How long `claude auth logout` may run before Monolith stops waiting (never killed).
@@ -85,13 +100,11 @@ fn join<T>(r: Result<T, tokio::task::JoinError>) -> Result<T, AdapterError> {
 }
 
 impl ClaudeAdapter {
-    /// Brief §5.2 steps 1-2: a new profile id, its folders under the protected
-    /// `profiles\` folder and the retention pin. Not signed in yet.
+    /// A new profile that is being linked: an id, its folders under the protected `profiles\`
+    /// folder with the marker in them before anything else, and the retention pin (brief §5.2
+    /// steps 1-2). Not signed in yet.
     pub fn new_profile(&self, label: &str, color: &str, now: Timestamp) -> Result<Profile, AdapterError> {
-        let label = label.trim();
-        if label.is_empty() || label.chars().count() > 64 || label.chars().any(char::is_control) {
-            return Err(AdapterError::Invalid("the label must be 1-64 printable characters".into()));
-        }
+        let label = check_label(label)?;
         check_color(color)?;
         let paths = &self.config.paths;
         let id = loop {
@@ -102,17 +115,73 @@ impl ClaudeAdapter {
                 break id;
             }
         };
-        let dirs = profiles::create_profile(paths, &id, None)?;
-        Ok(Profile {
-            id,
-            provider_id: ProviderId::new(crate::PROVIDER_ID),
-            label: label.to_string(),
+        let marker = LinkMarker {
+            provider: ProviderId::new(crate::PROVIDER_ID),
+            label,
             color: color.to_string(),
-            home_dir: Some(dirs.config_dir),
+            created_at: now,
+        };
+        self.write_link_marker(&id, &marker)?;
+        profiles::create_profile(paths, &id, None)?;
+        Ok(self.linking_profile(&id, marker))
+    }
+
+    /// The profile a marker stands for, not stored yet.
+    fn linking_profile(&self, id: &ProfileId, marker: LinkMarker) -> Profile {
+        Profile {
+            id: id.clone(),
+            provider_id: marker.provider,
+            label: marker.label,
+            color: marker.color,
+            home_dir: Some(self.config.paths.profile_config_dir(id)),
             env_allowlist: Vec::new(),
             identity_pin: None,
-            created_at: now,
-        })
+            created_at: marker.created_at,
+        }
+    }
+
+    fn link_marker(&self, id: &ProfileId) -> PathBuf {
+        self.config.paths.profile_root(id).join(LINK_MARKER)
+    }
+
+    fn write_link_marker(&self, id: &ProfileId, marker: &LinkMarker) -> Result<(), AdapterError> {
+        let io = |e: std::io::Error| AdapterError::Io(e.to_string());
+        crate::platform::protect_directory(&self.config.paths.profiles()).map_err(io)?;
+        std::fs::create_dir_all(self.config.paths.profile_root(id)).map_err(io)?;
+        let text = serde_json::to_vec(marker).map_err(|e| AdapterError::Io(e.to_string()))?;
+        let mut file =
+            std::fs::OpenOptions::new().write(true).create_new(true).open(self.link_marker(id)).map_err(io)?;
+        file.write_all(&text).and_then(|()| file.sync_all()).map_err(io)
+    }
+
+    /// The account is stored: its folder is no link any more. Idempotent.
+    pub fn clear_link_marker(&self, id: &ProfileId) -> Result<(), AdapterError> {
+        match std::fs::remove_file(self.link_marker(id)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(AdapterError::Io(e.to_string())),
+            _ => Ok(()),
+        }
+    }
+
+    /// The links that did not end (blocking): every profile folder with a marker. A marker that
+    /// cannot be read gives no label; nothing was signed in under it (it is written first).
+    pub fn pending_links(&self) -> Vec<Profile> {
+        let Ok(entries) = std::fs::read_dir(self.config.paths.profiles()) else { return Vec::new() };
+        entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .map(ProfileId::new)
+            .filter(|id| id.is_valid() && !id.is_default())
+            .filter_map(|id| {
+                let text = std::fs::read(self.link_marker(&id)).ok()?;
+                let marker = serde_json::from_slice(&text).unwrap_or_else(|_| LinkMarker {
+                    provider: ProviderId::new(crate::PROVIDER_ID),
+                    label: String::new(),
+                    color: String::new(),
+                    created_at: Timestamp(0),
+                });
+                Some(self.linking_profile(&id, marker))
+            })
+            .collect()
     }
 
     /// The login terminal's command (blocking: resolves the CLI). A first sign-in runs
@@ -240,67 +309,6 @@ impl ClaudeAdapter {
         Ok(verdict(&observed, expected.as_deref(), profile.identity_pin.as_ref()))
     }
 
-    /// Default-login detection (brief §5.1): `auth status` with `CLAUDE_CONFIG_DIR` unset,
-    /// or set to a folder persisted in the user's environment. Only the CLI's output is
-    /// read. Note: the CLI may create the user's `.claude.json` on this call (B2 ENV-73).
-    pub async fn detect_default_login(self: &Arc<Self>) -> Result<DefaultLogin, AdapterError> {
-        let cli = self.resolve_cli().await?;
-        let base = self.base_env()?;
-        let version = self.config.monolith_version.clone();
-        let neutral =
-            env::build(&base, &ChildEnvSpec::utility(ProfileEnv::Default { tmp_dir: None }, version.clone()))?;
-        let config_dir = neutral.inherited_config_dir().map(Path::to_path_buf);
-        let id = ProfileId::new(ProfileId::DEFAULT);
-        let env = match &config_dir {
-            Some(dir) => env::build(
-                &base,
-                &ChildEnvSpec::utility(
-                    ProfileEnv::Profile { config_dir: dir.clone(), tmp_dir: self.config.paths.profile_tmp_dir(&id) },
-                    version,
-                ),
-            )?,
-            None => neutral,
-        };
-        let cwd = self.login_dir(&id)?;
-        let hold = self.cli_lock(&id).await?;
-        let observed = self.observe_identity(&cli.exe, &env, &cwd, &hold).await?;
-        drop(hold);
-        let expected = config_dir.clone().or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)));
-        Ok(DefaultLogin { check: verdict(&observed, expected.as_deref(), None), config_dir })
-    }
-
-    /// The adopted default profile from a fresh detection the user confirmed. It spawns
-    /// with `CLAUDE_CONFIG_DIR` removed (or set to the persisted folder).
-    pub fn default_profile(
-        &self,
-        detection: &DefaultLogin,
-        label: &str,
-        color: &str,
-        now: Timestamp,
-    ) -> Result<Profile, AdapterError> {
-        let pin = match (&detection.check.verdict, &detection.check.pin) {
-            (SignInVerdict::SignedIn, Some(pin)) => pin.clone(),
-            (SignInVerdict::NotSignedIn, _) => return Err(AdapterError::NotSignedIn),
-            (v, _) => return Err(AdapterError::Refused(v.message().unwrap_or_else(|| "cannot adopt".into()))),
-        };
-        check_color(color)?;
-        let id = ProfileId::new(ProfileId::DEFAULT);
-        let tmp = self.config.paths.profile_tmp_dir(&id);
-        crate::platform::protect_directory(&self.config.paths.profiles())
-            .map_err(|e| AdapterError::Io(e.to_string()))?;
-        std::fs::create_dir_all(&tmp).map_err(|e| AdapterError::Io(e.to_string()))?;
-        Ok(Profile {
-            id,
-            provider_id: ProviderId::new(crate::PROVIDER_ID),
-            label: if label.trim().is_empty() { "Existing login".into() } else { label.trim().to_string() },
-            color: color.to_string(),
-            home_dir: detection.config_dir.clone(),
-            env_allowlist: Vec::new(),
-            identity_pin: Some(pin),
-            created_at: now,
-        })
-    }
-
     /// `claude auth logout` with the profile's environment, on the user's click, then
     /// `auth status` to confirm. The CLI also removes the profile's MCP logins and plugin
     /// secrets (B2 CLI-38); the UI says so before.
@@ -419,7 +427,6 @@ fn verdict(
     SignInCheck { status, verdict, pin: Some(fresh) }
 }
 
-/// A profile colour: `#rgb` or `#rrggbb`.
 /// How the no-console sign-in runs: `claude auth login` on pipes in a kill-on-close job
 /// whose children break away silently, so the browser the CLI starts (when none was
 /// running) is not in the job and survives the sign-in's end and its Cancel (BT-11).
@@ -461,6 +468,22 @@ impl LoginProcess {
     }
 }
 
+/// The longest account name, in characters.
+pub const MAX_LABEL_CHARS: usize = 40;
+
+/// An account's name as it is kept: 1 to 40 printable characters, without the spaces around it.
+/// The UI's `labelProblem` (lib/accounts/names.ts) is the same rule; both are tested with
+/// `fixtures/accounts/labels.json`.
+pub fn check_label(label: &str) -> Result<String, AdapterError> {
+    let label = label.trim();
+    let unprintable = |c: char| c.is_control() || crate::stream::hidden(c);
+    if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS || label.chars().any(unprintable) {
+        return Err(AdapterError::Invalid(format!("the name must be 1-{MAX_LABEL_CHARS} printable characters")));
+    }
+    Ok(label.to_string())
+}
+
+/// An account's colour: `#rgb` or `#rrggbb`.
 pub fn check_color(color: &str) -> Result<(), AdapterError> {
     let hex = color.strip_prefix('#').unwrap_or("");
     if (hex.len() == 3 || hex.len() == 6) && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -522,6 +545,24 @@ mod tests {
         let c = verdict(&out, Some(dir), None);
         assert_eq!(c.verdict, SignInVerdict::NotSignedIn);
         assert!(c.pin.is_none());
+    }
+
+    /// One rule here and in the UI (lib/accounts/names.test.ts reads the same file).
+    #[test]
+    fn labels_are_checked_by_the_shared_rule() {
+        let file = include_str!("../../../fixtures/accounts/labels.json");
+        let cases: serde_json::Value = serde_json::from_str(file).unwrap();
+        for case in cases["kept"].as_array().unwrap() {
+            let (from, to) = (case["from"].as_str().unwrap(), case["to"].as_str().unwrap());
+            assert_eq!(check_label(from).unwrap(), to, "{from:?}");
+        }
+        for case in cases["refused"].as_array().unwrap() {
+            let text = case.as_str().unwrap();
+            assert!(check_label(text).is_err(), "{text:?}");
+        }
+        assert!(check_label(&"a".repeat(MAX_LABEL_CHARS)).is_ok());
+        assert!(check_label(&"a".repeat(MAX_LABEL_CHARS + 1)).is_err());
+        assert!(check_label(&"\u{1f600}".repeat(MAX_LABEL_CHARS)).is_ok(), "characters, not bytes");
     }
 
     #[test]

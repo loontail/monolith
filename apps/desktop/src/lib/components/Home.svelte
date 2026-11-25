@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The home screen (docs/design/ui-v2.md 2.4): a greeting, at most one missing
-  // prerequisite at a time, and the composer. No mascot, no suggestions, no fake content.
+  // New chat (docs/design/redesign/shell.md 2.10): a heading, at most one missing prerequisite at a
+  // time (SH-3 draws the first steps), and the composer, in a column of 760 px.
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { nextPrerequisite } from '$lib/prerequisites';
-  import { accounts, app, projects, sessions, ui, addAccount } from '$lib/stores';
+  import { accounts, app, linkAccount, projects, sessions, ui } from '$lib/stores';
   import Composer from './Composer.svelte';
   import RefusalCard from './session/RefusalCard.svelte';
 
@@ -19,10 +19,8 @@
   /** A refused start's "Sign in": the account that start was for, never another (C5). */
   function signIn(): void {
     const id = sessions.home.refused?.profileId ?? null;
-    const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
-    if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    if (id) void accounts.signInAgain(id);
   }
 
   async function chooseFolder(): Promise<void> {
@@ -31,15 +29,16 @@
   }
 </script>
 
-<section class="flex h-full flex-col items-center overflow-y-auto px-6" aria-labelledby="home-title">
-  <div class="flex w-full max-w-[720px] flex-1 flex-col justify-center pt-10 pb-[14vh]">
-    <h1 id="home-title" class="mb-7 text-center text-hero text-fg">
-      {t('home.title')}
-    </h1>
+<section
+  class="flex h-full flex-col items-center overflow-y-auto px-6 pt-5 pb-[120px] surface-ground"
+  aria-labelledby="home-title"
+>
+  <div class="my-auto flex w-full max-w-[760px] flex-col gap-6">
+    <h1 id="home-title" class="text-center text-hero text-fg">{t('home.title')}</h1>
 
     {#if step}
       <div
-        class="mb-3 flex items-center gap-3.5 rounded-md border border-line surface-card py-3 pr-3 pl-3.5"
+        class="flex items-center gap-3.5 rounded-md border border-line surface-card py-3 pr-3 pl-3.5"
         role="status"
       >
         <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-hover text-fg">
@@ -54,7 +53,7 @@
           </p>
         </div>
         {#if step === 'account'}
-          <Button onclick={addAccount}>{t('home.step.account.action')}</Button>
+          <Button onclick={() => linkAccount()}>{t('home.step.account.action')}</Button>
         {:else}
           <Button disabled={projects.busy} onclick={() => void chooseFolder()}>
             {t('home.step.project.action')}
@@ -65,12 +64,11 @@
 
     {#if sessions.startError}
       <RefusalCard
-        class="mb-3"
         error={sessions.startError}
         onSignIn={signIn}
         onOpenCli={() => {
           sessions.dismissStartError();
-          ui.openSettings('commandLine');
+          ui.openSettings('about');
         }}
         onDismiss={() => sessions.dismissStartError()}
       />

@@ -2,7 +2,9 @@
 // itself when its store asks. An area adds its own with one line; AppShell only loops.
 
 import type { Component } from 'svelte';
-import AddAccountDialog from '../accounts/AddAccountDialog.svelte';
+import AccountDialogs from '../accounts/AccountDialogs.svelte';
+import LinkAccountDialog from '../accounts/LinkAccountDialog.svelte';
+import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CommandPalette from '../CommandPalette.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
@@ -13,9 +15,9 @@ import GitHookDialog from '../git/HookDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
-import SettingsDialog from '../SettingsDialog.svelte';
-import QuickOpen from '../workspace/QuickOpen.svelte';
+import SettingsWindow from '../settings/SettingsWindow.svelte';
 import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
+import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
 import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
 
@@ -27,11 +29,13 @@ export interface AppDialog {
 /** Later ones lie over earlier ones. */
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: CommandPalette },
-  { id: 'find-file', component: QuickOpen },
-  { id: 'settings', component: SettingsDialog },
+  { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
-  { id: 'add-account', component: AddAccountDialog },
+  { id: 'untitled', component: UntitledDialog },
+  { id: 'link-account', component: LinkAccountDialog },
+  { id: 'sign-in', component: SignInDialog },
+  { id: 'account-question', component: AccountDialogs },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'create-worktree', component: CreateWorktreeDialog },

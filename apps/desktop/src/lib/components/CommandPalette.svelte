@@ -9,16 +9,17 @@
   import Search from '@lucide/svelte/icons/search';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import type { Component } from 'svelte';
+  import { StateMark } from '$lib/components/ui';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { chatMark, markName } from '$lib/attention/marks';
   import { lastActivity, rowState } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
-  import { app, keymap, ui } from '$lib/stores';
+  import { accounts, app, keymap, sessions, ui } from '$lib/stores';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import { matchesCommand, shownCommands } from './shell/commands';
   import Shortcut from './Shortcut.svelte';
-  import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
 
@@ -59,7 +60,7 @@
         icon: ListFilter,
       });
     }
-    for (const profile of app.profiles) {
+    for (const { profile } of accounts.live) {
       list.push({
         id: `account-${profile.id}`,
         label: t('cmd.filterAccount', { name: profile.label }),
@@ -221,7 +222,12 @@
                       class={item}
                       onSelect={() => run(() => ui.openChat(chat.session.id, chat.session.projectId))}
                     >
-                      <StateIcon state={rowState(chat, ui.unseen.has(chat.session.id))} />
+                      {@const mark = chatMark(
+                        chat,
+                        sessions.get(chat.session.id),
+                        ui.unseen.has(chat.session.id),
+                      )}
+                      <StateMark state={mark ?? 'none'} label={mark ? t(markName(mark, chat)) : undefined} />
                       <span class="min-w-0 flex-1 truncate">{chat.session.title}</span>
                       <span class="max-w-[35%] truncate text-caption text-faint">
                         {app.project(chat.session.projectId)?.name ?? ''}

@@ -225,7 +225,10 @@ describe('a chat switch (CU-11)', () => {
 
   it('mounts a fresh chat view per chat, so scroll, row heights and the composer start over', () => {
     const view = source['../../shell/views/ChatTab.svelte'] ?? '';
-    expect(view).toMatch(/\{#key chat\.session\.id\}\s*<ChatView \{chat\} \{visible\} \/>\s*\{\/key\}/u);
+    const own = /\{#key chat\.session\.id\}([\s\S]*?)\{\/key\}/u.exec(view)?.[1] ?? '';
+    expect(own).toContain('<ChatView {chat} {visible} />');
+    // Its header too: a title that is being renamed is this chat's.
+    expect(own).toContain('<ChatHeader {chat}');
     // The attachment error and a pending paste are the prompt box's own state: a remount
     // clears them.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let problem = \$state/u);

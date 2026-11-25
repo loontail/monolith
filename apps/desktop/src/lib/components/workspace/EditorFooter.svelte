@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The editor's footer items (W3-14), shown in the window's status bar while a file tab is
-  // active (W3-11: components/statusbar/EditorItems.svelte, the STATUSBAR_CONTEXT slot): line
+  // The editor's footer items (W3-14), under the editor (EditorPane.svelte): line
   // and column, the selection, indentation, encoding, line breaks and the language, plus the
   // wrap and whitespace toggles. Mixed line breaks show their counts ("Mixed: CRLF 120,
   // LF 3"); nothing here converts them (W4-02's explicit Change EOL does).

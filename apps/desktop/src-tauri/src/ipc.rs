@@ -126,6 +126,10 @@ pub struct AppInfo {
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,
+    /// This build can ask for a newer version (updates.rs).
+    pub update_feed: bool,
+    /// The licences of what ships with the app are beside it ([`folders::open_licenses`]).
+    pub licenses: bool,
 }
 
 /// One sidebar row (mirrors `monolith_store::SessionRow`, which has no specta derive).
@@ -174,8 +178,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- App shell (ipc/app.rs) ----
             app::app_info,
             app::settings_get,
+            app::settings_get_all,
             app::settings_set,
-            app::list_profiles,
             app::list_sessions,
             app::open_external_url,
             // ---- Projects (projects.rs) ----
@@ -186,21 +190,26 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::projects::project_reveal,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
+            folders::open_data_folder,
+            folders::open_licenses,
             folders::pick_folder,
+            // ---- Programs and updates (programs.rs, updates.rs) ----
+            crate::programs::programs_status,
+            crate::updates::app_update_check,
             // ---- Runtime (runtime.rs) ----
             crate::runtime::cli_status,
             crate::runtime::runtime_status,
             // ---- Profiles and sign-in (profiles.rs) ----
             crate::profiles::profiles_list,
-            crate::profiles::profile_create,
             crate::profiles::profile_login_start,
             crate::profiles::profile_check_sign_in,
-            crate::profiles::profile_adopt_default_detect,
-            crate::profiles::profile_adopt_default,
-            crate::profiles::profile_update,
-            crate::profiles::profile_set_feature,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
+            // ---- Linking an account (link.rs) ----
+            crate::link::profile_link_start,
+            crate::link::profile_link_retry,
+            crate::link::profile_link_cancel,
+            crate::link::profile_link_status,
             // ---- Terminals (terminals.rs) ----
             crate::terminals::terminal_write,
             crate::terminals::terminal_resize,
@@ -251,8 +260,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::policy::policy_view,
             // ---- Usage (sessions/usage.rs; W3-05) ----
             crate::sessions::usage::session_usage_view,
-            crate::sessions::usage::session_check_plan_usage,
-            crate::sessions::usage::profile_plan_limits,
+            crate::sessions::usage::profiles_limits,
+            crate::sessions::usage::profiles_limits_refresh,
+            crate::sessions::usage::profile_limits_check,
             // ---- Extensions (extensions.rs; W3-02a) ----
             crate::extensions::session_extensions_view,
             crate::extensions::session_mcp_toggle,
@@ -296,10 +306,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
             // ---- Accounts (accounts.rs) ----
-            crate::accounts::account_settings_get,
-            crate::accounts::project_set_default_profile,
-            crate::accounts::account_rules_set,
-            crate::accounts::profile_set_kind,
+            crate::accounts::project_accounts,
+            crate::accounts::profile_rename,
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
@@ -469,6 +477,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
+            crate::accounts::AccountChanged,
+            crate::accounts::LimitsChanged,
             crate::tray::OpenInbox
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
@@ -538,7 +548,6 @@ mod tests {
             "appInfo",
             "settingsGet",
             "settingsSet",
-            "listProfiles",
             "listSessions",
             "openExternalUrl",
             "projectsList",
@@ -551,14 +560,20 @@ mod tests {
             "cliStatus",
             "runtimeStatus",
             "profilesList",
-            "profileCreate",
             "profileLoginStart",
             "profileCheckSignIn",
-            "profileAdoptDefaultDetect",
-            "profileAdoptDefault",
-            "profileUpdate",
             "profileLogout",
             "profileRemove",
+            "profileLinkStart",
+            "profileLinkRetry",
+            "profileLinkCancel",
+            "profileLinkStatus",
+            "profileRename",
+            "profilesLimits",
+            "profilesLimitsRefresh",
+            "profileLimitsCheck",
+            "accountChanged",
+            "limitsChanged",
             "terminalWrite",
             "terminalResize",
             "terminalClose",
@@ -597,10 +612,7 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
-            "accountSettingsGet",
-            "projectSetDefaultProfile",
-            "accountRulesSet",
-            "profileSetKind",
+            "projectAccounts",
             "sessionTerminalCommand",
             "wsRoots",
             "wsRefusedRoots",

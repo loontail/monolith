@@ -33,7 +33,6 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.findPrevious': 'Previous match',
   'terminal.findClose': 'Close find',
   'terminal.findNone': 'No results',
-  'terminal.resize': 'Resize the panel',
   'terminal.shell.pwsh': 'PowerShell',
   'terminal.shell.windowsPowerShell': 'Windows PowerShell',
   'terminal.shell.cmd': 'Command Prompt',
@@ -41,7 +40,6 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.shell.wsl': 'WSL',
   'terminal.shell.unknown': 'Shell',
 
-  'settings.terminal.body': 'Your own shells in the panel below the chat. Ctrl+` shows and hides it.',
   'settings.terminal.shell': 'Default shell',
   'settings.terminal.shellHint': 'New terminals start this shell in the open chat’s folder.',
   'settings.terminal.auto': 'Automatic',

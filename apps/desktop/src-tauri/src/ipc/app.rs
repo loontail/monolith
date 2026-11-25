@@ -1,19 +1,19 @@
 //! The app shell's own commands: app facts, whitelisted settings, the stored lists and
 //! external links.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use monolith_core::Profile;
 use monolith_store::SessionFilter;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use super::{AppInfo, AppState, BuildInfo, IpcError, SessionListItem, StorageMode, join_error};
-use crate::settings::SettingKey;
-use crate::store::StoreMode;
+use crate::settings::{self, SettingKey};
+use crate::store::{StoreHandle, StoreMode};
 use crate::{links, platform};
 
-pub fn app_info_for(state: &AppState) -> AppInfo {
+pub fn app_info_for(state: &AppState, licenses: bool) -> AppInfo {
     AppInfo {
         name: "Monolith".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -30,14 +30,43 @@ pub fn app_info_for(state: &AppState) -> AppInfo {
             tauri_version: tauri::VERSION.to_string(),
             webview_version: tauri::webview_version().ok(),
         },
+        update_feed: crate::updates::has_feed(),
+        licenses,
     }
 }
 
 /// Version, build and data-root facts plus startup warnings.
 #[tauri::command]
 #[specta::specta]
-pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, IpcError> {
-    Ok(app_info_for(&state))
+pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo, IpcError> {
+    let licenses = super::folders::licenses(&app).is_some();
+    Ok(app_info_for(&state, licenses))
+}
+
+/// A setting as it is stored. Unset, a switch reads as its default ([`SettingKey::default_flag`])
+/// and any other key as nothing (the UI has the default). A stored value outside the whitelist
+/// reads as unset.
+fn setting(store: &StoreHandle, key: SettingKey) -> Result<Option<Value>, IpcError> {
+    let value = store.setting_get(key.as_str())?;
+    Ok(value.filter(|v| key.validate(v).is_ok()).or_else(|| key.default_flag().map(Value::Bool)))
+}
+
+fn all_settings(store: &StoreHandle) -> Result<HashMap<SettingKey, Value>, IpcError> {
+    let mut out = HashMap::new();
+    for key in settings::ALL {
+        if let Some(value) = setting(store, key)? {
+            out.insert(key, value);
+        }
+    }
+    Ok(out)
+}
+
+/// Every whitelisted setting that has a value, in one read at the app's start ([`settings_get`]).
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_get_all(state: State<'_, AppState>) -> Result<HashMap<SettingKey, Value>, IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || all_settings(&store)).await.map_err(join_error)?
 }
 
 /// The stored value of a whitelisted setting. Unset, a switch reads as its default
@@ -46,15 +75,11 @@ pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, IpcError> {
 #[specta::specta]
 pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result<Option<Value>, IpcError> {
     let store = Arc::clone(&state.store);
-    let value =
-        tauri::async_runtime::spawn_blocking(move || store.setting_get(key.as_str())).await.map_err(join_error)??;
-    // A stored value outside the whitelist (older build, manual edit) reads as unset.
-    Ok(value.filter(|v| key.validate(v).is_ok()).or_else(|| key.default_flag().map(Value::Bool)))
+    tauri::async_runtime::spawn_blocking(move || setting(&store, key)).await.map_err(join_error)?
 }
 
-/// Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-/// from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-/// chat needs you") at once.
+/// Saves a whitelisted setting after checking its value, then tells who follows it: the chats
+/// from their next start on, the tray and the taskbar count at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
@@ -66,13 +91,12 @@ pub async fn settings_set(
 ) -> Result<(), IpcError> {
     key.validate(&value).map_err(|reason| IpcError::InvalidValue(format!("{}: {reason}", key.as_str())))?;
     let store = Arc::clone(&state.store);
-    let saved = value.clone();
-    tauri::async_runtime::spawn_blocking(move || store.setting_set(key.as_str(), &saved))
+    tauri::async_runtime::spawn_blocking(move || store.setting_set(key.as_str(), &value))
         .await
         .map_err(join_error)??;
     match key {
-        SettingKey::ChatThinkingSummaries => {
-            rt.adapter.set_thinking_summaries(value.as_bool().unwrap_or(true));
+        SettingKey::ChatThinkingSummaries | SettingKey::ChatChecklist => {
+            settings::hand_to_chats(&rt.store, &rt.adapter);
         }
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
@@ -80,14 +104,6 @@ pub async fn settings_set(
     }
     tracing::info!(key = key.as_str(), "setting saved");
     Ok(())
-}
-
-/// Profiles known to Monolith (empty until profiles arrive in Phase 2).
-#[tauri::command]
-#[specta::specta]
-pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, IpcError> {
-    let store = Arc::clone(&state.store);
-    Ok(tauri::async_runtime::spawn_blocking(move || store.list_profiles()).await.map_err(join_error)??)
 }
 
 /// Sidebar rows (empty until sessions arrive in Phase 2).
@@ -137,7 +153,6 @@ pub async fn open_external_url(url: String) -> Result<(), IpcError> {
 mod tests {
     use super::*;
     use crate::ipc::{AppWarning, WarningCode};
-    use crate::store::StoreHandle;
     use monolith_core::Paths;
 
     #[test]
@@ -147,10 +162,35 @@ mod tests {
             store: Arc::new(StoreHandle::memory(false)),
             warnings: vec![AppWarning { code: WarningCode::SettingsNotSaved, detail: None }],
         };
-        let info = app_info_for(&state);
+        let info = app_info_for(&state, true);
         assert_eq!(info.storage, StorageMode::Memory);
         assert_eq!(info.data_root, r"D:\dh");
         assert_eq!(info.warnings.len(), 1);
         assert!(!info.build.target.is_empty());
+        assert!(info.licenses);
+    }
+
+    /// One read gives what a read of each key gives: stored values, the switches' defaults, and
+    /// nothing for what is unset or not a value the key takes.
+    #[test]
+    fn one_read_gives_every_setting() {
+        let store = StoreHandle::memory(false);
+        let fresh = all_settings(&store).unwrap();
+        assert_eq!(fresh.get(&SettingKey::ChatChecklist), Some(&Value::Bool(true)));
+        assert_eq!(fresh.get(&SettingKey::ChatThinkingSummaries), Some(&Value::Bool(false)));
+        assert!(!fresh.contains_key(&SettingKey::UiTheme));
+        store.setting_set("ui.theme", &Value::from("light")).unwrap();
+        store.setting_set("ui.textSize", &Value::from("huge")).unwrap();
+        store.setting_set("chat.checklist", &Value::Bool(false)).unwrap();
+        store.setting_set("notifications.finished", &Value::from("yes")).unwrap();
+        store.setting_set("not.a.key", &Value::from(1)).unwrap();
+        let all = all_settings(&store).unwrap();
+        assert_eq!(all.get(&SettingKey::UiTheme), Some(&Value::from("light")));
+        assert!(!all.contains_key(&SettingKey::UiTextSize));
+        assert_eq!(all.get(&SettingKey::ChatChecklist), Some(&Value::Bool(false)));
+        assert_eq!(all.get(&SettingKey::NotificationsFinished), Some(&Value::Bool(false)));
+        for key in settings::ALL {
+            assert_eq!(setting(&store, key).unwrap().as_ref(), all.get(&key), "{}", key.as_str());
+        }
     }
 }

@@ -1,118 +1,251 @@
-// Scenes of the AI accounts: signing one in, the composer's and the chat's account, the folder rules
-// and Settings › Accounts (docs/design/accounts.md).
+// Scenes of the AI accounts (docs/design/redesign/accounts-settings.md 2.5, 2.6, 2.10, 2.14): their
+// page in Settings, linking one, signing in again, the questions before signing out and removing, the
+// chip of a chat and of New chat with its menu, as the reference draws them, and every state of them.
 
-import {
-  checkSignIn,
-  homeBox,
-  mock,
-  openAddAccount,
-  openChatMenu,
-  openSettings,
-  pause,
-  scrollToTop,
-  signInStep,
-} from './lib.mjs';
+import { mock, openSettings, pause, ref } from './lib.mjs';
+
+// ---- What they measure, as the reference does ----
+
+const WINDOW = {
+  'settings-window': { w: 1040, h: 720, radius: 14 },
+  'master-list': { w: 224 },
+  'master-row': { h: 48 },
+  'the settings menu': { at: '[data-settings] > div:first-child', w: 216 },
+};
+const PAGE = {
+  'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 528 },
+  'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
+  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 8 },
+};
+const LINK = {
+  'link-dialog': { w: 440, radius: 14, pad: '22px' },
+  'link-name': { w: 200, h: 32 },
+};
+const CHIP = { 'account-chip': { h: 26, radius: 8 } };
+const MENU = {
+  'the account menu': { at: '[data-overlay="menu"]', w: 344, radius: 12, pad: '6px' },
+  'a row of two lines': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 330, h: 57, radius: 6 },
+};
+const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 520, radius: 14 } };
+
+// ---- Getting there ----
+
+/** The page of the window. */
+const page_ = '[data-settings-page]';
+/** As after a click: the focus has no ring. */
+const byPointer = async (page) => {
+  await page.locator(`${page_} h3`).first().click();
+  await pause(page, 150);
+};
+/** Throws unless the window looks as `what` says. */
+const expectThat = async (page, what, check, arg) => {
+  const said = await page.evaluate(check, arg);
+  if (said !== true) throw new Error(`${what}: ${said}`);
+};
+
+/** A scene over AI accounts in the reference's window, in both themes. */
+const accounts = (name, flags = '', run = async () => {}) =>
+  Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? name : `${name}-light`,
+      mock(`ref,open:working,tabs:git=atlas+chat,panel:agents,settings:aiAccounts${flags}${look}`, async (page) => {
+        await page.locator(page_).waitFor();
+        await pause(page, 500);
+        await run(page);
+      }),
+    ]),
+  );
+
+const openLink = async (page) => {
+  await page.locator('[data-master-add]').click();
+  await page.locator('[data-link-account]').waitFor();
+  await pause(page, 400);
+};
+const signIn = async (page, wait = 400) => {
+  await openLink(page);
+  await page.locator('[data-link-sign-in]').click();
+  await pause(page, wait);
+};
+const dots = async (page, item) => {
+  await page.locator('[data-detail-head] button[aria-label="More"]').click();
+  await pause(page);
+  if (item) {
+    await page.getByRole('menuitem', { name: item }).click();
+    await pause(page, 400);
+  }
+};
+const account = (page, label) => page.locator('[data-settings] [role="tab"]', { hasText: label }).first();
+
+/** The chat of the picture whose account is Claude Work, and its chip. */
+const LIMITED = 'ref,open:limit,tabs:git=atlas+chat';
+const openChip = async (page) => {
+  await page.locator('[data-account-chip]').waitFor();
+  await pause(page, 300);
+  await page.locator('[data-account-chip]').click();
+  await page.locator('[data-overlay="menu"]').waitFor();
+  await pause(page, 400);
+};
+const openDraftChip = async (page) => {
+  await page.locator('[data-draft-account]').waitFor();
+  await pause(page, 300);
+  await page.locator('[data-draft-account]').click();
+  await page.locator('[data-overlay="menu"]').waitFor();
+  await pause(page, 400);
+};
 
 export const scenes = {
-  'home-account-rows': mock('accounts', async (page) => {
-    await page.getByRole('button', { name: /^Account: / }).click();
-    await pause(page);
-  }),
+  // ---- The reference ----
+  ...ref('sai', { run: byPointer, sizes: { ...WINDOW, ...PAGE, ...CHIP } }),
+  ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
+  ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
 
-  // Accounts (ui-sessions.md 1, chat-structured.md 6)
-  'add-account': mock('demo', async (page) => {
-    await openAddAccount(page);
+  // ---- Settings, AI accounts ----
+  ...accounts('accounts-work', '', async (page) => {
+    await account(page, 'Claude Work').click();
+    await pause(page, 400);
+    await expectThat(page, 'the organization’s rules are listed', () =>
+      document.querySelector('[data-settings-group="organization-rules"]')?.textContent?.includes(
+        'Auto mode and bypass are off',
+      ) || 'they are not',
+    );
+  }),
+  ...accounts('accounts-signedout', ',acc-signedout'),
+  ...accounts('accounts-apikey', ',acc-apikey'),
+  ...accounts('accounts-changed', ',acc-changed'),
+  ...accounts('accounts-expiring', ',acc-expiring'),
+  ...accounts('accounts-nodate', ',acc-nodate,acc-noplan'),
+  ...accounts('accounts-same', ',acc-same'),
+  ...accounts('accounts-long', ',acc-long'),
+  ...accounts('accounts-none', ',acc-none'),
+  ...accounts('accounts-loading', ',acc-loading'),
+  ...accounts('accounts-failed', ',acc-failed'),
+  ...accounts('accounts-cli-missing', ',cli-missing'),
+  ...accounts('accounts-cli-old', ',cli-old'),
+  ...accounts('limits-none', ',acc-limits-none'),
+  ...accounts('limits-old', ',acc-limits-old'),
+  ...accounts('limits-all', ',acc-limits-all'),
+  ...accounts('limits-loading', ',acc-limits-loading'),
+  ...accounts('limits-failed', ',acc-limits-failed'),
+  ...accounts('limits-checking', ',acc-limits-none,acc-limits-checking', async (page) => {
+    await page.locator('[data-limits-check]').click();
     await pause(page, 400);
   }),
-  'add-account-none': mock('no-existing', openAddAccount),
-  'add-account-signin': mock('no-existing', signInStep),
-  'add-account-needs-console': mock('no-existing,signin-console', async (page) => {
-    await signInStep(page);
-    await pause(page, 600);
+  'limits-checked': mock('ref,open:working,settings:aiAccounts,acc-limits-none', async (page) => {
+    await page.locator('[data-limits-check]').click();
+    await page.locator('[data-limit]').first().waitFor();
+    await pause(page, 300);
   }),
-  'add-account-nobrowser': mock('no-existing,signin-nobrowser', signInStep),
-  'add-account-console': mock('no-existing,signin-console', async (page) => {
-    await signInStep(page);
-    await page.getByRole('button', { name: 'Open sign-in console' }).click();
-    await pause(page, 900);
-  }),
-  'add-account-auto': mock('no-existing,signin-auto', async (page) => {
-    await signInStep(page);
-    await pause(page, 2000);
-  }),
-  'add-account-result': mock('no-existing', checkSignIn),
-  'add-account-adopted': mock('demo', async (page) => {
-    await openAddAccount(page);
+  ...accounts('accounts-menu', '', (page) => dots(page)),
+  ...accounts('accounts-rename', '', async (page) => {
+    await dots(page, 'Rename');
+    await page.keyboard.type('Claude Work');
+    await page.keyboard.press('Enter');
     await pause(page, 400);
-    await page.getByRole('button', { name: 'Use it' }).click();
+    await expectThat(page, 'a name that is taken is said', () =>
+      document.querySelector('[data-detail-head] [role="alert"]')?.textContent?.includes('already') || 'it is not',
+    );
+  }),
+  ...accounts('accounts-sign-out', '', (page) => dots(page, 'Sign out')),
+  ...accounts('accounts-remove', ',acc-running', (page) => dots(page, 'Remove')),
+  ...accounts('accounts-remove-refused', ',acc-refused', async (page) => {
+    await dots(page, 'Remove');
+    await page.locator('[data-account-yes]').click();
+    await pause(page, 700);
+  }),
+  ...accounts('accounts-again-running', ',acc-running', async (page) => {
+    await page.locator('[data-setting-row="sign-in"] button').click();
     await pause(page, 500);
   }),
-  'add-account-mismatch': mock('no-existing,signin-mismatch', checkSignIn),
-  'add-account-changed': mock('no-existing,signin-changed', checkSignIn),
-  'add-account-notyet': mock('no-existing,signin-notyet', checkSignIn),
+  ...accounts('accounts-use-it', ',acc-changed', async (page) => {
+    await page.getByRole('button', { name: 'Use it' }).click();
+    await pause(page, 400);
+  }),
+  ...accounts('accounts-again', ',link-wait', async (page) => {
+    await page.locator('[data-setting-row="sign-in"] button').click();
+    await pause(page, 800);
+  }),
+  'accounts-again-done': mock('ref,open:working,settings:aiAccounts,acc-signedout', async (page) => {
+    await page.locator('[data-setting-row="sign-in"] button').click();
+    await page.locator('[data-sign-in="signedIn"]').waitFor();
+    await pause(page, 300);
+  }),
+  'accounts-narrow': mock('ref,open:working,settings:aiAccounts,narrow', async (page) => {
+    await page.locator(page_).waitFor();
+    await pause(page, 400);
+    await expectThat(page, 'nothing scrolls sideways', () => {
+      const wide = [...document.querySelectorAll('[data-settings] *')].filter(
+        (el) =>
+          el.scrollWidth > el.clientWidth + 1 &&
+          ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) &&
+          el.clientWidth > 0,
+      );
+      return wide.length === 0 || `${wide.length} elements scroll sideways`;
+    });
+  }),
 
-  // Per-chat accounts (W3-04, docs/design/accounts.md): the home chip with its reason line,
-  // a signed-out pick, the project default, the contradiction line, the folder rules and
-  // the account kind, the open chat's chip, "Continue in a terminal", the sidebar avatars
-  // and the footer overview.
-  'account-home-chip': mock('account-rules', async (page) => {
-    await page.getByRole('button', { name: /^Account: / }).click();
-    await pause(page);
+  // ---- Linking ----
+  ...accounts('link-starting', ',link-wait', (page) => signIn(page, 150)),
+  ...accounts('link-browser', ',link-wait', (page) => signIn(page, 700)),
+  ...accounts('link-checking', ',link-checking', (page) => signIn(page, 1300)),
+  ...accounts('link-notfinished', ',link-notfinished', (page) => signIn(page, 2000)),
+  ...accounts('link-apikey', ',link-apikey', (page) => signIn(page, 2000)),
+  ...accounts('link-refused', ',link-refused', (page) => signIn(page, 2000)),
+  ...accounts('link-fail', ',link-fail', (page) => signIn(page, 2000)),
+  ...accounts('link-taken', ',link-taken', (page) => signIn(page, 500)),
+  ...accounts('link-empty', '', async (page) => {
+    await openLink(page);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Enter');
+    await pause(page, 200);
   }),
-  'account-home-signedout': mock('work-signedout', async (page) => {
-    await homeBox(page).click();
-    await page.keyboard.type('Check the release notes');
-    await pause(page, 300);
+  ...accounts('link-cli-missing', ',cli-missing', openLink),
+  ...accounts('link-console', ',link-notfinished', async (page) => {
+    await signIn(page, 2000);
+    await page.getByRole('button', { name: 'Use a console' }).click();
+    await pause(page, 1200);
   }),
-  'account-project-default': mock('account-rules', async (page) => {
-    await page.getByRole('button', { name: /^Account: / }).click();
-    await pause(page);
-    await page.locator('[data-project-default]').click();
+  'link-done': mock('ref,open:working,settings:aiAccounts', async (page) => {
+    await page.locator(page_).waitFor();
+    await signIn(page, 0);
+    await page.locator('[data-link-account]').waitFor({ state: 'detached' });
     await pause(page, 400);
-    await page.getByRole('button', { name: /^Account: / }).click();
-    await pause(page);
+    await expectThat(page, 'the new account is the open one', () =>
+      document.querySelector('[data-detail-head] h3')?.textContent?.trim() === 'Claude 3' ||
+      `it is ${document.querySelector('[data-detail-head] h3')?.textContent}`,
+    );
   }),
-  'account-contradiction': mock('account-rules', async (page) => {
-    await page.getByRole('button', { name: /^Account: / }).click();
-    await pause(page);
-    await page.locator('[data-account-row="mockhome"]').click();
+
+  // ---- The chips and the menu ----
+  'chip-signedout': mock('ref,open:working,tabs:git=atlas+chat,acc-signedout', async (page) => {
+    await page.locator('[data-account-chip]').waitFor();
     await pause(page, 400);
   }),
-  'account-folder-rules': mock('account-rules', async (page) => {
-    await openSettings(page, 'Accounts');
-    await scrollToTop(page, '[data-folder-rules]');
+  'chip-narrow': mock('ref,open:working,narrow,panel:agents', async (page) => {
+    await page.locator('[data-account-chip]').waitFor();
+    await pause(page, 400);
   }),
-  'account-kind': mock('account-rules', async (page) => {
-    await openSettings(page, 'Accounts');
-    await page.getByRole('button', { name: 'Confirm kind' }).first().click();
-    await pause(page);
-    await page.getByRole('radio', { name: /^Organization/ }).click();
-    await pause(page, 300);
+  'chip-menu-signedout': mock('ref,open:working,acc-signedout', openChip),
+  'chip-menu-light': mock(`${LIMITED},theme:light`, openChip),
+  ...Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? 'draft-menu' : 'draft-menu-light',
+      mock(`ref,open:working,tabs:git=atlas+new=atlas${look}`, openDraftChip),
+    ]),
+  ),
+  'draft-signedout': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout', async (page) => {
+    await page.locator('[data-draft-account]').waitFor();
+    await pause(page, 400);
   }),
-  'account-chat-chip': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await page.locator('[data-account-chip]').click();
-    await pause(page);
-  }),
-  'account-chat-menu': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-  }),
-  'account-terminal': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Continue in a terminal/ }).click();
-    await pause(page, 600);
-  }),
-  'policy-account': mock('policy,accounts', async (page) => {
-    await openSettings(page, 'Accounts');
-    await pause(page, 300);
-    await page.locator('[role="dialog"] [data-policy-badge]').first().click();
-    await pause(page);
-  }),
-  'account-chip': mock('demo,open:m1', async (page) => {
-    await pause(page, 700);
-    await page.locator('[data-account-chip]').hover();
-    await pause(page, 900);
+  // Work is at its limit in the reference: picked, the chip says until when; Send still works.
+  'draft-limit': mock('ref,open:working,tabs:git=atlas+new=atlas', async (page) => {
+    await openDraftChip(page);
+    await page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: 'Claude Work' }).click();
+    await page.locator('[data-overlay="menu"]').waitFor({ state: 'detached' });
+    await pause(page, 400);
+    await expectThat(page, 'the chip says the limit', () =>
+      /Limit until/u.test(document.querySelector('[data-draft-account]')?.textContent ?? '') ||
+      `it says ${document.querySelector('[data-draft-account]')?.textContent}`,
+    );
   }),
 };

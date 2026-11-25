@@ -3,7 +3,6 @@
 // the "finishing background work" refusal's action. W3-01a: the activity line, the
 // Activity tab and its rows, the note after an interrupt, and the turns' origins. W3-01c:
 // workflow rows, the Scheduled section with "Ask to cancel", and Claude's checklist.
-// W3-01b: the counts on chat and project rows, the chat tab and the title bar's popover.
 
 import { area } from './area';
 
@@ -150,9 +149,8 @@ export const activity = area(['activity.'], {
   'activity.checklist.chip.hide': 'Hide Claude’s checklist',
   'activity.checklist.empty': 'Claude has not made a checklist in this chat yet.',
   'activity.checklist.off':
-    'Claude’s checklist is off for this account. Turn on “Show Claude’s checklist” in Settings › Accounts; it applies when a chat starts next.',
-  'activity.checklist.nextStart':
-    'Turned on for this account: Claude gets its checklist tools when this chat starts next.',
+    'The checklist is off. Turn it on in Settings › General; it applies when a chat starts next.',
+  'activity.checklist.nextStart': 'Turned on: the checklist tools come when this chat starts next.',
   'activity.checklist.openSettings': 'Settings',
   'activity.checklist.status.pending': 'to do',
   'activity.checklist.status.in_progress': 'in progress',
@@ -167,14 +165,6 @@ export const activity = area(['activity.'], {
   'activity.kept.dismiss': 'Dismiss',
 
   // W3-01b: background work on the chat rows, the project rows, the chat tab and the title bar.
-  'activity.state.background': 'Background',
-  'activity.running.label': 'In the background: {counts}',
-  'activity.running.project': '{count} in the background',
-  'activity.running.title': 'Background',
-  'activity.running.trigger': 'Background work: {counts}',
-  'activity.running.summary.one': '{count} in 1 chat',
-  'activity.running.summary': '{count} in {chats} chats',
-  'activity.running.openChat': 'Open “{title}” on its Activity tab',
 
   'activity.origin.task': 'After {name} finished',
   'activity.origin.taskNotification': 'After a background task finished',

@@ -1,16 +1,15 @@
-# Attention: notifications, the taskbar, the tray, limit resets, login expiry and the status bar
+# Attention: notifications, the taskbar, the tray, limit resets and login expiry
 
 Date: 2026-11-25. Status: built by W3-11 (roadmap §4, "W3-11 Attention"; report: [../reports/w3-11.md](../reports/w3-11.md)); limit resets, the tray, start with Windows and the settings rows by AI-4 (docs/design/redesign/agents-inbox.md 2.5-2.7, 6.2-6.6; [ADR 0027](../adr/0027-lifetime-in-the-tray-and-start-with-windows.md); report: [../reports/ai-4.md](../reports/ai-4.md)).
 
-The contract of this area goes here: the IPC commands and the events, the settings, the status bar's slots, and what each surface may say. Sources: brief §8.2 (status bar), §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work; AI-1: without agents' work); ux-audit P1-5; ux-patterns §11.
+The contract of this area goes here: the IPC commands and the events, the settings, and what each surface may say. Sources: brief §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work; AI-1: without agents' work); ux-audit P1-5; ux-patterns §11.
 
 ## Rules
 
 - **Notifications and the tray only open.** A click brings the window forward and opens the chat, shows the card or opens the Inbox; the tray's menu can also ask to quit, which goes through the quit dialog. Nothing reachable from a notification or the tray answers a card, writes to a CLI or changes a setting (brief §8.4; C4; C11).
 - **Text from ids.** The UI asks with a kind and ids; the core builds the text from the store. It names the chat and, for a card, its kind and tool (the card's title), never a tool input, command, path or prompt (brief §8.8).
 - **Only while away.** A notification is shown only while the main window is not in front, and only with its switch on. The core alone decides that the user is at the window (`notifications.rs` `in_front`, `platform::in_front`): it is on screen, and the foreground is it or something of it (the page, a preview's frame, the browser pane, a dialog it owns). The note about the tray is the one that has no switch; it is shown once ever.
-- **Limits inform (C5).** The status bar, a limit's reset and its notice name each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › Accounts. Nothing goes on by itself when a limit resets.
-- **No update checks (C12).** The CLI item shows the version Monolith finds; it never asks the network.
+- **Limits inform (C5).** A limit's reset and its notice name each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › AI accounts. Nothing goes on by itself when a limit resets.
 
 ## IPC
 
@@ -92,25 +91,13 @@ The value `Monolith` (`Monolith (dev)` in debug builds) under `HKCU\Software\Mic
 - **Source:** `loginExpiresAt` of each `claude auth status` check (`profiles.rs` `apply_check`); each check replaces the stored value and a null clears it, so a re-login re-reads it. A chat's result with `credential_expires_at` (2.1.318+, success and error results) becomes `credentialExpiresAt` (ms) on `turnCompleted` / `turnFailed` and updates the stored value while the profile is signed in (`note_credential_expiry`). Only these output fields are read, never a credential file (C2).
 - **Levels** (`lib/attention/model.ts` `loginExpiry`), with `latest = loginExpiresAt` and `earliest = latest − 3 days`:
 
-| Level | When | Status bar |
+| Level | When | Words (shown by the accounts area, AS-2) |
 |---|---|---|
 | `unknown` | no value, not signed in, removed | nothing |
-| `ok` | before `latest − 10 days` | nothing (the popover says "Signed in until between … and …") |
+| `ok` | before `latest − 10 days` | nothing |
 | `warning` | from `latest − 10 days` | amber "Sign in again by `<earliest>`" |
 | `urgent` | from `earliest` | red "Sign-in may end any time" |
 | `expired` | from `latest` | red "Sign-in expired" |
-
-## Status bar
-
-`components/StatusBar.svelte`: 22 px (`--statusbar-h`), the window's own background, 11.5 px text in the muted grey, a hairline on top. It runs the full width under the sidebar, the centre and the context panel. Items render nothing when they have nothing to say.
-
-| Slot (`components/statusbar/slots.ts`) | Items |
-|---|---|
-| `STATUSBAR_START` (left) | `accounts`: each signed-in account (up to 3, then "+N") as a colour dot, its label, its fullest plan window ("5h 42%", amber from 90 %, red "5h limit reached"), and the sign-in warning; a popover with its limits ("as of"), its sign-in range and "Open Settings › Accounts". Accounts that are not signed in read as "N signed out". `running`: "N running" (W3-01b's `appWide.total`) |
-| `STATUSBAR_CONTEXT` (right, first) | the active tab's own items. `editor`: W3-14's footer (Ln/Col, selections, Wrap, Whitespace, indentation, encoding with Reopen with encoding…, line breaks, language), moved here from inside the file tab at the W3-14 merge, so a file tab shows one bar. The file tab's pane publishes its document while it is the active tab (`lib/workspace/editor/active.svelte.ts`); nothing shows for other tabs |
-| `STATUSBAR_END` (right, last) | `policy`: W2-12's badge, moved here from the title bar. `cli`: "CLI 2.1.330" or "No usable CLI" (opens Settings › Command line). A chat's live `cliVersionChanged` (W2-04) reads `cli_status` again |
-
-The limits come from W3-05's per-profile record (`profile.limits.<id>`, `profile_plan_limits`), then the chats' live `rateLimitUpdated` and `planUsageReported` (`sessions.usage`). This is the source W3-05 asked W3-11 to confirm; the `rate_limits` table is not read.
 
 ## Settings
 
@@ -122,7 +109,7 @@ The limits come from W3-05's per-profile record (`profile.limits.<id>`, `profile
 | `window.keepInTray` | bool; applied at once | on; off in a development instance (a debug build with `MONOLITH_DEV_PORT`) |
 | `window.trayNoticed` | the core's own (not in the whitelist): the note about the tray was shown | unset |
 
-`settings_get` answers an unset switch with its default, so the defaults live in one place (`settings.rs` `default_flag`).
+`settings_get` and `settings_get_all` answer an unset switch with its default, so the defaults live in one place (`settings.rs` `default_flag`).
 
 Settings › General has two groups (`components/settings/general/`):
 

@@ -1,27 +1,8 @@
-// English UI strings for quick open and the Search view (W4-05).
+// English UI strings for the Search view (W4-05).
 
 import { area } from './area';
 
-export const search = area(['search.', 'quickOpen.'], {
-  'quickOpen.title': 'Go to file',
-  'quickOpen.placeholder': 'Go to file, :line or @symbol',
-  'quickOpen.recent': 'Recently opened',
-  'quickOpen.files': 'Files',
-  'quickOpen.empty': 'No file matches.',
-  'quickOpen.noFolder': 'This project has no folder to open files from.',
-  'quickOpen.indexing': 'Indexing… {count} files so far',
-  'quickOpen.truncated': 'Only the first {count} entries of this folder are indexed.',
-  'quickOpen.failed': 'The file list could not be read.',
-  'quickOpen.goToLine': 'Go to line {line}',
-  'quickOpen.typeLine': 'Type a line number of the file on screen.',
-  'quickOpen.noFile': 'Open a file first to go to one of its lines.',
-  'quickOpen.symbols': 'Symbols',
-  'quickOpen.noSymbols': 'No symbols in this file.',
-  'quickOpen.noFileSymbols': 'Open a file first to go to one of its symbols.',
-  'quickOpen.hintSymbol': 'symbol',
-  'quickOpen.atLine': 'at line {line}',
-  'quickOpen.hintOpen': 'open',
-  'quickOpen.hintLine': 'line',
+export const search = area(['search.'], {
   'search.placeholder': 'Search',
   'search.replacePlaceholder': 'Replace',
   'search.include': 'Files to include',
@@ -49,6 +30,7 @@ export const search = area(['search.', 'quickOpen.'], {
   'search.oneFile': '1 file',
   'search.manyFiles': '{count} files',
   'search.results': '{results} in {files}',
+  'search.atLine': 'at line {line}',
   'search.limit': 'The search stopped at {count} lines. Narrow it to see the rest.',
   'search.skipped': 'Skipped, too large or not on this computer: {files}.',
   'search.invalid': 'This is not a valid search: check the regular expression and the globs.',

@@ -178,6 +178,12 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
+    /// When each account's plan usage was last asked for (sessions/usage.rs).
+    pub usage_reads: crate::sessions::usage::UsageReads,
+    /// The account being linked (link.rs).
+    pub links: crate::link::Links,
+    /// What the UI is told of accounts and their limits (accounts.rs).
+    pub account_events: crate::accounts::AccountEvents,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -266,8 +272,7 @@ impl Runtime {
             config.elicitation_hook = false;
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
-        adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
-        crate::profiles::seed_features(&store, &adapter);
+        crate::settings::hand_to_chats(&store, &adapter);
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -297,6 +302,9 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
         })
     }
 
@@ -304,8 +312,15 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
-        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
-        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
+        let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
+        Runtime::for_tests_with(store, Arc::new(adapter))
+    }
+
+    /// A runtime over `store` and an adapter of the test's own (unit tests).
+    #[cfg(test)]
+    pub fn for_tests_with(store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
+        let paths = adapter.config().paths.clone();
+        let (git, git_identities) = crate::git_profiles::with_git(&paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -320,6 +335,9 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
+            usage_reads: Default::default(),
+            links: Default::default(),
+            account_events: Default::default(),
         })
     }
 
@@ -534,8 +552,7 @@ pub struct CliInfo {
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
     /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-    /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
-    /// this Claude Code version".
+    /// (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
     pub thinking_display: bool,
     /// The Claude Code version this build was verified with.
     pub verified_version: String,
@@ -545,8 +562,13 @@ pub struct CliInfo {
 #[tauri::command]
 #[specta::specta]
 pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandError> {
+    Ok(cli_info(&rt).await)
+}
+
+/// What [`cli_status`] says (also for Settings, About: programs.rs).
+pub(crate) async fn cli_info(rt: &Runtime) -> CliInfo {
     let s = rt.adapter.cli_status().await;
-    Ok(CliInfo {
+    CliInfo {
         selected: s.selected.map(|p| p.display().to_string()),
         version: s.version,
         gate: s.gate,
@@ -556,7 +578,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
         verified_version: monolith_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
-    })
+    }
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]

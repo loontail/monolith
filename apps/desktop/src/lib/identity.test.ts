@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultColor } from './accounts/model';
 import * as chats from './chats';
 import {
-  ACCOUNT_COLORS,
+  AVATAR_COLORS,
   AUTHOR_RINGS,
   hostLetter,
   identityColor,
@@ -23,9 +22,9 @@ const rgb = (hex: string): Rgb => {
 
 describe('account colours', () => {
   it('carry white letters, eight of them, all different', () => {
-    expect(ACCOUNT_COLORS).toHaveLength(8);
-    expect(new Set(ACCOUNT_COLORS).size).toBe(8);
-    for (const color of ACCOUNT_COLORS) {
+    expect(AVATAR_COLORS).toHaveLength(8);
+    expect(new Set(AVATAR_COLORS).size).toBe(8);
+    for (const color of AVATAR_COLORS) {
       expect(contrast([255, 255, 255], rgb(color)), color).toBeGreaterThanOrEqual(4.5);
       expect(inkOn(color), color).toBe('#ffffff');
     }
@@ -35,12 +34,6 @@ describe('account colours', () => {
     expect(identityColor('#123456')).toBe('#123456');
     expect(identityColor('red; background: url(https://x)')).toBe('#3d4450');
     expect(identityColor('')).toBe('#3d4450');
-  });
-
-  it('go to new accounts in their order: the first one nobody has', () => {
-    expect(defaultColor([])).toBe(ACCOUNT_COLORS[0]);
-    expect(defaultColor([(ACCOUNT_COLORS[0] as string).toUpperCase()])).toBe(ACCOUNT_COLORS[1]);
-    expect(defaultColor([...ACCOUNT_COLORS])).toBe(ACCOUNT_COLORS[0]);
   });
 });
 
@@ -89,7 +82,7 @@ describe('letters', () => {
 
 describe('the ground of letters', () => {
   it('is the colour itself where letters read on it, else hardly darker', () => {
-    for (const color of [...ACCOUNT_COLORS, '#ffffff', '#f5a524', '#000000'])
+    for (const color of [...AVATAR_COLORS, '#ffffff', '#f5a524', '#000000'])
       expect(letterGround(color), color).toBe(color);
     const changed = RING_COLORS.filter((color) => letterGround(color) !== color);
     expect(changed).toEqual(['#12877d']);

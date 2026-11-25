@@ -18,18 +18,9 @@ import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
 import { needsYouChats } from './inbox';
-import {
-  LOGIN_EARLY_MS,
-  LOGIN_WARN_MS,
-  anyWorking,
-  headlineWindow,
-  loginExpiry,
-  warns,
-  windowShort,
-} from './model';
+import { anyWorking } from './model';
 
 const ok = <T>(data: T) => ({ status: 'ok', data }) as Result<T>;
-const DAY = 24 * 60 * 60 * 1000;
 
 let seq = 0;
 function ev(sessionId: string, kind: string, payload: Record<string, Value> = {}): SessionEvent {
@@ -286,7 +277,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     );
     await Promise.resolve();
     expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'finished']);
-    expect(w.store.activity.backgroundOf('s1').running).toBe(2);
+    expect(w.store.get('s1')?.parts.activity.liveTasks).toHaveLength(2);
   });
 
   it('"finished" waits for every other kind of work', async () => {
@@ -540,48 +531,6 @@ describe('the next chat that needs you (Ctrl+J)', () => {
   });
 });
 
-describe('sign-in expiry (B2 CLN-13)', () => {
-  const at = 1_000 * DAY;
-  const view = (loginExpiresAt: number | null, signIn: 'signedIn' | 'signedOut' = 'signedIn') => ({
-    loginExpiresAt,
-    signIn,
-    removed: false,
-  });
-
-  it('warns from 10 days before, escalates after the earlier date, unknown without a value', () => {
-    expect(loginExpiry(view(at), at - LOGIN_WARN_MS - 1).level).toBe('ok');
-    expect(loginExpiry(view(at), at - LOGIN_WARN_MS).level).toBe('warning');
-    expect(loginExpiry(view(at), at - LOGIN_EARLY_MS - 1).level).toBe('warning');
-    expect(loginExpiry(view(at), at - LOGIN_EARLY_MS).level).toBe('urgent');
-    expect(loginExpiry(view(at), at - 1).level).toBe('urgent');
-    expect(loginExpiry(view(at), at).level).toBe('expired');
-    expect(loginExpiry(view(at), at - 5 * DAY)).toEqual({
-      level: 'warning',
-      earliest: at - 3 * DAY,
-      latest: at,
-    });
-    // Null or absent: unknown, never a warning; not signed in: the sign-in state says it.
-    expect(loginExpiry(view(null), at).level).toBe('unknown');
-    expect(loginExpiry({ signIn: 'signedIn', removed: false } as never, at).level).toBe('unknown');
-    expect(loginExpiry(view(at, 'signedOut'), at - DAY).level).toBe('unknown');
-    expect(loginExpiry({ ...view(at), removed: true }, at - DAY).level).toBe('unknown');
-    expect(['ok', 'unknown'].map((l) => warns(l as never))).toEqual([false, false]);
-    expect(['warning', 'urgent', 'expired'].map((l) => warns(l as never))).toEqual([true, true, true]);
-  });
-
-  it("re-reads a result's expiry, and only for the chat whose result said it", async () => {
-    const reported: [string, number][] = [];
-    const w = world({ expiryReported: (id, when) => reported.push([id, when]) });
-    await running(w, 's1');
-    w.emit('s1', turn('s1', { credentialExpiresAt: at }), turn('s1'));
-    w.emit('s1', ev('s1', 'turnFailed', { subtype: 'error', credentialExpiresAt: at + 1 }));
-    expect(reported).toEqual([
-      ['s1', at],
-      ['s1', at + 1],
-    ]);
-  });
-});
-
 describe('the CLI version (W2-04)', () => {
   it("a chat's live cliVersionChanged reads the CLI facts again", async () => {
     const changed = vi.fn();
@@ -589,31 +538,6 @@ describe('the CLI version (W2-04)', () => {
     await running(w, 's1');
     w.emit('s1', ev('s1', 'cliVersionChanged', { profileId: 'p', version: '2.1.400', previous: '2.1.330' }));
     expect(changed).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the status bar limit (W3-05 record)', () => {
-  const w = (window: string, usedPercent: number | null, extra = {}) => ({
-    window,
-    label: null,
-    usedPercent,
-    resetsAt: 10_000,
-    status: null as string | null,
-    at: 1,
-    ...extra,
-  });
-
-  it('names a refused window first, else the fullest one that has not reset', () => {
-    expect(headlineWindow(null, 0)).toBeNull();
-    expect(headlineWindow([w('five_hour', null)], 0)).toBeNull();
-    expect(headlineWindow([w('five_hour', 30), w('seven_day', 91)], 0)?.window).toBe('seven_day');
-    expect(headlineWindow([w('five_hour', 30), w('seven_day', 91, { resetsAt: 5 })], 6)?.window).toBe(
-      'five_hour',
-    );
-    expect(
-      headlineWindow([w('seven_day', 91), w('five_hour', null, { status: 'rejected' })], 0)?.window,
-    ).toBe('five_hour');
-    expect(windowShort({ window: 'model_scoped', label: 'Fable' })).toBe('7d Fable');
   });
 });
 
@@ -642,11 +566,10 @@ describe('after a reload the chats that still run are attached (W3-01b follow-up
     expect(await w.store.attachRunning(chats, 'c')).toEqual([]);
   });
 
-  it('a background count shows for a chat that was not opened', async () => {
+  it('what runs is known of a chat that was not opened', async () => {
     const w = world();
     await w.store.attachRunning([chat('b', 'p1', { status: { state: 'idle' } })]);
     w.emit('b', taskStarted('b', 'a1'), liveSet('b', ['a1']));
-    expect(w.store.activity.backgroundOf('b').running).toBe(1);
-    expect(w.store.activity.appWide.total.total).toBe(1);
+    expect(w.store.activity.agentsRunning('b')).toBe(1);
   });
 });

@@ -8,8 +8,8 @@ export type Api = Pick<
   typeof commands,
   | 'appInfo'
   | 'settingsGet'
+  | 'settingsGetAll'
   | 'settingsSet'
-  | 'listProfiles'
   | 'listSessions'
   | 'openExternalUrl'
   | 'projectsList'
@@ -18,7 +18,11 @@ export type Api = Pick<
   | 'projectRemove'
   | 'projectReveal'
   | 'openLogsFolder'
+  | 'openDataFolder'
+  | 'openLicenses'
   | 'pickFolder'
+  | 'programsStatus'
+  | 'appUpdateCheck'
 >;
 
 let target: Api = commands;
@@ -41,12 +45,15 @@ export type {
   AppWarning,
   IpcError,
   Profile,
+  ProgramId,
+  ProgramRow_Serialize as ProgramRow,
   ProjectId,
   ProjectItem,
   SessionListItem,
   SessionStatus,
   SettingKey,
   StorageMode,
+  UpdateInfo,
   Value,
   WarningCode,
 } from './bindings';

@@ -46,34 +46,29 @@ export const openPalette = async (page, text = '') => {
   await pause(page);
 };
 export const openSettings = async (page, section) => {
+  // Once the window is there it hears keys.
+  await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
   await page.keyboard.press('Control+Comma');
+  await page.locator('[data-settings]').waitFor();
   await pause(page);
-  if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
+  if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
-export const openAddAccount = async (page) => {
-  await openPalette(page, 'link account');
+/** Link an AI account, from Search. */
+export const openLink = async (page) => {
+  await openPalette(page, 'link an ai account');
   await page.keyboard.press('Enter');
-  await pause(page, 600);
-};
-export const signInStep = async (page) => {
-  await openAddAccount(page);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await pause(page, 1000);
-};
-export const checkSignIn = async (page) => {
-  await signInStep(page);
-  await page.getByRole('button', { name: 'Check sign-in' }).click();
-  await pause(page, 700);
+  await page.locator('[data-link-account]').waitFor();
+  await pause(page, 400);
 };
 
 // ---- The extension library of an account ----
 
-/** Settings › Accounts › <account> › Extensions (W4-06). */
+/** Settings › Tools, for an account (W4-06). */
 export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'Accounts');
-  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
+  await openSettings(page, 'Tools');
+  await page.locator('[data-account-select]').click();
+  await page.getByRole('menuitemradio', { name: account }).click();
   await pause(page, 500);
 };
 export const loadLibrary = async (page, account) => {
@@ -144,25 +139,27 @@ export const expectSafeFocus = async (page, button, asks) => {
 
 // ---- The side bar, the right panel ----
 
-/** Expands the first project and opens its nth chat. */
-export const openFirstChat = async (page, nth = 0) => {
-  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
+/** The rows of the chats in the side bar; the first project is expanded when none is. */
+export const chatRows = async (page) => {
+  const rows = page.locator('[data-side-list] [data-chat-row]');
   if ((await rows.count()) === 0) {
-    await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
+    await page.locator('[data-side-list] [data-project] button[aria-expanded="false"]').first().click();
     await pause(page);
   }
-  await rows.nth(nth).click();
+  return rows;
+};
+/** Opens the nth chat of the side bar. */
+export const openFirstChat = async (page, nth = 0) => {
+  await (await chatRows(page)).nth(nth).click();
   await pause(page);
 };
 /** A view of the right panel (`agents`, `changes`, `files`, `context`), and a tab in it by name. */
 export const openPanel = async (page, id, inner) => {
-  const panel = page.locator('[data-context-panel]');
-  if (!(await panel.isVisible().catch(() => false))) {
-    await page.keyboard.press('Control+Alt+KeyB');
-    await panel.waitFor();
-  }
-  if ((await panel.getAttribute('data-panel')) !== id)
-    await panel.locator(`[data-panel-tab="${id}"]`).first().click();
+  const panel = page.locator('[data-panel]');
+  const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
+  // A chat behind another tab keeps its header, which nobody sees.
+  if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();
+  await panel.waitFor();
   if (inner) await panel.getByRole('tab', { name: inner, exact: true }).click();
   await pause(page, 300);
 };
@@ -220,11 +217,11 @@ export const openSessionDetails = async (page) => {
   await openChatMenu(page);
   await page.getByRole('menuitem', { name: 'Session details' }).click();
 };
-/** The chat's title as a field, with F2 on its tab. */
+/** The chat's title as a field, with F2. */
 export const renameChat = async (page) => {
   await page.locator('[data-tab-kind="chat"]').focus();
   await page.keyboard.press('F2');
-  await page.locator('[data-tab-kind="chat"] input').waitFor();
+  await page.locator('[data-header] input').first().waitFor();
 };
 /** Scrolls the conversation to a fraction of its height, as the user would. */
 export const scrollChat = async (page, fraction) => {
@@ -308,26 +305,31 @@ export const openLatestChat = async (page) => {
 };
 /** The first chat of the side bar that is (or is not) a worktree chat. */
 export const openLiveChat = async (page, worktree) => {
-  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
-  if ((await rows.count()) === 0) {
-    await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
-    await pause(page);
+  const rows = await chatRows(page);
+  for (let i = 0; i < (await rows.count()); i++) {
+    await rows.nth(i).click();
+    await pause(page, 2500);
+    // Its header names the branch of a worktree.
+    const inWorktree = (await page.locator('[data-worktree-badge]').count()) > 0;
+    if (worktree === undefined || worktree === inWorktree) return;
   }
-  const glyph = page.locator('[data-worktree-glyph]');
-  await (worktree ? rows.filter({ has: glyph }) : rows.filter({ hasNot: glyph })).first().click();
-  await pause(page, 2500);
+  throw new Error(`no chat ${worktree ? 'in' : 'outside'} a worktree`);
 };
 /**
- * W4-04: the home composer of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then the
- * Changes panel's repositories. Nothing is typed or sent.
+ * W4-04: a chat of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then the Changes
+ * panel's repositories. Nothing is typed or sent.
  */
 export const openGitPanel = async (page) => {
   const folder = process.env.UI_SNAPSHOT_PROJECT;
   if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder with repositories');
   const name = folder.split('\\').pop();
   const row = page.getByRole('button', { name, exact: true });
-  await row.hover();
-  await page.getByRole('button', { name: `New chat in ${name}` }).click();
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+  await pause(page);
+  // Its first chat is the row after its name.
+  await row.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await pause(page, 1200);
   await openPanel(page, 'changes');
   // The first ask lists the repositories.

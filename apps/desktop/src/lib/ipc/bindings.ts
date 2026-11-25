@@ -16,14 +16,13 @@ export const commands = {
 	 *  ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
 	 */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
+	/**  Every whitelisted setting that has a value, in one read at the app's start ([`settings_get`]). */
+	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
-	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-	 *  chat needs you") at once.
+	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
+	 *  from their next start on, the tray and the taskbar count at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
-	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
-	listProfiles: (options?: InvokeOptions) => typedError<Profile_Serialize[], IpcError>(__TAURI_INVOKE("list_profiles", undefined, options)),
 	/**  Sidebar rows (empty until sessions arrive in Phase 2). */
 	listSessions: (includeArchived: boolean, options?: InvokeOptions) => typedError<SessionListItem_Serialize[], IpcError>(__TAURI_INVOKE("list_sessions", { includeArchived }, options)),
 	/**
@@ -50,23 +49,46 @@ export const commands = {
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**
+	 *  Opens Explorer on the folder of the chats and settings (Settings, About). Only the user looks
+	 *  into it: nothing of it is listed or opened in the app.
+	 */
+	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
+	/**
+	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
+	 *  opens it as a file tab.
+	 */
+	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
+	/**
 	 *  Shows the native folder picker, modal to the calling window. Returns the chosen
 	 *  folder, or null when the user cancels. Nothing is recorded until `project_add`.
 	 */
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
+	/**
+	 *  The programs of Settings, About, in their order. Asked again each time the page opens; it starts
+	 *  nothing but `--version`.
+	 */
+	programsStatus: (options?: InvokeOptions) => typedError<ProgramRow_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("programs_status", undefined, options)),
+	/**
+	 *  Asks the build's feed for the newest version, the user's click on "Check for updates": one
+	 *  request. Refused before any request: `noFeed`, `devCdpActive`. Failed: `offline` (no answer, and
+	 *  why), `badFeed` (an answer that is not a feed's).
+	 */
+	appUpdateCheck: (options?: InvokeOptions) => typedError<UpdateInfo, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
 	/**  Bridge, pseudo console, running sessions and runtime warnings. */
 	runtimeStatus: (options?: InvokeOptions) => typedError<RuntimeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("runtime_status", undefined, options)),
-	/**  Every profile with its sign-in state (removed ones included, marked). */
+	/**
+	 *  Every account with its sign-in state (removed ones included, marked). The first read of a run
+	 *  also looks at the links an earlier one did not end (link.rs).
+	 */
 	profilesList: (options?: InvokeOptions) => typedError<ProfileView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("profiles_list", undefined, options)),
-	/**  Adds a profile (brief §5.2 steps 1-2). It needs a sign-in before sessions can start. */
-	profileCreate: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_create", { label, color }, options)),
 	/**
 	 *  Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
-	 *  docs/design/chat-structured.md §6), with the profile's environment in a Monolith-owned
+	 *  docs/design/chat-structured.md §6), with the account's environment in a Monolith-owned
 	 *  folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
-	 *  cancels it, `terminal_attach` re-attaches after a UI reload).
+	 *  cancels it, `terminal_attach` re-attaches after a UI reload). With `stopChats` the account's
+	 *  running chats end first; without it they refuse it (`sessionsRunning`).
 	 * 
 	 *  - `mode: browser` (the default flow): `claude auth login` without a console; the CLI
 	 *    opens the browser. `onEvents` gets `started`, then `exited`; `onOutput` stays silent
@@ -76,9 +98,10 @@ export const commands = {
 	 *    sign-in, `claude auth login` for a re-login).
 	 * 
 	 *  After the process ends, "Check sign-in" runs and its result arrives as
-	 *  `TerminalEvent::SignIn`. Nothing of the sign-in is recorded or parsed.
+	 *  `TerminalEvent::SignIn`, or as `linkEnded` with the reason it could not run. Nothing of the
+	 *  sign-in is recorded or parsed.
 	 */
-	profileLoginStart: (profileId: ProfileId, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("profile_login_start", { profileId, mode, cols, rows, onOutput, onEvents }, options)),
+	profileLoginStart: (profileId: ProfileId, mode: LoginMode, stopChats: boolean, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("profile_login_start", { profileId, mode, stopChats, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  "Check sign-in": `claude auth status` with the profile's environment. A login to
 	 *  another account than the pin shows `identityChanged` with its `pendingIdentity`
@@ -88,34 +111,37 @@ export const commands = {
 	 */
 	profileCheckSignIn: (profileId: ProfileId, acceptFingerprint: string | null, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_check_sign_in", { profileId, acceptFingerprint }, options)),
 	/**
-	 *  Detects the user's existing Claude Code login (`auth status` with CLAUDE_CONFIG_DIR
-	 *  unset). Only the CLI's output is read; nothing is stored.
+	 *  Signs the account out with `claude auth logout` (the user's click). The CLI also removes its
+	 *  MCP logins and plugin secrets; the UI says so first. With `stopChats` the account's chats end
+	 *  first; without it they refuse it (`sessionsRunning`). `stillSignedIn`: the CLI still reports a
+	 *  sign-in afterwards.
 	 */
-	profileAdoptDefaultDetect: (options?: InvokeOptions) => typedError<DefaultLoginView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default_detect", undefined, options)),
+	profileLogout: (profileId: ProfileId, stopChats: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_logout", { profileId, stopChats }, options)),
 	/**
-	 *  Records the existing login as the "default" profile, on the user's confirmation. It
-	 *  spawns with CLAUDE_CONFIG_DIR removed; Monolith never edits its settings files.
+	 *  Removes an account (brief §5.4): signed out first, then Monolith's folders for it and what is
+	 *  kept of it. The history stays readable when it has chats; the login of the user's own terminal
+	 *  is only forgotten (never signed out, its folder never deleted). `stopChats` as for a sign-out.
 	 */
-	profileAdoptDefault: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default", { label, color }, options)),
-	/**  Renames or recolours a profile. */
-	profileUpdate: (profileId: ProfileId, label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_update", { profileId, label, color }, options)),
+	profileRemove: (profileId: ProfileId, stopChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_remove", { profileId, stopChats }, options)),
 	/**
-	 *  Turns one of the profile's feature switches on or off (the user's click in Settings ›
-	 *  Accounts). "Show Claude's checklist" applies from each chat's next start; running chats
-	 *  keep what they started with. Refused with `profileRemoved` for a removed profile.
+	 *  Links an AI account: the CLI's own sign-in for a new folder; the account is stored when it
+	 *  worked. `onEvents` gets `started`, `exited`, then `linked` or `linkEnded`; `onOutput` the
+	 *  console's bytes (`mode: console`). Refused: `labelInvalid`, `labelTaken`, `programMissing`,
+	 *  `programTooOld`, `linkRunning`.
 	 */
-	profileSetFeature: (profileId: ProfileId, feature: ProfileFeature, on: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_feature", { profileId, feature, on }, options)),
+	profileLinkStart: (label: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_start", { label, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
-	 *  Logs the profile out with `claude auth logout` (the user's click). The CLI also
-	 *  removes the profile's MCP logins and plugin secrets; the UI says so first.
+	 *  The sign-in of a link again, in the same folder; one that still runs ends first (`Open again`,
+	 *  `Use a console`, `Try again`). `noLink`: the account was linked, or the link was cancelled.
 	 */
-	profileLogout: (profileId: ProfileId, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_logout", { profileId }, options)),
+	profileLinkRetry: (linkId: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<LinkStarted, CommandError_Serialize>(__TAURI_INVOKE("profile_link_retry", { linkId, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
-	 *  Removes a profile (brief §5.4): logout first, then Monolith's folders for it. The
-	 *  history stays readable when the profile has sessions; the default login is only
-	 *  forgotten (never logged out, its folder never deleted).
+	 *  Cancels a link: no account, no signed-in folder. `linkCleanupLater`: the folder could not be
+	 *  signed out or deleted now; the next start looks at it again.
 	 */
-	profileRemove: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_remove", { profileId }, options)),
+	profileLinkCancel: (linkId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_link_cancel", { linkId }, options)),
+	/**  The link in progress, for a window that was loaded again; null when there is none. */
+	profileLinkStatus: (options?: InvokeOptions) => typedError<PendingLinkView_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("profile_link_status", undefined, options)),
 	/**  Writes the user's typing (xterm.js `onData`, UTF-8 text) to the sign-in console. */
 	terminalWrite: (terminalId: string, data: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("terminal_write", { terminalId, data }, options)),
 	/**  Resizes the sign-in console (columns and rows of the view). */
@@ -356,16 +382,23 @@ export const commands = {
 	 */
 	sessionUsageView: (sessionId: SessionId, options?: InvokeOptions) => typedError<UsageViewReads, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId }, options)),
 	/**
-	 *  "Check plan usage": `get_usage`, only on that click (the CLI calls the plan-usage
-	 *  endpoint). Refused with `notRunning` while the chat has no process. Returns the
-	 *  profile's plan limits after the answer.
+	 *  The plan limits of every account that was not removed, as their chats last reported them; an
+	 *  account nothing was reported of is not in it. A read; nothing reaches a CLI.
 	 */
-	sessionCheckPlanUsage: (sessionId: SessionId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_check_plan_usage", { sessionId }, options)),
+	profilesLimits: (options?: InvokeOptions) => typedError<{ [key in ProfileId]: PlanLimits_Serialize }, CommandError_Serialize>(__TAURI_INVOKE("profiles_limits", undefined, options)),
 	/**
-	 *  A profile's plan limits as its chats last reported them (`rate_limit_event`, "Check
-	 *  plan usage"); empty when none did. A read; nothing reaches a CLI.
+	 *  Fresh figures for the account menu or the accounts' page the user opened: an account with a
+	 *  running chat is asked through it, at most once a minute; no process is started. What they
+	 *  answer arrives as `limits-changed`.
 	 */
-	profilePlanLimits: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_plan_limits", { profileId }, options)),
+	profilesLimitsRefresh: (profileIds: ProfileId[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profiles_limits_refresh", { profileIds }, options)),
+	/**
+	 *  "Check": the account's plan usage on the user's click, from a chat of it that runs, else from a
+	 *  process that only asks and ends. At most once a minute: sooner the record is returned as it is.
+	 *  Refused: `notSignedIn`, `signInRunning`, `profileRemoved`, `profileBusy`, `profileCap`,
+	 *  `policyVersionBlocked`, `usageUnavailable` (the CLI has no limits to report).
+	 */
+	profileLimitsCheck: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_limits_check", { profileId }, options)),
 	/**
 	 *  The read of an Extensions view (the Extensions tab, the Session popover) that the user
 	 *  opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
@@ -569,23 +602,13 @@ export const commands = {
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
 	/**  Opens Explorer on the worktree's folder. */
 	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
-	/**  The folder rules and the project defaults (a read). */
-	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
-	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  The account the last chat of each project started under (a read; a project without one is not
+	 *  in it). A removed account stays until its projects are used again; the UI skips it.
 	 */
-	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
-	/**
-	 *  Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
-	 *  `duplicatePattern` or `profileRemoved`; nothing is saved then.
-	 */
-	accountRulesSet: (rules: FolderRule_Deserialize[], options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_rules_set", { rules }, options)),
-	/**
-	 *  The kind of an account as the user confirms it, with the ZDR and HIPAA answers of an
-	 *  organization account. Returns the account's view.
-	 */
-	profileSetKind: (profileId: ProfileId, kind: AccountKind, zdr: boolean | null, hipaa: boolean | null, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_kind", { profileId, kind, zdr, hipaa }, options)),
+	projectAccounts: (options?: InvokeOptions) => typedError<{ [key in ProjectId]: ProfileId }, CommandError_Serialize>(__TAURI_INVOKE("project_accounts", undefined, options)),
+	/**  Renames an account. Refused: `labelInvalid`, `labelTaken`. */
+	profileRename: (profileId: ProfileId, label: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_rename", { profileId, label }, options)),
 	/**
 	 *  "Continue in a terminal…": the command lines that resume the chat in the user's own
 	 *  terminal, and whether Monolith's process still holds the conversation. A read; the UI
@@ -784,7 +807,7 @@ export const commands = {
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
 	/**
-	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
 	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
@@ -1083,11 +1106,13 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountChanged: makeEvent<AccountChanged, AccountChanged>("account-changed"),
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
 	browserProfilesChanged: makeEvent<BrowserProfilesChanged, BrowserProfilesChanged>("browser-profiles-changed"),
 	gitProfilesChanged: makeEvent<GitProfilesChanged, GitProfilesChanged>("git-profiles-changed"),
 	limitReset: makeEvent<LimitReset_Serialize, LimitReset_Deserialize>("limit-reset"),
+	limitsChanged: makeEvent<LimitsChanged, LimitsChanged>("limits-changed"),
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
@@ -1098,95 +1123,20 @@ export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#
 
 /* Types */
 /**
- *  Personal or organization: what the data-terms warnings of a later move depend on
- *  (profiles.md §3.4). The user confirms it; the plan only suggests one.
+ *  Emitted (event name `account-changed`) when an account was linked, renamed, checked, signed out
+ *  or removed, or its plan or expiry became known: the UI reads the accounts again.
  */
-export type AccountKind = "personal" | "organization";
-
-/**
- *  What Monolith knows about an account besides its sign-in. No e-mail, no organization
- *  name, no usage.
- */
-export type AccountMeta = AccountMeta_Serialize | AccountMeta_Deserialize;
-
-/**
- *  What Monolith knows about an account besides its sign-in. No e-mail, no organization
- *  name, no usage.
- */
-export type AccountMeta_Deserialize = {
-	/**
-	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
-	 *  `team`); `None` before any chat of the account ran.
-	 */
-	plan?: string | null,
-	/**  When a chat last reported it. */
-	planAt?: Timestamp | null,
-	/**
-	 *  The kind the user confirmed; `None` until then (an unknown kind counts as an
-	 *  organization wherever it matters).
-	 */
-	kind?: AccountKind | null,
-	/**
-	 *  Organization accounts: the organization uses zero data retention. `None`: not
-	 *  answered, or "I don't know".
-	 */
-	zdr?: boolean | null,
-	/**  Organization accounts: the organization is set up for HIPAA. `None` as for `zdr`. */
-	hipaa?: boolean | null,
+export type AccountChanged = {
+	profileId: ProfileId,
 };
 
-/**
- *  What Monolith knows about an account besides its sign-in. No e-mail, no organization
- *  name, no usage.
- */
-export type AccountMeta_Serialize = {
-	/**
-	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
-	 *  `team`); `None` before any chat of the account ran.
-	 */
-	plan: string | null,
-	/**  When a chat last reported it. */
-	planAt: Timestamp | null,
-	/**
-	 *  The kind the user confirmed; `None` until then (an unknown kind counts as an
-	 *  organization wherever it matters).
-	 */
-	kind: AccountKind | null,
-	/**
-	 *  Organization accounts: the organization uses zero data retention. `None`: not
-	 *  answered, or "I don't know".
-	 */
-	zdr: boolean | null,
-	/**  Organization accounts: the organization is set up for HIPAA. `None` as for `zdr`. */
-	hipaa: boolean | null,
-};
-
-/**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
- */
-export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
-
-/**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
- */
-export type AccountSettings_Deserialize = {
-	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
-	rules: FolderRule_Deserialize[],
-	/**  One per project at most; projects Monolith no longer knows are left out. */
-	projectDefaults: ProjectDefault[],
-};
-
-/**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
- */
-export type AccountSettings_Serialize = {
-	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
-	rules: FolderRule_Serialize[],
-	/**  One per project at most; projects Monolith no longer knows are left out. */
-	projectDefaults: ProjectDefault[],
+/**  A plan as the vendor's adapter maps its own word for it; nothing else reads that word. */
+export type AccountPlan = {
+	/**  The vendor's word ("max", "team_premium"). */
+	word: string,
+	/**  As people say it ("Max", "Team Premium"). */
+	label: string,
+	kind: PlanKind,
 };
 
 /**  The user's answer. */
@@ -1230,6 +1180,10 @@ export type AppInfo_Deserialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
 export type AppInfo_Serialize = {
@@ -1241,6 +1195,10 @@ export type AppInfo_Serialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
 /**  A startup problem shown in the status bar; the UI words it from `code`. */
@@ -1988,8 +1946,7 @@ export type CliInfo_Deserialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2011,8 +1968,7 @@ export type CliInfo_Serialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2233,37 +2189,6 @@ export type DataTables_Serialize = {
 	notes: PreviewNote[],
 	/**  The program that wrote it, when the file says (Parquet). */
 	createdBy: string | null,
-};
-
-/**  The user's existing login as found by detection (nothing is stored). */
-export type DefaultLoginView = DefaultLoginView_Serialize | DefaultLoginView_Deserialize;
-
-/**  The user's existing login as found by detection (nothing is stored). */
-export type DefaultLoginView_Deserialize = {
-	/**  signedIn means it can be adopted. */
-	signIn: SignInState,
-	message?: string | null,
-	loginExpiresAt?: Timestamp | null,
-	/**
-	 *  The folder the existing login uses when the user's environment persists
-	 *  CLAUDE_CONFIG_DIR; otherwise the CLI's default folder.
-	 */
-	configDirectory?: string | null,
-	alreadyAdopted: boolean,
-};
-
-/**  The user's existing login as found by detection (nothing is stored). */
-export type DefaultLoginView_Serialize = {
-	/**  signedIn means it can be adopted. */
-	signIn: SignInState,
-	message: string | null,
-	loginExpiresAt: Timestamp | null,
-	/**
-	 *  The folder the existing login uses when the user's environment persists
-	 *  CLAUDE_CONFIG_DIR; otherwise the CLI's default folder.
-	 */
-	configDirectory: string | null,
-	alreadyAdopted: boolean,
 };
 
 /**  `alert`, `confirm`, `prompt`, and leaving a page that asks to stay. */
@@ -3038,44 +2963,6 @@ export type FindRequest =
 { kind: "start"; text: string } | { kind: "next" } | { kind: "previous" } | 
 /**  Nothing is marked any more. */
 { kind: "stop" };
-
-/**
- *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
- *  unless the project has its own default or the draft picked another.
- */
-export type FolderRule = FolderRule_Serialize | FolderRule_Deserialize;
-
-/**
- *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
- *  unless the project has its own default or the draft picked another.
- */
-export type FolderRule_Deserialize = {
-	/**
-	 *  An absolute folder (`D:\work\**`): `*` stands for any part of one folder name, `**`
-	 *  for any number of folders, the folder itself included. Matched without case against
-	 *  the project's canonical folder.
-	 */
-	pattern: string,
-	profileId: ProfileId,
-	/**  Say so above the composer when a new chat here runs under another account. */
-	warn?: boolean,
-};
-
-/**
- *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
- *  unless the project has its own default or the draft picked another.
- */
-export type FolderRule_Serialize = {
-	/**
-	 *  An absolute folder (`D:\work\**`): `*` stands for any part of one folder name, `**`
-	 *  for any number of folders, the folder itself included. Matched without case against
-	 *  the project's canonical folder.
-	 */
-	pattern: string,
-	profileId: ProfileId,
-	/**  Say so above the composer when a new chat here runs under another account. */
-	warn: boolean,
-};
 
 /**  The state of a project's folder. */
 export type FolderState = { state: "ok" } | 
@@ -4712,6 +4599,11 @@ export type LimitReset_Serialize = {
 	notice: boolean,
 };
 
+/**  Emitted (event name `limits-changed`) when an account's record of its plan windows changed. */
+export type LimitsChanged = {
+	profileId: ProfileId,
+};
+
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
 export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
 
@@ -4770,8 +4662,36 @@ export type LineagePage_Serialize = {
 	more: boolean,
 };
 
+/**  Why a sign-in of a link ended without an account. */
+export type LinkEnd = 
+/**  The CLI reports no sign-in. */
+"notFinished" | 
+/**  Signed in, but not with a subscription. */
+"wrongKind" | 
+/**  Signed in with a method the organization's policy does not go with. */
+"refused" | 
+/**  The check could not run, or its result could not be stored; the message says why. */
+"failed";
+
 /**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
 export type LinkKind = "junction" | "symlink";
+
+/**  Where a link is. */
+export type LinkPhase = 
+/**  The CLI's sign-in runs in the browser. */
+"browser" | 
+/**  The CLI's sign-in runs in a console. */
+"console" | 
+/**  The sign-in ended and is being checked. */
+"checking" | 
+/**  The last sign-in ended without an account. */
+"ended";
+
+/**  What `profile_link_start` returns. */
+export type LinkStarted = {
+	linkId: string,
+	terminalId: string,
+};
 
 /**  A part of the lists that could not be read. */
 export type ListProblem = {
@@ -5411,10 +5331,10 @@ export type OptionsSaved_Serialize = {
 	message: string,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Deserialize = {
 	platform: string,
 	catalogReviewed: string,
@@ -5426,7 +5346,7 @@ export type Overview_Deserialize = {
 	diskUse: number,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Serialize = {
 	platform: string,
 	catalogReviewed: string,
@@ -5501,6 +5421,31 @@ export type PaneRect_Serialize = {
 export type ParentRef = {
 	id: string,
 	subject: string,
+};
+
+/**  The link in progress, for a window that was loaded again. */
+export type PendingLinkView = PendingLinkView_Serialize | PendingLinkView_Deserialize;
+
+/**  The link in progress, for a window that was loaded again. */
+export type PendingLinkView_Deserialize = {
+	linkId: string,
+	label: string,
+	phase: LinkPhase,
+	/**  The sign-in that runs (`terminal_attach`). */
+	terminalId?: string | null,
+	end?: LinkEnd | null,
+	message?: string | null,
+};
+
+/**  The link in progress, for a window that was loaded again. */
+export type PendingLinkView_Serialize = {
+	linkId: string,
+	label: string,
+	phase: LinkPhase,
+	/**  The sign-in that runs (`terminal_attach`). */
+	terminalId: string | null,
+	end: LinkEnd | null,
+	message: string | null,
 };
 
 /**  A repository whose profile is not in its settings yet. */
@@ -5602,17 +5547,28 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  Whose plan it is: what the lines about data terms and organizations depend on. */
+export type PlanKind = "personal" | "organization" | "unknown";
+
+/**  An account's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  An account's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
+	/**  The CLI goes on with extra usage: a window that is used up stops nothing. */
+	usingExtra?: boolean,
+	/**  When it last said so, or that it does not. */
+	extraAt?: Timestamp | null,
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  An account's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
+	/**  The CLI goes on with extra usage: a window that is used up stops nothing. */
+	usingExtra: boolean,
+	/**  When it last said so, or that it does not. */
+	extraAt: Timestamp | null,
 };
 
 /**  One plan window as a chat of the profile last reported it. */
@@ -5972,41 +5928,6 @@ export type PreviewNoteCode =
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
-/**  A feature switch the user can set per profile ([`profile_set_feature`]). */
-export type ProfileFeature = "checklist";
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures = ProfileFeatures_Serialize | ProfileFeatures_Deserialize;
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Deserialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist?: boolean,
-};
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Serialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist: boolean,
-};
-
 /**
  *  A Monolith profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
  *  adopted default login.
@@ -6038,6 +5959,8 @@ export type ProfileView_Deserialize = {
 	signIn: SignInState,
 	/**  Why the sign-in is not usable, or what changed. */
 	message?: string | null,
+	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
+	wrongKind: boolean,
 	/**
 	 *  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
 	 *  B2 CLN-13).
@@ -6062,10 +5985,8 @@ export type ProfileView_Deserialize = {
 	 *  adopted default login): the UI asks before it opens the sign-in terminal.
 	 */
 	reloginReplacesSystemLogin: boolean,
-	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
-	account: AccountMeta_Deserialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Deserialize,
+	/**  The plan the CLI last named (accounts.rs). */
+	plan?: AccountPlan | null,
 };
 
 /**  One profile as the UI shows it. */
@@ -6075,6 +5996,8 @@ export type ProfileView_Serialize = {
 	signIn: SignInState,
 	/**  Why the sign-in is not usable, or what changed. */
 	message: string | null,
+	/**  With `signIn: mismatch`: signed in with an API key, not a subscription. */
+	wrongKind: boolean,
 	/**
 	 *  `loginExpiresAt` from the last check (the login can end up to ~3 days earlier,
 	 *  B2 CLN-13).
@@ -6099,10 +6022,8 @@ export type ProfileView_Serialize = {
 	 *  adopted default login): the UI asks before it opens the sign-in terminal.
 	 */
 	reloginReplacesSystemLogin: boolean,
-	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
-	account: AccountMeta_Serialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Serialize,
+	/**  The plan the CLI last named (accounts.rs). */
+	plan: AccountPlan | null,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -6141,7 +6062,41 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type ProgramId = "claude" | "git" | "gh" | "glab";
+
 export type ProgramKind = "hook" | "config";
+
+export type ProgramRow = ProgramRow_Serialize | ProgramRow_Deserialize;
+
+export type ProgramRow_Deserialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version?: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required?: string | null,
+	path?: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+};
+
+export type ProgramRow_Serialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required: string | null,
+	path: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+};
+
+export type ProgramState = "ok" | 
+/**  Not found. */
+"missing" | 
+/**  Found, but older than `required`. */
+"old" | 
+/**  Found, but it does not say its version. */
+"silent";
 
 export type Progress = {
 	phase: Phase,
@@ -6153,12 +6108,6 @@ export type Progress = {
 export type ProjectBrowserProfile = {
 	project: ProjectId,
 	profile: BrowserProfileId,
-};
-
-/**  A project's own default account for new chats. */
-export type ProjectDefault = {
-	projectId: ProjectId,
-	profileId: ProfileId,
 };
 
 export type ProjectId = string;
@@ -7649,21 +7598,27 @@ export type SettingKey =
  */
 "ui.keymap" | 
 /**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
+ *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
+ *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
  */
-"ui.defaultProfile" | 
+"chat.defaultPermission" | 
 /**
- *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+ *  "Thinking summaries": `false` (the default) or `true`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
 "chat.thinkingSummaries" | 
 /**
- *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
- *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
+ *  "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
+ *  task tools while it is on.
  */
-"chat.showCostEstimate" | 
+"chat.checklist" | 
+/**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
+"chat.archiveAfterDays" | 
+/**  "Pull": "rebase" (the default) or "merge". */
+"git.pull" | 
+/**  "Fetch in the background": `false` (the default) or `true`. */
+"git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
@@ -7696,14 +7651,7 @@ export type SettingKey =
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
  *  on; Quit is in the tray menu and the palette.
  */
-"window.keepInTray" | 
-/**
- *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
- *  "merge". A branch's own `branch.<name>.rebase` wins.
- */
-"git.pull" | 
-/**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
-"git.backgroundFetch";
+"window.keepInTray";
 
 /**  One extension switch a settings file sets (never `.claude.json`). */
 export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
@@ -8278,6 +8226,13 @@ export type TerminalEvent_Deserialize =
 { type: "exited"; exitCode?: number | null } | 
 /**  The sign-in check that runs after the process ended. */
 { type: "signIn"; profile: ProfileView_Deserialize } | 
+/**  A link's sign-in worked: the account is stored (link.rs). */
+{ type: "linked"; profile: ProfileView_Deserialize } | 
+/**
+ *  A link's sign-in ended without an account, or the check of a sign-in could not run
+ *  (`failed`; `message` says why).
+ */
+{ type: "linkEnded"; code: LinkEnd; message?: string | null } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped).
@@ -8297,6 +8252,13 @@ export type TerminalEvent_Serialize =
 { type: "exited"; exitCode: number | null } | 
 /**  The sign-in check that runs after the process ended. */
 { type: "signIn"; profile: ProfileView_Serialize } | 
+/**  A link's sign-in worked: the account is stored (link.rs). */
+{ type: "linked"; profile: ProfileView_Serialize } | 
+/**
+ *  A link's sign-in ended without an account, or the check of a sign-in could not run
+ *  (`failed`; `message` says why).
+ */
+{ type: "linkEnded"; code: LinkEnd; message: string | null } | 
 /**
  *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
  *  after the reconnect (`None` when the reconnect failed or the chat stopped).
@@ -8520,6 +8482,16 @@ export type UndoOff = "nothing" |
 export type UndoView = {
 	kind: string,
 	label: string,
+};
+
+/**  What the feed says is newest. */
+export type UpdateInfo = {
+	current: string,
+	latest: string,
+	/**  `latest` is newer than `current`. */
+	newer: boolean,
+	/**  Where it is downloaded from. */
+	page: string,
 };
 
 /**  One server's answer from "Check for updates". */

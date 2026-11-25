@@ -126,36 +126,18 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
   - the Activity tab's Checklist section ("Checklist 1/3", items "#2 Fixing the bug");
   - the activity line's "Checklist 1/3" chip, which expands the list above the line; it replaces the sticky todo card (ux-audit P2-2);
   - the Todos tab, listed only while there is a list.
-  With no list, the section explains why: with the account's switch off, where to turn it on (a Settings button); with the switch on and the running process started without the tools (`processStarted.checklist: false`), that it applies when the chat starts next.
-- **"Show Claude's checklist" (D7 (3), L17).** It is a per-profile switch, off by default, stored as `profile.features.<id>` (`ProfileFeatures { checklist }`, `ProfileView.features`). The user sets it with the switches in Settings › Accounts.
-  - IPC: `profile_set_feature(profileId, feature: "checklist", on) -> ProfileView` (ACL list; `profileRemoved` for a removed profile). At start the desktop hands every profile's switches to the adapter (`ClaudeAdapter::set_checklist`), and each structured launch reads them, so a change applies from each chat's next start.
+  With no list, the section explains why: with the setting off, where to turn it on (a Settings button); with the switch on and the running process started without the tools (`processStarted.checklist: false`), that it applies when the chat starts next.
+- **The checklist.** It is the setting `chat.checklist` ("Checklist" in Settings › General), one switch for every account, on by default; `settings::hand_to_chats` gives it to the adapter at the app's start and whenever it changes.
+  - Each structured launch reads it (`ClaudeAdapter::set_checklist`), so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
   - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one.
   - `processStarted.checklist` says whether the process started with the tools.
 - **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-chip`, `activity-checklist-off`, `settings-checklist`.
 - **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.
 
-## Aggregates (W3-01b)
+## Across chats
 
-Spec: roadmap W3-01b, mapped onto W3-13's layout (the chat header row is gone; the chat tab in the title bar carries the chat's state and badges). No new event kind and no new IPC command; the UI reads what each chat's activity part already holds.
-
-- **One number per chat.** `lib/activity/aggregates.ts` (pure): `chatBackground` is a chat's CLI live set (`running`; ambient tasks are not listed in it) plus its pending wakeups and crons (`scheduled`); `total` is their sum and `counts` the activity line's list ("2 agents · 1 command · 1 scheduled", `backgroundCounts`). So every aggregate matches the chat's activity line and its Activity tab's header, and nothing is counted from start and end pairs (brief §8.5): a `taskStarted` the set does not list yet, or a `taskEnded` the set still lists, changes no number.
-- **Selectors.** `sessions.activity.backgroundOf(id)` (one chat) and `sessions.activity.appWide` (every chat with work, and the sum). W3-11's status bar reads `appWide.total`.
-- **Where it shows.**
-
-  | Place | Slot | What |
-  |---|---|---|
-  | Chat row (sidebar) | `CHAT_ROW_SLOTS.trailing` `background` | `RunningChip`: a 12 px glyph and the number (layers while a task runs, an alarm clock when only jobs wait); the counts in its tooltip and label ("In the background: 2 agents · 1 command") |
-  | Collapsed project | `PROJECT_COUNTS` `background` | `ProjectRunning`: the sum of its chats' numbers ("3 in the background"), beside W2-07b's state counts; collapsed only, like them, since the rows show their own when expanded |
-  | Chat tab (title bar) | `HEADER_BADGES` `background` | `RunningChip`, the old header's "N running" chip |
-  | State icon (chat tab, chat row, popover) | `StateIcon` `background` | the old header's "Background" pill: an idle chat whose work runs on shows a breathing ring in the working colour, named "Background". Working, needs you, failed, interrupted and a result not yet seen keep their own icon (`showsBackground`) |
-  | Title bar | `TITLEBAR_BADGES` `background`, before the Inbox | `RunningPopover`: a glyph and the app-wide number, shown only while it is above 0 (ui-v2 §2.7); its popover (`RunningList`) per chat, most recently active first |
-
-- **The popover.** Each chat's line (state, title, project) opens it with its agents (`ui.openAgents`). Under it, the tasks of its live set as a tree (`liveRows`: the registry's facts when it knows the task running, else the set's own row without Stop), each with **Show in chat** (opens the chat, then W3-01a's `reveal`) and **Stop**, then its pending jobs (display only; "Ask to cancel" stays in the Activity tab). Stop is W3-01a's `stopFromRow`: a command or watcher stops on the click; an agent's, workflow's or cloud session's asks on its row first (the same store question, `rowConfirm`, as the Activity tab's) and only "Stop" there writes `stop_task`. A question the popover opened goes when it closes; the popover closes when the last work ends.
-- **C5.** No count, tooltip or popover row names an account or offers one: the popover names chats and projects only (`c5.test.ts` scans the four components; `aggregates.test.ts` renders them).
-- **A chat this run did not attach.** Counts come from the chats whose events this run attached: every process of a run is started or resumed from an attached chat (a start, a send, a branch), so in practice every running chat. A webview reload (dev) drops that state: a chat that still runs shows no number until it is opened again.
-- **Dev mocks:** `run` (`dev/mocks/running.ts`: mr1 in loontail-launcher with a background agent, a dev server and a cron after its turn) and the dev-mock flag `attach:<id>` (a chat this run opened earlier). The numbers, glyphs and the popover go with SH-2 and AI-2, so they have no scenes any more.
-- **Tests:** `lib/activity/aggregates.test.ts`; the slot orders in `slots/slots.test.ts` and `components/sidebar/state.test.ts`.
+The counts of W3-01b (chat rows, projects, the chat's tab, the title bar's popover) went with the redesign: a chat's mark says whether its turn or its agents run (`attention/marks.ts`, `sessions.activity.agentsRunning(id)`, from the CLI's live set), the Agents button of the right panel whether anything of it runs (`components/shell/panels/marks.ts`), and the Inbox lists what runs in every chat (AI-3). Nothing is counted from start and end pairs (brief §8.5). A chat whose events this run did not attach shows its stored state until it is opened.
 
 ## fake-claude
 

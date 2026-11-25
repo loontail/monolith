@@ -6,7 +6,7 @@
 import { contrast, parseHex, type Rgb } from './palette';
 
 /** AI accounts, in the order new ones take them. White letters read on every one. */
-export const ACCOUNT_COLORS: readonly string[] = [
+export const AVATAR_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue
   '#108178', // teal

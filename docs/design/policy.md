@@ -102,8 +102,7 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 
 ## UI
 
-- Title bar: the Policy badge (`components/policy/PolicyBadge.svelte`, title-bar slot `policy`) for the open chat's account and folder, or the home composer's account and folder. Amber when keys are in force, red when blocked, grey when policy may apply. Its popover (`PolicyDetails.svelte`) lists each source (kind, location, "Managed by your organization" or "Your settings") with its keys and what they turn off, the unreadable sources, and the "policy may apply" note. No actions, no other account (C5; vitest).
-- Settings › Accounts: the same badge per account (`AccountPolicyBadge.svelte`, account-row slot `components/accounts/slots.ts`, `ACCOUNT_ROW_BADGES`), for the account in any folder.
+- Settings › AI accounts: the account's "Organization rules" card (`$lib/policy/model.ts` `orgRules`), for the account in any folder; there are no badges.
 - Mode menu (`OptionChips.svelte`, `autoPolicy`): Auto disabled with "Turned off by policy"; a chat whose stored mode is Auto shows Manual.
 - Cards (`cards/model.ts` `optionGroups(request, { rulesOff })`): options that save rules left out, with "Options that save rules are turned off by policy."
 - Refusal card: `policyVersionBlocked` → "Blocked by your organization's policy", no action.

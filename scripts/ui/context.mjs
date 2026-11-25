@@ -140,25 +140,9 @@ export const scenes = {
     await page.locator('[data-usage-tab] [data-effort-line]').scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
-  'usage-tab-limits-past': mock('demo,usage-past,open:m1,panel:context=usage', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
-  'usage-tab-limits-none': mock('demo,usage-none,open:m1,panel:context=usage', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
-  'usage-tab-limits': mock('demo,open:m1,panel:context=usage', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-check-plan-usage]').scrollIntoViewIfNeeded();
-    await page.locator('[data-check-plan-usage]').click();
-    await pause(page, 1000);
-  }),
   // The folders a chat was given besides its own.
   'context-folders': mock('folders,open:m2,panel:context', async (page) => {
-    await page.locator('[data-panel="context"] [data-panel-tab="folders"]').click();
+    await page.locator('[data-panel="context"]').getByRole('tab', { name: 'Folders' }).click();
     await pause(page, 700);
   }),
 };

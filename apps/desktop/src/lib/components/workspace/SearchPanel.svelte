@@ -104,7 +104,7 @@
     const el = input;
     if (!el) return;
     const asked = takeFocusRequest();
-    const clicked = focusable && el.closest('[data-context-panel]')?.contains(document.activeElement);
+    const clicked = focusable && el.closest('[data-panel]')?.contains(document.activeElement);
     focusable = false;
     if (!asked && !clicked) return;
     el.focus();
@@ -360,7 +360,7 @@
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key ? 0 : -1}
-        title={t('quickOpen.atLine', { line: row.line.line })}
+        title={t('search.atLine', { line: row.line.line })}
         data-row-key={row.key}
         onfocus={() => (focused = row.key)}
         onclick={() => openLine(row.file, row.line, false)}

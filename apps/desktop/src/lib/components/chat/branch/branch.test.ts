@@ -12,11 +12,8 @@ import { branch } from '$lib/i18n/en/branch';
 import type { LineageLink } from '$lib/runtime/types';
 import { REFUSAL_CODES, refusalOf } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { chat } from '$lib/testing';
-import BranchGlyph from './BranchGlyph.svelte';
 import dialogSource from './BranchDialog.svelte?raw';
 import itemSource from './BranchItem.svelte?raw';
-import glyphSource from './BranchGlyph.svelte?raw';
 import dividerSource from '../LineageDivider.svelte?raw';
 import storeSource from '$lib/stores/branch.svelte.ts?raw';
 import lineageSource from '$lib/chat/lineage.ts?raw';
@@ -90,28 +87,6 @@ describe('lineage dividers (W3-12)', () => {
 });
 
 describe('the sidebar glyph and Branch from here (W3-12)', () => {
-  it('marks a branch with its parent in the tooltip and the accessible text', () => {
-    const fork = {
-      parent: 'p1',
-      parentProfile: 'work1234',
-      parentVendorSession: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e',
-      forkPointSeq: 3,
-      parentTitle: 'Fix login bug',
-      kind: 'branch' as const,
-      at: 1,
-      failed: false,
-    };
-    const html = show(BranchGlyph, { item: chat('b1', 'p', { fork }) });
-    expect(html).toContain('data-branch-glyph');
-    expect(html).toContain('title="Branched from “Fix login bug”"');
-    expect(text(html)).toBe('Branched from “Fix login bug”');
-    expect(show(BranchGlyph, { item: chat('c1', 'p') })).not.toContain('data-branch-glyph');
-    // W4-09's copies get their own mark.
-    expect(
-      show(BranchGlyph, { item: chat('c2', 'p', { fork: { ...fork, kind: 'account' } }) }),
-    ).not.toContain('data-branch-glyph');
-  });
-
   it('offers Branch from here only on the bubble it is given to', () => {
     const item = new UserItem('k1', 1, 'try this', [], false);
     const offered = show(UserBubble, { item, onBranch: () => {} });
@@ -124,7 +99,6 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
   const sources: Record<string, string> = {
     'BranchDialog.svelte': dialogSource,
     'BranchItem.svelte': itemSource,
-    'BranchGlyph.svelte': glyphSource,
     'LineageDivider.svelte': dividerSource,
     'stores/branch.svelte.ts': storeSource,
     'stores/lineage.svelte.ts': lineageStoreSource,
@@ -133,7 +107,7 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
 
   it('never picks, lists or switches an account', () => {
     const switching =
-      /setDefaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|AccountChip|accounts\.(live|list|views)|profileId:/u;
+      /pickAccount|linkAccount|accounts\.(live|list|views|resolve|openLink|signInAgain)|AccountMenu|AccountChip|profileId:/u;
     for (const [path, source] of Object.entries(sources)) expect(source, path).not.toMatch(switching);
     // The request names the chat and the message, never an account.
     expect(storeSource).toMatch(/sessions\.branch\(request\.sourceId, request\.fromItem, onEvents\)/u);

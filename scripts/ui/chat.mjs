@@ -203,11 +203,6 @@ export const scenes = {
     await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 600);
   }),
-  'branch-sidebar': mock('demo,branched,open:m7', async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-chat-row-wrap="m7"]').hover();
-    await pause(page, 900);
-  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await renameChat(page);
     await pause(page, 300);
