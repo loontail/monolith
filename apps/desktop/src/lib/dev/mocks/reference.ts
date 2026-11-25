@@ -15,7 +15,7 @@ import { opt, pickable, request, ruleSuggestion } from './cards';
 import { REFERENCE_PICKED } from './referenceFiles';
 import type { MockArea } from './registry';
 import { Script } from './script';
-import { initScript } from './session';
+import { initScript, type InitServers } from './session';
 import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 
@@ -624,13 +624,24 @@ function currency(): InteractionRequest {
   );
 }
 
+/**
+ * The MCP servers of atlas's chats, as the picture's Context has them: the database wants its
+ * sign-in again (the amber dot on the Context button), a plugin's server failed.
+ */
+const ATLAS_SERVERS: InitServers = [
+  { name: 'issue-tracker', status: 'connected' },
+  { name: 'browser', status: 'connected' },
+  { name: 'database', status: 'needs-auth' },
+  { name: 'plugin:ui-kit:design-bridge', status: 'failed' },
+];
+
 /** A chat whose process runs: its history ends `secondsAgo`. */
 function running(world: MockWorld, id: string): MockSession {
   const s = world.session(world.chat(id));
   s.running = true;
   s.options = { ...s.options, model: 'opus', effort: 'medium', permissionMode: 'default' };
   const project = world.project(s.chat.projectId)?.path ?? '';
-  s.record(initScript(id, true, project));
+  s.record(initScript(id, true, project, s.chat.projectId === ATLAS ? ATLAS_SERVERS : undefined));
   return s;
 }
 
