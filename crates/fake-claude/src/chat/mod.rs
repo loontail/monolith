@@ -93,8 +93,9 @@
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
 //! call; with `oneshot` it fires once, like a wakeup), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
-//! `diskfull` (`system/session_writes_lost`), `hookrun`, `hookflood` and `hookfails` (hook
-//! runs as the stream reports them, with `--include-hook-events`), `skill` (a Skill call), `mcpcall` (a call
+//! `diskfull` (`system/session_writes_lost`), `hookrun`, `hookflood`, `hookfails` and
+//! `hookidle` (hook runs as the stream reports them, with `--include-hook-events`; the last
+//! while the chat is idle), `skill` (a Skill call), `mcpcall` (a call
 //! of the plugin MCP server's `search` tool; an unknown-tool error unless that server is
 //! connected), `autodeny` and
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
@@ -358,6 +359,8 @@ struct Chat {
     live_tasks: Vec<Value>,
     /// Pending wakeups (`wakeup`): they fire while the chat is idle (`work.rs`).
     wakeups: Vec<scenarios::Wakeup>,
+    /// Hooks that run while the chat is idle (`hookidle`).
+    idle_hooks: Option<scenarios::IdleHooks>,
     /// `FAKE_CLAUDE_RESUME_EMPTY_RESULT`: the first turn still owes the empty result.
     empty_result: bool,
     /// `initialize` declared `perTaskStopAffordance: true`: an interrupt spares background
@@ -496,6 +499,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         running: None,
         live_tasks: Vec::new(),
         wakeups: Vec::new(),
+        idle_hooks: None,
         per_task_stop: false,
         empty_result: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
@@ -677,11 +681,12 @@ impl Chat {
     /// When the idle loop has something to do on its own: a background agent's progress or
     /// end, or a wakeup.
     fn next_due(&self) -> Option<Instant> {
-        [self.background_due(), self.wakeup_due()].into_iter().flatten().min()
+        [self.background_due(), self.wakeup_due(), self.idle_hook_due()].into_iter().flatten().min()
     }
 
     /// What is due now: background agents first (their end turns), then one wakeup.
     fn on_due(&mut self) {
+        self.run_idle_hook();
         self.finish_background(false);
         if self.queue.is_empty() && self.wakeup_due().is_some_and(|d| d <= Instant::now()) {
             self.fire_wakeup();

@@ -758,7 +758,10 @@ impl ChatShared {
         let mut fork_failed = false;
         {
             let mut st = lock(&self.state);
-            st.last_activity = ts;
+            // Hooks that run in an idle chat keep its process up no longer.
+            if !stream::hooks::is_frame(&v) {
+                st.last_activity = ts;
+            }
             for sig in &mapped.signals {
                 match sig {
                     Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {

@@ -41,6 +41,7 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
+pub(super) use hooks::IdleHooks;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -163,6 +164,9 @@ impl Chat {
         }
         if lower.contains("hookflood") || lower.contains("hookfails") {
             self.hook_flood(lower.contains("hookfails"));
+        }
+        if lower.contains("hookidle") {
+            self.hooks_while_idle();
         }
         if lower.contains("skill") {
             self.skill(acc, notes)?;

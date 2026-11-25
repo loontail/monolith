@@ -44,6 +44,15 @@ impl Run<'_> {
         self.frame("hook_started", uuid)
     }
 
+    /// What a hook that still runs has printed.
+    pub fn progress(&self, uuid: String, stdout: &str) -> Value {
+        let mut v = self.frame("hook_progress", uuid);
+        v["output"] = json!(stdout);
+        v["stdout"] = json!(stdout);
+        v["stderr"] = json!("");
+        v
+    }
+
     /// `outcome` is `success`, `error` or `cancelled`.
     pub fn response(&self, uuid: String, outcome: &str, exit_code: Option<i32>, stdout: &str, stderr: &str) -> Value {
         let mut v = self.frame("hook_response", uuid);

@@ -184,7 +184,7 @@ fn position(frames: &[Value], what: &str, pred: impl Fn(&Value) -> bool) -> usiz
     frames.iter().position(pred).unwrap_or_else(|| panic!("no {what} in {frames:#?}"))
 }
 
-/// The `hookrun`, `hookflood` and `hookfails` scenarios, with and without the flag.
+/// The `hookrun`, `hookflood`, `hookfails` and `hookidle` scenarios, with and without the flag.
 #[test]
 fn hook_scenarios_follow_the_flag() {
     let dirs = Dirs::new();
@@ -222,10 +222,24 @@ fn hook_scenarios_follow_the_flag() {
     chat.result();
     let fails = chat.seen.iter().filter(|v| v["hook_id"].as_str().is_some_and(|i| i.starts_with("fail-"))).count();
     assert_eq!(fails, 2 * 1200);
+
+    // Runs of an idle chat, after its turn.
+    chat.user("hookidle please", None);
+    chat.result();
+    for _ in 0..2 {
+        let frame = chat.wait("an idle hook", |v| v["hook_event"] == "FileChanged");
+        assert_eq!(frame["subtype"], "hook_started");
+        let id = frame["hook_id"].clone();
+        for next in ["hook_progress", "hook_response"] {
+            let frame = chat.wait(next, |v| v["hook_event"] == "FileChanged");
+            assert_eq!((&frame["subtype"], &frame["hook_id"]), (&json!(next), &id));
+            assert!(frame["output"].as_str().unwrap().contains("fake-hook-output"));
+        }
+    }
     chat.finish();
 
     let mut off = Chat::start(&dirs, &[], &[]);
-    off.user("hookrun hookflood", None);
+    off.user("hookrun hookflood hookidle", None);
     off.result();
     assert_eq!(count(&off.finish(), hooks), 0);
 }

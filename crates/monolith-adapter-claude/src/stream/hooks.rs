@@ -120,6 +120,12 @@ impl RunOutcome {
     }
 }
 
+/// Whether a stdout line reports a hook run. Hooks run in an idle chat too (a watched file, an
+/// asynchronous one that reports later), so these lines are no sign of its work.
+pub fn is_frame(v: &Value) -> bool {
+    s(v, "type") == Some("system") && s(v, "subtype").is_some_and(|t| t.starts_with("hook_"))
+}
+
 /// A one-line field of a frame, cleaned, at most `max` characters.
 fn field(v: &Value, key: &str, max: usize) -> Option<String> {
     let text = clean_line(truncate(s(v, key)?, MAX_LINE_BYTES).0, MAX_LINE_BYTES);
@@ -366,6 +372,21 @@ mod tests {
         let progress =
             json!({ "type": "system", "subtype": "hook_progress", "hook_id": "h1", "hook_name": "x", "stdout": "y" });
         assert!(m.map(&progress, Timestamp(150)).events.is_empty());
+    }
+
+    #[test]
+    fn a_hook_frame_is_told_from_the_chats_own_lines() {
+        assert!(is_frame(&started("h", "Stop")) && is_frame(&response("h", "Stop", "success", None)));
+        assert!(is_frame(&json!({ "type": "system", "subtype": "hook_progress" })));
+        for other in [
+            json!({ "type": "system", "subtype": "init" }),
+            json!({ "type": "system" }),
+            json!({ "type": "hook_started", "subtype": "hook_started" }),
+            json!({ "type": "result", "subtype": "success" }),
+            json!(null),
+        ] {
+            assert!(!is_frame(&other), "{other}");
+        }
     }
 
     #[test]

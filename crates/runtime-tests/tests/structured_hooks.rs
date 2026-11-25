@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Mutex, Once};
+use std::time::Duration;
 
 use common::chat::*;
 use common::*;
@@ -174,6 +175,24 @@ async fn a_flood_is_counted_and_every_failure_is_kept() {
     assert_eq!(fails.iter().filter(|p| p["outcome"] == "failed").count(), 1200);
     assert_eq!(of(&rec.seen[from..], EventKind::HookProblem).len(), 1200);
     stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// Hooks that run in an idle chat are kept, and its process ends in spite of them: the idle
+/// ceiling counts from the chat's own last line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hooks_of_an_idle_chat_do_not_move_its_idle_ceiling() {
+    let h = Harness::new(Options { chat_idle_exit: Some(Duration::from_millis(1500)), ..Options::default() }).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    turn(&chat, &mut rec, "hookidle").await;
+    // A run every 200 ms, for longer than this waits.
+    rec.wait_from(from, "the idle ceiling", |e| is_other(e, "idleExit")).await;
+    assert!(of(&rec.seen[from..], EventKind::HookRun).iter().any(|p| p["name"] == "FileChanged:notes.md"));
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!((&exit.payload["idleExit"], &exit.payload["exitCode"]), (&json!(true), &json!(0)));
+    rec.wait_from(from, "exited", |e| state(e, "exited") && e.payload["reason"] == "idle").await;
+    chat.terminate().await.unwrap();
 }
 
 /// The fake reports the bridge's `Elicitation` hook like any other; nothing of it is kept,
