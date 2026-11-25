@@ -47,6 +47,7 @@ pub mod blame;
 pub mod blob;
 pub mod checkout;
 pub mod checks;
+pub mod clis;
 pub mod config;
 pub mod conflicts;
 pub mod credential;
