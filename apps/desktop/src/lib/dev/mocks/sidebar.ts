@@ -21,8 +21,6 @@ export interface MockChat {
   title: string;
   status: SessionStatus;
   minutesAgo: number;
-  /** A chat from the terminal days (read-only now). */
-  transport?: 'pty' | 'streamJson';
   /** An app exit cut its turn (the startup pass); its status is `exited`. */
   interrupted?: boolean;
   /** A chat in a Monolith worktree (mocks/worktrees.ts). */
@@ -83,7 +81,6 @@ export const CHATS: MockChat[] = [
     title: 'Update the release checklist',
     status: { state: 'exited' },
     minutesAgo: 50,
-    transport: 'pty',
   },
 ];
 
@@ -102,7 +99,6 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: chat.worktreeId ?? null,
-      transport: chat.transport ?? 'streamJson',
       // A Claude Code session id to copy (W3-08); a placeholder, not a real one.
       vendorSessions: [
         {
@@ -128,6 +124,12 @@ export function listItem(
     bypass: chat.bypass === true,
   };
 }
+
+/** What the core answers while its database is locked. */
+const locked = () => ({
+  status: 'error' as const,
+  error: { kind: 'storage' as const, message: 'The database is locked' },
+});
 
 const MANY_PROJECTS = 60;
 const MANY_CHATS = 2000;
@@ -161,7 +163,7 @@ export const sidebar: MockArea = {
   flags: {
     many: '60 projects with 2,000 chats besides the demo ones, every project expanded',
     'chats-slow': 'the chats never come',
-    'chats-fail': 'the chats cannot be read',
+    'lists-locked': 'the chats and projects cannot be read the first time',
   },
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
@@ -174,23 +176,25 @@ export const sidebar: MockArea = {
     world.chats.push(...chats);
     for (const { id } of world.projects) ui.expanded.add(id);
   },
-  api: (world) => ({
-    listSessions: async () => {
-      if (world.flags.has('chats-slow')) return new Promise(() => {});
-      if (world.flags.has('chats-fail'))
-        return { status: 'error', error: { kind: 'storage', message: 'database is locked' } };
-      return okData(
-        world.chats.map((c) =>
-          listItem(
-            c,
-            world.views,
-            world.now,
-            world.project(c.projectId)?.path,
-            world.sessions.get(c.id)?.cards.length ?? 0,
-          ),
-        ) as SessionListItem_Serialize[],
-      );
-    },
-    projectsList: async () => okData(world.projects),
-  }),
+  api: (world) => {
+    const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    return {
+      listSessions: async () => {
+        if (world.flags.has('chats-slow')) return new Promise(() => {});
+        if (refuses.delete('chats')) return locked();
+        return okData(
+          world.chats.map((c) =>
+            listItem(
+              c,
+              world.views,
+              world.now,
+              world.project(c.projectId)?.path,
+              world.sessions.get(c.id)?.cards.length ?? 0,
+            ),
+          ) as SessionListItem_Serialize[],
+        );
+      },
+      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+    };
+  },
 };

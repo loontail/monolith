@@ -161,68 +161,8 @@ export type ToolEvent =
     }
   | { type: 'todos'; todos: Todo[]; source: TodoSource };
 
-function toolKind(raw: string | null, name: string): ToolKind {
-  if (raw && TOOL_KINDS.includes(raw as ToolKind)) return raw as ToolKind;
-  // Older transports send no kind: the documented tool names.
-  switch (name) {
-    case 'Read':
-    case 'NotebookRead':
-      return 'read';
-    case 'Edit':
-    case 'MultiEdit':
-    case 'NotebookEdit':
-      return 'edit';
-    case 'Write':
-      return 'write';
-    case 'Bash':
-    case 'PowerShell':
-      return 'bash';
-    case 'Grep':
-    case 'Glob':
-    case 'LS':
-      return 'search';
-    case 'WebFetch':
-    case 'WebSearch':
-      return 'web';
-    case 'Task':
-    case 'Agent':
-      return 'task';
-    case 'TodoWrite':
-      return 'todo';
-    case 'ExitPlanMode':
-      return 'plan';
-    case 'AskUserQuestion':
-      return 'question';
-    case 'Workflow':
-      return 'workflow';
-    case 'Skill':
-      return 'skill';
-    case 'SendMessage':
-      return 'message';
-    case 'ScheduleWakeup':
-    case 'CronCreate':
-    case 'CronDelete':
-    case 'CronList':
-    case 'RemoteTrigger':
-      return 'schedule';
-    case 'EnterWorktree':
-    case 'ExitWorktree':
-      return 'worktree';
-    case 'ListAgents':
-      return 'agents';
-    case 'PushNotification':
-      return 'notify';
-    case 'ReportFindings':
-      return 'findings';
-    case 'TaskCreate':
-    case 'TaskUpdate':
-    case 'TaskList':
-    case 'TaskGet':
-      return 'checklist';
-    default:
-      if (name.startsWith('SendToProject')) return 'message';
-      return name.startsWith('mcp__') ? 'mcp' : 'other';
-  }
+function toolKind(raw: string | null): ToolKind {
+  return raw && TOOL_KINDS.includes(raw as ToolKind) ? (raw as ToolKind) : 'other';
 }
 
 function backgroundOf(v: Value | undefined): BackgroundLaunch | null {
@@ -261,7 +201,7 @@ const subagent: EventParser<ToolEvent> = ({ p, base, kind }) => {
 
 export const toolParsers: EventParsers<ToolEvent> = {
   toolCallStarted: ({ p, base, parent }) => {
-    const name = text(p.name) || text(p.toolName) || 'Tool';
+    const name = text(p.name) || 'Tool';
     const toolUseId = text(p.toolUseId);
     if (!toolUseId) return null;
     return {
@@ -269,8 +209,8 @@ export const toolParsers: EventParsers<ToolEvent> = {
       type: 'toolStarted',
       toolUseId,
       name,
-      kind: toolKind(str(p.kind), name),
-      input: p.input ?? p.toolInput ?? null,
+      kind: toolKind(str(p.kind)),
+      input: p.input ?? null,
       parent,
       mcpServer: str(p.mcpServer) ?? str(obj(p.mcpServer)?.name),
     };
@@ -309,29 +249,24 @@ export const toolParsers: EventParsers<ToolEvent> = {
       type: 'toolInput',
       toolUseId,
       name,
-      kind: toolKind(str(p.kind), name),
+      kind: toolKind(str(p.kind)),
       bytes: num(p.bytes) ?? 0,
       started: p.started === true,
       mcpServer: str(p.mcpServer),
     };
   },
-  permissionDenied: ({ p, base, event }) => {
-    // Before W2-05 the kind was `other` and `reason` held the type.
-    const legacy = event.kind.type === 'other';
-    const reasonType = str(p.reasonType) ?? (legacy ? str(p.reason) : null);
-    return {
-      ...base,
-      type: 'denied',
-      toolUseId: str(p.toolUseId) || base.itemId || null,
-      toolName: text(p.toolName) || 'Tool',
-      denial: {
-        by: denialBy(reasonType),
-        reason: legacy ? '' : text(p.reason).trim(),
-        message: text(p.message).trim(),
-        hiddenCharacters: p.hiddenCharacters === true,
-      },
-    };
-  },
+  permissionDenied: ({ p, base }) => ({
+    ...base,
+    type: 'denied',
+    toolUseId: str(p.toolUseId) || base.itemId || null,
+    toolName: text(p.toolName) || 'Tool',
+    denial: {
+      by: denialBy(str(p.reasonType)),
+      reason: text(p.reason).trim(),
+      message: text(p.message).trim(),
+      hiddenCharacters: p.hiddenCharacters === true,
+    },
+  }),
   subagentStarted: subagent,
   subagentStopped: subagent,
   taskListChanged: ({ p, base }) => ({

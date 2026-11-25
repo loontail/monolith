@@ -29,7 +29,7 @@ Simulated options: --plugin-dir, --settings, --session-id, -r/--resume, --fork-s
   --input-format, --output-format, --verbose, --include-partial-messages,
   --replay-user-messages, --forward-subagent-text, --include-hook-events,
   --permission-prompt-tool, --max-turns, --max-budget-usd, --bg, --ide, -v/--version
-Fake-only: --flood <MB/s|max>, --fake-hook-sink <file> (must come first)
+Fake-only: --fake-hook-sink <file> (must come first)
 Commands: auth status [--json|--text], auth login, mcp login [--no-browser] <name>,
   mcp list, agents --json [--all] [--cwd <path>], plugin list [--json] [--available],
   plugin install|uninstall|enable|disable|configure, plugin marketplace add|list|remove|update

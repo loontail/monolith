@@ -399,7 +399,7 @@ export interface InteractionPort {
 export interface CliPort {
   /** -> `cli_status()` */
   status(): Promise<Result<CliInfo>>;
-  /** -> `runtime_status()`: bridge, native helpers, running sessions, warnings. */
+  /** -> `runtime_status()`: bridge, pseudo console, running sessions, warnings. */
   runtime(): Promise<Result<RuntimeStatus>>;
 }
 

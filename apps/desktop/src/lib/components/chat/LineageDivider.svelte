@@ -39,7 +39,7 @@
     <History class="size-3.5 shrink-0" aria-hidden="true" />
     {#if link.exists}
       <span class="min-w-0 truncate" title={link.title}>
-        {t(link.terminal ? 'branch.lineage.fromTerminal' : 'branch.lineage.from', { title: link.title })}
+        {t('branch.lineage.from', { title: link.title })}
         {#if link.archived}<span class="text-faint"> · {t('branch.lineage.archived')}</span>{/if}
       </span>
       {#if onOpen}

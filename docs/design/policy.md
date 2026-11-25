@@ -71,7 +71,7 @@ Tests: one per key in `policy.rs` over fixture files in a temporary managed fold
 ## When the policy is read
 
 - Before every launch: `ClaudeAdapter::prepare` reads the view for the profile and the launch folder after resolving the CLI (so `versionBlocked` uses the version that would run). A blocked version refuses the launch before anything is locked or spawned.
-- Chats keep the view of their latest launch (`ChatShared.policy`): it decides the launch mode and whether cards drop rule-saving options. PTY sessions take `noRememberRules` into `SessionOptions.managed_rules_only`.
+- Chats keep the view of their latest launch (`ChatShared.policy`): it decides the launch mode and whether cards drop rule-saving options.
 - For the UI: `policy_view` reads on demand, and every view the UI asked for (the latest 32) is read again every 3 s; a change is sent as `policy-changed`. This is how a settings-file edit reaches the badge and the disabled options while the app runs. The watch resolves each view's folders once (when the UI asks) and looks up the CLI's version only for views with a version range, at most once a minute.
 
 ## Events
@@ -118,4 +118,4 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 - Which keys the CLI reads "from every admin source" under first-wins (SET-40) is undocumented; the reader applies first-wins to all of them.
 - Whether `allowedMcpServers` / `deniedMcpServers` and `disableBrowserExternalNavigation` count from non-managed scopes; read as managed-only for now.
 - Whether a mid-session policy change (server-managed polled hourly, MDM re-checked every 30 min) should end or warn a running chat; today the next launch picks it up and the badge follows within seconds.
-- The profile's `PolicyFlags` in the store are not written yet; key names and effects persist in the `policyViewChanged` events.
+- Nothing of a policy is stored with a profile; key names and effects persist in the `policyViewChanged` events.

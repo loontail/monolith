@@ -8,7 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, cli, settings } from '$lib/stores';
   import { openLogs } from './actions';
-  import { loadApp } from './start';
+  import { readAgain } from './start';
 
   const t = i18n.t;
 
@@ -55,7 +55,7 @@
           {t('shell.command.openLogs')}
         </Button>
       {:else if problem.action === 'again'}
-        <Button size="strip" variant="quiet" busy={app.loading} onclick={() => void loadApp()}>
+        <Button size="strip" variant="quiet" busy={app.loading} onclick={() => void readAgain()}>
           {t('ui.tryAgain')}
         </Button>
       {/if}

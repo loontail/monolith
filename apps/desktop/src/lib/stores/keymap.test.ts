@@ -105,6 +105,8 @@ describe('the keymap', () => {
       'Ctrl+KeyC',
       'Ctrl+KeyZ',
       'Ctrl+PageUp',
+      'Ctrl+Shift+KeyC',
+      'Ctrl+Shift+KeyV',
     ])
       for (const id of ['git', 'chat.stop'] as const)
         expect(store.set(id, chord(text)), `${id} ${text}`).toEqual(reserved);
@@ -123,6 +125,16 @@ describe('the keymap', () => {
       expect(store.set('card.allow', chord(text)), text).toEqual(needs);
     expect(store.set('chat.send', chord('Ctrl+Shift+Enter'))).toEqual({ ok: true });
     expect(store.set('chat.newLine', chord('Enter'))).toEqual({ ok: true });
+  });
+
+  it('never takes Copy and Paste from a terminal, also when they were stored', async () => {
+    const { store } = keymap({ browser: 'Ctrl+Shift+KeyV', git: 'Ctrl+Shift+KeyC' });
+    await store.load();
+    for (const text of ['KeyV', 'KeyC'].flatMap((code) => [`Ctrl+${code}`, `Ctrl+Shift+${code}`]))
+      for (const context of [TERMINAL, NOWHERE, CHAT])
+        expect(store.match(press(text), context), text).toBeNull();
+    expect(store.match(press('Ctrl+Shift+KeyB'), TERMINAL)).toBe('browser');
+    expect(store.match(press('Ctrl+Shift+KeyG'), TERMINAL)).toBe('git');
   });
 
   it('goes back to the defaults, and Undo takes the choices back', async () => {

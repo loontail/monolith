@@ -78,19 +78,11 @@
     if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
-  // A chat that disappeared (deleted elsewhere) leaves the window; so do a project's tabs.
+  // The tabs as they were left (nothing of them loads before it shows), and from then on without
+  // the chats and the projects that are gone.
   $effect(() => {
-    if (!app.loaded || app.failed) return;
-    const chats = new Set(app.sessions.map((c) => c.session.id));
-    const projects = new Set(app.projects.map((p) => p.id));
-    untrack(() => {
-      if (layout.chatId !== null && !chats.has(layout.chatId)) layout.dropChat(layout.chatId);
-      for (const tab of layout.tabs) {
-        if (tab.chatId && tab.kind !== 'chat' && !chats.has(tab.chatId)) layout.dropChat(tab.chatId);
-      }
-      const gone = new Set(layout.tabs.map((tab) => tab.projectId).filter((id) => id && !projects.has(id)));
-      for (const id of gone) if (id) layout.dropProject(id);
-    });
+    const lists = app.lists;
+    if (lists) untrack(() => layout.follow(lists));
   });
 
   // The chat the user looks at has no new result.

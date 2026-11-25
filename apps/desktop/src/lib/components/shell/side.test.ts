@@ -127,6 +127,7 @@ describe('the side bar', () => {
     app.projects = [project('p1', 'atlas')];
     app.sessions = [];
     app.loaded = true;
+    app.chatsRead = app.projectsRead = true;
     ui.expanded.clear();
     ui.expanded.add('p1');
     ui.unseen.clear();
@@ -135,8 +136,7 @@ describe('the side bar', () => {
     if (layout.chatId) layout.dropChat(layout.chatId);
     app.projects = [];
     app.sessions = [];
-    app.loaded = false;
-    app.failed = false;
+    app.loaded = app.chatsRead = app.projectsRead = false;
     ui.expanded.clear();
     ui.allShown.clear();
   });
@@ -242,9 +242,9 @@ describe('the side bar', () => {
     app.loaded = false;
     expect(textOf(show())).toContain('Projects Loading…');
     app.loaded = true;
-    app.failed = true;
+    app.projectsRead = false;
     expect(textOf(show())).toContain('Chats and projects could not be read Try again');
-    app.failed = false;
+    app.projectsRead = true;
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');
     app.projects = [project('p1', 'atlas')];

@@ -9,7 +9,7 @@
   import { addProject } from './actions';
   import { projectRow, sideGroups, sideRows } from './side';
   import SideList from './SideList.svelte';
-  import { loadApp } from './start';
+  import { readAgain } from './start';
 
   const t = i18n.t;
 
@@ -119,13 +119,14 @@
 
   {#if !app.loaded}
     <div class="flex h-[30px] shrink-0 items-center px-2.5"><LoadingState scale="row" /></div>
-  {:else if app.failed}
-    <div class="shrink-0 px-2.5 py-1">
+  {:else if app.lists === null}
+    <!-- What the core did not say is not "none". -->
+    <div class="shrink-0 px-2.5 py-1" data-side-failed>
       <ErrorState
         scale="row"
         class="flex-wrap"
         text={t('shell.side.failed')}
-        actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void loadApp() }]}
+        actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
       />
     </div>
   {:else if app.projects.length === 0}

@@ -37,9 +37,9 @@
 // Scenarios over the dev mocks load the page with `?devMocks=<flags>`: the debug build's dev
 // mocks (apps/desktop/src/lib/dev) stand in for the core and the session runtime, so every
 // state can be captured without a CLI. Nothing is sent anywhere but 127.0.0.1. With `narrow`
-// among the flags the window is 900 x 560.
+// among the flags the window is 900 x 560. Such a scenario fails when it does not get there.
 // A `ref:` scenario is a screen of the approved reference: 1440 x 900, at half past seven in the
-// evening. It fails when it does not get there, or measures something else.
+// evening. It also fails when it measures something else.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -266,10 +266,11 @@ try {
         () => null,
         (e) => String(e?.message ?? e).split('\n')[0],
       );
-      if (failed && ref) fail(name, 'the scene did not get there', [failed]);
+      // Over the mocks the data is the scene's own: it gets there, or something is broken.
+      if (failed && mocks) fail(name, 'the scene did not get there', [failed]);
       else if (failed) {
-        // A scenario that does not apply to the data shown is reported and skipped; the others
-        // still run.
+        // A scenario that does not apply to the data of the running app is reported and skipped;
+        // the others still run.
         console.log(`ui-snapshot: ${name} skipped: ${failed}`);
         await page.keyboard.press('Escape').catch(() => {});
         await resetViewport(page);

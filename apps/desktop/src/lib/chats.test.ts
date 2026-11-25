@@ -88,7 +88,7 @@ describe('chatState', () => {
   it('gives each row one state, in order of what the user must do', () => {
     const exited = { status: { state: 'exited' as const } };
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }))).toBe('working');
-    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'dialog' } }))).toBe('attention');
+    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'question' } }))).toBe('attention');
     // An open card needs the user even before the status says so.
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }, 0, { openInteractions: 1 }))).toBe(
       'attention',

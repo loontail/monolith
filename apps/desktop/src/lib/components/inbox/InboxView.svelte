@@ -18,7 +18,7 @@
   import { plainTitle } from '$lib/layout/title';
   import { app, sessions, ui, waitingChats } from '$lib/stores';
   import { chatTitle, type TabViewProps } from '../shell/registry';
-  import { loadApp } from '../shell/start';
+  import { readAgain } from '../shell/start';
 
   let { visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -62,11 +62,11 @@
     <CardList density="page" label={t('inbox.needsYou')} busy={app.loading && app.loaded}>
       {#if !app.loaded}
         <LoadingState scale="row" />
-      {:else if app.failed}
+      {:else if !app.chatsRead}
         <ErrorState
           scale="row"
           text={t('inbox.failed')}
-          actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void loadApp() }]}
+          actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
         />
       {:else}
         {#each waiting as chat (chat.session.id)}

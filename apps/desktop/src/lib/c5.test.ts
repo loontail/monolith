@@ -55,11 +55,9 @@ const WARNINGS: [string, string][] = [
   ['runtimeFilesChanged', 'Monolith runtime files changed; stop the chat to be safe.'],
   ['decisionDenied', 'The answer was denied.'],
   ['internalError', 'Something went wrong; stop it and start a new one.'],
-  ['statuslineOff', 'The status line is off.'],
   ['sessionWritesLost', 'Claude Code could not save part of this conversation.'],
   ['settingsNotInEffect', 'The chat was stopped: its settings were not applied.'],
   ['eventsDropped', 'Some events were dropped.'],
-  ['bridgeDropped', 'The bridge dropped a message.'],
 ];
 
 function notes(): ChatItem[] {

@@ -24,7 +24,6 @@ function item(id = 's1', patch: Partial<SessionListItem['session']> = {}): Sessi
       profileId: 'p',
       projectId: 'proj',
       worktreeId: null,
-      transport: 'streamJson',
       vendorSessions: [
         { vendorSessionId: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e', transcriptPath: null, startedAt: 1 },
       ],
@@ -132,12 +131,18 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(notices.at(-1)?.[1]).toContain('lifecycle.deleted');
   });
 
-  it('a chat that is not open is archived and deleted without moving the view', async () => {
+  it('a chat that is not open leaves with its documents, and New chat stays where it is', async () => {
     const { store, left } = setup({ open: 'other' });
     await store.archive('s1', true);
+    expect(left).toEqual([['s1', null]]);
+    await store.archive('s1', false);
+    expect(left).toHaveLength(1);
     store.askDelete('s1');
     await store.confirmDelete();
-    expect(left).toEqual([]);
+    expect(left).toEqual([
+      ['s1', null],
+      ['s1', null],
+    ]);
   });
 
   it('export says where it wrote; a cancelled dialog says nothing', async () => {
@@ -224,7 +229,6 @@ describe('chat lifecycle actions (W3-08)', () => {
       account: 'Work',
       fromItem: null,
       text: '',
-      terminal: false,
     });
     store.cancelBranch();
     expect(store.branching).toBeNull();
@@ -268,12 +272,9 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(branch).toHaveBeenCalledTimes(2);
   });
 
-  it('a terminal chat’s dialog says the branch goes on with it as a chat', () => {
-    const { store, chats } = setup();
-    const c = chats.get('s1');
-    if (c) chats.set('s1', { ...c, session: { ...c.session, transport: 'pty' } });
+  it('an unknown chat opens no dialog', () => {
+    const { store } = setup();
     store.askBranch('s1');
-    expect(store.branching?.terminal).toBe(true);
     store.askBranch('nope');
     expect(store.branching?.id).toBe('s1');
   });

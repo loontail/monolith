@@ -77,7 +77,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
         profileLabel: 'Work',
       }),
     ];
-    app.loaded = true;
+    app.loaded = app.chatsRead = true;
     try {
       const tab = { id: 'inbox', kind: 'inbox' as const, title: '', projectId: null };
       const markup = show(InboxView, { tab, visible: true });
@@ -88,7 +88,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
       expect(buttons(markup)).toEqual(['Needs you Review']);
     } finally {
       app.sessions = [];
-      app.loaded = false;
+      app.loaded = app.chatsRead = false;
     }
   });
 

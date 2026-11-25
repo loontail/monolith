@@ -12,8 +12,8 @@
 use std::path::{Path, PathBuf};
 
 use monolith_core::{
-    BlockKind, IdentityPin, InteractionKind, InteractionOption, InteractionRequest, OptionKind, PolicyFlags, Profile,
-    ProfileId, Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp, TransportKind,
+    BlockKind, IdentityPin, InteractionKind, InteractionOption, InteractionRequest, OptionKind, Profile, ProfileId,
+    Project, ProjectId, ProviderId, RequestId, Session, SessionId, SessionStatus, Timestamp,
 };
 use monolith_store::{InteractionState, Store};
 
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("refusing {}: the data root must be a folder named ui-demo*", root.display()).into());
     }
     std::fs::create_dir_all(root.join("db"))?;
-    let store = Store::open(&root.join("db").join("monolith.sqlite"))?;
+    let store = Store::open_in(&root.join("db"))?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis();
     let now = i64::try_from(now)?;
 
@@ -72,7 +72,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             profile_id: profile.id.clone(),
             project_id: project.clone(),
             worktree_id: None,
-            transport: TransportKind::Pty,
             vendor_sessions: Vec::new(),
             title: title.to_string(),
             status,
@@ -126,7 +125,6 @@ fn profile(root: &Path, id: &str, label: &str, color: &str, created: i64, pinned
         }),
         home_dir: Some(home_dir),
         env_allowlist: Vec::new(),
-        policy_flags: PolicyFlags::default(),
         created_at: Timestamp(created),
     }
 }

@@ -101,7 +101,7 @@ Chosen option: B with A's rules. The opt-in is per chat in any folder, confirmed
 * `--permission-mode bypassPermissions` goes only with that flag.
 * `--dangerously-skip-permissions` is never passed (`FORBIDDEN_FLAGS` and `check_args`).
 * `permissions.defaultMode: bypassPermissions` and `skipDangerousModePermissionPrompt` are never written: `plugin::check_settings` refuses them, and the runtime tests read the generated `--settings` file of bypass launches.
-* The PTY transport never takes Bypass (`check_launch_options`). Only a structured chat may hold it as its pick (`check_chat_options`).
+* Only a chat may hold Bypass as its pick (`check_chat_options`).
 * `set_permission_mode bypassPermissions`:
   * it is a `UserAction` through the `ControlClient` (ADR 0009);
   * it is refused without a write before the opt-in (`bypassNotOptedIn`) and where a removed worktree or the latest policy blocks it (`bypassUnavailable`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderHints, MAX_TITLE, plainTitle } from './title';
+import { folderHints, MAX_PLACE, MAX_TITLE, plainPlace, plainTitle } from './title';
 
 const char = (...codes: number[]) => String.fromCodePoint(...codes);
 
@@ -20,6 +20,17 @@ describe('titles', () => {
     const cut = plainTitle(wide.repeat(MAX_TITLE + 1));
     expect([...cut]).toHaveLength(MAX_TITLE);
     expect(cut.endsWith(`${wide}…`)).toBe(true);
+    expect(plainTitle(wide.repeat(MAX_TITLE))).toBe(wide.repeat(MAX_TITLE));
+    expect([...plainTitle(`x${wide.repeat(5 * MAX_TITLE)}`)]).toHaveLength(MAX_TITLE);
+  });
+});
+
+describe('places', () => {
+  it('are spelled as they are, without control and direction characters', () => {
+    expect(plainPlace('C:\\a  b\\c.rs')).toBe('C:\\a  b\\c.rs');
+    expect(plainPlace(`C:\\src\\a${char(0x202e)}gnp.exe${char(7)}`)).toBe('C:\\src\\a gnp.exe ');
+    expect(plainPlace('x'.repeat(MAX_TITLE + 1))).toHaveLength(MAX_TITLE + 1);
+    expect(plainPlace('x'.repeat(MAX_PLACE + 1))).toHaveLength(MAX_PLACE);
   });
 });
 

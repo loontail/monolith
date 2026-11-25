@@ -1,5 +1,5 @@
 // Live scenes: the real core and the structured transport with fake-claude
-// (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a throwaway data
+// (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native files"), on a throwaway data
 // root. They change that data root; run them in the order listed.
 // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan, perm,
 // autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).

@@ -45,7 +45,6 @@
           <Dialog.Description class="mt-2">{t('branch.dialog.body')}</Dialog.Description>
           <ul class="mt-2 flex flex-col gap-1 text-base leading-5 text-muted">
             {#if prompt.fromItem}<li>{t('branch.dialog.here')}</li>{/if}
-            {#if prompt.terminal}<li>{t('branch.dialog.terminal')}</li>{/if}
             <li data-branch-account>{t('branch.dialog.account', { account: prompt.account })}</li>
             <li>{t('branch.dialog.approvals')}</li>
           </ul>

@@ -1,23 +1,15 @@
-// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the tabs
-// as they were left, and the chats that still run after a reload. Reads only.
+// What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
+// and the chats that still run after a reload. Reads only.
 
 import { accounts, app, attention, browser, cli, keymap, layout, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
-/** Reads the chats and projects, and everything that follows from them; also "Try again". */
-export async function loadApp(): Promise<void> {
-  await app.load();
-  // Notification clicks open their chat or card from now on.
-  attention.listen();
-  if (app.failed) return;
-  // The tabs as they were left; nothing of them loads before it shows.
-  layout.restore(app);
-  await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.refreshCards(null)]);
-  // After a webview reload the chats that still run are attached, so their cards, marks and
-  // finished turns are known without opening them.
-  await sessions.attachRunning(app.sessions, layout.chatId);
-  // A reloaded window ends the browser pages it cannot show any more.
-  await browser.reclaim();
+/** What is read beside the chats and projects. */
+const readAccounts = () => Promise.all([accounts.load(), cli.load(), cli.loadRuntime()]);
+
+/** Everything again that the core did not answer the first time. */
+export async function readAgain(): Promise<void> {
+  await Promise.all([app.load(), readAccounts()]);
 }
 
 export async function start(): Promise<void> {
@@ -33,5 +25,17 @@ export async function start(): Promise<void> {
   // Quitting works from the first moment (the core asks here, ADR 0027).
   quitFlow.listen();
   void keymap.load();
-  await loadApp();
+  await app.load();
+  // Notification clicks open their chat or card from now on.
+  attention.listen();
+  await Promise.all([
+    readAccounts(),
+    // The chats may come later, with "Try again": until then no card has a place.
+    app.known.then(() => sessions.refreshCards(null)),
+  ]);
+  // After a webview reload the chats that still run are attached, so their cards, marks and
+  // finished turns are known without opening them.
+  await sessions.attachRunning(app.sessions, layout.chatId);
+  // A reloaded window ends the browser pages it cannot show any more.
+  await browser.reclaim();
 }
