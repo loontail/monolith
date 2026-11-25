@@ -15,6 +15,7 @@ export const ui = area(['ui.'], {
   'ui.copy': 'Copy',
   'ui.copied': 'Copied',
   'ui.nothingMatches': 'Nothing matches',
+  'ui.nothingToChoose': 'Nothing to choose',
   'ui.remember': 'Remember',
   'ui.cancel': 'Cancel',
   // What a mark is called (`StateMark`).

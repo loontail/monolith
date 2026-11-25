@@ -21,7 +21,7 @@ export const menuRow = tv({
 });
 
 /** The words over a group of rows: "Continue in". */
-export const menuLabel = 'px-2.5 pt-2 pb-1 text-label text-faint';
+export const menuLabel = 'px-2.5 pt-2 pb-1 text-label wrap-anywhere text-faint';
 
 /** The second line of a row, by what it says. */
 export const menuDetail = {

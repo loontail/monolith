@@ -59,7 +59,10 @@ export interface SpinnerProps {
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   variant?: 'primary' | 'quiet' | 'ghost' | 'outline' | 'danger' | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
-  /** Before the label; a running button has a spinner there. */
+  /**
+   * Before the label. A running button has its spinner there; without an icon or a mark it stands in
+   * the chevron's place, or over the words. The width stays.
+   */
   icon?: IconComponent;
   leading?: Snippet;
   /** It opens a menu. */
@@ -168,7 +171,9 @@ export interface SelectProps<V extends string> extends RootButton {
   items?: readonly Choice<V>[];
   groups?: readonly { label: string; items: readonly Choice<V>[] }[];
   placeholder?: string;
-  /** The button's width in px. */
+  /** What the menu says when there is nothing to choose. */
+  empty?: string;
+  /** The button's width in px, where there is room. */
   width?: number;
   why?: string;
   busy?: boolean;
@@ -310,7 +315,7 @@ export type FileStatus = 'M' | 'T' | 'A' | 'D' | 'R' | 'C' | '?' | '!';
 
 export interface StatusLetterProps extends Root {
   status: FileStatus;
-  /** Where a renamed or copied file came from, and its name now: the tooltip. */
+  /** Where a renamed or copied file came from, and its name now: the tooltip and the description. */
   from?: string;
   to?: string;
 }
