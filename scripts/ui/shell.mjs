@@ -211,12 +211,13 @@ export const scenes = {
     await press(page, 'ArrowLeft');
     same('Left of a project', await page.locator('[data-chat-row="decide"]').count(), 0);
     await press(page, 'ArrowDown');
-    same('the project after it', await focus(page), 'row project:billing-api');
+    // The core's order, by folder, as the picture has it.
+    same('the project after it', await focus(page), 'row project:loontail-launcher');
     await press(page, 'ArrowRight', 'ArrowDown', 'Enter');
     same(
       'Enter',
       await page.locator('[data-chat-row][aria-current]').getAttribute('data-chat-row'),
-      'invoice',
+      'tray',
     );
     await page.locator('[data-side-row="inbox"]').focus();
     await press(page, 'End');
