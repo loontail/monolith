@@ -13,6 +13,7 @@
 // asked; include and exclude globs as plain substrings) and replace over the same tree.
 
 import type {
+  FileAccess,
   FsChangeBatch,
   FsEntry,
   QuickOpenItem,
@@ -195,6 +196,29 @@ function changed(root: string, path: string, kind: 'created' | 'removed' | 'chan
 
 const fail = (code: string) =>
   ({ status: 'error' as const, error: { kind: 'refused', code, message: code } }) as never;
+
+/** What another program does to a file a while after it was read (`file-changes`, `file-deleted`). */
+const touchedOnce = new Set<string>();
+function later(world: MockWorld, root: string, path: string): void {
+  const change = world.flags.has('file-changes');
+  if ((!change && !world.flags.has('file-deleted')) || touchedOnce.has(`${root}|${path}`)) return;
+  touchedOnce.add(`${root}|${path}`);
+  setTimeout(() => {
+    const tree = treeOf(root);
+    if (change) {
+      tree[path] = `// Changed by another program.\n${tree[path] ?? ''}`;
+      versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+    } else Reflect.deleteProperty(tree, path);
+    changed(root, path, change ? 'changed' : 'removed');
+  }, 1500);
+}
+
+/** How a file may be written: agents' own files and managed ones never, linked ones neither. */
+function accessOf(world: MockWorld, path: string): FileAccess {
+  if (path.endsWith('.mcp.json') || path.endsWith('managed-settings.json')) return 'viewOnly';
+  if (world.flags.has('file-linked')) return 'linked';
+  return world.flags.has('file-readonly') ? 'readOnlyAttribute' : 'writable';
+}
 
 /** Writes a file as another program would (the dev mocks' "agent" edits, for scenarios). */
 export function mockDiskWrite(projectId: string, path: string, text: string): void {
@@ -485,6 +509,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     fsOpenText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
       if (typeof text !== 'string') return fail('notFound');
+      later(world, root, path);
       return okData(
         openedTextBody({
           text,
@@ -494,27 +519,27 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
             bom: false,
             eol: text.includes(CRLF) ? 'crlf' : text.includes(LF) ? 'lf' : 'none',
             finalNewline: text.endsWith(LF),
-            lossy: false,
+            lossy: world.flags.has('file-lossy'),
           },
           version: versionOf(root, path, text),
-          access: path.endsWith('.mcp.json') ? 'viewOnly' : 'writable',
+          access: accessOf(world, path),
         }),
       ) as never;
     },
     fsAccess: async (root: string, path: string) =>
-      path in treeOf(root)
-        ? (okData(path.endsWith('.mcp.json') ? 'viewOnly' : 'writable') as never)
-        : fail('notFound'),
+      path in treeOf(root) ? (okData(accessOf(world, path)) as never) : fail('notFound'),
     fsWriteText: async (
       root: string,
       path: string,
       text: string,
       _encoding: unknown,
       expected: { tag: string } | null,
+      _overwrite?: boolean,
     ) => {
       const tree = treeOf(root);
       const now = tree[path];
       if (world.flags.has('write-fails')) return fail('inUse');
+      if (world.flags.has('file-readonly') && !_overwrite) return fail('readOnly');
       if (
         expected === null
           ? typeof now === 'string'
@@ -566,34 +591,6 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
       return okData(null) as never;
     },
-    // W4-03: the review queue's writes, over the version the review read.
-    reviewWrite: async (
-      chat: string,
-      file: string,
-      text: string,
-      _encoding: unknown,
-      expected: { tag: string },
-    ) => {
-      const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(world, project) : null;
-      const path = root ? relativeTo(root, file) : null;
-      const now = root && path !== null ? treeOf(root.id)[path] : undefined;
-      if (!root || path === null || typeof now !== 'string') return fail('outside');
-      if (versionOf(root.id, path, now).tag !== expected.tag) return fail('conflict');
-      treeOf(root.id)[path] = text;
-      versions.set(`${root.id}|${path}`, (versions.get(`${root.id}|${path}`) ?? 0) + 1);
-      queueMicrotask(() => changed(root.id, path, 'changed'));
-      return okData(versionOf(root.id, path, text)) as never;
-    },
-    reviewTrash: async (chat: string, file: string) => {
-      const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(world, project) : null;
-      const path = root ? relativeTo(root, file) : null;
-      if (!root || path === null) return fail('outside');
-      Reflect.deleteProperty(treeOf(root.id), path);
-      queueMicrotask(() => changed(root.id, path, 'removed'));
-      return okData(null) as never;
-    },
     watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
       const id = nextWatch++;
       watchers.set(id, { root, on });
@@ -604,6 +601,12 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       return okData(null) as never;
     },
     openExternal: async () => okData(null) as never,
+    externalApps: async () =>
+      okData([
+        { target: 'vscode', installed: true },
+        { target: 'cursor', installed: false },
+        { target: 'zed', installed: false },
+      ]) as never,
     cadStatus: async () => okData({ installed: true, version: '1.0' }) as never,
   };
 }
@@ -616,6 +619,11 @@ export function mockFileUrls(root: { id: string }, path: string): string | null 
 export const workspace: MockArea = {
   flags: {
     'write-fails': 'saving a file fails (another program holds it)',
+    'file-readonly': 'files have the read-only attribute: a save asks first',
+    'file-lossy': 'files read with decode errors, so they are read-only',
+    'file-linked': 'files are reached through a link, so they are read-only',
+    'file-changes': 'another program changes a file 1.5 s after it was read',
+    'file-deleted': 'another program deletes a file 1.5 s after it was read',
   },
   reference: () => {
     for (const [id, tree] of Object.entries(REFERENCE_TREES)) TREES[id] = { ...tree };

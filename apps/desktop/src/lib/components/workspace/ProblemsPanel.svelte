@@ -19,7 +19,7 @@
     type Severity,
   } from '$lib/workspace/lsp/problems.svelte';
   import { uriPath } from '$lib/workspace/lsp/uri';
-  import { openTarget } from '$lib/workspace/open';
+  import { openFile } from '$lib/workspace/open';
 
   const t = i18n.t;
 
@@ -39,7 +39,7 @@
       notices.push('info', t('problems.outside'));
       return;
     }
-    openTarget(target, null, { line: item.line, asText: true, keep: true });
+    openFile(target, null, { mode: 'edit', line: item.line, keep: true });
   }
 
   /** "Add to chat": the open chat of this project gets `@file`, the line and the message. */

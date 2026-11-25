@@ -590,7 +590,7 @@ export const commands = {
 	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
 	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  (`null`). Only the user's click calls it.
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
@@ -672,6 +672,8 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The editors `open_external` can hand a file to: those this computer has, known for the run. */
+	externalApps: (options?: InvokeOptions) => typedError<ExternalApp[], CommandError_Serialize>(__TAURI_INVOKE("external_apps", undefined, options)),
 	/**  Looks for an installed FreeCAD in the standard folders, read-only; nothing starts. */
 	cadStatus: (options?: InvokeOptions) => typedError<CadStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cad_status", undefined, options)),
 	/**
@@ -758,19 +760,6 @@ export const commands = {
 	officeConvert: (root: RootId, path: string, options?: InvokeOptions) => typedError<RootInfo, CommandError_Serialize>(__TAURI_INVOKE("office_convert", { root, path }, options)),
 	/**  The tab with the PDF closed. */
 	officeDiscard: (root: RootId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("office_discard", { root }, options)),
-	/**
-	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
-	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
-	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
-	 *  review view. Returns the version now on disk.
-	 */
-	reviewWrite: (chat: SessionId, file: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("review_write", { chat, file, text, encoding, expected }, options)),
-	/**
-	 *  Reverts a file an agent created (W4-03): moves it to the Recycle Bin, only while the disk
-	 *  has `expected`, the version the review read, and only for a file the chat's own Write
-	 *  named. Only from the user's click in a review view.
-	 */
-	reviewTrash: (chat: SessionId, file: string, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("review_trash", { chat, file, expected }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -1179,14 +1168,14 @@ export type AccountMeta_Serialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Deserialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1196,8 +1185,8 @@ export type AccountSettings_Deserialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Serialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1268,16 +1257,25 @@ export type AppInfo_Serialize = {
 	licenses: boolean,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Deserialize = {
 	code: WarningCode,
 	detail?: string | null,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Serialize = {
 	code: WarningCode,
 	detail: string | null,
@@ -2961,6 +2959,12 @@ export type ExtensionFile_Serialize = {
 
 /**  What `session_extensions_reload` reloads. */
 export type ExtensionReload = "plugins" | "skills" | "outputStyles";
+
+/**  An editor a file can be handed to, and whether this computer has it. */
+export type ExternalApp = {
+	target: ExternalTarget,
+	installed: boolean,
+};
 
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default" | 
@@ -5637,15 +5641,15 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
 };
@@ -7221,10 +7225,16 @@ export type RuntimeView_Serialize = {
 	ready: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7236,7 +7246,10 @@ export type RuntimeWarning_Deserialize = {
 	detail?: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7691,11 +7704,6 @@ export type SettingKey =
  *  (src/lib/keys/actions.ts).
  */
 "ui.keymap" | 
-/**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
- */
-"ui.defaultProfile" | 
 /**
  *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
  *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.

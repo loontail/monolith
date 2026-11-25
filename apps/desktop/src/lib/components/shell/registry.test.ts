@@ -91,8 +91,6 @@ describe('tabs', () => {
       tab('doc', { chatId: 'c1', title: 'Plan' }),
       tab('file', { title: hostile, target }),
       tab('browser', { title: hostile, target }),
-      tab('diff', { title: hostile, target }),
-      tab('review', { title: hostile }),
       tab('git', { projectId: 'p1' }),
     ].map((t) => `${tabTitle(t)} ${tabTip(t)}`);
     for (const text of shown) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
@@ -199,11 +197,12 @@ describe('what keys do', () => {
   });
 
   it('ask for the project when several could be meant; one alone needs no question', () => {
-    // New chat shows without any project, as at the first start.
+    // New chat shows without any project, as at the first start: the + menu says so.
     app.sessions = [];
     app.projects = [];
     openGit();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'git' });
+    ui.closePlus();
     layout.showInbox();
     app.projects = [project('p8'), project('p9')];
     const opened: string[] = [];
@@ -221,9 +220,12 @@ describe('what keys do', () => {
     findFile('main');
     expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p2', query: 'main' });
     ui.closePlus();
+    // Without a project the + menu asks for one, or says there is none yet.
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    layout.dropChat('c2');
     app.projects = [];
     findFile();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'file', query: '' });
   });
 
   it('move between the tabs', () => {
@@ -247,10 +249,10 @@ describe('what keys do', () => {
     expect(layout.tabs).toHaveLength(3);
   });
 
-  it('leave the chat’s own keys and Save to their areas', () => {
-    for (const id of ['chat.send', 'chat.newLine', 'card.allow', 'card.deny', 'chat.stop', 'save'] as const)
-      expect(runAction(id), id).toBe(false);
-    for (const id of ACTION_IDS.filter((a) => !/^(?:chat\.|card\.|save)/u.test(a))) {
+  it('leave the chat’s own keys and the file tab’s to their areas', () => {
+    const theirs = /^(?:chat\.|card\.|save|mode[A-Z]|jump)/u;
+    for (const id of ACTION_IDS.filter((a) => theirs.test(a))) expect(runAction(id), id).toBe(false);
+    for (const id of ACTION_IDS.filter((a) => !theirs.test(a))) {
       closeAll();
       expect(runAction(id), id).toBe(true);
     }

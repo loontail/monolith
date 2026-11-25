@@ -1,19 +1,77 @@
 // What the actions of keys/actions.ts do (docs/design/redesign/shell.md 2.14). The chat's own
-// (Send, New line, Allow once, Deny, Stop) are the chat area's, Save is the editor's.
+// (Send, New line, Allow once, Deny, Stop) are the chat area's; Save, the modes and the jumps are a
+// file tab's.
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
-import { app, attention, browser, layout, ui } from '$lib/stores';
+import { api, type ProjectItem } from '$lib/ipc/client';
+import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
+import { focusPanelButton } from './panel';
 
-/** Git of the project in view; with several projects and none in view, the user picks one. */
+/**
+ * Git of the project in view; else the + menu at Git, where the user picks a project, or sees that
+ * the projects are still read, could not be read, or that there is none yet.
+ */
 export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
   const id = layout.projectId ?? (app.projects.length === 1 ? app.projects[0]?.id : undefined);
   if (id) open(id);
-  else if (app.projects.length > 0) ui.openPlus('git');
+  else ui.openPlus('git');
 }
 
-/** Find a file of the project in view. */
+/** Find a file of the project in view: the + menu at File, which asks for the project without one. */
 export function findFile(query = ''): void {
-  if (app.projects.length > 0) ui.openPlus('file', layout.projectId, query);
+  ui.openPlus('file', layout.projectId, query);
+}
+
+/** The focus is in what `selector` matches. */
+const focusIn = (selector: string): boolean => globalThis.document?.activeElement?.closest(selector) != null;
+
+/** Hides or shows the side bar; the focus in it goes to the title bar's toggle, which stays. */
+export function toggleSideBar(): void {
+  if (layout.sideBar && focusIn('[data-side-bar]'))
+    document.querySelector<HTMLElement>('[data-side-toggle]')?.focus({ preventScroll: true });
+  layout.setSideBar(!layout.sideBar);
+}
+
+/**
+ * Closes or reopens the last panel. The focus in it, or on one of the four buttons (which change
+ * their place with it), goes to that panel's button where it stands now.
+ */
+function toggleRightSide(): void {
+  const follows = focusIn('[data-panel], [data-panel-button]');
+  layout.toggleLastPanel();
+  if (follows) void focusPanelButton(layout.lastPanel);
+}
+
+/** The folder picker; the new project opens expanded, and New chat on screen takes it. */
+export async function addProject(): Promise<ProjectItem | null> {
+  const added = await projects.addFromPicker();
+  if (!added) return null;
+  if (!ui.expanded.has(added.id)) ui.toggleExpanded(added.id);
+  if (layout.active.kind === 'new') ui.composerProjectId = added.id;
+  return added;
+}
+
+/** The folder of the app's log files, in Explorer. */
+export async function openLogs(): Promise<void> {
+  try {
+    const result = await api.openLogsFolder();
+    if (result.status === 'error') notices.push('error', result.error.message);
+  } catch (e) {
+    notices.push('error', e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** The user went to another tab by key: a file's text takes the focus. */
+function go(move: () => void): void {
+  const before = layout.active.id;
+  move();
+  if (layout.active.id !== before && layout.active.kind === 'file') editorFocus.request(layout.active.id);
+}
+
+/** Finds a place in the file on screen: `:` a line, `@` a symbol. */
+function findInFile(query: ':' | '@'): void {
+  if (layout.active.kind === 'file' && layout.active.target) findFile(query);
 }
 
 const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
@@ -26,8 +84,8 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
     if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
     else ui.openSearch('>', 'commands');
   },
-  leftSide: () => layout.setSideBar(!layout.sideBar),
-  rightSide: () => layout.toggleLastPanel(),
+  leftSide: toggleSideBar,
+  rightSide: toggleRightSide,
   terminal: () => layout.toggleTerminal(),
   git: () => openGit((id) => layout.toggleGit(id)),
   browser: () => layout.toggleBrowser(() => browser.newTab()),
@@ -36,22 +94,25 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   settings: () => ui.openSettings(),
   findInFiles: () => layout.openPanel('files', { find: '' }),
   filesPanel: () => layout.openPanel('files', { list: 'tree' }),
-  closeTab: () => {
-    if (layout.closable(layout.active.id)) layout.close(layout.active.id);
-  },
-  reopenTab: () => layout.reopen(),
-  nextRecent: () => layout.cycle(1, 'recent'),
-  prevRecent: () => layout.cycle(-1, 'recent'),
-  nextTab: () => layout.cycle(1, 'strip'),
-  prevTab: () => layout.cycle(-1, 'strip'),
+  closeTab: () =>
+    go(() => {
+      if (layout.closable(layout.active.id)) layout.close(layout.active.id);
+    }),
+  reopenTab: () => go(() => layout.reopen()),
+  nextRecent: () => go(() => layout.cycle(1, 'recent')),
+  prevRecent: () => go(() => layout.cycle(-1, 'recent')),
+  nextTab: () => go(() => layout.cycle(1, 'strip')),
+  prevTab: () => go(() => layout.cycle(-1, 'strip')),
   chatTab: () => layout.goTo(1),
+  goToLine: () => findInFile(':'),
+  goToSymbol: () => findInFile('@'),
 };
 
 /** Runs an action of the window; false for one that another area handles. */
 export function runAction(id: ActionId): boolean {
   const n = tabNumber(id);
   if (n !== null) {
-    layout.goTo(n);
+    go(() => layout.goTo(n));
     return true;
   }
   const run = RUN[id];

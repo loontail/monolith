@@ -452,6 +452,8 @@ export interface MenuPicksProps {
 export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> {
   value: string;
   mark?: MarkState;
+  /** What the mark means here, where that is not its usual name. */
+  markLabel?: string;
   /** Also when the current one is picked again. */
   onselect?: () => void;
 }
@@ -765,6 +767,10 @@ export interface FileRowProps extends Plain {
   removed?: number | null;
   binary?: boolean;
   selected?: boolean;
+  /** Its name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
+  label?: string;
+  /** -1 in a list whose rows are reached with the arrows. */
+  tab?: number;
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   onclick: (event: MouseEvent) => void;
 }
@@ -962,7 +968,8 @@ export type DiffLine =
 
 export interface DiffRowProps {
   row: DiffLine;
-  gutter?: 'both' | 'none';
+  /** The numbers drawn: both, one side's (a half of a split diff), or none. */
+  gutter?: 'both' | 'old' | 'new' | 'none';
   selected?: boolean;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;

@@ -1,6 +1,6 @@
-// The editor chunk's language-server clients, for the window's status bar (W3-11) in the main
-// chunk: the clients put themselves here when the editor chunk loads. Types only, so nothing
-// heavy (CodeMirror, lsp-client) joins the startup bundle.
+// The editor chunk's language-server clients, for the file popover in the main chunk: the clients
+// put themselves here when the editor chunk loads. Types only, so nothing heavy (CodeMirror,
+// lsp-client) joins the startup bundle.
 
 import type { LspClients } from './clients.svelte';
 

@@ -32,8 +32,6 @@ export const lsp = area(['lsp.'], {
   'lsp.status.unavailable': 'No download for this platform',
   'lsp.status.update': '{version} available',
   'lsp.status.updateUnverified': '{version} available, cannot be verified',
-  'lsp.status.upToDate': 'Up to date',
-  'lsp.status.checkFailed': 'Update check failed',
 
   'lsp.download': 'Download',
   'lsp.downloadNamed': 'Download {name}',
@@ -47,12 +45,9 @@ export const lsp = area(['lsp.'], {
   'lsp.inUse': 'In use',
   'lsp.notReviewed': 'Not in Monolith’s reviewed catalog; checked with the publisher’s own digest.',
 
-  'lsp.version': 'Version {version}',
   'lsp.downloadSize': '{size} download',
   'lsp.diskSize': '{size} on disk',
   'lsp.from': 'From {source}',
-  'lsp.licence': 'Licence',
-  'lsp.licenceLabel': '{licence} licence',
   'lsp.needs': 'Needs {runtime} {min} or later',
   'lsp.needsMissing': 'Needs {runtime} {min} or later, not set up yet',
   'lsp.checks': 'Verified with {checks}',

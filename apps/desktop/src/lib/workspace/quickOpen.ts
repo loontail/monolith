@@ -1,5 +1,5 @@
-// Quick open's query language and display helpers (W4-05; ide §4.3): Ctrl+P lists files of
-// the project's folder from the core's index (`ws_quick_open`, ranked by frizbee).
+// The query language of finding a file (W4-05; ide §4.3), and what was picked before: the + menu's
+// File step (Ctrl+P) lists files of the project's folder from the core's index (`ws_quick_open`).
 //
 //   main.rs        files, fuzzy; several words must all match
 //   main.rs:42     … and open it at line 42 (a column after it, `:42:7`, is ignored)
@@ -40,29 +40,8 @@ export function splitPath(path: string): { dir: string; name: string } {
   return at < 0 ? { dir: '', name: path } : { dir: path.slice(0, at + 1), name: path.slice(at + 1) };
 }
 
-export interface Segment {
-  text: string;
-  hit: boolean;
-}
-
-/**
- * `text` cut into runs that are, or are not, at the highlighted `positions` (UTF-16 offsets
- * into `text` shifted by `offset`).
- */
-export function segments(text: string, positions: readonly number[], offset = 0): Segment[] {
-  const hits = new Set(positions.map((p) => p - offset));
-  const out: Segment[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const hit = hits.has(i);
-    const last = out[out.length - 1];
-    if (last && last.hit === hit) last.text += text[i];
-    else out.push({ text: text[i] ?? '', hit });
-  }
-  return out;
-}
-
-/** Files picked in quick open, per project, most recent first (a per-window convenience). */
-const RECENT_KEY = 'monolith.quickOpen.recent';
+/** Files opened in kept tabs, per project, most recent first (a per-window convenience). */
+const RECENT_KEY = 'monolith.files.recent';
 export const RECENT_CAP = 30;
 
 export interface RecentFile {

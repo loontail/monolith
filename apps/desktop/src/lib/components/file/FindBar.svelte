@@ -1,0 +1,221 @@
+<script lang="ts">
+  // Find and replace in the file (files-editor.md 2.8): it floats at the top right of the text and
+  // moves nothing. What is looked for is shared by the window's editors; what is replaced is one
+  // undoable edit.
+  import { untrack } from 'svelte';
+  import { Button, FieldToggle, IconButton, Input } from '$lib/components/ui';
+  import { ChevronDown, ChevronUp, X } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { Buffer } from '$lib/workspace/editor/buffer';
+  import {
+    closeFind,
+    countMatches,
+    findFrom,
+    type FindValue,
+    queryOf,
+    replaceAll,
+    replaceOne,
+    setFind,
+    step,
+    toggleScope,
+  } from '$lib/workspace/editor/find';
+  import { findWords } from '$lib/workspace/editor/findWords.svelte';
+
+  let { buffer, find }: { buffer: Buffer; find: FindValue } = $props();
+  const t = i18n.t;
+
+  let text: HTMLInputElement | null = $state(null);
+  let found = $state.raw({ at: 0, total: 0, more: false });
+
+  // Asked for: the words are ready to be typed over.
+  let asked = $derived(find.asked);
+  $effect(() => {
+    void asked;
+    untrack(() => {
+      text?.focus();
+      text?.select();
+    });
+  });
+
+  // What is typed is looked for from where the caret is.
+  $effect(() => {
+    const query = queryOf(findWords);
+    untrack(() => {
+      const view = buffer.view;
+      if (!view || find.query.eq(query)) return;
+      view.dispatch({ effects: setFind.of({ query }) });
+      if (query.valid) findFrom(view, view.state.selection.main.from);
+    });
+  });
+
+  // How many there are, and which one is selected.
+  let at = $derived({ find, cursor: buffer.doc.cursor, edits: buffer.doc.edits });
+  $effect(() => {
+    void at;
+    return untrack(() => countMatches(buffer.state, (n, total, more) => (found = { at: n, total, more })));
+  });
+
+  let count = $derived.by(() => {
+    if (findWords.text === '' || !find.query.valid) return '';
+    if (found.total === 0) return t('file.find.none');
+    if (found.more) return t('file.find.more');
+    return found.at > 0 ? t('file.find.of', { at: found.at, total: found.total }) : String(found.total);
+  });
+  let invalid = $derived(findWords.text !== '' && !find.query.valid);
+
+  const go = (dir: 1 | -1) => {
+    if (buffer.view) step(buffer.view, dir);
+  };
+  const close = () => {
+    if (buffer.view) closeFind(buffer.view);
+  };
+
+  /** Keys of the whole bar; the fields' own come after them. */
+  function onkeydown(event: KeyboardEvent): void {
+    const { key, altKey, ctrlKey, shiftKey, metaKey } = event;
+    const toggle = {
+      KeyC: 'caseSensitive',
+      KeyW: 'wholeWord',
+      KeyR: 'regexp',
+      KeyP: 'preserveCase',
+    } as const;
+    if (key === 'Escape') close();
+    else if (key === 'F3') go(shiftKey ? -1 : 1);
+    else if (altKey && !ctrlKey && !metaKey && event.code in toggle) {
+      const name = toggle[event.code as keyof typeof toggle];
+      findWords[name] = !findWords[name];
+    } else if (altKey && !ctrlKey && event.code === 'KeyL') {
+      if (buffer.view) toggleScope(buffer.view);
+    } else if (ctrlKey && !altKey && !shiftKey && event.code === 'KeyH') show(!find.replace);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function show(replace: boolean): void {
+    buffer.view?.dispatch({ effects: setFind.of({ replace }) });
+  }
+
+  function onfind(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    go(event.shiftKey ? -1 : 1);
+  }
+
+  function onreplace(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing || !buffer.view) return;
+    event.preventDefault();
+    if (event.ctrlKey && event.altKey) replaceAll(buffer.view, findWords);
+    else replaceOne(buffer.view, findWords);
+  }
+
+  let why = $derived(buffer.doc.writable ? undefined : t('file.pop.readOnly'));
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
+<div
+  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-1.5 rounded-md border border-line-strong surface-card p-1.5"
+  role="search"
+  aria-label={t('file.find.label')}
+  {onkeydown}
+  data-measure="find-bar"
+  data-find-bar
+>
+  <div class="flex min-w-0 items-center gap-1">
+    <Input
+      bind:ref={text}
+      bind:value={findWords.text}
+      size="xs"
+      {invalid}
+      placeholder={t('file.find.text')}
+      aria-label={t('file.find.text')}
+      class="min-w-0 flex-1"
+      onkeydown={onfind}
+    >
+      {#snippet trailing()}
+        <FieldToggle
+          bind:pressed={findWords.caseSensitive}
+          text="Aa"
+          label={t('file.find.case')}
+          keys={['Alt', 'C']}
+        />
+        <FieldToggle
+          bind:pressed={findWords.wholeWord}
+          text="ab"
+          label={t('file.find.word')}
+          keys={['Alt', 'W']}
+          class="underline underline-offset-2"
+        />
+        <FieldToggle
+          bind:pressed={findWords.regexp}
+          text=".*"
+          label={t('file.find.regex')}
+          keys={['Alt', 'R']}
+        />
+      {/snippet}
+    </Input>
+    <span
+      class="min-w-[44px] shrink-0 text-center text-label whitespace-nowrap text-muted tabular-nums"
+      role="status"
+      data-find-count
+    >
+      {count}
+    </span>
+    <IconButton
+      label={t('file.find.previous')}
+      keys={['Shift', 'Enter']}
+      icon={ChevronUp}
+      size="xs"
+      onclick={() => go(-1)}
+    />
+    <IconButton
+      label={t('file.find.next')}
+      keys={['Enter']}
+      icon={ChevronDown}
+      size="xs"
+      onclick={() => go(1)}
+    />
+    <IconButton label={t('file.find.close')} keys={['Esc']} icon={X} size="xs" onclick={close} />
+  </div>
+  {#if find.replace}
+    <div class="flex min-w-0 items-center gap-1">
+      <Input
+        bind:value={findWords.replace}
+        size="xs"
+        placeholder={t('file.find.replace')}
+        aria-label={t('file.find.replace')}
+        class="min-w-0 flex-1"
+        onkeydown={onreplace}
+      >
+        {#snippet trailing()}
+          <FieldToggle
+            bind:pressed={findWords.preserveCase}
+            text="AB"
+            label={t('file.find.preserve')}
+            keys={['Alt', 'P']}
+          />
+        {/snippet}
+      </Input>
+      <Button
+        size="sm"
+        variant="quiet"
+        {why}
+        onclick={() => {
+          if (buffer.view) replaceOne(buffer.view, findWords);
+        }}
+      >
+        {t('file.find.replace')}
+      </Button>
+      <Button
+        size="sm"
+        variant="quiet"
+        {why}
+        onclick={() => {
+          if (buffer.view) replaceAll(buffer.view, findWords);
+        }}
+      >
+        {t('file.find.replaceAll')}
+      </Button>
+    </div>
+  {/if}
+</div>

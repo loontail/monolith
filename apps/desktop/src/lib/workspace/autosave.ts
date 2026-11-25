@@ -6,7 +6,7 @@
 // when the agent did change the file the save returns a conflict instead of overwriting it.
 // While a quit asks about unsaved files it is held: the user's answer decides about them, and
 // nothing that waited (an agent's write is over, the window lost the focus) saves before it.
-// The switch to turn autosave off ships with W4-02's drafts.
+// The switch to turn autosave off and the drafts that hold what it does not save are FE-3's.
 
 /** Why a buffer may not autosave now. */
 export type AutosaveBlock =
@@ -14,7 +14,7 @@ export type AutosaveBlock =
   | 'agent'
   /** A save is running: check again after it. */
   | 'saving'
-  /** The disk changed under unsaved edits: only the user's choice in the banner writes. */
+  /** The disk changed under unsaved edits: only the user's choice in its strip writes. */
   | 'conflict'
   /** Read-only here (view-only, linked, decode errors, a read-only root or attribute). */
   | 'readOnly'

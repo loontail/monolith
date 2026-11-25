@@ -13,7 +13,7 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { nameOf, openTarget } from '$lib/workspace/open';
+import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
@@ -21,6 +21,7 @@ import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
 import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
+import { gitMockValues } from './git';
 import { MockWorld } from './world';
 import { mockFileUrls } from './workspace';
 
@@ -44,7 +45,7 @@ function openTab(world: MockWorld, kind: string, arg: string): void {
   else if (kind === 'untitled') layout.openUntitled(arg);
   else {
     const target = fileOf(world, arg);
-    if (kind === 'file' && target) openTarget(target, null, { keep: true });
+    if (kind === 'file' && target) openFile(target, null, { keep: true, focus: 'none' });
     // An HTML file of a project, as a page.
     if (kind === 'page' && target) browser.openFile(target, nameOf(target));
   }
@@ -99,6 +100,16 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   plus: (step) => queueMicrotask(() => ui.openPlus(step as PlusStep)),
   /** `search:<text>`. */
   search: (text) => queueMicrotask(() => ui.openSearch(text)),
+  /** `git-error:behind`: every operation fails so; `git-need:publish`: it asks; `git-prs:error`. */
+  'git-error': (code) => {
+    gitMockValues.error = code;
+  },
+  'git-need': (kind) => {
+    gitMockValues.need = kind;
+  },
+  'git-prs': (state) => {
+    gitMockValues.prs = state;
+  },
   /** `settings:<section>`, `settings:<section>=<row>`. */
   settings: (value) =>
     queueMicrotask(() => {

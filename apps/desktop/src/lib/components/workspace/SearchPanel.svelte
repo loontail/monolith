@@ -35,7 +35,8 @@
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
-  import { defaultRoot, openAt } from '$lib/workspace/goto';
+  import { defaultRoot } from '$lib/workspace/goto';
+  import { openFile } from '$lib/workspace/open';
   import { splitPath } from '$lib/workspace/quickOpen';
   import { refusals } from '$lib/workspace/refused.svelte';
   import {
@@ -104,7 +105,7 @@
     const el = input;
     if (!el) return;
     const asked = takeFocusRequest();
-    const clicked = focusable && el.closest('[data-context-panel]')?.contains(document.activeElement);
+    const clicked = focusable && el.closest('[data-panel]')?.contains(document.activeElement);
     focusable = false;
     if (!asked && !clicked) return;
     el.focus();
@@ -169,7 +170,7 @@
 
   function openLine(file: SearchFile, line: SearchLine, keep: boolean): void {
     const target = targetOf(file.path);
-    if (target) void openAt(target, line.line, keep);
+    if (target) openFile(target, null, { line: line.line, keep });
   }
 
   function toggle(path: string): void {
@@ -360,7 +361,7 @@
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key ? 0 : -1}
-        title={t('quickOpen.atLine', { line: row.line.line })}
+        title={t('search.atLine', { line: row.line.line })}
         data-row-key={row.key}
         onfocus={() => (focused = row.key)}
         onclick={() => openLine(row.file, row.line, false)}

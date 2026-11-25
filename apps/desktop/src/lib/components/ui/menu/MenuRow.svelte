@@ -18,6 +18,7 @@
     detail?: string;
     tone?: Tone | 'faint';
     mark?: MarkState;
+    markLabel?: string;
     checked?: boolean;
     keys?: string;
     more?: boolean;
@@ -32,6 +33,7 @@
     detail,
     tone = 'muted',
     mark,
+    markLabel,
     checked = false,
     keys,
     more = false,
@@ -54,7 +56,7 @@
   {#if detail}<span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>{/if}
 </span>
 {#if busy && leading}<Spinner />{/if}
-{#if mark && mark !== 'none'}<StateMark state={mark} />{/if}
+{#if mark && mark !== 'none'}<StateMark state={mark} label={markLabel} />{/if}
 {#if checked}<Check size={16} class="shrink-0" />{/if}
 {#if keys}<span class="shrink-0 text-label text-faint" aria-hidden="true">{keys}</span>{/if}
 {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}

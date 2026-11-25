@@ -44,26 +44,20 @@ describe('colours', () => {
 
   it('of editor themes are tokens', () => {
     const themes = sources.filter((f) => /EditorView\.(?:theme|baseTheme)\(/.test(f.text));
-    expect(themes.length).toBeGreaterThanOrEqual(4);
+    expect(themes.length).toBeGreaterThanOrEqual(3);
     expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
   });
 
   it('of code stay on the editor’s selection', () => {
     const rules = sources.flatMap((f) => [...f.text.matchAll(/'[^'\n]*::selection': \{([^}]*)\}/g)]);
-    expect(rules).toHaveLength(2);
+    expect(rules).toHaveLength(1);
     for (const [rule, body] of rules) expect(body, rule).toContain("color: 'currentcolor'");
   });
 
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = [
-      'chat/panel/UsageTab',
-      'usage/ContextRing',
-      'InboxButton',
-      'ui/CountBadge',
-      'ui/ProgressBar',
-    ];
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'ui/CountBadge', 'ui/ProgressBar'];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -165,7 +159,7 @@ describe('text', () => {
   });
 
   it('of CodeMirror’s own is sized by the app: each of its percent sizes has a rule of ours', () => {
-    // An update that brings another one fails here: give it a rule in workspace/editor/setup.ts or
+    // An update that brings another one fails here: give it a rule in workspace/editor/theme.ts or
     // workspace/lsp/features.ts, then list it.
     const PERCENT: Readonly<Record<string, readonly string[]>> = {
       autocomplete: ['90%', '50%'], // .cm-completionIcon, .cm-completionIcon-text:after
@@ -174,7 +168,7 @@ describe('text', () => {
       lint: ['70%'], // .cm-diagnosticSource
       'lsp-client': ['80%', '70%', '80%'], // documentation, signature number, rename's label
       merge: [],
-      search: ['80%'], // .cm-search label
+      search: ['80%'], // .cm-search label: its panel is not used (components/file/FindBar.svelte)
       view: ['80%', '70%', '70%'], // .cm-dialog label, .cm-button, .cm-textfield
     };
     for (const [name, sizes] of Object.entries(PERCENT)) {
@@ -286,7 +280,6 @@ describe('the focus', () => {
       'composer/PromptBox.svelte',
       'extensions/library/CatalogTab.svelte',
       'extensions/library/mcp/RegistryBrowser.svelte',
-      'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
       'ui/Dialog.svelte',
       'ui/Input.svelte',
@@ -295,7 +288,6 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
       'workspace/FileTree.svelte',
-      'workspace/QuickOpen.svelte',
       'workspace/SearchPanel.svelte',
       'workspace/viewers/PdfViewer.svelte',
     ]);

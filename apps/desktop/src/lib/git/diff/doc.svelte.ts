@@ -1,0 +1,309 @@
+// One file's diff as a view keeps it (docs/design/redesign/git.md 2.4, 2.7, 6.8): read with the whole
+// file around the changes while it is small, read again whenever its checkout's state was, and kept as
+// it is (scroll, picked lines, the current run of changes) while the same lines are changed. The lines a
+// view acts on carry the `rev` they were read with: a diff that changed meanwhile is refused, read
+// again, and the picked lines stay picked where they still are.
+
+import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
+import type { DiffSource, FileDiff, GitApi, GitError, GitResult, OpResult, Picks } from '../api';
+import { sameSource } from '../changes';
+import { errorOf } from '../errors';
+import type { RepoState } from '../repo.svelte';
+import { blocksOf, linesOf, type Block, type Line } from './rows';
+import { carry, carryBlock, linesOfBlock, nothingPicked, picksOf } from './selection';
+
+/** The whole file around the changes: as many lines as git takes. */
+export const WHOLE = 1_000_000;
+/** A diff whose text is larger is read with three lines of context only. */
+export const WHOLE_BYTES = 2 * 1024 * 1024;
+/** After this long a spinner says that the diff is read, ms. */
+export const LATE_MS = 150;
+
+/** What a view can do with lines of this source. */
+export type LineActions =
+  /** Discard and Stage: the work tree against the index, or a file git does not know. */
+  | 'work'
+  /** Unstage: the index against the last commit. */
+  | 'staged'
+  /** The work tree against the last commit while part of the file is staged: only the unstaged side acts. */
+  | 'showUnstaged'
+  | 'none';
+
+export type LineOp = 'stage' | 'unstage' | 'discard';
+
+export interface DiffDocDeps {
+  api: GitApi;
+  repo: () => RepoState | null;
+  source: () => DiffSource;
+  /** A hidden view reads nothing; it reads when it shows again. */
+  visible: () => boolean;
+}
+
+export class DiffDoc {
+  diff = $state.raw<FileDiff | null>(null);
+  error = $state.raw<GitError | null>(null);
+  /** It is read for longer than a moment. */
+  late = $state(false);
+  /** The diff holds the whole file: its unchanged runs fold and open. */
+  whole = $state(false);
+  /** The folds that are open, by id. */
+  readonly open = new SvelteSet<number>();
+  /** The picked lines (`Line.at`). */
+  readonly picked = new SvelteSet<number>();
+  /** Where a range of picks starts. */
+  anchor = $state<number | null>(null);
+  /** The run of changes "these lines" are when none is picked. */
+  current = $state<number | null>(null);
+  /** The line action that runs. */
+  busy = $state<LineOp | null>(null);
+
+  readonly lines: Line[] = $derived(this.diff ? linesOf(this.diff) : []);
+  readonly blocks: Block[] = $derived(blocksOf(this.lines));
+
+  readonly #deps: DiffDocDeps;
+  /** This source is too large to be read whole. */
+  #three = false;
+  #turn = 0;
+  #reading: Promise<void> | null = null;
+  #again = false;
+  /** Something changed while the view was hidden. */
+  #missed = false;
+  #shown: DiffSource | null = null;
+  /** The checkout's reads the diff followed. */
+  #version = -1;
+
+  constructor(deps: DiffDocDeps) {
+    this.#deps = deps;
+  }
+
+  /** Follows the source, the checkout's reads and the view's visibility. Call it in a component. */
+  follow(): void {
+    $effect(() => {
+      const source = this.#deps.source();
+      untrack(() => this.#switch(source));
+    });
+    $effect(() => {
+      // A read of the checkout's state (a watch, an operation, the window's focus): the file may differ.
+      const version = this.#deps.repo()?.version ?? -1;
+      const shown = this.#deps.visible();
+      untrack(() => {
+        if (version === this.#version) {
+          if (shown) this.shown();
+          return;
+        }
+        this.#version = version;
+        if (shown) void this.read();
+        else this.#missed = true;
+      });
+    });
+    $effect(() => () => void this.#turn++);
+  }
+
+  /** Another file or side: nothing of the last one is kept. */
+  #switch(source: DiffSource): void {
+    if (this.#shown !== null && sameSource(this.#shown, source)) return;
+    this.#shown = source;
+    this.#turn++;
+    this.#three = false;
+    this.diff = null;
+    this.error = null;
+    this.whole = false;
+    this.open.clear();
+    this.picked.clear();
+    this.anchor = null;
+    this.current = null;
+    this.#version = this.#deps.repo()?.version ?? -1;
+    if (this.#deps.visible()) void this.read();
+    else this.#missed = true;
+  }
+
+  /** Reads the diff again: one read runs, one more waits. */
+  read(): Promise<void> {
+    if (this.#reading) {
+      this.#again = true;
+      return this.#reading;
+    }
+    this.#missed = false;
+    const loop = async () => {
+      try {
+        do {
+          this.#again = false;
+          await this.#once();
+        } while (this.#again);
+      } finally {
+        this.#reading = null;
+      }
+    };
+    this.#reading = loop();
+    return this.#reading;
+  }
+
+  /** What changed on disk while it was hidden is read when it shows. */
+  shown(): void {
+    if (this.#missed) void this.read();
+  }
+
+  async #once(): Promise<void> {
+    const repo = this.#deps.repo();
+    const source = this.#deps.source();
+    if (!repo) return;
+    const turn = this.#turn;
+    const timer = setTimeout(() => {
+      if (turn === this.#turn && this.diff === null) this.late = true;
+    }, LATE_MS);
+    try {
+      let whole = !this.#three;
+      let r = await this.#ask(repo.id, source, whole ? WHOLE : null);
+      if (r.status === 'ok' && whole && (r.data.truncated || textBytes(r.data) > WHOLE_BYTES)) {
+        this.#three = true;
+        whole = false;
+        r = await this.#ask(repo.id, source, null);
+      }
+      if (turn !== this.#turn) return;
+      if (r.status === 'error') {
+        if (r.error.code !== 'cancelled') this.error = r.error;
+        return;
+      }
+      this.#take(r.data, whole);
+    } finally {
+      clearTimeout(timer);
+      if (turn === this.#turn) this.late = false;
+    }
+  }
+
+  async #ask(repo: string, source: DiffSource, context: number | null): Promise<GitResult<FileDiff>> {
+    try {
+      return await this.#deps.api.gitDiff(repo, source, context);
+    } catch (e) {
+      return { status: 'error', error: errorOf(e) };
+    }
+  }
+
+  /** A new reading: the same lines changed keep everything as it is. */
+  #take(diff: FileDiff, whole: boolean): void {
+    this.error = null;
+    const before = this.diff;
+    if (before && before.rev === diff.rev && before.what === diff.what && this.whole === whole) return;
+    const was = { lines: this.lines, blocks: this.blocks };
+    const picked = [...this.picked];
+    this.diff = diff;
+    this.whole = whole;
+    const now = { lines: this.lines, blocks: this.blocks };
+    if (!before) {
+      this.current = now.blocks.length > 0 ? 0 : null;
+      return;
+    }
+    this.picked.clear();
+    for (const at of carry(was.lines, now.lines, picked)) this.picked.add(at);
+    const anchor = this.anchor === null ? [] : carry(was.lines, now.lines, [this.anchor]);
+    this.anchor = anchor[0] ?? null;
+    this.current = carryBlock(was, now, this.current);
+  }
+
+  // ---- What the lines are ----
+
+  /** The lines a strip's buttons act on: the picked ones, else the current run of changes. */
+  these(): number[] {
+    if (this.picked.size > 0) return [...this.picked].sort((a, b) => a - b);
+    const block = this.current === null ? undefined : this.blocks[this.current];
+    return block ? linesOfBlock(block) : [];
+  }
+
+  picks(lines: Iterable<number> = this.these()): Picks {
+    return picksOf(this.lines, lines);
+  }
+
+  /** What the view may do with lines of its source. */
+  actions(): LineActions {
+    const { diff } = this;
+    const source = this.#deps.source();
+    const repo = this.#deps.repo();
+    if (!diff || diff.what !== 'text') return 'none';
+    switch (source.kind) {
+      case 'unstaged':
+      case 'untracked':
+        return 'work';
+      case 'staged':
+        return 'staged';
+      case 'work': {
+        const staged = repo?.files.some((e) => e.group === 'staged' && e.path === source.path) ?? false;
+        return staged ? 'showUnstaged' : 'work';
+      }
+      default:
+        return 'none';
+    }
+  }
+
+  // ---- Acting on lines ----
+
+  /** Stages, unstages or discards lines (the user's click). Refused as stale: read again. */
+  async act(op: LineOp, lines: readonly number[] = this.these()): Promise<OpResult | null> {
+    const repo = this.#deps.repo();
+    const { diff } = this;
+    if (!repo || !diff || this.busy !== null) return null;
+    const picks = this.picks(lines);
+    if (nothingPicked(picks)) return null;
+    const source = this.#deps.source();
+    this.busy = op;
+    let result: OpResult | null;
+    try {
+      if (op === 'stage') result = await repo.stageLines(source, diff.rev, picks);
+      else if (op === 'unstage') result = await repo.unstageLines(source, diff.rev, picks);
+      else result = await repo.discardLines(source, diff.rev, picks);
+    } finally {
+      this.busy = null;
+    }
+    // Done: what was picked is gone from this side, or is not to be acted on twice.
+    if (result?.kind === 'done') this.clear();
+    // The lines on screen are not the ones git has now.
+    if (result?.kind === 'failed' && result.failure.code === 'stale') await this.read();
+    return result;
+  }
+
+  // ---- Picking ----
+
+  clear(): boolean {
+    if (this.picked.size === 0) return false;
+    this.picked.clear();
+    this.anchor = null;
+    return true;
+  }
+
+  /** Picks one line, or the lines from the anchor to it. */
+  pick(at: number, extend = false): void {
+    const lines = this.lines;
+    if (extend && this.anchor !== null) {
+      const [from, to] = this.anchor <= at ? [this.anchor, at] : [at, this.anchor];
+      this.picked.clear();
+      for (let i = from; i <= to; i++) if (lines[i] && lines[i]?.kind !== 'context') this.picked.add(i);
+      return;
+    }
+    this.anchor = at;
+    this.picked.clear();
+    if (lines[at] && lines[at]?.kind !== 'context') this.picked.add(at);
+  }
+
+  /** Space: a line in or out. */
+  toggle(at: number): void {
+    if (this.lines[at]?.kind === 'context') return;
+    if (!this.picked.delete(at)) this.picked.add(at);
+    this.anchor = at;
+  }
+
+  /** Ctrl+A: every line of the current run. */
+  pickBlock(): void {
+    const block = this.current === null ? undefined : this.blocks[this.current];
+    if (!block) return;
+    this.picked.clear();
+    for (const at of linesOfBlock(block)) this.picked.add(at);
+    this.anchor = block.from;
+  }
+}
+
+/** How much text a diff holds. */
+function textBytes(diff: FileDiff): number {
+  let n = 0;
+  for (const hunk of diff.hunks) for (const line of hunk.lines) n += line.text.length + 1;
+  return n;
+}

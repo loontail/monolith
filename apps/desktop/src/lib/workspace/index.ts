@@ -38,6 +38,8 @@ export type WorkspaceApi = Pick<
   | 'wsUnwatch'
   | 'wsPickFile'
   | 'openExternal'
+  // Which of the editors this computer has.
+  | 'externalApps'
   | 'fsOpenText'
   | 'fsAccess'
   | 'fsWriteText'
@@ -54,8 +56,6 @@ export type WorkspaceApi = Pick<
   | 'viewerStatus'
   // W5-04: whether the user has FreeCAD (STEP, IGES, BREP).
   | 'cadStatus'
-  | 'reviewWrite'
-  | 'reviewTrash'
   // W5-05: previews of spreadsheets, databases, documents, books, notebooks, archives and
   // fonts, and the user's LibreOffice (on a click).
   | 'previewTables'
