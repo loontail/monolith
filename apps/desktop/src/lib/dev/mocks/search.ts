@@ -38,8 +38,10 @@ const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 function partsOf(text: string, words: readonly string[]): ChatHit['parts'] {
   const first = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(escape).join('|')})`, 'iu');
   const at = text.search(first);
-  const from = Math.max(0, at - BEFORE);
-  const to = Math.min(text.length, at + AFTER);
+  // From and to the start of a word, as the index cuts.
+  const start = (i: number) => Math.max(0, text.lastIndexOf(' ', i) + 1);
+  const from = at - BEFORE > 0 ? start(at - BEFORE) : 0;
+  const to = at + AFTER < text.length ? start(at + AFTER) - 1 : text.length;
   const cut = `${from > 0 ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}`;
   const hits = new RegExp(`((?<![\\p{L}\\p{N}])(?:${words.map(escape).join('|')})[\\p{L}\\p{N}]*)`, 'giu');
   return cut

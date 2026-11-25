@@ -66,7 +66,12 @@ export function hitRanges(root: Node, parts: NonNullable<RevealTarget['parts']>)
   );
   if (!asked.some((word) => word.hit)) return [];
   const words = wordsIn(root);
-  const at = words.findIndex((_word, i) => asked.every((word, k) => words[i + k]?.text === word.text));
+  // The passage may begin and end inside a word.
+  const last = asked.length - 1;
+  const same = (word: string | undefined, k: number, text: string): boolean =>
+    word !== undefined &&
+    (word === text || (k === 0 && word.endsWith(text)) || (k === last && word.startsWith(text)));
+  const at = words.findIndex((_word, i) => asked.every((word, k) => same(words[i + k]?.text, k, word.text)));
   const hits = new Set(asked.filter((word) => word.hit).map((word) => word.text));
   const first = words.find((word) => hits.has(word.text));
   const found =

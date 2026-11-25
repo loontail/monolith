@@ -98,6 +98,24 @@ describe('the words of what was found', () => {
     expect(ranges[0]?.startContainer.parentElement?.tagName).toBe('CODE');
   });
 
+  it('in a passage that begins and ends inside a word', () => {
+    const el = root('<p>Resize the window: the host refuses it and the frame is never redrawn.</p>');
+    const parts = [
+      { text: 'ize the window: the ', hit: false },
+      { text: 'host', hit: true },
+      { text: ' refuses it and the fra', hit: false },
+    ];
+    expect(texts(hitRanges(el, parts))).toEqual(['host']);
+    const both = [
+      { text: 'dow: the ', hit: false },
+      { text: 'host', hit: true },
+      { text: ' ', hit: false },
+      { text: 'refuses', hit: true },
+      { text: ' it', hit: false },
+    ];
+    expect(texts(hitRanges(el, both))).toEqual(['host', 'refuses']);
+  });
+
   it('are at their first place where the passage reads otherwise', () => {
     const el = root('<p>See <a href="#">the docs</a>: Resize is clamped.</p>');
     const parts = [
