@@ -50,6 +50,59 @@ describe('a menu that picks', () => {
     expect(document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Account');
   });
 
+  it('is named by what opens it, or by its own name', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect($('[role="menu"]').getAttribute('aria-labelledby')).toBe('pick');
+    await press('Escape');
+    await click('#action');
+    expect($('[role="menu"]').getAttribute('aria-label')).toBe('More');
+  });
+
+  it('opens on its first row while nothing is picked; an empty value is one like any other', async () => {
+    const models = [
+      ['', 'As the account'],
+      ['opus', 'Opus'],
+    ] as const;
+    show(Menus, { log, models });
+    await click('#plain');
+    expect(focused()).toBe('As the account');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    await press('Enter');
+    expect(seen).toEqual(['model ']);
+    await click('#plain');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  });
+
+  it('says that there is nothing to pick, to the keys too', async () => {
+    show(Menus, { log });
+    await click('#plain');
+    expect(focused()).toBe('Nothing to choose');
+    expect(row('Nothing to choose').getAttribute('aria-disabled')).toBe('true');
+    await press('Enter');
+    expect(all('[role="menu"]')).toHaveLength(1);
+  });
+
+  it('is not used by the key that opened it, while that is held', async () => {
+    show(Menus, { log });
+    $('#pick').focus();
+    await press('Enter');
+    await press('ArrowDown');
+    for (const held of ['Enter', ' ']) await press(held, { repeat: true });
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect(seen).toEqual([]);
+    await press('Enter');
+    expect(seen).toEqual(['personal']);
+  });
+
+  it('gives the focus back to its trigger when a press outside leaves it nowhere', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    await click(document.body);
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(focused()).toBe('pick');
+  });
+
   it('keeps a row that cannot be picked reachable, says why, and stays open', async () => {
     show(Menus, { log });
     await click('#pick');

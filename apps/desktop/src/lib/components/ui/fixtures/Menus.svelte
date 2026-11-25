@@ -8,9 +8,18 @@
     wrong?: 'item' | 'toggle' | 'stepper' | null;
     decides?: boolean;
     open?: boolean;
+    models?: readonly (readonly [string, string])[];
+    model?: string | null;
   };
 
-  let { log, wrong = null, decides = false, open = $bindable(false) }: Props = $props();
+  let {
+    log,
+    wrong = null,
+    decides = false,
+    open = $bindable(false),
+    models = [],
+    model = $bindable(null),
+  }: Props = $props();
 
   let value = $state('work');
   let on = $state(false);
@@ -53,6 +62,23 @@
   <Menu.Pick value="off" why="Off for Claude Work chats">Claude Client</Menu.Pick>
   <Menu.Pick value="busy" busy>Claude Shared</Menu.Pick>
 {/snippet}
+
+<Menu.Root kind="pick">
+  <Menu.Trigger id="plain">
+    {#snippet child({ props })}<Button {...props}>Model</Button>{/snippet}
+  </Menu.Trigger>
+  <Menu.Content>
+    {#if models.length === 0}
+      <Menu.Empty />
+    {:else}
+      <Menu.Picks bind:value={model} label="Model">
+        {#each models as [value, label] (value)}
+          <Menu.Pick {value} onselect={() => log(`model ${value}`)}>{label}</Menu.Pick>
+        {/each}
+      </Menu.Picks>
+    {/if}
+  </Menu.Content>
+</Menu.Root>
 
 <Menu.Root kind="action">
   <Menu.Trigger>

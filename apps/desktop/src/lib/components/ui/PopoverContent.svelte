@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Popover } from 'bits-ui';
+  import { mergeProps, Popover } from 'bits-ui';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { giveBack } from './focus';
@@ -66,14 +66,13 @@
     {#snippet child({ props, wrapperProps })}
       <div {...wrapperProps}>
         <div
-          {...props}
-          {...rest}
+          {...mergeProps(props, rest)}
           role="dialog"
           aria-label={label}
           class={cn(
             menuPanel,
             'max-h-(--bits-popover-content-available-height) origin-(--bits-popover-content-transform-origin)',
-            pad === 'list' ? 'flex flex-col' : 'p-3.5 select-auto',
+            pad === 'list' ? 'flex flex-col' : 'p-3.5 wrap-anywhere select-auto',
             className,
           )}
           data-overlay="popover"
