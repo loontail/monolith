@@ -8,7 +8,8 @@ import SearchPanel from '$lib/components/workspace/SearchPanel.svelte';
 import type { ProjectViewProps } from '$lib/components/shell/panels/state.svelte';
 import GitTab from '$lib/components/shell/views/GitTab.svelte';
 import { git } from '$lib/git';
-import type { GitApi, Repo, RepoList } from '$lib/git/api';
+import type { Repo, RepoList } from '$lib/git/compat';
+import { fakeGitApi, refused } from '$lib/git/fake';
 import { GitStore } from '$lib/git/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { RefusedRoot, RootRefusal } from '$lib/ipc/bindings';
@@ -42,14 +43,11 @@ const show = (panel: Component<ProjectViewProps>) =>
 const repoList = (over: Partial<RepoList> = {}) => {
   git.projects[P] = {
     list: {
-      folder: 'C:/p',
       refused: null,
       refusedRepos: [],
       repos: [],
-      more: 0,
       partial: false,
       problem: null,
-      problemDetail: null,
       ...over,
     },
     loading: false,
@@ -156,12 +154,12 @@ describe('a project folder that is not a workspace root (SEC-01)', () => {
   it('a refused id reads the list again', async () => {
     let asked = 0;
     const store = new GitStore({
-      api: {
-        gitRepos: async () => {
+      api: fakeGitApi({
+        gitRepos: () => {
           asked++;
-          return { status: 'error', error: { kind: 'platform', code: null, message: '' } };
+          return refused('gitFailed');
         },
-      } as unknown as GitApi,
+      }),
     });
     for (const code of ['repoRefused', 'repoUnknown', 'gitBusy', null]) store.staleOn(`p-${code}`, code);
     await vi.waitFor(() => expect(asked).toBe(2));

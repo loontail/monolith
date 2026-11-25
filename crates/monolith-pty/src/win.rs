@@ -14,9 +14,10 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{ERROR_MORE_DATA, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::JobObjects::{
-    CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+    CreateJobObjectW, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
     DeleteProcThreadAttributeList, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
@@ -116,6 +117,33 @@ impl Job {
             let pids = buf[HEADER..].iter().take(listed);
             return Ok(pids.filter_map(|p| u32::try_from(*p).ok()).collect());
         }
+    }
+
+    /// How many processes are in the job; `None` when the system does not say.
+    pub(crate) fn active(&self) -> Option<u32> {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        // SAFETY: `info` is the structure the information class names, with its size.
+        unsafe {
+            QueryInformationJobObject(
+                Some(handle(&self.0)),
+                JobObjectBasicAccountingInformation,
+                (&raw mut info).cast::<c_void>(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                None,
+            )
+        }
+        .ok()
+        .map(|()| info.ActiveProcesses)
+    }
+
+    /// Closes the job without ending what is in it: the kill-on-close limit goes first. When
+    /// it cannot be lifted, the job ends like a dropped one.
+    pub(crate) fn release(self) -> Result<()> {
+        set_limits(&self, JOB_OBJECT_LIMIT::default())?;
+        let this = std::mem::ManuallyDrop::new(self);
+        // SAFETY: `this` is never dropped, so the handle read out of it has one owner.
+        drop(unsafe { std::ptr::read(&this.0) });
+        Ok(())
     }
 }
 
@@ -262,14 +290,20 @@ pub(crate) fn create_job(breakaway_ok: bool, silent_breakaway: bool) -> Result<J
         unsafe { CreateJobObjectW(None, PCWSTR::null()) }
             .map_err(|e| PtyError::Spawn(win_err("CreateJobObjectW", &e)))?,
     ));
-    let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let mut limits = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     if breakaway_ok {
-        info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        limits |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
     }
     if silent_breakaway {
-        info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+        limits |= JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
     }
+    set_limits(&job, limits)?;
+    Ok(job)
+}
+
+fn set_limits(job: &Job, limits: JOB_OBJECT_LIMIT) -> Result<()> {
+    let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    info.BasicLimitInformation.LimitFlags = limits;
     // SAFETY: `info` is the structure the information class names, with its size.
     unsafe {
         SetInformationJobObject(
@@ -279,8 +313,7 @@ pub(crate) fn create_job(breakaway_ok: bool, silent_breakaway: bool) -> Result<J
             size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         )
     }
-    .map_err(|e| PtyError::Spawn(win_err("SetInformationJobObject", &e)))?;
-    Ok(job)
+    .map_err(|e| PtyError::Spawn(win_err("SetInformationJobObject", &e)))
 }
 
 #[cfg(test)]
