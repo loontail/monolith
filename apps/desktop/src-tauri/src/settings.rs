@@ -301,7 +301,9 @@ fn validate_defaults(value: &Value) -> Result<(), String> {
     for (k, v) in map {
         let ok = match (k.as_str(), v) {
             ("model", Value::Null) | ("effort", Value::Null) | ("ultracode", Value::Bool(_)) => true,
-            ("model", Value::String(m)) => !m.is_empty() && m.chars().count() <= 200 && !m.chars().any(char::is_control),
+            ("model", Value::String(m)) => {
+                !m.is_empty() && m.chars().count() <= 200 && !m.chars().any(char::is_control)
+            }
             ("effort", Value::String(e)) => EFFORTS.contains(&e.as_str()),
             _ => false,
         };
