@@ -9,14 +9,15 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::session::now;
+use monolith_git::undo::Head;
 use monolith_git::{
-    CancelToken, FolderRules, Git, GitError, IdentityRefusal, NoIdentities, ProcessIdentities, ProcessIdentity,
-    ProcessUse, RepoRoots, WriteRun, locks, text,
+    CancelToken, FolderRules, Git, GitError, IdentityRefusal, Listener, NoIdentities, ProcessIdentities,
+    ProcessIdentity, ProcessUse, RepoRoots, WriteRun, locks, text,
 };
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
 
 use super::launcher::launcher;
-use super::views::OpId;
+use super::views::{GitOp, OpId, OpNeed};
 use super::{git_error, lock};
 use crate::runtime::{CommandError, Runtime};
 use crate::store::StoreHandle;
@@ -41,6 +42,25 @@ const OUTPUTS: usize = 50;
 /// the views read first.
 const UPKEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 const UPKEEP_AFTER: Duration = Duration::from_secs(5);
+/// How long a question waits for its answer.
+const NEED_LIFE: Duration = Duration::from_secs(10 * 60);
+
+/// A question an operation asked; only its answer is taken.
+#[derive(Clone)]
+pub struct OpenNeed {
+    pub op: GitOp,
+    pub need: OpNeed,
+    at: Instant,
+}
+
+/// A merge, rebase, pick or revert this app began, that stopped and waits: what it began at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Begun {
+    pub kind: &'static str,
+    pub before: Head,
+    pub label: String,
+}
+
 /// Hooks the housekeeping may run. Nobody accepted them, so it stays off where one is, and where
 /// the repository's settings name a program for it.
 const UPKEEP_HOOKS: &[&str] = &["pre-auto-gc", "reference-transaction"];
@@ -77,6 +97,10 @@ pub struct GitState {
     ops: Ops,
     /// When the housekeeping of a repository last began.
     kept_up: Mutex<HashMap<String, Instant>>,
+    /// The questions that wait, by repository.
+    needs: Mutex<HashMap<String, OpenNeed>>,
+    /// What stopped and waits, by checkout.
+    begun: Mutex<HashMap<String, Begun>>,
 }
 
 impl Default for GitState {
@@ -88,6 +112,8 @@ impl Default for GitState {
             held: Arc::default(),
             ops: Ops::default(),
             kept_up: Mutex::default(),
+            needs: Mutex::default(),
+            begun: Mutex::default(),
         }
     }
 }
@@ -127,6 +153,7 @@ fn rules(store: &StoreHandle) -> FolderRules {
     FolderRules {
         safe: folders.iter().filter_map(|f| f.safe.clone().map(|value| (f.path.clone(), value))).collect(),
         long_paths: folders.iter().filter(|f| f.options.long_paths).map(|f| f.path.clone()).collect(),
+        programs: folders.iter().filter_map(|f| f.programs.clone().map(|p| (f.path.clone(), p))).collect(),
     }
 }
 
@@ -197,6 +224,30 @@ impl GitState {
         &self.ops
     }
 
+    /// Keeps the question an operation asked in a repository; an older one there is void.
+    pub fn ask(&self, repo: &str, op: &GitOp, need: &OpNeed) {
+        let open = OpenNeed { op: op.clone(), need: need.clone(), at: Instant::now() };
+        lock(&self.needs).insert(repo.to_string(), open);
+    }
+
+    /// The question the same operation asked in the repository a short while ago; it is answered
+    /// with this.
+    pub fn answered(&self, repo: &str, op: &GitOp) -> Option<OpenNeed> {
+        let mut needs = lock(&self.needs);
+        let open = needs.remove(repo)?;
+        (open.op == *op && open.at.elapsed() < NEED_LIFE).then_some(open)
+    }
+
+    /// Something stopped in a checkout and waits.
+    pub fn begin_wait(&self, roots: &RepoRoots, begun: Begun) {
+        lock(&self.begun).insert(path_key(&roots.git_dir), begun);
+    }
+
+    /// What stopped there, and is over now (or was given up).
+    pub fn end_wait(&self, roots: &RepoRoots) -> Option<Begun> {
+        lock(&self.begun).remove(&path_key(&roots.git_dir))
+    }
+
     /// Runs one write as an operation of this run, as whom the repository's identity says: it
     /// can be cancelled, its output is kept, and what a killed run locked is free again.
     pub fn write<T>(
@@ -218,12 +269,26 @@ impl GitState {
         identity: &ProcessIdentity,
         run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, CommandError> {
+        let running = self.ops.start();
+        self.step(git, op, &running, identity, None, run).map_err(git_error)
+    }
+
+    /// One step of an operation that runs: logged, and what a killed run locked is free again.
+    /// What a failed step printed is kept for the operation.
+    pub fn step<T>(
+        &self,
+        git: &Git,
+        op: &Op<'_>,
+        running: &RunningOp<'_>,
+        identity: &ProcessIdentity,
+        listener: Option<&dyn Listener>,
+        run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, GitError> {
         let Op { name, repo, roots, own_locks } = *op;
-        let op = self.ops.start();
         // File times have coarse steps on some file systems.
         let since = SystemTime::now() - Duration::from_millis(50);
         let started = Instant::now();
-        let out = run(&WriteRun { identity, cancel: &op.token });
+        let out = run(&WriteRun { identity, cancel: &running.token, listener });
         let code = out.as_ref().err().map_or("ok", GitError::code);
         tracing::info!(op = name, repo, code, ms = started.elapsed().as_millis() as u64, "git operation");
         if let Err(e) = &out {
@@ -234,12 +299,12 @@ impl GitState {
                 let removed = if alone { locks::sweep(roots, since) } else { Vec::new() };
                 tracing::info!(op = name, repo, alone, locks = removed.len(), "git operation was stopped");
             }
-            op.keep(&match e {
+            running.keep(&match e {
                 GitError::Failed { stderr, .. } => stderr.clone(),
                 e => e.to_string(),
             });
         }
-        out.map_err(git_error)
+        out
     }
 
     /// Git's housekeeping for a repository something was written in, in the background.
@@ -274,7 +339,7 @@ impl GitState {
 /// Runs git's housekeeping, unless a program of the repository would run with it. True when it
 /// ran.
 fn upkeep(git: &Git, dir: &Path) -> Result<bool, GitError> {
-    if !git.hooks_present(dir, UPKEEP_HOOKS)?.1.is_empty() || git.checkout(dir)?.config.names_upkeep_program() {
+    if !git.hooks(dir, UPKEEP_HOOKS)?.present.is_empty() || git.checkout(dir)?.config.names_upkeep_program() {
         return Ok(false);
     }
     git.upkeep(dir).map(|()| true)
@@ -321,6 +386,11 @@ pub struct RunningOp<'a> {
 }
 
 impl RunningOp<'_> {
+    /// Something was kept for the Output dialog.
+    pub fn has_output(&self) -> bool {
+        self.ops.output(self.id).is_some()
+    }
+
     /// Keeps what git printed, for the Output dialog.
     pub fn keep(&self, output: &str) {
         let text = text::kept(&text::redact(&text::clean(output)), MAX_OUTPUT);

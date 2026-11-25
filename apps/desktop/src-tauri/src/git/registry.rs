@@ -276,6 +276,11 @@ fn file_scope(id: &str) -> String {
     format!("git:{id}")
 }
 
+/// The same for the root its operations write through.
+fn write_scope(id: &str) -> String {
+    format!("git:{id}:write")
+}
+
 impl GitView {
     pub fn new(ws: Arc<Workspace>) -> GitView {
         GitView {
@@ -357,6 +362,7 @@ impl GitView {
     fn ended(&self, entry: &RepoEntry) {
         entry.end_reads();
         self.ws.forget_scope(&file_scope(&entry.id));
+        self.ws.forget_scope(&write_scope(&entry.id));
     }
 
     /// The checkout as a root of the workspace service, for reads of its files.
@@ -366,6 +372,17 @@ impl GitView {
             path: entry.path.clone(),
             scope: file_scope(&entry.id),
             read_only: true,
+        };
+        self.ws.add_root(spec).map(|info| info.id).map_err(crate::workspace::fs_error)
+    }
+
+    /// The checkout as a root of the workspace service that its operations write files through.
+    pub fn write_root(&self, entry: &RepoEntry) -> Result<RootId, CommandError> {
+        let spec = RootSpec {
+            kind: RootKind::Project,
+            path: entry.path.clone(),
+            scope: write_scope(&entry.id),
+            read_only: false,
         };
         self.ws.add_root(spec).map(|info| info.id).map_err(crate::workspace::fs_error)
     }

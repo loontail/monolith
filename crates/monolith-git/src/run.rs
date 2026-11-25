@@ -8,7 +8,7 @@
 //! printed is handed on, however long its consumer takes and however busy the machine is: with
 //! nothing left running the end of the pipes is waited for.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,7 @@ use crate::identity::ProcessIdentity;
 use crate::invocation::{Invocation, Kind};
 use crate::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
 use crate::lfs::Hashed;
+use crate::locks;
 use crate::progress::{Progress, ProgressReader};
 use crate::text;
 
@@ -123,25 +124,6 @@ pub fn locate(env: &[(String, String)]) -> Result<PathBuf, GitError> {
     locate_in(env, &|p| p.is_file()).ok_or(GitError::Missing)
 }
 
-/// Permission to run a git command that runs the repository's hooks. Made only by the caller,
-/// after the project's Monolith trust and the user's click.
-#[derive(Debug)]
-pub struct HookConsent(());
-
-impl HookConsent {
-    /// The project folder is trusted for exactly what it runs now, and the user clicked
-    /// Create in the dialog that named the hooks.
-    pub fn after_trust_and_click() -> HookConsent {
-        HookConsent(())
-    }
-
-    /// The caller looked for every hook the command may run and found none: nothing from
-    /// the repository runs (the command itself is still the user's click).
-    pub fn none_present() -> HookConsent {
-        HookConsent(())
-    }
-}
-
 /// Stops a run from another thread.
 #[derive(Clone, Debug, Default)]
 pub struct CancelToken(Arc<Flag>);
@@ -171,11 +153,26 @@ impl CancelToken {
     }
 }
 
-/// How the runs of one write go: as whom, and how they are stopped.
-#[derive(Clone, Copy, Debug)]
+/// Who listens to the runs of an operation.
+pub trait Listener: Sync {
+    /// What a run says about its progress, at most ten times a second.
+    fn progress(&self, progress: Progress);
+    /// A run ended by itself.
+    fn ran(&self, out: &RunOut);
+}
+
+/// How the runs of one write go: as whom, how they are stopped, and who listens.
+#[derive(Clone, Copy)]
 pub struct WriteRun<'a> {
     pub identity: &'a ProcessIdentity,
     pub cancel: &'a CancelToken,
+    pub listener: Option<&'a dyn Listener>,
+}
+
+impl<'a> WriteRun<'a> {
+    pub fn new(identity: &'a ProcessIdentity, cancel: &'a CancelToken) -> WriteRun<'a> {
+        WriteRun { identity, cancel, listener: None }
+    }
 }
 
 /// One run: what to start and how to wait for it.
@@ -279,10 +276,32 @@ impl RunOut {
     }
 
     pub fn failure(&self) -> GitError {
+        self.failed(&self.stderr)
+    }
+
+    /// The same for a write: some of them say on stdout why they did nothing.
+    pub fn refusal(&self) -> GitError {
+        self.failed(&self.said())
+    }
+
+    /// Everything it printed, the end of it.
+    pub fn said(&self) -> String {
+        let out = &self.stdout[self.stdout.len().saturating_sub(MAX_ERROR_TEXT)..];
+        format!(
+            "{}
+{}",
+            self.stderr.trim_end(),
+            String::from_utf8_lossy(out)
+        )
+        .trim()
+        .to_string()
+    }
+
+    fn failed(&self, said: &str) -> GitError {
         GitError::Failed {
             command: self.command.clone(),
             code: self.code.map_or_else(|| "signal".to_string(), |c| c.to_string()),
-            stderr: text::kept(&self.stderr, MAX_ERROR_TEXT),
+            stderr: text::kept(said, MAX_ERROR_TEXT),
         }
     }
 }
@@ -295,6 +314,8 @@ pub struct FolderRules {
     pub safe: Vec<(PathBuf, String)>,
     /// Common git folders whose checkouts may use long paths.
     pub long_paths: Vec<PathBuf>,
+    /// The programs of repositories the user accepted, by common git folder: name -> SHA-256.
+    pub programs: Vec<(PathBuf, BTreeMap<String, String>)>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -533,6 +554,13 @@ impl Git {
         self.shared.rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// The programs the user accepted in a repository.
+    pub(crate) fn accepted_programs(&self, common_dir: &Path) -> BTreeMap<String, String> {
+        let rules = self.rules();
+        let of = rules.programs.iter().find(|(folder, _)| crate::same_path(folder, common_dir));
+        of.map(|(_, programs)| programs.clone()).unwrap_or_default()
+    }
+
     /// The `safe.directory` values for a run in `dir`: the trusted folders around and in it
     /// (a superproject's status asks git in its submodules too).
     pub(crate) fn safe_values(&self, dir: &Path) -> Vec<String> {
@@ -676,20 +704,47 @@ impl Git {
     }
 
     /// Runs a write on the user's click, as somebody, with bytes on stdin when there are any; it
-    /// can be cancelled. A non-zero exit is [`GitError::Failed`].
+    /// can be cancelled. A non-zero exit is not an error here.
+    pub(crate) fn act<S: AsRef<std::ffi::OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        stdin: Option<&[u8]>,
+        run: &WriteRun<'_>,
+    ) -> Result<RunOut, GitError> {
+        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
+        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
+        if let Some(bytes) = stdin {
+            spec = spec.stdin(bytes.to_vec());
+        }
+        let Some(listener) = run.listener else { return self.execute(spec) };
+        let mut heard = |p: Progress| listener.progress(p);
+        let out = self.execute(spec.progress(&mut heard))?;
+        listener.ran(&out);
+        Ok(out)
+    }
+
+    /// [`Git::act`] with a non-zero exit as [`GitError::Failed`].
     pub(crate) fn write<S: AsRef<std::ffi::OsStr>>(
         &self,
         dir: &Path,
         args: &[S],
         stdin: Option<&[u8]>,
         run: &WriteRun<'_>,
-    ) -> Result<(), GitError> {
-        let invocation = self.invocation(dir, args, Kind::Write, run.identity);
-        let mut spec = RunSpec::new(invocation, Kind::Write).cancel(run.cancel);
-        if let Some(bytes) = stdin {
-            spec = spec.stdin(bytes.to_vec());
-        }
-        self.execute(spec)?.ok().map(drop)
+    ) -> Result<RunOut, GitError> {
+        let out = self.act(dir, args, stdin, run)?;
+        if out.success() { Ok(out) } else { Err(out.refusal()) }
+    }
+
+    /// [`Git::write`] that waits a short while for another process's lock.
+    pub(crate) fn write_locked<S: AsRef<std::ffi::OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        stdin: Option<&[u8]>,
+        run: &WriteRun<'_>,
+    ) -> Result<RunOut, GitError> {
+        locks::retry(run.cancel, || self.write(dir, args, stdin, run))
     }
 }
 

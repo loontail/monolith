@@ -69,6 +69,8 @@ pub struct Stash {
     pub oid: String,
     /// `WIP on main`, or the message it was given.
     pub message: String,
+    /// The message as git keeps it: `On main: message`.
+    pub title: String,
     pub branch: Option<String>,
     pub at: i64,
 }
@@ -239,7 +241,8 @@ fn parse_stashes(bytes: &[u8]) -> Vec<Stash> {
         .filter_map(|c| {
             let index = c[0].trim().strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
             let (message, branch) = stash_message(&c[3]);
-            Some(Stash { index, oid: c[1].clone(), message, branch, at: c[2].trim().parse().unwrap_or(0) })
+            let at = c[2].trim().parse().unwrap_or(0);
+            Some(Stash { index, oid: c[1].clone(), message, title: c[3].clone(), branch, at })
         })
         .collect()
 }
