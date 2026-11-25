@@ -38,6 +38,10 @@
   ];
   const AVATARS: readonly NonNullable<AccountAvatarProps['size']>[] = [16, 18, 20, 22, 26, 28, 34, 44];
   const RING_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [18, 20, 22, 24, 28, 44];
+  const PAIRS = [
+    ...['MW', 'OQ', 'IL', 'Wm', 'ÆŒ', 'МШ', 'ЖШ', 'ЩЩ'],
+    ...['ЮФ', 'ИІ', 'ЉЊ', 'ΩΨ', '王明', '한국', 'شم'],
+  ];
   const HOSTS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'];
   const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
   const REFS: readonly RefPillProps['kind'][] = ['head', 'local', 'worktree', 'remote', 'tag'];
@@ -73,6 +77,14 @@
   <ProfileRing initials="OS" color={RINGS[2]} size={28} label="Open source" />
   <ProfileRing initials="MW" color={RINGS[3]} size={18} label="Two wide letters" />
 </Row>
+<!-- Letters of every width stay in their ring. -->
+{#each [18, 20, 24, 44] as const as size (size)}
+  <Row name="letters, {size}">
+    {#each PAIRS as pair, i (pair)}
+      <ProfileRing initials={pair} color={RING_COLORS[i % RING_COLORS.length] ?? RINGS[0]} {size} />
+    {/each}
+  </Row>
+{/each}
 <Row name="authors">
   {#each AUTHOR_RINGS as color, i (color)}<ProfileRing
       initials={['Ki', 'An', 'Jo', 'Mi', 'Lu', 'Te', 'Ro', 'Si'][i] ?? '?'}

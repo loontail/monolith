@@ -146,7 +146,7 @@
       <Button size="sm" data-measure="drawn-push">Push</Button>
     </span>
     <span class="flex items-center gap-1">
-      <Button variant="ghost" size="sm" chevron class="max-w-[170px] pl-1.5" data-measure="drawn-profile">
+      <Button variant="ghost" size="sm" chevron class="max-w-[170px]" data-measure="drawn-profile">
         {#snippet leading()}<ProfileRing initials="Pe" color={ACCOUNTS[0]} />{/snippet}
         <span class="truncate">Personal</span>
       </Button>
@@ -160,7 +160,9 @@
 <Row name="weba">
   <span class="flex items-center gap-3 surface-card px-3 py-2">
     <Video size={17} class="text-attention" />
-    <Checkbox size="sm" bind:checked={remember}>Remember</Checkbox>
+    <span class="flex text-muted">
+      <Checkbox size="sm" bind:checked={remember} data-measure="drawn-remember">Remember</Checkbox>
+    </span>
     <Button size="strip" data-measure="drawn-block">Block</Button>
     <Button variant="primary" size="strip" data-measure="drawn-allow-strip">Allow</Button>
   </span>

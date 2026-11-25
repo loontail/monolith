@@ -1,6 +1,7 @@
 <script lang="ts" generics="V extends string">
   // One of a list that opens (design-system.md 2.10): a button with the choice on it, and a menu
   // that only picks. It opens on the choice, with arrows, Home, End and typing to find a row.
+  import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import * as Menu from './menu/menu';
@@ -9,12 +10,14 @@
 
   let {
     ref = $bindable(null),
+    id,
     value = $bindable(null),
     open = $bindable(false),
     label,
     items = [],
     groups,
     placeholder = '',
+    empty,
     width,
     disabled = false,
     why,
@@ -25,11 +28,11 @@
     ...rest
   }: SelectProps<V> = $props();
 
+  /** More rows than these are scrolled to. */
+  const ROWS = 8;
+
   let all = $derived(groups ? groups.flatMap((group) => group.items) : items);
   let current = $derived(all.find((item) => item.value === value));
-
-  // At most eight rows, as high as the rows of this list are.
-  let rowHeight = $derived(all.some((item) => item.detail) ? 57 : all.some((item) => item.leading) ? 40 : 36);
 
   function set(next: string): void {
     if (next === value) return;
@@ -54,12 +57,11 @@
 {/snippet}
 
 <Menu.Root kind="pick" bind:open>
-  <Menu.Trigger disabled={disabled === true && !why}>
+  <Menu.Trigger id={id ?? undefined} disabled={disabled === true && !why}>
     {#snippet child({ props })}
       <Button
         bind:ref
-        {...rest}
-        {...props}
+        {...mergeProps(rest, props)}
         variant="outline"
         size="sm"
         icon={current?.icon}
@@ -68,7 +70,11 @@
         {why}
         {busy}
         aria-label={current ? `${label}: ${current.label}` : label}
-        class={cn('max-w-full min-w-0 gap-2 font-normal', width !== undefined && 'justify-start', className)}
+        class={cn(
+          'max-w-full min-w-0 shrink gap-2 font-normal',
+          width !== undefined && 'justify-start',
+          className,
+        )}
         style={width === undefined ? undefined : `width: ${width}px`}
       >
         <span
@@ -85,14 +91,19 @@
     {/snippet}
   </Menu.Trigger>
   <Menu.Content
+    {label}
     align="end"
-    maxHeight={rowHeight * 8 + 14}
+    maxPicks={ROWS}
     class="max-w-[min(420px,calc(100vw-16px))] min-w-[max(200px,var(--bits-dropdown-menu-anchor-width))]"
   >
-    {#if groups}
+    {#if all.length === 0}
+      <Menu.Empty text={empty} />
+    {:else if groups}
       {#each groups as group (group.label)}
-        <Menu.Label>{group.label}</Menu.Label>
-        <Menu.Picks {value} onchange={set}>{@render rows(group.items)}</Menu.Picks>
+        {#if group.items.length > 0}
+          <Menu.Label>{group.label}</Menu.Label>
+          <Menu.Picks {value} onchange={set}>{@render rows(group.items)}</Menu.Picks>
+        {/if}
       {/each}
     {:else}
       <Menu.Picks {value} {label} onchange={set}>{@render rows(items)}</Menu.Picks>

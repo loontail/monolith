@@ -39,26 +39,29 @@
       {...mergeProps(props, rest)}
       {why}
       class={cn(
-        'relative hit-area inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-xs text-left select-none',
+        'relative hit-area inline-flex max-w-full min-w-0 items-start gap-2.5 rounded-xs text-left select-none',
         size === 'sm' ? 'text-label' : 'text-base',
         className,
       )}
     >
-      <span
-        class={cn(
-          'grid shrink-0 place-items-center border-[1.5px] transition-colors',
-          size === 'sm' ? 'size-[15px] [border-radius:3px]' : 'size-[17px] rounded-xs',
-          marked ? 'border-primary bg-primary text-on-primary' : 'border-line-strong',
-        )}
-        data-box
-      >
-        {#if checked === 'mixed'}
-          <Minus size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
-        {:else if checked}
-          <Check size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
-        {/if}
+      <!-- As high as a line of the label, so the box stands beside the first. -->
+      <span class="flex h-[1.5em] shrink-0 items-center">
+        <span
+          class={cn(
+            'grid place-items-center border-[1.5px] transition-colors',
+            size === 'sm' ? 'size-[15px] [border-radius:3px]' : 'size-[17px] rounded-xs',
+            marked ? 'border-primary bg-primary text-on-primary' : 'border-line-strong',
+          )}
+          data-box
+        >
+          {#if checked === 'mixed'}
+            <Minus size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
+          {:else if checked}
+            <Check size={size === 'sm' ? 10 : 12} class="[stroke-width:2.4]" />
+          {/if}
+        </span>
       </span>
-      {#if children}<span class="min-w-0">{@render children()}</span>{/if}
+      {#if children}<span class="min-w-0 wrap-anywhere">{@render children()}</span>{/if}
     </Pressable>
   {/snippet}
 </Checkbox.Root>

@@ -1,11 +1,11 @@
 <script lang="ts" generics="V extends string">
   // Small pills in a row (design-system.md 2.10): what of a thing is shown (`tabs`: Edit, Diff,
   // Blame), or how (`radio`: Unified, Split). Arrows, Home and End move and choose.
-  import { mergeProps, RadioGroup, Tabs } from 'bits-ui';
+  import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
-  import Pressable from './Pressable.svelte';
+  import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
-  import { tabKeys } from './tab-keys';
+  import TabRow from './TabRow.svelte';
   import type { ChipsProps, Choice } from './types';
 
   let {
@@ -19,10 +19,9 @@
     ...rest
   }: ChipsProps<V> = $props();
 
-  function set(next: string): void {
-    if (next === value) return;
-    if (onchange) onchange(next as V);
-    else value = next as V;
+  function choose(next: V): void {
+    if (onchange) onchange(next);
+    else value = next;
   }
 
   const ROW = 'flex shrink-0 gap-1.5';
@@ -42,25 +41,19 @@
 {/snippet}
 
 {#if role === 'tabs'}
-  <Tabs.Root bind:value={() => value ?? '', set} class="contents">
-    <Tabs.List>
-      {#snippet child({ props })}
-        <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
-          {#each items as item (item.value)}
-            <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
-              {#snippet child({ props: tab })}
-                <Pressable {...tabKeys(tab, set)} why={item.why} aria-controls={controls} class={look(item)}>
-                  {@render words(item)}
-                </Pressable>
-              {/snippet}
-            </Tabs.Trigger>
-          {/each}
-        </div>
-      {/snippet}
-    </Tabs.List>
-  </Tabs.Root>
+  <TabRow
+    {...rest}
+    {value}
+    {label}
+    {items}
+    {controls}
+    {choose}
+    {look}
+    class={cn(ROW, className)}
+    children={words}
+  />
 {:else}
-  <RadioGroup.Root bind:value={() => value ?? '', set} orientation="horizontal">
+  <RadioGroup.Root bind:value={() => toKey(value), (key) => choose(fromKey<V>(key))} orientation="horizontal">
     {#snippet child({ props })}
       <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
         {#each items as item (item.value)}

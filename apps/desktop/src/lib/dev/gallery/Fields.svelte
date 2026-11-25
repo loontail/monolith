@@ -1,8 +1,29 @@
 <script lang="ts">
   // DEV ONLY: fields in every state.
-  import { Button, Field, FieldToggle, FilePick, Input, SearchField, Textarea } from '$lib/components/ui';
+  import {
+    Button,
+    Field,
+    FieldToggle,
+    FilePick,
+    Input,
+    SearchField,
+    Select,
+    Textarea,
+  } from '$lib/components/ui';
   import { Globe, Upload } from '$lib/components/ui/icons';
+  import { LONG } from './long';
   import Row from './Row.svelte';
+
+  const HOSTS = [
+    { value: 'github', label: 'GitHub' },
+    { value: 'gitlab', label: 'GitLab' },
+  ] as const;
+  const AREAS = [
+    { 'aria-label': 'Focus', 'data-force': 'focus' },
+    { 'aria-label': 'Wrong, focus', invalid: true, 'data-force': 'focus' },
+    { 'aria-label': 'Off', disabled: true },
+    { 'aria-label': 'Only to read', readonly: true },
+  ] as const;
 
   let name = $state('Claude Side');
   let find = $state('size_for');
@@ -11,6 +32,7 @@
   let regex = $state(false);
   let reason = $state('');
   let message = $state('Update the README\n\nSay what the runtime limits are.');
+  let host = $state<'github' | 'gitlab'>('github');
   let picked = $state('Nothing picked');
 </script>
 
@@ -19,6 +41,7 @@
   <Input class="w-[160px]" aria-label="Empty" placeholder="gitlab.com" />
   <Input class="w-[160px]" aria-label="Focus" value="Focused" data-force="focus" />
   <Input class="w-[160px]" aria-label="Wrong" value="not an address" invalid />
+  <Input class="w-[160px]" aria-label="Wrong, focus" value="not an address" invalid data-force="focus" />
   <Input class="w-[160px]" aria-label="Off" value="Off" disabled />
   <Input class="w-[160px]" aria-label="Read" value="Only to read" readonly />
   <Input class="w-[160px]" aria-label="Code" value="git@host:a/b.git" mono />
@@ -41,6 +64,9 @@
     data-walk="search"
   />
   <SearchField class="w-[240px]" placeholder="Filter" value="" busy />
+  <SearchField class="w-[160px]" placeholder="Focus" value="resize" data-force="focus" />
+  <SearchField class="w-[160px]" placeholder="Off" value="resize" disabled />
+  <SearchField class="w-[160px]" placeholder="Read" value="resize" readonly />
   <span
     class="grid w-[300px] rounded-lg border border-line-strong p-1.5 surface-card [--field:var(--ground)]"
   >
@@ -60,6 +86,17 @@
       <FieldToggle label="Regular expression" text=".*" bind:pressed={regex} />
     {/snippet}
   </SearchField>
+</Row>
+<Row name="toggles">
+  <span class="flex items-center gap-1 rounded-md border border-line-strong p-1 surface-card">
+    {#each [false, true] as pressed (pressed)}
+      <FieldToggle label="Match case" text="Aa" {pressed} onchange={() => undefined} />
+      {#each ['hover', 'hover active', 'focus-visible'] as force (force)}
+        <FieldToggle label="Match case" text="Aa" {pressed} onchange={() => undefined} data-force={force} />
+      {/each}
+      <FieldToggle label="Match case" text="Aa" {pressed} onchange={() => undefined} disabled />
+    {/each}
+  </span>
 </Row>
 
 <Row name="text area">
@@ -82,6 +119,11 @@
     <Textarea rows={2} value="Wrong" invalid aria-label="Two rows" data-measure="textarea-rows" />
   </span>
 </Row>
+<Row name="its states">
+  {#each AREAS as state (state['aria-label'])}
+    <span class="grid w-[130px] shrink-0"><Textarea rows={2} value={state['aria-label']} {...state} /></span>
+  {/each}
+</Row>
 
 <Row name="field">
   <Field label="Address" hint="Without https://" class="w-[220px]">
@@ -92,6 +134,27 @@
   <Field label="E-mail" error="That is not an address" class="w-[220px]">
     {#snippet children({ id, describedby, invalid })}
       <Input {id} aria-describedby={describedby} {invalid} value="sam@" />
+    {/snippet}
+  </Field>
+</Row>
+
+<Row name="field, long">
+  <Field label={LONG} hint={LONG} error={LONG} class="w-[258px]" data-narrow>
+    {#snippet children({ id, describedby, invalid })}
+      <Input {id} aria-describedby={describedby} {invalid} value="a" />
+    {/snippet}
+  </Field>
+  <Field label="Host" class="w-[220px]">
+    {#snippet children({ id, describedby })}
+      <Select
+        {id}
+        aria-describedby={describedby}
+        label="Host"
+        items={HOSTS}
+        bind:value={host}
+        class="justify-self-start"
+        data-walk="field-select"
+      />
     {/snippet}
   </Field>
 </Row>

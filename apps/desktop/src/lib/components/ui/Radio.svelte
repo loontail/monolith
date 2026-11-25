@@ -18,7 +18,7 @@
     <span class="flex h-[1.5em] shrink-0 items-center">
       <RadioMark {checked} />
     </span>
-    <span class="grid min-w-0 flex-1">
+    <span class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] wrap-anywhere">
       <span>{@render label()}</span>
       {#if detail}<span class="text-label text-muted">{detail}</span>{/if}
     </span>

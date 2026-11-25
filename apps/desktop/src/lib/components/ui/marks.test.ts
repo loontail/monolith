@@ -26,6 +26,7 @@ import {
   type MarkState,
 } from '.';
 import * as icons from './icons';
+import { letterWidth } from './letters';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const show = (component: Component<any>, props: Record<string, unknown>): string =>
@@ -120,6 +121,24 @@ describe('identity', () => {
     const fit = (initials: string, size: number) =>
       tag(show(ProfileRing, { initials, color: ACCOUNT_COLORS[0], size })).style?.includes('--fit');
     expect([fit('Pe', 18), fit('OS', 20), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
+    // Also where the letters are not Latin: Йё and Éé are as wide as without their accents.
+    expect(['МШ', 'ЖШ', 'ЩЩ', 'ЮФ', '王明', '한국'].map((two) => fit(two, 20))).toEqual(Array(6).fill(true));
+    expect(['ИІ', 'Йё', 'Éé', 'СК', 'ΟΑ'].map((two) => fit(two, 20))).toEqual(Array(5).fill(false));
+  });
+
+  it('knows about how wide a letter is, in any script', () => {
+    for (const [letter, width] of [
+      ['I', 0.3],
+      ['W', 1],
+      ['Щ', 1.05],
+      ['Й', letterWidth('И')],
+      ['é', letterWidth('e')],
+      ['7', letterWidth('H')],
+      ['王', 1],
+      ['ש', 1],
+      ['😀', 1.4],
+    ] as const)
+      expect(letterWidth(letter), letter).toBe(width);
   });
 });
 
@@ -155,11 +174,17 @@ describe('badges and pills', () => {
       ['C', 'Copied'],
       ['!', 'Conflict'],
     ]);
-    expect(tag(show(StatusLetter, { status: 'M' }))['data-tip']).toBeUndefined();
-    expect(tag(show(StatusLetter, { status: 'R', from: 'a.rs', to: 'b.rs' }))['data-tip']).toBe(
+    const said = (props: Record<string, unknown>) => {
+      const attributes = tag(show(StatusLetter, props));
+      return [attributes['aria-label'], attributes['data-tip'], attributes['aria-description']];
+    };
+    expect(said({ status: 'M' })).toEqual(['Modified', undefined, undefined]);
+    expect(said({ status: 'R', from: 'a.rs', to: 'b.rs' })).toEqual([
+      'Renamed',
       'a.rs -> b.rs',
-    );
-    expect(tag(show(StatusLetter, { status: 'R', from: 'a.rs' }))['data-tip']).toBe('a.rs');
+      'a.rs -> b.rs',
+    ]);
+    expect(said({ status: 'R', from: 'a.rs' })).toEqual(['Renamed', 'a.rs', 'a.rs']);
   });
 });
 

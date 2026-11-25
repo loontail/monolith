@@ -5,8 +5,10 @@
   // the marker below). `?gallery=<flags>` sets the look of the page as the dev mocks' flags do:
   // `theme:light` (what opens over the page), `text:small`, `text:large`.
   //
-  // `data-measure` names what scripts/ui/sizes.mjs measures, `data-force` the states
-  // scripts/ui/design.mjs forces on an element (hover, active, focus-visible).
+  // `data-measure` names what scripts/ui/sizes.mjs measures; what has the same `data-same` is equally
+  // wide, and nothing runs out of what has `data-narrow`. `data-force` is the states
+  // scripts/ui/design.mjs forces on an element (hover, active, focus-visible), or on what
+  // `data-force-on` finds in it.
   import { Tooltip } from '$lib/components/ui';
   import { readSetting } from '$lib/stores/settings.svelte';
   import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';

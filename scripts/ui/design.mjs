@@ -9,11 +9,13 @@
 // Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
 // what it must be; the runner captures what is on screen then.
 
-import { hiddenFocus } from '../lib/ui-checks.mjs';
+import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
 import layerScenes from './layers.mjs';
-import { checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES, ROW_SIZES } from './sizes.mjs';
+import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES, ROW_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
+/** Everything the gallery names. */
+const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES };
 
 /** A scene whose error is a failure of the page, not a reason to leave it out. */
 const scene = (name, run) => async (page, tools) => {
@@ -37,7 +39,7 @@ function fail(scene, problems) {
 
 /** The gallery with a look (`theme:light`, `text:small`) and media features, at its full height. */
 async function openGallery(page, { resize }, flags = '', media = {}) {
-  await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, ...media });
+  await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, colorScheme: null, ...media });
   const url = new URL(page.url());
   url.hash = '';
   url.search = flags ? `?gallery=${flags}` : '?gallery';
@@ -50,7 +52,10 @@ async function openGallery(page, { resize }, flags = '', media = {}) {
   await pause(page, 400);
 }
 
-/** Puts every `[data-force]` element into the states it names: hover, active, focus-visible. */
+/**
+ * Puts every `[data-force]` element into the states it names (hover, active, focus-visible), or what
+ * its `data-force-on` finds in it.
+ */
 async function forceStates(page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('DOM.enable');
@@ -59,16 +64,23 @@ async function forceStates(page) {
   const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-force]' });
   for (const nodeId of nodeIds) {
     const { attributes } = await cdp.send('DOM.getAttributes', { nodeId });
-    const states = attributes[attributes.indexOf('data-force') + 1].split(' ');
+    const attribute = (name) => attributes[attributes.lastIndexOf(name) + 1];
+    const states = attribute('data-force').split(' ');
     const forcedPseudoClasses = states.flatMap((s) => (s === 'focus-visible' ? ['focus', 'focus-visible'] : [s]));
-    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses });
+    const selector = attributes.includes('data-force-on') ? attribute('data-force-on') : null;
+    const target = selector ? (await cdp.send('DOM.querySelector', { nodeId, selector })).nodeId : nodeId;
+    if (!target) throw new Error(`nothing matches ${selector}`);
+    await cdp.send('CSS.forcePseudoState', { nodeId: target, forcedPseudoClasses });
   }
   await pause(page);
 }
 
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
-  fail(`the gallery${flags ? `, ${flags}` : ''}`, await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES }, { words }));
+  fail(`the gallery${flags ? `, ${flags}` : ''}`, [
+    ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
+    ...(await checkFit(page)),
+  ]);
   await forceStates(page);
 };
 
@@ -86,8 +98,10 @@ const scaled = (scale) => async (page, tools) => {
   await tools.resize(WIDTH, height, scale);
   await pause(page, 400);
   fail(`the gallery at ${scale * 100} %`, [
-    ...((await page.evaluate(() => window.devicePixelRatio)) === scale ? [] : ['it is not scaled']),
-    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES })),
+    // Emulated over a display that is scaled itself it is right to seven digits.
+    ...(Math.abs((await page.evaluate(() => window.devicePixelRatio)) - scale) < 0.001 ? [] : ['it is not scaled']),
+    ...(await checkSizes(page, GALLERY_SIZES, { complete: true })),
+    ...(await checkFit(page)),
     ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
   ]);
 };
@@ -105,10 +119,90 @@ const openSelect = (theme) => async (page, tools) => {
   await pause(page);
 };
 
+/** What is seen of an open menu: how high it is, and its rows. */
+const seenMenu = (page) =>
+  page.evaluate(() => {
+    const menu = document.querySelector('[role="menu"]');
+    const box = menu.getBoundingClientRect();
+    const inside = (el) => {
+      const at = el.getBoundingClientRect();
+      return at.top >= box.top && at.bottom <= box.bottom;
+    };
+    const rows = [...menu.querySelectorAll('[role="menuitemradio"]')];
+    return {
+      height: menu.offsetHeight,
+      rows: rows.filter(inside).length,
+      // At its start it ends with a whole row: of the next one only its padding is in its own.
+      whole: (() => {
+        const was = menu.scrollTop;
+        menu.scrollTop = 0;
+        const cut = rows.some((el) => el.getBoundingClientRect().top < box.bottom - 8 && !inside(el));
+        menu.scrollTop = was;
+        return !cut;
+      })(),
+      choice: inside(menu.querySelector('[aria-checked="true"]')),
+      focus: document.activeElement?.getAttribute('aria-checked') === 'true',
+    };
+  });
+
+/**
+ * Selects with more rows than are seen at once: however they are opened, they show their choice, at
+ * most eight rows, and no more than 60 % of the window.
+ */
+async function longSelects(page, tools) {
+  await openGallery(page, tools);
+  const menu = page.locator('[role="menu"]');
+  const select = (name) => half(page).locator(`[data-walk="${name}"]`);
+  const problems = [];
+  const check = async (what, rows, { whole = true, most = Infinity } = {}) => {
+    await menu.waitFor();
+    await pause(page, 400);
+    const seen = await seenMenu(page);
+    if (!seen.choice || !seen.focus) problems.push(`${what}: its choice is not in view, or has no focus`);
+    if (seen.rows > 8 || (rows && seen.rows !== rows)) problems.push(`${what}: ${seen.rows} rows`);
+    if (whole && !seen.whole) problems.push(`${what}: the last row is cut`);
+    if (seen.height > most) problems.push(`${what}: ${seen.height} px high`);
+  };
+  const close = async () => {
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+  };
+  for (const key of ['Enter', 'Space', 'ArrowDown']) {
+    await select('select-far').focus();
+    await page.keyboard.press(key);
+    await check(`30 rows, ${key}`, 0);
+    await close();
+  }
+  await select('select-far').click();
+  await check('30 rows, the mouse', 0);
+  await close();
+  await select('select-tall').click();
+  await check('12 rows of two lines', 0);
+  await close();
+  // The smallest window of the app.
+  await tools.resize(900, 560);
+  await select('select-tall').scrollIntoViewIfNeeded();
+  await select('select-tall').click();
+  await check('12 rows of two lines in a small window', 0, { whole: false, most: 336 });
+  fail('long selects', problems);
+}
+
 const openTip = (theme) => async (page, tools) => {
   await openGallery(page, tools, `theme:${theme}`);
+  const tip = page.locator('[role="tooltip"]');
+  for (const side of ['left', 'right']) {
+    const word = half(page, theme).locator(`[data-tip-${side}]`);
+    await word.hover();
+    await tip.waitFor();
+    await pause(page);
+    const [at, box] = [await word.boundingBox(), await tip.boundingBox()];
+    const beside = side === 'left' ? box.x + box.width <= at.x : box.x >= at.x + at.width;
+    fail(`a tooltip, ${theme}`, beside ? [] : [`it is not on the ${side}`]);
+    await page.mouse.move(0, 0);
+    await tip.waitFor({ state: 'detached' });
+  }
   await half(page, theme).locator('[data-walk="icon-sm"]').first().hover();
-  await page.locator('[role="tooltip"]').waitFor();
+  await tip.waitFor();
   await pause(page);
 };
 
@@ -167,6 +261,12 @@ async function walk(page, tools) {
   await control('button-primary').focus();
   await key('Enter', 'Space');
   expect('presses', await out('presses'), '2');
+  for (const held of ['Enter', 'Space']) {
+    for (let i = 0; i < 5; i++) await page.keyboard.down(held);
+    await page.keyboard.up(held);
+  }
+  await pause(page, 60);
+  expect('presses of a key that is held', await out('presses'), '4');
   await control('button-toggle').focus();
   await key('Space');
   expect('a toggle', await attr(control('button-toggle'), 'aria-pressed'), 'true');
@@ -190,6 +290,10 @@ async function walk(page, tools) {
   expect('a switch, Space', await attr(control('switch'), 'aria-checked'), 'false');
   await key('Enter');
   expect('a switch, Enter', await attr(control('switch'), 'aria-checked'), 'true');
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  expect('a switch, Space held', await attr(control('switch'), 'aria-checked'), 'false');
+  await key('Space');
   await control('switch-refused').focus();
   await key('Space');
   expect('a refused switch', await attr(control('switch-refused'), 'aria-checked'), 'false');
@@ -221,6 +325,12 @@ async function walk(page, tools) {
   expect('a radio with a reason, Space', await picked('radio'), [false, true, false]);
   await key('Home');
   expect('a radio, Home', await picked('radio'), [true, false, false]);
+
+  // Where nothing is chosen yet, Tab stops at the first and the arrows choose.
+  await radios('radio-none').first().focus();
+  expect('nothing is chosen', await picked('radio-none'), [false, false, false]);
+  await key('ArrowDown');
+  expect('a first radio, down', await picked('radio-none'), [false, true, false]);
 
   await radios('tiles').first().focus();
   await key('ArrowRight');
@@ -274,6 +384,57 @@ async function walk(page, tools) {
   await page.locator('[role="menu"]').waitFor({ state: 'detached' });
   expect('the focus after Esc', await focused(), 'select');
   expect('a select after Esc', (await control('select').innerText()).trim(), 'A year');
+  // Opened with the mouse it takes the keyboard, too.
+  await control('select').click();
+  await page.locator('[role="menu"]').waitFor();
+  await page.mouse.move(0, 0);
+  await pause(page, 150);
+  expect('a select opened with the mouse', await row(), 'A year');
+  await key('ArrowUp');
+  expect('its rows, up', await row(), '180 days');
+  await page.keyboard.type('9');
+  await pause(page, 60);
+  expect('its rows, typing', await row(), '90 days');
+  await key('Enter');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  expect('its rows, Enter', (await control('select').innerText()).trim(), '90 days');
+  // A second press closes it, and a key that is held neither picks nor opens it again.
+  const button = await control('select').boundingBox();
+  const press = () => page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await press();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  await press();
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await pause(page, 60);
+  expect('the focus after a second press', await focused(), 'select');
+  await page.keyboard.down('Enter');
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect('a menu after a held key', await page.locator('[role="menu"]').count(), 1);
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await control('select-empty').click();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  expect('a select without choices', await row(), 'Nothing to choose');
+  await key('Enter', 'Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await control('select-group').click();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  expect(
+    'a group without choices',
+    (await page.locator('[role="menu"]').innerText()).split('\n').map((line) => line.trim()),
+    ['This computer', 'As Git is set up'],
+  );
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  // The label of a field is its select's: a press on it goes there.
+  await half(page).locator('label', { hasText: /^Host$/ }).click();
+  expect('the select of a field', await focused(), 'field-select');
   // Typing finds a row by its name, whatever mark stands before it; a reason is read, not picked.
   await control('select-account').focus();
   await key('Space');
@@ -298,6 +459,10 @@ async function walk(page, tools) {
   await key('Home');
   expect('a slider, Home', await control('slider').inputValue(), '0');
   expect('what a slider says', await attr(control('slider'), 'aria-valuetext'), '0 %');
+  await control('slider-refused').focus();
+  await key('ArrowRight', 'ArrowRight', 'ArrowRight');
+  expect('a refused slider', await control('slider-refused').inputValue(), '30');
+  expect('a refused slider asked', await out('steps'), '3');
 
   // Fields.
   const input = control('input');
@@ -418,9 +583,12 @@ async function motionOff(page, tools) {
   fail('reduced motion', [...moving.map((m) => `still moves: ${m}`), ...(lit ? [] : ['a spinner is not lit'])]);
 }
 
-/** Under forced colours what is on, chosen or a mark differs from what is not, and from its ground. */
-async function forcedColours(page, tools) {
-  await openGallery(page, tools, '', { forcedColors: 'active' });
+/**
+ * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground;
+ * and words are read in every state, also where Windows is light and the app dark, or the other way.
+ */
+const forcedColours = (colorScheme) => async (page, tools) => {
+  await openGallery(page, tools, '', { forcedColors: 'active', colorScheme });
   const problems = await page.evaluate(() => {
     const found = [];
     const look = (el) => {
@@ -462,9 +630,31 @@ async function forcedColours(page, tools) {
     visible('button', one('[data-walk="button-quiet"]'));
     return found;
   });
-  fail('forced colours', problems);
+  await forceStates(page);
+  // What keeps its own colours may have a tint over them, which a list of contrasts leaves out.
+  const own = await page.evaluate(() => {
+    const parse = (css) => (css.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = (c) => {
+      const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    return [...document.querySelectorAll('[data-gallery] button')]
+      .filter((el) => !el.matches('[disabled], [aria-disabled="true"], [role="switch"]'))
+      .map((el) => ({ el, style: getComputedStyle(el) }))
+      .filter(({ style }) => style.forcedColorAdjust === 'none' && parse(style.backgroundColor)[3] !== 0)
+      .map(({ el, style }) => {
+        const [x, y] = [lum(parse(style.color).slice(0, 3)), lum(parse(style.backgroundColor).slice(0, 3))];
+        return { ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), el, style };
+      })
+      .filter(({ ratio }) => ratio < 4.5)
+      .map(
+        ({ el, ratio, style }) =>
+          `${el.getAttribute('aria-label') ?? el.textContent.trim()}: ${style.color} on ${style.backgroundColor}, ${ratio.toFixed(1)}:1`,
+      );
+  });
+  fail(`forced colours, ${colorScheme}`, [...problems, ...own, ...(await lowContrast(page))]);
   await half(page).locator('[data-walk="button-quiet"]').focus();
-}
+};
 
 async function moreContrast(page, tools) {
   await openGallery(page, tools, '', { contrast: 'more' });
@@ -477,10 +667,12 @@ const SCENES = {
   'design:gallery-125': scaled(1.25),
   'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,
-  'design:gallery-forced': forcedColours,
+  'design:gallery-forced': forcedColours('dark'),
+  'design:gallery-forced-light': forcedColours('light'),
   'design:gallery-contrast': moreContrast,
   'design:select': openSelect('dark'),
   'design:select-light': openSelect('light'),
+  'design:select-long': longSelects,
   'design:tip': openTip('dark'),
   'design:tip-light': openTip('light'),
   'design:keys': walk,

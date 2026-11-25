@@ -2,11 +2,21 @@
 // busy, or there is a reason (`why`). `aria-disabled` instead of `disabled`, so the tooltip and a
 // screen reader can still say the reason; what would use the control is taken off it.
 
+import type { HTMLButtonAttributes } from 'svelte/elements';
+
 /** A key that uses a control; on one that opens something the arrows open it too. */
 function uses(event: KeyboardEvent): boolean {
   if (event.key === 'Enter' || event.key === ' ') return true;
   const opens = event.currentTarget instanceof Element && event.currentTarget.hasAttribute('aria-haspopup');
   return opens && (event.key === 'ArrowDown' || event.key === 'ArrowUp');
+}
+
+/**
+ * A repeat of the key that uses a control. A key that is held down uses it once, and does not use
+ * what the press moved the focus to.
+ */
+export function isHeld(event: KeyboardEvent): boolean {
+  return event.repeat && (event.key === 'Enter' || event.key === ' ');
 }
 
 const USES: ReadonlySet<string> = new Set([
@@ -22,7 +32,7 @@ const USES: ReadonlySet<string> = new Set([
 ]);
 
 /** Attributes and listeners of a control without those that would use it; other keys still act. */
-export function withoutUse(props: object): Record<string | symbol, unknown> {
+export function withoutUse(props: HTMLButtonAttributes): HTMLButtonAttributes {
   const out: Record<string | symbol, unknown> = {};
   // Not `Object.entries`: attachments are symbols.
   for (const key of Reflect.ownKeys(props))
@@ -34,7 +44,7 @@ export function withoutUse(props: object): Record<string | symbol, unknown> {
   };
   // A submit button must not submit either.
   out.onclick = (event: MouseEvent) => event.preventDefault();
-  return out;
+  return out as HTMLButtonAttributes;
 }
 
 const ARIA_KEYS: Readonly<Record<string, string>> = {

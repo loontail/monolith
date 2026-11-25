@@ -5,12 +5,12 @@
   import { cn } from '$lib/utils';
   import { menuPanel } from './look';
   import { PANEL_RADIUS, WINDOW_GAP } from './place';
-  import { contentMenu } from './state';
+  import { menuAround } from './state';
   import { typeahead } from './typeahead';
 
   let { label, children }: { label?: string; children: Snippet } = $props();
 
-  const menu = contentMenu();
+  const menu = menuAround('Content');
   const find = typeahead();
 </script>
 
