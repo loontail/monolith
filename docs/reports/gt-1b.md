@@ -1,6 +1,6 @@
 # GT-1b Git local operations, Undo and Redo, programs
 
-Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 landed, to 664ff14) and `task/gp-1` (to 183c6b3) merged; BP-1 and GP-1 ids, tables and events kept side by side (migrations 0006 and 0007). Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
+Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2aaf6e1) merged; BP-1 and GP-1 ids, tables and events kept side by side (migrations 0006 and 0007). Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
 
 ## What is built
 
@@ -48,3 +48,8 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 landed, to 664ff14) an
 - gt-3: the network rows answer `notBuilt` (`GitOp::network`); `OpNeed` network variants still carry their `expect(dead_code)`.
 - Lead: SH-1's Git tab and gt-1a's list shape needed the same fix main got at the gt-1a merge (4577cac, identical).
 - gt-1a: `run::tests::three_reads_of_a_folder_run_at_once…` counts a peak of concurrent processes and can miss it on a loaded machine.
+
+## Integration
+
+- `main` 2aaf6e1 (GP-1 landed) merged without conflicts. The GP-1 code that landed is the code merged here before (183c6b3), so the merge only brought gp-1's report: no code, IPC type or binding changed, and nothing of this package was waiting on it. GP-1's follow-ups for this package are already in place: `Config::risky` with acceptance by key and `sha` in `git_folders.programs` (`programs.rs`), and `follow_tool_env` after an operation that may assign (`ops.rs`). `push_plan`, `note_failure` and `note_success` belong to gt-3.
+- `check.ps1 -Fast` after the merge: all 8 steps PASS (517 s). The old product name is absent (`git grep -i` is empty).
