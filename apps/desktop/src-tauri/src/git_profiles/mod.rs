@@ -120,6 +120,8 @@ pub struct GitIdentities {
     flows: signin::Flows,
     /// The main window, which Git Credential Manager's windows belong to.
     window: Mutex<Option<isize>>,
+    /// Monolith's own prompt for SSH's questions, when it is installed (plan R7a).
+    prompt: Mutex<Option<PathBuf>>,
 }
 
 /// The app's git and who it acts as; the adapter's chats get what their folder's profile changes.
@@ -263,6 +265,7 @@ impl GitIdentities {
             fake_host: Mutex::default(),
             flows: signin::Flows::default(),
             window: Mutex::default(),
+            prompt: Mutex::default(),
         }
     }
 
@@ -308,9 +311,17 @@ impl GitIdentities {
         {
             return Arc::clone(tools);
         }
-        let tools = Arc::new(Tools::find(git, self.stand_ins.as_deref()));
+        let mut found = Tools::find(git, self.stand_ins.as_deref());
+        found.prompt = lock(&self.prompt).clone();
+        let tools = Arc::new(found);
         *kept = Some((Instant::now(), Arc::clone(&tools)));
         tools
+    }
+
+    /// Where SSH asks what an operation the user started needs: Monolith's own prompt, or none.
+    pub fn set_prompt(&self, program: Option<PathBuf>) {
+        *lock(&self.prompt) = program;
+        *lock(&self.tools) = None;
     }
 
     /// Git Credential Manager may be asked something. A debug build never asks the real one.
