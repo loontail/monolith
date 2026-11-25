@@ -1111,6 +1111,64 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     assert!(dir(&home).join(COOKIES).exists());
 }
 
+/// Answers that another program holds are not written over: they are read when that is possible,
+/// and what was answered meanwhile is added.
+#[cfg(windows)]
+#[test]
+fn answers_that_cannot_be_read_are_not_lost() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = Pane::new(tmp.path(), Waits::default());
+    let (click, work, file) = (BrowserClick::clicked("test"), pane.work(), pane.dir().join("sites.json"));
+    let own = camera("https://own.example/", true);
+    let (new, late) = (camera("https://new.example/", false), camera("https://late.example/", true));
+    // Nobody else may read it; whether they may put another one in its place is the share mode.
+    const FILE_SHARE_DELETE: u32 = 4;
+    let alone = |share| std::fs::OpenOptions::new().read(true).share_mode(share).open(&file).unwrap();
+    pane.state.set_prefs(&click, &work, KEEP).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let not_stored = || Err("browserNotStored".to_string());
+
+    // A page opens on it, the list in Settings is asked for, and a question is answered.
+    let state = pane.again();
+    let held = alone(FILE_SHARE_DELETE);
+    state.open(|| Ok(Arc::clone(&pane.engine) as Arc<dyn BrowserEngine>), work.clone(), blank()).unwrap();
+    assert!(state.load_sites(&work).is_err(), "not known is not none");
+    assert!(state.forget_site(&click, &work, &own.origin, own.feature).is_err());
+    state.sites.remember(&click, &work, new.clone());
+    assert_eq!(code(state.store_sites(&work)), not_stored());
+    assert_eq!(state.sites.decide(&work, &new.origin, new.feature), Some(false), "it counts for this run");
+    drop(held);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    state.sites.remember(&click, &work, late.clone());
+    assert_eq!(code(state.store_sites(&work)), Ok(()));
+    let all = [late.clone(), new.clone(), own.clone()];
+    assert_eq!(state.sites.list(&work), all);
+    let next = pane.again();
+    next.load_sites(&work).unwrap();
+    assert_eq!(next.sites.list(&work), all);
+    // Held for a moment only: the first answer is stored with the others.
+    let state = pane.again();
+    let held = alone(FILE_SHARE_DELETE);
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(60));
+        drop(held);
+    });
+    state.load_sites(&work).unwrap();
+    freed.join().unwrap();
+    assert_eq!(state.sites.list(&work), all);
+    // It cannot be written: that is said, and it counts for this run.
+    let held = alone(0);
+    assert_eq!(code(state.forget_site(&click, &work, &own.origin, own.feature)), not_stored());
+    assert_eq!(state.sites.list(&work), [late, new]);
+    drop(held);
+    assert_eq!(code(state.store_sites(&work)), Ok(()));
+    next.sites.clear(&work);
+    lock(&next.sites_loaded).clear();
+    next.load_sites(&work).unwrap();
+    assert_eq!(next.sites.list(&work), state.sites.list(&work));
+}
+
 /// Not kept: the answers go with the cookies when the app exits and when it starts, before any of
 /// them is read.
 #[test]
@@ -1342,61 +1400,3 @@ fn logs_carry_no_addresses() {
     }
     assert!(seen > 10, "{seen}");
 }
-/// Answers that another program holds are not written over: they are read when that is possible,
-/// and what was answered meanwhile is added.
-#[cfg(windows)]
-#[test]
-fn answers_that_cannot_be_read_are_not_lost() {
-    use std::os::windows::fs::OpenOptionsExt;
-    let tmp = tempfile::tempdir().unwrap();
-    let pane = Pane::new(tmp.path(), Waits::default());
-    let (click, work, file) = (BrowserClick::clicked("test"), pane.work(), pane.dir().join("sites.json"));
-    let own = camera("https://own.example/", true);
-    let (new, late) = (camera("https://new.example/", false), camera("https://late.example/", true));
-    // Nobody else may read it; whether they may put another one in its place is the share mode.
-    const FILE_SHARE_DELETE: u32 = 4;
-    let alone = |share| std::fs::OpenOptions::new().read(true).share_mode(share).open(&file).unwrap();
-    pane.state.set_prefs(&click, &work, KEEP).unwrap();
-    let before = std::fs::read(&file).unwrap();
-    let not_stored = || Err("browserNotStored".to_string());
-
-    // A page opens on it, the list in Settings is asked for, and a question is answered.
-    let state = pane.again();
-    let held = alone(FILE_SHARE_DELETE);
-    state.open(|| Ok(Arc::clone(&pane.engine) as Arc<dyn BrowserEngine>), work.clone(), blank()).unwrap();
-    assert!(state.load_sites(&work).is_err(), "not known is not none");
-    assert!(state.forget_site(&click, &work, &own.origin, own.feature).is_err());
-    state.sites.remember(&click, &work, new.clone());
-    assert_eq!(code(state.store_sites(&work)), not_stored());
-    assert_eq!(state.sites.decide(&work, &new.origin, new.feature), Some(false), "it counts for this run");
-    drop(held);
-    assert_eq!(std::fs::read(&file).unwrap(), before);
-    state.sites.remember(&click, &work, late.clone());
-    assert_eq!(code(state.store_sites(&work)), Ok(()));
-    let all = [late.clone(), new.clone(), own.clone()];
-    assert_eq!(state.sites.list(&work), all);
-    let next = pane.again();
-    next.load_sites(&work).unwrap();
-    assert_eq!(next.sites.list(&work), all);
-    // Held for a moment only: the first answer is stored with the others.
-    let state = pane.again();
-    let held = alone(FILE_SHARE_DELETE);
-    let freed = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(60));
-        drop(held);
-    });
-    state.load_sites(&work).unwrap();
-    freed.join().unwrap();
-    assert_eq!(state.sites.list(&work), all);
-    // It cannot be written: that is said, and it counts for this run.
-    let held = alone(0);
-    assert_eq!(code(state.forget_site(&click, &work, &own.origin, own.feature)), not_stored());
-    assert_eq!(state.sites.list(&work), [late, new]);
-    drop(held);
-    assert_eq!(code(state.store_sites(&work)), Ok(()));
-    next.sites.clear(&work);
-    lock(&next.sites_loaded).clear();
-    next.load_sites(&work).unwrap();
-    assert_eq!(next.sites.list(&work), state.sites.list(&work));
-}
-

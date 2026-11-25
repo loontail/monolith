@@ -249,11 +249,11 @@ struct Tab {
     navigating: String,
     bad_certificate: bool,
     downloaded: bool,
-}
     /// The user stopped it, or entered another address, whose navigation starts when it has ended:
     /// that it ends then is no failure.
     stopped: bool,
     replaced: bool,
+}
 
 thread_local! {
     static UI: RefCell<Ui> = RefCell::new(Ui::default());
@@ -750,9 +750,9 @@ fn adopt(
                 navigating: String::new(),
                 bad_certificate: false,
                 downloaded: false,
-            },
                 stopped: false,
                 replaced: false,
+            },
         )
     });
     // A change that came meanwhile found no tab.
@@ -984,12 +984,12 @@ impl BrowserEngine for WebView2Engine {
         self.run(move |shared| {
             let core = core_of(tab)?;
             ask::refuse_all(shared, tab, false);
-            // SAFETY: COM calls on the UI thread.
             ui(|u| {
                 if let Some(t) = u.tabs.get_mut(&tab) {
                     t.stopped = t.info.loading && action == HistoryAction::Stop;
                 }
             });
+            // SAFETY: COM calls on the UI thread.
             unsafe {
                 match action {
                     HistoryAction::Back => core.GoBack(),
