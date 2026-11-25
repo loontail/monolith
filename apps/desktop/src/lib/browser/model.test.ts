@@ -118,7 +118,10 @@ describe('what was blocked', () => {
     expect(errorKey('browserGuard')).toBe('browser.error.guard');
     expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
     // What a choice about an identity, or a file that is gone, is refused with.
-    for (const code of ['gitProfileGone', 'browserNotCleared', 'browserNotStored', 'fileGone'])
+    for (const code of [
+      ...['profileGone', 'profileLast', 'profileLabel', 'profileLabelHidden', 'profileLabelTaken'],
+      ...['browserNotCleared', 'browserNotStored', 'fileGone'],
+    ])
       expect(en[errorKey(code)], code).not.toBe(en['browser.error.failed']);
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');
@@ -252,14 +255,14 @@ describe('downloads, identities, search', () => {
   });
 
   it('tells identities apart', () => {
-    expect(identityKey({ kind: 'git', id: 'a' })).not.toBe(identityKey({ kind: 'git', id: 'b' }));
-    expect(identityKey({ kind: 'git', id: 'private' })).not.toBe(identityKey(PRIVATE));
+    expect(identityKey({ kind: 'profile', id: 'a' })).not.toBe(identityKey({ kind: 'profile', id: 'b' }));
+    expect(identityKey({ kind: 'profile', id: 'private' })).not.toBe(identityKey(PRIVATE));
     expect(identityKey(PRIVATE)).toBe('private');
     expect(identityKey({ kind: 'localWeb', id: 2 })).toBe('localWeb:2');
     expect(isLocalIdentity({ kind: 'localWeb', id: 2 }) && isLocalIdentity({ kind: 'localPages' })).toBe(
       true,
     );
-    expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'git', id: 'a' })).toBe(false);
+    expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'profile', id: 'a' })).toBe(false);
   });
 
   it('offers three search engines by name; no address of one is here', () => {
