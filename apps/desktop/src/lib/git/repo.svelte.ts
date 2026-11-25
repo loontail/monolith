@@ -583,13 +583,13 @@ export class RepoState implements OpTarget {
   }
 
   async undo(): Promise<void> {
-    const { undo, headMessage } = this.detail ?? {};
     const result = await this.act({ op: 'undo' });
     this.#restored = null;
-    // The message of a commit that was taken back is not lost.
-    if (result?.kind === 'done' && undo?.kind === 'commit' && this.draft.trim() === '' && headMessage) {
-      this.draft = headMessage;
-      this.#restored = headMessage;
+    // The message of a commit that was taken back is not lost: the core reads it from that commit.
+    const note = result?.kind === 'done' ? result.note : null;
+    if (note?.kind === 'draft' && this.draft.trim() === '') {
+      this.draft = note.message;
+      this.#restored = note.message;
     }
   }
 

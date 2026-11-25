@@ -25,6 +25,7 @@ import type {
   OpAnswer,
   OpEvent,
   OpNeed,
+  OpNote,
   OpResult,
   PrList,
   RefsView,
@@ -875,12 +876,22 @@ class MockGit {
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
     const step = this.#apply(repo, op);
+    // As the core does, an undone commit's message comes back for the draft.
+    const undone = step === 'undo' && repo.undo.at(-1)?.kind === 'commit' ? this.#message(repo) : null;
     if (step === 'undo' || step === 'redo') this.#back(repo, step);
     else if (step) {
       repo.undo.push({ ...step, before });
       repo.redo = [];
     }
-    return { kind: 'done', detail: this.detail(repo), refsMoved: true, note: null };
+    const note: OpNote | null = undone === null ? null : { kind: 'draft', message: undone };
+    return { kind: 'done', detail: this.detail(repo), refsMoved: true, note };
+  }
+
+  /** The message of the commit HEAD is at. */
+  #message(repo: Repo): string | null {
+    const c = repo.content;
+    const head = c.commits.find((x) => x.id === c.head);
+    return head ? [head.subject, head.body].filter(Boolean).join('\n\n') : null;
   }
 
   /** What the core asks before it loses something. */

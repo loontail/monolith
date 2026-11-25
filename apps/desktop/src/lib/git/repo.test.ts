@@ -3,7 +3,7 @@
 // Monolith's own operation, the message is kept, and a worktree's chat shows its worktree (G9).
 
 import { describe, expect, it } from 'vitest';
-import type { GitApi, GitResult, OpResult, RepoDetail } from './api';
+import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
 import { change, fakeGitApi, ok, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
@@ -182,20 +182,36 @@ describe('the message', () => {
   });
 
   it('Undo puts the message of a commit back, and Redo takes it again', async () => {
-    let detail = repoDetail({
-      undo: { kind: 'commit', label: 'Clamp' },
-      headMessage: 'Clamp terminal resize',
-    });
+    let detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Something else' });
+    const note: OpNote = { kind: 'draft', message: 'Clamp terminal resize\n\nOne clamp.' };
     const repo = repoWith({
       gitRepo: () => ok(detail),
-      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null }),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
     });
     await repo.refresh();
     await repo.undo();
-    expect(repo.draft).toBe('Clamp terminal resize');
+    // The core's word for the undone commit, not what the last read said HEAD was.
+    expect(repo.draft).toBe('Clamp terminal resize\n\nOne clamp.');
     detail = repoDetail({ redo: { kind: 'commit', label: 'Clamp' } });
     repo.take(detail);
     await repo.redo();
+    expect(repo.draft).toBe('');
+  });
+
+  it('Undo leaves a typed message, and an empty one without the core’s word for it', async () => {
+    const detail = repoDetail({ undo: { kind: 'commit', label: 'Clamp' }, headMessage: 'Clamp' });
+    let note: OpNote | null = { kind: 'draft', message: 'Clamp' };
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note }),
+    });
+    await repo.refresh();
+    repo.draft = 'Mine';
+    await repo.undo();
+    expect(repo.draft).toBe('Mine');
+    repo.draft = '';
+    note = null;
+    await repo.undo();
     expect(repo.draft).toBe('');
   });
 
