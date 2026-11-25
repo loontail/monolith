@@ -152,8 +152,11 @@
               </div>
             {/if}
             {#if actions || aside}
-              <div bind:this={footer} class="flex shrink-0 items-center justify-end gap-2">
-                {#if aside}<span class="mr-auto flex items-center gap-2">{@render aside()}</span>{/if}
+              <!-- What does not fit goes to the next line, also at the right. -->
+              <div bind:this={footer} class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {#if aside}
+                  <span class="mr-auto flex min-w-0 flex-wrap items-center gap-2">{@render aside()}</span>
+                {/if}
                 {@render actions?.(gate)}
               </div>
             {/if}

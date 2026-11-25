@@ -4,6 +4,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import Button from './Button.svelte';
   import Dialog from './Dialog.svelte';
+  import { fullText } from './text';
   import type { ConfirmDialogProps } from './types';
 
   let {
@@ -43,6 +44,7 @@
     </Button>
     <Button
       variant={confirm.danger ? 'danger' : 'primary'}
+      class="max-w-full min-w-0 shrink"
       busy={confirm.busy}
       why={confirm.why}
       disabled={!gate.armed}
@@ -50,7 +52,7 @@
         if (gate.takes(e)) onconfirm(e);
       }}
     >
-      {confirm.label}
+      <span class="min-w-0 truncate" use:fullText>{confirm.label}</span>
     </Button>
   {/snippet}
 </Dialog>
