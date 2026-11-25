@@ -597,7 +597,7 @@ impl Chat {
             }
             return None;
         }
-        self.s.fire("UserPromptSubmit", json!({ "prompt": prompt }));
+        self.fire("UserPromptSubmit", json!({ "prompt": prompt }));
         let lower = prompt.to_lowercase();
         let outcome = self.script(&lower, &prompt, &mut acc);
         // What the turn added to the conversation is read from the cache from now on.
@@ -608,7 +608,7 @@ impl Chat {
         let aborted = if acc.aborted_streaming { "aborted_streaming" } else { "aborted_tools" };
         match outcome {
             Ok(Ending::Done(text)) => {
-                self.s.fire("Stop", json!({ "stop_hook_active": false, "last_assistant_message": text }));
+                self.fire("Stop", json!({ "stop_hook_active": false, "last_assistant_message": text }));
                 let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
                 emit(&r);
                 self.end_lifecycle("completed");

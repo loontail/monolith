@@ -2423,7 +2423,17 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  The CLI sent an API request and waits for its answer (`system/status`
  *  `requesting`; P26) (*transient*).
  */
-{ type: "requesting" } | { type: "other"; value: string };
+{ type: "requesting" } | 
+/**
+ *  A hook of the user's setup ran: what it is and how it ended, never its output
+ *  (`system/hook_response`; CT-2, docs/design/chat-structured.md §2).
+ */
+{ type: "hookRun" } | 
+/**
+ *  Why a hook run failed or blocked a call: one line of its own output, masked (CT-2)
+ *  (*transient*: live channel only, never logged).
+ */
+{ type: "hookProblem" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes

@@ -501,7 +501,7 @@ impl Chat {
             _ => {}
         }
         if !self.stdio_host {
-            let outs = self.s.fire(
+            let outs = self.fire(
                 "PermissionRequest",
                 json!({ "tool_name": tool, "tool_input": input, "permission_suggestions": suggestions }),
             );

@@ -45,6 +45,7 @@ const STREAM_FLAGS: &[&str] = &[
     "stream-json",
     "--verbose",
     "--include-partial-messages",
+    "--include-hook-events",
     "--permission-prompt-tool",
     "stdio",
 ];
