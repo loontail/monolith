@@ -6,15 +6,40 @@ mod windows;
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, pick_save_file,
-    protect_dir, registry_value_exists,
+    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
+    registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
 };
+
+/// The pages of the system's own settings app that Monolith can open (fixed addresses).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsPage {
+    Notifications,
+    StartupApps,
+}
+
+/// The two registry keys of the current user behind "Open when Windows starts" (autostart.rs);
+/// Monolith writes no other key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartupKey {
+    /// The commands Windows starts at sign-in.
+    Run,
+    /// Whether Windows may start them (Task Manager's and Settings' own switch).
+    Approved,
+}
 
 #[cfg(not(windows))]
 mod fallback {
     use std::io;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+
+    use super::{SettingsPage, StartupKey};
+
+    fn unsupported<T>(what: &str) -> io::Result<T> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, format!("{what} is not ported to this platform yet")))
+    }
 
     /// Owner-only permissions stand in for the Windows DACL.
     pub fn protect_dir(dir: &Path) -> io::Result<()> {
@@ -67,10 +92,47 @@ mod fallback {
     pub fn explicit_app_user_model_id() -> Option<String> {
         None
     }
+
+    pub fn open_settings_page(_page: SettingsPage) -> io::Result<()> {
+        unsupported("opening the system's settings")
+    }
+
+    pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
+        unsupported("starting with the system")
+    }
+
+    pub fn registry_binary(_key: StartupKey, _name: &str) -> io::Result<Option<Vec<u8>>> {
+        unsupported("starting with the system")
+    }
+
+    pub fn set_registry_string(_key: StartupKey, _name: &str, _value: &str) -> io::Result<()> {
+        unsupported("starting with the system")
+    }
+
+    pub fn delete_registry_value(_key: StartupKey, _name: &str) -> io::Result<()> {
+        unsupported("starting with the system")
+    }
+
+    pub fn small_icon_size() -> io::Result<u32> {
+        unsupported("the size of the notification area's icons")
+    }
+
+    pub fn to_front(_window: isize) -> io::Result<bool> {
+        unsupported("bringing a window to the front")
+    }
+
+    pub fn in_front(_window: isize) -> io::Result<bool> {
+        unsupported("asking which window is in front")
+    }
+
+    pub fn ask_yes_no(_owner: isize, _title: &str, _question: &str) -> io::Result<bool> {
+        unsupported("a dialog of the system's own")
+    }
 }
 
 #[cfg(not(windows))]
 pub use fallback::{
-    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, pick_save_file,
-    protect_dir, registry_value_exists,
+    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
+    registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
 };

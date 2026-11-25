@@ -164,6 +164,7 @@ pub async fn session_send_now(
     item_id: String,
 ) -> Result<SendResult, CommandError> {
     let live = rt.sessions.get(&session_id)?;
+    rt.check_not_ending()?;
     let sent = live.chat.send_now(&item_id).await.map_err(CommandError::from_core)?;
     Ok(send_result(sent))
 }

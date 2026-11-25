@@ -1,8 +1,9 @@
 // One xterm.js terminal bound to a TerminalSource: the sign-in console of the add-account
 // dialog (docs/design/chat-structured.md 6) and the user's shells in the terminal panel
-// (W3-15). It uses the DOM renderer. Output is batched per frame; input is only what the
-// user typed or pasted into the focused terminal. A shell terminal adds the input gate
-// (every write names its user event, ./input.ts), find, the web-links addon and OSC 52.
+// (W3-15). It uses the DOM renderer. Output is batched per frame, and parsed also while the
+// window is not shown (./batch.ts); input is only what the user typed or pasted into the
+// focused terminal. A shell terminal adds the input gate (every write names its user event,
+// ./input.ts), find, the web-links addon and OSC 52.
 
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
@@ -13,7 +14,7 @@ import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xte
 import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
 import { onLook } from '$lib/theme.svelte';
-import { OutputBatcher } from './batch';
+import { frameOrTimer, OutputBatcher, soon } from './batch';
 import { fixContrast } from './contrast';
 import type { InputGate } from './input';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
@@ -133,10 +134,13 @@ export class TerminalController {
     );
     if (!options.webLinks) this.#disposables.push(this.term.registerLinkProvider(this.#linkProvider()));
 
-    this.#batcher = new OutputBatcher(
-      (data) => this.term.write(data),
-      (run) => requestAnimationFrame(run),
-    );
+    this.#batcher = new OutputBatcher({
+      write: (data, done) => this.term.write(data, done),
+      frame: frameOrTimer,
+      soon,
+      hidden: () => document.visibilityState === 'hidden',
+      parsed: (bytes) => this.source.ack?.(bytes),
+    });
     this.#unlook = onLook(() => this.#relook());
   }
 
@@ -302,7 +306,7 @@ export class TerminalController {
 
   #writeReplay(chunk: ArrayBuffer): void {
     // Live output that arrived before stays in order: it is written first.
-    this.#batcher.flush();
+    this.#batcher.drain();
     this.#replaying++;
     this.term.write(new Uint8Array(chunk), () => {
       this.#replaying = Math.max(0, this.#replaying - 1);

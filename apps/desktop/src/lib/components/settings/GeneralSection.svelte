@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Settings › General: the theme.
+  // Settings › General: the theme, the window (ADR 0027) and the notifications (AI-4).
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, settings } from '$lib/stores';
   import { THEMES, type Theme, type ThemeSetting } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
+  import NotifyRows from './general/NotifyRows.svelte';
+  import WindowRows from './general/WindowRows.svelte';
 
   const t = i18n.t;
   const themeLabel: Record<ThemeSetting, MessageKey> = {
@@ -80,6 +82,10 @@
     {/each}
   </div>
 </fieldset>
+<div class="mt-6 flex max-w-[520px] flex-col gap-6">
+  <WindowRows />
+  <NotifyRows />
+</div>
 <p class="mt-6 text-label text-faint">
   {persisted ? t('settings.saved') : t('settings.notPersisted')}
 </p>

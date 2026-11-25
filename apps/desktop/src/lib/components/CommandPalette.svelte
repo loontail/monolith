@@ -9,6 +9,7 @@
   import Info from '@lucide/svelte/icons/info';
   import Layers from '@lucide/svelte/icons/layers';
   import ListFilter from '@lucide/svelte/icons/list-filter';
+  import LogOut from '@lucide/svelte/icons/log-out';
   import Moon from '@lucide/svelte/icons/moon';
   import Sun from '@lucide/svelte/icons/sun';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
@@ -27,6 +28,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { SHORTCUT_KEYS } from '$lib/keys';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
+  import { call, runtime } from '$lib/runtime';
   import { addAccount, app, browser, projects, settings, ui } from '$lib/stores';
   import { THEMES, type ThemeSetting } from '$lib/theme.svelte';
   import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
@@ -129,6 +131,13 @@
     })),
     { id: 'add-account', label: t('cmd.addAccount'), icon: UserPlus, run: addAccount },
     { id: 'about', label: t('cmd.about'), icon: Info, run: () => ui.openSettings('about') },
+    // ADR 0027: closing the window may only hide it; this ends the app, as the tray menu's Quit.
+    {
+      id: 'quit',
+      label: t('quit.command'),
+      icon: LogOut,
+      run: () => void call(() => runtime().lifetime.requestQuit()),
+    },
   ]);
 
   interface FilterItem {
