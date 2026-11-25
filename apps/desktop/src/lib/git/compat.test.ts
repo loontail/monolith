@@ -97,6 +97,17 @@ describe('the W4-04 shapes of the new reads', () => {
     expect(statusOf(detail([change('a')], { truncated: true, total: 9000 })).total).toBe(9000);
   });
 
+  it('the work inside a submodule is its own row, at every level; a moved one is a change', () => {
+    const dirty = change('lib', { submodule: { from: 'c1', to: 'c1', dirty: true } });
+    const moved = change('ext', { submodule: { from: 'c1', to: 'c2', dirty: true } });
+    expect(statusOf(detail([change('a'), dirty]))).toEqual(statusOf(detail([change('a')])));
+    expect(statusOf(detail([moved, dirty]))).toMatchObject({
+      files: [{ path: 'ext', from: null, code: '.M' }],
+      total: 1,
+      unstaged: 1,
+    });
+  });
+
   it('a list says what cannot be opened and reads the rest, a few at a time', async () => {
     let running = 0;
     let most = 0;

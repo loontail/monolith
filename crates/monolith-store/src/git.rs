@@ -80,16 +80,17 @@ fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
     Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
 }
 
-fn folder((key, path, safe, programs, options, fetched_at, seen_at): Raw) -> Result<GitFolder> {
-    Ok(GitFolder {
+fn folder((key, path, safe, programs, options, fetched_at, seen_at): Raw) -> GitFolder {
+    GitFolder {
         key,
         path: PathBuf::from(path),
         safe,
-        programs: programs.map(|p| serde_json::from_str(&p)).transpose()?,
-        options: serde_json::from_str(&options)?,
+        // A list that cannot be read accepts nothing.
+        programs: programs.map(|p| serde_json::from_str(&p).unwrap_or_default()),
+        options: serde_json::from_str(&options).unwrap_or_default(),
         fetched_at: fetched_at.map(Timestamp),
         seen_at: Timestamp(seen_at),
-    })
+    }
 }
 
 impl Store {
@@ -98,14 +99,14 @@ impl Store {
         let conn = self.lock();
         let mut stmt = conn.prepare_cached(&format!("SELECT {COLUMNS} FROM git_folders ORDER BY key"))?;
         let rows = stmt.query_map([], raw)?.collect::<rusqlite::Result<Vec<_>>>()?;
-        rows.into_iter().map(folder).collect()
+        Ok(rows.into_iter().map(folder).collect())
     }
 
     pub fn git_folder(&self, key: &str) -> Result<Option<GitFolder>> {
         let conn = self.lock();
         let row =
             conn.query_row(&format!("SELECT {COLUMNS} FROM git_folders WHERE key = ?1"), [key], raw).optional()?;
-        row.map(folder).transpose()
+        Ok(row.map(folder))
     }
 
     /// Inserts or replaces what is kept for a folder.
@@ -199,9 +200,13 @@ mod tests {
             store.put_git_folder(&GitFolder::new(String::new(), PathBuf::new(), Timestamp(0))),
             Err(StoreError::Invalid(_))
         ));
-        // Options written by another version: what is missing or unknown does not matter.
-        store.lock().execute("UPDATE git_folders SET options = '{\"longPaths\":true,\"later\":1}'", [])?;
+        // What is missing or unreadable counts as not chosen; an unreadable list accepts nothing.
+        store.lock().execute("UPDATE git_folders SET options = '{\"longPaths\":true}'", [])?;
         assert!(store.git_folder(&f.key)?.is_some_and(|g| g.options.long_paths && g.options.order.is_none()));
+        store.lock().execute("UPDATE git_folders SET options = '{\"order\":\"x\"}', programs = 'x'", [])?;
+        let read = store.git_folders()?;
+        assert_eq!(read[0].options, GitFolderOptions::default());
+        assert_eq!((&read[0].programs, &read[0].safe), (&Some(BTreeMap::new()), &f.safe));
         store.delete_git_folder(&f.key)?;
         store.delete_git_folder(&f.key)?;
         assert!(store.git_folders()?.is_empty());

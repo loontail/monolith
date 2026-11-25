@@ -3,7 +3,7 @@
 //! `blame.ignoreRevsFile` counts as git does. Git refuses to blame at all when that file is
 //! missing, and no command line takes the setting back (the list keeps every value); such a
 //! blame runs again over a throwaway git folder that has the repository's objects and index and
-//! every setting but that one.
+//! the other settings a blame looks at.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -139,21 +139,29 @@ fn setting(key: &str, value: Option<&str>) -> Option<String> {
     })
 }
 
-/// Every setting that applies but the ignored-revisions list, includes resolved, for a git
+/// The sections a blame looks at. No other one goes into a file: they may hold secrets
+/// (`http.extraHeader`, `url.<address>.insteadOf`).
+const SECTIONS: &[&str] = &["attr", "blame", "core", "diff", "extensions", "filter", "i18n", "index", "mailmap"];
+
+/// The settings a blame looks at but the ignored-revisions list, includes resolved, for a git
 /// folder of its own.
 fn settings_without_list(config: &Config) -> String {
     let mut text = String::new();
     for e in config.entries() {
         let key = e.key.to_ascii_lowercase();
-        let left_out = key == "blame.ignorerevsfile"
-            || key == "include.path"
-            || key.starts_with("includeif.")
-            || key == "core.worktree"
-            || key == "core.bare"
-            || key == "extensions.worktreeconfig"
-            || key == "extensions.refstorage"
-            || key == "safe.directory";
-        if !left_out && let Some(s) = setting(&e.key, e.value.as_deref()) {
+        let looked_at = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
+        let left_out = matches!(
+            key.as_str(),
+            "blame.ignorerevsfile"
+                | "core.worktree"
+                | "core.bare"
+                | "extensions.worktreeconfig"
+                | "extensions.refstorage"
+        );
+        if looked_at
+            && !left_out
+            && let Some(s) = setting(&e.key, e.value.as_deref())
+        {
             text.push_str(&s);
         }
     }
@@ -337,8 +345,13 @@ mod tests {
         git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", ".git-blame-ignore-revs"]);
         // The file is not there: git itself refuses, the blame does not.
         assert!(git.read(&repo, &["blame", "--porcelain", "--", "f.txt"]).is_err());
-        git_ok(&git, &repo, &["config", "branch.we\"ird\\name.description", "two\nlines \"quoted\""]);
+        git_ok(&git, &repo, &["config", "filter.we\"ird\\name.description", "two\nlines \"quoted\""]);
+        git_ok(&git, &repo, &["config", "http.extraHeader", "Authorization: s3cret"]);
+        git_ok(&git, &repo, &["config", "url.https://me:s3cret@h.insteadOf", "x:"]);
         assert_eq!(lines(&git), ["indented", "indented"]);
+        let kept = settings_without_list(&git.checkout(&repo).unwrap().config);
+        assert!(kept.contains("[filter \"we") && kept.contains("repositoryformatversion"), "{kept}");
+        assert!(!kept.contains("s3cret") && !kept.contains("ignore-revs"), "a secret goes into no file: {kept}");
         // The work tree still counts in the second way.
         std::fs::write(repo.join("f.txt"), "  a\n  b\nnew\n").unwrap();
         let c = git.checkout(&repo).unwrap();

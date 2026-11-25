@@ -6301,8 +6301,13 @@ export type RepoKind =
 export type RepoLevel = 
 /**  Branch and "something changed". */
 "brief" | 
-/**  The changed files without line counts. */
-"files" | "full";
+/**
+ *  The changed files, without line counts and without the work in submodules: each of those
+ *  is a repository of its own and tells its files itself.
+ */
+"files" | 
+/**  Everything: what the repository on screen shows. */
+"full";
 
 /**  A project's repositories. */
 export type RepoList = RepoList_Serialize | RepoList_Deserialize;

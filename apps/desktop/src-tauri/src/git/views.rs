@@ -191,8 +191,10 @@ pub struct RepoList {
 pub enum RepoLevel {
     /// Branch and "something changed".
     Brief,
-    /// The changed files without line counts.
+    /// The changed files, without line counts and without the work in submodules: each of those
+    /// is a repository of its own and tells its files itself.
     Files,
+    /// Everything: what the repository on screen shows.
     Full,
 }
 

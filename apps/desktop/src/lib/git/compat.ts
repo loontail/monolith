@@ -161,9 +161,13 @@ function statusFiles(entries: readonly ChangeEntry[]): StatusFile[] {
   return Object.entries(files).map(([path, f]) => ({ path, from: f.from, code: f.code ?? `${f.x}${f.y}` }));
 }
 
+/** Nothing but work inside a submodule: that repository's own row shows it. */
+const inSubmodule = ({ submodule: s }: ChangeEntry): boolean => !!s?.dirty && s.from === s.to;
+
 export function statusOf(d: RepoDetail): RepoStatus {
-  const files = statusFiles(d.files);
-  const n = (is: (c: ChangeEntry) => boolean) => d.files.filter(is).length;
+  const entries = d.files.filter((c) => !inSubmodule(c));
+  const files = statusFiles(entries);
+  const n = (is: (c: ChangeEntry) => boolean) => entries.filter(is).length;
   return {
     branch: d.brief.head.branch,
     head: d.brief.head.oid,

@@ -247,28 +247,29 @@ impl Git {
     }
 }
 
-/// `\x01 id, name, e-mail, time, subject`, then the files: a letter and one path, or two for a
-/// rename.
+/// `\x01 id, name, e-mail, time, subject`, then the file: a letter and one path, or two for a
+/// rename. Read field by field, so no name and no subject can pass for a commit.
 fn parse_history(bytes: &[u8], asked: &str) -> Vec<HistoryCommit> {
     let text = String::from_utf8_lossy(bytes);
+    let mut fields = text.split('\0').map(|f| f.trim_start_matches('\n')).peekable();
     let mut out = Vec::new();
-    for record in text.split('\u{1}').skip(1) {
-        let f: Vec<&str> = record.split('\0').collect();
-        if f.len() < 5 || !is_commit_id(f[0]) {
-            continue;
+    while let Some(field) = fields.next() {
+        let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
+        let mut next = || fields.next().unwrap_or_default().to_string();
+        let (author, email, at, subject) = (next(), next(), next(), next());
+        let (mut letter, mut path) = ('M', None);
+        // A merge lists no file.
+        while let Some(status) = fields.next_if(|f| !f.starts_with('\u{1}')) {
+            let Some(first) = status.chars().next() else { continue };
+            letter = first;
+            if matches!(first, 'R' | 'C') {
+                fields.next();
+            }
+            path = fields.next().map(str::to_string);
         }
-        let mut rest = f[5..].iter().map(|s| s.trim_start_matches('\n')).filter(|s| !s.is_empty());
-        let letter = rest.next().and_then(|s| s.chars().next()).unwrap_or('M');
-        let path = if matches!(letter, 'R' | 'C') { rest.nth(1) } else { rest.next() };
-        out.push(HistoryCommit {
-            id: f[0].to_string(),
-            author: f[1].to_string(),
-            email: f[2].to_string(),
-            at: f[3].trim().parse().unwrap_or(0),
-            subject: f[4].to_string(),
-            path: path.unwrap_or(asked).to_string(),
-            letter,
-        });
+        let at = at.trim().parse().unwrap_or(0);
+        let path = path.unwrap_or_else(|| asked.to_string());
+        out.push(HistoryCommit { id: id.to_string(), author, email, at, subject, path, letter });
     }
     out
 }
@@ -392,6 +393,25 @@ mod tests {
         git_ok(&git, &fresh, &["init", "-q"]);
         assert!(git.file_history(&fresh, "x", None, 0).unwrap().0.is_empty());
         assert!(git_try(&git, &repo, &["status"]));
+    }
+
+    #[test]
+    fn no_name_and_no_subject_passes_for_a_commit() {
+        let (id, other) = ("a".repeat(40), "b".repeat(40));
+        let first = format!("\u{1}{id}\0\u{1}{other}\0me@x\x007\0\u{1}{other}\0\0R100\0\u{1}{other}\0new.txt\0");
+        let merge = format!("\u{1}{id}\0A\0a@x\x001\0merge\0\0");
+        let last = format!("\u{1}{other}\0An\0a@x\x006\0second\0\0\nM\0new.txt\0");
+        let list = parse_history(format!("{first}{merge}{last}").as_bytes(), "asked.txt");
+        let got: Vec<(&str, char, &str, &str, i64)> = list
+            .iter()
+            .map(|c| (c.id.as_str(), c.letter, c.path.as_str(), c.subject.trim_start_matches('\u{1}'), c.at))
+            .collect();
+        let want = [
+            (id.as_str(), 'R', "new.txt", other.as_str(), 7),
+            (id.as_str(), 'M', "asked.txt", "merge", 1),
+            (other.as_str(), 'M', "new.txt", "second", 6),
+        ];
+        assert_eq!(got, want);
     }
 
     #[test]
