@@ -6,7 +6,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs, gitOps } from '$lib/git';
   import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
-  import { openWorktree } from '$lib/git/open';
+  import { openConflict, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -129,7 +129,7 @@
         const [first] = repo.groups.conflicts;
         repo.select({ kind: 'work' });
         repo.dismiss();
-        if (first) repo.open({ kind: 'conflict', path: first.path });
+        if (first) openConflict(projectId, repo, first.path, look === 'notice' ? 'panel' : 'tab');
         break;
       }
       case 'longPaths':

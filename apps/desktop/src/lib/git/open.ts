@@ -2,14 +2,15 @@
 // pull request, a file of a repository. Opening changes nothing on disk.
 
 import type { ProjectId } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/strip';
+import { targetId, type TabTarget } from '$lib/layout/strip';
 import { app, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
 import { openFile as openFileTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
-import type { ChangeEntry, PrItem, RepoView, WorktreeRef } from './api';
+import type { ChangeEntry, DiffSource, PrItem, RepoView, WorktreeRef } from './api';
 import { sourceOf } from './changes';
-import type { RepoState } from './repo.svelte';
+import type { DiffSourceKind } from './projects.svelte';
+import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
 
 /** The project's Git tab, at this checkout. */
@@ -18,11 +19,64 @@ export function openRepo(projectId: ProjectId, repo: RepoState): void {
   layout.openGit(projectId);
 }
 
-/** A changed file's diff, in place of the graph. */
-export function openDiff(projectId: ProjectId, repo: RepoState, entry: ChangeEntry): void {
-  repo.select({ kind: 'work' });
-  repo.open(sourceOf(entry));
+/** A file's diff, its blame or its history in place of the graph of the Git tab. */
+export function openCentre(
+  projectId: ProjectId,
+  repo: RepoState,
+  source: DiffSource,
+  mode: CentreMode = 'diff',
+): void {
+  if (source.kind !== 'commit' && source.kind !== 'stash') repo.select({ kind: 'work' });
+  repo.open(source, mode);
   openRepo(projectId, repo);
+}
+
+/** Which diff a file's tab shows for a row of the Changes panel. */
+function kindOf(entry: ChangeEntry): DiffSourceKind {
+  if (entry.group === 'conflict') return 'conflict';
+  if (entry.group === 'staged') return 'staged';
+  return entry.untracked ? 'untracked' : 'unstaged';
+}
+
+/**
+ * A changed file's diff: in place of the graph from the Git tab; from the Changes panel in the file's own
+ * tab, in Diff (a file outside the project's folder shows in the Git tab all the same).
+ */
+export function openDiff(
+  projectId: ProjectId,
+  repo: RepoState,
+  entry: ChangeEntry,
+  where: 'tab' | 'panel' = 'tab',
+): void {
+  const target = where === 'panel' ? fileTarget(projectId, repo.view, entry.path) : null;
+  if (!target) {
+    openCentre(projectId, repo, sourceOf(entry));
+    return;
+  }
+  git.setDiffSource(targetId('file', target), { kind: kindOf(entry), from: entry.from });
+  openFileTab(target, null, { mode: 'diff' });
+}
+
+/** A file in conflict, in its view. */
+export function openConflict(
+  projectId: ProjectId,
+  repo: RepoState,
+  path: string,
+  where: 'tab' | 'panel',
+): void {
+  const entry = repo.groups.conflicts.find((e) => e.path === path);
+  if (entry) openDiff(projectId, repo, entry, where);
+  else openCentre(projectId, repo, { kind: 'conflict', path });
+}
+
+/** The file's tab shows this row's diff, and is the active tab: the row stays selected (2.4). */
+export function diffShown(projectId: ProjectId, repo: RepoState, entry: ChangeEntry): boolean {
+  const tab = layout.active;
+  if (tab.kind !== 'file' || tab.mode !== 'diff' || !tab.target) return false;
+  const target = fileTarget(projectId, repo.view, entry.path);
+  if (!target || targetId('file', target) !== tab.id) return false;
+  const shown = git.diffSource(tab.id);
+  return shown.kind === kindOf(entry) || (shown.kind === 'head' && entry.group === 'unstaged');
 }
 
 /** A commit in the graph. */
