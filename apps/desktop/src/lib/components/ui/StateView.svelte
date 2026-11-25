@@ -17,7 +17,8 @@
           text: 'mt-1 mb-3 wrap-anywhere',
         },
         row: {
-          root: 'flex min-h-[38px] min-w-0 items-center gap-[11px] text-muted',
+          // A row of a card, a plain line elsewhere.
+          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[13px]',
           text: 'min-w-0 truncate',
         },
       },
@@ -57,9 +58,6 @@
   let unfolded = $state(false);
   let role = $derived(of === 'error' ? ('alert' as const) : ('status' as const));
   let words = $derived(text ?? (of === 'loading' ? t('ui.loading') : undefined));
-  /** In a card the row keeps the card's own padding. */
-  let inCard = $derived(scale === 'row' ? 'px-[13px]' : '');
-
   /** The first button does the one thing; a lone one on a page is quiet. */
   function variant(i: number): 'primary' | 'quiet' | 'ghost' {
     if (scale === 'page') return i === 0 && actions.length > 1 ? 'primary' : 'quiet';
@@ -67,7 +65,7 @@
   }
 </script>
 
-<div {...rest} {role} data-state-view={of} class={cn(s.root(), inCard, className)}>
+<div {...rest} {role} data-state-view={of} class={cn(s.root(), className)}>
   {#if of === 'loading'}
     {#if scale === 'panel'}
       <span class="flex items-center gap-2 text-muted"><Spinner />{@render say()}</span>
@@ -112,12 +110,19 @@
       </div>
     {/if}
     {#if actions.length > 0}
-      <div class={cn(s.actions(), scale === 'row' && 'ml-auto shrink-0')}>
+      <div
+        class={cn(
+          s.actions(),
+          scale === 'row' && 'ml-auto shrink-0',
+          scale === 'panel' && !words && !details && 'mt-3',
+        )}
+      >
         {#each actions as action, i (action.label)}
           <Button
             size={scale === 'page' ? 'md' : 'sm'}
             variant={variant(i)}
             busy={action.busy}
+            why={action.why}
             onclick={action.onclick}
           >
             {action.label}

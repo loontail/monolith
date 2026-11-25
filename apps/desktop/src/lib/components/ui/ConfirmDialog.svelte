@@ -42,6 +42,7 @@
     <Button
       variant={confirm.danger ? 'danger' : 'primary'}
       busy={confirm.busy}
+      why={confirm.why}
       disabled={!gate.armed}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) onconfirm(e);

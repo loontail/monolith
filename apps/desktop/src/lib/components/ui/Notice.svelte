@@ -34,7 +34,7 @@
   <Icon size={17} class={cn('shrink-0', toneText[tone])} />
   <span class="min-w-0 flex-1 wrap-anywhere">{@render children()}</span>
   {#if action}
-    <Button variant="ghost" size="sm" onclick={action.onclick}>{action.label}</Button>
+    <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
   {/if}
   {@render actions?.()}
   {#if onclose}<IconButton label={t('ui.close')} icon={X} size="sm" onclick={onclose} />{/if}

@@ -11,7 +11,7 @@ export const menuPanel =
 export const menuRow = tv({
   base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 data-highlighted:bg-hover data-why:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
   variants: {
-    tall: { true: 'min-h-10 py-2' },
+    tall: { true: 'py-2' },
     /** In a context menu: one size for every area. */
     compact: { true: 'min-h-8 py-[5px] text-row' },
     danger: { true: 'text-error data-highlighted:bg-error/10' },

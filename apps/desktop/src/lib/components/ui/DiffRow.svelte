@@ -1,20 +1,23 @@
 <script lang="ts" module>
-  import { tv } from './tv';
-
-  const look = tv({
-    slots: {
-      root: 'relative flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre',
-      gutter: 'w-(--diff-gutter,24px) shrink-0 text-right tabular-nums select-none',
-    },
-    variants: {
-      kind: {
-        context: { root: 'text-fg', gutter: 'text-faint' },
-        add: { root: 'bg-diff-add text-fg', gutter: 'text-muted' },
-        del: { root: 'bg-diff-del text-fg', gutter: 'text-muted' },
-        hunk: { root: 'bg-diff-hunk text-faint' },
-      },
-    },
-  });
+  // Plain strings: some hundred rows come at once.
+  const ROW = 'relative flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
+  const ROOT = {
+    context: `${ROW} text-fg`,
+    add: `${ROW} bg-diff-add text-fg`,
+    del: `${ROW} bg-diff-del text-fg`,
+    hunk: `${ROW} bg-diff-hunk text-faint`,
+  };
+  const NUMBER = 'w-(--diff-gutter,24px) shrink-0 text-right tabular-nums select-none';
+  const GUTTER = {
+    context: `${NUMBER} text-faint`,
+    add: `${NUMBER} text-muted`,
+    del: `${NUMBER} text-muted`,
+  };
+  /** Where the numbers do not say it, and where the tint is taken away. */
+  const SIGN = {
+    both: 'sr-only forced-colors:not-sr-only forced-colors:w-2 forced-colors:shrink-0 select-none',
+    none: 'w-2 shrink-0 text-muted select-none',
+  };
 </script>
 
 <script lang="ts">
@@ -41,16 +44,15 @@
 {:else if row.kind === 'note'}
   <div class="flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
 {:else}
-  {@const s = look({ kind: row.kind })}
-  <div class={s.root()} data-diff={row.kind} aria-current={selected ? 'true' : undefined}>
+  <div class={ROOT[row.kind]} data-diff={row.kind} aria-current={selected ? 'true' : undefined}>
     {#if selected}<span class="absolute inset-y-0 left-0 w-[3px] bg-fg" aria-hidden="true"></span>{/if}
     {#if 'old' in row}
       {#if gutter === 'both'}
-        <span class={s.gutter()} aria-hidden="true">{row.old ?? ''}</span>
-        <span class={s.gutter()} aria-hidden="true">{row.new ?? ''}</span>
+        <span class={GUTTER[row.kind]} aria-hidden="true">{row.old ?? ''}</span>
+        <span class={GUTTER[row.kind]} aria-hidden="true">{row.new ?? ''}</span>
       {/if}
       {#if row.kind !== 'context'}
-        <span class={gutter === 'both' ? 'sr-only' : 'w-2 shrink-0 text-muted select-none'}>
+        <span class={SIGN[gutter]}>
           <span aria-hidden="true">{row.kind === 'add' ? '+' : '−'}</span><span class="sr-only">
             {row.kind === 'add' ? t('ui.status.added') : t('ui.status.removed')}
           </span>

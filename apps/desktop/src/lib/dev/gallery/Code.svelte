@@ -49,7 +49,7 @@
 </script>
 
 <div class="border-x border-line">
-  <Bar inset="chat" title="Clamp terminal resize" data-measure="bar">
+  <Bar inset="chat" title="Clamp terminal resize" data-measure="header">
     <span class="flex-1"></span>
     <IconButton label="More" icon={Ellipsis} />
   </Bar>

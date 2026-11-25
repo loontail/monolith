@@ -88,6 +88,7 @@
   {#if !fold || open}
     <div
       id="{id}-card"
+      data-card
       class="overflow-hidden rounded-md border border-line surface-card [&>*+*]:border-t [&>*+[data-attached]]:border-t-0"
     >
       {@render children()}

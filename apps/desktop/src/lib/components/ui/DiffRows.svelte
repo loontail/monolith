@@ -29,11 +29,7 @@
 
   /** Wide enough for the longest number. */
   let digits = $derived(
-    rows.reduce(
-      (n, r) =>
-        'old' in r ? Math.max(n, String(r.old ?? r.new ?? '').length, String(r.new ?? '').length) : n,
-      0,
-    ),
+    String(rows.reduce((n, r) => ('old' in r ? Math.max(n, r.old ?? 0, r.new ?? 0) : n), 0)).length,
   );
 
   /** How many of the shown rows are in the page by now. */
@@ -45,18 +41,11 @@
   });
 
   /** The height of the rows that are still to come, so nothing under them moves. */
-  let coming = $derived(
-    shown
-      .slice(mounted)
-      .reduce(
-        (h, r) =>
-          r.kind === 'fold' || r.kind === 'note' ? { ...h, px: h.px + 28 } : { ...h, lines: h.lines + 1 },
-        {
-          px: 0,
-          lines: 0,
-        },
-      ),
-  );
+  let coming = $derived.by(() => {
+    const rest = shown.slice(mounted);
+    const low = rest.filter((r) => r.kind === 'fold' || r.kind === 'note').length;
+    return rest.length === 0 ? null : `calc(${low * 28}px + ${rest.length - low} * var(--lh-code))`;
+  });
 </script>
 
 <div
@@ -71,9 +60,7 @@
       <DiffRow {row} {gutter} {text} onunfold={onunfold ? () => onunfold(i) : undefined} />
     {/each}
   </div>
-  {#if coming.px + coming.lines > 0}
-    <div style="height: calc({coming.px}px + {coming.lines} * var(--lh-code))"></div>
-  {/if}
+  {#if coming}<div style="height: {coming}"></div>{/if}
   {#if cut}
     <Pressable
       inset
