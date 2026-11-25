@@ -1226,7 +1226,6 @@ pub enum RepoChange {
 }
 
 /// What a watch sends.
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the background fetch (gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum GitEvent {

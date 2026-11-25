@@ -11,10 +11,12 @@
 //!   W4-04 view's way to write until they are built.
 //! - [`folders`]: making a folder a repository, trusting one of another Windows user.
 //! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).
-//! - [`watch`]: what changes, while a view looks.
+//! - [`watch`]: what changes, while a view looks; [`fetcher`]: the fetch in the background the
+//!   user may turn on.
 //!
 //! Nothing here is reachable from a bridge endpoint or an agent.
 
+pub mod fetcher;
 pub mod folders;
 mod journal;
 mod launcher;

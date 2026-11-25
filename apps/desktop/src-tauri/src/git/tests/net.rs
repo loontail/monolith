@@ -7,6 +7,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use crate::git::state::Class;
 use crate::git::views::{GitFailure, OpAnswer, OpNeed, OpNote, PublishTo, SwitchTarget};
 
 fn done(r: Result<OpResult, CommandError>) -> (RepoDetail, Option<OpNote>) {
@@ -381,4 +382,41 @@ fn a_pull_requests_head_is_checked_out_from_the_list() {
     done(r.op(pr.clone()));
     assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), head));
     assert_eq!(r.f.git(&r.f.repo, &["config", "branch.pr/57.merge"]), "refs/pull/57/head");
+}
+
+#[test]
+fn the_background_fetch_is_off_by_default_and_quiet_when_on() {
+    use crate::git::fetcher::Fetched;
+    use crate::settings::{SettingKey, flag};
+    let Some(r) = Remote::new() else { return };
+    assert!(!flag(&r.f.rt.store, SettingKey::GitBackgroundFetch), "off unless the user turns it on");
+    let theirs = r.theirs("t.txt", "t\n");
+    let fetcher = crate::git::fetcher::Fetcher::default();
+    let o = r.f.open(&r.id).unwrap();
+    assert_eq!(fetcher.fetch(&r.f.rt, &o), Fetched::Done);
+    assert_eq!(r.f.git(&r.f.repo, &["rev-parse", "origin/main"]), theirs);
+    assert_eq!(fetcher.fetch(&r.f.rt, &o), Fetched::Skipped, "not again within five minutes");
+    // Something of the user's runs there: it waits.
+    let other = crate::git::fetcher::Fetcher::default();
+    let held = r.f.rt.git.begin(&o.checkout.roots, &[Class::Net]).unwrap();
+    assert_eq!(other.fetch(&r.f.rt, &o), Fetched::Skipped);
+    drop(held);
+    // A refused sign-in is the repository's red line, and it stays out until the user's own run
+    // signs in; nothing is asked.
+    let (port, requests) = refusing_host();
+    r.f.git(&r.f.repo, &["remote", "set-url", "origin", &format!("http://127.0.0.1:{port}/o/r.git")]);
+    let refused = crate::git::fetcher::Fetcher::default();
+    let o = r.f.open(&r.id).unwrap();
+    assert_eq!(refused.fetch(&r.f.rt, &o), Fetched::SignIn);
+    let asked = requests.load(Ordering::SeqCst);
+    assert_eq!(refused.fetch(&r.f.rt, &o), Fetched::Skipped);
+    assert_eq!(requests.load(Ordering::SeqCst), asked, "nothing tried again");
+    refused.signed_in(&o);
+    // A program of the repository the user did not accept keeps it off.
+    let hook = r.f.repo.join(".git").join("hooks").join("reference-transaction");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\nexit 0\n").unwrap();
+    r.f.git(&r.f.repo, &["remote", "set-url", "origin", r.bare.to_str().unwrap()]);
+    let o = r.f.open(&r.id).unwrap();
+    assert_eq!(crate::git::fetcher::Fetcher::default().fetch(&r.f.rt, &o), Fetched::Skipped);
 }

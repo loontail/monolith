@@ -105,6 +105,8 @@ pub struct GitState {
     prompts: super::prompts::Prompts,
     /// The open pull requests the hosts listed.
     prs: super::prs::PrCache,
+    /// What the background fetch knows.
+    fetcher: super::fetcher::Fetcher,
 }
 
 impl Default for GitState {
@@ -120,6 +122,7 @@ impl Default for GitState {
             begun: Mutex::default(),
             prompts: super::prompts::Prompts::default(),
             prs: super::prs::PrCache::default(),
+            fetcher: super::fetcher::Fetcher::default(),
         }
     }
 }
@@ -236,6 +239,10 @@ impl GitState {
 
     pub fn prs(&self) -> &super::prs::PrCache {
         &self.prs
+    }
+
+    pub fn fetcher(&self) -> &super::fetcher::Fetcher {
+        &self.fetcher
     }
 
     /// Keeps the question an operation asked in a repository; an older one there is void.

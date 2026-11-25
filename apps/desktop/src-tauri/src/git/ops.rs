@@ -618,6 +618,7 @@ pub(crate) fn run_op(
         Ok(Outcome::Done { note }) => {
             if op.network() {
                 note_sign_in(rt, &o, None);
+                rt.git.fetcher().signed_in(&o);
             }
             rt.git.upkeep_later(&o.git, &o.checkout.roots);
             let detail = fresh(rt, view, repo)?;
