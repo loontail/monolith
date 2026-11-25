@@ -129,7 +129,7 @@ export function listItem(
 }
 
 export const sidebar: MockArea = {
-  flags: { narrow: 'the side bar is hidden' },
+  flags: {},
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')

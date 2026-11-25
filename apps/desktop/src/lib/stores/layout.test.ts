@@ -500,5 +500,43 @@ describe('storage', () => {
     other.setSideBar(false);
     other.flush();
     expect(other.sideBar).toBe(false);
+    other.forget();
+    expect(other.sideBar).toBe(true);
+  });
+
+  it('forgets everything, stored and not, for a fresh window', () => {
+    const { store, storage } = make();
+    store.showChat('m1', 'p1');
+    store.openGit('p2');
+    store.setSideBar(false);
+    store.openPanel('context', { tab: 'usage' });
+    store.setPanelWidth(500);
+    store.setTerminalHeight(300);
+    store.toggleTerminal();
+    store.setSplit(true);
+    store.flush();
+    expect(storage.map.get(LAYOUT_KEY)).toContain('m1');
+    store.setPanelWidth(501);
+    store.forget();
+    vi.advanceTimersByTime(SAVE_MS * 2);
+    expect(storage.map.get(LAYOUT_KEY)).toBe('null');
+    const fresh = new LayoutStore({ storage: memory() });
+    const all = (s: LayoutStore) => ({
+      tabs: s.tabs.map((t) => t.id),
+      active: s.active.id,
+      chatId: s.chatId,
+      sideBar: s.sideBar,
+      panel: s.panel,
+      lastPanel: s.lastPanel,
+      focus: s.panelFocus('context'),
+      width: s.panelWidth,
+      terminal: [s.terminalOpen, s.terminalHeight],
+      split: s.split,
+      context: s.context,
+    });
+    expect(all(store)).toEqual(all(fresh));
+    // The composer's project again, not the Git tab's.
+    store.showInbox();
+    expect(store.projectId).toBe('p1');
   });
 });

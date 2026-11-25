@@ -1,0 +1,130 @@
+// The world of the approved picture (flag `ref`): what its screens say about the chats comes out of
+// the same stores that show them.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { needsYouChats, waitingCard } from '$lib/attention/inbox';
+import { chatMark, strongest } from '$lib/attention/marks';
+import { composerProject } from '$lib/chats';
+import type { SessionListItem } from '$lib/ipc/client';
+import { ui } from '$lib/stores';
+import { SessionsStore } from '$lib/stores/sessions.svelte';
+import { kTokens, kTokens1 } from '$lib/usage/tokens';
+import { MOCK_AREAS } from './areas';
+import { ACCOUNT, ADMIN, ATLAS, BILLING, CHAT, LOONTAIL } from './reference';
+import { MockWorld } from './world';
+
+// Half past seven in the evening, as the pictures have it.
+const NOW = new Date(2026, 10, 24, 19, 30).getTime();
+
+async function open() {
+  const world = new MockWorld(new Set(['ref']), Object.values(MOCK_AREAS));
+  const runtime = world.runtime();
+  const store = new SessionsStore(
+    () => runtime,
+    { reloadSessions: vi.fn(async () => {}), patchSession: vi.fn(), projectOf: () => ATLAS },
+    (run) => run(),
+  );
+  const listed = await world.api().listSessions(true);
+  const chats = (listed.status === 'ok' ? listed.data : []) as SessionListItem[];
+  for (const chat of chats) await store.open(chat.session.id);
+  await vi.advanceTimersByTimeAsync(100);
+  const item = (id: string) => chats.find((c) => c.session.id === id) as SessionListItem;
+  const live = (id: string) => store.get(id);
+  return { world, store, chats, item, live };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  ui.unseen.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  ui.unseen.clear();
+});
+
+describe('the world of the approved picture', () => {
+  it('has its projects, accounts and chats, and no others', async () => {
+    const { world, chats, item } = await open();
+    expect(world.projects.map((p) => p.name)).toEqual([ATLAS, LOONTAIL, BILLING, ADMIN]);
+    expect(world.views.map((v) => v.profile.label)).toEqual([
+      'Claude Personal',
+      'Claude Work',
+      'Claude Client',
+    ]);
+    expect(chats).toHaveLength(8);
+    expect(item(CHAT.done).session).toMatchObject({ title: 'Clamp terminal resize', projectId: ATLAS });
+    expect(item(CHAT.invoice).session).toMatchObject({ profileId: ACCOUNT.W, projectId: BILLING });
+    // New chat starts in the project of the latest chat.
+    expect(composerProject(world.projects, chats, null)?.id).toBe(ATLAS);
+  });
+
+  it('marks its chats and projects as the side bar shows them', async () => {
+    const { chats, item, live } = await open();
+    const mark = (id: string) => chatMark(item(id), live(id), ui.unseen.has(id));
+    expect(Object.fromEntries(chats.map((c) => [c.session.id, mark(c.session.id)]))).toEqual({
+      [CHAT.working]: 'working',
+      [CHAT.decide]: 'needsYou',
+      [CHAT.done]: 'result',
+      [CHAT.limit]: null,
+      [CHAT.sketch]: null,
+      [CHAT.tray]: 'working',
+      [CHAT.invoice]: 'needsYou',
+      [CHAT.audit]: 'working',
+    });
+    const of = (project: string) =>
+      strongest(chats.filter((c) => c.session.projectId === project).map((c) => mark(c.session.id)));
+    expect([LOONTAIL, BILLING, ADMIN].map(of)).toEqual(['working', 'needsYou', null]);
+  });
+
+  it('has two chats that need the user, the longer wait first, with their cards', async () => {
+    const { chats, live, store } = await open();
+    const waiting = needsYouChats(chats, live).map((c) => c.session.id);
+    expect(waiting).toEqual([CHAT.decide, CHAT.invoice]);
+    const card = (id: string) => store.card(waitingCard(live(id))?.id ?? '')?.request;
+    expect(card(CHAT.decide)).toMatchObject({ kind: { type: 'permission' } });
+    expect(card(CHAT.decide)?.payload).toMatchObject({
+      toolInput: { command: 'cargo test -p bridge -- --nocapture' },
+    });
+    expect(card(CHAT.invoice)).toMatchObject({ kind: { type: 'question' } });
+  });
+
+  it('counts the tokens the Inbox, the Agents panel and Usage show', async () => {
+    const { live } = await open();
+    const total = (id: string) => kTokens(live(id)?.timeline.tokens.total);
+    expect([CHAT.working, CHAT.tray, CHAT.audit].map(total)).toEqual(['214k', '61k', '388k']);
+    expect(live(CHAT.done)?.timeline.tokens.models.map((m) => kTokens(m.tokens))).toEqual([
+      '125k',
+      '79k',
+      '10k',
+    ]);
+    const usage = live(CHAT.done)?.timeline.usage;
+    expect(Math.round(((usage?.contextTokens ?? 0) / (usage?.contextWindow ?? 1)) * 100)).toBe(21);
+
+    const activity = live(CHAT.working)?.parts.activity;
+    const agents = [...(activity?.tasks.values() ?? [])].map((task) => {
+      const seconds = Math.round((NOW - task.startedAt) / 1000);
+      return [task.title, task.status, kTokens1(task.usage?.tokens), task.model, seconds];
+    });
+    expect(agents).toEqual([
+      ['npm run dev', 'running', '', null, 79],
+      ['Draft the fix', 'completed', '33k', 'claude-opus-5-5', 79],
+      ['Trace how a session starts', 'running', '48.1k', 'claude-sonnet-5-5', 48],
+      ['Check resize callers', 'running', '31.2k', 'claude-sonnet-5-5', 41],
+      ['Read the manifests', 'running', '9.6k', 'claude-haiku-5-5', 22],
+      ['Find the tests', 'running', '6.2k', 'claude-haiku-5-5', 12],
+    ]);
+    const fires = activity?.schedule.map((job) => new Date(job.nextFireAt ?? 0).toTimeString().slice(0, 5));
+    expect(fires).toEqual(['20:15']);
+  });
+
+  it('says what is left of the plans', async () => {
+    const { world } = await open();
+    const used = (id: string) => world.limits.get(id)?.map((w) => w.usedPercent);
+    expect([ACCOUNT.P, ACCOUNT.W, ACCOUNT.C].map(used)).toEqual([
+      [38, 91],
+      [100, 34],
+      [4, 12],
+    ]);
+    expect(new Date(world.limits.get(ACCOUNT.W)?.[0]?.resetsAt ?? 0)).toEqual(new Date(2026, 10, 24, 21));
+  });
+});
