@@ -27,7 +27,12 @@ pub enum StoreMode {
 
 pub enum StoreHandle {
     Sqlite(Store),
-    Memory { settings: Mutex<BTreeMap<String, Value>>, projects: Mutex<Vec<Project>>, git: GitMemory, after_error: bool },
+    Memory {
+        settings: Mutex<BTreeMap<String, Value>>,
+        projects: Mutex<Vec<Project>>,
+        git: GitMemory,
+        after_error: bool,
+    },
 }
 
 /// What the fallback keeps about git folders.

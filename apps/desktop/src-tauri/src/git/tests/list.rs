@@ -1,0 +1,429 @@
+//! A project's repositories: what is listed, what its folder says, trust, and what is known
+//! before the folder was looked through.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use monolith_core::workspace::RootRefusal;
+use monolith_core::{IdentitySource, RemoteProtocol, RootId, Worktree, WorktreeId};
+use monolith_git::Git;
+use monolith_store::path_key;
+
+use super::*;
+use crate::git::folders;
+use crate::git::registry::{list, repo_id, scan};
+use crate::git::views::{FolderState, Located, RepoProblem, WorktreeOrigin};
+
+fn wait(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < until, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_project_lists_its_root_nested_repositories_and_worktrees() {
+    let Some(f) = fixture() else { return };
+    let nested = f.repo.join("tools").join("helper");
+    f.init(&nested);
+    std::fs::write(nested.join("src").join("lib.rs"), "changed\n").unwrap();
+    f.write("notes.md", "n\n");
+    // Ignored: not listed.
+    f.init(&f.repo.join("target").join("gen"));
+    // A Monolith worktree (outside the project folder), an external one, the CLI's, and one the
+    // walk meets inside the folder.
+    let wt = f.tmp.path().join("dh").join("worktrees").join("cedar");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "monolith/cedar", wt.to_str().unwrap()]);
+    let ext = f.tmp.path().join("elsewhere");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", ext.to_str().unwrap()]);
+    f.git(&f.repo, &["worktree", "lock", ext.to_str().unwrap()]);
+    let cli = f.repo.join(".claude").join("worktrees").join("agent");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "worktree-agent", cli.to_str().unwrap()]);
+    let inside = f.repo.join("wt").join("inside");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "inside", inside.to_str().unwrap()]);
+    let row_of = Worktree {
+        id: WorktreeId::new("wt-1"),
+        project_id: f.project.id.clone(),
+        path: monolith_adapter_claude::adapter::normalize_cwd(&wt).unwrap(),
+        branch: "monolith/cedar".into(),
+        base: "main".into(),
+        base_commit: None,
+        main_checkout: f.repo.clone(),
+        subdir: String::new(),
+        ports: None,
+        created_at: monolith_adapter_claude::session::now(),
+        removed_at: None,
+    };
+    f.rt.db().unwrap().upsert_worktree(&row_of).unwrap();
+
+    let list = f.list();
+    assert_eq!(list.folder, FolderState::Ok);
+    assert!(!list.partial && !list.scanning);
+    let root = row(&list, RepoKind::Root);
+    assert_eq!((root.rel.as_str(), root.name.as_str(), root.problem.is_none()), ("", "proj", true));
+    assert_eq!(root.key, path_key(&f.repo.join(".git")), "the same in every run");
+    assert_eq!(root.identity.as_ref().unwrap().email, "test@example.invalid");
+    let helper = row(&list, RepoKind::Nested);
+    assert_eq!(helper.rel, "tools/helper");
+    let worktrees: Vec<&RepoView> = list.repos.iter().filter(|r| r.kind == RepoKind::Worktree).collect();
+    assert_eq!(worktrees.len(), 4, "{worktrees:?}");
+    assert!(worktrees.iter().all(|w| w.parent.as_deref() == Some(root.id.as_str())));
+    let facts = |name: &str| named(&list, name).worktree.unwrap();
+    assert_eq!(facts("cedar").origin, WorktreeOrigin::Monolith);
+    assert_eq!(facts("cedar").worktree_id, Some(WorktreeId::new("wt-1")));
+    assert_eq!((facts("elsewhere").origin, facts("elsewhere").locked), (WorktreeOrigin::External, true));
+    assert_eq!(facts("agent").origin, WorktreeOrigin::Cli);
+    assert_eq!((named(&list, "inside").kind, named(&list, "inside").rel.as_str()), (RepoKind::Worktree, "wt/inside"));
+    assert!(Path::new(&named(&list, "elsewhere").rel).is_absolute(), "outside the folder: the full path");
+    assert_eq!(list.repos.len(), 6);
+
+    // Every listed repository answers by its id; the state of each is its own.
+    let detail = f.detail(&root.id);
+    assert_eq!(detail.brief.head.branch.as_deref(), Some("main"));
+    let changed: Vec<&str> = detail.files.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(changed, ["notes.md"], "a listed checkout inside is no change of this one");
+    let helper = f.detail(&helper.id);
+    assert_eq!(helper.files.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["src/lib.rs"]);
+    assert_eq!(f.detail(&named(&list, "elsewhere").id).brief.head.label, "side");
+    for r in &list.repos {
+        assert!(f.detail_at(&r.id, RepoLevel::Brief).is_ok(), "{}", r.name);
+    }
+    assert_eq!(code(f.open("0123456789abcdef")).as_deref(), Some("repoUnknown"));
+    // What was read is part of the list from now on.
+    let again = f.list();
+    assert!(row(&again, RepoKind::Root).brief.unwrap().changed);
+    assert!(!named(&again, "elsewhere").brief.unwrap().changed);
+
+    // A linked worktree as the project: its main checkout and the other worktrees belong to it.
+    let of_worktree = f.list_at("p2", &ext);
+    assert_eq!(row(&of_worktree, RepoKind::Root).name, "elsewhere");
+    let main = named(&of_worktree, "proj");
+    assert_eq!((main.kind, main.id.as_str()), (RepoKind::Worktree, root.id.as_str()), "the same checkout, the same id");
+}
+
+#[test]
+fn a_folder_that_is_not_a_repository_lists_the_repositories_inside_it() {
+    let Some(f) = fixture() else { return };
+    let outer = f.tmp.path().join("outer");
+    f.init(&outer.join("a"));
+    f.init(&outer.join("b"));
+    let list = f.list_at("p2", &outer);
+    assert_eq!(list.folder, FolderState::None);
+    let names: Vec<&str> = list.repos.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["a", "b"]);
+    assert!(list.repos.iter().all(|r| r.kind == RepoKind::Nested));
+    // The first project's repositories stay registered, and a project's go when it lists them no
+    // more.
+    let root = f.root_id();
+    let a = named(&list, "a").id;
+    std::fs::rename(outer.join("a"), f.tmp.path().join("moved")).unwrap();
+    assert_eq!(code(f.open(&a)).as_deref(), Some("repoUnknown"));
+    assert_eq!(f.list_at("p2", &outer).repos.len(), 1);
+    assert!(f.view.entry(&a).is_err());
+    assert!(f.open(&root).is_ok());
+}
+
+#[test]
+fn a_project_inside_a_repository_shows_that_one() {
+    let Some(f) = fixture() else { return };
+    let list = f.list_at("sub", &f.repo.join("src"));
+    let root = row(&list, RepoKind::Root);
+    assert_eq!((list.folder, root.name.as_str()), (FolderState::Ok, "proj"));
+    assert!(Path::new(&root.rel).is_absolute());
+    f.write("src/more.rs", "x\n");
+    assert_eq!(f.detail(&root.id).files[0].path, "src/more.rs", "paths are from its top level");
+}
+
+#[test]
+fn the_states_of_a_folder_are_told_apart() {
+    let Some(f) = fixture() else { return };
+    let dir = |name: &str| {
+        let d = f.tmp.path().join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let state = |id: &str, path: &Path| f.list_at(id, path).folder;
+    assert_eq!(f.list().folder, FolderState::Ok);
+    assert_eq!(state("none", &dir("plain")), FolderState::None);
+    assert_eq!(state("missing", &f.tmp.path().join("gone")), FolderState::Missing);
+    let refused = f.refused("x");
+    std::fs::create_dir_all(&refused).unwrap();
+    assert_eq!(state("refused", &refused), FolderState::Refused { reason: RootRefusal::DataRoot });
+    let bare = dir("bare");
+    f.git(&bare, &["init", "-q", "--bare"]);
+    assert_eq!(state("bare", &bare), FolderState::Bare);
+    let damaged = dir("damaged");
+    f.init(&damaged);
+    std::fs::write(damaged.join(".git").join("HEAD"), "garbage").unwrap();
+    let list = f.list_at("damaged", &damaged);
+    assert!(matches!(&list.folder, FolderState::Broken { code, .. } if code == "damaged"), "{:?}", list.folder);
+    let problem = row(&list, RepoKind::Root).problem;
+    assert!(matches!(problem, Some(RepoProblem::Broken { ref code, .. }) if code == "damaged"), "{problem:?}");
+    assert_eq!(code(f.open(&row(&list, RepoKind::Root).id)).as_deref(), Some("repoUnknown"), "it was never registered");
+    // Its work tree is elsewhere: git works, but not in this folder.
+    let moved = dir("moved");
+    f.init(&moved);
+    f.git(&moved, &["config", "core.worktree", dir("files").to_str().unwrap()]);
+    assert!(matches!(state("moved", &moved), FolderState::Broken { code, .. } if code == "failed"));
+
+    // A nested one is a row with its problem.
+    let outer = dir("outer");
+    f.init(&outer.join("good"));
+    f.init(&outer.join("broken"));
+    std::fs::write(outer.join("broken").join(".git").join("config"), "[core\nx").unwrap();
+    let list = f.list_at("outer", &outer);
+    assert!(matches!(named(&list, "broken").problem, Some(RepoProblem::Broken { .. })), "{list:?}");
+    assert!(named(&list, "good").problem.is_none());
+    // It comes back when it is whole again, under the same key.
+    let key = named(&list, "broken").key;
+    std::fs::write(outer.join("broken").join(".git").join("config"), "[core]\n\tbare = false\n").unwrap();
+    let list = f.list_at("outer", &outer);
+    assert!(named(&list, "broken").problem.is_none() && named(&list, "broken").key == key);
+
+    // Without git, and with one that is too old.
+    let nowhere = f.tmp.path().join("nowhere").join("git.exe");
+    assert!(matches!(Git::new(nowhere, Vec::new()), Err(monolith_git::GitError::Spawn(_))));
+    let missing = registry::without_git(&monolith_git::GitError::Missing);
+    assert_eq!(missing, FolderState::GitMissing);
+    let old = monolith_git::GitError::TooOld { found: monolith_git::GitVersion { major: 2, minor: 30, patch: 1 } };
+    assert_eq!(registry::without_git(&old), FolderState::GitTooOld { found: "2.30.1".into() });
+}
+
+#[test]
+fn a_foreign_folder_opens_after_trust_and_closes_when_it_is_taken_back() {
+    let more = [("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")];
+    let Some(f) = fixture_with(&more, StoreHandle::memory(false)) else { return };
+    let list = f.list();
+    let FolderState::NotTrusted { path } = list.folder.clone() else { panic!("{list:?}") };
+    assert!(monolith_git::same_path(Path::new(&path), &f.repo));
+    let root = row(&list, RepoKind::Root);
+    assert!(matches!(root.problem, Some(RepoProblem::NotTrusted { .. })));
+    assert_eq!(code(f.open(&root.id)).as_deref(), Some("repoUnknown"));
+    // Only a folder git refuses right now can be trusted.
+    for other in [f.tmp.path().to_str().unwrap(), "C:/", ""] {
+        assert_eq!(code(folders::trust(&f.rt, &f.view, &f.project.id, other)).as_deref(), Some("gone"), "{other}");
+    }
+    assert!(f.rt.store.git_folders().unwrap().is_empty());
+    let list = folders::trust(&f.rt, &f.view, &f.project.id, &path).unwrap();
+    assert_eq!(list.folder, FolderState::Ok);
+    assert_eq!(row(&list, RepoKind::Root).key, root.key, "the pick stays");
+    assert!(f.detail(&root.id).files.is_empty());
+    let trusted = |f: &Fixture| -> Vec<String> {
+        let rows = folders::trusted(&f.rt, &f.project).unwrap();
+        rows.into_iter().map(|r| r.path.display().to_string()).collect()
+    };
+    assert_eq!(trusted(&f).len(), 1);
+    assert!(f.rt.store.git_folders().unwrap()[0].safe.is_some());
+    // The user's own settings were not written.
+    let config = std::fs::read_to_string(f.tmp.path().join("gitconfig")).unwrap();
+    assert!(!config.contains("safe"), "{config}");
+    // A worktree of it in another place is another folder of another user.
+    let list = folders::untrust(&f.rt, &f.view, &f.project.id, &trusted(&f)[0]).unwrap();
+    assert!(matches!(list.folder, FolderState::NotTrusted { .. }));
+    assert!(trusted(&f).is_empty() && f.rt.store.git_folders().unwrap().is_empty(), "nothing else was kept for it");
+    assert_eq!(code(f.open(&root.id)).as_deref(), Some("repoUnknown"));
+    let again = folders::untrust(&f.rt, &f.view, &f.project.id, &path);
+    assert_eq!(code(again).as_deref(), Some("gone"));
+}
+
+#[test]
+fn a_folder_becomes_a_repository_on_a_click_only_where_there_is_none() {
+    let Some(f) = fixture() else { return };
+    let plain = f.tmp.path().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    std::fs::write(plain.join("a.txt"), "a\n").unwrap();
+    let project = f.store_project("plain", &plain);
+    let list = folders::init(&f.rt, &f.view, &project.id).unwrap();
+    assert_eq!(list.folder, FolderState::Ok);
+    let detail = f.detail(&row(&list, RepoKind::Root).id);
+    assert_eq!((detail.brief.head.label.as_str(), detail.brief.head.oid.as_deref()), ("main", None));
+    assert_eq!(detail.files.len(), 1);
+    assert_eq!(code(folders::init(&f.rt, &f.view, &project.id)).as_deref(), Some("invalid"), "it is one already");
+    let inside = f.store_project("inside", &f.repo.join("src"));
+    assert_eq!(code(folders::init(&f.rt, &f.view, &inside.id)).as_deref(), Some("invalid"));
+    let data = f.refused("x");
+    std::fs::create_dir_all(&data).unwrap();
+    let refused = f.store_project("refused", &data);
+    assert_eq!(code(folders::init(&f.rt, &f.view, &refused.id)).as_deref(), Some("repoRefused"));
+    let gone = f.store_project("gone", &f.tmp.path().join("gone"));
+    assert_eq!(code(folders::init(&f.rt, &f.view, &gone.id)).as_deref(), Some("gone"));
+    assert!(!f.repo.join("src").join(".git").exists() && !data.join(".git").exists());
+    // `init.defaultBranch` of the user.
+    let other = f.tmp.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let config = f.tmp.path().join("gitconfig");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{text}[init]\n\tdefaultBranch = trunk\n")).unwrap();
+    let project = f.store_project("other", &other);
+    let list = folders::init(&f.rt, &f.view, &project.id).unwrap();
+    assert_eq!(f.detail(&row(&list, RepoKind::Root).id).brief.head.label, "trunk");
+}
+
+#[test]
+fn the_list_is_there_at_once_after_a_restart_and_the_look_follows() {
+    let Some(f) = fixture() else { return };
+    f.init(&f.repo.join("libs").join("a"));
+    let ext = f.tmp.path().join("ext");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", ext.to_str().unwrap()]);
+    let before = f.list();
+    assert_eq!(before.repos.len(), 3);
+
+    // Another run of the app, with a view that watches.
+    let paths = Paths { root: f.tmp.path().join("dh") };
+    let restart = || {
+        let view = Arc::new(GitView::new(crate::workspace::create(&paths, &[])));
+        let nobody = Arc::new(|_: &crate::git::views::GitEvent| true);
+        crate::git::watch::watch(&f.rt, &view, &f.project.id, nobody).unwrap();
+        view
+    };
+    let ended = |view: &Arc<GitView>| {
+        wait("the look ends", || !list(&f.rt, view, &f.project.id, false).unwrap().scanning);
+    };
+    let view = restart();
+    let mut first = None;
+    let spawned = f.runs.of(|| first = Some(list(&f.rt, &view, &f.project.id, false).unwrap()));
+    let first = first.unwrap();
+    assert!(first.scanning);
+    assert_eq!(first.folder, FolderState::Ok);
+    let shown = |l: &RepoList| -> Vec<(String, String, RepoKind)> {
+        l.repos.iter().map(|r| (r.id.clone(), r.key.clone(), r.kind)).collect()
+    };
+    assert_eq!(shown(&first), shown(&before), "the same ids, keys and kinds before anything was checked");
+    // (The look behind it may have begun.)
+    assert!(spawned <= 4, "{spawned}");
+    // A command works on them at once: the guard is asked as always.
+    assert!(view.open(&f.rt, &first.repos[0].id).is_ok());
+    ended(&view);
+
+    // What is gone is not shown even for a moment.
+    f.git(&f.repo, &["worktree", "remove", ext.to_str().unwrap()]);
+    let view = restart();
+    assert_eq!(list(&f.rt, &view, &f.project.id, false).unwrap().repos.len(), 2);
+    ended(&view);
+    // What the guard refuses now is not either; with nothing left it is the folder's own.
+    f.init(&f.refused("secret"));
+    let rows = [monolith_store::ProjectRepo { path: f.refused("secret"), kind: "nested".into() }];
+    f.rt.store.set_project_repos(&f.project.id, &rows).unwrap();
+    let view = restart();
+    let first = list(&f.rt, &view, &f.project.id, false).unwrap();
+    assert_eq!(first.repos.iter().map(|r| r.kind).collect::<Vec<_>>(), [RepoKind::Root], "{first:?}");
+    ended(&view);
+    assert_eq!(f.rt.store.project_repos(&f.project.id).unwrap().len(), 2);
+}
+
+#[test]
+fn without_a_database_the_list_works_for_the_run() {
+    let Some(f) = fixture_with(&[], StoreHandle::memory(true)) else { return };
+    let list = f.list();
+    assert_eq!((list.folder, list.repos.len()), (FolderState::Ok, 1));
+    assert_eq!(f.rt.store.project_repos(&f.project.id).unwrap().len(), 1);
+    assert!(f.detail(&list.repos[0].id).files.is_empty());
+}
+
+#[test]
+fn nothing_runs_for_a_list_while_nothing_changed() {
+    let Some(f) = fixture() else { return };
+    f.init(&f.repo.join("libs").join("a"));
+    f.list();
+    assert_eq!(f.runs.of(|| scan(&f.rt, &f.view, &f.project.id).unwrap()), 0);
+    let id = repo_id(&monolith_adapter_claude::adapter::normalize_cwd(&f.repo).unwrap());
+    assert_eq!(f.runs.of(|| f.open(&id).unwrap()), 0, "the guard needs no process");
+    // A change of the settings asks git again, once.
+    f.git(&f.repo, &["config", "core.abbrev", "9"]);
+    assert_eq!(f.runs.of(|| f.open(&id).unwrap()), 2);
+    assert_eq!(f.runs.of(|| f.open(&id).unwrap()), 0);
+    // A repository that goes is noticed by its entry, not by a process.
+    std::fs::rename(f.repo.join("libs").join("a").join(".git"), f.tmp.path().join("away")).unwrap();
+    assert_eq!(f.list().repos.len(), 1);
+}
+
+#[test]
+fn an_identity_is_gits_own_and_names_the_remote_without_a_secret() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let of = |f: &Fixture| f.detail(&id).identity;
+    let own = of(&f);
+    assert_eq!((own.source, own.name.as_str(), own.signing), (IdentitySource::Own, "Test", false));
+    assert!(own.remote.is_none() && own.profile_id.is_none());
+    f.git(&f.repo, &["remote", "add", "origin", "https://me:s3cret@git.example.com/o/r.git"]);
+    f.git(&f.repo, &["config", "remote.origin.pushurl", "git@push.example.com:o/r.git"]);
+    f.git(&f.repo, &["config", "author.email", "author@example.invalid"]);
+    f.git(&f.repo, &["config", "commit.gpgsign", "true"]);
+    let own = of(&f);
+    assert_eq!((own.email.as_str(), own.signing), ("author@example.invalid", true));
+    let remote = own.remote.unwrap();
+    assert_eq!((remote.name.as_str(), remote.protocol), ("origin", RemoteProtocol::Https));
+    assert_eq!(remote.host.as_deref(), Some("git.example.com"));
+    assert_eq!(remote.push_host.as_deref(), Some("push.example.com"));
+    let detail = f.detail(&id);
+    let text = serde_json::to_string(&detail).unwrap();
+    assert!(!text.contains("s3cret") && !text.contains("me:"), "{text}");
+    assert_eq!(detail.remotes[0].address, "https://git.example.com/o/r.git");
+    assert_eq!(detail.remotes[0].push_address.as_deref(), Some("git@push.example.com:o/r.git"));
+    // Nobody at all.
+    std::fs::write(f.tmp.path().join("gitconfig"), "").unwrap();
+    f.git(&f.repo, &["config", "--unset", "author.email"]);
+    assert_eq!(of(&f).source, IdentitySource::None);
+}
+
+#[test]
+fn a_file_is_located_in_its_repository() {
+    let Some(f) = fixture() else { return };
+    use monolith_core::workspace::RootKind;
+    use monolith_workspace::RootSpec;
+    let root_of = |path: &Path, kind: RootKind| -> RootId {
+        let spec = RootSpec { kind, path: path.into(), scope: "s".into(), read_only: false };
+        f.view.ws.add_root(spec).unwrap().id
+    };
+    let locate = |root: &RootId, path: &str| read::locate(&f.rt, &f.view, root, path).unwrap();
+    let found = |l: Located| match l {
+        Located::Found { repo, path } => (repo, path),
+        l => panic!("{l:?}"),
+    };
+    let state = |l: Located| match l {
+        Located::State { folder } => folder,
+        l => panic!("{l:?}"),
+    };
+    let nested = f.repo.join("libs").join("a");
+    f.init(&nested);
+    let project = root_of(&f.repo, RootKind::Project);
+    // Before any list: the repository is registered like a listed one.
+    let (repo, path) = found(locate(&project, "src/lib.rs"));
+    assert_eq!(path, "src/lib.rs");
+    assert!(f.open(&repo).is_ok());
+    assert_eq!(repo, f.root_id(), "the same id as in the list");
+    assert_eq!(found(locate(&project, "libs/a/src/lib.rs")).1, "src/lib.rs", "the deepest repository");
+    // A deleted file, also with its folder.
+    f.write("deep/er/x.txt", "x\n");
+    f.commit(&f.repo, "x");
+    std::fs::remove_dir_all(f.repo.join("deep")).unwrap();
+    assert_eq!(found(locate(&project, "deep/er/x.txt")), (repo.clone(), "deep/er/x.txt".into()));
+    // A folder of a chat outside the project, and one that is no repository.
+    let added = f.tmp.path().join("added");
+    f.init(&added);
+    let (other, path) = found(locate(&root_of(&added, RootKind::AddedDir), "src/lib.rs"));
+    assert_eq!(path, "src/lib.rs");
+    f.list();
+    assert!(f.open(&other).is_ok(), "a look through the project keeps it");
+    let plain = f.tmp.path().join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    std::fs::write(plain.join("a.txt"), "a\n").unwrap();
+    assert_eq!(state(locate(&root_of(&plain, RootKind::AddedDir), "a.txt")), FolderState::None);
+    // Git's own files are no files of the repository.
+    assert_eq!(state(locate(&project, ".git/config")), FolderState::None);
+    // A repository the guard refuses: an allowed folder whose git folder is in the data root.
+    let secret = f.refused("secret");
+    f.init(&secret);
+    let pointed = f.tmp.path().join("pointed");
+    std::fs::create_dir_all(&pointed).unwrap();
+    std::fs::write(pointed.join(".git"), format!("gitdir: {}\n", secret.join(".git").display())).unwrap();
+    std::fs::write(pointed.join("a.txt"), "a\n").unwrap();
+    let refused = state(locate(&root_of(&pointed, RootKind::AddedDir), "a.txt"));
+    assert_eq!(refused, FolderState::Refused { reason: RootRefusal::DataRoot });
+    let outside = read::locate(&f.rt, &f.view, &project, "../x");
+    assert!(outside.is_err());
+    let unknown = read::locate(&f.rt, &f.view, &RootId::new("nope"), "x");
+    assert!(unknown.is_err());
+}

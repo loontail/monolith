@@ -5,32 +5,35 @@
 //!   (one location function, `monolith_git::location`), the hooks `git worktree add` will
 //!   run with their resolved paths, the `.worktreeinclude` files it copies, the project's
 //!   Monolith trust, and the worktrees the CLI made itself (listed read-only). Reads only.
-//! - `worktree_create` makes the worktree on the user's click. It is refused with
-//!   `trustRequired` until the project folder is trusted for exactly what it runs, because
-//!   `git worktree add` runs the repository's hooks (hard constraint 10). The new worktree
-//!   then asks for its own trust when its first chat starts (trust.rs).
+//! - `worktree_create` makes the worktree on the user's click, on a new branch or on one that is
+//!   there. It is refused with `trustRequired` until the project folder is trusted for exactly
+//!   what it runs, because `git worktree add` runs the repository's hooks (hard constraint 10).
+//!   The new worktree then asks for its own trust when its first chat starts (trust.rs).
+//! - Both take a repository of the project, for a project with several; without one it is the
+//!   repository the project folder is in.
 //! - `worktree_removal_check` runs the BG-56 checks; `worktree_remove` runs them again and
 //!   removes the worktree only when nothing blocks and the user confirmed every check that
 //!   could not run. Links inside are removed as links first (`monolith_git::links`): git
-//!   2.51 for Windows follows a junction under `worktree remove --force`.
+//!   2.51 for Windows follows a junction under `worktree remove --force`. `git_worktree_check`
+//!   runs the same checks, those about chats aside, for a worktree Monolith did not make.
 //! - `worktree_open_folder` opens Explorer on it.
 //!
-//! git is the user's own `git.exe`, found once in the user's default environment block
-//! (`monolith_git::locate`) and kept for the app run. Monolith never fetches, commits or
-//! pushes; the branch stays when the worktree goes.
+//! git is the user's own `git.exe` (`git/state.rs`). Nothing here reaches a remote or commits;
+//! the branch stays when the worktree goes.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
 use monolith_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
 use monolith_git::location::{self, LOCATION};
-use monolith_git::{Git, GitError, HookConsent, includes, links, ports};
-use serde::Serialize;
+use monolith_git::{Git, HookConsent, includes, links, path_within, ports, same_path};
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::git::{GitView, git_error, lock};
 use crate::runtime::{CommandError, Runtime};
 
 /// Files of `.worktreeinclude` the plan lists by name (the total is given too).
@@ -38,14 +41,9 @@ const LISTED_INCLUDES: usize = 20;
 /// Changed or untracked files a check lists by name.
 const LISTED_FILES: usize = 50;
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The resolved git and the worktree operations in flight.
+/// The worktree operations in flight.
 #[derive(Default)]
 pub struct WorktreeState {
-    git: Mutex<Option<Arc<Git>>>,
     busy: Mutex<HashSet<String>>,
 }
 
@@ -62,24 +60,6 @@ impl Drop for Busy<'_> {
 }
 
 impl WorktreeState {
-    /// The user's git: found once and kept; a failure is tried again next time.
-    pub(crate) fn git(&self, rt: &Runtime) -> Result<Arc<Git>, CommandError> {
-        if let Some(g) = lock(&self.git).as_ref() {
-            return Ok(Arc::clone(g));
-        }
-        let env = rt.adapter.base_env()?;
-        let git = Arc::new(Git::discover(env).map_err(git_error)?);
-        tracing::info!(exe = %git.exe().display(), version = %git.version(), "git found");
-        *lock(&self.git) = Some(Arc::clone(&git));
-        Ok(git)
-    }
-
-    /// Tests: a git with an isolated configuration.
-    #[cfg(test)]
-    pub(crate) fn set_git(&self, git: Git) {
-        *lock(&self.git) = Some(Arc::new(git));
-    }
-
     fn begin(&self, key: &str) -> Result<Busy<'_>, CommandError> {
         if !lock(&self.busy).insert(key.to_string()) {
             return Err(CommandError::refused("worktreeBusy", "a worktree operation is already running here"));
@@ -90,10 +70,6 @@ impl WorktreeState {
     pub(crate) fn is_busy(&self, key: &str) -> bool {
         lock(&self.busy).contains(key)
     }
-}
-
-fn git_error(e: GitError) -> CommandError {
-    CommandError::refused(e.code(), e.to_string())
 }
 
 fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
@@ -148,16 +124,45 @@ fn relative(folder: &Path, top: &Path) -> String {
     }
 }
 
-/// The checkout a project lives in.
+/// The checkout a worktree is made from.
 struct Checkout {
     folder: PathBuf,
     top: PathBuf,
+    /// Where chats run below the worktree's top.
     subdir: String,
 }
 
-fn checkout_of(git: &Git, project: &Project) -> Result<Checkout, CommandError> {
+/// The checkout the project folder is in, or the main checkout of a repository it lists.
+fn checkout_of(
+    rt: &Runtime,
+    view: &GitView,
+    git: &Git,
+    project: &Project,
+    repo: Option<&str>,
+) -> Result<Checkout, CommandError> {
     let folder = normalize_cwd(&project.path)
         .map_err(|_| CommandError::refused("projectMissing", "the project folder does not exist"))?;
+    if let Some(id) = repo {
+        let o = view.open(rt, id)?;
+        if !o.entry.projects().contains(&project.id) {
+            return Err(CommandError::refused("repoUnknown", "this repository is not one of the project"));
+        }
+        let main = git.worktrees(o.dir()).map_err(git_error)?.into_iter().next();
+        let top = main.filter(|w| !w.bare).map_or_else(|| o.dir().to_path_buf(), |w| w.path);
+        let top = normalize_cwd(&top).unwrap_or(top);
+        if view.refuses(&top) {
+            return Err(CommandError::refused("repoRefused", "Monolith does not open this repository's folder"));
+        }
+        // The project's trust covers hooks in its own folder (and of the repository around it).
+        if !path_within(&top, &folder) && !path_within(&folder, &top) {
+            return Err(CommandError::refused(
+                "hooksUntrusted",
+                "this repository is outside the project, so Monolith cannot run its git hooks; use your own terminal",
+            ));
+        }
+        let subdir = relative(&folder, &top);
+        return Ok(Checkout { folder: top.clone(), top, subdir });
+    }
     let roots = git
         .repo_roots(&folder)
         .map_err(git_error)?
@@ -165,6 +170,19 @@ fn checkout_of(git: &Git, project: &Project) -> Result<Checkout, CommandError> {
     let top = normalize_cwd(&roots.top_level).unwrap_or(roots.top_level);
     let subdir = relative(&folder, &top);
     Ok(Checkout { folder, top, subdir })
+}
+
+/// The branch a worktree gets.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum WorktreeBranch {
+    New {
+        name: String,
+    },
+    /// A local branch no checkout has checked out.
+    Existing {
+        name: String,
+    },
 }
 
 /// One base the user can start from.
@@ -212,11 +230,11 @@ pub struct WorktreePlan {
     pub bases: Vec<BaseOption>,
     /// The project folder's branch, else the first one.
     pub default_base: Option<String>,
-    /// The name `worktree_create` takes back (a fresh one per plan).
+    /// A fresh name per plan.
     pub name: String,
-    /// `monolith/<name>`.
+    /// `monolith/<name>`, for `worktree_create` unless the user calls it otherwise.
     pub branch: String,
-    /// Where the worktree goes.
+    /// Where a worktree on that branch goes.
     pub path: String,
     /// `monolithHome` or `inRepo`.
     pub location: String,
@@ -267,8 +285,8 @@ pub enum CheckState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemovalItem {
-    /// `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-    /// `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+    /// `changes`, `untracked`, `submodules`, `commitsPastBase`, `unnamedCommits`, `unpushed`,
+    /// `liveChats`, `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
     pub id: String,
     pub state: CheckState,
     pub count: u32,
@@ -281,7 +299,11 @@ pub struct RemovalItem {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RemovalCheck {
-    pub worktree: Worktree,
+    /// The worktree's folder.
+    pub path: String,
+    pub branch: Option<String>,
+    /// Its row, when Monolith made it.
+    pub worktree: Option<Worktree>,
     pub checks: Vec<RemovalItem>,
     /// Nothing blocks (checks that could not run still need the user's confirmation).
     pub can_remove: bool,
@@ -299,7 +321,12 @@ pub struct RemovalDone {
     pub links_removed: u32,
 }
 
-fn plan_blocking(rt: &Runtime, project_id: &ProjectId) -> Result<WorktreePlan, CommandError> {
+pub(crate) fn plan_blocking(
+    rt: &Runtime,
+    view: &GitView,
+    project_id: &ProjectId,
+    repo: Option<&str>,
+) -> Result<WorktreePlan, CommandError> {
     let project = project_of(rt, project_id)?;
     let mut plan = WorktreePlan { location: LOCATION.code().to_string(), ..WorktreePlan::default() };
     let problem = |mut plan: WorktreePlan, e: CommandError| {
@@ -307,13 +334,13 @@ fn plan_blocking(rt: &Runtime, project_id: &ProjectId) -> Result<WorktreePlan, C
         plan.problem_detail = Some(e.message);
         Ok(plan)
     };
-    let git = match rt.worktrees.git(rt) {
+    let git = match rt.git.git(rt) {
         Ok(g) => g,
         Err(e) => return problem(plan, e),
     };
     plan.git = Some(git.exe().display().to_string());
     plan.git_version = Some(git.version().to_string());
-    let co = match checkout_of(&git, &project) {
+    let co = match checkout_of(rt, view, &git, &project, repo) {
         Ok(c) => c,
         Err(e) => return problem(plan, e),
     };
@@ -360,7 +387,7 @@ fn cli_worktrees(git: &Git, top: &Path) -> Vec<ForeignWorktree> {
 /// The CLI's own worktrees inside `roots`, as the repository at `top` lists them.
 fn cli_worktrees_under(git: &Git, top: &Path, roots: &[&Path]) -> Vec<ForeignWorktree> {
     let homes: Vec<PathBuf> = roots.iter().map(|r| r.join(".claude").join("worktrees")).collect();
-    let cli = |p: &Path| homes.iter().any(|h| monolith_git::path_within(p, h) && !monolith_git::same_path(p, h));
+    let cli = |p: &Path| homes.iter().any(|h| path_within(p, h) && !same_path(p, h));
     git.worktrees(top)
         .unwrap_or_default()
         .into_iter()
@@ -393,31 +420,61 @@ fn fresh_name(rt: &Runtime, git: &Git, top: &Path) -> Result<(String, PathBuf), 
     Err(CommandError::refused("worktreeExists", "no free worktree name was found; try again"))
 }
 
+/// The folder of a worktree on `branch`: called after it, with a number when that is taken.
+fn folder_for(rt: &Runtime, top: &Path, branch: &str) -> Result<PathBuf, CommandError> {
+    let slug = location::slug(branch);
+    let root = rt.adapter.config().paths.worktrees();
+    let names = std::iter::once(slug.clone()).chain((2..100).map(|n| location::numbered(&slug, n)));
+    names
+        .map(|name| location::worktree_dir(LOCATION, &root, top, &name))
+        .find(|path| !path.exists())
+        .ok_or_else(|| CommandError::refused("worktreeExists", format!("the folder for {branch} exists already")))
+}
+
 fn create_blocking(
     rt: &Runtime,
+    view: &GitView,
     project_id: &ProjectId,
+    repo: Option<&str>,
+    branch: &WorktreeBranch,
     base: &str,
-    name: &str,
 ) -> Result<WorktreeCreated, CommandError> {
-    if !location::valid_name(name) {
-        return Err(CommandError::invalid(format!("not a worktree name: {name:?}")));
-    }
     let _busy = rt.worktrees.begin(project_id.as_str())?;
     let project = project_of(rt, project_id)?;
-    let git = rt.worktrees.git(rt)?;
-    let co = checkout_of(&git, &project)?;
+    let git = rt.git.git(rt)?;
+    let co = checkout_of(rt, view, &git, &project, repo)?;
     // `git worktree add` runs the repository's hooks: only after the project's own trust
     // (hard constraint 10). Nothing below runs before this.
     crate::trust::require_trusted(rt, &project)?;
+    let (name, base) = match branch {
+        WorktreeBranch::New { name } => {
+            if !git.valid_branch_name(&co.top, name).map_err(git_error)? {
+                return Err(CommandError::invalid(format!("not a branch name: {name:?}")));
+            }
+            if git.branch_exists(&co.top, name).map_err(git_error)? {
+                return Err(CommandError::refused("worktreeExists", format!("a branch {name} exists already")));
+            }
+            (name, base)
+        }
+        WorktreeBranch::Existing { name } => {
+            if !git.branch_exists(&co.top, name).map_err(git_error)? {
+                return Err(CommandError::invalid(format!("no branch {name:?} in this repository")));
+            }
+            let taken = git.worktrees(&co.top).map_err(git_error)?;
+            if let Some(w) = taken.iter().find(|w| w.branch.as_deref() == Some(name.as_str())) {
+                return Err(CommandError::refused(
+                    "branchInUse",
+                    format!("{name} is checked out in {}", w.path.display()),
+                ));
+            }
+            (name, name.as_str())
+        }
+    };
     let commit = git
         .commit_of(&co.top, base)
         .map_err(git_error)?
         .ok_or_else(|| CommandError::invalid(format!("no branch or commit {base:?} in this repository")))?;
-    let branch = location::branch_for(name);
-    let path = location::worktree_dir(LOCATION, &rt.adapter.config().paths.worktrees(), &co.top, name);
-    if path.exists() || git.branch_exists(&co.top, &branch).map_err(git_error)? {
-        return Err(CommandError::refused("worktreeExists", format!("{branch} or its folder exists already")));
-    }
+    let path = folder_for(rt, &co.top, name)?;
     if LOCATION.needs_exclude() {
         location::ensure_excluded(&git, &co.top).map_err(git_error)?;
     }
@@ -427,9 +484,13 @@ fn create_blocking(
     let range = ports::pick(&taken_ports(rt)?, &ports::bindable);
     let consent = HookConsent::after_trust_and_click();
     let mut warning = None;
-    if let Err(e) = git.worktree_add(&co.top, &path, &branch, &commit, &consent) {
+    let added = match branch {
+        WorktreeBranch::New { name } => git.worktree_add(&co.top, &path, name, &commit, &consent),
+        WorktreeBranch::Existing { name } => git.worktree_add_branch(&co.top, &path, name, &consent),
+    };
+    if let Err(e) = added {
         // A failing post-checkout hook leaves the worktree made: keep it so it can be removed.
-        let made = git.worktrees(&co.top).unwrap_or_default().iter().any(|w| monolith_git::same_path(&w.path, &path));
+        let made = git.worktrees(&co.top).unwrap_or_default().iter().any(|w| same_path(&w.path, &path));
         if !made {
             return Err(git_error(e));
         }
@@ -447,7 +508,7 @@ fn create_blocking(
         id: WorktreeId::new(format!("wt-{}", &uuid::Uuid::new_v4().simple().to_string()[..12])),
         project_id: project.id.clone(),
         path: normalize_cwd(&path).unwrap_or(path),
-        branch,
+        branch: name.clone(),
         base: base.to_string(),
         base_commit: Some(commit),
         main_checkout: co.top.clone(),
@@ -491,10 +552,10 @@ fn unknown(id: &str, why: &str) -> RemovalItem {
     RemovalItem { detail: Some(why.to_string()), ..item(id, CheckState::Unknown) }
 }
 
-/// The BG-56 checks of a worktree (reads only).
-fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, CommandError> {
+/// What would be lost of the files in the worktree at `path`.
+fn file_checks(git: &Git, path: &Path) -> Vec<RemovalItem> {
     let mut out = Vec::new();
-    match git.status(&w.path) {
+    match git.status(path) {
         Ok(s) => {
             out.push(listed("changes", s.changed.iter().map(|c| c.path.clone()).collect()));
             out.push(listed("untracked", s.untracked.clone()));
@@ -510,6 +571,46 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
             }
         }
     }
+    out
+}
+
+fn unpushed_check(git: &Git, path: &Path, base: Option<&str>) -> RemovalItem {
+    match git.unpushed(path, base) {
+        Ok(u) => RemovalItem {
+            count: u.count,
+            detail: u.upstream.clone(),
+            ..item("unpushed", if u.count > 0 { CheckState::Warns } else { CheckState::Ok })
+        },
+        Err(e) => unknown("unpushed", &e.to_string()),
+    }
+}
+
+/// The lock of the worktree at `path`, as the repository at `main` lists it.
+fn lock_check(git: &Git, main: &Path, path: &Path) -> RemovalItem {
+    let reason = git
+        .worktrees(main)
+        .or_else(|_| git.worktrees(path))
+        .map(|list| list.into_iter().find(|e| same_path(&e.path, path)).and_then(|e| e.locked));
+    match reason {
+        Ok(Some(reason)) => RemovalItem {
+            count: 1,
+            detail: (!reason.is_empty()).then_some(reason),
+            ..item("locked", CheckState::Blocks)
+        },
+        Ok(None) => item("locked", CheckState::Ok),
+        Err(e) => unknown("locked", &e.to_string()),
+    }
+}
+
+/// Approvals saved in the worktree go with it (BG-53).
+fn approvals_check(folder: &Path) -> Option<RemovalItem> {
+    let local = folder.join(".claude").join("settings.local.json");
+    local.is_file().then(|| RemovalItem { count: 1, ..item("savedApprovals", CheckState::Warns) })
+}
+
+/// The BG-56 checks of a worktree (reads only).
+fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, CommandError> {
+    let mut out = file_checks(git, &w.path);
     match w.base_commit.as_deref().map(|b| git.count_commits(&w.path, b, "HEAD")) {
         Some(Ok(n)) => out.push(RemovalItem {
             count: n,
@@ -519,14 +620,7 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
         Some(Err(e)) => out.push(unknown("commitsPastBase", &e.to_string())),
         None => out.push(unknown("commitsPastBase", "the base commit was not recorded")),
     }
-    match git.unpushed(&w.path, w.base_commit.as_deref()) {
-        Ok(u) => out.push(RemovalItem {
-            count: u.count,
-            detail: u.upstream.clone(),
-            ..item("unpushed", if u.count > 0 { CheckState::Warns } else { CheckState::Ok })
-        }),
-        Err(e) => out.push(unknown("unpushed", &e.to_string())),
-    }
+    out.push(unpushed_check(git, &w.path, w.base_commit.as_deref()));
     let chats = rt.db()?.sessions_in_worktree(&w.id)?;
     let live: Vec<String> = chats
         .iter()
@@ -535,29 +629,12 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
         .collect();
     out.push(listed("liveChats", live));
     // A CLI worktree inside this one would go with the folder, its uncommitted work too.
-    let inside =
-        cli_worktrees_near(git, w).into_iter().filter(|c| monolith_git::path_within(Path::new(&c.path), &w.path));
+    let inside = cli_worktrees_near(git, w).into_iter().filter(|c| path_within(Path::new(&c.path), &w.path));
     out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
     // Terminals and the CLI's agent view are not visible from here (BG-56: say so).
     out.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
-    let lock_reason = git
-        .worktrees(&w.main_checkout)
-        .or_else(|_| git.worktrees(&w.path))
-        .map(|list| list.into_iter().find(|e| monolith_git::same_path(&e.path, &w.path)).and_then(|e| e.locked));
-    match lock_reason {
-        Ok(Some(reason)) => out.push(RemovalItem {
-            count: 1,
-            detail: (!reason.is_empty()).then_some(reason),
-            ..item("locked", CheckState::Blocks)
-        }),
-        Ok(None) => out.push(item("locked", CheckState::Ok)),
-        Err(e) => out.push(unknown("locked", &e.to_string())),
-    }
-    // Approvals saved in the worktree go with it (BG-53).
-    let local = w.chat_dir().join(".claude").join("settings.local.json");
-    if local.is_file() {
-        out.push(RemovalItem { count: 1, ..item("savedApprovals", CheckState::Warns) });
-    }
+    out.push(lock_check(git, &w.main_checkout, &w.path));
+    out.extend(approvals_check(&w.chat_dir()));
     if !chats.is_empty() {
         out.push(RemovalItem {
             count: u32::try_from(chats.len()).unwrap_or(u32::MAX),
@@ -572,20 +649,69 @@ fn removable(rt: &Runtime, id: &WorktreeId) -> Result<(Worktree, Arc<Git>), Comm
     if w.is_removed() {
         return Err(CommandError::refused("worktreeRemoved", "this worktree was removed already"));
     }
-    Ok((w, rt.worktrees.git(rt)?))
+    Ok((w, rt.git.git(rt)?))
 }
 
 fn check_blocking(rt: &Runtime, id: &WorktreeId) -> Result<RemovalCheck, CommandError> {
     let (w, git) = removable(rt, id)?;
     let checks = if w.path.is_dir() { checks(rt, &git, &w)? } else { Vec::new() };
     let cli = cli_worktrees_near(&git, &w);
-    Ok(summary(w, checks, cli))
+    Ok(summary(&w.path.clone(), Some(w.branch.clone()), Some(w), checks, cli))
 }
 
-fn summary(worktree: Worktree, checks: Vec<RemovalItem>, cli_worktrees: Vec<ForeignWorktree>) -> RemovalCheck {
+fn summary(
+    path: &Path,
+    branch: Option<String>,
+    worktree: Option<Worktree>,
+    checks: Vec<RemovalItem>,
+    cli_worktrees: Vec<ForeignWorktree>,
+) -> RemovalCheck {
     let can_remove = !checks.iter().any(|c| c.state == CheckState::Blocks);
     let needs_confirm = checks.iter().filter(|c| c.state == CheckState::Unknown).map(|c| c.id.clone()).collect();
-    RemovalCheck { worktree, checks, can_remove, needs_confirm, cli_worktrees }
+    let path = path.display().to_string();
+    RemovalCheck { path, branch, worktree, checks, can_remove, needs_confirm, cli_worktrees }
+}
+
+/// The checks of a worktree Monolith did not make, by its folder as the repository lists it.
+pub(crate) fn check_listed(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> Result<RemovalCheck, CommandError> {
+    let o = view.open(rt, repo)?;
+    let list = o.git.worktrees(o.dir()).map_err(git_error)?;
+    let main = list.first().map_or_else(|| o.dir().to_path_buf(), |w| w.path.clone());
+    let asked = Path::new(path);
+    let w = list
+        .iter()
+        .skip(1)
+        .find(|w| same_path(&w.path, asked))
+        .ok_or_else(|| CommandError::refused("gone", "the repository does not list this worktree any more"))?;
+    if w.path.is_dir() && view.refuses(&w.path) {
+        return Err(CommandError::refused("repoRefused", "Monolith does not open this folder"));
+    }
+    let top = if main.is_dir() { main } else { o.dir().to_path_buf() };
+    let cli = cli_worktrees_under(&o.git, &top, &[&top, &w.path]);
+    if !w.path.is_dir() {
+        return Ok(summary(&w.path, w.branch.clone(), None, vec![lock_check(&o.git, &top, &w.path)], cli));
+    }
+    let mut checks = file_checks(&o.git, &w.path);
+    if w.branch.is_none() {
+        // Nothing but this worktree's HEAD holds them.
+        checks.push(match o.git.unnamed_commits(&w.path) {
+            Ok(n) => RemovalItem {
+                count: n,
+                ..item("unnamedCommits", if n > 0 { CheckState::Blocks } else { CheckState::Ok })
+            },
+            Err(e) => unknown("unnamedCommits", &e.to_string()),
+        });
+    }
+    checks.push(unpushed_check(&o.git, &w.path, None));
+    let inside = cli.iter().filter(|c| {
+        let c = Path::new(&c.path);
+        path_within(c, &w.path) && !same_path(c, &w.path)
+    });
+    checks.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
+    checks.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
+    checks.push(lock_check(&o.git, &top, &w.path));
+    checks.extend(approvals_check(&w.path));
+    Ok(summary(&w.path, w.branch.clone(), None, checks, cli))
 }
 
 fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Result<RemovalDone, CommandError> {
@@ -599,7 +725,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         return Ok(RemovalDone { links_removed: 0 });
     }
     // The checks run again at the click: what the dialog showed may be stale.
-    let check = summary(w.clone(), checks(rt, &git, &w)?, Vec::new());
+    let check = summary(&w.path, Some(w.branch.clone()), Some(w.clone()), checks(rt, &git, &w)?, Vec::new());
     if !check.can_remove {
         let blocking: Vec<&str> =
             check.checks.iter().filter(|c| c.state == CheckState::Blocks).map(|c| c.id.as_str()).collect();
@@ -622,7 +748,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         git.worktree_prune(&repo).map_err(git_error)?;
     }
     if let Some(parent) = w.path.parent()
-        && monolith_git::path_within(parent, &rt.adapter.config().paths.worktrees())
+        && path_within(parent, &rt.adapter.config().paths.worktrees())
     {
         // `<repo-hash>\` goes once it is empty; never anything with content.
         let _ = std::fs::remove_dir(parent);
@@ -640,25 +766,50 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(move || f(&rt)).await.map_err(CommandError::join)?
 }
 
-/// What "New chat in a worktree" would do in `project_id` (reads only; runs no hook).
+/// What "New chat in a worktree" would do in `project_id`, in one of its repositories or in the
+/// one its folder is in (reads only; runs no hook).
 #[tauri::command]
 #[specta::specta]
-pub async fn worktree_plan(rt: State<'_, Arc<Runtime>>, project_id: ProjectId) -> Result<WorktreePlan, CommandError> {
-    blocking(&rt, move |rt| plan_blocking(rt, &project_id)).await
+pub async fn worktree_plan(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    project_id: ProjectId,
+    repo: Option<String>,
+) -> Result<WorktreePlan, CommandError> {
+    let view = Arc::clone(&view);
+    blocking(&rt, move |rt| plan_blocking(rt, &view, &project_id, repo.as_deref())).await
 }
 
-/// Makes the worktree `monolith/<name>` from `base` (the user's click in the create
-/// dialog). Refused with `trustRequired` until the project folder is trusted, with
-/// `worktreeExists` when the name is taken, and with git's codes.
+/// Makes the worktree (the user's click in the create dialog): on a new branch from `base`, or
+/// on a branch that is there (`base` is not used then). Refused with `trustRequired` until the
+/// project folder is trusted, with `worktreeExists` when the branch is there already, with
+/// `branchInUse` when another checkout has it, and with git's codes.
 #[tauri::command]
 #[specta::specta]
 pub async fn worktree_create(
     rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
     project_id: ProjectId,
+    repo: Option<String>,
+    branch: WorktreeBranch,
     base: String,
-    name: String,
 ) -> Result<WorktreeCreated, CommandError> {
-    blocking(&rt, move |rt| create_blocking(rt, &project_id, &base, &name)).await
+    let view = Arc::clone(&view);
+    blocking(&rt, move |rt| create_blocking(rt, &view, &project_id, repo.as_deref(), &branch, &base)).await
+}
+
+/// The checks before a worktree Monolith did not make is removed (reads only). `path` is one
+/// the repository lists.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_worktree_check(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    path: String,
+) -> Result<RemovalCheck, CommandError> {
+    let view = Arc::clone(&view);
+    blocking(&rt, move |rt| check_listed(rt, &view, &repo, &path)).await
 }
 
 /// Monolith worktrees (of one project, or all), removed ones included (their chats still
@@ -709,34 +860,19 @@ pub async fn worktree_open_folder(rt: State<'_, Arc<Runtime>>, worktree_id: Work
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::tests::{isolated_env, plain_repo};
     use monolith_core::Paths;
-
-    fn git_env(tmp: &Path) -> Vec<(String, String)> {
-        let config = tmp.join("gitconfig");
-        std::fs::write(&config, "[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
-            .unwrap();
-        let mut env: Vec<(String, String)> =
-            std::env::vars().filter(|(k, _)| !k.to_ascii_uppercase().starts_with("GIT_")).collect();
-        env.push(("GIT_CONFIG_GLOBAL".into(), config.display().to_string()));
-        env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
-        env
-    }
 
     /// Test setup only (commits happen in temporary repositories).
     fn run_git(env: &[(String, String)], exe: &Path, dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new(exe)
-            .args(args)
-            .current_dir(dir)
-            .env_clear()
-            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        let (ok, text) = crate::git::tests::run_git(exe, env, dir, args);
+        assert!(ok, "git {args:?}: {text}");
     }
 
     struct Fixture {
-        _tmp: tempfile::TempDir,
+        tmp: tempfile::TempDir,
         rt: Arc<Runtime>,
+        view: Arc<GitView>,
         project: Project,
         repo: PathBuf,
         hook_log: PathBuf,
@@ -755,7 +891,7 @@ mod tests {
     /// `None` when the machine has no usable git.
     fn fixture() -> Option<Fixture> {
         let tmp = tempfile::tempdir().unwrap();
-        let env = git_env(tmp.path());
+        let env = isolated_env(tmp.path());
         let git = match Git::discover(env.clone()) {
             Ok(g) => g,
             Err(e) => {
@@ -782,10 +918,11 @@ mod tests {
         std::fs::write(repo.join(".credentials.json"), "{}").unwrap();
         let paths = Paths { root: tmp.path().join("dh") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
-        rt.worktrees.set_git(git);
+        rt.git.set_git(git);
+        let view = Arc::new(GitView::new(crate::workspace::create(&paths, &[])));
         let project = Project { id: ProjectId::new("p1"), name: "repo".into(), path: repo.clone(), repo: None };
         rt.db().unwrap().upsert_project(&project).unwrap();
-        Some(Fixture { _tmp: tmp, rt, project, repo, hook_log, env, exe })
+        Some(Fixture { tmp, rt, view, project, repo, hook_log, env, exe })
     }
 
     fn trust_project(f: &Fixture) {
@@ -793,9 +930,20 @@ mod tests {
         crate::trust::accept(&f.rt, &f.project.id, &s.fingerprint, None, None).unwrap();
     }
 
+    fn plan(f: &Fixture) -> WorktreePlan {
+        plan_blocking(&f.rt, &f.view, &f.project.id, None).unwrap()
+    }
+
+    fn create_on(f: &Fixture, repo: Option<&str>, branch: WorktreeBranch) -> Result<WorktreeCreated, CommandError> {
+        create_blocking(&f.rt, &f.view, &f.project.id, repo, &branch, "main")
+    }
+
+    fn new_branch(name: &str) -> WorktreeBranch {
+        WorktreeBranch::New { name: name.into() }
+    }
+
     fn create(f: &Fixture) -> WorktreeCreated {
-        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
-        create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap()
+        create_on(f, None, new_branch(&plan(f).branch)).unwrap()
     }
 
     fn check_of(check: &RemovalCheck, id: &str) -> RemovalItem {
@@ -805,31 +953,31 @@ mod tests {
     #[test]
     fn creation_waits_for_the_projects_trust_and_names_the_hook() {
         let Some(f) = fixture() else { return };
-        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
+        let plan = self::plan(&f);
         assert_eq!(plan.problem, None, "{:?}", plan.problem_detail);
         assert!(!plan.trusted);
         assert_eq!(plan.default_base.as_deref(), Some("main"));
         assert!(plan.branch.starts_with("monolith/") && plan.path.ends_with(&plan.name));
-        assert!(monolith_git::path_within(Path::new(&plan.path), &f.rt.adapter.config().paths.worktrees()));
+        assert!(path_within(Path::new(&plan.path), &f.rt.adapter.config().paths.worktrees()));
         assert_eq!(plan.location, "monolithHome");
         // Before the project's trust: refused, and nothing ran or was made.
-        let err = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap_err();
+        let err = create_on(&f, None, new_branch(&plan.branch)).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         assert!(!f.hook_log.exists(), "the hook must not run before the trust");
         assert!(!Path::new(&plan.path).exists());
         // After it, the dialog names the hook and its resolved path.
         trust_project(&f);
-        let plan = plan_blocking(&f.rt, &f.project.id).unwrap();
+        let plan = self::plan(&f);
         assert!(plan.trusted);
         assert_eq!(plan.hooks_path_setting.as_deref(), Some(".githooks"));
         assert_eq!(plan.hooks.len(), 1);
         assert_eq!(plan.hooks[0].name, "post-checkout");
         let fixture_hook = f.repo.join(".githooks").join("post-checkout");
-        assert!(monolith_git::same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
+        assert!(same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
         assert_eq!(plan.includes, [".env"], "protected names are never offered");
         assert_eq!(plan.includes_total, 1);
 
-        let made = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap();
+        let made = create_on(&f, None, new_branch(&plan.branch)).unwrap();
         let w = &made.worktree;
         assert_eq!(w.branch, plan.branch);
         assert_eq!(made.warning, None);
@@ -839,8 +987,8 @@ mod tests {
         assert!(!w.path.join(".credentials.json").exists(), "never a brief 3.2 name");
         assert_eq!((made.copied, made.skipped), (1, 1));
         assert!(w.ports.is_some());
-        assert!(monolith_git::same_path(&w.main_checkout, &f.repo));
-        let git = f.rt.worktrees.git(&f.rt).unwrap();
+        assert!(same_path(&w.main_checkout, &f.repo));
+        let git = f.rt.git.git(&f.rt).unwrap();
         assert!(git.branch_exists(&f.repo, &w.branch).unwrap());
         // The out-of-repo location needs no exclude line (the in-repo one is tested in
         // monolith_git::location).
@@ -848,7 +996,7 @@ mod tests {
         assert!(!std::fs::read_to_string(exclude).unwrap_or_default().contains(location::EXCLUDE_LINE));
         assert_eq!(f.rt.db().unwrap().list_worktrees(Some(&f.project.id), false).unwrap(), vec![w.clone()]);
         // The same name again: refused.
-        let again = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap_err();
+        let again = create_on(&f, None, new_branch(&plan.branch)).unwrap_err();
         assert_eq!(again.code.as_deref(), Some("worktreeExists"));
     }
 
@@ -861,7 +1009,7 @@ mod tests {
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let s = crate::trust::status_of(&f.rt, &f.project.id, None, Some(&w.id)).unwrap();
         assert!(!s.trusted);
-        assert!(monolith_git::same_path(Path::new(&s.folder), &w.chat_dir()));
+        assert!(same_path(Path::new(&s.folder), &w.chat_dir()));
         crate::trust::accept(&f.rt, &f.project.id, &s.fingerprint, None, Some(&w.id)).unwrap();
         assert!(crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).is_ok());
         assert!(crate::trust::require_trusted(&f.rt, &f.project).is_ok(), "the project's own trust stays");
@@ -905,7 +1053,7 @@ mod tests {
         assert_eq!(err.code.as_deref(), Some("confirmationNeeded"));
         remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap();
         assert!(!w.path.exists());
-        let git = f.rt.worktrees.git(&f.rt).unwrap();
+        let git = f.rt.git.git(&f.rt).unwrap();
         assert!(git.branch_exists(&f.repo, &w.branch).unwrap(), "the branch stays");
         assert!(f.rt.db().unwrap().get_worktree(&w.id).unwrap().unwrap().is_removed());
         assert_eq!(usable(&f.rt, &f.project, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
@@ -931,7 +1079,7 @@ mod tests {
         assert_eq!(check_of(&check, "locked").state, CheckState::Ok, "this worktree itself is not locked");
         assert_eq!(check_of(&check, "cliWorktrees").state, CheckState::Ok);
         let [named] = &check.cli_worktrees[..] else { panic!("{:?}", check.cli_worktrees) };
-        assert!(monolith_git::same_path(Path::new(&named.path), &beside));
+        assert!(same_path(Path::new(&named.path), &beside));
         assert_eq!((named.branch.as_deref(), named.locked), (Some("worktree-v1wt"), true));
         // Inside this worktree, in an ignored folder: git itself would not see it.
         std::fs::write(f.repo.join(".git").join("info").join("exclude"), ".claude/\n").unwrap();
@@ -977,13 +1125,116 @@ mod tests {
     }
 
     #[test]
+    fn a_worktree_takes_a_branch_that_is_there_or_one_of_another_name() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        f.git(&f.repo, &["branch", "feature/Resize"]);
+        let made = create_on(&f, None, WorktreeBranch::Existing { name: "feature/Resize".into() }).unwrap();
+        let w = made.worktree;
+        assert_eq!((w.branch.as_str(), w.base.as_str()), ("feature/Resize", "feature/Resize"));
+        assert!(w.path.ends_with("feature-resize") && w.path.join("src").join("lib.rs").is_file());
+        assert_eq!(std::fs::read_to_string(&f.hook_log).unwrap().lines().count(), 1, "the hook ran for it too");
+        // It is checked out now; so is main.
+        for name in ["feature/Resize", "main"] {
+            let again = create_on(&f, None, WorktreeBranch::Existing { name: name.into() });
+            assert_eq!(again.unwrap_err().code.as_deref(), Some("branchInUse"), "{name}");
+        }
+        let missing = create_on(&f, None, WorktreeBranch::Existing { name: "nope".into() });
+        assert!(missing.is_err());
+        // Another name with the same folder name gets a number.
+        let made = create_on(&f, None, new_branch("feature-resize")).unwrap();
+        assert!(made.worktree.path.ends_with("feature-resize-2"), "{:?}", made.worktree.path);
+        assert_eq!(made.worktree.branch, "feature-resize");
+        for bad in ["", "-x", "a..b", "a b", "HEAD"] {
+            assert!(create_on(&f, None, new_branch(bad)).is_err(), "{bad:?}");
+        }
+        let exists = create_on(&f, None, new_branch("feature-resize"));
+        assert_eq!(exists.unwrap_err().code.as_deref(), Some("worktreeExists"));
+    }
+
+    #[test]
+    fn a_worktree_of_another_repository_of_the_project() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let git = f.rt.git.git(&f.rt).unwrap();
+        let nested = f.repo.join("libs").join("a");
+        plain_repo(&git, f.tmp.path(), &nested);
+        let outside = f.tmp.path().join("outside");
+        plain_repo(&git, f.tmp.path(), &outside);
+        let list = crate::git::registry::scan_now(&f.rt, &f.view, &f.project.id).unwrap();
+        let id = crate::git::tests::named(&list, "a").id;
+        let plan = plan_blocking(&f.rt, &f.view, &f.project.id, Some(&id)).unwrap();
+        assert_eq!(plan.problem, None, "{:?}", plan.problem_detail);
+        assert!(plan.checkout.is_some_and(|c| same_path(Path::new(&c), &nested)));
+        assert!(plan.hooks.is_empty(), "the hooks of that repository");
+        let w = create_on(&f, Some(&id), new_branch("monolith/cedar-1")).unwrap().worktree;
+        assert!(same_path(&w.main_checkout, &nested) && w.subdir.is_empty());
+        assert!(git.branch_exists(&nested, "monolith/cedar-1").unwrap());
+        assert!(!git.branch_exists(&f.repo, "monolith/cedar-1").unwrap());
+        // From the new worktree itself it is the main checkout again.
+        let list = crate::git::registry::scan_now(&f.rt, &f.view, &f.project.id).unwrap();
+        let linked = crate::git::tests::named(&list, "cedar-1").id;
+        let plan = plan_blocking(&f.rt, &f.view, &f.project.id, Some(&linked)).unwrap();
+        assert!(plan.checkout.is_some_and(|c| same_path(Path::new(&c), &nested)));
+        // One of another project, one outside the folder, one that is not listed.
+        let other = Project { id: ProjectId::new("p2"), name: "o".into(), path: outside.clone(), repo: None };
+        f.rt.db().unwrap().upsert_project(&other).unwrap();
+        let theirs = crate::git::registry::scan_now(&f.rt, &f.view, &other.id).unwrap().repos[0].id.clone();
+        for (repo, code) in [(theirs.as_str(), "repoUnknown"), ("0123456789abcdef", "repoUnknown")] {
+            let plan = plan_blocking(&f.rt, &f.view, &f.project.id, Some(repo)).unwrap();
+            assert_eq!(plan.problem.as_deref(), Some(code));
+            let err = create_on(&f, Some(repo), new_branch("x")).unwrap_err();
+            assert_eq!(err.code.as_deref(), Some(code));
+        }
+        let far = f.view.put_at(&outside, &f.project.id).id.clone();
+        let err = create_on(&f, Some(&far), new_branch("x")).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("hooksUntrusted"));
+        assert!(!git.branch_exists(&outside, "x").unwrap());
+    }
+
+    #[test]
+    fn a_worktree_somebody_else_made_is_checked_without_chats() {
+        let Some(f) = fixture() else { return };
+        let list = crate::git::registry::scan_now(&f.rt, &f.view, &f.project.id).unwrap();
+        let root = list.repos[0].id.clone();
+        let ext = f.tmp.path().join("ext");
+        f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", &ext.display().to_string()]);
+        let check = |path: &Path| check_listed(&f.rt, &f.view, &root, &path.display().to_string());
+        let c = check(&ext).unwrap();
+        assert!(c.can_remove && c.worktree.is_none(), "{:?}", c.checks);
+        assert_eq!((c.branch.as_deref(), same_path(Path::new(&c.path), &ext)), (Some("side"), true));
+        assert_eq!(c.needs_confirm, ["outsideSessions"]);
+        assert!(c.checks.iter().all(|i| !["chats", "liveChats", "commitsPastBase"].contains(&i.id.as_str())));
+        std::fs::write(ext.join("notes.md"), "new\n").unwrap();
+        assert_eq!(check_of(&check(&ext).unwrap(), "untracked").items, ["notes.md"]);
+        // Commits only a detached HEAD holds would be lost.
+        let loose = f.tmp.path().join("loose");
+        f.git(&f.repo, &["worktree", "add", "-q", "--detach", &loose.display().to_string()]);
+        assert_eq!(check_of(&check(&loose).unwrap(), "unnamedCommits").state, CheckState::Ok);
+        std::fs::write(loose.join("x.txt"), "x\n").unwrap();
+        f.git(&loose, &["add", "-A"]);
+        f.git(&loose, &["commit", "-q", "-m", "only here"]);
+        let c = check(&loose).unwrap();
+        let unnamed = check_of(&c, "unnamedCommits");
+        assert_eq!((unnamed.state, unnamed.count, c.can_remove), (CheckState::Blocks, 1, false));
+        f.git(&loose, &["branch", "kept"]);
+        assert!(check(&loose).unwrap().can_remove);
+        f.git(&f.repo, &["worktree", "lock", &loose.display().to_string()]);
+        assert_eq!(check_of(&check(&loose).unwrap(), "locked").state, CheckState::Blocks);
+        // The main checkout and folders the repository does not list are no worktrees of it.
+        for other in [f.repo.as_path(), f.tmp.path(), Path::new("")] {
+            assert_eq!(check(other).unwrap_err().code.as_deref(), Some("gone"), "{other:?}");
+        }
+    }
+
+    #[test]
     fn plans_say_why_no_worktree_can_be_made() {
         let Some(f) = fixture() else { return };
         let plain = f.repo.parent().unwrap().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
         let other = Project { id: ProjectId::new("p2"), name: "plain".into(), path: plain, repo: None };
         f.rt.db().unwrap().upsert_project(&other).unwrap();
-        let plan = plan_blocking(&f.rt, &other.id).unwrap();
+        let plan = plan_blocking(&f.rt, &f.view, &other.id, None).unwrap();
         assert_eq!(plan.problem.as_deref(), Some("notARepository"));
         assert!(plan.git.is_some());
         assert_eq!(relative(Path::new(r"C:\Src\Repo\packages\app"), Path::new(r"c:\src\repo")), r"packages\app");

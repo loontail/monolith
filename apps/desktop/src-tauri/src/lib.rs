@@ -162,7 +162,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     office.sweep();
     let exit_office = Arc::clone(&office);
 
-    // The Git view (W4-04): the repositories listed this run, as the workspace guard allows.
+    // Git (git/): the repositories registered this run, as the workspace guard allows.
     let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
 
     // The viewer frames' handler (W4-01): installed on the main webview in window.rs.

@@ -1,0 +1,1271 @@
+//! The Git views' reads (docs/design/redesign/git.md 6.5). A read changes no byte of the git
+//! folder, never reaches the network and never runs a program the repository's settings name.
+//!
+//! Files that hold an AI sign-in, and files in the places the workspace guard denies, are never
+//! shown from here, whatever names them (hard constraint 2): a diff of one says `protected`, its
+//! bytes are refused, and the change lists leave it out.
+
+use std::collections::HashMap;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
+use monolith_core::{IdentitySource, RepoIdentity, RepoRemote, RootId, Timestamp};
+use monolith_git::blame::BlameError;
+use monolith_git::checks::{is_commit_id, plain_path};
+use monolith_git::conflicts::side_names;
+use monolith_git::diff::{self, LineKind, Source, What};
+use monolith_git::graph::{GraphCommit, GraphQuery};
+use monolith_git::remote_url::{self, RemoteUrl};
+use monolith_git::state::{self, short};
+use monolith_git::status::{Change, Group, SubmoduleChange};
+use monolith_git::{
+    BranchHeader, CancelToken, Checkout, Git, GitError, blob, discover, native_path, path_within, same_path,
+};
+use monolith_store::CommitOrder;
+use monolith_workspace::{Below, RootSpec, Workspace, kinds};
+use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
+
+use super::registry::{self, Access, GitView, Opened, access, folder_state, without_git};
+use super::state::{options, set_options};
+use super::views::{
+    Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
+    ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
+    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PrLabel, PrList,
+    PrState, PublishOptions, PushInfo, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
+    StashRef, SubState, TagRef, Tip, TipKind, UndoOff, Upstream, WorktreeRef,
+};
+use super::{blocking, git_error, invalid, lock, protected};
+use crate::runtime::{CommandError, Runtime};
+
+/// Changed files handed to the UI.
+pub const MAX_FILES: usize = 5_000;
+/// Commits one graph read may ask for.
+const MAX_GRAPH: u32 = 200_000;
+/// Tips one graph read may start from.
+const MAX_TIPS: usize = 50_000;
+/// Rows of the first chunk, and of every later one.
+const FIRST_ROWS: usize = 300;
+const ROWS: usize = 2_000;
+/// The first rows of an ordered graph may take this long; then they come as git finds them.
+const ORDER_LIMIT: Duration = Duration::from_secs(1);
+/// Lines around each change when the view does not say.
+const CONTEXT: u32 = 3;
+/// How much of a diff's sides the encoding is found over.
+const SAMPLE: usize = 256 << 10;
+
+fn secs(seconds: i64) -> Timestamp {
+    Timestamp(seconds.saturating_mul(1000))
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+// ---- What is never shown ----
+
+/// Which files of a checkout are never shown.
+struct Hidden<'a> {
+    ws: &'a Workspace,
+    below: Below,
+    top: PathBuf,
+}
+
+impl<'a> Hidden<'a> {
+    fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
+        Hidden { ws, below: ws.below(top), top: top.to_path_buf() }
+    }
+
+    /// By its name or its place. No IO.
+    fn named(&self, path: &str) -> bool {
+        protected(path) || self.below.denies(path)
+    }
+
+    /// Also through a link, or as a folder that holds a denied place.
+    fn touched(&self, path: &str) -> bool {
+        protected(path) || self.below.touches_denied(path)
+    }
+
+    /// Also as another name (a hard link) of a denied file: for what is read from the work tree.
+    fn on_disk(&self, path: &str) -> bool {
+        if self.touched(path) {
+            return true;
+        }
+        let file = RootSpec {
+            kind: RootKind::Pick,
+            path: self.top.join(native_path(path)),
+            scope: String::new(),
+            read_only: true,
+        };
+        matches!(self.ws.refusal(&file), Some(RootRefusal::Denied | RootRefusal::DataRoot))
+    }
+}
+
+/// Refuses files that may not go into the index: in a denied place, through a link or another
+/// name of one, or a folder that holds one.
+pub fn stageable(view: &GitView, top: &Path, paths: &[String]) -> Result<(), CommandError> {
+    let hidden = Hidden::of(&view.ws, top);
+    if paths.iter().any(|p| hidden.on_disk(p)) {
+        return Err(CommandError::refused("denied", "this file is in a place Monolith does not open"));
+    }
+    Ok(())
+}
+
+fn refuse_protected() -> CommandError {
+    CommandError::refused("protected", "this file is never shown here")
+}
+
+fn check_path(path: &str) -> Result<(), CommandError> {
+    if plain_path(path) { Ok(()) } else { Err(invalid("not a file of the repository")) }
+}
+
+fn check_id(id: &str) -> Result<(), CommandError> {
+    if is_commit_id(id) { Ok(()) } else { Err(invalid("not a commit id")) }
+}
+
+// ---- Identity and remotes ----
+
+/// Who git itself would commit and push as.
+pub fn identity(git: &Git, checkout: &Checkout, branch: Option<&str>) -> RepoIdentity {
+    let config = &checkout.config;
+    let value = |variable: &str, keys: &[&str]| -> String {
+        git.variable(variable)
+            .or_else(|| keys.iter().find_map(|k| config.get(k).filter(|v| !v.is_empty())))
+            .unwrap_or_default()
+            .to_string()
+    };
+    let name = value("GIT_AUTHOR_NAME", &["author.name", "user.name"]);
+    let mut email = value("GIT_AUTHOR_EMAIL", &["author.email", "user.email"]);
+    if email.is_empty() {
+        email = git.variable("EMAIL").unwrap_or_default().to_string();
+    }
+    let remote = remote_url::push_remote(config, branch).and_then(|name| {
+        let remote = remote_url::remotes(config).into_iter().find(|r| r.name == name)?;
+        let (fetch, push) = (RemoteUrl::parse(&remote.fetch.url), RemoteUrl::parse(&remote.push.url));
+        Some(RepoRemote {
+            name,
+            protocol: fetch.protocol,
+            push_host: push.host.clone().filter(|_| push.host != fetch.host),
+            host: fetch.host,
+            rewritten: remote.fetch.by_repository || remote.push.by_repository,
+            host_id: None,
+        })
+    });
+    RepoIdentity {
+        profile_id: None,
+        source: if email.is_empty() { IdentitySource::None } else { IdentitySource::Own },
+        name,
+        email,
+        signing: config.bool("commit.gpgsign").unwrap_or(false),
+        drift: None,
+        drift_detail: None,
+        remote,
+        sign_in: None,
+    }
+}
+
+fn remote_views(checkout: &Checkout) -> Vec<RemoteView> {
+    remote_url::remotes(&checkout.config)
+        .into_iter()
+        .map(|r| {
+            let fetch = RemoteUrl::parse(&r.fetch.url);
+            RemoteView {
+                address: RemoteUrl::parse(&r.url).shown(),
+                push_address: r.push_url.as_deref().map(|p| RemoteUrl::parse(p).shown()),
+                kind: fetch.kind(),
+                host_id: None,
+                web: fetch.web(),
+                host: fetch.host,
+                name: r.name,
+            }
+        })
+        .collect()
+}
+
+// ---- A checkout's state ----
+
+fn sub_state(s: SubmoduleChange) -> SubState {
+    SubState { from: s.from, to: s.to, dirty: s.dirty }
+}
+
+fn conflict_kind(kind: monolith_git::status::ConflictKind) -> ConflictKind {
+    use monolith_git::status::ConflictKind as K;
+    match kind {
+        K::BothChanged => ConflictKind::BothChanged,
+        K::BothAdded => ConflictKind::BothAdded,
+        K::BothDeleted => ConflictKind::BothDeleted,
+        K::DeletedByUs => ConflictKind::DeletedByUs,
+        K::DeletedByThem => ConflictKind::DeletedByThem,
+        K::AddedByUs => ConflictKind::AddedByUs,
+        K::AddedByThem => ConflictKind::AddedByThem,
+    }
+}
+
+fn change_entry(c: Change) -> ChangeEntry {
+    ChangeEntry {
+        path: c.path,
+        from: c.from,
+        group: match c.group {
+            Group::Conflict => ChangeGroup::Conflict,
+            Group::Staged => ChangeGroup::Staged,
+            Group::Unstaged => ChangeGroup::Unstaged,
+        },
+        letter: c.letter.to_string(),
+        untracked: c.untracked,
+        folder: c.folder,
+        added: c.added,
+        removed: c.removed,
+        binary: c.binary,
+        submodule: c.submodule.map(sub_state),
+        conflict: c.conflict.map(conflict_kind),
+    }
+}
+
+fn in_progress(state: state::InProgress, conflicts: bool) -> InProgress {
+    match state {
+        state::InProgress::Merge { from, squash } => InProgress::Merge { from, squash },
+        state::InProgress::Rebase { branch, onto, step, total, subject } => {
+            InProgress::Rebase { branch, onto, step, total, subject, conflicts }
+        }
+        state::InProgress::CherryPick { subject, remaining } => InProgress::CherryPick { subject, remaining },
+        state::InProgress::Revert { subject, remaining } => InProgress::Revert { subject, remaining },
+        state::InProgress::Am { step, total } => InProgress::Am { step, total },
+        state::InProgress::Bisect => InProgress::Bisect,
+    }
+}
+
+fn head_view(o: &Opened, header: &BranchHeader, level: RepoLevel) -> Result<HeadView, GitError> {
+    if let Some(branch) = &header.head {
+        let kind = if header.oid.is_some() { HeadKind::Branch } else { HeadKind::Unborn };
+        return Ok(HeadView { kind, branch: Some(branch.clone()), oid: header.oid.clone(), label: branch.clone() });
+    }
+    let Some(oid) = header.oid.clone() else {
+        return Ok(HeadView { kind: HeadKind::Unborn, branch: None, oid: None, label: String::new() });
+    };
+    // A tag may have been made there since: the shown checkout asks again.
+    let known = lock(&o.entry.kept).label.clone().filter(|(at, _)| *at == oid && level != RepoLevel::Full);
+    let label = match known {
+        Some((_, label)) => label,
+        None => {
+            let label = o.git.detached_label(o.dir(), &oid)?;
+            lock(&o.entry.kept).label = Some((oid.clone(), label.clone()));
+            label
+        }
+    };
+    Ok(HeadView { kind: HeadKind::Detached, branch: None, oid: Some(oid), label })
+}
+
+fn upstream_of(checkout: &Checkout, header: &BranchHeader) -> Option<Upstream> {
+    let (branch, name) = (header.head.as_deref()?, header.upstream.clone()?);
+    let of = |what: &str| checkout.config.get(&format!("branch.{branch}.{what}")).unwrap_or_default();
+    let merge = of("merge");
+    Some(Upstream {
+        remote: of("remote").to_string(),
+        branch: merge.strip_prefix("refs/heads/").unwrap_or(merge).to_string(),
+        gone: !header.tracked,
+        name,
+    })
+}
+
+/// The remote Push takes without asking: the branch's own choice, the repository's, the one it
+/// follows, or the only one.
+fn push_target(checkout: &Checkout, branch: &str) -> Option<String> {
+    let config = &checkout.config;
+    let names: Vec<String> = remote_url::remotes(config).into_iter().map(|r| r.name).collect();
+    let of_branch = |what: &str| config.get(&format!("branch.{branch}.{what}"));
+    [of_branch("pushremote"), config.get("remote.pushdefault"), of_branch("remote")]
+        .into_iter()
+        .flatten()
+        .find(|n| names.iter().any(|x| x == n))
+        .map(str::to_string)
+        .or_else(|| names.first().filter(|_| names.len() == 1).cloned())
+}
+
+fn push_info(
+    rt: &Runtime,
+    o: &Opened,
+    header: &BranchHeader,
+    upstream: Option<&Upstream>,
+) -> Result<Option<PushInfo>, GitError> {
+    let (Some(branch), Some(_)) = (&header.head, &header.oid) else { return Ok(None) };
+    let Some(remote) = push_target(&o.checkout, branch) else { return Ok(None) };
+    let chosen = options(rt, &o.checkout.roots).push_to.get(branch).cloned();
+    let target = chosen
+        .and_then(|c| c.strip_prefix(&format!("{remote}/")).map(str::to_string))
+        .or_else(|| upstream.filter(|u| u.remote == remote && !u.branch.is_empty()).map(|u| u.branch.clone()))
+        .unwrap_or_else(|| branch.clone());
+    let name = format!("{remote}/{target}");
+    let tracked = format!("refs/remotes/{name}");
+    let follows = upstream.is_some_and(|u| u.remote == remote && u.branch == target && !u.gone);
+    let counts = if follows { Some((header.ahead, header.behind)) } else { o.git.compared(o.dir(), &tracked)? };
+    let mut info = PushInfo { remote, branch: target, name, ahead: 0, rewritten: false, new: counts.is_none() };
+    if let Some((ahead, behind)) = counts {
+        info.ahead = ahead;
+        if ahead > 0
+            && behind > 0
+            && let Some(theirs) = o.git.commit_of(o.dir(), &tracked)?
+        {
+            info.rewritten = o.git.rewritten(o.dir(), branch, &theirs)?;
+        }
+    }
+    Ok(Some(info))
+}
+
+/// HEAD is on a remote already.
+fn pushed_head(o: &Opened, header: &BranchHeader) -> Result<bool, GitError> {
+    let Some(oid) = &header.oid else { return Ok(false) };
+    if header.tracked {
+        return Ok(header.ahead == 0);
+    }
+    o.git.pushed(o.dir(), oid)
+}
+
+fn head_message(o: &Opened, header: &BranchHeader) -> Result<Option<String>, GitError> {
+    let Some(oid) = &header.oid else { return Ok(None) };
+    if let Some((at, message)) = &lock(&o.entry.kept).head_message
+        && at == oid
+    {
+        return Ok(Some(message.clone()));
+    }
+    let message = o.git.head_message(o.dir())?;
+    lock(&o.entry.kept).head_message = Some((oid.clone(), message.clone()));
+    Ok(Some(message))
+}
+
+/// The message git prepared, else the user's template. A template in a place the guard denies
+/// is not read.
+fn pending_message(ws: &Workspace, o: &Opened) -> Option<String> {
+    let Checkout { roots, config, .. } = o.checkout.as_ref();
+    state::prepared_message(roots, config).or_else(|| {
+        let path = state::template_path(roots, config, o.git.home().as_deref())?;
+        let spec = RootSpec { kind: RootKind::Pick, path: path.clone(), scope: String::new(), read_only: true };
+        if ws.refusal(&spec).is_some() {
+            return None;
+        }
+        state::template_text(&path, config)
+    })
+}
+
+/// When somebody last fetched here.
+fn fetched_at(checkout: &Checkout) -> Option<Timestamp> {
+    let written = |dir: &Path| std::fs::metadata(dir.join("FETCH_HEAD")).and_then(|m| m.modified()).ok();
+    let at = written(&checkout.roots.git_dir).max(written(&checkout.roots.common_dir))?;
+    let ms = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+    i64::try_from(ms).ok().map(Timestamp)
+}
+
+/// A checkout's branch, changes and state.
+pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Result<RepoDetail, CommandError> {
+    let read = || -> Result<RepoDetail, GitError> {
+        let full = level == RepoLevel::Full;
+        let coarse = level == RepoLevel::Brief || lock(&o.entry.kept).coarse;
+        let status = o.git.status_read(o.dir(), coarse, None)?;
+        if status.coarse && level != RepoLevel::Brief {
+            lock(&o.entry.kept).coarse = true;
+        }
+        let header = status.header;
+        let hidden = Hidden::of(&view.ws, o.dir());
+        let inner = o.entry.inner();
+        let inside = |path: &str| {
+            let path = path.trim_end_matches('/');
+            inner.iter().any(|i| i.eq_ignore_ascii_case(path))
+        };
+        let mut kept_out: Vec<String> = Vec::new();
+        let mut changes: Vec<Change> = Vec::new();
+        for c in status.changes {
+            if c.untracked && inside(&c.path) {
+                continue;
+            }
+            if hidden.named(&c.path) || c.from.as_deref().is_some_and(|f| hidden.named(f)) {
+                if kept_out.last() != Some(&c.path) {
+                    kept_out.push(c.path.clone());
+                }
+                // What is staged or in conflict has to be seen to be taken back.
+                if c.group == Group::Unstaged {
+                    continue;
+                }
+            }
+            changes.push(c);
+        }
+        kept_out.sort();
+        kept_out.dedup();
+        let total = changes.len();
+        let conflicts = changes.iter().any(|c| c.group == Group::Conflict);
+        let behind: Vec<String> = changes
+            .iter()
+            .filter(|c| c.group == Group::Unstaged && c.submodule.as_ref().is_some_and(|s| s.from != s.to))
+            .map(|c| c.path.clone())
+            .collect();
+        if level == RepoLevel::Brief {
+            changes.clear();
+        }
+        changes.truncate(MAX_FILES);
+        let upstream = upstream_of(&o.checkout, &header);
+
+        // What takes a process each, beside each other.
+        let mut head_text: Result<Option<String>, GitError> = Ok(None);
+        let mut pushed: Result<bool, GitError> = Ok(false);
+        let mut push: Result<Option<PushInfo>, GitError> = Ok(None);
+        let mut head: Result<Option<HeadView>, GitError> = Ok(None);
+        let mut counted: Result<(), GitError> = Ok(());
+        std::thread::scope(|s| {
+            s.spawn(|| head = head_view(o, &header, level).map(Some));
+            if full {
+                s.spawn(|| head_text = head_message(o, &header));
+                s.spawn(|| pushed = pushed_head(o, &header));
+                s.spawn(|| push = push_info(rt, o, &header, upstream.as_ref()));
+                counted = o.git.count_changes(o.dir(), &mut changes, &o.entry.lines, &|p| hidden.on_disk(p));
+            }
+        });
+        counted?;
+        let head =
+            head?.unwrap_or_else(|| HeadView { kind: HeadKind::Unborn, branch: None, oid: None, label: String::new() });
+        let remotes = remote_views(&o.checkout);
+        let brief = RepoBrief {
+            head,
+            ahead: header.ahead,
+            behind: header.behind,
+            changed: total > 0,
+            conflicts,
+            upstream: upstream.is_some(),
+            remotes: !remotes.is_empty(),
+        };
+        lock(&o.entry.kept).brief = Some(brief.clone());
+        let op = match level {
+            RepoLevel::Brief => None,
+            _ => o.git.in_progress(&o.checkout.roots)?.map(|op| in_progress(op, conflicts)),
+        };
+        Ok(RepoDetail {
+            upstream,
+            push: push?,
+            remotes,
+            files: changes.into_iter().map(change_entry).collect(),
+            total: count(total),
+            truncated: level != RepoLevel::Brief && total > MAX_FILES,
+            kept_out,
+            op,
+            stashes: header.stashes,
+            identity: identity(&o.git, &o.checkout, header.head.as_deref()),
+            undo: None,
+            undo_off: Some(UndoOff::Nothing),
+            redo: None,
+            redo_off: Some(UndoOff::Nothing),
+            pushed_head: pushed?,
+            head_message: head_text?,
+            pending_message: if full { pending_message(&view.ws, o) } else { None },
+            submodules_behind: if full { o.git.submodules_behind(&o.checkout, &behind)? } else { Vec::new() },
+            fetched_at: fetched_at(&o.checkout),
+            brief,
+        })
+    };
+    read().map_err(git_error)
+}
+
+// ---- Refs ----
+
+pub(super) fn refs(rt: &Runtime, view: &GitView, o: &Opened) -> Result<RefsView, CommandError> {
+    let (git, checkout) = (&o.git, &o.checkout);
+    let mut refs = None;
+    let mut worktrees = None;
+    let mut stashes = None;
+    std::thread::scope(|s| {
+        s.spawn(|| worktrees = Some(git.worktree_list(checkout)));
+        s.spawn(|| stashes = Some(git.stashes(&checkout.roots)));
+        refs = Some(git.refs_read(checkout));
+    });
+    let lost = || GitError::Invalid("a read of the refs failed".into());
+    let refs = refs.unwrap_or_else(|| Err(lost())).map_err(git_error)?;
+    let worktrees = worktrees.unwrap_or_else(|| Err(lost())).map_err(git_error)?;
+    let stashes = stashes.unwrap_or_else(|| Err(lost())).map_err(git_error)?;
+    let here = &checkout.roots.top_level;
+
+    let mut tips: Vec<Tip> = Vec::new();
+    let current = refs.locals.iter().find(|b| b.current);
+    match current {
+        Some(b) => tips.push(Tip {
+            oid: b.oid.clone(),
+            kind: TipKind::Head,
+            name: b.name.clone(),
+            full: format!("refs/heads/{}", b.name),
+        }),
+        None => {
+            // Detached, or before the first commit.
+            if let Some(oid) = git.commit_of(o.dir(), "HEAD").map_err(git_error)? {
+                let name = git.detached_label(o.dir(), &oid).map_err(git_error)?;
+                tips.push(Tip { oid, kind: TipKind::Head, name, full: "HEAD".into() });
+            }
+        }
+    }
+    let elsewhere = |w: &Option<PathBuf>| w.as_ref().filter(|p| !same_path(p, here)).cloned();
+    for b in refs.locals.iter().filter(|b| !b.current) {
+        let kind = if elsewhere(&b.worktree).is_some() { TipKind::Worktree } else { TipKind::Local };
+        tips.push(Tip { oid: b.oid.clone(), kind, name: b.name.clone(), full: format!("refs/heads/{}", b.name) });
+    }
+    for r in &refs.remotes {
+        for b in &r.branches {
+            let name = format!("{}/{}", r.name, b.name);
+            tips.push(Tip { oid: b.oid.clone(), kind: TipKind::Remote, name, full: b.full.clone() });
+        }
+    }
+    for t in &refs.tags {
+        let full = format!("refs/tags/{}", t.name);
+        tips.push(Tip { oid: t.oid.clone(), kind: TipKind::Tag, name: t.name.clone(), full });
+    }
+
+    let locals = refs
+        .locals
+        .into_iter()
+        .map(|b| LocalRef {
+            worktree: elsewhere(&b.worktree).map(|p| p.display().to_string()),
+            name: b.name,
+            oid: b.oid,
+            current: b.current,
+            upstream: b.upstream,
+            ahead: b.ahead,
+            behind: b.behind,
+            gone: b.gone,
+        })
+        .collect();
+    let mut remotes: Vec<RemoteGroup> = refs
+        .remotes
+        .into_iter()
+        .map(|r| RemoteGroup {
+            branches: r.branches.into_iter().map(|b| RemoteRef { name: b.name, full: b.full, oid: b.oid }).collect(),
+            name: r.name,
+            head: r.head,
+        })
+        .collect();
+    // A remote nothing was fetched from yet.
+    for r in remote_url::remotes(&checkout.config) {
+        if !remotes.iter().any(|g| g.name == r.name) {
+            remotes.push(RemoteGroup { name: r.name, head: None, branches: Vec::new() });
+        }
+    }
+    Ok(RefsView {
+        locals,
+        remotes,
+        tags: refs
+            .tags
+            .into_iter()
+            .map(|t| TagRef { name: t.name, oid: t.oid, annotated: t.annotated, at: t.at.map(secs) })
+            .collect(),
+        tags_more: refs.tags_more,
+        worktrees: worktree_refs(rt, view, o, worktrees),
+        stashes: stashes
+            .into_iter()
+            .map(|s| StashRef { index: s.index, oid: s.oid, message: s.message, branch: s.branch, at: secs(s.at) })
+            .collect(),
+        default_branch: refs.default_branch,
+        tips,
+    })
+}
+
+fn worktree_refs(
+    rt: &Runtime,
+    view: &GitView,
+    o: &Opened,
+    entries: Vec<monolith_git::WorktreeEntry>,
+) -> Vec<WorktreeRef> {
+    let rows: Vec<_> = o.entry.projects().iter().flat_map(|p| registry::worktree_rows(rt, p)).collect();
+    let main = entries.first().map(|w| w.path.clone()).unwrap_or_default();
+    entries
+        .into_iter()
+        .enumerate()
+        .filter(|(_, w)| !w.bare)
+        .map(|(at, w)| {
+            let row = rows.iter().find(|r| same_path(&r.path, &w.path));
+            let shown = same_path(&w.path, &o.checkout.roots.top_level);
+            let missing = !shown && (w.prunable.is_some() || !w.path.is_dir());
+            let repo = if shown {
+                Some(o.entry.id.clone())
+            } else if missing {
+                None
+            } else {
+                view.register_worktree(&o.entry, &w.path, row)
+            };
+            WorktreeRef {
+                name: crate::projects::folder_name(&w.path),
+                branch: w.branch,
+                oid: w.head,
+                main: at == 0,
+                shown,
+                locked: w.locked.is_some(),
+                missing,
+                origin: registry::worktree_origin(row, &w.path, &main),
+                repo,
+                worktree_id: row.map(|r| r.id.clone()),
+                chats: registry::worktree_chats(rt, row),
+                path: w.path.display().to_string(),
+            }
+        })
+        .collect()
+}
+
+// ---- History ----
+
+/// Builds the chunks of one graph read.
+struct Chunks<'a> {
+    send: &'a mut dyn FnMut(GraphChunk) -> bool,
+    chunk: GraphChunk,
+    authors: HashMap<(String, String), u32>,
+    sent: bool,
+}
+
+impl Chunks<'_> {
+    fn take(&mut self, c: GraphCommit) -> ControlFlow<()> {
+        let next = count(self.authors.len());
+        let who = (c.author, c.email);
+        let author = match self.authors.get(&who) {
+            Some(at) => *at,
+            None => {
+                self.chunk.authors.push(Author { name: who.0.clone(), email: who.1.clone() });
+                self.authors.insert(who, next);
+                next
+            }
+        };
+        self.chunk.rows.push(GraphRow { id: c.id, parents: c.parents, author, at: secs(c.at), subject: c.subject });
+        if self.chunk.rows.len() >= if self.sent { ROWS } else { FIRST_ROWS } {
+            return self.flush();
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn flush(&mut self) -> ControlFlow<()> {
+        if self.chunk.rows.is_empty() {
+            return ControlFlow::Continue(());
+        }
+        self.sent = true;
+        if (self.send)(std::mem::take(&mut self.chunk)) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+    }
+}
+
+/// Streams the commits from `tips`, newest first. A stream that starts at the top ends an older
+/// one of the same checkout.
+pub fn graph(
+    rt: &Runtime,
+    o: &Opened,
+    tips: &[Oid],
+    skip: u32,
+    limit: u32,
+    send: &mut dyn FnMut(GraphChunk) -> bool,
+) -> Result<GraphEnd, CommandError> {
+    if tips.len() > MAX_TIPS {
+        return Err(invalid("too many refs"));
+    }
+    tips.iter().try_for_each(|t| check_id(t))?;
+    let token = CancelToken::new();
+    if skip == 0
+        && let Some(older) = lock(&o.entry.graph).replace(token.clone())
+    {
+        older.cancel();
+    }
+    let roots = &o.checkout.roots;
+    let ordered = options(rt, roots).order != Some(CommitOrder::Plain);
+    let query = |date_order: bool| GraphQuery { tips, skip, limit: limit.min(MAX_GRAPH), date_order };
+    let mut chunks = Chunks { send, chunk: GraphChunk::default(), authors: HashMap::new(), sent: false };
+    let first = (ordered && skip == 0).then_some(ORDER_LIMIT);
+    let read = match o.git.graph(o.dir(), query(ordered), &token, first, &mut |c| chunks.take(c)) {
+        Err(GitError::Timeout(_)) if first.is_some() && !chunks.sent && chunks.chunk.rows.is_empty() => {
+            // A huge history without a commit-graph file: ordering it takes too long.
+            set_options(rt, roots, |options| options.order = Some(CommitOrder::Plain));
+            o.git.graph(o.dir(), query(false), &token, None, &mut |c| chunks.take(c))
+        }
+        read => read,
+    }
+    .map_err(git_error)?;
+    if read.stopped {
+        return Err(CommandError::refused("cancelled", "the graph is not needed any more"));
+    }
+    let _ = chunks.flush();
+    Ok(GraphEnd { total: read.total, more: read.more, ordered: read.ordered })
+}
+
+/// Commits whose subject, body, author or id holds `text`.
+pub(super) fn find(o: &Opened, text: &str) -> Result<Vec<Oid>, GitError> {
+    let refs = o.git.refs_read(&o.checkout)?;
+    let mut tips: Vec<Oid> = refs.locals.into_iter().map(|b| b.oid).collect();
+    tips.extend(refs.remotes.into_iter().flat_map(|r| r.branches).map(|b| b.oid));
+    tips.extend(refs.tags.into_iter().map(|t| t.oid));
+    tips.extend(o.git.commit_of(o.dir(), "HEAD")?);
+    tips.sort();
+    tips.dedup();
+    tips.truncate(MAX_TIPS);
+    let text = text.trim();
+    let mut found = Vec::new();
+    if (4..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        found.extend(o.git.commit_of(o.dir(), text)?);
+    }
+    for id in o.git.find_commits(o.dir(), &tips, text)? {
+        if !found.contains(&id) {
+            found.push(id);
+        }
+    }
+    Ok(found)
+}
+
+pub(super) fn commit_view(o: &Opened, id: &str) -> Result<CommitView, CommandError> {
+    check_id(id)?;
+    let mut read = None;
+    let mut pushed = None;
+    std::thread::scope(|s| {
+        s.spawn(|| pushed = Some(o.git.pushed(o.dir(), id)));
+        read = Some(o.git.commit_read(o.dir(), id));
+    });
+    let lost = || GitError::Invalid("the commit could not be read".into());
+    let c = read.unwrap_or_else(|| Err(lost())).map_err(git_error)?;
+    let pushed = pushed.unwrap_or_else(|| Err(lost())).map_err(git_error)?;
+    let other = c.committer != c.author || c.committer_email != c.email;
+    Ok(CommitView {
+        id: c.id,
+        parents: c.parents.into_iter().map(|p| ParentRef { id: p.id, subject: p.subject }).collect(),
+        subject: c.subject,
+        body: c.body,
+        author: Author { name: c.author, email: c.email },
+        at: secs(c.at),
+        committer: other.then_some(Author { name: c.committer, email: c.committer_email }),
+        committed_at: secs(c.committed_at),
+        files: c
+            .files
+            .into_iter()
+            .map(|f| ChangeEntry {
+                binary: f.added.is_none() && !f.submodule,
+                submodule: f.submodule.then_some(SubState { from: None, to: None, dirty: false }),
+                path: f.path,
+                from: f.from,
+                group: ChangeGroup::Staged,
+                letter: f.letter.to_string(),
+                untracked: f.untracked,
+                folder: false,
+                added: f.added,
+                removed: f.removed,
+                conflict: None,
+            })
+            .collect(),
+        files_truncated: c.files_truncated,
+        in_head: c.in_head,
+        pushed,
+        refs: c.refs,
+    })
+}
+
+// ---- Diffs ----
+
+impl DiffSource {
+    fn source(&self) -> Source<'_> {
+        match self {
+            DiffSource::Work { path, from } => Source::Work { path, from: from.as_deref() },
+            DiffSource::Unstaged { path, from } => Source::Unstaged { path, from: from.as_deref() },
+            DiffSource::Staged { path, from } => Source::Staged { path, from: from.as_deref() },
+            DiffSource::Untracked { path } => Source::Untracked { path },
+            DiffSource::Commit { id, path, from } => Source::Commit { id, path, from: from.as_deref() },
+            DiffSource::Stash { oid, path, from } => Source::Stash { oid, path, from: from.as_deref() },
+            DiffSource::Conflict { path } => Source::Conflict { path },
+        }
+    }
+
+    /// Its paths and ids can be given to git.
+    pub fn check(&self) -> Result<(), CommandError> {
+        let source = self.source();
+        check_path(source.path())?;
+        source.from().map_or(Ok(()), check_path)?;
+        match self {
+            DiffSource::Commit { id, .. } => check_id(id),
+            DiffSource::Stash { oid, .. } => check_id(oid),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl BlobSide {
+    fn side(&self) -> blob::BlobSide<'_> {
+        match self {
+            BlobSide::Index { path } => blob::BlobSide::Index { path },
+            BlobSide::Head { path } => blob::BlobSide::Head { path },
+            BlobSide::Commit { id, path } => blob::BlobSide::Commit { id, path },
+            BlobSide::Stash { oid, path } => blob::BlobSide::Stash { oid, path },
+        }
+    }
+}
+
+/// The text of a diff's lines: each side in the encoding found over it, and without the
+/// carriage returns when every line has one.
+fn diff_hunks(ws: &Workspace, hunks: Vec<diff::Hunk>) -> Vec<Hunk> {
+    let lines = || hunks.iter().flat_map(|h| h.lines.iter());
+    let sample = |other: LineKind| {
+        let mut bytes = Vec::new();
+        for l in lines().filter(|l| l.kind != other) {
+            if bytes.len() >= SAMPLE {
+                break;
+            }
+            bytes.extend_from_slice(&l.text);
+            bytes.push(b'\n');
+        }
+        bytes
+    };
+    let (old, new) = (ws.decoder(&sample(LineKind::Added)), ws.decoder(&sample(LineKind::Removed)));
+    let returns = lines().all(|l| l.text.ends_with(b"\r") || l.no_newline) && lines().any(|l| l.text.ends_with(b"\r"));
+    hunks
+        .into_iter()
+        .map(|h| Hunk {
+            old_start: h.old_start,
+            new_start: h.new_start,
+            section: new.decode(&h.section).trim_end_matches('\r').to_string(),
+            lines: h
+                .lines
+                .into_iter()
+                .map(|l| {
+                    let bytes = if returns { l.text.strip_suffix(b"\r").unwrap_or(&l.text) } else { &l.text };
+                    let (kind, decoder) = match l.kind {
+                        LineKind::Context => (DiffLineKind::Context, &new),
+                        LineKind::Added => (DiffLineKind::Add, &new),
+                        LineKind::Removed => (DiffLineKind::Del, &old),
+                    };
+                    let text = decoder.decode(bytes);
+                    DiffLine { kind, old: l.old, new: l.new, text, no_newline: l.no_newline }
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+pub(super) fn file_diff(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    source: &DiffSource,
+    context: Option<u32>,
+) -> Result<FileDiff, CommandError> {
+    source.check()?;
+    let src = source.source();
+    let o = view.open(rt, repo)?;
+    let hidden = Hidden::of(&view.ws, o.dir());
+    let never = |path: &str| if src.reads_work_tree() { hidden.on_disk(path) } else { hidden.touched(path) };
+    let image = kinds::kind_from_name(src.path()) == Some(FileKind::Image);
+    let shown = FileDiff {
+        path: src.path().to_string(),
+        from: src.from().map(str::to_string),
+        what: DiffWhat::Protected,
+        rev: String::new(),
+        hunks: Vec::new(),
+        truncated: false,
+        old_mode: None,
+        new_mode: None,
+        old_size: None,
+        new_size: None,
+        submodule: None,
+        image,
+    };
+    if never(src.path()) || src.from().is_some_and(never) {
+        return Ok(shown);
+    }
+    let d = o.git.diff(&o.checkout, &src, context.unwrap_or(CONTEXT)).map_err(git_error)?;
+    Ok(FileDiff {
+        what: match d.what {
+            What::Text => DiffWhat::Text,
+            What::Binary => DiffWhat::Binary,
+            What::Submodule => DiffWhat::Submodule,
+            What::NotDownloaded => DiffWhat::NotDownloaded,
+            What::Empty => DiffWhat::Empty,
+        },
+        from: d.from,
+        rev: d.rev,
+        hunks: diff_hunks(&view.ws, d.hunks),
+        truncated: d.truncated,
+        old_mode: d.old_mode,
+        new_mode: d.new_mode,
+        old_size: d.old_size,
+        new_size: d.new_size,
+        submodule: d.submodule.map(sub_state),
+        ..shown
+    })
+}
+
+/// Raw bytes for the UI (`ArrayBuffer`): Tauri sends them as the IPC body, not as JSON.
+#[derive(Debug)]
+pub struct BlobBytes(pub Vec<u8>);
+
+impl IpcResponse for BlobBytes {
+    fn body(self) -> tauri::Result<InvokeResponseBody> {
+        Ok(InvokeResponseBody::Raw(self.0))
+    }
+}
+
+impl specta::Type for BlobBytes {
+    fn definition(_: &mut specta::Types) -> specta::datatype::DataType {
+        specta::datatype::DataType::Reference(specta_typescript::define("ArrayBuffer"))
+    }
+}
+
+pub(super) fn blob_bytes(rt: &Runtime, view: &GitView, repo: &str, side: &BlobSide) -> Result<BlobBytes, CommandError> {
+    let side = side.side();
+    check_path(side.path())?;
+    let o = view.open(rt, repo)?;
+    if Hidden::of(&view.ws, o.dir()).touched(side.path()) {
+        return Err(refuse_protected());
+    }
+    o.git.blob(&o.checkout, &side).map(BlobBytes).map_err(git_error)
+}
+
+pub(super) fn blame(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    path: &str,
+    rev: Option<&str>,
+) -> Result<BlameView, CommandError> {
+    check_path(path)?;
+    rev.map_or(Ok(()), check_id)?;
+    let o = view.open(rt, repo)?;
+    let hidden = Hidden::of(&view.ws, o.dir());
+    if if rev.is_none() { hidden.on_disk(path) } else { hidden.touched(path) } {
+        return Err(refuse_protected());
+    }
+    let b = o.git.blame(&o.checkout, path, rev).map_err(|e| match e {
+        BlameError::NotTracked => CommandError::refused("notTracked", "this file is not committed yet"),
+        BlameError::Git(e) => git_error(e),
+    })?;
+    Ok(BlameView {
+        commits: b
+            .commits
+            .into_iter()
+            .map(|c| BlameCommit {
+                id: c.id,
+                author: Author { name: c.author, email: c.email },
+                time: secs(c.at),
+                summary: c.summary,
+                uncommitted: c.uncommitted,
+            })
+            .collect(),
+        lines: b.lines,
+        truncated: b.truncated,
+    })
+}
+
+pub(super) fn history(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    path: &str,
+    rev: Option<&str>,
+    skip: u32,
+) -> Result<HistoryPage, CommandError> {
+    check_path(path)?;
+    rev.map_or(Ok(()), check_id)?;
+    let o = view.open(rt, repo)?;
+    let (rows, more) = o.git.file_history(o.dir(), path, rev, skip).map_err(git_error)?;
+    Ok(HistoryPage {
+        rows: rows
+            .into_iter()
+            .map(|c| HistoryRow {
+                id: c.id,
+                author: Author { name: c.author, email: c.email },
+                at: secs(c.at),
+                subject: c.subject,
+                path: c.path,
+                letter: c.letter.to_string(),
+            })
+            .collect(),
+        more,
+    })
+}
+
+/// Conflict markers are left in a text.
+fn has_markers(text: &str) -> bool {
+    let mut opened = false;
+    for line in text.lines() {
+        opened |= line.starts_with("<<<<<<<");
+        if opened && line.starts_with(">>>>>>>") {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn conflict(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> Result<ConflictView, CommandError> {
+    check_path(path)?;
+    let o = view.open(rt, repo)?;
+    if Hidden::of(&view.ws, o.dir()).on_disk(path) {
+        return Err(refuse_protected());
+    }
+    let c = o
+        .git
+        .conflict(&o.checkout, path)
+        .map_err(git_error)?
+        .ok_or_else(|| CommandError::refused("gone", "the file is in no conflict any more"))?;
+    let state = o.git.in_progress(&o.checkout.roots).map_err(git_error)?;
+    let branch = match o.git.current_branch(o.dir()).map_err(git_error)? {
+        Some(branch) => branch,
+        None => o.git.commit_of(o.dir(), "HEAD").map_err(git_error)?.map(|id| short(&id)).unwrap_or_default(),
+    };
+    let stash = match state {
+        None => o.git.stashes(&o.checkout.roots).map_err(git_error)?.into_iter().next().map(|s| s.message),
+        Some(_) => None,
+    };
+    let (current, incoming) = side_names(&branch, state.as_ref(), stash.as_deref());
+    let side = |label: String, s: monolith_git::conflicts::Side| ConflictSide {
+        label,
+        exists: s.exists,
+        binary: s.binary,
+        size: s.size,
+    };
+    let root = view.file_root(&o.entry)?;
+    let file = match view.ws.read_text(&root, path, None) {
+        Ok(file) => Some(file),
+        Err(FsErrorCode::Binary | FsErrorCode::NotFound | FsErrorCode::TooLarge | FsErrorCode::Invalid) => None,
+        Err(code) => return Err(crate::workspace::fs_error(code)),
+    };
+    Ok(ConflictView {
+        path: path.to_string(),
+        kind: conflict_kind(c.kind),
+        current: side(current, c.current),
+        incoming: side(incoming, c.incoming),
+        base: c.base.map(|b| side("Base".into(), b)),
+        markers: file.as_ref().is_some_and(|f| has_markers(&f.text)),
+        version: file.as_ref().map(|f| f.version.clone()),
+        encoding: file.as_ref().map(|f| SaveEncoding { encoding: f.meta.encoding.clone(), bom: f.meta.bom }),
+        text: file.map(|f| f.text),
+    })
+}
+
+// ---- The repository of a file ----
+
+/// The final path of `rel` in a root. A file that is gone has its nearest folder's, with the
+/// rest of its path.
+fn final_path(ws: &Workspace, root: &RootId, rel: &str) -> Result<PathBuf, CommandError> {
+    let mut parts: Vec<&str> = rel.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let mut rest: Vec<&str> = Vec::new();
+    loop {
+        match ws.external_target(root, &parts.join("/")) {
+            Ok((path, _)) => return Ok(rest.iter().rev().fold(path, |p, part| p.join(part))),
+            Err(FsErrorCode::NotFound) => match parts.pop() {
+                Some(part) if part != ".." && part != "." => rest.push(part),
+                _ => return Err(crate::workspace::fs_error(FsErrorCode::NotFound)),
+            },
+            Err(code) => return Err(crate::workspace::fs_error(code)),
+        }
+    }
+}
+
+pub(super) fn locate(rt: &Runtime, view: &GitView, root: &RootId, path: &str) -> Result<Located, CommandError> {
+    crate::workspace::refresh_rules(rt, &view.ws, &rt.adapter.config().paths)?;
+    let info = view.ws.root(root).ok_or_else(|| CommandError::not_found("no such folder"))?;
+    // A picked file is a root of its own: its path is empty.
+    let file = final_path(&view.ws, root, path)?;
+    let state = |folder: FolderState| Ok(Located::State { folder });
+    let Some(base) = file.parent().and_then(discover::nearest) else { return state(FolderState::None) };
+    let git = match rt.git.find(rt) {
+        Ok(git) => git,
+        Err(e) => return state(without_git(&e)),
+    };
+    let a = access(&git, &view.ws, base).map_err(git_error)?;
+    let Access::Open(checkout) = a else { return state(folder_state(&a, base)) };
+    let top = &checkout.roots.top_level;
+    let rel = registry::rel_of(&file, top);
+    if !path_within(&file, top) || path_within(&file, &checkout.roots.git_dir) || !plain_path(&rel) {
+        return state(FolderState::None);
+    }
+    let entry = view.register_located(&checkout);
+    tracing::debug!(repo = %entry.id, root = ?info.kind, "a file's repository");
+    Ok(Located::Found { repo: entry.id.clone(), path: rel })
+}
+
+// ---- Commands ----
+
+/// Runs `read` on a registered checkout.
+async fn opened<T: Send + 'static>(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    read: impl FnOnce(&Runtime, &GitView, &Opened) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || {
+        let o = view.open(&rt, &repo)?;
+        read(&rt, &view, &o)
+    })
+    .await
+}
+
+/// One checkout's branch, changes and state.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_repo(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    level: RepoLevel,
+) -> Result<RepoDetail, CommandError> {
+    opened(rt, view, repo, move |rt, view, o| detail(rt, view, o, level)).await
+}
+
+/// Branches, remotes, tags, worktrees and stashes.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_refs(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+) -> Result<RefsView, CommandError> {
+    opened(rt, view, repo, refs).await
+}
+
+/// The commits from `tips`, newest first, streamed while git prints.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_graph(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    tips: Vec<Oid>,
+    skip: u32,
+    limit: u32,
+    on_chunk: Channel<GraphChunk>,
+) -> Result<GraphEnd, CommandError> {
+    opened(rt, view, repo, move |rt, _, o| graph(rt, o, &tips, skip, limit, &mut |chunk| on_chunk.send(chunk).is_ok()))
+        .await
+}
+
+/// Commits whose subject, body or author holds `text`, or whose id starts with it.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_find(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    text: String,
+) -> Result<Vec<Oid>, CommandError> {
+    opened(rt, view, repo, move |_, _, o| find(o, &text).map_err(git_error)).await
+}
+
+/// One commit (or stash): its message, people, parents and files.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_commit_view(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    id: Oid,
+) -> Result<CommitView, CommandError> {
+    opened(rt, view, repo, move |_, _, o| commit_view(o, &id)).await
+}
+
+/// One file's diff.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_diff(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    source: DiffSource,
+    context: Option<u32>,
+) -> Result<FileDiff, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || file_diff(&rt, &view, &repo, &source, context)).await
+}
+
+/// A file's bytes on one side (pictures), at most 16 MiB.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_blob(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    side: BlobSide,
+) -> Result<BlobBytes, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || blob_bytes(&rt, &view, &repo, &side)).await
+}
+
+/// The commit of every line of a file (`notTracked` when git does not know it).
+#[tauri::command]
+#[specta::specta]
+pub async fn git_blame(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    path: String,
+    rev: Option<Oid>,
+) -> Result<BlameView, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || blame(&rt, &view, &repo, &path, rev.as_deref())).await
+}
+
+/// The commits that changed a file, through its renames.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_file_history(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    path: String,
+    rev: Option<Oid>,
+    skip: u32,
+) -> Result<HistoryPage, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || history(&rt, &view, &repo, &path, rev.as_deref(), skip)).await
+}
+
+/// A file in conflict: its sides and its text.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_conflict(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    path: String,
+) -> Result<ConflictView, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || conflict(&rt, &view, &repo, &path)).await
+}
+
+/// The repository of a file in any root, or why there is none.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_locate(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    root: RootId,
+    path: String,
+) -> Result<Located, CommandError> {
+    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
+    blocking(move || locate(&rt, &view, &root, &path)).await
+}
+
+/// The open pull requests. Without a connected host there are none to list.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_prs(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+    refresh: bool,
+) -> Result<PrList, CommandError> {
+    let _ = refresh;
+    opened(rt, view, repo, |_, _, o| {
+        let merge_requests = remote_views(&o.checkout).iter().any(|r| r.kind == Some(monolith_core::HostKind::Gitlab));
+        Ok(PrList {
+            state: PrState::None,
+            label: if merge_requests { PrLabel::MergeRequests } else { PrLabel::PullRequests },
+            host_id: None,
+            items: Vec::new(),
+        })
+    })
+    .await
+}
+
+/// Where the repository can be published, and its name there.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_publish_options(
+    rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
+    repo: String,
+) -> Result<PublishOptions, CommandError> {
+    opened(rt, view, repo, |_, _, o| {
+        Ok(PublishOptions { hosts: Vec::new(), name: crate::projects::folder_name(o.dir()) })
+    })
+    .await
+}
