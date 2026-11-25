@@ -116,7 +116,8 @@ export const commands = {
 	profileAdoptDefaultDetect: (options?: InvokeOptions) => typedError<DefaultLoginView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default_detect", undefined, options)),
 	/**
 	 *  Records the existing login as the "default" profile, on the user's confirmation. It
-	 *  spawns with CLAUDE_CONFIG_DIR removed; Monolith never edits its settings files.
+	 *  spawns with CLAUDE_CONFIG_DIR removed. Its settings files are edited only on the user's
+	 *  click in Settings, after they confirmed the question about their own setup (ADR 0032).
 	 */
 	profileAdoptDefault: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default", { label, color }, options)),
 	/**  Renames or recolours a profile. */

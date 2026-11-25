@@ -12,10 +12,9 @@
   // label, icon and body per kind come from the card-variant registry (./variants.ts); a
   // Workflow call's permission card has its own body there (W3-01c).
   // Where policy allows only managed permission rules, options that save rules are left out
-  // (docs/design/policy.md). A permission card links to the chat's Permissions view,
-  // filtered to its tool ("View rules…", read-only, W3-07). An elicitation from the chat's
-  // own channel (W3-07) shows the server's display copy and its form in the server's order;
-  // an answered URL one says whether the server confirmed it yet.
+  // (docs/design/policy.md). An elicitation from the chat's own channel (W3-07) shows the
+  // server's display copy and its form in the server's order; an answered URL one says whether
+  // the server confirmed it yet.
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
