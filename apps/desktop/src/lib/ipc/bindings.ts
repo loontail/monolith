@@ -966,15 +966,6 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  What the sites of an identity may use (the user's remembered answers). */
-	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
-	/**  Forgets one answer: the site is asked about again. */
-	browserSiteForget: (identity: Identity, origin: SiteOrigin, feature: SiteFeature, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_site_forget", { identity, origin, feature }, options)),
-	/**
-	 *  Clears an identity's browsing data now: its tabs close and its cookies, storage, history,
-	 *  cache and the sites' answers go.
-	 */
-	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
 	/**  A new profile, the last of the list. */
 	browserProfileCreate: (label: string, color: string, options?: InvokeOptions) => typedError<BrowserProfileView, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color }, options)),
 	/**  A profile's name, its colour, or whether it stays signed in. */
@@ -990,6 +981,15 @@ export const commands = {
 	browserProjectProfiles: (options?: InvokeOptions) => typedError<ProjectBrowserProfile[], CommandError_Serialize>(__TAURI_INVOKE("browser_project_profiles", undefined, options)),
 	/**  The profile a project's new tabs open as; without one, the profile used last. */
 	browserSetProjectProfile: (project: ProjectId, profile: BrowserProfileId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_project_profile", { project, profile }, options)),
+	/**  What the sites of an identity may use (the user's remembered answers). */
+	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
+	/**  Forgets one answer: the site is asked about again. */
+	browserSiteForget: (identity: Identity, origin: SiteOrigin, feature: SiteFeature, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_site_forget", { identity, origin, feature }, options)),
+	/**
+	 *  Clears an identity's browsing data now: its tabs close and its cookies, storage, history,
+	 *  cache and the sites' answers go.
+	 */
+	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
 };
 
 /** Events */
