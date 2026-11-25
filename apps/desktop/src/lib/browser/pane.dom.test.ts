@@ -67,7 +67,8 @@ describe('the pane', () => {
   ])('freezes under a %s and is live again after it', async (kind, trigger) => {
     await click(trigger);
     // No role names it as well: the mark of the registry alone is enough.
-    for (const el of all('[role="menu"], [role="dialog"]')) if (!el.dataset.overlay) el.removeAttribute('role');
+    for (const el of all('[role="menu"], [role="dialog"]'))
+      if (!el.dataset.overlay) el.removeAttribute('role');
     await settle();
     expect($(`[data-overlay="${kind}"]`)).toBeTruthy();
     expect(pane.covered).toBe(true);

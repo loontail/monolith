@@ -13,14 +13,17 @@
     off: 'ui.mark.off',
   };
 
+  // Not a border, which is a whole px wide: 1.5 is drawn.
+  const RING = 'inset-ring-[1.5px] inset-ring-muted forced-colors:border forced-colors:border-[CanvasText]';
+
   /** A dot, a ring, or nothing; what works has a spinner instead. */
   const LOOK: Readonly<Record<Exclude<MarkState, 'working'>, string>> = {
     needsYou: 'dot-attention',
     result: 'dot-ok',
     done: 'dot-ok',
     failed: 'dot-error',
-    stopped: 'border-[1.5px] border-muted',
-    available: 'border-[1.5px] border-muted',
+    stopped: RING,
+    available: RING,
     off: 'bg-selected forced-colors:border forced-colors:border-[GrayText]',
     none: '',
   };

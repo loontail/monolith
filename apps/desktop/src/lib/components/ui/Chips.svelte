@@ -49,12 +49,7 @@
           {#each items as item (item.value)}
             <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
               {#snippet child({ props: tab })}
-                <Pressable
-                  {...tabKeys(tab, set)}
-                  why={item.why}
-                  aria-controls={controls}
-                  class={look(item)}
-                >
+                <Pressable {...tabKeys(tab, set)} why={item.why} aria-controls={controls} class={look(item)}>
                   {@render words(item)}
                 </Pressable>
               {/snippet}

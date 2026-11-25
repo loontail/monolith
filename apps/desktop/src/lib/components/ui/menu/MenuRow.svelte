@@ -42,7 +42,10 @@
 {#if leading}
   {@render leading()}
 {:else if busy}
-  <Spinner />
+  <!-- In the icon's place: the words do not move. -->
+  <span class="grid shrink-0 place-items-center" style={Icon ? `width: ${iconSize}px` : undefined}>
+    <Spinner />
+  </span>
 {:else if Icon}
   <Icon size={iconSize} class="shrink-0 text-muted" />
 {/if}
