@@ -21,6 +21,19 @@ Date: 2026-11-25. Branch `task/ds-3`, `main` 81b39d60 merged (DS-1, DS-2 after i
 - **Page states** that do not fit scroll from their title on; centred, they ran out over their top.
 - **Checks:** every layer is compared with `complete`, fits, is read (4.5:1) and named (`scripts/ui/names.mjs`); layers under both forced-colour schemes; the focus of every control in a layer; long words in the gallery for every row, state and layer.
 
+### After the second review
+
+Twenty findings, all fixed (`main` 810a2795 with SH-1 merged first, b79d66a9 with GT-1a at the end):
+
+- **Pick lists:** a field outside the list (`control.field`: composer, address) is the list's field, so the list takes no focus; rows that become others in place, or that cannot be picked any more, are followed; a list that holds only its Add row stays a list box.
+- **Layers:** a dialog or the window closes menus and popovers when it opens, by a key or a question too, and the focus goes back to what opened them; the right button outside closes a menu or popover; `around.ts` (was `row-label.ts`) says what a control stands in: a settings row names no field of its layers, nor one a `Field` names; in development a control in a button and a dialog in a menu or popover throw.
+- **Dialogs:** without a control the focus starts on the safe button; footers wrap; a confirm's long label is cut with its tooltip. `open` of Dialog, ConfirmDialog and Window may be bound (only the parent changes it).
+- **Menus:** the current choice picked again asks nothing (also radio groups, segments, tiles, chips); the zoom's buttons leave the focus on the row.
+- **Rows:** the tree lines have no box in the row (kids stood 11 px too far right); `work` and `inbox` are gallery compositions, equal to the reference's markup in Black and Fog, and `sizes.mjs` checks the kid's mark, name and second level; a file row without an action has its counts 14 px from the edge; a selected tree row is `text`; busy ItemRow and MasterRow show a spinner; `BarRow.title`.
+- **Narrow places:** strips and notices put their buttons on a line of their own; a popover head's right part gives way; `CodeBlock` is padded 10 13; Show all of a diff gives the focus to the first row that came.
+- **Checks:** `design:layers-keys` walks the composer's `/` list, Ctrl K over every floating layer, a question from a popover, the right button beside menus and popovers, the zoom with the mouse, a long project name and Show all.
+- **Run:** `design:*` 51 scenes pass (400 rows: 12.5 ms opening, 8 ms scrolling); `pnpm -C apps/desktop test` 1965 + 92 after the last merge; `node --test scripts/*.test.mjs` 72; `check.ps1 -Fast` 8 passed. No Rust changed.
+
 ## How it was checked
 
 | What | Result |
@@ -49,6 +62,8 @@ Date: 2026-11-25. Branch `task/ds-3`, `main` 81b39d60 merged (DS-1, DS-2 after i
 9. A bare text area shows its focus on its card's border.
 10. The first merges of `main` and `task/ds-2` on 2026-11-25 carry git's own message.
 11. A select with groups is one radio group per label (named by it), not one for all.
+12. A control in a pressable row (`ItemRow`, `KidRow`, `SettingRow`, `NavRow`, `MasterRow` with `onclick`) is not laid beside the row's button: in development it throws, as any control in a `Pressable` does. A row with controls has no `onclick`; GP-3's Name and Email rows, which become a field on a click, drop their `onclick` while they are edited.
+13. `QuestionStrip` takes `onclose`, as the listing has it, for the browser's notes ("saved", "not saved", "refused").
 
 ## Not verified
 
