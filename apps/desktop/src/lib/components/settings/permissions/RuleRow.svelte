@@ -50,8 +50,10 @@
   }
 </script>
 
+<!-- As high with Undo as with the X, so that nothing moves. -->
 <div
   bind:this={host}
+  class="grid min-h-[52px]"
   data-rule={row.raw}
   data-rule-state={gone ? 'removed' : row.inEffect ? 'set' : 'unused'}
 >
@@ -64,7 +66,6 @@
     detail={item.failed ? refusalText(t, row, item.failed) : undefined}
     detailTone="error"
     value={gone ? undefined : scope}
-    class="min-h-[52px]"
     data-measure="rule-row"
   >
     {#if gone}

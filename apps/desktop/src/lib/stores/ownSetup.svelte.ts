@@ -2,11 +2,12 @@
 // the account that was adopted from their own login is the same one their terminal and editor use. It
 // is asked once per account and run; the core refuses a change that was not asked about.
 
+import { SvelteSet } from 'svelte/reactivity';
 import type { ProfileId } from '$lib/runtime/types';
 
 export class OwnSetupStore {
   readonly #isOwn: (id: ProfileId) => boolean;
-  readonly #allowed = new Set<ProfileId>();
+  readonly #allowed = new SvelteSet<ProfileId>();
   /** The account the question is about; null when nothing is asked. */
   asking = $state<ProfileId | null>(null);
   #answer: ((yes: boolean) => void) | null = null;
