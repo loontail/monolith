@@ -43,6 +43,7 @@
 
   /** Leaves Compare; its right side becomes the text unless the disk's does. */
   function leaveCompare(keep: boolean): void {
+      tried: doc.triedEncoding?.encoding ?? null,
     if (!doc.comparing) return;
     const mine = doc.compared?.();
     doc.comparing = false;
@@ -50,7 +51,7 @@
   }
 
   async function overwrite(): Promise<void> {
-    if ((await buffer?.save({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
+    if ((await buffer?.retrySave({ overwriteReadOnly: true })) === 'saved') buffer?.refreshAccess();
   }
 
   async function saveAgain(): Promise<void> {
@@ -64,6 +65,7 @@
 
   const DO: Readonly<Record<StripAction, () => void>> = {
     compare: () => {
+  /** Over the read-only attribute: the save that met it, in the encoding it was in. */
       // Both texts show where the file is edited.
       if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
       doc.comparing = true;
@@ -80,9 +82,12 @@
     // Through the close guard: unsaved edits are saved first or asked about.
     closeTab: () => layout.close(tab.id),
     saveAgain: () => void saveAgain(),
-    notNow: () => (doc.askOverwrite = false),
+    notNow: () => {
+      doc.askOverwrite = false;
+      doc.triedEncoding = null;
+    },
     overwrite: () => void overwrite(),
-    retry: () => void buffer?.save({ explicit: true }),
+    retry: () => void buffer?.retrySave({ explicit: true }),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),

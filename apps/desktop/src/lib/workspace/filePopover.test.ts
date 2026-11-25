@@ -20,7 +20,13 @@ const tab = (path: string): TabRef => ({
 });
 
 function disk(text: string, refuse: string | null = null) {
-  const state = { text, n: 1, writes: [] as { text: string; encoding: SaveEncoding }[] };
+  const state = {
+    text,
+    n: 1,
+    writes: [] as { text: string; encoding: SaveEncoding }[],
+    /** The encodings every write asked for, refused or not. */
+    asked: [] as SaveEncoding[],
+  };
   const version = (): FileVersion => ({
     size: state.text.length,
     mtimeMs: 1,
@@ -48,6 +54,7 @@ function disk(text: string, refuse: string | null = null) {
         }),
       ),
     fsWriteText: async (_root, _path, written, encoding) => {
+      state.asked.push(encoding);
       if (refuse) return { status: 'error', error: { kind: 'refused', code: refuse, message: '' } } as never;
       state.writes.push({ text: written, encoding });
       state.n++;
@@ -126,12 +133,37 @@ describe('encoding', () => {
     expect(state.writes.map((w) => w.encoding.encoding)).toEqual(['windows-1251', 'windows-1251']);
   });
 
-  it('that cannot hold the text is refused and forgotten', async () => {
-    disk('日本\r\n', 'lossy');
+  it('that cannot hold the text is refused: the file keeps its own, the strip the one tried', async () => {
+    const state = disk('日本\r\n', 'lossy');
     const { doc, buffer } = await open();
-    expect(await buffer.saveWith({ encoding: 'windows-1251', bom: false })).toBe('failed');
+    const tried = { encoding: 'windows-1251', bom: false };
+    expect(await buffer.saveWith(tried)).toBe('failed');
     expect(doc.meta?.encoding).toBe('UTF-8');
-    expect(doc.saveError).toBe('lossy');
+    expect([doc.saveError, doc.triedEncoding]).toEqual(['lossy', tried]);
+    // Try again repeats the Save with, not a save in the file's own encoding.
+    expect(await buffer.retrySave({ explicit: true })).toBe('failed');
+    expect(state.asked).toEqual([tried, tried]);
+    // An edit takes the strip away, and what saves next is in the file's own encoding again.
+    buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
+    expect([doc.saveError, doc.triedEncoding]).toEqual([null, null]);
+    await buffer.retrySave({ explicit: true });
+    expect(state.asked.at(-1)).toMatchObject({ encoding: 'UTF-8' });
+  });
+
+  it('that met the read-only attribute is the one Overwrite writes', async () => {
+    disk('имя\r\n', 'readOnly');
+    const { doc, buffer } = await open();
+    const tried = { encoding: 'windows-1251', bom: false };
+    expect(await buffer.saveWith(tried)).toBe('readOnly');
+    expect([doc.askOverwrite, doc.meta?.encoding, doc.triedEncoding]).toEqual([true, 'UTF-8', tried]);
+    // The user types on before choosing: the question and its encoding stay.
+    buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
+    expect(doc.triedEncoding).toEqual(tried);
+    const writable = disk('имя\r\n');
+    expect(await buffer.retrySave({ overwriteReadOnly: true })).toBe('saved');
+    expect(writable.writes.map((w) => w.encoding)).toEqual([tried]);
+    expect(doc.meta).toMatchObject({ encoding: 'windows-1251', source: 'requested' });
+    expect(doc.triedEncoding).toBeNull();
   });
 });
 

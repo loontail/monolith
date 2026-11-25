@@ -20,6 +20,8 @@ export interface StripState {
   name: string;
   /** The encoding it was read in. */
   encoding: string;
+  /** The encoding of a Save with that was not written; null: the save was in its own. */
+  tried: string | null;
   /** Its root is read-only. */
   readOnlyRoot: boolean;
   /** Its root is the file itself (one the user picked, the app's licences). */
@@ -104,7 +106,8 @@ export function fileStrip(s: StripState): FileStripModel | null {
       tone: 'error',
       text: 'file.strip.notSaved',
       reason: REASONS[s.saveError] ?? 'file.reason.other',
-      params: { encoding: s.encoding },
+      // What could not hold the text is the encoding that was tried.
+      params: { encoding: s.tried ?? s.encoding },
       actions: ['retry'],
     };
   if (s.mode !== 'edit')

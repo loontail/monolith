@@ -9,7 +9,15 @@
 // the sessions store; nothing is sent to a chat, C4).
 
 import { SvelteMap } from 'svelte/reactivity';
-import type { FileAccess, FsChangeBatch, FsStat, RootInfo, TextMeta, WsScope } from '$lib/ipc/bindings';
+import type {
+  FileAccess,
+  FsChangeBatch,
+  FsStat,
+  RootInfo,
+  SaveEncoding,
+  TextMeta,
+  WsScope,
+} from '$lib/ipc/bindings';
 import { pathKey, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { workspace } from '$lib/workspace';
 import { type ChatLike, joinPath, normPath, writesInFlight } from './agents';
@@ -70,6 +78,11 @@ export class FileDoc implements AutosaveTarget {
   saving = $state(false);
   /** The last save's error code (`inUse`, `lossy`, `denied`, …), until the next save. */
   saveError = $state<string | null>(null);
+  /**
+   * The encoding of a Save with that was not written (it failed, or met the read-only attribute):
+   * what its strip names and tries again. The file stays in its own encoding meanwhile.
+   */
+  triedEncoding = $state.raw<SaveEncoding | null>(null);
   access = $state<FileAccess>('writable');
   /** The file decoded with errors: read-only until reopened with another encoding. */
   lossy = $state(false);
