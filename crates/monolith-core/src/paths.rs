@@ -55,6 +55,11 @@ impl Paths {
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
     }
+    /// Text that no save holds yet (unsaved new files, files that do not save themselves),
+    /// one file per draft, until it is saved or discarded (files-editor.md 2.13).
+    pub fn drafts(&self) -> PathBuf {
+        self.root.join("drafts")
+    }
     /// Monolith-created git worktrees outside their repositories (`<repo-hash>\<name>`,
     /// roadmap L6). Ordinary user folders: no protected DACL, no deny rules.
     pub fn worktrees(&self) -> PathBuf {
@@ -63,7 +68,16 @@ impl Paths {
 
     /// Folders created with a protected DACL (current user + SYSTEM, inheritance off; 9.4).
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
-        vec![self.profiles(), self.archive(), self.attachments(), self.runtime(), self.db(), self.browser(), self.git()]
+        vec![
+            self.profiles(),
+            self.archive(),
+            self.attachments(),
+            self.runtime(),
+            self.db(),
+            self.browser(),
+            self.git(),
+            self.drafts(),
+        ]
     }
 
     /// `git\<id>\`: the `gh` and `glab` folders of a Git profile.
@@ -111,7 +125,9 @@ mod tests {
         let id = ProfileId::new("ab12cd34");
         assert_eq!(p.profile_config_dir(&id), home.join("profiles").join("ab12cd34").join("claude"));
         assert_eq!(p.git_profile_dir(&GitProfileId::new("ab12cd34")), home.join("git").join("ab12cd34"));
-        assert_eq!(p.protected_dirs().len(), 7);
+        assert_eq!(p.protected_dirs().len(), 8);
         assert!(p.protected_dirs().contains(&p.git()));
+        assert_eq!(p.drafts(), home.join("drafts"));
+        assert!(p.protected_dirs().contains(&p.drafts()), "unsaved text is the user's own");
     }
 }
