@@ -3,7 +3,8 @@
   // shows the condition; Clear sends `/goal clear` as the user's visible message, on that
   // click. Claude Code's own end of a goal (met, impossible) has no documented event yet.
   import Goal from '@lucide/svelte/icons/goal';
-  import X from '@lucide/svelte/icons/x';
+  import { IconButton } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, sessions } from '$lib/stores';
   import type { ChatChipProps } from '../../composer/slots';
@@ -24,15 +25,12 @@
     {#if !compact}
       <span class="min-w-0 truncate">{t('goal.chip', { goal })}</span>
     {/if}
-    <button
-      type="button"
-      class="grid size-6 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-      aria-label={t('goal.clear')}
-      title={t('goal.clear')}
+    <IconButton
+      size="sm"
+      label={t('goal.clear')}
+      icon={X}
       disabled={busy}
       onclick={() => void chatActions.clearGoal(session.id)}
-    >
-      <X class="size-3.5" />
-    </button>
+    />
   </span>
 {/if}

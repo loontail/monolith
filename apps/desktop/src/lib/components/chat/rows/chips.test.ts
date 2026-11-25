@@ -1,7 +1,7 @@
-// W3-02c: the timeline's source chips, as markup (rendered on the server): an MCP row names
-// its server and the server's source, a skill row reads "Used skill <name> (<plugin>)", a
-// subagent block names the agent's source. Sources come from what the chat received (init,
-// `mcp_status`, a context breakdown); one nothing reported is left out.
+// W3-02c: the sources of steps, as markup (rendered on the server): an MCP step names its server,
+// with the server's source as its tooltip; a skill step and an agent step name where they come
+// from. Sources come from what the chat received (init, `mcp_status`, a context breakdown); one
+// nothing reported is left out.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -14,8 +14,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { emptyInit } from '$lib/stores/sessionParts';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { ROW_SOURCES, sessionSources, type RowSources } from './sources';
-import SubagentBlock from './SubagentBlock.svelte';
-import ToolRow from './ToolRow.svelte';
+import StepRow from './StepRow.svelte';
 
 let seq = 0;
 const ev = (kind: string, payload: Record<string, Value>): SessionEvent => ({
@@ -37,9 +36,6 @@ const textOf = (html: string): string =>
     .replace(/<[^>]+>/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
-
-/** The text as the eye reads it: tags dropped without adding spaces. */
-const flat = (html: string): string => html.replace(/<!--[\s\S]*?-->/gu, '').replace(/<[^>]+>/gu, '');
 
 const SERVERS: ServerRow[] = [
   { name: 'issue-tracker', status: 'connected', source: 'project', view: null },
@@ -99,78 +95,81 @@ function agent(agentType: string): SubagentItem {
   return t.get(id) as SubagentItem;
 }
 
+const noop = () => {};
 const row = (tool: ToolItem, s: RowSources | null = sources()) =>
-  render(ToolRow, { props: { tool, cwd: null }, context: context(s) }).body;
+  render(StepRow, {
+    props: { step: { kind: 'call', key: tool.key, item: tool }, cwd: null, open: false, onToggle: noop },
+    context: context(s),
+  }).body;
 const block = (item: SubagentItem, s: RowSources | null = sources()) =>
-  render(SubagentBlock, { props: { item, cwd: null }, context: context(s) }).body;
+  render(StepRow, {
+    props: { step: { kind: 'agent', key: item.key, item }, cwd: null, open: false, onToggle: noop },
+    context: context(s),
+  }).body;
 
-describe('MCP rows carry their server and its source (W3-02c)', () => {
-  it('a plugin server reads by its own name, with its plugin', () => {
+describe('MCP steps carry their server, with its source (W3-02c)', () => {
+  it('a plugin server reads by its own name, its plugin in the tooltip', () => {
     const html = row(call('mcp__plugin_issue-kit_tracker__search', 'mcp', {}, 'plugin:issue-kit:tracker'));
-    expect(textOf(html)).toBe('Called search tracker · Plugin issue-kit');
-    expect(html).toContain('data-mcp-chip="plugin:issue-kit:tracker"');
-    expect(flat(html)).toContain('tracker · Plugin issue-kit');
-    expect(html).toContain('title="MCP server plugin:issue-kit:tracker, from Plugin issue-kit"');
+    expect(textOf(html)).toBe('Used search tracker');
+    expect(html).toContain('data-tip="Plugin issue-kit"');
   });
 
   it('a project server and an account connector by their sources', () => {
-    expect(textOf(row(call('mcp__issue-tracker__comment', 'mcp', {}, 'issue-tracker')))).toBe(
-      'Called comment issue-tracker · This project (shared)',
-    );
-    expect(textOf(row(call('mcp__claude_ai_Calendar__agenda', 'mcp', {}, 'claude.ai Calendar')))).toBe(
-      'Called agenda claude.ai Calendar · Account connector',
-    );
+    const project = row(call('mcp__issue-tracker__comment', 'mcp', {}, 'issue-tracker'));
+    expect(textOf(project)).toBe('Used comment issue-tracker');
+    expect(project).toContain('data-tip="This project (shared)"');
+    const connector = row(call('mcp__claude_ai_Calendar__agenda', 'mcp', {}, 'claude.ai Calendar'));
+    expect(textOf(connector)).toBe('Used agenda claude.ai Calendar');
+    expect(connector).toContain('data-tip="Account connector"');
   });
 
   it('a server no report names keeps its name only; outside a chat view too', () => {
-    expect(textOf(row(call('mcp__docs__lookup', 'mcp', {}, 'docs')))).toBe('Called lookup docs');
-    // No context: the chip still names the server (a plugin's by its name), never "on".
+    const docs = row(call('mcp__docs__lookup', 'mcp', {}, 'docs'));
+    expect(textOf(docs)).toBe('Used lookup docs');
+    // Only the row's own tooltip, with the call's full name.
+    expect(docs.match(/data-tip="[^"]*"/gu)).toEqual(['data-tip="mcp__docs__lookup"']);
+    // No context: the step still names the server (a plugin's by its name).
     expect(textOf(row(call('mcp__tracker__create_issue', 'mcp', {}), null))).toBe(
-      'Called create_issue tracker',
+      'Used create_issue tracker',
     );
-    expect(
-      textOf(row(call('mcp__plugin_issue-kit_tracker__link', 'mcp', {}, 'plugin:issue-kit:tracker'), null)),
-    ).toBe('Called link tracker · Plugin issue-kit');
   });
 });
 
-describe('skill rows read "Used skill <name> (<plugin>)" (W3-02c)', () => {
+describe('skill steps name where the skill comes from (W3-02c)', () => {
   it('a plugin’s skill by its name, with or without a chat view', () => {
     const tool = call('Skill', 'skill', { skill: 'issue-kit:triage-plus', args: 'the flaky issues' });
-    expect(textOf(row(tool))).toBe('Used skill triage-plus (issue-kit) · the flaky issues');
-    expect(textOf(row(tool, null))).toBe('Used skill triage-plus (issue-kit) · the flaky issues');
+    expect(textOf(row(tool))).toBe('Used triage-plus (issue-kit)');
+    expect(textOf(row(tool, null))).toBe('Used triage-plus (issue-kit)');
   });
 
   it('the account’s skill, and a plain name with the source a breakdown reported', () => {
     expect(textOf(row(call('Skill', 'skill', { skill: 'anthropic-skills:pdf' })))).toBe(
-      'Used skill pdf (your account)',
+      'Used pdf (your account)',
     );
-    expect(textOf(row(call('Skill', 'skill', { skill: 'triage' })))).toBe('Used skill triage (issue-kit)');
+    expect(textOf(row(call('Skill', 'skill', { skill: 'triage' })))).toBe('Used triage (issue-kit)');
     expect(textOf(row(call('Skill', 'skill', { skill: '/release-notes' })))).toBe(
-      'Used skill release-notes (this project)',
+      'Used release-notes (this project)',
     );
-    expect(textOf(row(call('Skill', 'skill', { skill: 'standup' })))).toBe('Used skill standup (yours)');
+    expect(textOf(row(call('Skill', 'skill', { skill: 'standup' })))).toBe('Used standup (yours)');
     // Unknown, or no breakdown yet: no source is guessed.
-    expect(textOf(row(call('Skill', 'skill', { skill: 'review' })))).toBe('Used skill review');
+    expect(textOf(row(call('Skill', 'skill', { skill: 'review' })))).toBe('Used review');
     expect(textOf(row(call('Skill', 'skill', { skill: 'release-notes' }), sources(null)))).toBe(
-      'Used skill release-notes',
+      'Used release-notes',
     );
   });
 });
 
-describe('subagent blocks name the agent’s source (W3-02c)', () => {
+describe('agent steps name the agent’s source (W3-02c)', () => {
   it('a plugin’s agent by its name', () => {
-    const html = block(agent('issue-kit:triager'), sources(null));
-    expect(textOf(html)).toContain('Agent · triager Plugin issue-kit · Triage the flaky issues');
-    expect(html).toContain('data-agent-chip');
+    expect(textOf(block(agent('issue-kit:triager'), sources(null)))).toBe(
+      'Started Triage the flaky issues Plugin issue-kit',
+    );
   });
 
   it('a breakdown’s custom agent by its source, any other as built-in; nothing without one', () => {
-    expect(textOf(block(agent('reviewer')))).toContain('Agent · reviewer This project ·');
-    expect(textOf(block(agent('Explore')))).toContain('Agent · Explore Built-in ·');
-    const unknown = block(agent('Explore'), sources(null));
-    expect(unknown).not.toContain('data-agent-chip');
-    expect(textOf(unknown)).toContain('Agent · Explore · Triage the flaky issues');
+    expect(textOf(block(agent('reviewer')))).toBe('Started Triage the flaky issues This project');
+    expect(textOf(block(agent('Explore')))).toBe('Started Triage the flaky issues Built-in');
+    expect(textOf(block(agent('Explore'), sources(null)))).toBe('Started Triage the flaky issues');
   });
 });
 

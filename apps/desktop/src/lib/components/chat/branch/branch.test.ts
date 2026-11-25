@@ -1,5 +1,5 @@
-// W3-12: the parts of Branch chat that render (the lineage dividers, the sidebar glyph, Branch
-// from here on a bubble), and C5 for all of it: a branch runs under the chat's own account,
+// W3-12: the parts of Branch chat that render (the lineage dividers, Branch from here in a
+// bubble's menu), and C5 for all of it: a branch runs under the chat's own account,
 // and nothing in its UI offers, picks or names another one (source scan and markup).
 
 import type { Component } from 'svelte';
@@ -7,14 +7,15 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import UserBubble from '$lib/components/chat/rows/UserBubble.svelte';
-import LineageDivider from '$lib/components/chat/LineageDivider.svelte';
+import ChatDivider from '$lib/components/chat/rows/ChatDivider.svelte';
+import { chat as chatWords } from '$lib/i18n/en/chat';
 import { branch } from '$lib/i18n/en/branch';
-import type { LineageLink } from '$lib/runtime/types';
 import { REFUSAL_CODES, refusalOf } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import dialogSource from './BranchDialog.svelte?raw';
 import itemSource from './BranchItem.svelte?raw';
-import dividerSource from '../LineageDivider.svelte?raw';
+import dividerSource from '../rows/ChatDivider.svelte?raw';
+import bubbleSource from '../rows/UserBubble.svelte?raw';
 import storeSource from '$lib/stores/branch.svelte.ts?raw';
 import lineageSource from '$lib/chat/lineage.ts?raw';
 import lineageStoreSource from '$lib/stores/lineage.svelte.ts?raw';
@@ -33,65 +34,41 @@ const text = (html: string) =>
 const ACCOUNT_ACTIONS =
   /another account|other account|switch account|move to|continue in|use account|new chats use|add an account|add account|default for new chats/iu;
 
-const link = (patch: Partial<LineageLink> = {}): LineageLink => ({
+const branched = (patch: Record<string, unknown> = {}) => ({
+  kind: 'branched',
   sessionId: 'p1',
   title: 'Fix login bug',
   exists: true,
-  archived: false,
-  upToSeq: 12,
   at: Date.UTC(2026, 10, 22, 14, 3),
-  kind: 'branch',
   ...patch,
 });
 
 describe('lineage dividers (W3-12)', () => {
-  it('name the parent with Open, mark an archived one, and keep a stub for a deleted one', () => {
+  it('name the parent as a link to it, and keep a stub for a deleted one', () => {
     const opened: string[] = [];
-    const parent = show(LineageDivider, {
-      divider: { type: 'parent', link: link(), loading: false, error: null },
-      onOpen: (id: string) => opened.push(id),
-    });
-    expect(text(parent)).toContain('From “Fix login bug”');
-    expect(parent).toContain('aria-label="Open “Fix login bug”"');
+    const parent = show(ChatDivider, { divider: branched(), onOpen: (id: string) => opened.push(id) });
+    expect(text(parent)).toMatch(/^Branched from Fix login bug ?, /u);
     expect(parent).toContain('role="separator"');
-    const archived = show(LineageDivider, {
-      divider: {
-        type: 'parent',
-        link: link({ archived: true }),
-        loading: false,
-        error: null,
-      },
-    });
-    expect(text(archived)).toContain('From “Fix login bug” · archived');
-    expect(archived).not.toContain('<button');
-    const gone = show(LineageDivider, {
-      divider: { type: 'parent', link: link({ exists: false }), loading: false, error: null },
+    expect(parent).toContain('<button');
+    const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {} });
+    expect(text(gone)).toMatch(/^Branched from Fix login bug, /u);
+    expect(gone).not.toContain('<button');
+    const failed = show(ChatDivider, {
+      divider: { kind: 'parent', title: 'Fix login bug', error: 'database is locked' },
       onOpen: () => {},
     });
-    expect(text(gone)).toContain('Earlier messages were in “Fix login bug”, which was deleted.');
-    expect(gone).not.toContain('<button');
-    const loading = show(LineageDivider, {
-      divider: { type: 'parent', link: link(), loading: true, error: null },
-    });
-    expect(text(loading)).toContain('Reading the earlier messages…');
-    const failed = show(LineageDivider, {
-      divider: { type: 'parent', link: link(), loading: false, error: 'database is locked' },
-    });
-    expect(text(failed)).toContain('could not be read: database is locked');
-    const branched = show(LineageDivider, {
-      divider: { type: 'branched', at: Date.UTC(2026, 10, 22, 14, 3) },
-    });
-    expect(text(branched)).toMatch(/^Branched · /u);
+    expect(text(failed)).toContain('Fix login bug could not be read: database is locked');
     expect(opened).toEqual([]);
   });
 });
 
-describe('the sidebar glyph and Branch from here (W3-12)', () => {
-  it('offers Branch from here only on the bubble it is given to', () => {
+describe('Branch from here (W3-12)', () => {
+  it('is an item of the bubble’s menu, only where the bubble is given it', () => {
+    expect(bubbleSource).toMatch(
+      /\{#if onBranch\}\s*<ContextMenu\.Item onselect=\{onBranch\}>\{t\('user\.branch'\)\}/u,
+    );
     const item = new UserItem('k1', 1, 'try this', [], false);
-    const offered = show(UserBubble, { item, onBranch: () => {} });
-    expect(offered).toContain('aria-label="Branch from here"');
-    expect(show(UserBubble, { item })).not.toContain('Branch from here');
+    expect(show(UserBubble, { item, onBranch: () => {} })).toContain('try this');
   });
 });
 
@@ -99,7 +76,8 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
   const sources: Record<string, string> = {
     'BranchDialog.svelte': dialogSource,
     'BranchItem.svelte': itemSource,
-    'LineageDivider.svelte': dividerSource,
+    'ChatDivider.svelte': dividerSource,
+    'UserBubble.svelte': bubbleSource,
     'stores/branch.svelte.ts': storeSource,
     'stores/lineage.svelte.ts': lineageStoreSource,
     'chat/lineage.ts': lineageSource,
@@ -116,6 +94,8 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
   it('its words offer no account; the dialog names the chat’s own as text', () => {
     for (const [key, value] of Object.entries(branch.strings))
       expect(value, key).not.toMatch(ACCOUNT_ACTIONS);
+    for (const key of ['divider.branched', 'user.branch'] as const)
+      expect(chatWords.strings[key], key).not.toMatch(ACCOUNT_ACTIONS);
     expect(branch.strings['branch.dialog.account']).toBe('It runs under {account}, this chat’s account.');
     expect(dialogSource).toContain("t('branch.dialog.account', { account: prompt.account })");
   });

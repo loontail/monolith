@@ -144,7 +144,7 @@
             size="sm"
             variant="outline"
             disabled={busy}
-            onclick={() => sessions.endBackgroundWork(chat)}
+            onclick={() => void sessions.endBackgroundWork(chat)}
           >
             <Square />{t('refusal.action.stop')}
           </Button>

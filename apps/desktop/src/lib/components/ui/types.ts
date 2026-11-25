@@ -600,6 +600,21 @@ export interface ConfirmDialogProps {
   children?: Snippet;
 }
 
+export interface LightboxProps {
+  open: boolean;
+  /** What the picture is. */
+  label: string;
+  /** Its address; null while it is found. */
+  src: string | null;
+  /** Why there is none. */
+  failed?: string | undefined;
+  onprev?: (() => void) | undefined;
+  onnext?: (() => void) | undefined;
+  onclose: () => void;
+  /** What can be done with it: icon buttons. */
+  actions?: Snippet;
+}
+
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
   open: boolean;
   title: string;
@@ -919,6 +934,8 @@ export interface CodeBlockProps extends Plain {
   runs?: readonly (readonly { text: string; cls: string | null }[])[];
   /** Copies it; without it the block does. */
   oncopy?: () => void;
+  /** Under the code, inside the block. */
+  foot?: Snippet | undefined;
 }
 
 export type DiffLine =

@@ -215,7 +215,7 @@
           class="px-3 pt-1 text-caption text-muted hover:text-fg"
           onclick={() => (all = !all)}
         >
-          {all ? t('tool.showLess') : t('toolCard.patch.all', { count: rows.length })}
+          {all ? t('review.diff.less') : t('review.diff.all', { count: rows.length })}
         </button>
       {/if}
     </div>

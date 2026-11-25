@@ -7,6 +7,7 @@
   import GitFork from '@lucide/svelte/icons/git-fork';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { Textarea } from '$lib/components/ui';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { refusalOf } from '$lib/sessions/state';
@@ -52,14 +53,15 @@
       </div>
       <label class="mt-1 flex flex-col gap-1.5 text-label text-muted">
         {t('branch.dialog.message')}
-        <textarea
-          class="min-h-[84px] resize-y rounded-md border border-line-strong surface-card px-3 py-2 text-base leading-5 text-fg outline-none placeholder:text-faint focus-visible:border-fg disabled:opacity-60"
+        <Textarea
+          minHeight={84}
           placeholder={t('branch.dialog.placeholder')}
           maxlength={262144}
           disabled={prompt.busy}
           value={prompt.text}
           oninput={(e) => chatActions.editBranch(e.currentTarget.value)}
-          {onkeydown}></textarea>
+          {onkeydown}
+        />
       </label>
       {#if sends}
         <p class="text-caption leading-4 text-muted" data-branch-sends>

@@ -7,7 +7,8 @@ import { fileUrl, workspace } from '$lib/workspace';
 
 const roots = new Map<string, Promise<RootInfo | null>>();
 
-function attachmentsRoot(sessionId: string): Promise<RootInfo | null> {
+/** The folder of a chat's stored images, when it has one. */
+export function attachmentsRoot(sessionId: string): Promise<RootInfo | null> {
   let hit = roots.get(sessionId);
   if (!hit) {
     hit = workspace

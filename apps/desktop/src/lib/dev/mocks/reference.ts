@@ -638,6 +638,19 @@ function histories(world: MockWorld): void {
   const map = new Script(CHAT.working);
   firstTurn(map);
   workingTurn(map, world.now);
+  if (world.flags.has('chat-todos'))
+    map.todos([
+      ['Read the session runtime', 'Reading the session runtime', 'completed'],
+      ['Find every resize caller', 'Finding every resize caller', 'in_progress'],
+      ['Write down what each caller expects', 'Writing down what each caller expects', 'pending'],
+    ]);
+  if (world.flags.has('chat-queue'))
+    map.add(
+      'userPrompt',
+      { text: 'Also note which callers run on the UI thread.', attachments: [], queued: true },
+      400,
+      { itemId: `${map.id}-queued` },
+    );
   endNow(world, working, map);
 
   const decide = running(world, CHAT.decide);
@@ -659,26 +672,22 @@ function histories(world: MockWorld): void {
   const clamp = new Script(CHAT.done);
   firstTurn(clamp);
   clampTurn(clamp);
+  if (world.flags.has('chat-long')) longTurn(clamp);
   endNow(world, done, clamp);
 
   const limit = running(world, CHAT.limit);
   const migration = new Script(CHAT.limit);
   firstTurn(migration);
-  clampTurn(migration);
-  migration.user('Now update the docs.');
-  migration.status('working', 30);
-  const until = next(world.now, 21, 0);
-  migration.add('rateLimitUpdated', {
-    status: 'rejected',
-    resetsAt: until,
-    utilization: 1,
-    rateLimitType: 'five_hour',
-  });
-  migration.add('turnFailed', {
-    subtype: 'usage_limit',
-    message: 'You have reached your limit.',
-    interrupted: false,
-  });
+  if (world.flags.has('moved')) {
+    // The chat went on in the personal account after its first answer (accounts 6.6).
+    migration.add('accountMoved', { from: { name: 'Claude Work' }, to: { name: 'Claude Personal' } }, 60);
+    clampTurn(migration);
+  } else {
+    clampTurn(migration);
+    migration.user('Now update the docs.');
+    migration.status('working', 30);
+    failure(migration, world.now, failedCause(world));
+  }
   migration.status('idle', 30);
   endNow(world, limit, migration);
 
@@ -719,9 +728,89 @@ function histories(world: MockWorld): void {
   endNow(world, audit, nightly);
 }
 
+// ---- How a turn ends badly (chat.md 2.7; flag `chat-failed:<cause>`) ----
+
+/** What the CLI says, by the cause of a failed turn. */
+const SAYS: Readonly<Record<string, string>> = {
+  limit: 'You have reached your limit.',
+  auth: 'Your session has expired.',
+  overloaded: 'API Error: 529 Overloaded.',
+  contextFull: 'Prompt is too long.',
+  modelNotFound: 'There is no model claude-opus-5-5 for this account.',
+  network: 'API Error: Connection error.',
+  maxTurns: 'Reached the maximum number of turns (20).',
+  budget: 'Reached the budget of $5.00.',
+  start: 'No conversation found with session ID: 0b3f6d2e',
+  other: 'An unexpected error occurred.',
+};
+
+/** The cause `chat-failed:<cause>` names; a limit without it. */
+function failedCause(world: MockWorld): string {
+  const flag = [...world.flags].find((f) => f.startsWith('chat-failed:'));
+  return flag?.slice('chat-failed:'.length) || 'limit';
+}
+
+function failure(s: Script, now: number, cause: string): void {
+  if (cause === 'exit') {
+    s.add('processExited', {
+      exitCode: 3221225477,
+      stopRequested: false,
+      error: 'thread main panicked at crates/runtime/src/host.rs:212',
+    });
+    return;
+  }
+  if (cause === 'limit')
+    s.add('rateLimitUpdated', {
+      status: 'rejected',
+      resetsAt: next(now, 21, 0),
+      utilization: 1,
+      rateLimitType: 'five_hour',
+    });
+  s.add('turnFailed', {
+    subtype: cause === 'maxTurns' ? 'error_max_turns' : 'error_during_execution',
+    cause,
+    message: SAYS[cause] ?? SAYS.other ?? '',
+    ...(cause === 'limit' ? { limit: { resetsAt: next(now, 21, 0), window: 'five_hour' } } : {}),
+    ...(cause === 'start' ? { startupFailureReason: 'conversationNotFound' } : {}),
+    interrupted: false,
+  });
+}
+
+// ---- A long turn (flag `chat-long`): the steps of one line are rows of the list ----
+
+function longTurn(s: Script): void {
+  s.user('Check every caller of resize across the crates.');
+  s.status('working', 30);
+  for (let i = 0; i < 2_000; i++) {
+    const crate = ['runtime', 'pty', 'host', 'view'][i % 4] ?? 'runtime';
+    if (i % 3 === 0)
+      s.tool('Read', 'read', { file_path: file(`crates/${crate}/src/part_${i}.rs`) }, 'fn resize() {}', {
+        ms: 40,
+      });
+    else if (i % 3 === 1)
+      s.tool(
+        'Grep',
+        'search',
+        { pattern: `resize_${i}`, path: file(`crates/${crate}`) },
+        'part.rs:1:resize',
+        {
+          ms: 40,
+        },
+      );
+    else s.tool('Bash', 'bash', { command: `cargo check -p ${crate}` }, 'Finished', { ms: 40 });
+  }
+  s.text('Every caller now goes through `size_for`; none of them passes a size of its own.');
+  turnEnds(s, { ms: 412_000, contextTokens: 61_000, costUsd: 0.9 }, [[OPUS, 210_000]]);
+  s.status('idle', 30);
+}
+
 export const reference: MockArea = {
   flags: {
     ref: 'the world of the approved picture: its projects, accounts and chats in place of the demo ones',
+    moved: 'with ref: "Fix flaky migration" went on in the personal account after its first answer',
+    'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
+    'chat-todos': 'with ref: the working chat has a checklist that moves',
+    'chat-queue': 'with ref: a message waits in the working chat’s queue',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
@@ -732,6 +821,10 @@ export const reference: MockArea = {
     }));
     world.trusted = new Set(world.projects.map((p) => p.id));
     world.chats = CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
+    if (world.flags.has('moved')) {
+      const moved = world.chats.find((c) => c.id === CHAT.limit);
+      if (moved) moved.profileId = ACCOUNT.P;
+    }
     accounts(world);
     histories(world);
     // A result the user has not seen, and the files picked before, in the + menu's order.

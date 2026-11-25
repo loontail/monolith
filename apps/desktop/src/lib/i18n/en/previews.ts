@@ -1,10 +1,10 @@
-// English UI strings for the chat's previews (W3-06b): the preview tab's viewers, the path
-// menu and links, the rich tool cards, the `@` file picker and the document attachments.
+// English UI strings for the chat's previews (W3-06b): the preview tab's viewers, the path menu,
+// the `@` file picker and the document attachments.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'attachDoc.'], {
+export const previews = area(['preview.', 'paths.', 'mention.', 'attachDoc.'], {
   'preview.openAsText': 'Open as text',
   'preview.openWith': 'Open with',
   'preview.folder': 'This is a folder.',
@@ -48,7 +48,6 @@ export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'at
     'Monolith does not show this kind of file yet. Open it with its own app, or look at its bytes.',
   'preview.external.bytes': 'Show bytes',
 
-  'paths.hover': '{path} · click opens it, Ctrl+click keeps the tab, right click for more',
   'paths.menu.open': 'Open',
   'paths.menu.openKeep': 'Open and keep',
   'paths.menu.attach': 'Attach as context',
@@ -68,36 +67,6 @@ export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'at
   'paths.open.failed': 'The file could not be opened.',
   'paths.copied': 'Copied.',
   'paths.copyFailed': 'The clipboard could not be used.',
-
-  'toolCard.read.range': 'Lines {from}–{to}',
-  'toolCard.read.rangeOf': 'Lines {from}–{to} of {total}',
-  'toolCard.read.capped': 'cut at Claude’s read limit',
-  'toolCard.read.openAt': 'Open at line {line}',
-  'toolCard.read.all': 'Show all {count} lines',
-  'toolCard.read.notebook': 'Notebook · {count} cells',
-  'toolCard.read.unchanged': 'Unchanged since Claude last read it',
-  'toolCard.patch.created': 'new file',
-  'toolCard.patch.userModified': 'changed by you before it was applied',
-  'toolCard.patch.review': 'Review',
-  'toolCard.patch.open': 'Open',
-  'toolCard.patch.all': 'Show all {count} lines',
-  'toolCard.patch.cut': 'Only the start of this change was kept.',
-  'toolCard.git.commitOn': 'Commit {sha} on {branch}',
-  'toolCard.git.amended': 'amended',
-  'toolCard.git.pushed': 'Pushed',
-  'toolCard.git.pushedTo': 'Pushed {branch}',
-  'toolCard.git.pr': 'Pull request',
-  'toolCard.shell.interrupted': 'Interrupted',
-  'toolCard.shell.background': 'Runs in the background as {id}',
-  'toolCard.shell.persisted': 'Full output ({size}) kept by Claude Code at',
-  'toolCard.resources': 'Resources',
-  'toolCard.page': 'Page image {index}',
-  'toolCard.pdf.page': 'page {page}',
-  'toolCard.pdf.pages': 'pages {from}–{to}',
-  'toolCard.lightbox.open': 'Show larger',
-  'toolCard.lightbox.prev': 'Previous image',
-  'toolCard.lightbox.next': 'Next image',
-  'toolCard.lightbox.thumb': 'thumbnail (the original is not kept)',
 
   'mention.title': 'Files',
   'mention.empty': 'No matching files.',
