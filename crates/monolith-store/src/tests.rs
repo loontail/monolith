@@ -595,7 +595,7 @@ fn delete_session_cascades_to_events_interactions_and_search() -> TestResult {
     assert_eq!(count(&store, "SELECT count(*) FROM events WHERE session_id = 's1'"), 0);
     assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE session_id = 's1'"), 0);
     assert_eq!(count(&store, "SELECT count(*) FROM search_docs WHERE session_id = 's1'"), 0);
-    let hits = store.search("shared", 10)?;
+    let hits = store.search_chats("shared", 10)?;
     assert_eq!(hits.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s3"]);
     assert_eq!(store.open_interactions(None)?.len(), 1);
     assert_eq!(store.get_session(&sid("s1-child"))?.unwrap().parent_session_id, Some(sid("s1")));
@@ -826,18 +826,75 @@ fn search_finds_ranks_and_highlights() -> TestResult {
         index(&store, "s2", ts, text)?;
     }
 
-    let hits = store.search("login", 10)?;
-    assert_eq!(hits.len(), 2);
-    assert_eq!((hits[0].session_id.as_str(), hits[0].event_seq), ("s1", best));
-    assert!(hits[0].rank < hits[1].rank, "{hits:?}");
+    let hits = store.search_chats("login", 10)?;
+    assert_eq!(hits.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s1", "s3"]);
+    assert_eq!((hits[0].event_seq, hits[0].ts.0), (best, 1));
+    assert_eq!((&hits[0].kind, &hits[0].item_id), (&EventKind::UserPrompt, &None));
     assert!(hits[0].snippet.contains(&format!("{SNIPPET_MATCH_START}login{SNIPPET_MATCH_END}")), "{hits:?}");
-    assert_eq!(store.search("LOGIN", 10)?.len(), 2);
-    assert_eq!(store.search("refac", 10)?.len(), 1, "terms match as prefixes");
-    let both = store.search("login test", 10)?;
+    assert_eq!(store.search_chats("LOGIN", 10)?.len(), 2);
+    assert_eq!(store.search_chats("refac", 10)?.len(), 1, "terms match as prefixes");
+    let both = store.search_chats("login test", 10)?;
     assert_eq!(both.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s3"]);
-    assert_eq!(store.search("login", 1)?.len(), 1);
-    assert!(store.search("login", 0)?.is_empty());
-    assert!(store.search("nothing-like-this", 10)?.is_empty());
+    assert_eq!(store.search_chats("login", 1)?.len(), 1);
+    assert!(store.search_chats("login", 0)?.is_empty());
+    assert!(store.search_chats("nothing-like-this", 10)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn search_lists_a_chat_once_with_its_best_text() -> TestResult {
+    let store = seeded()?;
+    index(&store, "s1", 1, "The terminal is mentioned in passing in this longer answer about the build")?;
+    let mut answer = event("s1", 2, EventKind::TurnCompleted);
+    answer.item_id = Some(ItemId::new("msg-7"));
+    let best = store.append_event(&mut answer)?;
+    store.index_text(&sid("s1"), best, "Resize the terminal; the terminal keeps its size")?;
+    let mut archived = session("s2", "alpha", "p2", 2000);
+    archived.archived = true;
+    store.upsert_session(&archived)?;
+    let old = index(&store, "s2", 3, "terminal terminal")?;
+    // Of two equal texts the newer.
+    index(&store, "s3", 4, "one terminal")?;
+    let newer = index(&store, "s3", 5, "two terminal")?;
+
+    let hits = store.search_chats("term", 10)?;
+    let mut found: Vec<_> = hits.iter().map(|h| (h.session_id.as_str(), h.event_seq)).collect();
+    found.sort_unstable();
+    assert_eq!(found, [("s1", best), ("s2", old), ("s3", newer)], "archived chats too");
+    let hit = hits.iter().find(|h| h.session_id == sid("s1")).unwrap();
+    assert_eq!((&hit.kind, hit.ts.0), (&EventKind::TurnCompleted, 2));
+    assert_eq!(hit.item_id, Some(ItemId::new("msg-7")));
+    assert_eq!(hit.snippet.matches(SNIPPET_MATCH_START).count(), 2, "{hit:?}");
+    assert!(hits.iter().all(|h| h.snippet.contains(SNIPPET_MATCH_START)), "{hits:?}");
+    assert_eq!(store.search_chats("term", 2)?, hits[..2], "the best chats");
+    Ok(())
+}
+
+/// A word that every text has: the newest ones are ranked, each with its snippet, and the
+/// words beside it still find an old one.
+#[test]
+fn search_ranks_the_newest_of_very_many() -> TestResult {
+    let store = seeded()?;
+    let first = index(&store, "s2", 0, "every needle")?;
+    {
+        let mut conn = store.lock();
+        let tx = conn.transaction()?;
+        for n in 0..RANKED_TEXTS {
+            let id = if n % 2 == 0 { "s1" } else { "s3" };
+            let seq = insert_event(&tx, &event(id, n, EventKind::UserPrompt))?;
+            upsert_search_text(&tx, &sid(id), codec::to_i64(seq, "seq")?, "every text")?;
+        }
+        tx.commit()?;
+    }
+    let mut hits = store.search_chats("every", 10)?;
+    hits.sort_by(|a, b| a.session_id.as_str().cmp(b.session_id.as_str()));
+    assert_eq!(hits.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s1", "s3"]);
+    assert!(
+        hits.iter().all(|h| h.snippet == format!("{SNIPPET_MATCH_START}every{SNIPPET_MATCH_END} text")),
+        "{hits:?}"
+    );
+    let old = store.search_chats("every needle", 10)?;
+    assert_eq!(old.iter().map(|h| (h.session_id.as_str(), h.event_seq)).collect::<Vec<_>>(), [("s2", first)]);
     Ok(())
 }
 
@@ -899,18 +956,18 @@ fn search_survives_hostile_queries() -> TestResult {
         "\t\n",
     ];
     for query in hostile {
-        store.search(query, 10).map_err(|e| format!("{query:?}: {e}"))?;
+        store.search_chats(query, 10).map_err(|e| format!("{query:?}: {e}"))?;
     }
     // Operators and syntax are plain text.
-    assert_eq!(store.search("NEAR", 10)?.len(), 1);
-    assert_eq!(store.search("AND/OR/NOT", 10)?.len(), 1);
-    assert_eq!(store.search("\"cargo test\"", 10)?.len(), 1);
-    assert_eq!(store.search("(all)", 10)?.len(), 1);
-    assert_eq!(store.search("foo*bar", 10)?.len(), 1);
-    assert_eq!(store.search("^caret", 10)?.len(), 1);
-    assert_eq!(store.search("(Ошибка сборки)", 10)?.len(), 1);
+    assert_eq!(store.search_chats("NEAR", 10)?.len(), 1);
+    assert_eq!(store.search_chats("AND/OR/NOT", 10)?.len(), 1);
+    assert_eq!(store.search_chats("\"cargo test\"", 10)?.len(), 1);
+    assert_eq!(store.search_chats("(all)", 10)?.len(), 1);
+    assert_eq!(store.search_chats("foo*bar", 10)?.len(), 1);
+    assert_eq!(store.search_chats("^caret", 10)?.len(), 1);
+    assert_eq!(store.search_chats("(Ошибка сборки)", 10)?.len(), 1);
     // OR is a word to find, not an operator: as an operator this would match.
-    assert!(store.search("cargo OR absentword", 10)?.is_empty());
+    assert!(store.search_chats("cargo OR absentword", 10)?.is_empty());
     Ok(())
 }
 
@@ -921,12 +978,12 @@ fn fts_syntax_errors_are_recognized_for_the_fallback() -> TestResult {
     let conn = store.lock();
     let mut stmt = conn.prepare_cached(SEARCH_SQL)?;
     for refused in ["\"unterminated", "hello AND", "NEAR(", "(hello", "nosuchcolumn:hello", "NEAR(hello world, x)"] {
-        match query_search(&mut stmt, refused, 10) {
+        match query_search(&mut stmt, refused) {
             Err(err) => assert!(is_match_refused(&err), "{refused}: {err}"),
-            Ok(rows) => panic!("{refused}: expected FTS5 to refuse it, got {rows:?}"),
+            Ok(rows) => panic!("{refused}: expected FTS5 to refuse it, got {} rows", rows.len()),
         }
     }
-    assert_eq!(query_search(&mut stmt, "\"hello world\"", 10)?.len(), 1);
+    assert_eq!(query_search(&mut stmt, "\"hello world\"")?.len(), 1);
     Ok(())
 }
 
@@ -935,11 +992,11 @@ fn search_folds_cyrillic_case() -> TestResult {
     let store = seeded()?;
     index(&store, "s3", 1, "Привет, мир! Ошибка сборки в модуле Ёлка")?;
     for query in ["привет", "ПРИВЕТ", "ошиб", "сборки модуле", "ёлка", "ЁЛКА"] {
-        assert_eq!(store.search(query, 10)?.len(), 1, "{query}");
+        assert_eq!(store.search_chats(query, 10)?.len(), 1, "{query}");
     }
-    let hit = &store.search("привет", 10)?[0];
+    let hit = &store.search_chats("привет", 10)?[0];
     assert!(hit.snippet.contains(&format!("{SNIPPET_MATCH_START}Привет{SNIPPET_MATCH_END}")), "{hit:?}");
-    assert!(store.search("пока", 10)?.is_empty());
+    assert!(store.search_chats("пока", 10)?.is_empty());
     Ok(())
 }
 
@@ -948,17 +1005,17 @@ fn index_text_replaces_strips_markers_and_needs_the_event() -> TestResult {
     let store = seeded()?;
     let seq = index(&store, "s1", 1, "first draft")?;
     store.index_text(&sid("s1"), seq, "second version")?;
-    assert!(store.search("first", 10)?.is_empty());
-    assert_eq!(store.search("second", 10)?.len(), 1);
+    assert!(store.search_chats("first", 10)?.is_empty());
+    assert_eq!(store.search_chats("second", 10)?.len(), 1);
     assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 1);
 
     store.index_text(&sid("s1"), seq, "pre\u{2}fake\u{3} marker")?;
-    let hit = &store.search("marker", 10)?[0];
+    let hit = &store.search_chats("marker", 10)?[0];
     assert_eq!(hit.snippet.matches(SNIPPET_MATCH_START).count(), 1, "{hit:?}");
-    assert_eq!(store.search("prefake", 10)?.len(), 1);
+    assert_eq!(store.search_chats("prefake", 10)?.len(), 1);
 
     store.index_text(&sid("s1"), seq, "  \n ")?;
-    assert!(store.search("marker", 10)?.is_empty());
+    assert!(store.search_chats("marker", 10)?.is_empty());
     assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 0);
 
     assert!(matches!(store.index_text(&sid("s1"), 999, "x"), Err(StoreError::NotFound(_))));
@@ -984,10 +1041,11 @@ fn purge_respects_profile_and_time_and_never_reuses_seqs() -> TestResult {
     assert_eq!(store.events_after(&sid("s1"), 0, 10)?.iter().map(|e| e.ts.0).collect::<Vec<_>>(), [300]);
     assert!(store.events_after(&sid("s2"), 0, 10)?.is_empty());
     assert_eq!(store.events_after(&sid("s3"), 0, 10)?.len(), 2);
-    let mut found: Vec<String> = store.search("note", 10)?.into_iter().map(|h| h.snippet).collect();
-    found.sort();
-    assert_eq!(found.len(), 3, "{found:?}");
-    assert!(found.iter().all(|s| !s.contains("s1 at 100") && !s.contains("s2 at 150")), "{found:?}");
+    assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 3);
+    let mut found: Vec<_> = store.search_chats("note", 10)?.into_iter().map(|h| h.session_id).collect();
+    found.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(found, [sid("s1"), sid("s3")]);
+    assert!(store.search_chats("note 150", 10)?.is_empty());
     assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3, "interactions are newer than 250");
 
     let tomorrow = Timestamp(codec::now_ms() + 86_400_000);
@@ -1055,7 +1113,7 @@ fn a_kind_is_capped_to_its_newest_events() -> TestResult {
     assert_eq!(store.cap_kind(&sid("s1"), &EventKind::Other("hookRun".into()), 1)?, 0, "another kind");
     assert_eq!(keep(0)?, 3);
     assert_eq!(seqs("s1")?, [1, 2, 8, 9]);
-    assert_eq!(store.search("stays", 10)?.len(), 1);
+    assert_eq!(store.search_chats("stays", 10)?.len(), 1);
     // The numbering goes on.
     assert_eq!(store.append_event(&mut event("s1", 10, EventKind::HookRun))?, 10);
     assert_eq!(store.last_seq(&sid("s1"))?, Some(10));
@@ -1109,13 +1167,9 @@ fn synthetic_text(rng: &mut Lcg, session: usize, event: usize, words: usize) -> 
     out.join(" ")
 }
 
-#[test]
-fn search_over_1000_sessions_is_fast() -> TestResult {
-    const SESSIONS: usize = 1000;
-    const EVENTS: usize = 10;
-    const WORDS: usize = 40;
-    let dir = tempfile::tempdir()?;
-    let store = Store::open(&dir.path().join("perf.sqlite"))?;
+/// A database of `sessions` chats of two accounts, each with `events` indexed texts.
+fn indexed(dir: &Path, sessions: usize, events: usize, words: usize) -> Result<Store> {
+    let store = Store::open(&dir.join("perf.sqlite"))?;
     store.upsert_profile(&profile("alpha", "Work", 1))?;
     store.upsert_profile(&profile("beta", "Home", 2))?;
     store.upsert_project(&project("p1", r"C:\work\repo"))?;
@@ -1125,46 +1179,61 @@ fn search_over_1000_sessions_is_fast() -> TestResult {
         let mut conn = store.lock();
         let tx = conn.transaction()?;
         let mut rng = Lcg(42);
-        for s in 0..SESSIONS {
+        for s in 0..sessions {
             let id = format!("s{s}");
             let owner = if s % 2 == 0 { "alpha" } else { "beta" };
             write_session(&tx, &session(&id, owner, "p1", s as i64))?;
-            for e in 0..EVENTS {
-                let ev = event(&id, (s * EVENTS + e) as i64, EventKind::AgentText);
+            for e in 0..events {
+                let ev = event(&id, (s * events + e) as i64, EventKind::AgentText);
                 let seq = insert_event(&tx, &ev)?;
                 upsert_search_text(
                     &tx,
                     &ev.session_id,
                     codec::to_i64(seq, "seq")?,
-                    &synthetic_text(&mut rng, s, e, WORDS),
+                    &synthetic_text(&mut rng, s, e, words),
                 )?;
             }
         }
         tx.commit()?;
     }
-    eprintln!("perf: indexed {} events of {SESSIONS} sessions in {:?}", SESSIONS * EVENTS, started.elapsed());
+    eprintln!("perf: indexed {} events of {sessions} sessions in {:?}", sessions * events, started.elapsed());
+    store.search_chats("warmup", 50)?;
+    Ok(store)
+}
 
-    store.search("warmup", 50)?;
-    for (query, expect_hits) in [
-        ("error", Some(50)),
-        ("fix login", Some(50)),
-        ("uniq500x5", Some(1)),
-        ("ошибка", Some(50)),
-        ("e", None),
-        ("ka", None),
-        ("kalomi", None),
-        ("absent", Some(0)),
-        ("NEAR(error login)", None),
-    ] {
+/// Every query within `most`; the number is what it finds, where the texts say so.
+fn assert_fast(store: &Store, queries: &[(&str, Option<usize>)], most: Duration) -> TestResult {
+    for (query, expected) in queries {
         let t = Instant::now();
-        let hits = store.search(query, 50)?;
+        let hits = store.search_chats(query, 50)?;
         let took = t.elapsed();
         eprintln!("perf: search {query:?} -> {} hits in {took:?}", hits.len());
-        if let Some(expected) = expect_hits {
-            assert_eq!(hits.len(), expected, "{query}");
+        if let Some(expected) = expected {
+            assert_eq!(hits.len(), *expected, "{query}");
         }
-        assert!(took < Duration::from_millis(200), "search {query:?} took {took:?}");
+        assert!(took < most, "search {query:?} took {took:?}");
     }
+    Ok(())
+}
+
+const QUERIES: [(&str, Option<usize>); 9] = [
+    ("error", Some(50)),
+    ("fix login", Some(50)),
+    ("uniq500x5", Some(1)),
+    ("ошибка", Some(50)),
+    ("e", None),
+    ("ka", None),
+    ("kalomi", None),
+    ("absent", Some(0)),
+    ("NEAR(error login)", None),
+];
+
+#[test]
+fn search_over_1000_sessions_is_fast() -> TestResult {
+    const SESSIONS: usize = 1000;
+    let dir = tempfile::tempdir()?;
+    let store = indexed(dir.path(), SESSIONS, 10, 40)?;
+    assert_fast(&store, &QUERIES, Duration::from_millis(200))?;
 
     let t = Instant::now();
     let rows = store.list_sessions(&SessionFilter::default())?;
@@ -1173,6 +1242,18 @@ fn search_over_1000_sessions_is_fast() -> TestResult {
     assert_eq!(rows.len(), SESSIONS);
     assert!(took < Duration::from_millis(200), "list_sessions took {took:?}");
     Ok(())
+}
+
+/// Search (shell.md 2.9): while a word is typed, also its first letters and the words that are
+/// everywhere. Run with `cargo test -p monolith-store -- --ignored --nocapture`.
+#[test]
+#[ignore = "indexes 100,000 texts"]
+fn search_over_100_000_texts_is_fast() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let store = indexed(dir.path(), 2000, 50, 80)?;
+    let typed =
+        [("l", None), ("lo", None), ("log", None), ("login e", None), ("t e s", None), ("error login test", None)];
+    assert_fast(&store, &[&QUERIES[..], &typed[..]].concat(), Duration::from_millis(100))
 }
 
 fn worktree(id: &str, project: &str, path: &str, created: i64) -> Worktree {
