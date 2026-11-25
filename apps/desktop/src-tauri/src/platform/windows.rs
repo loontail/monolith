@@ -1,4 +1,4 @@
-//! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, opening
+//! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, plain files, opening
 //! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
 //! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
 //! AppUserModelID lookups of the WebView2 guard (webview_env.rs), the two registry values that
@@ -8,6 +8,7 @@
 use std::ffi::{OsString, c_void};
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 
@@ -25,7 +26,7 @@ use windows::Win32::Security::{
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, SECURITY_MAX_SID_SIZE,
     SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid,
 };
-use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+use windows::Win32::Storage::FileSystem::{FILE_ALL_ACCESS, FILE_ATTRIBUTE_REPARSE_POINT};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize,
@@ -236,6 +237,13 @@ pub fn is_protected(dir: &Path) -> io::Result<bool> {
         }
     }
     Ok(seen_user && seen_system)
+}
+
+/// A regular file that is no link: not a reparse point of any kind (also not one of the Store's
+/// execution aliases).
+pub fn is_plain_file(path: &Path) -> bool {
+    let link = |meta: &std::fs::Metadata| meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && !link(&meta))
 }
 
 /// The user's non-roaming LocalAppData folder (FOLDERID_LocalAppData).

@@ -45,7 +45,7 @@ export interface LibraryDeps {
 }
 
 export class LibraryStore {
-  /** The account whose library is on screen (Settings › Accounts › <account> › Extensions). */
+  /** The account whose library is on screen (Settings › Tools). */
   profileId = $state<ProfileId | null>(null);
   projectId = $state<ProjectId | null>(null);
   tab = $state<LibraryTab>('library');

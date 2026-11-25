@@ -14,7 +14,7 @@ export const session = area(['session.', 'refusal.'], {
 
   'refusal.action.signIn': 'Sign in',
   'refusal.action.retry': 'Try again',
-  'refusal.action.openCli': 'Open Command line settings',
+  'refusal.action.openCli': 'Open Settings › About',
   'refusal.action.stop': 'Stop',
   'refusal.backgroundWork.title': 'Claude Code is finishing background work',
   'refusal.backgroundWork.body':

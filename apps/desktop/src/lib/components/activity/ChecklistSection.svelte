@@ -1,15 +1,15 @@
 <script lang="ts">
   // The Activity tab's Checklist section (W3-01c): Claude's latest checklist, with the task
   // tools' ids ("#1 Fix the bug") and its progress. Claude Code offers the task tools on
-  // Opus 5.5 only with an opt-in, which Monolith sets only while the account's "Show
-  // Claude's checklist" switch is on (D7 (3), L17; Settings › Accounts). So an empty list is
+  // Opus 5.5 only with an opt-in, which Monolith sets only while the setting "Checklist" is on
+  // (Settings › General). So an empty list is
   // normal (amendments HOOK-89): with the switch off the section says where to turn it on;
   // with it on but the process started before, that it applies when the chat starts next.
   // TodoWrite lists (older models) show here too, without ids.
   import Settings from '@lucide/svelte/icons/settings';
   import type { Todo } from '$lib/chat/events';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { accounts, app, ui } from '$lib/stores';
+  import { settings, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import TodoCard from '../chat/TodoCard.svelte';
 
@@ -17,12 +17,10 @@
   const t = i18n.t;
 
   let done = $derived(todos.filter((x) => x.status === 'completed').length);
-  let profileId = $derived(app.chat(session.id)?.session.profileId ?? null);
-  let switchOn = $derived(profileId ? (accounts.view(profileId)?.features.checklist ?? null) : null);
   let hint = $derived.by((): 'off' | 'nextStart' | null => {
-    if (todos.length > 0 || switchOn === null) return null;
-    if (!switchOn) return 'off';
-    // On for the account, but the running process started without the task tools.
+    if (todos.length > 0) return null;
+    if (!settings.get('chat.checklist')) return 'off';
+    // On, but the running process started without the task tools.
     return session.running && session.parts.activity.taskTools === false ? 'nextStart' : null;
   });
 </script>
@@ -51,7 +49,7 @@
             type="button"
             class="flex h-6 shrink-0 items-center gap-1 rounded-sm border border-line-strong px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
             data-checklist-settings
-            onclick={() => ui.openSettings('accounts')}
+            onclick={() => ui.openSettings('general', { row: 'checklist' })}
           >
             <Settings class="size-3" />{t('activity.checklist.openSettings')}
           </button>

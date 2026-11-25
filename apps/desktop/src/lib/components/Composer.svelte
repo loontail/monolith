@@ -22,7 +22,8 @@
   import { untrack } from 'svelte';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { composerProject } from '$lib/chats';
-  import { modelLabel, modelOffered } from '$lib/chat/models';
+  import { findModel, modelLabel, modelOffered } from '$lib/chat/models';
+  import { startMode } from '$lib/chat/startMode';
   import { i18n } from '$lib/i18n/index.svelte';
   import { rowSignIn } from '$lib/accounts/model';
   import {
@@ -53,15 +54,10 @@
   // W3-06b: the `@` picker lists the chosen project's folder.
   let homeMentions = $derived(project ? projectMentions(project.id) : null);
   // The chat's account (W3-04): the draft's pick, the project default, the longest folder
-  // rule, the project's latest chat, the global default, the first signed-in account. A
-  // removed account is never chosen; a signed-out one stays and reads "Sign in".
+  // rule, the project's latest chat, the first signed-in account. A removed account is never
+  // chosen; a signed-out one stays and reads "Sign in".
   let inputs = $derived(
-    accounts.inputs(
-      home.accountPick,
-      project ? { id: project.id, path: project.path } : null,
-      app.sessions,
-      settings.defaultProfile,
-    ),
+    accounts.inputs(home.accountPick, project ? { id: project.id, path: project.path } : null, app.sessions),
   );
   let resolved = $derived(accounts.resolve(inputs));
   let account = $derived(resolved?.view ?? null);
@@ -101,15 +97,19 @@
     void policy.ensure(profile?.id ?? null, project?.id ?? null);
   });
   let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, project?.id ?? null));
+  // The draft's pick, else the mode of Settings, General.
   let mode = $derived(
-    autoPolicy && options.permissionMode === 'auto' ? 'default' : (options.permissionMode ?? 'default'),
+    startMode(options.permissionMode, settings.get('chat.defaultPermission'), {
+      policyOff: autoPolicy,
+      model: findModel(catalog, options.model, null),
+    }),
   );
 
   /** The user's Send: start the chat, then its first message (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
     const projectId = project.id;
-    const request = home.draftRequest(projectId, profile.id, (id) => ui.openChat(id, projectId));
+    const request = home.draftRequest(projectId, profile.id, mode, (id) => ui.openChat(id, projectId));
     if (worktrees.wants(projectId)) void worktrees.begin(request);
     else void sessions.start(request);
   }

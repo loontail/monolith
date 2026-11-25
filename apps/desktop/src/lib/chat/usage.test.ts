@@ -14,7 +14,7 @@ import AssistantText from '$lib/components/chat/rows/AssistantText.svelte';
 import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextRing from '$lib/components/usage/ContextRing.svelte';
-import { sessions, settings } from '$lib/stores';
+import { sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chatEvent, contextReportOf, type ChatEvent, type RateLimit } from './events';
 import { ChatTimeline, TextItem, TurnItem } from './timeline.svelte';
@@ -370,20 +370,12 @@ describe('turn footer', () => {
       'ok',
     );
 
-  it('shows tokens in, out and thinking; the cost is hidden by default', () => {
-    expect(settings.showCostEstimate).toBe(false);
+  it('shows tokens in, out and thinking, and no cost', () => {
     const html = render(TurnFooter, { props: { item: item() } }).body;
     expect(html).toContain('140 in · 300 out');
     expect(html).toContain('120 thinking');
     expect(html).not.toContain('$0.31');
     expect(html).not.toContain('data-turn-cost');
-  });
-
-  it('shows the cost with its label when the setting is on', () => {
-    settings.showCostEstimate = true;
-    const html = render(TurnFooter, { props: { item: item() } }).body;
-    settings.showCostEstimate = false;
-    expect(html).toContain('$0.31 API estimate');
   });
 });
 

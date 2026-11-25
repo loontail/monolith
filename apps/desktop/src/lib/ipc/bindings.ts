@@ -16,10 +16,11 @@ export const commands = {
 	 *  ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
 	 */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
+	/**  Every whitelisted setting that has a value, in one read at the app's start ([`settings_get`]). */
+	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
-	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-	 *  chat needs you") at once.
+	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
+	 *  from their next start on, the tray and the taskbar count at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
@@ -50,10 +51,31 @@ export const commands = {
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**
+	 *  Opens Explorer on the folder of the chats and settings (Settings, About). Only the user looks
+	 *  into it: nothing of it is listed or opened in the app.
+	 */
+	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
+	/**
+	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
+	 *  opens it as a file tab.
+	 */
+	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
+	/**
 	 *  Shows the native folder picker, modal to the calling window. Returns the chosen
 	 *  folder, or null when the user cancels. Nothing is recorded until `project_add`.
 	 */
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
+	/**
+	 *  The programs of Settings, About, in their order. Asked again each time the page opens; it starts
+	 *  nothing but `--version`.
+	 */
+	programsStatus: (options?: InvokeOptions) => typedError<ProgramRow_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("programs_status", undefined, options)),
+	/**
+	 *  Asks the build's feed for the newest version, the user's click on "Check for updates": one
+	 *  request. Refused before any request: `noFeed`, `devCdpActive`. Failed: `offline` (no answer, and
+	 *  why), `badFeed` (an answer that is not a feed's).
+	 */
+	appUpdateCheck: (options?: InvokeOptions) => typedError<UpdateInfo, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
 	/**  Bridge, pseudo console, running sessions and runtime warnings. */
@@ -99,12 +121,6 @@ export const commands = {
 	profileAdoptDefault: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default", { label, color }, options)),
 	/**  Renames or recolours a profile. */
 	profileUpdate: (profileId: ProfileId, label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_update", { profileId, label, color }, options)),
-	/**
-	 *  Turns one of the profile's feature switches on or off (the user's click in Settings ›
-	 *  Accounts). "Show Claude's checklist" applies from each chat's next start; running chats
-	 *  keep what they started with. Refused with `profileRemoved` for a removed profile.
-	 */
-	profileSetFeature: (profileId: ProfileId, feature: ProfileFeature, on: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_feature", { profileId, feature, on }, options)),
 	/**
 	 *  Logs the profile out with `claude auth logout` (the user's click). The CLI also
 	 *  removes the profile's MCP logins and plugin secrets; the UI says so first.
@@ -573,11 +589,11 @@ export const commands = {
 	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
 	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  (`null`). Only the user's click calls it.
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
-	 *  Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+	 *  Replaces the folder rules (Settings › AI accounts › Folder rules). Refused with `badPattern`,
 	 *  `duplicatePattern` or `profileRemoved`; nothing is saved then.
 	 */
 	accountRulesSet: (rules: FolderRule_Deserialize[], options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_rules_set", { rules }, options)),
@@ -784,7 +800,7 @@ export const commands = {
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
 	/**
-	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
 	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
@@ -1039,10 +1055,10 @@ export const commands = {
 	/**  Back, forward, reload or stop. */
 	browserHistory: (tab: TabId, action: HistoryAction, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_history", { tab, action }, options)),
 	/**
-	 *  Puts the pane at `rect` (CSS pixels in the window) and shows `active` there; null for
-	 *  either hides it. The rectangle is cut to the window.
+	 *  Puts the pane at `rect` (CSS pixels in the window), without `holes`, and shows `active` there;
+	 *  null for either hides it. The rectangle is cut to the window.
 	 */
-	browserPlace: (rect: PaneRect | null, active: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active }, options)),
+	browserPlace: (rect: PaneRect_Deserialize | null, active: TabId | null, holes: PaneHole_Deserialize[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active, holes }, options)),
 	/**
 	 *  Moves the keyboard focus into a tab's page, or (null) back to the app's own UI: the user's
 	 *  action in the pane's UI, or a chord of the app's pressed in a page.
@@ -1050,8 +1066,22 @@ export const commands = {
 	browserFocus: (tab: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
 	/**  The app's own chords while a page has the focus, as the user bound them (Settings, Keyboard). */
 	browserSetChords: (chords: Chord[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_chords", { chords }, options)),
+	/**  The colours pages are asked for: the app's theme, or the system's. */
+	browserSetTheme: (scheme: ColorScheme, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_theme", { scheme }, options)),
+	/**
+	 *  Whether a link's address may open in the pane; a refused one comes back as a `blocked…` code.
+	 *  Nothing opens.
+	 */
+	browserCheck: (address: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_check", { address }, options)),
 	/**  Answers what a page asks: the user's click in the pane's own UI. */
 	browserAnswer: (tab: TabId, prompt: PromptId, answer: Answer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_answer", { tab, prompt, answer }, options)),
+	/**
+	 *  Looks for a text in a tab's page, or goes on to the next or previous match. What it found comes
+	 *  as an event.
+	 */
+	browserFind: (tab: TabId, request: FindRequest, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_find", { tab, request }, options)),
+	/**  Zooms a tab's page and its site's other pages. Returns what it is now, in percent. */
+	browserZoom: (tab: TabId, percent: number, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("browser_zoom", { tab, percent }, options)),
 	/**
 	 *  A picture of a tab as a `data:` address (PNG): what stands in for the pane while the app
 	 *  shows something over it.
@@ -1097,6 +1127,11 @@ export const commands = {
 	 *  cache and the sites' answers go.
 	 */
 	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
+	/**
+	 *  The servers of the user's projects that run now, at most eight: those of the project in view
+	 *  first. Nothing is sent to any of them.
+	 */
+	browserLocalServers: (project: ProjectId | null, options?: InvokeOptions) => typedError<LocalServer[], CommandError_Serialize>(__TAURI_INVOKE("browser_local_servers", { project }, options)),
 };
 
 /** Events */
@@ -1180,14 +1215,14 @@ export type AccountMeta_Serialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Deserialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1197,8 +1232,8 @@ export type AccountSettings_Deserialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Serialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1263,6 +1298,10 @@ export type AppInfo_Deserialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
 export type AppInfo_Serialize = {
@@ -1274,18 +1313,31 @@ export type AppInfo_Serialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Deserialize = {
 	code: WarningCode,
 	detail?: string | null,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Serialize = {
 	code: WarningCode,
 	detail: string | null,
@@ -2021,8 +2073,7 @@ export type CliInfo_Deserialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2044,8 +2095,7 @@ export type CliInfo_Serialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -2060,6 +2110,11 @@ export type CloseReason =
 "page" | 
 /**  The identity's browser process ended. */
 "browserEnded";
+
+/**  Which colours a page that has both is asked for. */
+export type ColorScheme = 
+/**  As the system has it. */
+"auto" | "light" | "dark";
 
 /**
  *  The error of every runtime command. `code` is stable (e.g. "identityMismatch",
@@ -2632,6 +2687,16 @@ export type EngineCapabilities = {
 	smartScreen: boolean,
 	/**  The runtime's own downloads (certificate and filter lists) can be turned off. */
 	runtimeServices: boolean,
+	/**  Find in page. */
+	find: boolean,
+	/**  Zoom, per site and identity. */
+	zoom: boolean,
+	/**  Holes in the pane: what the host draws there is seen over a live page. */
+	cutouts: boolean,
+	/**  The engine's own context menu, with what a page may offer. */
+	contextMenu: boolean,
+	/**  The servers on this machine can be listed ([`crate::listeners`]). */
+	localServers: boolean,
 	/**
 	 *  Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
 	 *  on session-local sites, an isolated script world.
@@ -2661,6 +2726,14 @@ export type EngineEvent_Deserialize =
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
 { kind: "focused"; tab: TabId } | 
+/**  The page lost the keyboard focus. */
+{ kind: "blurred"; tab: TabId } | 
+/**
+ *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
+ *  0: none). `text` is what the host asked for, as it asked (empty: nothing is looked for), so
+ *  that what is said of an earlier text is told apart.
+ */
+{ kind: "find"; tab: TabId; text: string; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Deserialize } | 
 /**  The question is gone: answered, or its page was left. */
@@ -2685,6 +2758,14 @@ export type EngineEvent_Serialize =
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
 { kind: "focused"; tab: TabId } | 
+/**  The page lost the keyboard focus. */
+{ kind: "blurred"; tab: TabId } | 
+/**
+ *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
+ *  0: none). `text` is what the host asked for, as it asked (empty: nothing is looked for), so
+ *  that what is said of an earlier text is told apart.
+ */
+{ kind: "find"; tab: TabId; text: string; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Serialize } | 
 /**  The question is gone: answered, or its page was left. */
@@ -3078,6 +3159,13 @@ export type FileVersion_Serialize = {
 	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
 	sha256: string | null,
 };
+
+/**  Find in page. */
+export type FindRequest = 
+/**  Looks for `text` and goes to the first match (an empty one ends the search). */
+{ kind: "start"; text: string } | { kind: "next" } | { kind: "previous" } | 
+/**  Nothing is marked any more. */
+{ kind: "stop" };
 
 /**
  *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
@@ -4922,6 +5010,12 @@ export type LocalRef_Serialize = {
 	worktree: string | null,
 };
 
+/**  A server of a project. */
+export type LocalServer = {
+	port: number,
+	project: ProjectId,
+};
+
 /**  The repository of a file. */
 export type Located = { kind: "found"; repo: string; path: string } | { kind: "state"; folder: FolderState };
 
@@ -5537,10 +5631,10 @@ export type OptionsSaved_Serialize = {
 	message: string,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Deserialize = {
 	platform: string,
 	catalogReviewed: string,
@@ -5552,7 +5646,7 @@ export type Overview_Deserialize = {
 	diskUse: number,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  Everything Settings › Editor and terminal shows. Reading it makes no request. */
 export type Overview_Serialize = {
 	platform: string,
 	catalogReviewed: string,
@@ -5564,8 +5658,60 @@ export type Overview_Serialize = {
 	diskUse: number,
 };
 
-/**  The pane's rectangle in the window, in CSS pixels. */
-export type PaneRect = {
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole = PaneHole_Serialize | PaneHole_Deserialize;
+
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole_Deserialize = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**  Of its corners. */
+	radius: number | null,
+};
+
+/**
+ *  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. One with
+ *  a measure that is no number is left out of the holes, not the pane out of its place.
+ */
+export type PaneHole_Serialize = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**  Of its corners. */
+	radius: number | null,
+};
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect = PaneRect_Serialize | PaneRect_Deserialize;
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect_Deserialize = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+/**
+ *  The pane's rectangle in the window, in CSS pixels. One with a measure that is no number is no
+ *  place: the pane hides.
+ */
+export type PaneRect_Serialize = {
 	x: number | null,
 	y: number | null,
 	width: number | null,
@@ -5676,15 +5822,15 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
 };
@@ -6046,41 +6192,6 @@ export type PreviewNoteCode =
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
-/**  A feature switch the user can set per profile ([`profile_set_feature`]). */
-export type ProfileFeature = "checklist";
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures = ProfileFeatures_Serialize | ProfileFeatures_Deserialize;
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Deserialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist?: boolean,
-};
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Serialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist: boolean,
-};
-
 /**
  *  A Monolith profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
  *  adopted default login.
@@ -6138,8 +6249,6 @@ export type ProfileView_Deserialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Deserialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Deserialize,
 };
 
 /**  One profile as the UI shows it. */
@@ -6175,8 +6284,6 @@ export type ProfileView_Serialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Serialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Serialize,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -6215,7 +6322,54 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type ProgramId = "claude" | "git" | "gh" | "glab";
+
 export type ProgramKind = "hook" | "config";
+
+export type ProgramRow = ProgramRow_Serialize | ProgramRow_Deserialize;
+
+export type ProgramRow_Deserialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version?: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required?: string | null,
+	path?: string | null,
+	/**  Why it cannot be used, where the state does not say it already. */
+	problem?: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+	/**  Monolith's browser may show `page`: never a page of an AI vendor, which it refuses. */
+	pane: boolean,
+};
+
+export type ProgramRow_Serialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required: string | null,
+	path: string | null,
+	/**  Why it cannot be used, where the state does not say it already. */
+	problem: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+	/**  Monolith's browser may show `page`: never a page of an AI vendor, which it refuses. */
+	pane: boolean,
+};
+
+export type ProgramState = "ok" | 
+/**  Not found. */
+"missing" | 
+/**  Found, but older than `required`. */
+"old" | 
+/**  Found, but it does not say its version. */
+"silent" | 
+/**
+ *  Found or looked for, and not usable for a reason other than its version: `problem` says
+ *  which.
+ */
+"failed";
 
 export type Progress = {
 	phase: Phase,
@@ -6469,7 +6623,7 @@ export type RefsView_Serialize = {
 };
 
 /**  What a page asked for and did not get. */
-export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
+export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs" | "sensors" | "fileAccess" | "localFonts" | "midi" | "windowPlacement" | "autoplay";
 
 /**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
 export type RefusedRoot = {
@@ -7278,10 +7432,16 @@ export type RuntimeView_Serialize = {
 	ready: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "relayMissing", "relayNotInstalled",
@@ -7294,7 +7454,10 @@ export type RuntimeWarning_Deserialize = {
 	detail?: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "relayMissing", "relayNotInstalled",
@@ -7751,21 +7914,30 @@ export type SettingKey =
  */
 "ui.keymap" | 
 /**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
+ *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
+ *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
  */
-"ui.defaultProfile" | 
+"chat.defaultPermission" | 
 /**
- *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+ *  "Thinking summaries": `false` (the default) or `true`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
 "chat.thinkingSummaries" | 
 /**
- *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
- *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
+ *  "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
+ *  task tools while it is on.
  */
-"chat.showCostEstimate" | 
+"chat.checklist" | 
+/**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
+"chat.archiveAfterDays" | 
+/**
+ *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
+ *  "merge". A branch's own `branch.<name>.rebase` wins.
+ */
+"git.pull" | 
+/**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
+"git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
@@ -7798,14 +7970,7 @@ export type SettingKey =
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
  *  on; Quit is in the tray menu and the palette.
  */
-"window.keepInTray" | 
-/**
- *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
- *  "merge". A branch's own `branch.<name>.rebase` wins.
- */
-"git.pull" | 
-/**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
-"git.backgroundFetch";
+"window.keepInTray";
 
 /**  One extension switch a settings file sets (never `.claude.json`). */
 export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
@@ -8287,6 +8452,15 @@ export type TabInfo_Deserialize = {
 	error?: LoadError | null,
 	/**  Its page process died; a reload starts it again. */
 	crashed: boolean,
+	/**  In percent. */
+	zoom: number,
+	/**  Something of a page has arrived: from then on its window shows where it is placed. */
+	ready: boolean,
+	/**
+	 *  Another number is another document (also the same address again); moving within one
+	 *  changes nothing.
+	 */
+	document: number,
 };
 
 /**
@@ -8310,6 +8484,15 @@ export type TabInfo_Serialize = {
 	error: LoadError | null,
 	/**  Its page process died; a reload starts it again. */
 	crashed: boolean,
+	/**  In percent. */
+	zoom: number,
+	/**  Something of a page has arrived: from then on its window shows where it is placed. */
+	ready: boolean,
+	/**
+	 *  Another number is another document (also the same address again); moving within one
+	 *  changes nothing.
+	 */
+	document: number,
 };
 
 /**  One page of a CSV or TSV file. */
@@ -8674,6 +8857,16 @@ export type UndoOff = "nothing" |
 export type UndoView = {
 	kind: string,
 	label: string,
+};
+
+/**  What the feed says is newest. */
+export type UpdateInfo = {
+	current: string,
+	latest: string,
+	/**  `latest` is newer than `current`. */
+	newer: boolean,
+	/**  Where it is downloaded from. */
+	page: string,
 };
 
 /**  One server's answer from "Check for updates". */

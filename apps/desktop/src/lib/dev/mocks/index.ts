@@ -17,8 +17,9 @@ import { nameOf, openTarget } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, sessions, settings, ui } from '$lib/stores';
 import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
-import { parseCodeFont, parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
-import { SETTINGS_SECTIONS, type PlusStep } from '$lib/stores/ui.svelte';
+import { isSection } from '$lib/settings/sections';
+import { readSetting } from '$lib/stores/settings.svelte';
+import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { gitMockValues } from './git';
 import { MockWorld } from './world';
@@ -61,9 +62,9 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
   /** `theme:light`, `text:large`, `font:consolas` (design-system.md 2.5). */
-  theme: (value) => void settings.setTheme(parseTheme(value) ?? settings.theme),
-  text: (value) => void settings.setTextSize(parseTextSize(value) ?? settings.textSize),
-  font: (value) => void settings.setCodeFont(parseCodeFont(value) ?? settings.codeFont),
+  theme: (value) => void settings.set('ui.theme', readSetting('ui.theme', value) ?? settings.theme),
+  text: (value) => void settings.set('ui.textSize', readSetting('ui.textSize', value) ?? settings.textSize),
+  font: (value) => void settings.set('ui.codeFont', readSetting('ui.codeFont', value) ?? settings.codeFont),
   /** A result the user has not opened yet, as a live finished turn leaves it. */
   unseen: (id) => ui.resultArrived(id),
   /** A chat this run opened earlier, whose events keep coming while another is on screen. */
@@ -116,9 +117,12 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-publish': (state) => {
     gitMockValues.publish = state;
   },
-  /** `settings:<section>`. */
-  settings: (id) =>
-    queueMicrotask(() => ui.openSettings(SETTINGS_SECTIONS.find((section) => section.id === id)?.id)),
+  /** `settings:<section>`, `settings:<section>=<row>`. */
+  settings: (value) =>
+    queueMicrotask(() => {
+      const [section, row] = value.split('=');
+      ui.openSettings(isSection(section) ? section : undefined, row ? { row } : null);
+    }),
 };
 
 /** The names of the flags with a value. */

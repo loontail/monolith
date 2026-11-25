@@ -47,7 +47,7 @@ is on top of other windows during the airspace step; it never takes the keyboard
 
 | Variable | Effect |
 |---|---|
-| `S8_RUN` | steps to run, e.g. `cdp,hidden` (default `all`): isolation, cmdline, udf, cdp, oopif, cookies, popup, hidden, airspace, focus, memory, localfiles, mcp |
+| `S8_RUN` | steps to run, e.g. `cdp,hidden` (default `all`): isolation, cmdline, udf, cdp, oopif, cookies, popup, hidden, airspace, cutouts, focus, memory, localfiles, mcp |
 | `S8_EXIT` | quit when done |
 | `S8_JOB` | put the pane's browser process into a kill-on-close job |
 | `S8_ARGS` | `plain`: without the two network switches; `webrtc`: plus the WebRTC IP policy |

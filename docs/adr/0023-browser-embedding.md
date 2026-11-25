@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-11-24
-amended: 2026-11-25 (BR-1 and BP-1 of the redesign; the user chose browser profiles as a kind of their own; see "Amended 2026-11-25")
+amended: 2026-11-25 (BR-1 and BP-1 of the redesign; the user chose browser profiles as a kind of their own; BR-2: what is drawn over a live page, and the engine's functions; see "Amended 2026-11-25")
 decision-makers: lead agent (option C and the points listed in "Accepted before this ADR", after spike S8); accepted by the lead at the W4-08a merge; the user may override it
 ---
 
@@ -23,6 +23,17 @@ What changed:
 * **Search** is one of three engines by name, or "Ask": words go nowhere before the user picked one, and no address of an engine crosses IPC.
 
 Alternatives considered: an identity by AI account (a chat's account says nothing about a page's sign-ins); by Git profile (no second list, but whoever commits with one profile and signs in to sites as several cannot say so, and removing one thing would remove the other); browser profiles that can be linked to a Git profile (a rule nobody sees until a page opens as somebody else).
+
+## Amended 2026-11-25: over a live page, and the engine's functions
+
+The redesign draws menus and popovers over the page, one of which changes the page while it is open, and gives the pane find, zoom, a context menu and a list of local servers. Design: [redesign/browser.md](../design/redesign/browser.md) 2.0, 6.3-6.5.
+
+* **Airspace: a hole.** What the app draws over a live page is seen through a hole in the pane's window (`SetWindowRgn`, at most eight rounded rectangles). Spike row 5.14 measured it first: the app's overlay and its mouse inside, the page outside, at full frame rate, over twenty openings and a resize. The picture stays for what dims the page (dialogs, the settings window) and for an engine without `cutouts`. Rejected: the engine below a transparent main webview (windowed WebView2 does not blend siblings), visual hosting (all input and accessibility would be ours), popovers in a second Tauri window or in child webviews (more privileged webviews).
+* **Nothing is injected** for find and zoom: the engine's own search and the controller's zoom factor. Zoom is per identity and site, kept like the sites' answers.
+* **A context menu** is the engine's, filtered by a fixed list of names: an item a later runtime adds is removed. "Open link in new tab" goes through the policy and opens as the same identity.
+* **One DevTools method** is called by the engine itself, with a constant argument: `Emulation.setEmulatedMedia` for the colours of InPrivate tabs, whose profile ignores its own setting (runtime 158). The trait still takes no method name.
+* **Local servers** are listed from the system's table of listeners, joined with the jobs of Monolith's own chats and shells and then with the command lines of the same user's programs. Nothing is contacted before the user's click: a probe could use up a one-shot sign-in callback. Docker and WSL servers are owned by relays and are not listed.
+* **The app's theme** reaches pages as a preferred colour scheme; SmartScreen's and the component downloads' rules are unchanged.
 
 The sections below describe the decision as amended.
 
@@ -86,7 +97,7 @@ Pages' questions are held open by the engine and answered through one command wi
 
 ### Keys a page hands over (SH-1, ADR 0030)
 
-While a page has the focus the engine hands the app's chords over and runs none of its own. The list is the UI's: `browser_set_chords` replaces it while tabs run (`SharedChords`, read by every tab's accelerator handler), with `app_chords()` as the start value. The UI sends the chords of the actions that act everywhere, as the user bound them, and the fixed ones. The core refuses a list whole when it has more than 64 chords, a chord with Enter, Backspace, Escape, Delete, Space or Period, or one without Ctrl, Alt or an F key: a key pressed in a page must never send, stop or answer a card beside it, whatever the UI sends. AltGr is not Ctrl+Alt. The pane's own keys are the pane's and cannot be bound.
+While a page has the focus the engine hands the app's chords over, and the pane's own, and runs none of its own. The list is the UI's: `browser_set_chords` replaces it while tabs run (`SharedChords`, read by every tab's accelerator handler), with `app_chords()` as the start value. The UI sends the chords of the actions that act everywhere, as the user bound them, and the fixed ones. The core refuses a list whole when it has more than 64 chords, a chord with Enter, Backspace, Escape, Delete, Space or Period, or one without Ctrl, Alt or an F key: a key pressed in a page must never send, stop or answer a card beside it, whatever the UI sends. AltGr is not Ctrl+Alt. The pane's own keys are the pane's and cannot be bound.
 
 ### Site approvals
 
@@ -106,7 +117,7 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 * Good, because no Tauri script, protocol or label exists in the pane; the ACL is a second line, not the first.
 * Good, because the same policy code runs in tests without an engine, and the live tests run S8's rows against the installed runtime in the gate.
-* Bad, because the pane's window covers the UI (airspace): it is frozen under overlays (`capture`, W4-08b), and what stays longer takes its part of the pane.
+* Bad, because the pane's window covers the UI (airspace): what the app draws over it needs a hole in the window, or the page a picture in its place (`capture`).
 * Bad, because each identity in use costs its own processes: 177-188 MB private with one tab (measured in the app, 2026-11-24), against 22-27 MB for a further profile in one environment (S8 2.7), and about 21 MB of components on disk.
 * Bad, because refusing every vendor subresource also stops a page the user builds that calls those APIs from the browser.
 * Neutral: the runtime's own services (component downloads) stay on unless the user turns them off (Settings › Browser), and are off for local pages.
@@ -116,10 +127,10 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 ### Confirmation
 
-* `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
+* `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`, `live/functions.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
 * `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, the list of profiles, removed ones (also after a crash in between), a project's choice, what a clear left, and source scans (one guard proof, one environment, the commands that make a click).
 * `apps/desktop/src/lib/browser/*.test.ts` (W4-08b, BR-1, BP-1): no page before a click, answers, whose sign-ins a new tab uses, nothing sent before an engine is picked, storage, C5.
-* Real-app checks in docs/reports/w4-08a.md, w4-08b.md, br-1.md and bp-1.md. R1-R8 of S8 before W5-01.
+* Real-app checks in docs/reports/w4-08a.md, w4-08b.md, br-1.md, bp-1.md and br-2.md. R1-R8 of S8 before W5-01.
 
 ## Pros and Cons of the Options
 

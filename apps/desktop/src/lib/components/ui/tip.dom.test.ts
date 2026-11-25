@@ -2,6 +2,7 @@
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Tipped from './fixtures/Tipped.svelte';
 import { tipProps } from './tip';
 import TipLayer from './TipLayer.svelte';
 
@@ -176,6 +177,30 @@ describe('the keyboard', () => {
     button.focus();
     flushSync();
     expect(shown()).toBeNull();
+  });
+
+  it('goes with a focused element that leaves while the page is drawn', async () => {
+    // As the browser does: the focused element that is taken out says so at once, while the list
+    // that holds it is drawn.
+    const remove = Element.prototype.remove;
+    const spy = vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) {
+      const focused = document.activeElement;
+      if (focused && this.contains(focused))
+        focused.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      remove.call(this);
+    });
+    const list = mount(Tipped, { target: document.body });
+    flushSync();
+    key('End');
+    document.querySelector<HTMLElement>('[data-name="b"]')?.focus();
+    flushSync();
+    expect(shown()).toBe('Tip b');
+    list.drop('b');
+    expect(() => flushSync()).not.toThrow();
+    expect(shown()).toBeNull();
+    expect(document.querySelector('[data-name="b"]')).toBeNull();
+    spy.mockRestore();
+    await unmount(list);
   });
 
   it('hides it with Esc, which still reaches the rest of the page', () => {
