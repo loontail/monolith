@@ -1149,17 +1149,16 @@ fn managed_keys_are_mirrored() {
     assert!(check("http://localhost:3000/").is_ok());
 }
 
-/// The vendor list is one list in two crates (the language-server manager's downloads).
+/// The vendor list is one list in two crates (monolith-core's, which every other client refuses).
 #[test]
 fn vendor_hosts_are_the_ones_monolith_never_calls() {
     for host in VENDOR_HOSTS {
         assert!(monolith_lsp_manager::catalog::banned_host(host), "{host}");
         assert!(monolith_lsp_manager::catalog::banned_host(&format!("x.{host}")), "x.{host}");
     }
-    let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-lsp-manager/src/catalog.rs"),
-    )
-    .unwrap();
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-core/src/net.rs"))
+            .unwrap();
     let list = source.split("const BANNED: &[&str] = &[").nth(1).unwrap().split("];").next().unwrap();
     let banned: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
     assert_eq!(banned, VENDOR_HOSTS);
