@@ -100,6 +100,12 @@ pub enum EventKind {
     /// The CLI sent an API request and waits for its answer (`system/status`
     /// `requesting`; P26) (*transient*).
     Requesting,
+    /// A hook of the user's setup ran: what it is and how it ended, never its output
+    /// (`system/hook_response`; CT-2, docs/design/chat-structured.md §2).
+    HookRun,
+    /// Why a hook run failed or blocked a call: one line of its own output, masked (CT-2)
+    /// (*transient*: live channel only, never logged).
+    HookProblem,
     Other(String),
 }
 
@@ -166,6 +172,8 @@ impl EventKind {
             EventKind::CliVersionChanged => Stored,
             EventKind::SessionInfo => Transient,
             EventKind::Requesting => Transient,
+            EventKind::HookRun => Stored,
+            EventKind::HookProblem => Transient,
             EventKind::Other(_) => Stored,
         }
     }
@@ -242,6 +250,8 @@ mod tests {
             (EventKind::CliVersionChanged, "cliVersionChanged", Persistence::Stored),
             (EventKind::SessionInfo, "sessionInfo", Persistence::Transient),
             (EventKind::Requesting, "requesting", Persistence::Transient),
+            (EventKind::HookRun, "hookRun", Persistence::Stored),
+            (EventKind::HookProblem, "hookProblem", Persistence::Transient),
         ];
         for (kind, name, row) in rows {
             assert_eq!(kind.persistence(), row, "{kind:?}");

@@ -37,6 +37,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R24 | Hooks | Accepted at first sight in a trusted project, new or changed ones and config-named programs ask once |
 | R25 | Worktree trust | A new worktree whose trust items are byte-identical to its trusted project's inherits trust; anything else asks |
 | R26 | Data root and process names | Dev data `%LOCALAPPDATA%\Monolith-dev\<package>`; agents never touch another app's data or processes |
+| R27 | **Three separate kinds of profile** (user, 2026-11-25: "better make separate profiles: AI profiles, Git profiles and browser profiles") | AI accounts, Git profiles and browser profiles are independent: each has its own list, settings section, mark and choice per project, and none is derived from or linked to another. The rules are `browser.md` 0.1, which replaces every "identity by Git profile" in all specs. BP-1 builds the core, store, IPC, chip and rows; BR-3 draws the menu from it; BR-4 gives it its own settings section; GP-4 adds the row "Browser profile" to Settings › Projects. GP-1 and GP-3 have nothing to do with the browser: no `impl BrowserProfiles for GitIdentities`, no call of `retire` or `tabs_of`, no `browserTabs` in the remove plan; what is already written of it is deleted |
 
 ## 2. Packages
 
@@ -71,7 +72,7 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | gt-3 | GT-3 network, clone, pull requests | gt-1b, gp-2, gt-2 |
 | gt-4 | GT-4 diff, blame, history, conflicts | gt-1b, gt-2, fe-1 |
 | gp-3 | GP-3 Settings, Git profiles and commit picker | gp-1, as-1, gt-2 |
-| gp-4 | GP-4 Settings, Projects cards | gp-1, as-4, sh-4 |
+| gp-4 | GP-4 Settings, Projects cards (and the row "Browser profile", R27) | gp-1, as-4, sh-4 |
 | fe-1 | FE-1 cleanup, file tab, editor | ds-3, sh-2 |
 | fe-2 | FE-2 Files panel and find in files | fe-1 |
 | fe-3 | FE-3 saving, drafts, Diff and Blame hosts | fe-1, gt-4, ai-4 |
@@ -82,9 +83,10 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | ct-1 | CT-1 Context panel and CT-2 UI half | ds-3, sh-2, ai-1, ct-2, pt-1 |
 | ct-3 | CT-3 settings writer and Permissions | as-1, pt-1 |
 | ct-4 | CT-4 Settings, Tools and Add | ct-3, as-2, fe-3 |
+| bp-1 | BP-1 browser profiles (R27), own run beside the program | br-1 |
 | br-2 | BR-2 engine functions | br-1, sh-1 |
-| br-3 | BR-3 the pane's face | ds-3, sh-2, br-2 |
-| br-4 | BR-4 beside the chat, settings, focus | br-3, as-1, gp-3 |
+| br-3 | BR-3 the pane's face (identity menu of `browser.md` 0.1; merge task/bp-1 first if it has not landed) | ds-3, sh-2, br-2, bp-1 |
+| br-4 | BR-4 beside the chat, settings (with the section "Browser profiles"), focus | br-3, as-1, gp-3 |
 | ds-4 | DS-4 sweep and lock | all of the above |
 
 After ds-4: quality rounds over the whole app (every reference screen in both themes against its picture, live flows with the fakes, adversarial code review per crate and area, performance, accessibility), fixes, docs, STATUS.
