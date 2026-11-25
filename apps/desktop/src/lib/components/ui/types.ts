@@ -14,11 +14,13 @@ import type {
   HTMLInputAttributes,
   HTMLTextareaAttributes,
 } from 'svelte/elements';
-import type { Gate } from '$lib/gate.svelte';
+import type { Gate, UserEvent } from '$lib/gate.svelte';
+import type { PickControl } from './pick.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 export type Tone = 'fg' | 'muted' | 'attention' | 'ok' | 'error';
 export type Side = 'top' | 'bottom' | 'left' | 'right';
+export type Align = 'start' | 'center' | 'end';
 /** A mark means one thing (2.1 rule 6). */
 export type MarkState =
   'working' | 'needsYou' | 'result' | 'done' | 'failed' | 'stopped' | 'available' | 'off' | 'none';
@@ -356,6 +358,243 @@ export interface SkeletonProps extends Root {
   lines: number;
   /** What is loading, for screen readers. */
   label: string;
+}
+
+// ---- Menus and popovers ----
+
+export interface MenuRootProps {
+  open?: boolean;
+  /** `pick`: it only picks; a part that does something else throws in development. */
+  kind: 'pick' | 'action';
+  children: Snippet;
+}
+
+export interface MenuTriggerProps {
+  disabled?: boolean;
+  /** Spread `props` on what opens the menu. */
+  child: Snippet<[{ props: Record<string, unknown> }]>;
+}
+
+export interface MenuContentProps {
+  /** Px; without it as wide as its rows, at least 200. */
+  width?: number;
+  /** It scrolls from this height, px (60 % of the window). */
+  maxHeight?: number;
+  side?: Side;
+  align?: Align;
+  offset?: number;
+  alignOffset?: number;
+  /** Its name, where the trigger does not say it. */
+  label?: string;
+  class?: string;
+  children: Snippet;
+}
+
+export interface MenuItemProps {
+  icon?: IconComponent;
+  /** 17; files 16, repositories 18. */
+  iconSize?: number;
+  /** A mark (an avatar, a ring): its row is higher. */
+  leading?: Snippet;
+  children: Snippet;
+  /** A second line, in `tone`. */
+  detail?: string;
+  tone?: Tone | 'faint';
+  /** The keys that do the same: "Ctrl F". */
+  keys?: string;
+  /** It leads to a next step. */
+  more?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  /** Off, with the reason: it stays reachable and says it. */
+  why?: string;
+  busy?: boolean;
+  onselect: (event: Event) => void;
+}
+
+export interface MenuPicksProps {
+  value?: string | null;
+  /** Names the group where no `Menu.Label` stands before it. */
+  label?: string;
+  onchange?: (value: string) => void;
+  children: Snippet;
+}
+
+export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> {
+  value: string;
+  mark?: MarkState;
+  /** Also when the current one is picked again. */
+  onselect?: () => void;
+}
+
+export interface MenuToggleProps extends Omit<MenuItemProps, 'more' | 'danger' | 'onselect'> {
+  checked?: boolean;
+  onchange?: (on: boolean) => void;
+}
+
+export interface MenuStepperProps {
+  label: string;
+  value: string;
+  /** The names of its two buttons. */
+  less: string;
+  more: string;
+  onless: () => void;
+  onmore: () => void;
+  /** The value is a button that puts it back (100 %). */
+  reset?: { label: string; onselect: () => void };
+  disabled?: boolean;
+}
+
+export interface MenuAddProps {
+  onselect: () => void;
+  children: Snippet;
+}
+
+export interface MenuFailedProps {
+  text: string;
+  onretry: () => void;
+}
+
+export interface PopoverRootProps {
+  open?: boolean;
+  children: Snippet;
+}
+
+export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** Px, or as wide as what it hangs from. */
+  width?: number | 'anchor';
+  pad?: 'list' | 'info';
+  side?: Side;
+  align?: Align;
+  offset?: number;
+  alignOffset?: number;
+  label: string;
+  /** `none`: the focus stays where it is (a field outside that the rows belong to). */
+  initialFocus?: 'first' | 'none';
+  /** What it hangs from, where that is not the trigger. */
+  anchor?: HTMLElement | null;
+  ref?: HTMLElement | null;
+  children: Snippet;
+}
+
+export interface PopoverHeadProps {
+  title: string;
+  /** The way back to the step before. */
+  onback?: () => void;
+  right?: Snippet;
+}
+
+// ---- Pick lists ----
+
+export interface PickListProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** What is typed. */
+  value?: string;
+  label: string;
+  /** `none`: no row is highlighted until an arrow asks for one, Enter stays the field's. */
+  highlight?: 'first' | 'none';
+  /** For a field outside the list: it takes `{@attach control.field}`. */
+  control?: PickControl;
+  children: Snippet;
+}
+
+export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'type' | 'value'> {
+  ref?: HTMLInputElement | null;
+  placeholder: string;
+  toggles?: Snippet;
+  busy?: boolean;
+}
+
+export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+  /** It scrolls from this height, px; null: as high as there is room. */
+  max?: number | null;
+  children: Snippet;
+}
+
+export interface PickGroupProps {
+  label: string;
+  /** A heading (Search) instead of a faint label. */
+  strong?: boolean;
+  right?: Snippet;
+  children: Snippet;
+}
+
+export interface PickItemProps {
+  value: string;
+  label: string;
+  /** The parts of the label that match what is typed, [start, end): in weight 600. */
+  match?: readonly (readonly [number, number])[];
+  /** After the label, faint: an argument, an engine. */
+  hint?: string;
+  /** After the label, muted: a branch, a description. */
+  detail?: string;
+  /** After the label, faint: a folder. */
+  path?: string;
+  /** A second line. */
+  sub?: string | Snippet;
+  icon?: IconComponent;
+  /** 16; 17 in the + menu's first step. */
+  iconSize?: number;
+  leading?: Snippet;
+  right?: Snippet;
+  /** It leads to a next step. */
+  more?: boolean;
+  disabled?: boolean;
+  onselect: () => void;
+}
+
+export interface PickAddProps {
+  /** Must differ from the rows' values. */
+  value?: string;
+  label: string;
+  onselect: () => void;
+}
+
+// ---- Dialogs and the window ----
+
+/** What asked an overlay to close: Esc, a click outside it, or a button of its own. */
+export type CloseReason = 'esc' | 'outside' | 'button';
+
+export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  open: boolean;
+  title: string;
+  /** 440, 500, 520, 640, 820 px. */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'terminal';
+  /** An alert: a click outside does nothing. */
+  kind?: 'dialog' | 'alert';
+  /** `top`: 96 px under the window's edge, without a title of its own (Search). */
+  placement?: 'centre' | 'top';
+  /** The first control, the safe button (`data-safe`, else the footer's first), or its last. */
+  initialFocus?: 'first' | 'safe' | 'primary';
+  /** Nothing closes it. */
+  busy?: boolean;
+  /** How long the action must be on screen before it takes a click, ms. */
+  settleMs?: number;
+  children: Snippet;
+  actions?: Snippet<[Gate]>;
+  /** Left in the footer. */
+  aside?: Snippet;
+  onclose: (reason: CloseReason) => void;
+}
+
+export interface ConfirmDialogProps {
+  open: boolean;
+  title: string;
+  text?: string;
+  confirm: { label: string; danger?: boolean; busy?: boolean; why?: string };
+  cancelLabel?: string;
+  settleMs?: number;
+  onconfirm: (event: UserEvent) => void;
+  oncancel: () => void;
+  children?: Snippet;
+}
+
+export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  open: boolean;
+  title: string;
+  label: string;
+  nav: Snippet;
+  children: Snippet;
+  onclose: (reason: CloseReason) => void;
 }
 
 // ---- Cards and rows ----

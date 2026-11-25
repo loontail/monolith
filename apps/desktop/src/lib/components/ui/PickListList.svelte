@@ -1,0 +1,31 @@
+<script lang="ts">
+  import { cn } from '$lib/utils';
+  import { pickOf } from './pick.svelte';
+  import type { PickListBodyProps } from './types';
+
+  let { max = 320, class: className, children, ...rest }: PickListBodyProps = $props();
+
+  const pick = pickOf();
+  const control = pick.control;
+
+  /** Without a field the list has the focus itself. */
+  function focus(el: HTMLElement) {
+    if (!control.hasField) el.focus({ preventScroll: true });
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (a list box without a field has the keys itself) -->
+<div
+  {...rest}
+  id={control.listId}
+  role={control.count > 0 ? 'listbox' : undefined}
+  aria-label={pick.label}
+  aria-activedescendant={control.hasField ? undefined : control.activeId}
+  tabindex={control.hasField ? undefined : 0}
+  class={cn('min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12', className)}
+  style={max === null ? undefined : `max-height: ${max}px`}
+  {@attach control.mount}
+  {@attach focus}
+>
+  {@render children()}
+</div>

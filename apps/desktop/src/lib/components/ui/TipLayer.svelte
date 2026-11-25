@@ -5,10 +5,12 @@
   // (which still reaches whatever it closes), a scroll, the window's focus, or the element.
   import { onMount } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { overlay } from '$lib/overlays.svelte';
   import { fade } from 'svelte/transition';
   import Keys from './Keys.svelte';
   import { placeTip, readTip, type TipText } from './tip';
 
+  const RADIUS = 6;
   const REST_MS = 300;
   const CALM_MS = 300;
   /** A key that moves the focus has done so by then (a frame or two later in windowed lists). */
@@ -154,6 +156,7 @@
     style:left="{at?.x ?? 0}px"
     style:top="{at?.y ?? 0}px"
     data-overlay="tooltip"
+    {@attach overlay('tooltip', RADIUS)}
   >
     <span class="min-w-0">{shown.tip.text}</span>
     {#if shown.tip.keys.length > 0}<Keys keys={shown.tip.keys} />{/if}

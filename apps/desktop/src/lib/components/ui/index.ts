@@ -46,6 +46,16 @@ export { default as MonoText } from './MonoText.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 
+export * as ContextMenu from './menu/context-menu';
+export * as Menu from './menu/menu';
+export * as PickList from './pick-list-parts';
+export * as Popover from './popover-parts';
+export { PickControl, type PickOptions } from './pick.svelte';
+
+export { default as ConfirmDialog } from './ConfirmDialog.svelte';
+export { default as Dialog } from './Dialog.svelte';
+export { default as Window } from './Window.svelte';
+
 export { default as AddRow } from './AddRow.svelte';
 export { default as BarRow } from './BarRow.svelte';
 export { default as CardList } from './CardList.svelte';

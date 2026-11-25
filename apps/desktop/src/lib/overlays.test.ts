@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // The registry of what floats over the app (docs/design/redesign/design-system.md 5.7).
 
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Overlays, overlay, overlays } from './overlays.svelte';
 
@@ -131,5 +133,55 @@ describe('the attachment', () => {
     expect(close).toHaveBeenCalledTimes(1);
     if (typeof remove === 'function') remove();
     expect(overlays.list).toEqual([]);
+  });
+});
+
+describe('the primitives', () => {
+  const ui = join(import.meta.dirname, 'components', 'ui');
+  /** The folders from before the redesign, and what only tests use. */
+  const LEFT = [
+    'alert-dialog',
+    'button',
+    'dialog',
+    'dropdown-menu',
+    'fixtures',
+    'kbd',
+    'popover',
+    'tabs',
+    'tooltip',
+  ];
+  const files = readdirSync(ui)
+    .filter((name) => !LEFT.includes(name))
+    .flatMap((name) => {
+      const path = join(ui, name);
+      return statSync(path).isDirectory() ? readdirSync(path).map((n) => join(name, n)) : [name];
+    })
+    .filter((name) => name.endsWith('.svelte'))
+    .map((name) => ({ name, text: readFileSync(join(ui, name), 'utf8') }));
+  const floats = files.filter((f) => /\.Portal\b|data-overlay=/.test(f.text));
+
+  it('that float are known', () => {
+    expect(floats.map((f) => f.name.replaceAll('\\', '/')).sort()).toEqual([
+      'Dialog.svelte',
+      'NoticeCard.svelte',
+      'PopoverContent.svelte',
+      'TipLayer.svelte',
+      'Window.svelte',
+      'menu/ContextMenuContent.svelte',
+      'menu/MenuContent.svelte',
+    ]);
+  });
+
+  it.each(floats)('$name registers itself as what it says it is', ({ text }) => {
+    const said = [...text.matchAll(/(?<=\s)data-overlay="([a-z]+)"/g)].map((m) => m[1]);
+    const added = [...text.matchAll(/\{@attach overlay\('([a-z]+)'/g)].map((m) => m[1]);
+    expect(said.length).toBe(1);
+    expect(added).toEqual(said);
+    // Esc in it is its own; a tooltip and a notice take none.
+    expect(text.includes('data-own-esc')).toBe(!['tooltip', 'notice'].includes(said[0] ?? ''));
+  });
+
+  it('close by the state of their root, never by a synthetic key', () => {
+    for (const f of files) expect(f.text, f.name).not.toMatch(/new KeyboardEvent/);
   });
 });

@@ -1,0 +1,56 @@
+<script lang="ts">
+  // What a row of a menu holds (design-system.md 2.10): a mark, the name over a second line, and at
+  // the right a state mark, the check of what is picked, keys, or the way to a next step.
+  import type { Snippet } from 'svelte';
+  import { cn } from '$lib/utils';
+  import { Check, ChevronRight } from '../icons';
+  import Spinner from '../Spinner.svelte';
+  import StateMark from '../StateMark.svelte';
+  import type { IconComponent, MarkState, Tone } from '../types';
+  import { menuDetail } from './look';
+
+  interface Props {
+    icon?: IconComponent;
+    iconSize?: number;
+    leading?: Snippet;
+    children: Snippet;
+    detail?: string;
+    tone?: Tone | 'faint';
+    mark?: MarkState;
+    checked?: boolean;
+    keys?: string;
+    more?: boolean;
+    busy?: boolean;
+  }
+
+  let {
+    icon: Icon,
+    iconSize = 17,
+    leading,
+    children,
+    detail,
+    tone = 'muted',
+    mark,
+    checked = false,
+    keys,
+    more = false,
+    busy = false,
+  }: Props = $props();
+</script>
+
+{#if leading}
+  {@render leading()}
+{:else if busy}
+  <Spinner />
+{:else if Icon}
+  <Icon size={iconSize} class="shrink-0 text-muted" />
+{/if}
+<span class="grid min-w-0 flex-1 gap-0.5">
+  <span class="truncate">{@render children()}</span>
+  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])}>{detail}</span>{/if}
+</span>
+{#if busy && leading}<Spinner />{/if}
+{#if mark && mark !== 'none'}<StateMark state={mark} />{/if}
+{#if checked}<Check size={16} class="shrink-0" />{/if}
+{#if keys}<span class="shrink-0 text-label text-faint" aria-hidden="true">{keys}</span>{/if}
+{#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}
