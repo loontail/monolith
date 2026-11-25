@@ -3,6 +3,7 @@
   // Blame), or how (`radio`: Unified, Split). Arrows, Home and End move and choose.
   import { mergeProps, RadioGroup, Tabs } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { fromKey, toKey } from './choice';
   import Pressable from './Pressable.svelte';
   import RadioItem from './RadioItem.svelte';
   import type { ChipsProps, Choice } from './types';
@@ -18,9 +19,29 @@
     ...rest
   }: ChipsProps<V> = $props();
 
-  function set(next: string): void {
-    if (onchange) onchange(next as V);
-    else value = next as V;
+  function set(key: string): void {
+    const next = fromKey<V>(key);
+    if (onchange) onchange(next);
+    else value = next;
+  }
+
+  // Tab stops at what is chosen, or at the first that can be.
+  const usable = (item: Choice<V>) => item.disabled !== true || Boolean(item.why);
+  let stop = $derived(
+    (items.find((item) => item.value === value && usable(item)) ?? items.find(usable))?.value,
+  );
+
+  /**
+   * The arrows, Home and End choose the tab they move to, not one that has a reason against it.
+   * Not bits-ui's own way: there any focus chooses, also the window's when it comes back.
+   */
+  function move(event: KeyboardEvent & { currentTarget: HTMLElement }, keydown: unknown): void {
+    const from = event.currentTarget;
+    if (typeof keydown === 'function') keydown.call(from, event);
+    const to = from.ownerDocument.activeElement;
+    if (to === from || !(to instanceof HTMLElement) || to.parentElement !== from.parentElement) return;
+    const item = items.find((one) => toKey(one.value) === to.dataset.value);
+    if (item && !item.why && item.value !== value) set(toKey(item.value));
   }
 
   const ROW = 'flex shrink-0 gap-1.5';
@@ -40,16 +61,17 @@
 {/snippet}
 
 {#if role === 'tabs'}
-  <Tabs.Root bind:value={() => value ?? '', set} class="contents">
+  <Tabs.Root bind:value={() => toKey(value), set} activationMode="manual" class="contents">
     <Tabs.List>
       {#snippet child({ props })}
         <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
           {#each items as item (item.value)}
-            <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
+            <Tabs.Trigger value={toKey(item.value)} disabled={!usable(item)}>
               {#snippet child({ props: tab })}
-                <!-- The focus alone chooses a tab, but not one that has a reason against it. -->
                 <Pressable
-                  {...item.why ? { ...tab, onfocus: undefined } : tab}
+                  {...tab}
+                  onkeydown={(event) => move(event, tab.onkeydown)}
+                  tabindex={item.value === stop ? 0 : -1}
                   why={item.why}
                   aria-controls={controls}
                   class={look(item)}
@@ -64,7 +86,7 @@
     </Tabs.List>
   </Tabs.Root>
 {:else}
-  <RadioGroup.Root bind:value={() => value ?? '', set} orientation="horizontal">
+  <RadioGroup.Root bind:value={() => toKey(value), set} orientation="horizontal">
     {#snippet child({ props })}
       <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
         {#each items as item (item.value)}

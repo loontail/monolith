@@ -3,6 +3,7 @@
   // over its name (Settings, Appearance).
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
   import { fullText } from './text';
   import type { ChoiceTilesProps } from './types';
@@ -20,13 +21,14 @@
   const COLUMNS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' } as const;
   let pictures = $derived(items.some((item) => item.preview));
 
-  function set(next: string): void {
-    if (onchange) onchange(next as V);
-    else value = next as V;
+  function set(key: string): void {
+    const next = fromKey<V>(key);
+    if (onchange) onchange(next);
+    else value = next;
   }
 </script>
 
-<RadioGroup.Root bind:value={() => value ?? '', set} orientation="horizontal">
+<RadioGroup.Root bind:value={() => toKey(value), set} orientation="horizontal">
   {#snippet child({ props })}
     <div
       aria-label={label}
