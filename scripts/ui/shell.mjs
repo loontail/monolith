@@ -171,6 +171,7 @@ export const scenes = {
     await page.locator('[data-center-loading]').waitFor();
     same('tabs', await tabIds(page), []);
     same('views', await page.locator('[data-tab-view]').count(), 0);
+    same('rows that show it', await page.locator('[data-side-row][aria-current]').count(), 0);
     same(
       'the side bar',
       await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
