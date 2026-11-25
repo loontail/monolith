@@ -633,7 +633,7 @@ export const scenes = {
   },
   'live-retry': async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole('button', { name: 'Try again' }).click();
     await pause(page, 5000);
   },
   'live-stop': async (page) => {
@@ -663,10 +663,10 @@ export const scenes = {
   'live-accounts': async (page) => openSettings(page, 'AI accounts'),
   'live-about': async (page) => openSettings(page, 'About'),
 
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
-  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
-  // note; fake-claude then ends it after its idle time, with a labelled notification turn);
-  // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Ctrl+. stops
+  // the reply only (perTaskStopAffordance) and the agent runs on (fake-claude then ends it after
+  // its idle time, with a labelled notification turn); Started agents, while it still works,
+  // opens it in the Agents panel. Writes live-bg-1-stop.png on the way.
   'live-bg': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
@@ -674,15 +674,17 @@ export const scenes = {
     await page.keyboard.press('Control+Period');
     await pause(page, 200);
     await shot('live-bg-1-stop');
-    await page.locator('[data-agents-line]').last().click();
+    // The line stands while the agent works; fake-claude may have ended it already.
+    const agents = page.locator('[data-agents-line]').last();
+    if (await agents.isVisible().catch(() => false)) await agents.click();
     await pause(page, 1500);
   },
 
   // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
   // beside a long reply (fake-claude ends its background agent once the chat is idle, so
-  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
+  // the reply keeps it running). The Agents panel, the agent's Stop (it asks), Ctrl+. (the
   // reply stops, the dev server keeps running), then the dev server's output. Writes
-  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
+  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-stop.png on the way.
   'live-activity': async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(
@@ -698,6 +700,8 @@ export const scenes = {
     await page.locator('[data-task-confirm-stop]').click();
     await pause(page, 1200);
     await shot('live-activity-3-stopped');
+    // Ctrl+. stops only in the chat's column: the focus is in the panel after its Stop.
+    await chatBox(page).focus();
     await page.keyboard.press('Control+Period');
     await pause(page, 1200);
     await shot('live-activity-4-stop');
@@ -705,19 +709,23 @@ export const scenes = {
     await pause(page, 4500);
   },
 
-  // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
+  // W3-01c: the setting Checklist on (Settings › General, on by default), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
-  // card waits for the click; Allow once starts the run; the Activity tab lists the run with
-  // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
-  // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
+  // card waits for the click; Allow once starts the run; the Agents panel lists the run with
+  // its phases and the cron, the checklist stands above the composer; "Ask to cancel" fills the
+  // box and sends nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
   'live-checklist-on': async (page) => {
-    await openSettings(page, 'AI accounts');
-    const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
+    await openSettings(page, 'General');
+    const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
     await toggle.scrollIntoViewIfNeeded();
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
     await pause(page, 600);
   },
   'live-workflows': async (page, { shot }) => {
+    // A reload brings back the chat's tab: Ctrl+N opens New chat.
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await page.keyboard.press('Control+KeyN');
+    await pause(page, 600);
     await startFromHome(
       page,
       'workflow todo cron: audit the routes, keep a checklist, check the deploy',
