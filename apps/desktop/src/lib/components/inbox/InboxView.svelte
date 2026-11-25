@@ -72,8 +72,8 @@
         {#each waiting as chat (chat.session.id)}
           <ItemRow
             mark="needsYou"
-            title={headline(chat)}
-            detail={plainTitle(chatTitle(chat))}
+            title={plainTitle(headline(chat))}
+            detail={chatTitle(chat)}
             onclick={() => open(chat)}
             data-inbox-row={chat.session.id}
           >

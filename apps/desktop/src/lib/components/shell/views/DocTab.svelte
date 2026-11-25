@@ -3,7 +3,6 @@
   // events are read when the tab first shows, so a restored one finds its text.
   import { EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { plainTitle } from '$lib/layout/title';
   import { app, sessions } from '$lib/stores';
   import PlanTab from '../../chat/panel/PlanTab.svelte';
   import HeaderBar from '../HeaderBar.svelte';
@@ -24,7 +23,7 @@
 <div class="flex h-full min-h-0 flex-col">
   <HeaderBar>
     <span class="min-w-0 truncate font-semibold">{tabTitle(tab)}</span>
-    <span class="min-w-0 shrink-[999] truncate text-muted">{plainTitle(chatTitle(chat))}</span>
+    <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
   </HeaderBar>
   {#if chat && name === 'plan'}
     <section class="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col" data-doc={name}>

@@ -6,7 +6,6 @@
   import { chatMark, markName } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { plainTitle } from '$lib/layout/title';
   import { layout, sessions, ui } from '$lib/stores';
   import { chatTitle } from './registry';
   import { chatRow } from './side';
@@ -16,7 +15,7 @@
 
   let id = $derived(item.session.id);
   let mark = $derived(chatMark(item, sessions.get(id), ui.unseen.has(id)));
-  let title = $derived(plainTitle(chatTitle(item)));
+  let title = $derived(chatTitle(item));
 </script>
 
 <NavRow
