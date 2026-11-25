@@ -1,76 +1,28 @@
-//! Whose sign-ins a tab uses (docs/design/browser.md "Identities"): the Git profiles as the pane
-//! sees them, the choice to stay signed in, and what happens to each identity's folder.
+//! Whose sign-ins a tab uses (docs/design/browser.md "Identities"), and what happens to each
+//! identity's folder.
 //!
-//! - The pane needs one thing of the Git profiles: which there are ([`BrowserProfiles`]). An
-//!   identity whose profile is not listed opens nothing, and its folder goes. What a removed
-//!   profile leaves in the pane is ended by [`BrowserState::retire`].
+//! - An identity whose profile is not listed ([`super::profiles`]) opens nothing, and its folder
+//!   goes. What a removed profile leaves in the pane is ended by [`BrowserState::retire`].
 //! - Whatever deletes a folder has it alone for as long as it takes, its checks included
 //!   ([`super::folders`]).
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use monolith_browser::data::{self, Retention};
-use monolith_browser::{BrowserClick, Identity, IdentityPrefs, TabInfo};
-use monolith_core::GitProfileId;
+use monolith_browser::{BrowserClick, Identity};
+use monolith_core::BrowserProfileId;
 use monolith_store::StoreError;
-use serde::Serialize;
-use tauri::State;
 
 use super::folders::Together;
-use super::{BrowserState, blocking, engine_error, lock};
+use super::{BrowserState, engine_error, lock};
 use crate::runtime::{CommandError, CommandErrorKind};
-use crate::store::StoreMode;
 
-/// The choices' keys in the database: this and the identity's folder.
-const PREFS_PREFIX: &str = "browser.identity.";
 /// What has to go and has not yet ("Clear data", or a start that could not delete it): this and the
 /// identity's folder.
 const CLEAR_PREFIX: &str = "browser.clear.";
-/// The code of an identity whose Git profile is not listed (any more).
-pub(super) const PROFILE_GONE: &str = "gitProfileGone";
-
-/// What the pane needs to know of the Git profiles.
-pub trait BrowserProfiles: Send + Sync {
-    /// Their ids, in Settings order. `Err`: not known now, so their folders are left alone.
-    fn list(&self) -> Result<Vec<GitProfileId>, StoreError>;
-}
-
-/// No Git profiles are known (docs/design/redesign/git-profiles.md brings them): only Private is
-/// offered, and the profiles' folders are left alone.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NoProfiles;
-
-impl BrowserProfiles for NoProfiles {
-    fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        Err(StoreError::NotFound("the Git profiles".to_string()))
-    }
-}
-
-/// One identity the user can pick.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct IdentityView {
-    pub identity: Identity,
-    /// InPrivate: nothing is written to disk.
-    pub in_private: bool,
-    /// "Stay signed in".
-    pub keep_data: bool,
-    /// Its browser runs.
-    pub running: bool,
-}
-
-fn prefs_key(identity: &Identity) -> String {
-    format!("{PREFS_PREFIX}{}", identity.key())
-}
 
 fn clear_key(identity: &Identity) -> String {
     format!("{CLEAR_PREFIX}{}", identity.key())
-}
-
-/// A stored choice; what cannot be read keeps nothing.
-fn prefs_of(stored: Option<serde_json::Value>) -> IdentityPrefs {
-    stored.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
 /// Files of an ended browser are still held.
@@ -83,80 +35,34 @@ fn no_folder() -> CommandError {
 }
 
 impl BrowserState {
-    /// The identities the user may pick: one per Git profile that is known, then Private.
-    pub(super) fn identities(&self) -> Vec<Identity> {
-        let profiles = self.profiles.list().unwrap_or_default();
-        profiles.into_iter().map(Identity::Git).chain([Identity::Private]).collect()
-    }
-
-    /// The same as the UI shows them, with `tabs` open.
-    pub(super) fn identity_views(&self, tabs: &[TabInfo]) -> Vec<IdentityView> {
-        let view = |identity: Identity| IdentityView {
-            in_private: identity.in_private(),
-            keep_data: self.prefs(&identity).keeps(&identity),
-            running: tabs.iter().any(|t| t.identity == identity),
-            identity,
-        };
-        self.identities().into_iter().map(view).collect()
-    }
-
-    /// An identity the UI may name: Private, or a Git profile that exists.
+    /// An identity the UI may name: Private, or a browser profile that exists.
     pub(super) fn check(&self, identity: &Identity) -> Result<(), CommandError> {
         match identity {
             Identity::Private => Ok(()),
             Identity::LocalPages | Identity::LocalWeb(_) => {
                 Err(CommandError::invalid("local pages have their own identity"))
             }
-            Identity::Git(id) => {
-                if self.profiles.list()?.contains(id) {
-                    return Ok(());
-                }
-                Err(CommandError::new(CommandErrorKind::NotFound, Some(PROFILE_GONE), "there is no such Git profile"))
-            }
+            Identity::Profile(id) => self.profile(id).map(drop),
         }
-    }
-
-    fn stored_prefs(&self, identity: &Identity) -> Result<IdentityPrefs, StoreError> {
-        Ok(prefs_of(self.store.setting_get(&prefs_key(identity))?))
-    }
-
-    /// The user's choices for an identity (nothing kept unless they said so).
-    pub fn prefs(&self, identity: &Identity) -> IdentityPrefs {
-        self.stored_prefs(identity).unwrap_or_default()
-    }
-
-    /// Stores the user's choices for a Git profile ("Stay signed in"); only from their click.
-    pub fn set_prefs(
-        &self,
-        _click: &BrowserClick,
-        identity: &Identity,
-        prefs: IdentityPrefs,
-    ) -> Result<(), CommandError> {
-        if identity.in_private() {
-            return Err(CommandError::invalid("this identity keeps nothing"));
-        }
-        let _used = self.folders.together(&identity.key());
-        self.check(identity)?;
-        let value = serde_json::to_value(prefs).map_err(|e| CommandError::invalid(e.to_string()))?;
-        Ok(self.store.setting_set(&prefs_key(identity), &value)?)
     }
 
     /// What happens to each identity's folder, as things are when it is asked. Unknown (left alone)
     /// when the database cannot say; a profile that is gone keeps nothing, and its folder goes.
     pub(super) fn retention(&self) -> impl Fn(&Identity) -> Retention + use<'_> {
-        let listed = (self.store.mode() == StoreMode::Sqlite).then(|| self.profiles.list().ok()).flatten();
-        move |identity| match (identity.git(), &listed) {
-            (None, _) => Retention::Wipe,
-            (Some(_), None) if lock(&self.unfinished).contains(identity) => Retention::Wipe,
-            (Some(_), None) => Retention::Unknown,
-            (Some(id), Some(listed)) if !listed.contains(id) => Retention::Remove,
-            (Some(_), Some(_)) => match (self.must_go(identity), self.stored_prefs(identity)) {
+        move |identity| {
+            let Some(id) = identity.profile() else { return Retention::Wipe };
+            let Ok(listed) = self.profiles.list() else {
+                let cleared = lock(&self.unfinished).contains(identity);
+                return if cleared { Retention::Wipe } else { Retention::Unknown };
+            };
+            let Some(profile) = listed.iter().find(|p| p.id == *id) else { return Retention::Remove };
+            match self.must_go(identity) {
                 // Whatever the user keeps from then on.
-                (Ok(true), _) => Retention::Wipe,
-                (Ok(false), Ok(prefs)) if prefs.keeps(identity) => Retention::Keep,
-                (Ok(false), Ok(_)) => Retention::Wipe,
-                (Err(_), _) | (_, Err(_)) => Retention::Unknown,
-            },
+                Ok(true) => Retention::Wipe,
+                Ok(false) if profile.keep_data => Retention::Keep,
+                Ok(false) => Retention::Wipe,
+                Err(_) => Retention::Unknown,
+            }
         }
     }
 
@@ -173,13 +79,13 @@ impl BrowserState {
         ended
     }
 
-    /// The identity's folder, for a tab that opens: a Git profile's only while it is listed, and
+    /// The identity's folder, for a tab that opens: a profile's only while it is listed, and
     /// with nothing in it that has to go.
     pub(super) fn use_folder(&self, identity: &Identity) -> Result<Together<'_>, CommandError> {
         let name = identity.key();
         loop {
             let used = self.folders.together(&name);
-            if identity.git().is_none() {
+            if identity.profile().is_none() {
                 return Ok(used);
             }
             self.check(identity)?;
@@ -266,48 +172,25 @@ impl BrowserState {
         Ok(lock(&self.unfinished).contains(identity) || self.store.setting_get(&clear_key(identity))?.is_some())
     }
 
-    /// A Git profile was removed: its tabs close, its browser ends, and its folder and its choice
-    /// go. Call it off the UI thread, once the profile is not listed any more, so that no tab
-    /// opens as it again. No click: removing the profile was one. What cannot be deleted now goes
-    /// when the app starts again, because the profile is not listed then either.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Git profiles' remove command calls it (GP-1)"))]
-    pub fn retire(&self, id: &GitProfileId) -> Result<(), CommandError> {
-        let identity = Identity::Git(id.clone());
+    /// A profile was removed: its tabs close, its browser ends, and its folder goes. Call it off the
+    /// UI thread, once the profile is not listed any more, so that no tab opens as it again. No
+    /// click: removing the profile was one. What cannot be deleted now goes when the app starts
+    /// again, because the profile is not listed then either.
+    pub(super) fn retire(&self, id: &BrowserProfileId) -> Result<(), CommandError> {
+        let identity = Identity::Profile(id.clone());
         let Some(dir) = data::identity_dir(&self.root, &identity) else { return Ok(()) };
         self.sweep_once();
         let _alone = self.folders.alone(&identity.key());
         // Each of these is done whatever becomes of the others.
         let ended = self.end(&identity);
-        let forgotten = self.store.setting_delete(&prefs_key(&identity));
         let noted = self.has_gone(&identity);
         let gone = data::delete_within(&dir, self.waits.clear);
         ended?;
-        forgotten?;
         noted?;
         if !gone {
             return Err(not_cleared());
         }
-        tracing::info!(identity = %identity.key(), "browser: a Git profile was removed");
+        tracing::info!(identity = %identity.key(), "browser: a profile was removed");
         Ok(())
     }
-
-    /// The open tabs of a Git profile (the words of its remove dialog).
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Git profiles' remove dialog shows it (GP-1)"))]
-    pub fn tabs_of(&self, id: &GitProfileId) -> usize {
-        let tabs = self.running().and_then(|engine| engine.tabs().ok()).unwrap_or_default();
-        tabs.iter().filter(|t| t.identity.git() == Some(id)).count()
-    }
-}
-
-/// "Stay signed in".
-#[tauri::command]
-#[specta::specta]
-pub async fn browser_set_prefs(
-    browser: State<'_, Arc<BrowserState>>,
-    identity: Identity,
-    prefs: IdentityPrefs,
-) -> Result<(), CommandError> {
-    let click = BrowserClick::clicked("browser_set_prefs");
-    let browser = Arc::clone(&browser);
-    blocking(move || browser.set_prefs(&click, &identity, prefs)).await
 }

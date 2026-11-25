@@ -125,7 +125,7 @@ fn insert(sizes: &mut Sizes, origin: SiteOrigin, percent: u16) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::GitProfileId;
+    use monolith_core::BrowserProfileId;
 
     use super::*;
 
@@ -136,7 +136,8 @@ mod tests {
     #[test]
     fn sizes_are_per_identity_and_site() {
         let book = ZoomBook::default();
-        let (work, home) = (Identity::Git(GitProfileId::new("work")), Identity::Git(GitProfileId::new("home")));
+        let (work, home) =
+            (Identity::Profile(BrowserProfileId::new("work")), Identity::Profile(BrowserProfileId::new("home")));
         let site = origin("https://x.example/a?b");
         assert_eq!(book.of(&work, &site), 100);
         book.set(&work, &site, 150);
@@ -174,7 +175,7 @@ mod tests {
     #[test]
     fn the_file_reads_back_and_junk_is_left_out() {
         let book = ZoomBook::default();
-        let a = Identity::Git(GitProfileId::new("ab12cd34"));
+        let a = Identity::Profile(BrowserProfileId::new("ab12cd34"));
         book.set(&a, &origin("https://x.example/"), 110);
         book.set(&a, &origin("http://localhost:3000/"), 25);
         let text = book.to_json(&a).unwrap();
@@ -209,7 +210,7 @@ mod tests {
     #[test]
     fn the_list_is_bounded() {
         let book = ZoomBook::default();
-        let a = Identity::Git(GitProfileId::new("a"));
+        let a = Identity::Profile(BrowserProfileId::new("a"));
         let of = |n: usize| origin(&format!("https://h{n}.example/"));
         for n in 0..MAX_SITES {
             book.set(&a, &of(n), 110);

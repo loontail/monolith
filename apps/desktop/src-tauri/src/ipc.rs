@@ -440,7 +440,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::pane::browser_download_show,
             crate::browser::pane::browser_local_web,
             crate::browser::choices::browser_set_settings,
-            crate::browser::identities::browser_set_prefs,
+            crate::browser::profiles::browser_profile_create,
+            crate::browser::profiles::browser_profile_update,
+            crate::browser::profiles::browser_profile_reorder,
+            crate::browser::profiles::browser_profile_remove,
+            crate::browser::profiles::browser_project_profiles,
+            crate::browser::profiles::browser_set_project_profile,
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
@@ -451,6 +456,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::policy::PolicyChanged,
             crate::notifications::AttentionActivated,
             crate::browser::BrowserChanged,
+            crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
             crate::tray::OpenInbox
         ])

@@ -12,7 +12,7 @@ use monolith_browser::zoom::FILE;
 use monolith_browser::{Identity, data};
 
 use super::choices::read_held;
-use super::identities::PROFILE_GONE;
+use super::profiles::PROFILE_GONE;
 use super::{BrowserState, lock};
 
 /// How long changes wait for each other: the wheel makes many.
