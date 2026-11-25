@@ -243,6 +243,7 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   blockedInvalid: 'browser.reason.invalid',
   blockedScheme: 'browser.reason.scheme',
   blockedCredentials: 'browser.reason.credentials',
+  browserNotStored: 'browser.error.notStored',
   blockedVendor: 'browser.reason.vendor',
   blockedAppHost: 'browser.reason.appHost',
   blockedAppPort: 'browser.reason.appPort',

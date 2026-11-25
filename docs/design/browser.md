@@ -174,7 +174,7 @@ Chords the app keeps while a page has the focus are `app_chords()` (a test compa
 
 With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_set_prefs`, `browser_site_forget`, `browser_clear_data`.
 
-Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
+Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `browserNotStored`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
 
 ## MCP route
 

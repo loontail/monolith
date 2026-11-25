@@ -267,7 +267,10 @@ impl BrowserState {
         // The last thing before the engine: what it proves is how things are now.
         let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
         let engine = engine()?;
-        self.read_sites(&identity);
+        if let Err(e) = self.read_sites(&identity) {
+            // Its sites are asked about; the next answer reads them again before it is stored.
+            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sites' answers");
+        }
         let choices = self.settings().engine();
         engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
     }

@@ -469,7 +469,7 @@ fn a_removed_profile_takes_its_folder_along() {
         fill(&dir(identity));
         state.set_prefs(&click, identity, KEEP).unwrap();
         state.sites.remember(&click, identity, camera("https://x.example/", true));
-        state.store_sites(identity);
+        state.store_sites(identity).unwrap();
         let engine = Arc::clone(&engine) as Arc<dyn BrowserEngine>;
         state.open(|| Ok(engine), identity.clone(), blank()).unwrap();
     }
@@ -593,7 +593,7 @@ impl Pane {
     }
 
     fn sites(&self) -> Vec<SiteRule> {
-        self.state.load_sites(&self.work());
+        self.state.load_sites(&self.work()).unwrap();
         self.state.sites.list(&self.work())
     }
 
@@ -687,8 +687,8 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     assert_eq!(done, (Ok(()), Vec::new()));
     pane.fill();
     let held = hold(&pane.dir().join(COOKIES));
-    let done = pane.while_held(held, || pane.clear(), || pane.state.store_sites(&pane.work()));
-    assert_eq!(done, (Ok(()), ()));
+    let done = pane.while_held(held, || pane.clear(), || code(pane.state.store_sites(&pane.work())));
+    assert_eq!(done, (Ok(()), Ok(())));
     assert!(pane.sites().is_empty() && !pane.dir().join("sites.json").exists());
     // Answers that were not read are not written over, and Forget knows them without being asked
     // for them first.
@@ -697,17 +697,17 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     pane.state.set_prefs(&click, &work, KEEP).unwrap();
     let again = pane.again();
     again.sites.remember(&click, &work, camera("https://new.example/", false));
-    again.store_sites(&work);
+    again.store_sites(&work).unwrap();
     let again = pane.again();
-    again.forget_site(&click, &work, &camera("https://own.example/", true).origin, SiteFeature::Camera);
+    again.forget_site(&click, &work, &camera("https://own.example/", true).origin, SiteFeature::Camera).unwrap();
     assert_eq!(again.sites.list(&work), [camera("https://new.example/", false)]);
     // None is left: no file.
-    again.forget_site(&click, &work, &camera("https://new.example/", false).origin, SiteFeature::Camera);
+    again.forget_site(&click, &work, &camera("https://new.example/", false).origin, SiteFeature::Camera).unwrap();
     assert!(!pane.dir().join("sites.json").exists());
     // A profile that was removed meanwhile gets no folder again.
     assert_eq!(pane.retire(), Ok(()));
     pane.state.sites.remember(&click, &work, camera("https://late.example/", true));
-    pane.state.store_sites(&work);
+    pane.state.store_sites(&work).unwrap();
     assert!(!pane.dir().exists());
 }
 
@@ -797,7 +797,7 @@ fn what_was_cleared_goes_whatever_is_kept() {
     assert_eq!(code(pane.open().map(drop)), not_cleared());
     assert_eq!(pane.opened(), before, "nothing opens on it");
     for state in [&pane.state, &pane.again()] {
-        state.load_sites(&pane.work());
+        state.load_sites(&pane.work()).unwrap();
         assert!(state.sites.list(&pane.work()).is_empty(), "cleared answers are not read again");
     }
     drop(held);
@@ -1059,7 +1059,7 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     for identity in [&work, &home, &private] {
         let rule = camera(&format!("https://{}.example/", identity.key()), true);
         state.sites.remember(&click, identity, rule);
-        state.store_sites(identity);
+        state.store_sites(identity).unwrap();
     }
     let stored: Vec<bool> = [&work, &home, &private].iter().map(|i| dir(i).join("sites.json").exists()).collect();
     assert_eq!(stored, [true, true, false], "InPrivate keeps none");
@@ -1068,16 +1068,25 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     // Another run reads them back, per identity.
     let (again, _) = start();
     for identity in [&work, &home, &private] {
-        again.load_sites(identity);
+        again.load_sites(identity).unwrap();
     }
     assert_eq!(again.sites.list(&work), [camera("https://git-work1234.example/", true)]);
     assert_eq!(again.sites.list(&home), [camera("https://git-home1234.example/", true)]);
     assert!(again.sites.list(&private).is_empty());
-    // A file that was swapped for a link, or is too large, is not read.
-    let (third, _) = start();
-    std::fs::write(dir(&work).join("sites.json"), vec![b' '; 300 * 1024]).unwrap();
-    third.load_sites(&work);
-    assert!(third.sites.list(&work).is_empty());
+    // A file that was swapped for a link, or is too large, is not read; one that is damaged gives
+    // what can be read of it, and can be written again.
+    let file = dir(&work).join("sites.json");
+    let end = br#".example","feature":"camera","allow":true}"#;
+    let rule = |host: &[u8]| [br#"{"origin":"https://"#, host, end].concat();
+    let damaged = [b"[", &rule(b"a\xff")[..], b",", &rule(b"x"), b"]"].concat();
+    for (text, left) in [(vec![b' '; 300 * 1024], &[][..]), (vec![0xff; 40], &[]), (damaged, &["https://x.example/"])] {
+        std::fs::write(&file, text).unwrap();
+        let (third, _) = start();
+        third.load_sites(&work).unwrap();
+        assert_eq!(third.sites.list(&work), left.iter().map(|url| camera(url, true)).collect::<Vec<_>>());
+        third.store_sites(&work).unwrap();
+        assert_eq!(file.exists(), !left.is_empty());
+    }
 
     // Clear data: its browser ends, its data and answers go, the others' stay.
     for identity in [&work, &home] {
@@ -1117,7 +1126,7 @@ fn answers_end_with_the_data_they_belong_to() {
     for swept in [false, true] {
         for id in ["kept1234", "left1234"] {
             state.sites.remember(&click, &profile(id), camera("https://x.example/", true));
-            state.store_sites(&profile(id));
+            state.store_sites(&profile(id)).unwrap();
         }
         assert!(file("kept1234").exists() && file("left1234").exists());
         let next = start();
@@ -1125,7 +1134,7 @@ fn answers_end_with_the_data_they_belong_to() {
             next.sweep_once();
         }
         let read = ["left1234", "kept1234"].map(|id| {
-            next.load_sites(&profile(id));
+            next.load_sites(&profile(id)).unwrap();
             next.sites.list(&profile(id))
         });
         assert_eq!(read, [vec![], vec![camera("https://x.example/", true)]]);
@@ -1333,3 +1342,61 @@ fn logs_carry_no_addresses() {
     }
     assert!(seen > 10, "{seen}");
 }
+/// Answers that another program holds are not written over: they are read when that is possible,
+/// and what was answered meanwhile is added.
+#[cfg(windows)]
+#[test]
+fn answers_that_cannot_be_read_are_not_lost() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = Pane::new(tmp.path(), Waits::default());
+    let (click, work, file) = (BrowserClick::clicked("test"), pane.work(), pane.dir().join("sites.json"));
+    let own = camera("https://own.example/", true);
+    let (new, late) = (camera("https://new.example/", false), camera("https://late.example/", true));
+    // Nobody else may read it; whether they may put another one in its place is the share mode.
+    const FILE_SHARE_DELETE: u32 = 4;
+    let alone = |share| std::fs::OpenOptions::new().read(true).share_mode(share).open(&file).unwrap();
+    pane.state.set_prefs(&click, &work, KEEP).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let not_stored = || Err("browserNotStored".to_string());
+
+    // A page opens on it, the list in Settings is asked for, and a question is answered.
+    let state = pane.again();
+    let held = alone(FILE_SHARE_DELETE);
+    state.open(|| Ok(Arc::clone(&pane.engine) as Arc<dyn BrowserEngine>), work.clone(), blank()).unwrap();
+    assert!(state.load_sites(&work).is_err(), "not known is not none");
+    assert!(state.forget_site(&click, &work, &own.origin, own.feature).is_err());
+    state.sites.remember(&click, &work, new.clone());
+    assert_eq!(code(state.store_sites(&work)), not_stored());
+    assert_eq!(state.sites.decide(&work, &new.origin, new.feature), Some(false), "it counts for this run");
+    drop(held);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    state.sites.remember(&click, &work, late.clone());
+    assert_eq!(code(state.store_sites(&work)), Ok(()));
+    let all = [late.clone(), new.clone(), own.clone()];
+    assert_eq!(state.sites.list(&work), all);
+    let next = pane.again();
+    next.load_sites(&work).unwrap();
+    assert_eq!(next.sites.list(&work), all);
+    // Held for a moment only: the first answer is stored with the others.
+    let state = pane.again();
+    let held = alone(FILE_SHARE_DELETE);
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(60));
+        drop(held);
+    });
+    state.load_sites(&work).unwrap();
+    freed.join().unwrap();
+    assert_eq!(state.sites.list(&work), all);
+    // It cannot be written: that is said, and it counts for this run.
+    let held = alone(0);
+    assert_eq!(code(state.forget_site(&click, &work, &own.origin, own.feature)), not_stored());
+    assert_eq!(state.sites.list(&work), [late, new]);
+    drop(held);
+    assert_eq!(code(state.store_sites(&work)), Ok(()));
+    next.sites.clear(&work);
+    lock(&next.sites_loaded).clear();
+    next.load_sites(&work).unwrap();
+    assert_eq!(next.sites.list(&work), state.sites.list(&work));
+}
+

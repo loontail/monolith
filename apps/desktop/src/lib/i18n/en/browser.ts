@@ -159,6 +159,7 @@ export const browser = area(['browser.'], {
   'browser.error.fileGone': 'This file is no longer there.',
   'browser.error.download': 'The file could not be saved.',
   'browser.error.notCleared': 'Some files are still held. They are deleted when Monolith starts again.',
+  'browser.error.notStored': 'The answer could not be stored. It counts until Monolith closes.',
   'browser.error.gitProfileGone': 'This Git profile was removed.',
   'browser.error.failed': 'The browser could not do that.',
 

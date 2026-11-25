@@ -108,7 +108,7 @@ describe('what was blocked', () => {
     expect(errorKey('browserGuard')).toBe('browser.error.guard');
     expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
     // What a choice about an identity, or a file that is gone, is refused with.
-    for (const code of ['gitProfileGone', 'browserNotCleared', 'fileGone'])
+    for (const code of ['gitProfileGone', 'browserNotCleared', 'browserNotStored', 'fileGone'])
       expect(en[errorKey(code)], code).not.toBe(en['browser.error.failed']);
     expect(errorKey('somethingNew')).toBe('browser.error.failed');
     expect(errorKey(null)).toBe('browser.error.failed');

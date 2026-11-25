@@ -1154,3 +1154,17 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
     }
   });
 });
+  it('is said when the answer could not be stored, not when the question is gone', async () => {
+    let code = 'browserNotStored';
+    engine({
+      answer: async () => ({ status: 'error', error: { kind: 'storage', code, message: 'x' } }),
+    });
+    const { store, notices } = make();
+    await store.ensure();
+    await store.answer(prompt(5, 1), { kind: 'remember', allow: true });
+    expect(notices).toEqual(['browserNotStored']);
+    code = 'noPrompt';
+    await store.answer(prompt(6, 1), { kind: 'refuse' });
+    expect(notices).toHaveLength(1);
+  });
+
