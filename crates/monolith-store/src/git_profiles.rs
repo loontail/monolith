@@ -225,11 +225,11 @@ mod tests {
                 source: AssignmentSource::User,
                 written: Written {
                     applied: vec![KeyValues::one("user.name", "Sam")],
-                    previous: vec![KeyValues { key: "user.name".into(), values: vec![] }],
+                    previous: vec![KeyValues::one("user.name", "Jos\u{fffd}")],
                     lines: vec![KeyLines {
                         key: "user.name".into(),
-                        old: String::new(),
-                        new: "[user]\n\tname = Sam\n".into(),
+                        old: b"\tname = Jos\xe9\n".to_vec(),
+                        new: b"\tname = Sam\n".to_vec(),
                     }],
                 },
                 next: None,

@@ -359,6 +359,7 @@ mod tests {
         lead("target/n", ".git", "gitdir: //192.0.2.124/share/x\n");
         assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common", "de/e/e/e/e/e/ep"]);
         let started = std::time::Instant::now();
+        assert!(["[n]", ".hid/den", "common"].iter().all(|rel| common_dir(&repo.join(rel)).is_none()));
         let paths = |changes: Vec<String>| changes.into_iter().filter(|p| !p.starts_with("near/")).collect::<Vec<_>>();
         for coarse in [false, true] {
             let read = git.status_read(&repo, coarse).unwrap();

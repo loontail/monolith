@@ -392,11 +392,12 @@ pub struct Written {
 }
 
 /// The lines of one key before and after it was written (before: empty when it was not there).
+/// Bytes, since nothing says in which encoding somebody wrote them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyLines {
     pub key: String,
-    pub old: String,
-    pub new: String,
+    pub old: Vec<u8>,
+    pub new: Vec<u8>,
 }
 
 /// Who gave a repository its profile.

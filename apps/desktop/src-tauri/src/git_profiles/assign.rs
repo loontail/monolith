@@ -15,7 +15,7 @@ use monolith_core::{AssignmentSource, AssignmentState, GitAssignment, GitProfile
 use monolith_git::hosts::remote_hosts;
 use monolith_git::identity::{branch_of, push_host};
 use monolith_git::keys::{Where, keys_for};
-use monolith_git::{ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, native_path, same_folder};
+use monolith_git::{ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, native_path, reach, same_folder};
 use monolith_store::{GitRepoRow, path_key};
 use monolith_workspace::Workspace;
 use serde::Serialize;
@@ -271,13 +271,17 @@ impl GitIdentities {
     /// The checkout a row is of, while the guard lets Monolith work in it.
     fn open_row(&self, git: &Git, ws: &Workspace, row: &GitRepoRow) -> Result<Arc<Checkout>, Closed> {
         let common = &row.data.common_dir;
+        if reach::follow(common, common).is_none() {
+            return Err(Closed::Refused);
+        }
         if !common.is_dir() {
             let there = common.ancestors().last().is_some_and(Path::exists);
             return Err(if there { Closed::Gone } else { Closed::Away });
         }
         let main = common.parent().filter(|_| common.file_name().is_some_and(|n| n == ".git"));
         for dir in std::iter::once(row.data.top_level.as_path()).chain(main) {
-            if let Ok(Access::Open(c)) = access(git, ws, dir)
+            if reach::follow(dir, common).is_some()
+                && let Ok(Access::Open(c)) = access(git, ws, dir)
                 && same_folder(&c.roots.common_dir, common)
             {
                 return Ok(c);
@@ -359,6 +363,9 @@ impl GitIdentities {
         while let Some((top, depth)) = look.pop() {
             for path in git.submodules(&top) {
                 let dir = top.join(native_path(&path));
+                if reach::follow(&dir, &top).is_none() {
+                    continue;
+                }
                 let Ok(Access::Open(c)) = access(git, ws, &dir) else { continue };
                 if !same_folder(&c.roots.top_level, &dir) {
                     continue;

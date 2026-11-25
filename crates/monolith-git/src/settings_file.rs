@@ -23,6 +23,7 @@ use crate::config::same_key;
 use crate::errors::GitError;
 use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
+use crate::reach;
 use crate::run::{Git, RunOut, RunSpec};
 
 /// The largest settings file that is edited.
@@ -154,10 +155,18 @@ fn places(text: &[u8], part: &[u8]) -> Vec<usize> {
     (0..=text.len() - part.len()).rev().filter(|at| text[*at..].starts_with(part)).take(MAX_PLACES).collect()
 }
 
-/// Text that may be kept.
-fn kept_text(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok().filter(|t| t.len() <= MAX_LINES)?;
-    Some(text.to_string())
+/// Lines that may be kept.
+fn kept_lines(bytes: &[u8]) -> Option<Vec<u8>> {
+    (bytes.len() <= MAX_LINES).then(|| bytes.to_vec())
+}
+
+/// Values git has in other bytes than these: only the lines they stood on give them back.
+fn unknown(values: &[String]) -> bool {
+    values.iter().any(|v| v.contains('\u{fffd}'))
+}
+
+fn no_way_back() -> GitError {
+    GitError::Invalid("a setting in an unknown encoding could not be given back".into())
 }
 
 /// A copy of the settings file that git edits.
@@ -229,7 +238,7 @@ impl<'a> Draft<'a> {
             return Ok(None);
         }
         let (old, new) = changed_lines(&before, &self.content);
-        let lines = kept_text(&before[old]).zip(kept_text(&self.content[new]));
+        let lines = kept_lines(&before[old]).zip(kept_lines(&self.content[new]));
         Ok(lines.map(|(old, new)| KeyLines { key: key.to_string(), old, new }))
     }
 
@@ -239,9 +248,9 @@ impl<'a> Draft<'a> {
         self.set(&lines.key, values)?;
         let (old, new) = changed_lines(&before, &self.content);
         let around = |at: &usize| *at <= old.start && old.end <= at + lines.new.len();
-        let Some(at) = places(&before, lines.new.as_bytes()).into_iter().find(around) else { return Ok(None) };
+        let Some(at) = places(&before, &lines.new).into_iter().find(around) else { return Ok(None) };
         let now = [&before[at..old.start], &self.content[new], &before[old.end..at + lines.new.len()]].concat();
-        Ok(kept_text(&now).map(|new| KeyLines { new, ..lines.clone() }))
+        Ok(kept_lines(&now).map(|new| KeyLines { new, ..lines.clone() }))
     }
 
     /// Gives a key back what it had: the text it stood on where that is it, else its values.
@@ -253,15 +262,18 @@ impl<'a> Draft<'a> {
         let only = [key.to_string()];
         if let Some(lines) = lines {
             let before = self.content.clone();
-            for at in places(&before, lines.new.as_bytes()) {
+            for at in places(&before, &lines.new) {
                 let after = &before[at + lines.new.len()..];
-                self.put([&before[..at], lines.old.as_bytes(), after].concat())?;
+                self.put([&before[..at], &lines.old, after].concat())?;
                 let there = self.entries();
                 if there.is_ok_and(|t| t.values(key) == previous && t.others(&only) == now.others(&only)) {
                     return Ok(());
                 }
             }
             self.put(before)?;
+        }
+        if unknown(previous) {
+            return Err(no_way_back());
         }
         self.set(key, previous)
     }
@@ -292,7 +304,8 @@ pub struct SettingsEdit {
 
 /// The settings file of a repository and what is in it.
 fn read(common_dir: &Path) -> Result<(PathBuf, Option<Vec<u8>>), SettingsError> {
-    if !common_dir.is_dir() {
+    // Somebody may have put a link to another computer there since.
+    if reach::follow(common_dir, common_dir).is_none_or(|dir| !dir.is_dir()) {
         return Err(SettingsError::Gone);
     }
     let file = common_dir.join("config");
@@ -366,6 +379,9 @@ impl Git {
                 }
                 None => draft.write(&want.key, &want.values, &values)?,
             };
+            if lines.is_none() && unknown(&previous) && values != want.values {
+                return Err(no_way_back().into());
+            }
             out.lines.extend(lines);
             out.previous.push(KeyValues { key: want.key.clone(), values: previous });
             out.applied.push(want.clone());
@@ -598,6 +614,33 @@ mod tests {
     }
 
     #[test]
+    fn what_is_in_no_known_encoding_comes_back_as_it_was() {
+        let Some(b) = Bench::new("") else { return };
+        let config = b.common.join("config");
+        let before = [&b.bytes()[..], b"[user]\n\tname = Jos\xe9 ; her\xe9\n[extra]\n\tx = \xff\n"].concat();
+        fs::write(&config, &before).unwrap();
+        let written = b.apply(&keys(PROFILE), &Written::default());
+        assert_eq!(b.get("user.name"), ["-Sam # \"O'Hara\""]);
+        let mut other = keys(PROFILE);
+        other[0].values = vec!["Ann".into()];
+        let written = b.apply(&other, &written);
+        assert!(b.undo(&written).is_empty());
+        assert_eq!(b.bytes(), before);
+        // Without the lines there is no way back, so it is not written over, and not given back
+        // as something else.
+        fs::write(&config, [&before[..], b"[user]\n\tname = Andr\xe9\n"].concat()).unwrap();
+        let before = b.bytes();
+        assert!(b.plan(&keys(PROFILE), &Written::default()).is_err());
+        assert_eq!(b.bytes(), before);
+        fs::write(&config, b"[user]\n\tname = Jos\xe9\n").unwrap();
+        let written = b.apply(&keys(PROFILE), &Written::default());
+        let again = b.bytes().iter().map(|c| if *c == b'\t' { b' ' } else { *c }).collect::<Vec<u8>>();
+        fs::write(&config, &again).unwrap();
+        assert!(b.git.plan_undo(&b.common, &b.scratch, &written, None).is_err());
+        assert_eq!(b.bytes(), again);
+    }
+
+    #[test]
     fn what_is_there_already_is_not_written_again() {
         let Some(b) = Bench::new("[user]\n  name=Sam # me\n\temail = sam@example.com\n") else { return };
         let before = b.bytes();
@@ -730,6 +773,26 @@ mod tests {
         assert!(matches!(gone, Err(SettingsError::Gone)));
         assert_eq!(SettingsError::Changed.code(), "configLocked");
         assert_eq!(SettingsError::ReadOnly.code(), "configReadOnly");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_git_folder_that_leads_to_another_computer_is_not_opened() {
+        let Some(b) = Bench::new("") else { return };
+        let written = b.apply(&keys(PROFILE), &Written::default());
+        fs::rename(&b.common, b.repo().join("moved")).unwrap();
+        let far = crate::native_path("//192.0.2.130/share/x");
+        let link = std::process::Command::new("cmd").args(["/C", "mklink", "/D"]).arg(&b.common).arg(far).output();
+        if !link.unwrap().status.success() {
+            return eprintln!("this user may not make symbolic links: nothing is tested");
+        }
+        let started = std::time::Instant::now();
+        let refused = [
+            b.plan(&keys(PROFILE), &written).unwrap_err(),
+            b.git.plan_undo(&b.common, &b.scratch, &written, None).unwrap_err(),
+        ];
+        assert!(refused.iter().all(|e| matches!(e, SettingsError::Gone)), "{refused:?}");
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     }
 
     #[test]

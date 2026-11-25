@@ -31,6 +31,9 @@ pub struct RiskyKey {
     /// Until it is accepted the app's own git runs without it. What is not pinned keeps an
     /// operation from starting.
     pub pinned: bool,
+    /// Key and values are what git has. Otherwise something else may look the same, so nobody can
+    /// accept it.
+    pub exact: bool,
 }
 
 impl RiskyKey {
@@ -47,7 +50,7 @@ impl RiskyKey {
 
     /// The user accepted exactly this (`programs`: what is accepted in the repository, by name).
     pub fn accepted(&self, programs: &BTreeMap<String, String>) -> bool {
-        programs.get(&self.key).is_some_and(|sha| *sha == self.sha())
+        self.exact && programs.get(&self.key).is_some_and(|sha| *sha == self.sha())
     }
 }
 
@@ -109,8 +112,11 @@ impl Config {
             let Some(pinned) = risky(&e.key, use_) else { continue };
             let value = e.value.clone().unwrap_or_else(|| "true".to_string());
             match out.iter_mut().find(|k| same_key(&k.key, &e.key)) {
-                Some(known) => known.values.push(value),
-                None => out.push(RiskyKey { key: e.key.clone(), values: vec![value], pinned }),
+                Some(known) => {
+                    known.values.push(value);
+                    known.exact &= e.exact;
+                }
+                None => out.push(RiskyKey { key: e.key.clone(), values: vec![value], pinned, exact: e.exact }),
             }
         }
         out
@@ -206,6 +212,7 @@ mod tests {
             key: "credential.helper".into(),
             values: values.iter().map(|v| (*v).to_string()).collect(),
             pinned: true,
+            exact: true,
         };
         let found = c.config.risky(&c.roots, RiskUse::Network, &none);
         let found = found.iter().find(|k| k.key == "credential.helper").unwrap();
@@ -214,5 +221,14 @@ mod tests {
         assert!(found.accepted(&programs));
         assert!(!helper(&["!evil"]).accepted(&programs) && !found.accepted(&BTreeMap::new()));
         assert_eq!(found.sha().len(), 64);
+        // Two of these are different programs that look the same.
+        let mut config = std::fs::read(repo.join(".git/config")).unwrap();
+        config.extend_from_slice(b"[credential]\n\thelper = !ev\xffil\n");
+        std::fs::write(repo.join(".git/config"), config).unwrap();
+        let c = git.checkout(&repo).unwrap();
+        let found = c.config.risky(&c.roots, RiskUse::Network, &none);
+        let found = found.iter().find(|k| k.key == "credential.helper").unwrap();
+        assert_eq!((found.values.len(), found.exact), (3, false));
+        assert!(!found.accepted(&BTreeMap::from([(found.key.clone(), found.sha())])));
     }
 }

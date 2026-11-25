@@ -452,7 +452,7 @@ pub(crate) mod tests {
         let written = Written {
             applied: vec![KeyValues::one("user.email", "sam@example.com")],
             previous: vec![KeyValues::one("user.email", "other@example.com")],
-            lines: vec![KeyLines { key: "user.email".into(), old: String::new(), new: String::new() }],
+            lines: vec![KeyLines { key: "user.email".into(), old: Vec::new(), new: Vec::new() }],
         };
         let mut now = GLOBAL.to_vec();
         now.push(("local", "user.email", "sam@example.com"));
