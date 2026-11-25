@@ -12,4 +12,4 @@
 </script>
 
 <!-- prettier-ignore -->
-{#each parts as part, i (i)}{#if part.t === 'text'}{part.text}{:else if part.t === 'url'}<button type="button" class="inline p-0 text-left font-[inherit] text-body underline decoration-foreground/30 underline-offset-[3px] [overflow-wrap:anywhere] hover:decoration-foreground" title={part.href} data-output-url onclick={() => linkDialog.request(part.href)}>{part.text}</button>{:else}<PathLink path={part.path} line={part.line} text={part.text} />{/if}{/each}
+{#each parts as part, i (i)}{#if part.t === 'text'}{part.text}{:else if part.t === 'url'}<button type="button" class="inline p-0 text-left font-[inherit] text-nav underline decoration-fg/30 underline-offset-[3px] [overflow-wrap:anywhere] hover:decoration-fg" title={part.href} data-output-url onclick={() => linkDialog.request(part.href)}>{part.text}</button>{:else}<PathLink path={part.path} line={part.line} text={part.text} />{/if}{/each}

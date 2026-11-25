@@ -8,14 +8,10 @@
   // answered on its own. A branch (W3-12) shows its parents' history above dividers,
   // read-only and by reference, before its own messages.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
-  import GitFork from '@lucide/svelte/icons/git-fork';
   import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import SquarePen from '@lucide/svelte/icons/square-pen';
-  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
-  import { Button } from '$lib/components/ui/button/index.js';
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
@@ -46,8 +42,6 @@
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
-  // Stored terminal (PTY) chats cannot continue on the structured transport.
-  let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
   // The rows' source chips read this chat's servers and breakdown (W3-02c).
   provideRowSources(() => live);
@@ -115,7 +109,6 @@
   let branchFrom = $derived(
     live
       ? branchPoint(items, {
-          readOnly,
           working: live.working || live.sending,
           turnOpen: live.timeline.turnOpen,
           queued: live.timeline.queued.length,
@@ -139,7 +132,6 @@
       turnOpen: live.timeline.turnOpen,
       last: items.at(-1),
       empty: items.length === 0 && parents.length === 0,
-      readOnly,
       attachFailed: live.attachError !== null,
     });
     const withTail = [...parents, ...base, ...(tail ? [tail] : [])];
@@ -232,10 +224,10 @@
       >
         {#snippet row(r)}
           {#if r.kind === 'queued'}
-            <div style:padding-top="{spacePx(r.space)}px" class="opacity-75" data-queued>
+            <div style:padding-top="{spacePx(r.space)}px" data-queued>
               {#if r.first}
                 <p
-                  class="mb-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-faint"
+                  class="mb-1.5 flex items-center justify-end gap-1.5 text-caption text-faint"
                   title={t('chat.queuedHint')}
                 >
                   <Clock class="size-3" />{t('chat.queued')}
@@ -283,15 +275,15 @@
     {#if live}
       <div class="relative mx-auto w-full max-w-[820px] shrink-0 px-6 pb-4 @max-[560px]/chat:px-4">
         <div
-          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-background to-transparent"
+          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-ground to-transparent"
           aria-hidden="true"
         ></div>
         <!-- At the column's edge, not over the text in its middle (ux-audit P2-10). -->
-        <div class="absolute -top-12 right-6 z-10 flex items-center gap-2 @max-[560px]/chat:right-4">
+        <div class="absolute -top-12 right-6 z-sticky flex items-center gap-2 @max-[560px]/chat:right-4">
           {#if waiting.length > 0 && !atEnd}
             <button
               type="button"
-              class="flex h-8 items-center gap-1.5 rounded-full border border-state-attention/40 bg-popover px-3 text-[12.5px] text-state-attention shadow-popover transition-colors hover:bg-hover"
+              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention transition-colors hover:bg-hover"
               onclick={jumpToCard}
             >
               <CircleAlert class="size-3.5" />
@@ -301,7 +293,7 @@
           {#if !atEnd}
             <button
               type="button"
-              class="grid size-8 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-popover transition-colors hover:text-foreground"
+              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
               aria-label={t('chat.jumpToLatest')}
               title={t('chat.jumpToLatest')}
               onclick={() => list?.scrollToBottom()}
@@ -318,16 +310,16 @@
 
         {#if live.actionError}
           <div
-            class="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-[12.5px] text-body"
+            class="mb-2 flex items-center gap-2.5 rounded-md border border-line surface-card px-3 py-2 text-label text-nav"
             role="alert"
           >
-            <CircleAlert class="size-3.5 shrink-0 text-state-error" />
+            <CircleAlert class="size-3.5 shrink-0 text-error" />
             <span class="min-w-0 flex-1 select-text">
               {t('chat.actionError', { message: live.actionError.message })}
             </span>
             <button
               type="button"
-              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
               aria-label={t('common.dismiss')}
               onclick={() => sessions.dismissActionError(id)}
             >
@@ -336,37 +328,9 @@
           </div>
         {/if}
 
-        {#if !readOnly}
-          <ActivityLine session={live} {cwd} />
-        {/if}
+        <ActivityLine session={live} {cwd} />
 
-        {#if readOnly}
-          <!-- A chat from the terminal days: readable, but it cannot continue as a chat. -->
-          <div
-            class="flex items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3.5"
-            data-read-only
-          >
-            <SquareTerminal class="size-[18px] shrink-0 text-muted-foreground" />
-            <div class="min-w-0 flex-1">
-              <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.readOnly.title')}</p>
-              <p class="text-[12.5px] leading-5 text-muted-foreground">{t('chat.readOnly.body')}</p>
-            </div>
-            <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
-              <SquarePen />{t('sidebar.newChat')}
-            </Button>
-            <!-- W3-12: a branch goes on with it as a structured chat. -->
-            <Button
-              size="sm"
-              disabled={!sessions.available}
-              onclick={() => chatActions.askBranch(id)}
-              data-branch-terminal
-            >
-              <GitFork />{t('branch.item')}
-            </Button>
-          </div>
-        {:else}
-          <ChatComposer session={live} />
-        {/if}
+        <ChatComposer session={live} />
       </div>
     {/if}
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>

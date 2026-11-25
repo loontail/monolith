@@ -23,10 +23,7 @@
 
 {#if worktreeId}
   <span class="flex shrink-0" title={label || undefined} data-worktree-glyph>
-    <GitBranch
-      class={cn('size-3 text-muted-foreground', worktree?.removedAt && 'text-faint')}
-      aria-hidden="true"
-    />
+    <GitBranch class={cn('size-3 text-muted', worktree?.removedAt && 'text-faint')} aria-hidden="true" />
     {#if label}<span class="sr-only">{label}</span>{/if}
   </span>
 {/if}

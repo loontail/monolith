@@ -41,10 +41,8 @@
             {#if item.checked !== null}
               <span
                 class={[
-                  'mt-[0.3em] grid size-[1em] shrink-0 place-items-center rounded-[5px] border',
-                  item.checked
-                    ? 'border-transparent bg-foreground/85 text-background'
-                    : 'border-border-strong',
+                  'mt-[0.3em] grid size-[1em] shrink-0 place-items-center rounded-xs border',
+                  item.checked ? 'border-transparent bg-fg/85 text-ground' : 'border-line-strong',
                 ]}
                 role="img"
                 aria-label={item.checked ? 'done' : 'open'}
@@ -63,12 +61,7 @@
                 {/if}
               </span>
             {/if}
-            <span
-              class={[
-                'min-w-0 flex-1',
-                item.checked && 'text-muted-foreground line-through decoration-faint',
-              ]}
-            >
+            <span class={['min-w-0 flex-1', item.checked && 'text-muted line-through decoration-faint']}>
               <Blocks blocks={item.blocks} caret={end && j === block.items.length - 1} />
             </span>
           </li>
@@ -116,6 +109,6 @@
     </div>
   {:else}
     <!-- prettier-ignore -->
-    <p class="font-mono text-[0.86em] whitespace-pre-wrap text-muted-foreground">{block.text}{@render mark(end)}</p>
+    <p class="md-raw">{block.text}{@render mark(end)}</p>
   {/if}
 {/each}

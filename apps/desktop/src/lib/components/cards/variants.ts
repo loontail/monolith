@@ -1,6 +1,6 @@
 // Card variants (W2-00b), keyed by the card's kind (cardKind of the request's interaction
 // kind, lib/cards/model.ts), or by a tool with a card of its own (cardVariant; W3-01c: the
-// Workflow card): the eyebrow label and icon, and optionally the body of an open card. Without `body` the card shows its built-in body for that kind (questions and
+// Workflow card): the label and icon, and optionally the body of an open card. Without `body` the card shows its built-in body for that kind (questions and
 // elicitations: their form). A new kind is a
 // CardKind (and its cardKind mapping) plus one entry here; the type requires the entry.
 // Whatever a body shows, the card's options and their buttons stay the runtime's, answered

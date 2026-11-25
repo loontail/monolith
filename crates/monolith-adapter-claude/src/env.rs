@@ -8,9 +8,9 @@
 //! 2. Remove the [`REMOVE_PREFIXES`] and [`REMOVE_NAMES`] families (except
 //!    [`KEEP_FROM_BASE`]).
 //! 3. Add the profile folders, the terminal identity (`TERM_PROGRAM=Monolith`), the bridge
-//!    and OTEL variables where enabled, Monolith's own fixed additions, the user's
-//!    per-profile allowlist ([`USER_ALLOWLIST`]) and what the folder's Git profile changes
-//!    ([`ToolEnvChange`]: the config folders of `gh` and `glab`, and four removals).
+//!    token where enabled, Monolith's own fixed additions, the user's per-profile allowlist
+//!    ([`USER_ALLOWLIST`]) and what the folder's Git profile changes ([`ToolEnvChange`]: the
+//!    config folders of `gh` and `glab`, and four removals).
 //! 4. Never set the [`NEVER_SET`] names; [`ChildEnv::assert_clean`] checks the result.
 //!
 //! [`ChildEnv`] holds the values for the spawner but its `Debug` prints names only, and
@@ -24,12 +24,8 @@ use monolith_bridge::SecretToken;
 use monolith_core::git_profile::{TOOL_ENV_SET, TOOL_ENV_UNSET};
 use monolith_core::{Paths, Profile, ToolEnvChange};
 
-/// Per-session bearer token of the hook, relay and mod bridge (brief §9.3).
-pub const ENV_BRIDGE_TOKEN: &str = "MONOLITH_BRIDGE_TOKEN";
-/// Port of the loopback bridge server (not secret).
-pub const ENV_BRIDGE_PORT: &str = "MONOLITH_BRIDGE_PORT";
-/// The only OTEL variable that stays out of the `--settings` file: it carries the token.
-pub const ENV_OTLP_HEADERS: &str = "OTEL_EXPORTER_OTLP_HEADERS";
+/// Per-session bearer token of the bridge's hook route (brief §9.3).
+pub use monolith_bridge::ENV_BRIDGE_TOKEN;
 /// Monolith identifies itself only as a terminal (hard constraint 3).
 pub const TERM_PROGRAM_VALUE: &str = "Monolith";
 
@@ -164,8 +160,8 @@ pub const MONOLITH_ADDITIONS: &[&str] = &[
 /// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
 /// reports its session state as `system/session_state_changed` (decision D7 (1), amendments
 /// Appendix B step 3, SDK-52; P15). Both switch CLI features on; neither tells the CLI or a
-/// server who the client is (hard constraint 3), and neither is set for PTY sessions or
-/// utility invocations.
+/// server who the client is (hard constraint 3), and neither is set for utility invocations
+/// or terminals.
 pub const STRUCTURED_ADDITIONS: &[(&str, &str)] =
     &[("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1"), ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")];
 
@@ -181,16 +177,6 @@ pub fn worktree_port_env(worktree: Option<&monolith_core::Worktree>) -> Vec<(Str
 
 /// Inherited names that change behaviour and get a one-time notice (B2 ENV-56).
 pub const INHERITED_WARNING_NAMES: &[&str] = &["IS_DEMO", "DISABLE_LOGIN_COMMAND", "CI"];
-
-/// Content-capture flags pinned to "0" wherever OTEL is on (brief A.6; B2 OTEL-18, OTEL-24).
-pub const OTEL_CONTENT_FLAGS: &[&str] = &[
-    "OTEL_LOG_USER_PROMPTS",
-    "OTEL_LOG_ASSISTANT_RESPONSES",
-    "OTEL_LOG_TOOL_DETAILS",
-    "OTEL_LOG_TOOL_CONTENT",
-    "OTEL_LOG_RAW_API_BODIES",
-    "ENABLE_BETA_TRACING_DETAILED",
-];
 
 /// Names Monolith sets from [`ChildEnvSpec`] itself.
 const MONOLITH_SET: &[&str] =
@@ -238,39 +224,6 @@ fn is_provider_or_credential(name: &str) -> bool {
         || up == "CLAUDE_SESSION_INGRESS_TOKEN_FILE"
 }
 
-/// The non-secret OTEL variables (brief A.6 corrected by B2 OTEL-18, OTEL-24, OTEL-49,
-/// OTEL-50). They go into the `--settings` env (settings beat the process env) and into
-/// the process env; the OTLP bearer header goes only into the process env.
-pub fn otel_vars(port: u16) -> Vec<(String, String)> {
-    let base = format!("http://127.0.0.1:{port}");
-    let mut v: Vec<(String, String)> = vec![
-        ("CLAUDE_CODE_ENABLE_TELEMETRY".into(), "1".into()),
-        ("OTEL_METRICS_EXPORTER".into(), "otlp".into()),
-        ("OTEL_LOGS_EXPORTER".into(), "otlp".into()),
-        ("OTEL_TRACES_EXPORTER".into(), "none".into()),
-        ("OTEL_EXPORTER_OTLP_PROTOCOL".into(), "http/protobuf".into()),
-        ("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL".into(), "http/protobuf".into()),
-        ("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL".into(), "http/protobuf".into()),
-        ("OTEL_EXPORTER_OTLP_ENDPOINT".into(), base.clone()),
-        ("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT".into(), format!("{base}/v1/metrics")),
-        ("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT".into(), format!("{base}/v1/logs")),
-        ("OTEL_EXPORTER_OTLP_COMPRESSION".into(), "none".into()),
-        ("OTEL_METRIC_EXPORT_INTERVAL".into(), "10000".into()),
-        ("OTEL_LOGS_EXPORT_INTERVAL".into(), "2000".into()),
-        ("OTEL_METRICS_INCLUDE_ENTRYPOINT".into(), "true".into()),
-        ("OTEL_METRICS_INCLUDE_SESSION_ID".into(), "true".into()),
-        ("OTEL_METRICS_INCLUDE_ACCOUNT_UUID".into(), "false".into()),
-        ("OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES".into(), "false".into()),
-        ("OTEL_METRICS_INCLUDE_REPOSITORY".into(), "false".into()),
-        ("OTEL_RESOURCE_INCLUDE_HOST".into(), "0".into()),
-        ("OTEL_LOG_MANAGED_SETTINGS".into(), "1".into()),
-    ];
-    for flag in OTEL_CONTENT_FLAGS {
-        v.push(((*flag).into(), "0".into()));
-    }
-    v
-}
-
 /// Which config folders the child gets (brief 5.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileEnv {
@@ -303,14 +256,6 @@ impl ProfileEnv {
 /// the child environment.
 #[derive(Debug)]
 pub struct BridgeEnv<'a> {
-    pub port: u16,
-    pub token: &'a SecretToken,
-}
-
-/// OTEL export to Monolith's receiver (brief A.6), only where policy allows it.
-#[derive(Debug)]
-pub struct OtelEnv<'a> {
-    pub port: u16,
     pub token: &'a SecretToken,
 }
 
@@ -320,7 +265,6 @@ pub struct ChildEnvSpec<'a> {
     /// `TERM_PROGRAM_VERSION` (Monolith's version).
     pub term_program_version: String,
     pub bridge: Option<BridgeEnv<'a>>,
-    pub otel: Option<OtelEnv<'a>>,
     /// Monolith's own fixed additions (`MONOLITH_*`, [`MONOLITH_ADDITIONS`]), e.g. the
     /// generated session's `CLAUDE_CODE_PLUGIN_DIR_WATCH=0`.
     pub additions: Vec<(String, String)>,
@@ -338,7 +282,6 @@ impl fmt::Debug for ChildEnvSpec<'_> {
             .field("profile", &self.profile)
             .field("term_program_version", &self.term_program_version)
             .field("bridge", &self.bridge)
-            .field("otel", &self.otel)
             .field("additions", &names(&self.additions))
             .field("user_allowlist", &names(&self.user_allowlist))
             .field("tool_env", &names(&self.tool_env.set))
@@ -347,14 +290,12 @@ impl fmt::Debug for ChildEnvSpec<'_> {
 }
 
 impl<'a> ChildEnvSpec<'a> {
-    /// For utility invocations (`--version`, `auth status`, login): no bridge and no OTEL
-    /// (B2 OTEL-64).
+    /// For utility invocations (`--version`, `auth status`, login): no bridge.
     pub fn utility(profile: ProfileEnv, term_program_version: impl Into<String>) -> ChildEnvSpec<'a> {
         ChildEnvSpec {
             profile,
             term_program_version: term_program_version.into(),
             bridge: None,
-            otel: None,
             additions: Vec::new(),
             user_allowlist: Vec::new(),
             tool_env: ToolEnvChange::default(),
@@ -362,7 +303,7 @@ impl<'a> ChildEnvSpec<'a> {
     }
 
     /// A utility spec for `profile` with its allowlist (the exact launch environment
-    /// minus the per-session bridge and OTEL variables).
+    /// minus the per-session bridge token).
     pub fn for_profile(paths: &Paths, profile: &Profile, term_program_version: impl Into<String>) -> ChildEnvSpec<'a> {
         let mut spec = ChildEnvSpec::utility(ProfileEnv::for_profile(paths, profile), term_program_version);
         spec.user_allowlist = profile.env_allowlist.clone();
@@ -486,11 +427,8 @@ impl ChildEnv {
             if PARENT_MARKERS.contains(&up.as_str()) || REMOVE_NAMES.contains(&up.as_str()) {
                 return Err(EnvError::NotClean(format!("{name} is a removed marker")));
             }
-            if up.starts_with("OTEL_") && !is_monolith_otel(&up) {
-                return Err(EnvError::NotClean(format!("{name} is not a Monolith OTEL variable")));
-            }
-            if OTEL_CONTENT_FLAGS.contains(&up.as_str()) && value != "0" {
-                return Err(EnvError::NotClean(format!("{name} must be \"0\"")));
+            if up.starts_with("OTEL_") {
+                return Err(EnvError::NotClean(format!("{name} was not set by Monolith")));
             }
             if up.starts_with("TERM_PROGRAM") && up != "TERM_PROGRAM" && up != "TERM_PROGRAM_VERSION" {
                 return Err(EnvError::NotClean(format!("{name} is another terminal's marker")));
@@ -508,7 +446,6 @@ impl ChildEnv {
     fn claude_name_allowed(&self, up: &str) -> bool {
         MONOLITH_SET.contains(&up)
             || KEEP_FROM_BASE.contains(&up)
-            || up == "CLAUDE_CODE_ENABLE_TELEMETRY"
             || self.added_by_user.iter().any(|n| n == up)
             || self.additions.iter().any(|n| n == up)
     }
@@ -521,10 +458,6 @@ impl ChildEnv {
             self.pairs.push((name.to_string(), value));
         }
     }
-}
-
-fn is_monolith_otel(up: &str) -> bool {
-    up == ENV_OTLP_HEADERS || otel_vars(0).iter().any(|(k, _)| k == up)
 }
 
 fn validate_entry(name: &str, value: &str) -> Result<(), EnvError> {
@@ -610,17 +543,6 @@ pub fn build(base: &[(String, String)], spec: &ChildEnvSpec<'_>) -> Result<Child
         let token = bridge.token.expose();
         validate_entry(ENV_BRIDGE_TOKEN, token)?;
         env.set(ENV_BRIDGE_TOKEN, token.to_string());
-        env.set(ENV_BRIDGE_PORT, bridge.port.to_string());
-    }
-    if let Some(otel) = &spec.otel {
-        // ENABLE_BETA_TRACING_DETAILED is pinned to "0" in the settings env only; the
-        // process env never carries it (B2 OTEL-24).
-        for (k, v) in otel_vars(otel.port).into_iter().filter(|(k, _)| !REMOVE_NAMES.contains(&k.as_str())) {
-            env.set(&k, v);
-        }
-        let token = otel.token.expose();
-        validate_entry(ENV_OTLP_HEADERS, token)?;
-        env.set(ENV_OTLP_HEADERS, format!("Authorization=Bearer {token}"));
     }
     for (name, value) in &spec.additions {
         validate_entry(name, value)?;
@@ -864,12 +786,10 @@ mod tests {
             ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
         ]);
         let hook = SecretToken::new("a".repeat(64));
-        let otlp = SecretToken::new("b".repeat(64));
         let spec = ChildEnvSpec {
             profile: profile_env(),
             term_program_version: "0.1.0".into(),
-            bridge: Some(BridgeEnv { port: 4242, token: &hook }),
-            otel: Some(OtelEnv { port: 4242, token: &otlp }),
+            bridge: Some(BridgeEnv { token: &hook }),
             // A structured chat's additions (structured::spawn): the generated session's
             // watch switch, then STRUCTURED_ADDITIONS (D7 (1) adds the session-state events).
             additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
@@ -895,10 +815,7 @@ mod tests {
             ("TERM_PROGRAM", "Monolith"),
             ("TERM_PROGRAM_VERSION", "0.1.0"),
             ("MONOLITH_BRIDGE_TOKEN", &"a".repeat(64)),
-            ("MONOLITH_BRIDGE_PORT", "4242"),
         ]);
-        expected.extend(otel_vars(4242).into_iter().filter(|(k, _)| k != "ENABLE_BETA_TRACING_DETAILED"));
-        expected.push(("OTEL_EXPORTER_OTLP_HEADERS".into(), format!("Authorization=Bearer {}", "b".repeat(64))));
         expected.push(("CLAUDE_CODE_PLUGIN_DIR_WATCH".into(), "0".into()));
         expected.push(("CLAUDE_CODE_STARTUP_FAILURE_RESULTS".into(), "1".into()));
         expected.push(("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS".into(), "1".into()));
@@ -918,7 +835,7 @@ mod tests {
         // No HOME is ever added; the OS directory variables pass through unchanged.
         assert!(!env.contains("HOME"));
         assert_eq!(env.get("userprofile"), Some(r"C:\Users\u"));
-        assert_eq!(env.get("OTEL_LOG_USER_PROMPTS"), Some("0"));
+        assert!(!env.contains("OTEL_LOG_USER_PROMPTS"));
         assert_eq!(
             env.provider_notice(),
             vec![
@@ -945,7 +862,7 @@ mod tests {
     fn debug_never_prints_values() {
         let token = SecretToken::new("c".repeat(64));
         let mut spec = ChildEnvSpec::utility(profile_env(), "0.1.0");
-        spec.bridge = Some(BridgeEnv { port: 1, token: &token });
+        spec.bridge = Some(BridgeEnv { token: &token });
         let env = build(&pairs(&[("SECRETISH", "hunter2")]), &spec).unwrap();
         let text = format!("{env:?} {spec:?}");
         assert!(text.contains("MONOLITH_BRIDGE_TOKEN"));
@@ -1001,6 +918,7 @@ mod tests {
             ("ANTHROPIC_CUSTOM_HEADERS", "x"),
             ("OTEL_LOG_TOOL_CONTENT", "1"),
             ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://x"),
+            ("CLAUDE_CODE_ENABLE_TELEMETRY", "1"),
             ("CLAUDE_CODE_DEBUG", "1"),
             ("TERM_PROGRAM_BUILD", "x"),
         ] {

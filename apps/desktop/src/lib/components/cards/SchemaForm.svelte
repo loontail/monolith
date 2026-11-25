@@ -41,7 +41,7 @@
   };
 
   const input =
-    'w-full rounded-md border border-border-strong bg-input px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50 focus-visible:outline-none disabled:opacity-50';
+    'w-full rounded-sm border border-line-strong surface-card px-2.5 py-1.5 text-base text-fg outline-none placeholder:text-faint focus-visible:border-fg focus-visible:outline-none disabled:opacity-50';
 
   function toggle(key: string, value: string): void {
     const list = Array.isArray(values[key]) ? (values[key] as string[]) : [];
@@ -71,11 +71,11 @@
     {@const error = showErrors ? errors[field.key] : undefined}
     <div class="flex flex-col gap-1.5" role="group" aria-labelledby={`${id}-label`}>
       <div>
-        <p id={`${id}-label`} class="text-[13px] leading-5 font-medium text-foreground select-text">
+        <p id={`${id}-label`} class="text-base leading-5 font-medium text-fg select-text">
           {field.title}{#if field.required}<span class="text-faint" aria-hidden="true"> *</span>{/if}
         </p>
         {#if field.description}
-          <p class="text-[12px] leading-5 text-muted-foreground select-text">{field.description}</p>
+          <p class="text-caption leading-5 text-muted select-text">{field.description}</p>
         {/if}
       </div>
 
@@ -92,10 +92,8 @@
               : values[field.key] === choice.value && ownText(field).trim() === ''}
             <label
               class={cn(
-                'flex cursor-default items-start gap-2.5 rounded-lg border px-3 py-2 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
-                checked
-                  ? 'border-foreground/45 bg-selected'
-                  : 'border-border hover:border-border-strong hover:bg-hover',
+                'flex cursor-default items-start gap-2.5 rounded-md border px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary',
+                checked ? 'border-fg/45 bg-selected' : 'border-line hover:border-line-strong hover:bg-hover',
                 disabled && 'pointer-events-none opacity-60',
               )}
             >
@@ -111,21 +109,21 @@
               <span
                 class={cn(
                   'mt-0.5 grid size-4 shrink-0 place-items-center border',
-                  multi ? 'rounded-[4px]' : 'rounded-full',
-                  checked ? 'border-foreground bg-foreground text-background' : 'border-border-strong',
+                  multi ? 'rounded-xs' : 'rounded-full',
+                  checked ? 'border-fg bg-fg text-ground' : 'border-line-strong',
                 )}
                 aria-hidden="true"
               >
                 {#if checked}
                   {#if multi}<Check class="size-3" strokeWidth={3} />{:else}<span
-                      class="size-1.5 rounded-full bg-background"
+                      class="size-1.5 rounded-full surface-ground"
                     ></span>{/if}
                 {/if}
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-[13px] leading-5 text-foreground select-text">{choice.label}</span>
+                <span class="block text-base leading-5 text-fg select-text">{choice.label}</span>
                 {#if choice.description}
-                  <span class="block text-[12px] leading-5 text-muted-foreground select-text">
+                  <span class="block text-caption leading-5 text-muted select-text">
                     {choice.description}
                   </span>
                 {/if}
@@ -135,7 +133,7 @@
         </div>
         {#if other && field.freeText}
           <label class="flex flex-col gap-1">
-            <span class="text-[12px] text-muted-foreground">{t('card.question.other')}</span>
+            <span class="text-caption text-muted">{t('card.question.other')}</span>
             <input
               class={input}
               aria-label={t('card.question.otherLabel', { question: field.title })}
@@ -181,10 +179,10 @@
           bind:value={values[field.key] as string}
         />
       {:else if field.kind === 'boolean'}
-        <label class="flex items-center gap-2.5 text-[13px] text-body">
+        <label class="flex items-center gap-2.5 text-base text-nav">
           <input
             type="checkbox"
-            class="size-4 accent-foreground"
+            class="size-4 accent-primary"
             {disabled}
             checked={values[field.key] === true}
             onchange={(e) => (values[field.key] = e.currentTarget.checked)}
@@ -192,15 +190,13 @@
           {t('form.yes')}
         </label>
       {:else}
-        <p
-          class="rounded-md border border-dashed border-border-strong px-3 py-2 text-[12.5px] text-muted-foreground"
-        >
+        <p class="rounded-sm border border-dashed border-line-strong px-3 py-2 text-label text-muted">
           {t('form.unsupported')}
         </p>
       {/if}
 
       {#if error}
-        <p class="text-[12px] text-state-error" role="alert">{t(errorText[error], params(field))}</p>
+        <p class="text-caption text-error" role="alert">{t(errorText[error], params(field))}</p>
       {/if}
     </div>
   {/each}

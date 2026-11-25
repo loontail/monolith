@@ -12,16 +12,14 @@
   const t = i18n.t;
 </script>
 
-{#if chat.session.transport === 'streamJson'}
-  <DropdownMenu.Item
-    class="h-auto items-start py-2"
-    data-terminal-item
-    onSelect={() => accounts.openTerminal(chat.session.id)}
-  >
-    <SquareTerminal />
-    <span class="flex min-w-0 flex-col">
-      <span>{t('account.terminal.item')}</span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">{t('account.terminal.itemHint')}</span>
-    </span>
-  </DropdownMenu.Item>
-{/if}
+<DropdownMenu.Item
+  class="h-auto items-start py-2"
+  data-terminal-item
+  onSelect={() => accounts.openTerminal(chat.session.id)}
+>
+  <SquareTerminal />
+  <span class="flex min-w-0 flex-col">
+    <span>{t('account.terminal.item')}</span>
+    <span class="text-caption leading-4 text-muted">{t('account.terminal.itemHint')}</span>
+  </span>
+</DropdownMenu.Item>

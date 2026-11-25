@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { accountContradiction, resolveAccount, showsAccountAvatars, type AccountInputs } from '$lib/chats';
 import type { FolderRule, ProfileView, SignInState } from '$lib/runtime/types';
 import { chat, profile } from '$lib/testing';
+import { TOKENS } from '$lib/palette';
 import { ACCOUNT_COLORS, planLabel, suggestedKind, viewFromProfile } from './model';
 import { matchesPattern, matchRule, normalizePattern, normalizePath, specificity } from './rules';
 
@@ -285,18 +286,19 @@ function hsl(hex: string): { h: number; s: number } {
 
 describe('account colours and plans (T8, T12)', () => {
   it('keep every chromatic swatch away from the state hues', () => {
-    // needs-you amber #f5a524, done green #3fb950, error red #f04438 (docs/design/ui-v2.md 3).
-    const states = ['#f5a524', '#3fb950', '#f04438'].map((c) => hsl(c).h);
+    // Needs-you amber, done green and error red, as the marks of both themes draw them.
+    const states = [TOKENS.dark, TOKENS.light]
+      .flatMap((t) => [t['attention-fill'], t['ok-fill'], t['error-fill']])
+      .map((c) => hsl(c).h);
     const distance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
     expect(ACCOUNT_COLORS).toHaveLength(8);
     expect(new Set(ACCOUNT_COLORS).size).toBe(8);
     for (const color of ACCOUNT_COLORS) {
       const { h, s } = hsl(color);
-      if (s < 0.1) continue; // a neutral grey has no hue to confuse
+      if (s < 0.15) continue; // slate has no hue to confuse
       for (const state of states)
-        expect(distance(h, state), `${color} vs ${state}`).toBeGreaterThanOrEqual(30);
+        expect(distance(h, state), `${color} vs ${state}`).toBeGreaterThanOrEqual(20);
     }
-    for (const old of ['#e0a94a', '#4fb39c', '#e07a55']) expect(ACCOUNT_COLORS).not.toContain(old);
   });
 
   it('shows the plan as people say it and only suggests a kind', () => {

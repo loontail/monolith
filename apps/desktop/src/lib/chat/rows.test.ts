@@ -204,24 +204,20 @@ describe('a call whose input still streams (E3)', () => {
 });
 
 describe('the 2.1.330 tools have rows of their own (E10 = P25)', () => {
-  it('reads every new kind from its name when an older payload has no kind', () => {
-    const kinds = [
-      ['Workflow', 'workflow'],
-      ['Skill', 'skill'],
-      ['SendMessage', 'message'],
-      ['SendToProjectSession', 'message'],
-      ['ScheduleWakeup', 'schedule'],
-      ['CronCreate', 'schedule'],
-      ['RemoteTrigger', 'schedule'],
-      ['EnterWorktree', 'worktree'],
-      ['ListAgents', 'agents'],
-      ['PushNotification', 'notify'],
-      ['ReportFindings', 'findings'],
-      ['TaskCreate', 'checklist'],
-    ];
-    for (const [name, kind] of kinds) {
-      const e = chatEvent(ev('toolCallStarted', { toolUseId: name, name, input: {} }));
-      expect(e && e.type === 'toolStarted' ? e.kind : null, name).toBe(kind);
+  it('reads every kind the adapter sends', () => {
+    for (const kind of [
+      'workflow',
+      'skill',
+      'message',
+      'schedule',
+      'worktree',
+      'agents',
+      'notify',
+      'findings',
+      'checklist',
+    ]) {
+      const e = chatEvent(ev('toolCallStarted', { toolUseId: kind, name: kind, kind, input: {} }));
+      expect(e && e.type === 'toolStarted' ? e.kind : null).toBe(kind);
     }
   });
 
@@ -382,22 +378,12 @@ describe('denials without a card (W2-05)', () => {
     ).toHaveLength(1);
   });
 
-  it('a rule denial without a row stands alone; the earlier `other` shape still reads', () => {
+  it('a rule denial without a row stands alone', () => {
     const t = timeline();
     t.apply(events(denied('x9', 'rule', 'Read(./.env) is in the deny rules')));
     const item = t.items[0] as DenialItem;
     expect(item).toBeInstanceOf(DenialItem);
     expect(item.denial.by).toBe('rule');
-    const legacy = chatEvent(
-      ev(
-        'permissionDenied',
-        { toolUseId: 'y', toolName: 'Read', message: 'no', reason: 'classifier' },
-        {
-          kind: { type: 'other', value: 'permissionDenied' },
-        },
-      ),
-    );
-    expect(legacy).toMatchObject({ type: 'denied', denial: { by: 'autoMode', reason: '', message: 'no' } });
   });
 });
 

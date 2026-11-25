@@ -115,7 +115,7 @@
   }
 
   const chip =
-    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12.5px] text-body transition-colors duration-150 hover:border-border-strong hover:bg-hover hover:text-foreground aria-expanded:bg-hover';
+    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-label text-nav transition-colors hover:border-line-strong hover:bg-hover hover:text-fg aria-expanded:bg-hover';
 
   async function chooseFolder(): Promise<void> {
     const added = await projects.addFromPicker();
@@ -134,7 +134,7 @@
   />
 {/if}
 {#if home.modelDropped}
-  <p class="mb-2 flex items-start gap-2 px-1 text-[12.5px] leading-5 text-muted-foreground" role="status">
+  <p class="mb-2 flex items-start gap-2 px-1 text-label leading-5 text-muted" role="status">
     <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
     {t('account.modelDropped', { account: home.modelDropped.account })}
   </p>
@@ -175,7 +175,7 @@
               class={chip}
               aria-label={`${t('home.project')}: ${project.name}`}
             >
-              <Folder class="size-3.5 shrink-0 text-muted-foreground" />
+              <Folder class="size-3.5 shrink-0 text-muted" />
               <span class="truncate">{project.name}</span>
               <ChevronDown class="size-3 shrink-0 text-faint" />
             </button>
@@ -188,7 +188,7 @@
               <DropdownMenu.Item onSelect={() => (ui.composerProjectId = item.id)}>
                 <Folder />
                 <span class="min-w-0 flex-1 truncate">{item.name}</span>
-                {#if item.id === project.id}<Check class="text-foreground" />{/if}
+                {#if item.id === project.id}<Check class="text-fg" />{/if}
               </DropdownMenu.Item>
             {/each}
           </DropdownMenu.Group>
@@ -201,7 +201,7 @@
       </DropdownMenu.Root>
     {:else}
       <button type="button" class={chip} disabled={projects.busy} onclick={() => void chooseFolder()}>
-        <FolderPlus class="size-3.5 shrink-0 text-muted-foreground" />
+        <FolderPlus class="size-3.5 shrink-0 text-muted" />
         <span class="truncate">{t('home.chooseFolder')}</span>
       </button>
     {/if}
@@ -215,12 +215,12 @@
       />
     {:else}
       <button type="button" class={chip} onclick={addAccount}>
-        <UserPlus class="size-3.5 shrink-0 text-muted-foreground" />
+        <UserPlus class="size-3.5 shrink-0 text-muted" />
         <span class="truncate">{t('home.noAccount')}</span>
       </button>
     {/if}
 
-    <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
+    <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
     <OptionChips
       model={options.model}
       {catalog}

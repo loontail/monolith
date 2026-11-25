@@ -37,29 +37,29 @@
   {#if folder.kind === 'confirm'}
     {@const p = folder.preview}
     <div
-      class="flex shrink-0 flex-col gap-2 border-b border-border bg-card px-4 py-3 text-[12.5px] text-body"
+      class="flex shrink-0 flex-col gap-2 border-b border-line surface-card px-4 py-3 text-label text-nav"
       role="region"
       aria-label={t('intel.menu.label')}
       data-lsp-confirm
     >
       <div class="flex items-center gap-2">
-        <Braces class="size-4 shrink-0 text-muted-foreground" />
-        <span class="font-medium text-foreground">{t('intel.confirm.title', { name: p.launch.name })}</span>
+        <Braces class="size-4 shrink-0 text-muted" />
+        <span class="font-medium text-fg">{t('intel.confirm.title', { name: p.launch.name })}</span>
       </div>
-      <p class="text-muted-foreground">{t('intel.confirm.body', { folder: p.folder })}</p>
+      <p class="text-muted">{t('intel.confirm.body', { folder: p.folder })}</p>
       {#if p.projectLocal}
-        <p class="flex items-start gap-1.5 text-[var(--state-attention)]" data-lsp-local>
+        <p class="flex items-start gap-1.5 text-attention" data-lsp-local>
           <AlertTriangle class="mt-0.5 size-3.5 shrink-0" />
           {t('intel.confirm.local')}
         </p>
       {/if}
-      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption">
         <dt class="text-faint">{t('intel.confirm.program')}</dt>
-        <dd class="min-w-0 font-mono break-all text-body" data-lsp-program>
+        <dd class="min-w-0 font-mono break-all text-nav" data-lsp-program>
           {[p.launch.program, ...p.launch.args].map(quote).join(' ')}
         </dd>
         <dt class="text-faint"></dt>
-        <dd class="text-muted-foreground">{sourceText(p)}</dd>
+        <dd class="text-muted">{sourceText(p)}</dd>
       </dl>
       <div class="flex gap-2">
         <Button size="sm" onclick={(e) => void lspClients.confirm(key, e)} data-lsp-start>
@@ -71,9 +71,7 @@
       </div>
     </div>
   {:else if folder.kind === 'declined'}
-    <div
-      class="flex h-8 shrink-0 items-center gap-2 border-b border-border px-4 text-[12px] text-muted-foreground"
-    >
+    <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-4 text-caption text-muted">
       <Braces class="size-3.5 shrink-0" />
       <span class="truncate">{t('intel.declined', { name: folder.preview.launch.name })}</span>
       <Button size="sm" variant="ghost" class="h-6 px-2" onclick={() => lspClients.ask(key)}>
@@ -82,7 +80,7 @@
     </div>
   {:else if folder.kind === 'untrusted' && !closed[key]}
     <div
-      class="flex min-h-8 shrink-0 items-center gap-2 border-b border-border px-4 py-1 text-[12px] text-muted-foreground"
+      class="flex min-h-8 shrink-0 items-center gap-2 border-b border-line px-4 py-1 text-caption text-muted"
       role="status"
       data-lsp-untrusted
     >
@@ -90,7 +88,7 @@
       <span class="min-w-0 flex-1">{t('intel.untrusted')}</span>
       <button
         type="button"
-        class="rounded p-0.5 text-faint hover:bg-hover hover:text-body"
+        class="rounded-xs p-0.5 text-faint hover:bg-hover hover:text-nav"
         aria-label={t('lsp.prompt.close')}
         onclick={() => (closed[key] = true)}
       >
@@ -100,11 +98,11 @@
   {:else if folder.kind === 'server' && (folder.server.status === 'crashed' || folder.server.status === 'failed')}
     {@const s = folder.server}
     <div
-      class="flex min-h-9 shrink-0 items-center gap-2 border-b border-border bg-[rgb(245_165_36/0.08)] px-4 py-1 text-[12.5px] text-body"
+      class="flex min-h-9 shrink-0 items-center gap-2 border-b border-line bg-attention-fill/8 px-4 py-1 text-label text-nav"
       role="alert"
       data-lsp-crashed
     >
-      <AlertTriangle class="size-3.5 shrink-0 text-[var(--state-attention)]" />
+      <AlertTriangle class="size-3.5 shrink-0 text-attention" />
       <span class="min-w-0 flex-1 truncate" title={s.error ?? ''}>
         {t(s.status === 'crashed' ? 'intel.crashed' : 'intel.failed', {
           name: s.name,

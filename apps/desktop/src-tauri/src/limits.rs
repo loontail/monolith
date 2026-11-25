@@ -584,7 +584,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         }
     }

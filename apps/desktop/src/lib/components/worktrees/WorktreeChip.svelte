@@ -52,15 +52,15 @@
   <!-- Off: one chip. On: one pill with the toggle (the glyph) and the base branch. -->
   <span
     class={cn(
-      'flex h-8 max-w-[240px] min-w-0 shrink-0 items-center rounded-full border transition-colors duration-150',
-      home.on ? 'border-border-strong bg-hover' : 'border-border hover:border-border-strong',
+      'flex h-8 max-w-[240px] min-w-0 shrink-0 items-center rounded-full border transition-colors',
+      home.on ? 'border-line-strong bg-hover' : 'border-line hover:border-line-strong',
     )}
   >
     <button
       type="button"
       class={cn(
-        'flex h-full shrink-0 items-center gap-1.5 rounded-full text-[12.5px] transition-colors duration-150 hover:text-foreground',
-        home.on ? 'pr-2 pl-2.5 text-foreground' : 'px-2.5 text-body hover:bg-hover',
+        'flex h-full shrink-0 items-center gap-1.5 rounded-full text-label transition-colors hover:text-fg',
+        home.on ? 'pr-2 pl-2.5 text-fg' : 'px-2.5 text-nav hover:bg-hover',
       )}
       aria-pressed={home.on}
       aria-label={home.on ? t('worktree.chip.on') : t('worktree.chip.off')}
@@ -69,16 +69,16 @@
       onclick={() => void toggle()}
     >
       {#if loading}
-        <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+        <LoaderCircle class="size-3.5 shrink-0 animate-spin text-muted" />
       {:else if !home.on && problem}
-        <CircleAlert class="size-3.5 shrink-0 text-state-attention" />
+        <CircleAlert class="size-3.5 shrink-0 text-attention" />
       {:else}
-        <GitBranch class={cn('size-3.5 shrink-0', home.on ? 'text-foreground' : 'text-muted-foreground')} />
+        <GitBranch class={cn('size-3.5 shrink-0', home.on ? 'text-fg' : 'text-muted')} />
       {/if}
       <span>{t('worktree.chip')}</span>
     </button>
     {#if home.on && !loading && ready}
-      <span class="min-w-0 truncate pr-2.5 font-mono text-[12px] text-foreground" {title}>
+      <span class="min-w-0 truncate pr-2.5 font-mono text-caption text-fg" {title}>
         {ready.branch}
       </span>
     {:else if home.on && !loading && plan && !plan.problem && base}
@@ -88,7 +88,7 @@
             <button
               type="button"
               {...props}
-              class="flex h-full min-w-0 items-center gap-1 rounded-r-full border-l border-border-strong pr-2.5 pl-2 font-mono text-[12px] text-foreground transition-colors duration-150 hover:bg-selected aria-expanded:bg-selected"
+              class="flex h-full min-w-0 items-center gap-1 rounded-r-full border-l border-line-strong pr-2.5 pl-2 font-mono text-caption text-fg transition-colors hover:bg-selected aria-expanded:bg-selected"
               aria-label={t('worktree.base.label', { base })}
               title={t('worktree.base.label', { base })}
               data-worktree-base
@@ -104,11 +104,11 @@
             {#each plan.bases as option (option.name)}
               <DropdownMenu.Item onSelect={() => projectId && worktrees.setBase(projectId, option.name)}>
                 <GitBranch />
-                <span class="min-w-0 flex-1 truncate font-mono text-[12px]">{option.name}</span>
+                <span class="min-w-0 flex-1 truncate font-mono text-caption">{option.name}</span>
                 {#if option.current}
-                  <span class="text-[11px] text-faint">{t('worktree.base.current')}</span>
+                  <span class="text-caption text-faint">{t('worktree.base.current')}</span>
                 {/if}
-                {#if option.name === base}<Check class="text-foreground" />{/if}
+                {#if option.name === base}<Check class="text-fg" />{/if}
               </DropdownMenu.Item>
             {/each}
           </DropdownMenu.Group>

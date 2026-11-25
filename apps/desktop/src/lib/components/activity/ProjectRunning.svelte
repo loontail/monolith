@@ -11,7 +11,7 @@
   let label = $derived(t('activity.running.project', { count }));
 </script>
 
-<span class="flex items-center gap-1 text-muted-foreground" title={label} data-project-running={count}>
+<span class="flex items-center gap-1 text-muted" title={label} data-project-running={count}>
   <span class="flex items-center gap-0.5" aria-hidden="true">
     <Layers class="size-3" />{count}
   </span>

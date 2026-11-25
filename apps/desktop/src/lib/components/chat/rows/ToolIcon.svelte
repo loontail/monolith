@@ -64,18 +64,18 @@
 
 <span class="grid size-4 shrink-0 place-items-center" aria-hidden="true">
   {#if phase === 'running'}
-    <LoaderCircle class="size-[15px] animate-spin text-muted-foreground" />
+    <LoaderCircle class="size-[15px] animate-spin text-muted" />
   {:else if phase === 'writing'}
-    <PenLine class="size-[15px] animate-pulse text-muted-foreground" />
+    <PenLine class="size-[15px] animate-pulse text-muted" />
   {:else if phase === 'waiting'}
-    <Hand class="size-[15px] text-state-attention" />
+    <Hand class="size-[15px] text-attention" />
   {:else if phase === 'denied'}
-    <ShieldX class="size-[15px] text-muted-foreground" />
+    <ShieldX class="size-[15px] text-muted" />
   {:else if phase === 'stopped'}
     <CircleSlash class="size-[15px] text-faint" />
   {:else if phase === 'failed'}
-    <CircleX class="size-[15px] text-state-error" strokeWidth={2.25} />
+    <CircleX class="size-[15px] text-error" strokeWidth={2.25} />
   {:else}
-    <Icon class="size-[15px] text-muted-foreground" />
+    <Icon class="size-[15px] text-muted" />
   {/if}
 </span>

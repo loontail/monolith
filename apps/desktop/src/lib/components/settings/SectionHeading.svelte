@@ -4,6 +4,6 @@
 </script>
 
 <header class="mb-5">
-  <h2 class="text-[18px] leading-7 font-semibold text-foreground">{title}</h2>
-  {#if body}<p class="mt-1 max-w-[520px] text-[13px] leading-5 text-muted-foreground">{body}</p>{/if}
+  <h2 class="text-page text-fg">{title}</h2>
+  {#if body}<p class="mt-1 max-w-[520px] text-base leading-5 text-muted">{body}</p>{/if}
 </header>

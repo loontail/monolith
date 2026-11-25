@@ -37,12 +37,12 @@
   }
 </script>
 
-<div class="border-t border-border p-2" data-account-footer>
+<div class="border-t border-line p-2" data-account-footer>
   {#if !accounts.ready}
     <!-- The live list is on its way: nothing that could read as ready yet. -->
     <div class="h-[62px]" aria-hidden="true"></div>
   {:else if current}
-    <p id="account-footer-label" class="eyebrow flex h-[18px] items-center px-2 text-faint">
+    <p id="account-footer-label" class="text-label flex h-[18px] items-center px-2 text-faint">
       {t('account.footerLabel')}
     </p>
     <DropdownMenu.Root>
@@ -56,11 +56,11 @@
               state: t(rowSignIn(current) === 'signedIn' ? 'account.signedIn' : 'account.signIn'),
             })}
             aria-describedby="account-footer-label"
-            class="flex h-11 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover"
+            class="flex h-11 w-full items-center gap-2.5 rounded-sm px-2 text-left transition-colors hover:bg-hover aria-expanded:bg-hover"
           >
             <ProfileAvatar label={current.profile.label} color={current.profile.color} size={26} />
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-[13px] leading-4 font-medium text-foreground">
+              <span class="block truncate text-base leading-4 font-medium text-fg">
                 {current.profile.label}
               </span>
               <AccountSignIn view={current} />
@@ -87,18 +87,15 @@
             >
               <ProfileAvatar label={view.profile.label} color={view.profile.color} size={22} />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13px] leading-4 text-foreground">{view.profile.label}</span>
+                <span class="block truncate text-base leading-4 text-fg">{view.profile.label}</span>
                 <span class="flex min-w-0 items-center gap-1">
-                  {#if plan}<span class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">
+                  {#if plan}<span class="shrink-0 text-caption leading-4 text-muted">
                       {plan} ·
                     </span>{/if}
                   <AccountSignIn {view} />
                 </span>
                 {#if busy}
-                  <span
-                    class="block truncate text-[11.5px] leading-4 text-muted-foreground"
-                    data-account-activity
-                  >
+                  <span class="block truncate text-caption leading-4 text-muted" data-account-activity>
                     {busy}
                   </span>
                 {/if}
@@ -111,7 +108,7 @@
           <DropdownMenu.SubTrigger data-new-chats-use>
             <span class="min-w-0 flex-1">{t('account.footer.newChatsUse')}</span>
             <ProfileAvatar label={current.profile.label} color={current.profile.color} size={16} />
-            <span class="max-w-24 truncate text-[12.5px] text-muted-foreground">{current.profile.label}</span>
+            <span class="max-w-24 truncate text-label text-muted">{current.profile.label}</span>
           </DropdownMenu.SubTrigger>
           <DropdownMenu.SubContent class="min-w-56">
             <DropdownMenu.Group>
@@ -124,13 +121,13 @@
                 >
                   <ProfileAvatar label={view.profile.label} color={view.profile.color} size={18} />
                   <span class="min-w-0 flex-1">
-                    <span class="block truncate text-[13px] leading-4 text-foreground">
+                    <span class="block truncate text-base leading-4 text-fg">
                       {view.profile.label}
                     </span>
                     <AccountSignIn {view} />
                   </span>
                   {#if view.profile.id === current.profile.id}
-                    <Check class="size-4 text-foreground" />
+                    <Check class="size-4 text-fg" />
                     <span class="sr-only">{t('account.footerLabel')}</span>
                   {/if}
                 </DropdownMenu.Item>
@@ -158,13 +155,13 @@
     <div class="flex items-center gap-1">
       <button
         type="button"
-        class="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground"
+        class="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors hover:bg-hover hover:text-fg"
         onclick={addAccount}
       >
         <span
-          class="grid size-[26px] shrink-0 place-items-center rounded-full border border-dashed border-border-strong"
+          class="grid size-[26px] shrink-0 place-items-center rounded-full border border-dashed border-line-strong"
         >
-          <UserPlus class="size-3.5 text-muted-foreground" />
+          <UserPlus class="size-3.5 text-muted" />
         </span>
         {t('account.add')}
       </button>

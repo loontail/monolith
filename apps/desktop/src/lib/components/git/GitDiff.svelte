@@ -82,33 +82,31 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-git-diff={title}>
-  <div
-    class="flex h-7 shrink-0 items-center gap-2 border-b border-border pr-8 pl-3 text-[11.5px] text-muted-foreground"
-  >
-    <span class="min-w-0 flex-1 truncate font-mono text-body" {title}>{title}</span>
+  <div class="flex h-7 shrink-0 items-center gap-2 border-b border-line pr-8 pl-3 text-caption text-muted">
+    <span class="min-w-0 flex-1 truncate font-mono text-nav" {title}>{title}</span>
     {#if diff?.from}<span class="shrink-0 truncate text-faint">← {diff.from}</span>{/if}
     {#if diff?.what === 'text'}
       <span class="shrink-0 font-mono tabular-nums">
-        <span class="text-state-done">+{counts.added}</span>
-        <span class="text-state-error">−{counts.removed}</span>
+        <span class="text-ok">+{counts.added}</span>
+        <span class="text-error">−{counts.removed}</span>
       </span>
     {/if}
   </div>
   {#if !source}
-    <p class="p-3 text-[12px] text-faint">{t('git.diff.pick')}</p>
+    <p class="p-3 text-caption text-faint">{t('git.diff.pick')}</p>
   {:else if !result || (!result.diff && !result.error)}
-    <p class="flex items-center gap-2 p-3 text-[12px] text-faint">
+    <p class="flex items-center gap-2 p-3 text-caption text-faint">
       <LoaderCircle class="size-3.5 animate-spin" />{t('git.diff.loading')}
     </p>
   {:else if result.error}
-    <p class="p-3 text-[12px] text-state-error select-text" role="alert">{result.error}</p>
+    <p class="p-3 text-caption text-error select-text" role="alert">{result.error}</p>
   {:else if instead}
-    <p class="p-3 text-[12px] text-faint">{instead}</p>
+    <p class="p-3 text-caption text-faint">{instead}</p>
   {:else}
     <div
       bind:this={box}
       bind:clientHeight={height}
-      class="min-h-0 flex-1 overflow-auto font-mono text-[12px] select-text"
+      class="min-h-0 flex-1 overflow-auto font-mono text-code select-text"
       onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
       data-git-diff-rows={rows.length}
     >
@@ -117,7 +115,7 @@
           {#each rows.slice(from, to) as row, i (from + i)}
             {#if row.kind === 'hunk'}
               <div
-                class="flex items-center bg-hover px-3 text-[11px] text-faint"
+                class="flex items-center bg-diff-hunk px-3 text-faint"
                 style:height="{ROW}px"
                 style:padding-left="{numberWidth * 2 + 3}ch"
               >
@@ -127,19 +125,25 @@
               <div
                 class={cn(
                   'flex items-center whitespace-pre',
-                  row.kind === 'add' && 'bg-state-done/10',
-                  row.kind === 'del' && 'bg-state-error/10',
+                  row.kind === 'add' && 'bg-diff-add',
+                  row.kind === 'del' && 'bg-diff-del',
                 )}
                 style:height="{ROW}px"
               >
                 <span
-                  class="shrink-0 pr-1 text-right text-faint select-none"
+                  class={cn(
+                    'shrink-0 pr-1 text-right select-none',
+                    row.kind === 'context' ? 'text-faint' : 'text-muted',
+                  )}
                   style:width="{numberWidth + 1}ch"
                 >
                   {row.old ?? ''}
                 </span>
                 <span
-                  class="shrink-0 pr-1 text-right text-faint select-none"
+                  class={cn(
+                    'shrink-0 pr-1 text-right select-none',
+                    row.kind === 'context' ? 'text-faint' : 'text-muted',
+                  )}
                   style:width="{numberWidth + 1}ch"
                 >
                   {row.new ?? ''}
@@ -147,16 +151,12 @@
                 <span
                   class={cn(
                     'w-4 shrink-0 text-center select-none',
-                    row.kind === 'add'
-                      ? 'text-state-done'
-                      : row.kind === 'del'
-                        ? 'text-state-error'
-                        : 'text-faint',
+                    row.kind === 'add' ? 'text-ok' : row.kind === 'del' ? 'text-error' : 'text-faint',
                   )}
                 >
                   {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}
                 </span>
-                <span class="pr-4 text-body"><VisibleText text={row.text} /></span>
+                <span class="pr-4 text-fg"><VisibleText text={row.text} /></span>
               </div>
             {/if}
           {/each}
@@ -164,7 +164,7 @@
       </div>
     </div>
     {#if diff?.truncated}
-      <p class="shrink-0 border-t border-border px-3 py-1 text-[11.5px] text-faint">
+      <p class="shrink-0 border-t border-line px-3 py-1 text-caption text-faint">
         {t('git.diff.truncated')}
       </p>
     {/if}

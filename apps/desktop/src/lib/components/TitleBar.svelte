@@ -30,14 +30,11 @@
   let dim = $derived(!win.focused);
 </script>
 
-<header
-  data-tauri-drag-region="deep"
-  class="relative z-20 flex h-[var(--titlebar-h)] shrink-0 items-stretch bg-background"
->
+<header data-tauri-drag-region="deep" class="relative z-bar flex h-11 shrink-0 items-stretch surface-ground">
   <div
     class={cn(
-      'flex shrink-0 items-center gap-1.5 pr-3 pl-2 transition-[width,background-color] duration-200 ease-standard',
-      ui.sidebarOpen && 'w-[var(--sidebar-w)] border-r border-border bg-sidebar',
+      'flex shrink-0 items-center gap-1.5 pr-3 pl-2',
+      ui.sidebarOpen && 'w-68 border-r border-line surface-side',
     )}
   >
     <IconButton
@@ -47,11 +44,9 @@
     >
       <PanelLeft />
     </IconButton>
-    <div
-      class={cn('ml-1 flex min-w-0 items-center gap-2 transition-opacity duration-200', dim && 'opacity-50')}
-    >
+    <div class={cn('ml-1 flex min-w-0 items-center gap-2 transition-opacity', dim && 'opacity-50')}>
       <Mark size={15} />
-      <span class="eyebrow mt-px text-muted-foreground">{t('app.brand')}</span>
+      <span class="text-base font-semibold text-fg">{t('app.brand')}</span>
       {#if app.info?.debug}
         <Tooltip.Root>
           <Tooltip.Trigger>
@@ -60,7 +55,7 @@
               <button
                 type="button"
                 {...props}
-                class="rounded-[4px] px-1 py-px text-[9.5px] leading-[14px] font-semibold tracking-[0.08em] text-faint ring-1 ring-border-strong"
+                class="rounded-xs px-1 text-caption leading-4 font-semibold text-faint ring-1 ring-line-strong"
               >
                 {t('app.dev')}
               </button>
@@ -69,7 +64,7 @@
           <Tooltip.Content side="bottom">
             {t('app.devTooltip', { version: app.info.version })}
             {#if cli.info}
-              <span class="text-muted-foreground">
+              <span class="text-muted">
                 · {cli.info.version
                   ? t('app.devTooltipCli', { version: cli.info.version })
                   : t('app.devTooltipNoCli')}

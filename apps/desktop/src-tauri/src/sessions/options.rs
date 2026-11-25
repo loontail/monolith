@@ -322,13 +322,9 @@ mod tests {
             serde_json::to_value(&o).unwrap(),
             serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true, "addDirs": [r"C:\notes"], "extensions": null })
         );
-        // Options stored before Ultracode existed still read.
-        let old: ChatOptions =
-            serde_json::from_value(serde_json::json!({ "model": "opus", "permissionMode": null, "effort": "high" }))
-                .unwrap();
-        assert_eq!(old.ultracode, None);
-        assert_eq!(old.add_dirs, None, "options stored before Folders existed still read");
-        assert_eq!(old.extensions, None, "options stored before W3-02b still read");
+        // The window leaves out what the user did not choose.
+        let sent: ChatOptions = serde_json::from_value(serde_json::json!({ "model": "opus" })).unwrap();
+        assert_eq!(sent, ChatOptions { model: Some("opus".into()), ..ChatOptions::default() });
         let m: SendMessage = serde_json::from_value(serde_json::json!({ "text": "hi" })).unwrap();
         assert!(m.attachments.is_empty());
     }
@@ -356,7 +352,7 @@ mod tests {
     /// `session_options` reads back what the next start uses (CU-15, after an app restart).
     #[test]
     fn options_are_kept_only_where_they_apply_and_read_back_for_a_stored_chat() {
-        use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus, TransportKind};
+        use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus};
         let tmp = tempfile::tempdir().unwrap();
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -369,7 +365,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: Default::default(),
             created_at: Timestamp(1),
         };
         db.upsert_profile(&profile).unwrap();
@@ -382,7 +377,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Idle,

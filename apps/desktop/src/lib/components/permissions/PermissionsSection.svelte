@@ -36,20 +36,20 @@
 
 {#if !session}
   <div
-    class="flex flex-col items-center gap-3 rounded-xl border border-border px-8 py-10 text-center"
+    class="flex flex-col items-center gap-3 rounded-md border border-line px-8 py-10 text-center"
     data-permissions-section="none"
   >
-    <span class="grid size-10 place-items-center rounded-full border border-border bg-hover">
-      <ShieldCheck class="size-[18px] text-muted-foreground" />
+    <span class="grid size-10 place-items-center rounded-full border border-line bg-hover">
+      <ShieldCheck class="size-[18px] text-muted" />
     </span>
-    <p class="max-w-80 text-[13px] leading-5 text-muted-foreground">{t('permissions.settings.none')}</p>
+    <p class="max-w-80 text-base leading-5 text-muted">{t('permissions.settings.none')}</p>
   </div>
 {:else}
   <div class="flex flex-col gap-4" data-permissions-section>
     <label class="flex items-center gap-3">
-      <span class="text-[12.5px] text-muted-foreground">{t('permissions.settings.pick')}</span>
+      <span class="text-label text-muted">{t('permissions.settings.pick')}</span>
       <select
-        class="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-input px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-foreground/50"
+        class="h-8 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-2.5 text-label text-fg outline-none focus-visible:border-fg"
         value={session.id}
         onchange={(e) => (picked = (e.currentTarget as HTMLSelectElement).value)}
         data-permissions-chat

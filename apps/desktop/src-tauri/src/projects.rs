@@ -23,7 +23,7 @@ pub const MAX_NAME_CHARS: usize = 80;
 #[serde(rename_all = "camelCase")]
 pub struct ProjectItem {
     pub id: ProjectId,
-    /// The display name; never empty (an unnamed project shows its folder name).
+    /// The display name; never empty.
     pub name: String,
     /// The canonical folder path.
     pub path: String,
@@ -33,10 +33,9 @@ pub struct ProjectItem {
 
 impl ProjectItem {
     pub fn new(project: &Project) -> ProjectItem {
-        let name = if project.name.trim().is_empty() { folder_name(&project.path) } else { project.name.clone() };
         ProjectItem {
             id: project.id.clone(),
-            name,
+            name: project.name.clone(),
             path: project.path.to_string_lossy().into_owned(),
             missing: !project.path.is_dir(),
         }
@@ -422,10 +421,10 @@ mod tests {
     }
 
     #[test]
-    fn items_fall_back_to_the_folder_name_and_flag_missing_folders() {
+    fn items_flag_missing_folders() {
         let project = Project {
             id: ProjectId::new("p"),
-            name: String::new(),
+            name: "app".into(),
             path: PathBuf::from(r"Z:\definitely\not\here\app"),
             repo: None,
         };

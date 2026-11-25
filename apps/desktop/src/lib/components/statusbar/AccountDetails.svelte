@@ -40,48 +40,50 @@
 
 <div class="flex flex-col gap-3 p-3.5" data-account-details={view.profile.id}>
   <div class="min-w-0">
-    <p class="truncate text-[13px] font-semibold text-foreground">
-      {view.profile.label}{#if plan}<span class="ml-1.5 font-normal text-muted-foreground">{plan}</span>{/if}
+    <p class="truncate text-base font-semibold text-fg">
+      {view.profile.label}{#if plan}<span class="ml-1.5 font-normal text-muted">{plan}</span>{/if}
     </p>
     {#if expiry.level === 'unknown'}
-      <p class="mt-1 text-[12.5px] leading-5 text-muted-foreground">{t('attention.expiry.unknown')}</p>
+      <p class="mt-1 text-label leading-5 text-muted">{t('attention.expiry.unknown')}</p>
     {:else}
       <p
         class={cn(
-          'mt-1 text-[12.5px] leading-5',
-          expiry.level === 'ok' && 'text-muted-foreground',
-          expiry.level === 'warning' && 'text-state-attention',
-          (expiry.level === 'urgent' || expiry.level === 'expired') && 'text-state-error',
+          'mt-1 text-label leading-5',
+          expiry.level === 'ok' && 'text-muted',
+          expiry.level === 'warning' && 'text-attention',
+          (expiry.level === 'urgent' || expiry.level === 'expired') && 'text-error',
         )}
         data-expiry={expiry.level}
       >
         {t(RANGE[expiry.level], { earliest: day(expiry.earliest ?? 0), latest: day(expiry.latest ?? 0) })}
       </p>
       {#if expiry.level !== 'ok'}
-        <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('attention.expiry.advice')}</p>
+        <p class="mt-0.5 text-label leading-5 text-muted">{t('attention.expiry.advice')}</p>
       {/if}
     {/if}
   </div>
 
   <div>
-    <p class="eyebrow text-faint">{t('attention.account.limitsTitle')}</p>
+    <p class="text-label text-faint">{t('attention.account.limitsTitle')}</p>
     {#if rows.length === 0}
-      <p class="mt-1 text-[12.5px] leading-5 text-muted-foreground">{t('attention.account.noLimits')}</p>
+      <p class="mt-1 text-label leading-5 text-muted">{t('attention.account.noLimits')}</p>
     {:else}
       <ul class="mt-1.5 flex flex-col gap-1.5">
         {#each rows as w (w.window + ':' + (w.label ?? ''))}
           {@const past = isPast(w, now)}
           {@const tone = windowTone(w)}
-          <li class={cn('flex items-baseline justify-between gap-3 text-[12.5px]', past && 'opacity-50')}>
-            <span class="min-w-0 truncate text-foreground">{windowLabel(w, t)}</span>
+          <li class="flex items-baseline justify-between gap-3 text-label">
+            <span class={cn('min-w-0 truncate', past ? 'text-faint' : 'text-fg')}>{windowLabel(w, t)}</span>
             <span
               class={cn(
                 'shrink-0 tabular-nums',
-                tone === 'limit'
-                  ? 'text-state-error'
-                  : tone === 'near'
-                    ? 'text-state-attention'
-                    : 'text-muted-foreground',
+                past
+                  ? 'text-faint'
+                  : tone === 'limit'
+                    ? 'text-error'
+                    : tone === 'near'
+                      ? 'text-attention'
+                      : 'text-muted',
               )}
             >
               {w.status === 'rejected'
@@ -98,7 +100,7 @@
           </li>
         {/each}
       </ul>
-      <p class="mt-1.5 text-[11.5px] text-faint">
+      <p class="mt-1.5 text-caption text-faint">
         {t('attention.account.note')}
         {#if reported !== null}
           <span class="ml-0.5">{t('attention.account.asOf', { time: formatWhen(reported, now) })}</span>
@@ -109,7 +111,7 @@
 
   <button
     type="button"
-    class="self-start text-[12.5px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+    class="self-start text-label text-muted underline-offset-4 hover:text-fg hover:underline"
     onclick={onSettings}
   >
     {t('attention.accounts.open')}

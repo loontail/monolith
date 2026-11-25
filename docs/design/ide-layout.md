@@ -233,7 +233,7 @@ One tab is on screen at a time; the user does not want splits for now.
 
 - **Header (32 px):**
   - a fold chevron;
-  - the section's name as an eyebrow ("CHAT", or the project's name);
+  - the section's name as a label ("Chat", or the project's name);
   - the slim tabs;
   - a ⋯ menu that holds the tabs that do not fit and the section's actions.
 - **Folding.** Clicking the chevron, or the active tab, folds a section to its header. A folded section's tabs stay visible; clicking one unfolds it.

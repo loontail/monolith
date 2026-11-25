@@ -21,22 +21,19 @@
 </script>
 
 {#if applied}
-  <p class={cn('flex flex-wrap items-baseline gap-x-1.5 text-[12.5px]', className)} data-effort-line>
-    <span class="text-muted-foreground">{t('usage.effort')}</span>
+  <p class={cn('flex flex-wrap items-baseline gap-x-1.5 text-label', className)} data-effort-line>
+    <span class="text-muted">{t('usage.effort')}</span>
     {#if view.effort}
-      <span class="text-foreground">{label(view.effort)}</span>
+      <span class="text-fg">{label(view.effort)}</span>
       {#if gap}
-        <span
-          class={cn(gap.kind === 'capped' ? 'text-state-attention' : 'text-muted-foreground')}
-          data-effort-gap={gap.kind}
-        >
+        <span class={cn(gap.kind === 'capped' ? 'text-attention' : 'text-muted')} data-effort-gap={gap.kind}>
           · {t(gap.kind === 'capped' ? 'usage.effort.capped' : 'usage.effort.differs', {
             level: label(gap.level),
           })}
         </span>
       {/if}
     {:else}
-      <span class="text-foreground">{t('usage.effort.applied', { level: label(applied) })}</span>
+      <span class="text-fg">{t('usage.effort.applied', { level: label(applied) })}</span>
     {/if}
   </p>
 {/if}

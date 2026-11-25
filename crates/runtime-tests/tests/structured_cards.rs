@@ -73,7 +73,7 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let from = rec.mark();
     chat.send(text("perm via null")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
-    chat.answer(request_id(&opened), InteractionAnswer::hand_back()).await.unwrap();
+    chat.answer(request_id(&opened), InteractionAnswer::default()).await.unwrap();
     rec.next_kind(from, EventKind::ToolCallFailed).await;
     rec.next_kind(from, EventKind::TurnCompleted).await;
 

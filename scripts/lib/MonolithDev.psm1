@@ -10,7 +10,7 @@ Set-StrictMode -Version 3.0
 
 # Brief A.12: hard version gate for every claude.exe Monolith launches. Raised from
 # 2.1.327 to 2.1.330 after B2 (CLN-14, CLN-102, CLN-103, CLN-121, CLN-44: known defects
-# fixed in 2.1.328-2.1.330 that the bridge and the input gate depend on).
+# fixed in 2.1.328-2.1.330 that the chats depend on).
 $script:GateVersion = [version]'2.1.330'
 
 # Appendix B.2: removed from the base environment (names compared case-insensitively).

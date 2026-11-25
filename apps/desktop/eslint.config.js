@@ -4,6 +4,7 @@ import { defineConfig } from 'eslint/config';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
+import uiRules from './eslint-rules/ui.js';
 import svelteConfig from './svelte.config.js';
 
 export default defineConfig(
@@ -62,6 +63,14 @@ export default defineConfig(
         },
       ],
     },
+  },
+  {
+    // The design system (docs/design/redesign/design-system.md 5.8): tokens only, no exceptions
+    // but the dev mocks and the generated bindings.
+    files: ['src/**/*.{svelte,ts}'],
+    ignores: ['src/lib/dev/mocks/**', 'src/lib/ipc/bindings.ts'],
+    plugins: { monolith: uiRules },
+    rules: { 'monolith/ui-tokens': 'error' },
   },
   {
     // Tests feed hostile links on purpose.

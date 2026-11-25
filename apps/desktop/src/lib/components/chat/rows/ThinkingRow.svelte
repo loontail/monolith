@@ -44,14 +44,14 @@
 <div data-thinking={item.streaming ? 'live' : 'done'}>
   <button
     type="button"
-    class="group/think -mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover disabled:hover:bg-transparent"
+    class="group/think -mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-2.5 rounded-md px-2 text-left text-base transition-colors hover:bg-hover disabled:hover:bg-transparent"
     aria-expanded={expandable ? open : undefined}
     disabled={!expandable}
     title={!expandable && !item.streaming && !item.redacted ? t('thinking.hidden') : undefined}
     onclick={() => (open = !open)}
   >
-    <Brain class={cn('size-4 shrink-0 text-muted-foreground', item.streaming && 'animate-pulse')} />
-    <span class={cn('text-muted-foreground', item.streaming && 'shimmer')}>{label}</span>
+    <Brain class={cn('size-4 shrink-0 text-muted', item.streaming && 'animate-pulse')} />
+    <span class={cn('text-muted', item.streaming && 'shimmer')}>{label}</span>
     {#if live}<span class="text-faint tabular-nums">{live}</span>{/if}
     {#if tokens}
       <span class="text-faint tabular-nums" title={t('thinking.tokensTitle')}>
@@ -61,7 +61,7 @@
     {#if expandable}
       <ChevronRight
         class={cn(
-          'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] duration-150 group-hover/think:opacity-100',
+          'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] group-hover/think:opacity-100',
           open && 'rotate-90 opacity-100',
         )}
       />
@@ -69,7 +69,7 @@
   </button>
   {#if open && expandable}
     <div
-      class="mt-1 mb-2 ml-[7px] border-l border-border-strong pl-[18px] text-[13px] leading-[1.65] whitespace-pre-wrap text-muted-foreground select-text [overflow-wrap:anywhere]"
+      class="mt-1 mb-2 ml-[7px] border-l border-line-strong pl-[18px] text-base leading-[1.65] whitespace-pre-wrap text-muted select-text [overflow-wrap:anywhere]"
     >
       {item.text}
     </div>

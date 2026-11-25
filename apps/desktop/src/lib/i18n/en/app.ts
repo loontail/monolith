@@ -19,7 +19,7 @@ export const app = area(
   ],
   {
     'app.name': 'Monolith',
-    'app.brand': 'MONOLITH',
+    'app.brand': 'Monolith',
     'app.dev': 'DEV',
     'app.devTooltip': 'Debug build {version}',
     'app.devTooltipCli': 'CLI {version}',
@@ -56,10 +56,8 @@ export const app = area(
     'warning.saveFailed': 'A setting could not be saved: {message}',
     'warning.backendUnavailable': 'The app core did not answer; showing defaults.',
     'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
-    'warning.runtime.relayMissing':
-      'monolith-relay.exe is missing next to Monolith; chats cannot report that they started.',
     'warning.runtime.bundledConptyMissing':
-      'The bundled console host is missing; chats use the one built into Windows, with fewer status reports.',
+      'The bundled console host is missing; terminals use the one built into Windows.',
     'warning.runtime.providerVariablesIgnored':
       'Provider variables in your environment are not passed to chats: {detail}',
     'warning.runtime.parentSessionMarkers':

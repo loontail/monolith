@@ -223,7 +223,7 @@ monolith/
 
 ### 6.3 Domain model (vendor-neutral)
 - `Provider { id, transports: Vec<TransportKind>, capabilities, policy }`, `TransportKind = Pty | StreamJson | AppServer | Acp`.
-- `Profile { id, provider_id, label, color, home_dir, env_allowlist, identity_pin, policy_flags }` (no secrets ever).
+- `Profile { id, provider_id, label, color, home_dir, env_allowlist, identity_pin }` (no secrets ever).
 - `Project { path, repo }`, `Worktree { path, branch, base }`.
 - `Session { id, provider_id, profile_id, project_id, worktree_id?, transport, vendor_sessions: Vec<VendorSessionRef>, title, status, parent_session_id? }`, `VendorSessionRef { vendor_session_id, transcript_path, started_at }` (the TUI can switch conversations inside one process, §A.9).
 - `Turn { id, session_id, seq, status, usage }`; `Item { id, turn_id, kind: UserMessage | AgentMessage | Reasoning | Plan | ToolCall | FileChange | McpCall | Subagent | ..., payload }`.

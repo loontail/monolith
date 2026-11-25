@@ -68,7 +68,7 @@
   {#each images as image, i (image.hash)}
     <button
       type="button"
-      class="overflow-hidden rounded-lg border border-border transition-colors duration-150 hover:border-border-strong"
+      class="overflow-hidden rounded-md border border-line transition-colors hover:border-line-strong"
       title={t('toolCard.lightbox.open')}
       aria-label={t(label, { index: i + 1 })}
       onclick={(e) => {
@@ -94,7 +94,7 @@
     }}
     data-lightbox
   >
-    <Dialog.Title class="pr-10 text-[12.5px] font-normal text-muted-foreground">
+    <Dialog.Title class="pr-10 text-label font-normal text-muted">
       {[
         t(label, { index: index + 1 }),
         images.length > 1 ? `${index + 1}/${images.length}` : null,
@@ -104,7 +104,7 @@
         .filter(Boolean)
         .join(' · ')}
     </Dialog.Title>
-    <div class="preview-checker grid min-h-40 min-w-60 place-items-center overflow-auto rounded-md">
+    <div class="preview-checker grid min-h-40 min-w-60 place-items-center overflow-auto rounded-sm">
       {#if src}
         <img
           {src}
@@ -124,7 +124,7 @@
       <div class="flex justify-center gap-2">
         <button
           type="button"
-          class="grid size-7 place-items-center rounded-md border border-border hover:bg-hover"
+          class="grid size-7 place-items-center rounded-sm border border-line hover:bg-hover"
           aria-label={t('toolCard.lightbox.prev')}
           onclick={() => step(-1)}
         >
@@ -132,7 +132,7 @@
         </button>
         <button
           type="button"
-          class="grid size-7 place-items-center rounded-md border border-border hover:bg-hover"
+          class="grid size-7 place-items-center rounded-sm border border-line hover:bg-hover"
           aria-label={t('toolCard.lightbox.next')}
           onclick={() => step(1)}
         >

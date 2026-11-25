@@ -45,14 +45,12 @@ impl Paths {
     pub fn git(&self) -> PathBuf {
         self.root.join("git")
     }
+    /// Monolith's own database files (monolith-store names them).
     pub fn db(&self) -> PathBuf {
         self.root.join("db")
     }
     pub fn shadow(&self) -> PathBuf {
         self.root.join("shadow")
-    }
-    pub fn bin(&self) -> PathBuf {
-        self.root.join("bin")
     }
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
@@ -94,9 +92,6 @@ impl Paths {
     /// Generated plugin and settings of one session; deleted on exit, stale ones swept (6.4).
     pub fn session_runtime(&self, session: &SessionId) -> PathBuf {
         self.runtime().join(session.as_str())
-    }
-    pub fn database_file(&self) -> PathBuf {
-        self.db().join("monolith.sqlite")
     }
 }
 

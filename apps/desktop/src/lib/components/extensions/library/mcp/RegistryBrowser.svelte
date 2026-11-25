@@ -24,7 +24,7 @@
   const clock = (ms: number) =>
     new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const field =
-    'h-7 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50';
+    'h-7 rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg';
   let on = $derived((mcp.registries ?? []).filter((r) => r.on));
   let entries = $derived(mcp.entries);
   let last = $derived(mcp.pages.at(-1) ?? null);
@@ -62,35 +62,31 @@
   <div class="mb-2 flex items-center gap-2">
     <button
       type="button"
-      class="-ml-1.5 flex h-7 items-center gap-0.5 rounded-md px-1 text-[12.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="-ml-1.5 flex h-7 items-center gap-0.5 rounded-sm px-1 text-label text-muted hover:bg-hover hover:text-fg"
       onclick={() => (mcp.view = 'servers')}
       data-mcp-back
     >
       <ChevronLeft class="size-3.5" />{t('mcp.back')}
     </button>
-    <h3 class="text-[13px] font-medium text-foreground">{t('mcp.registry.title')}</h3>
+    <h3 class="text-base font-medium text-fg">{t('mcp.registry.title')}</h3>
   </div>
-  <p class="mb-2 text-[12px] leading-4.5 text-muted-foreground">{t('mcp.registry.intro')}</p>
+  <p class="mb-2 text-caption leading-4.5 text-muted">{t('mcp.registry.intro')}</p>
 
   {#if mcp.registryError}
-    <p
-      class="mb-2 text-[12.5px] text-state-error"
-      role="alert"
-      data-mcp-registry-error={mcp.registryError.code}
-    >
+    <p class="mb-2 text-label text-error" role="alert" data-mcp-registry-error={mcp.registryError.code}>
       {message(mcp.registryError.code, mcp.registryError.message)}
     </p>
   {/if}
 
-  <ul class="mb-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+  <ul class="mb-2 divide-y divide-line overflow-hidden rounded-md border border-line">
     {#each mcp.registries ?? [] as r (r.id)}
       <li class="flex items-center gap-3 py-1.5 pr-2 pl-3" data-mcp-registry={r.id}>
         <div class="min-w-0 flex-1">
-          <p class="flex items-baseline gap-1.5 text-[12.5px]">
-            <span class="shrink-0 font-medium text-foreground">{r.name}</span>
-            <span class="truncate font-mono text-[11px] text-muted-foreground">{r.url}</span>
+          <p class="flex items-baseline gap-1.5 text-label">
+            <span class="shrink-0 font-medium text-fg">{r.name}</span>
+            <span class="truncate font-mono text-caption text-muted">{r.url}</span>
           </p>
-          <p class="text-[11.5px] leading-4.5 text-muted-foreground">{note(r)}</p>
+          <p class="text-caption leading-4.5 text-muted">{note(r)}</p>
         </div>
         {#if r.custom}
           <IconButton
@@ -107,24 +103,24 @@
           aria-label={t('mcp.registry.switch', { name: r.name })}
           disabled={mcp.saving}
           class={cn(
-            'flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
-            r.on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+            'flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-50',
+            r.on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
           )}
           onclick={(e) => void mcp.setRegistry(r.id, !r.on, e)}
           data-mcp-registry-switch={r.id}
         >
           <span
             class={cn(
-              'size-3 rounded-full transition-transform duration-150',
-              r.on ? 'translate-x-3 bg-background' : 'bg-muted-foreground',
+              'size-3 rounded-full transition-transform',
+              r.on ? 'translate-x-3 surface-ground' : 'bg-muted',
             )}
           ></span>
         </button>
       </li>
     {/each}
   </ul>
-  <details class="mb-3 text-[12.5px] text-body">
-    <summary class="cursor-default text-[12px] text-muted-foreground">{t('mcp.registry.addTitle')}</summary>
+  <details class="mb-3 text-label text-nav">
+    <summary class="cursor-default text-caption text-muted">{t('mcp.registry.addTitle')}</summary>
     <div class="mt-1.5 flex items-center gap-2">
       <input
         class="{field} min-w-0 flex-1 font-mono"
@@ -157,7 +153,7 @@
   </details>
 
   {#if on.length === 0}
-    <p class="py-1 text-[12.5px] text-muted-foreground" data-mcp-all-off>{t('mcp.registry.allOff')}</p>
+    <p class="py-1 text-label text-muted" data-mcp-all-off>{t('mcp.registry.allOff')}</p>
   {:else}
     <div class="mb-2 flex items-center gap-2">
       {#if on.length > 1}
@@ -179,11 +175,11 @@
         }}
       >
         <label
-          class="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border-strong bg-input px-2 focus-within:border-foreground/50"
+          class="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-sm border border-line-strong surface-card px-2 focus-within:border-fg"
         >
-          <Search class="size-3.5 shrink-0 text-muted-foreground" />
+          <Search class="size-3.5 shrink-0 text-muted" />
           <input
-            class="min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-faint"
+            class="min-w-0 flex-1 bg-transparent text-label text-fg outline-none placeholder:text-faint"
             placeholder={t('mcp.registry.search')}
             aria-label={t('mcp.registry.search')}
             spellcheck="false"
@@ -200,25 +196,25 @@
     </div>
 
     {#if mcp.searching}
-      <p class="flex items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite">
+      <p class="flex items-center gap-2 text-label text-muted" aria-live="polite">
         <LoaderCircle class="size-3.5 animate-spin" />
         {t('mcp.registry.asking', { host: host(mcp.registry) })}
       </p>
     {/if}
     {#if mcp.searchError}
-      <p class="text-[12.5px] text-state-error" role="alert" data-mcp-search-error={mcp.searchError.code}>
+      <p class="text-label text-error" role="alert" data-mcp-search-error={mcp.searchError.code}>
         {message(mcp.searchError.code, mcp.searchError.message)}
       </p>
     {/if}
 
     {#if last}
-      <div class="mb-1 flex items-center gap-2 text-[11.5px] text-faint">
+      <div class="mb-1 flex items-center gap-2 text-caption text-faint">
         <span class="min-w-0 flex-1" data-mcp-as-of>
           {t('mcp.registry.asOf', { count: entries.length, time: clock(last.asOf) })}
           {#if last.cached}· {t('mcp.registry.cached')}{/if}
           {#if skipped > 0}· {t('mcp.registry.skipped', { count: skipped })}{/if}
         </span>
-        <label class="flex shrink-0 items-center gap-1 text-body">
+        <label class="flex shrink-0 items-center gap-1 text-nav">
           <input
             type="checkbox"
             class="size-3.5"
@@ -229,7 +225,7 @@
         </label>
         <button
           type="button"
-          class="shrink-0 hover:text-foreground"
+          class="shrink-0 hover:text-fg"
           disabled={mcp.searching}
           onclick={(e) => void mcp.search(e, false, true)}
           data-mcp-refresh
@@ -237,37 +233,37 @@
           {t('mcp.registry.refresh')}
         </button>
       </div>
-      <p class="mb-2 flex items-start gap-1.5 text-[12px] leading-4.5 text-muted-foreground">
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />{t('mcp.registry.untrusted')}
+      <p class="mb-2 flex items-start gap-1.5 text-caption leading-4.5 text-muted">
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />{t('mcp.registry.untrusted')}
       </p>
       {#if entries.length === 0}
-        <p class="py-1 text-[12.5px] text-muted-foreground">{t('mcp.registry.none')}</p>
+        <p class="py-1 text-label text-muted">{t('mcp.registry.none')}</p>
       {:else}
-        <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+        <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
           {#each entries as e (e.name)}
             {@const possible = firstOption(e) !== null}
             <li class="flex items-center gap-3 py-1.5 pr-2 pl-3" data-mcp-entry={e.name}>
               <div class="min-w-0 flex-1">
-                <p class="flex items-baseline gap-1.5 text-[12.5px]">
-                  <span class="truncate font-medium text-foreground">{e.title ?? e.name}</span>
-                  <span class="shrink-0 text-[11px] text-faint">{e.version}</span>
-                  <span class="truncate font-mono text-[11px] text-muted-foreground">{e.name}</span>
+                <p class="flex items-baseline gap-1.5 text-label">
+                  <span class="truncate font-medium text-fg">{e.title ?? e.name}</span>
+                  <span class="shrink-0 text-caption text-faint">{e.version}</span>
+                  <span class="truncate font-mono text-caption text-muted">{e.name}</span>
                   {#if e.status !== 'active'}
-                    <span class="shrink-0 text-[11px] text-state-attention">
+                    <span class="shrink-0 text-caption text-attention">
                       {t(e.status === 'deleted' ? 'mcp.entry.deleted' : 'mcp.entry.deprecated')}
                     </span>
                   {/if}
                 </p>
-                <p class="truncate text-[11.5px] leading-4.5 text-muted-foreground" title={e.description}>
+                <p class="truncate text-caption leading-4.5 text-muted" title={e.description}>
                   {e.description ?? ''}
                 </p>
-                <p class="flex items-center gap-2 text-[11px] leading-4.5 text-faint">
+                <p class="flex items-center gap-2 text-caption leading-4.5 text-faint">
                   <span class="truncate">{possible ? kinds(e) : why(e)}</span>
                   {#if e.repositoryUrl}
                     {@const href = e.repositoryUrl}
                     <button
                       type="button"
-                      class="shrink-0 underline decoration-border-strong underline-offset-[3px] hover:text-foreground"
+                      class="shrink-0 underline decoration-line-strong underline-offset-[3px] hover:text-fg"
                       title={href}
                       onclick={() => links.request(href)}
                     >
@@ -278,7 +274,7 @@
                     {@const href = e.websiteUrl}
                     <button
                       type="button"
-                      class="shrink-0 underline decoration-border-strong underline-offset-[3px] hover:text-foreground"
+                      class="shrink-0 underline decoration-line-strong underline-offset-[3px] hover:text-fg"
                       title={href}
                       onclick={() => links.request(href)}
                     >
@@ -288,12 +284,12 @@
                 </p>
               </div>
               {#if !possible}
-                <span class="shrink-0 text-[11.5px] text-faint">{t('mcp.entry.notHere')}</span>
+                <span class="shrink-0 text-caption text-faint">{t('mcp.entry.notHere')}</span>
               {:else if !locked}
                 <Button
                   variant="outline"
                   size="sm"
-                  class="h-6 px-2 text-[12px]"
+                  class="h-6 px-2 text-caption"
                   aria-label={t('mcp.entry.addName', { name: e.title ?? e.name })}
                   onclick={() => mcp.startAdd(e, openProject)}
                   data-mcp-entry-add={e.name}
@@ -319,7 +315,7 @@
         {/if}
       {/if}
     {:else if !mcp.searching && !mcp.searchError}
-      <p class="py-1 text-[12.5px] text-muted-foreground">{t('mcp.registry.notAsked')}</p>
+      <p class="py-1 text-label text-muted">{t('mcp.registry.notAsked')}</p>
     {/if}
   {/if}
 </div>

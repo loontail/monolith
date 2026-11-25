@@ -61,7 +61,7 @@
           {...props}
           aria-label={label}
           title={label}
-          class="mr-0.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground"
+          class="mr-0.5 flex h-7 items-center gap-1 rounded-sm px-1.5 text-caption text-muted tabular-nums transition-colors hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
           data-running-trigger={total.total}
         >
           <Layers class="size-3.5 shrink-0" />

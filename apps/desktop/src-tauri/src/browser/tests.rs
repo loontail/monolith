@@ -148,7 +148,6 @@ fn profile(id: &str) -> Profile {
         home_dir: None,
         env_allowlist: Vec::new(),
         identity_pin: None,
-        policy_flags: Default::default(),
         created_at: Timestamp(0),
     }
 }

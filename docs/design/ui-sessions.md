@@ -2,6 +2,8 @@
 
 Date: 2026-11-22. Status: draft by the lead. It is finalised once the runtime task's IPC surface lands; that surface is described in `docs/design/session-runtime.md`.
 
+*Note, 2026-11-25 (pt-1): a chat has no terminal any more. Section 3, the terminal parts of sections 4 and 5 and their deviations describe what was removed; chats are in `docs/design/chat-structured.md`. The terminal component (section 2) shows the sign-in console and the shells.*
+
 This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and uses the Rust IPC from task/p2-runtime. Its goal is that the user can:
 - open Monolith;
 - add an account and sign in inside the app;
@@ -34,11 +36,9 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
   - input from `onData`/`onBinary` goes to `terminal_write`;
   - resizes go through the fit addon and a ResizeObserver to `terminal_resize`, debounced to 50 ms.
 - **Re-attach:** after a UI reload the component calls `terminal_attach` and replays the scrollback.
-- **Look:**
-  - black background (`#000`), foreground `#d4d4d4`;
-  - a tuned 16-colour ANSI palette that reads well on true black;
-  - cursor `#fafafa`, selection white/20%;
-  - font "Cascadia Mono", "Geist Mono", Consolas, 13px, line height 1.2;
+- **Look** (since DS-1 the app's theme, [redesign/design-system.md](redesign/design-system.md) 2.3):
+  - ground `side`, text and cursor `fg`, the 16 ANSI colours and the find colours of `lib/palette.ts`, `minimumContrastRatio` 4.5;
+  - the code font and the code text size (12, 12.5 or 13.5), line height 1.2; a change of theme, size or font reaches open terminals;
   - 12px inner padding; no scrollbar gutter jump.
 - **Keys:**
   - The terminal gets every key while it has focus, except the global palette (Ctrl+Shift+P).

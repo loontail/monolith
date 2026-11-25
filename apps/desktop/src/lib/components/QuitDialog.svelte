@@ -75,12 +75,12 @@
     </Dialog.Header>
     {#if prompt}
       <ul
-        class="flex max-h-[280px] flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+        class="flex max-h-[280px] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line"
       >
         {#each prompt.sessions as s (s.sessionId)}
           <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-chat={s.sessionId}>
             <span class="min-w-0 flex-1 truncate">{s.title || t('quit.newChat')}</span>
-            <span class="max-w-[55%] shrink-0 truncate text-muted-foreground">
+            <span class="max-w-[55%] shrink-0 truncate text-muted">
               <QuitReason why={reason(s)} />
             </span>
           </li>
@@ -90,7 +90,7 @@
           <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-file={doc.name} title={doc.path}>
             <span class="min-w-0 flex-1 truncate"><bdi><VisibleText text={doc.name} /></bdi></span>
             <span
-              class={quitFlow.notSaved ? 'shrink-0 text-destructive' : 'shrink-0 text-muted-foreground'}
+              class={quitFlow.notSaved ? 'shrink-0 text-error' : 'shrink-0 text-muted'}
               data-quit-state={state}
             >
               {t(quitFlow.notSaved && state === 'unsaved' ? 'quit.file.failed' : FILE_STATE[state])}
@@ -100,7 +100,7 @@
       </ul>
     {/if}
     {#if quitFlow.error}
-      <p class="text-[12.5px] text-destructive" role="alert">
+      <p class="text-label text-error" role="alert">
         {t('quit.failed', { reason: quitFlow.error })}
       </p>
     {/if}

@@ -8,6 +8,6 @@
 <DialogPrimitive.Description
   bind:ref
   data-slot="dialog-description"
-  class={cn('text-[13px] leading-5 text-muted-foreground', className)}
+  class={cn('text-base leading-5 text-muted', className)}
   {...restProps}
 />

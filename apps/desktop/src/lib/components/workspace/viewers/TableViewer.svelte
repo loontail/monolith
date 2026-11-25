@@ -69,12 +69,12 @@
 
 <div class="flex h-full min-h-0 flex-col" data-table-viewer>
   {#if failed}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{failed}</p>
+    <p class="p-6 text-base text-muted" role="status">{failed}</p>
   {:else if !first}
-    <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+    <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
   {:else}
     <div
-      class="relative min-h-0 flex-1 overflow-auto font-mono text-[12px]"
+      class="relative min-h-0 flex-1 overflow-auto font-mono text-caption"
       bind:clientHeight={height}
       onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
       role="grid"
@@ -82,14 +82,14 @@
       aria-colcount={columns}
     >
       <div
-        class="sticky top-0 z-10 flex border-b border-border bg-code-head"
+        class="sticky top-0 z-sticky flex border-b border-line surface-card"
         style:width="{fullWidth}px"
         role="row"
       >
-        <span class="sticky left-0 shrink-0 bg-code-head" style:width="{gutter}px"></span>
+        <span class="sticky left-0 shrink-0 surface-card" style:width="{gutter}px"></span>
         {#each header as name, c (c)}
           <span
-            class="truncate border-l border-border px-2 font-sans text-[12px] leading-[26px] font-medium text-foreground"
+            class="truncate border-l border-line px-2 font-sans text-caption leading-[26px] font-medium text-fg"
             style:width="{widths[c] ?? 80}px"
             title={name}
             role="columnheader"
@@ -102,14 +102,14 @@
         {#each shown as i (i)}
           {@const row = rowAt(i)}
           <div
-            class="absolute left-0 flex border-b border-border/60 hover:bg-hover"
+            class="absolute left-0 flex border-b border-line/60 hover:bg-hover"
             style:top="{i * ROW_HEIGHT}px"
             style:height="{ROW_HEIGHT}px"
             role="row"
             aria-rowindex={i + 2}
           >
             <span
-              class="sticky left-0 shrink-0 bg-background pr-2 text-right leading-[26px] text-faint tabular-nums"
+              class="sticky left-0 shrink-0 surface-ground pr-2 text-right leading-[26px] text-faint tabular-nums"
               style:width="{gutter}px"
             >
               {i + 1}
@@ -117,7 +117,7 @@
             {#if row}
               {#each widths as w, c (c)}
                 <span
-                  class="truncate border-l border-border/60 px-2 leading-[26px] text-body select-text"
+                  class="truncate border-l border-line/60 px-2 leading-[26px] text-nav select-text"
                   style:width="{w}px"
                   title={row[c] && row[c].length > 30 ? row[c] : undefined}
                   role="gridcell"
@@ -132,13 +132,13 @@
     </div>
   {/if}
   <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
   >
     {#if first}
       <span>{t(total === 1 ? 'preview.table.row' : 'preview.table.rows', { count: total })}</span>
       <span>·</span>
       <span>{t('preview.table.columns', { count: columns })}</span>
-      {#if truncated}<span>·</span><span class="text-state-attention">{t('preview.table.cut')}</span>{/if}
+      {#if truncated}<span>·</span><span class="text-attention">{t('preview.table.cut')}</span>{/if}
       <span class="flex-1"></span>
       <span>{t('preview.table.delimiter', { name: delimiterName(first.delimiter) })}</span>
       <span>·</span>

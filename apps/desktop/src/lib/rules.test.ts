@@ -1,0 +1,265 @@
+// What ESLint does not read (stylesheets, editor themes) and what must stay true of the whole
+// tree (docs/design/redesign/design-system.md 5.12): no colour values outside the tokens, no text
+// under 12 px, and no name of the palettes before the redesign.
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const src = fileURLToPath(new URL('../', import.meta.url));
+const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));
+
+function walk(dir: string, pattern: RegExp): { path: string; text: string }[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === 'node_modules' || name === 'dist') return [];
+    if (statSync(path).isDirectory()) return walk(path, pattern);
+    return pattern.test(name)
+      ? [{ path: relative(src, path).split(sep).join('/'), text: readFileSync(path, 'utf8') }]
+      : [];
+  });
+}
+
+/** `path: match` for every match of `pattern` outside comments. */
+function hits(files: { path: string; text: string }[], pattern: RegExp): string[] {
+  return files.flatMap(({ path, text }) =>
+    [...text.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*/g, '').matchAll(pattern)].map(
+      (m) => `${path}: ${m[0]}`,
+    ),
+  );
+}
+
+const components = walk(join(src, 'lib', 'components'), /\.svelte$/);
+const sources = walk(src, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
+const stylesheets = walk(src, /\.css$/);
+
+describe('colours', () => {
+  it('have values in the tokens only, never in a component', () => {
+    expect(hits(components, /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/gi)).toEqual([]);
+    expect(hits(components, /\b(?:rgb|rgba|hsl|hsla|oklch)\(\s*\d/g)).toEqual([]);
+    const others = stylesheets.filter((f) => f.path !== 'styles/tokens.css');
+    expect(hits(others, /#[0-9a-f]{3,8}(?![0-9a-z])|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/gi)).toEqual([]);
+  });
+
+  it('of editor themes are tokens', () => {
+    const themes = sources.filter((f) => /EditorView\.(?:theme|baseTheme)\(/.test(f.text));
+    expect(themes.length).toBeGreaterThanOrEqual(4);
+    expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
+  });
+
+  it('of code stay on the editor’s selection', () => {
+    const rules = sources.flatMap((f) => [...f.text.matchAll(/'[^'\n]*::selection': \{([^}]*)\}/g)]);
+    expect(rules).toHaveLength(2);
+    for (const [rule, body] of rules) expect(body, rule).toContain("color: 'currentcolor'");
+  });
+
+  it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
+    const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
+    // Bars with their percentage beside them, and the Inbox count, which is text on amber.
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'InboxButton'];
+    expect([...new Set(bare)].sort()).toEqual(
+      filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
+    );
+  });
+
+  it('follow one switch, data-theme: there is no dark class', () => {
+    expect(hits(sources, /(?<![\w-])dark:[a-z-]|:global\(\.dark\)|\.dark\s|class="dark"/g)).toEqual([]);
+  });
+});
+
+describe('the base rules', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+
+  it('give placeholders and native controls the tokens, so no field or box needs a class for it', () => {
+    expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
+    expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);
+    expect(hits(components, /(?<![\w-])accent-(?!primary)[a-z]+(?=[\s"'])/g)).toEqual([]);
+    expect(hits(components, /placeholder:(?!text-faint)[a-z][a-z-]*/g)).toEqual([]);
+  });
+
+  it('end what moves for a user who prefers less: scripts take their times from lib/motion', () => {
+    expect(theme).toMatch(
+      /prefers-reduced-motion: reduce\) {[^}]*animation-duration: 1ms !important;[^}]*transition-duration: 0s !important;/,
+    );
+    expect(
+      hits(components, /(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g),
+    ).toEqual([]);
+    expect(hits(sources, /behavior: ?'smooth'/g)).toEqual([]);
+    // A spinner turns once in 1.1 s, everywhere.
+    expect(theme).toContain('--animate-spin: spin 1.1s linear infinite;');
+    expect(hits(components, /\[animation-duration:/g)).toEqual([]);
+  });
+});
+
+describe('a selected row', () => {
+  it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
+    // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
+    const lists = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/cn\(|class=\{\[/g)]
+        .map((m) => {
+          const [open, close] = m[0] === 'cn(' ? ['(', ')'] : ['[', ']'];
+          const from = m.index + m[0].length;
+          let at = from;
+          for (let depth = 1; depth > 0 && at < text.length; at++)
+            depth += text[at] === open ? 1 : text[at] === close ? -1 : 0;
+          return { path, list: text.slice(from, at) };
+        })
+        .filter(
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+        ),
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    const tinted = lists.filter(
+      ({ list }) =>
+        !list.includes('hover:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+    );
+    expect(tinted.map((t) => t.path)).toEqual([]);
+  });
+});
+
+describe('a primary button', () => {
+  it('answers the pointer wherever it is drawn', () => {
+    const buttons = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
+        .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
+    );
+    expect(buttons.length).toBeGreaterThan(10);
+    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    expect(still.map((b) => b.path)).toEqual([]);
+  });
+});
+
+describe('the look', () => {
+  it('is read with lookNow() outside components, so building a view does not depend on it', () => {
+    const modules = sources.filter((f) => f.path.endsWith('.ts') && f.path !== 'lib/theme.svelte.ts');
+    expect(hits(modules, /(?<![\w.])look\.(?:theme|textSize|codeFont)/g)).toEqual([]);
+  });
+});
+
+describe('text', () => {
+  it('is never under 12 px in a stylesheet or a theme object', () => {
+    const small = (files: { path: string; text: string }[]) =>
+      files.flatMap(({ path, text }) =>
+        [...text.matchAll(/(?:font-size:|fontSize: ?['"`]?|font:[^;{}]*?)\s*([0-9.]+)px/g)]
+          .filter((m) => Number(m[1]) < 12)
+          .map((m) => `${path}: ${m[0]}`),
+      );
+    expect(small(sources)).toEqual([]);
+    expect(small(walk(viewers, /\.css$/))).toEqual([]);
+    // Relative sizes have a floor.
+    expect(hits(stylesheets, /font-size:\s*(?!max\(12px)[0-9.]*[0-9](?:em|rem|%)/g)).toEqual([]);
+  });
+
+  it('of CodeMirror’s own is sized by the app: each of its percent sizes has a rule of ours', () => {
+    // An update that brings another one fails here: give it a rule in workspace/editor/setup.ts or
+    // workspace/lsp/features.ts, then list it.
+    const PERCENT: Readonly<Record<string, readonly string[]>> = {
+      autocomplete: ['90%', '50%'], // .cm-completionIcon, .cm-completionIcon-text:after
+      commands: [],
+      language: [],
+      lint: ['70%'], // .cm-diagnosticSource
+      'lsp-client': ['80%', '70%', '80%'], // documentation, signature number, rename's label
+      merge: [],
+      search: ['80%'], // .cm-search label
+      view: ['80%', '70%', '70%'], // .cm-dialog label, .cm-button, .cm-textfield
+    };
+    for (const [name, sizes] of Object.entries(PERCENT)) {
+      const code = readFileSync(
+        fileURLToPath(new URL(`../../node_modules/@codemirror/${name}/dist/index.js`, import.meta.url)),
+        'utf8',
+      );
+      const found = [...code.matchAll(/fontSize: "([0-9.]+(?:%|em))"/g)].map((m) => m[1]);
+      expect(found, name).toEqual(sizes);
+    }
+  });
+});
+
+describe('names from before the redesign', () => {
+  it('are gone: variables, classes, utilities', () => {
+    expect(
+      hits(
+        sources,
+        /var\(--(?:foreground|background|body|border|state-|muted|secondary|accent|popover|sidebar|composer|bubble|code[,)]|code-head|inline-code|input|ring|backdrop|shadow-color|scrollbar|destructive|faint|editor-line|editor-match|editor-review|titlebar-h|statusbar-h)/g,
+      ),
+    ).toEqual([]);
+    expect(hits(components, /(?<![\w-])eyebrow(?![\w-])|shadow-popover|md-compact/g)).toEqual([]);
+  });
+
+  it('every CSS variable the sources read is defined', () => {
+    const defined = new Set(
+      sources.flatMap((f) =>
+        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g)].map((m) => m[1] as string),
+      ),
+    );
+    const read = sources.flatMap((f) =>
+      [...f.text.matchAll(/var\(--([a-z][a-z0-9-]*)/g)].map((m) => `${f.path}: ${m[1] as string}`),
+    );
+    const unknown = read.filter((r) => {
+      const name = r.split(': ')[1] as string;
+      // Tailwind's and bits-ui's own, and the numbered ones that are built from a number.
+      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-)/.test(name);
+    });
+    expect(unknown).toEqual([]);
+  });
+});
+
+describe('what the styles define', () => {
+  const style = (name: string) => readFileSync(join(src, 'styles', name), 'utf8');
+
+  it('is used: a rule nobody draws is a rule nobody sees broken', () => {
+    const text = sources.map((f) => f.text).join('\n');
+    const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
+    // The lanes and the terminal's sixteen are built from a number.
+    expect(
+      [...new Set(tokens)].filter((n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`var(--${n})`)),
+    ).toEqual([]);
+    const classes = sources
+      .filter((f) => !f.path.startsWith('styles/'))
+      .map((f) => f.text)
+      .join('\n');
+    const utilities = [...style('theme.css').matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
+    expect(utilities.filter((u) => !new RegExp(String.raw`(?<![\w-])${u}(?![\w-])`).test(classes))).toEqual(
+      [],
+    );
+  });
+});
+
+describe('the focus', () => {
+  it('of a control that has no ring is seen on its border, or on the box around its field', () => {
+    // Class lists that take the outline away without a focus style of their own.
+    const bare = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*(?<![\w:-])outline-(?:none|hidden)(?![\w-])[^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: m[1] as string }))
+        .filter(({ classes }) => !/(?:focus|focus-visible|focus-within):(?:border|ring|bg)-/.test(classes)),
+    );
+    const left = bare.filter(
+      ({ classes }) =>
+        // What holds the focus as a whole (dialogs, menus, popovers), and rows drawn as picked.
+        !/(?<![\w-])z-(?:dialog|pop)(?![\w-])|select-none/.test(classes) &&
+        // A field that exists only while it has the focus.
+        !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
+    );
+    // Fields whose box shows it (`focus-within`), the one field of a search dialog, the name box of
+    // the file tree (its border is in the next string) and two lists that scripts focus.
+    expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
+      'CommandPalette.svelte',
+      'browser/BrowserBar.svelte',
+      'composer/PromptBox.svelte',
+      'extensions/library/CatalogTab.svelte',
+      'extensions/library/mcp/RegistryBrowser.svelte',
+      'git/RepoTab.svelte',
+      'terminal/FindBar.svelte',
+      'workspace/FileTree.svelte',
+      'workspace/QuickOpen.svelte',
+      'workspace/SearchPanel.svelte',
+      'workspace/viewers/PdfViewer.svelte',
+    ]);
+    // The border of a focused field is the text colour, in any of the three forms.
+    expect(
+      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!fg|primary)[a-z][\w-]*/g),
+    ).toEqual([]);
+  });
+});

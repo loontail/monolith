@@ -28,12 +28,12 @@
 </script>
 
 <div
-  class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-state-attention/35 bg-card px-3.5 py-2.5"
+  class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-attention-fill/35 surface-card px-3.5 py-2.5"
   role="status"
   data-account-contradiction
 >
-  <TriangleAlert class="size-4 shrink-0 text-state-attention" aria-hidden="true" />
-  <p class="min-w-0 flex-1 text-[12.5px] leading-5 text-body">
+  <TriangleAlert class="size-4 shrink-0 text-attention" aria-hidden="true" />
+  <p class="min-w-0 flex-1 text-label leading-5 text-nav">
     {reason.kind === 'rule'
       ? t('account.contradiction.rule', { project, expected, picked, pattern: reason.rule.pattern })
       : t('account.contradiction.project', { project, expected, picked })}

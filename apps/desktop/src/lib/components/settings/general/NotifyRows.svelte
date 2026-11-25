@@ -39,10 +39,10 @@
 </script>
 
 <section data-settings-group="notify">
-  <h3 class="text-[13px] text-foreground">{t('notify.group')}</h3>
+  <h3 class="text-base text-fg">{t('notify.group')}</h3>
   {#if windowOptions.notifications === 'offInWindows'}
     <p
-      class="flex flex-wrap items-center gap-x-2 text-[12.5px] leading-6 text-muted-foreground"
+      class="flex flex-wrap items-center gap-x-2 text-label leading-6 text-muted"
       data-notify-state="offInWindows"
     >
       {t('notify.offInWindows')}
@@ -56,11 +56,11 @@
       </Button>
     </p>
   {:else if windowOptions.notifications === 'unsupported'}
-    <p class="text-[12.5px] leading-6 text-muted-foreground" data-notify-state="unsupported">
+    <p class="text-label leading-6 text-muted" data-notify-state="unsupported">
       {t('notify.unsupported')}
     </p>
   {/if}
-  <div class="mt-2 divide-y divide-border rounded-lg border border-border">
+  <div class="mt-2 divide-y divide-line rounded-md border border-line">
     {#each rows as row (row.id)}
       <SwitchRow id={row.id} label={t(row.label)} on={row.on()} onset={(on) => void row.set(on)} />
     {/each}

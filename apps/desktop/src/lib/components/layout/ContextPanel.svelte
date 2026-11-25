@@ -122,14 +122,14 @@
   <div class="flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5">
     <button
       type="button"
-      class="grid size-5 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground"
+      class="grid size-5 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg"
       aria-label={t(folded ? 'layout.panel.unfold' : 'layout.panel.fold', { name })}
       aria-expanded={!folded}
       onclick={fold}
     >
       {#if folded}<ChevronRight class="size-3" />{:else}<ChevronDown class="size-3" />{/if}
     </button>
-    <span class="eyebrow max-w-[96px] shrink-0 truncate text-faint" title={name}>{name}</span>
+    <span class="text-label max-w-[96px] shrink-0 truncate text-faint" title={name}>{name}</span>
     <div class="ml-1 h-full min-w-0 flex-1">
       <PanelTabs {items} active={folded ? null : active} label={name} onselect={select} />
     </div>
@@ -155,10 +155,8 @@
   bind:this={aside}
   aria-label={t('layout.panel')}
   class={cn(
-    'relative flex h-full shrink-0 flex-col bg-sidebar',
-    overlay
-      ? 'overflow-hidden rounded-xl border border-border-strong shadow-popover'
-      : 'border-l border-border',
+    'relative flex h-full shrink-0 flex-col surface-side',
+    overlay ? 'overflow-hidden rounded-md border border-line-strong shadow-pop' : 'border-l border-line',
   )}
   style:width="{shown}px"
   data-context-panel
@@ -171,7 +169,7 @@
       type="button"
       aria-label={t('layout.panel.resize')}
       title={`${shown} px (${PANEL_WIDTH.min}–${PANEL_WIDTH.max})`}
-      class="absolute inset-y-0 -left-[3px] z-10 w-[6px] cursor-col-resize outline-none hover:bg-ring/40 focus-visible:bg-ring/60"
+      class="absolute inset-y-0 -left-[3px] z-resize w-[6px] cursor-col-resize outline-none hover:bg-line-strong focus-visible:bg-line-strong"
       onpointerdown={onWidthDown}
       onpointermove={onWidthMove}
       onpointerup={onWidthUp}
@@ -198,7 +196,7 @@
       )}
       {#if chatOpen && chatView}
         {@const View = PANEL_TAB_VIEWS[chatView]}
-        <div class="flex min-h-0 flex-1 flex-col border-t border-border">
+        <div class="flex min-h-0 flex-1 flex-col border-t border-line">
           <View session={live} {cwd} />
         </div>
       {/if}
@@ -209,7 +207,7 @@
     <button
       type="button"
       aria-label={t('layout.panel.divider')}
-      class="relative z-10 -my-[3px] h-[6px] shrink-0 cursor-row-resize outline-none hover:bg-ring/40 focus-visible:bg-ring/60"
+      class="relative z-resize -my-[3px] h-[6px] shrink-0 cursor-row-resize outline-none hover:bg-line-strong focus-visible:bg-line-strong"
       onpointerdown={onShareDown}
       onpointermove={onShareMove}
       onpointerup={() => (shareDrag = false)}
@@ -222,11 +220,7 @@
   {#if project && projectId}
     <section
       aria-label={project.name}
-      class={cn(
-        'flex min-h-0 flex-col',
-        chat && 'border-t border-border',
-        projectOpen ? 'flex-1' : 'shrink-0',
-      )}
+      class={cn('flex min-h-0 flex-col', chat && 'border-t border-line', projectOpen ? 'flex-1' : 'shrink-0')}
       data-panel-section="project"
     >
       {@render header(
@@ -243,7 +237,7 @@
       )}
       {#if projectOpen && projectView}
         {@const View = PROJECT_VIEW_VIEWS[projectView]}
-        <div class="flex min-h-0 flex-1 flex-col border-t border-border">
+        <div class="flex min-h-0 flex-1 flex-col border-t border-line">
           <View {projectId} {chat} />
         </div>
       {/if}

@@ -41,7 +41,7 @@
 </script>
 
 <div
-  class="relative min-h-0 flex-1 overflow-auto font-mono text-[12px]"
+  class="relative min-h-0 flex-1 overflow-auto font-mono text-caption"
   bind:clientHeight={height}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   role="grid"
@@ -49,14 +49,14 @@
   aria-colcount={columns.length}
 >
   <div
-    class="sticky top-0 z-10 flex border-b border-border bg-code-head"
+    class="sticky top-0 z-sticky flex border-b border-line surface-card"
     style:width="{fullWidth}px"
     role="row"
   >
-    <span class="sticky left-0 shrink-0 bg-code-head" style:width="{gutter}px"></span>
+    <span class="sticky left-0 shrink-0 surface-card" style:width="{gutter}px"></span>
     {#each columns as column, c (c)}
       <span
-        class="truncate border-l border-border px-2 font-sans text-[12px] leading-[26px] font-medium text-foreground"
+        class="truncate border-l border-line px-2 font-sans text-caption leading-[26px] font-medium text-fg"
         style:width="{widths[c] ?? 80}px"
         title={column.hint ? `${column.name} · ${column.hint}` : column.name}
         role="columnheader"
@@ -71,13 +71,13 @@
       {#each shown as i (i)}
         {@const cells = row(i)}
         <div
-          class="flex border-b border-border/60 hover:bg-hover"
+          class="flex border-b border-line/60 hover:bg-hover"
           style:height="{ROW_HEIGHT}px"
           role="row"
           aria-rowindex={i + 2}
         >
           <span
-            class="sticky left-0 shrink-0 bg-background pr-2 text-right leading-[26px] text-faint tabular-nums"
+            class="sticky left-0 shrink-0 surface-ground pr-2 text-right leading-[26px] text-faint tabular-nums"
             style:width="{gutter}px"
           >
             {i + 1}
@@ -87,7 +87,7 @@
               {@const cell = cells[c]}
               <span
                 class={[
-                  'truncate border-l border-border/60 px-2 leading-[26px] text-body select-text',
+                  'truncate border-l border-line/60 px-2 leading-[26px] text-nav select-text',
                   columns[c]?.numeric && 'text-right tabular-nums',
                 ]}
                 style:width="{w}px"
@@ -95,7 +95,7 @@
                 role="gridcell"
               >
                 {#if cell !== null && cell !== undefined}{cell}{:else if columns[c]?.hint !== undefined}<span
-                    class="text-faint/60 italic"
+                    class="text-faint italic"
                   >
                     {t('preview.data.null')}
                   </span>{/if}

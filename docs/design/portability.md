@@ -10,7 +10,7 @@ Marks: **[measured]** = checked in this audit; **[doc]** = Claude Code documenta
 
 | Target | Result today | With ~60 lines of changes |
 |---|---|---|
-| `x86_64-unknown-linux-gnu`, 9 pure crates (core, pty, bridge, relay, git, workspace, adapter-claude, fake-claude, scrub-fixtures) | passes, no extra tools | - |
+| `x86_64-unknown-linux-gnu`, 8 pure crates (core, pty, bridge, git, workspace, adapter-claude, fake-claude, scrub-fixtures) | passes, no extra tools | - |
 | `aarch64-apple-darwin`, the same crates | fails in `notify` only | passes after one manifest change: `notify`'s `macos_fsevent` feature |
 | Whole workspace (`monolith-desktop` included), macOS; the same code paths on Linux | 25 errors in the desktop crate (macOS, after the `notify` fix; on Linux only measured after the stubs) | passes (lib and bins); `--all-targets` then fails in one test (`watch.rs` uses the Windows-only `write` module) |
 
@@ -24,7 +24,7 @@ Of the 25 errors, 24 are the `Workspace` methods that exist only under `#[cfg(wi
 
 | Area | Files | Purpose | macOS | Linux |
 |---|---|---|---|---|
-| ConPTY, OpenConsole | `monolith-pty` conpty.rs, win.rs, `ConptySource`; `scripts/fetch-conpty.ps1`, `native/` resources | pseudo console with OSC 7501 passthrough | `posix_openpt` + `posix_spawn`/`execve`; raw bytes, so no bundled console host | same; the OSC 7501 parser, frames and session threads (`frames.rs`, `osc7501.rs`, `session.rs`, `vt.rs`, `replay.rs`) are already portable |
+| ConPTY, OpenConsole | `monolith-pty` conpty.rs, win.rs, `ConptySource`; `scripts/fetch-conpty.ps1`, `native/` resources | pseudo console | `posix_openpt` + `posix_spawn`/`execve`; raw bytes, so no bundled console host | same; frames, session threads and the replay filter (`frames.rs`, `session.rs`, `replay.rs`) are already portable |
 | Process on pipes | `monolith-pty` process.rs | `CreateProcessW` with an explicit env, an allowlist of inherited handles, `CREATE_NO_WINDOW` | `posix_spawn` with `CLOEXEC` by default and `POSIX_SPAWN_SETSIGDEF`; `chdir` via `addchdir_np` | same; glibc `posix_spawn_file_actions_addchdir_np` (2.29) or own fork/exec |
 | Process tree (Job Objects, kill-on-close, breakaway) | conpty.rs, process.rs, win.rs | a session's whole tree dies with it, also when Monolith crashes | **No equivalent** (§5.1) | process group + `PR_SET_CHILD_SUBREAPER`, `PR_SET_PDEATHSIG`, optionally a cgroup per session (§5.1) |
 | Spawn lock | `monolith-pty` `spawn_lock` | serialises spawns because inherited handles leak | keep for parity; `CLOEXEC` removes the reason | same |
@@ -33,7 +33,6 @@ Of the 25 errors, 24 are the `Workspace` methods that exist only under `#[cfg(wi
 | CLI detection | adapter `detect.rs`, `signin.rs` | `claude.exe` in `PATH` (`;`), npm `claude.cmd` shim, WinGet, `WindowsApps`, `MZ` magic, reparse points refused | `claude`: Mach-O magic, `:`, symlinks (§7) | ELF, `:`, symlinks, distro packages (§7) |
 | Managed policy | adapter `policy.rs` (`RegGetValueW`, `MANAGED_DIR`), desktop `platform::registry_value_exists` | HKLM/HKCU `Settings`, `C:\Program Files\ClaudeCode` | `com.anthropic.claudecode` managed preferences + `/Library/Application Support/ClaudeCode/` (§8) | `/etc/claude-code/` (§8) |
 | Permission path form | adapter `plugin.rs` `permission_path` | `//c/Users/...` deny rules; refuses non-drive paths | `//Users/...` or `~/...` form **[verify]** | same |
-| Relay | `monolith-relay` (std only, portable); paths `...\bin\monolith-relay.exe`; statusline command unquoted, 8.3 fallback | hooks and statusline without stdout | no `.exe`; the space in `Application Support` turns the unquoted statusline off today, so it needs POSIX `sh` quoting; signed in the bundle | no `.exe` |
 | Folder protection | adapter/desktop `protect_directory`, `is_protected`, `current_user_sid` (DACL, SID, SYSTEM) | `profiles\`, `runtime\`, ... readable by the user and SYSTEM only | mode `0700`, owner check; strip ACLs; the CLI's credential fallback file relies on this | `0700`; the same |
 | Known folders | desktop `platform::local_app_data`, `paths.rs`; `MONOLITH_HOME` | `%LOCALAPPDATA%\Monolith`, `%APPDATA%\Anthropic` (denied tree) | `~/Library/Application Support/Monolith`; denied tree `~/.config/anthropic` [doc] | `$XDG_DATA_HOME/monolith`; `~/.config/anthropic` |
 | Workspace guard (reads) | `monolith-workspace` guard.rs, paths.rs, win.rs, roots.rs, deny.rs | `GetFinalPathNameByHandleW`, reparse walk, device names, UNC, 8.3, `FindFirstFileNameW` hard-link names, `GetDriveType` | `openat` + `O_NOFOLLOW_ANY` (macOS 11+), `F_GETPATH`, `statfs` type for network mounts | `openat2(RESOLVE_BENEATH\|RESOLVE_NO_MAGICLINKS)`, `/proc/self/fd`, `statfs` magic; `/dev`, FIFO and device refusal with `O_NONBLOCK` |
@@ -102,13 +101,13 @@ Traits (the few places where a test double is useful):
 
 | Trait | Implementations | Used by |
 |---|---|---|
-| `PtyHost` (spawn, resize, kill tree, wait) | `conpty`, `unix_pty` | `monolith-pty` session threads (frames, OSC 7501, exit) |
+| `PtyHost` (spawn, resize, kill tree, wait) | `conpty`, `unix_pty` | `monolith-pty` session threads (frames, exit) |
 | `ProcessTree` (terminate now, terminate gracefully, on-crash policy) | `job`, `process_group` (Linux: plus cgroup or subreaper) | pty, runner, git |
 | `SafeFs` (open root, resolve, read at, write atomic, trash, link info) | `win`, `unix` | `monolith-workspace` guard, write, ops |
 | `PolicySource` (the registry reader becomes one implementation) | `registry`, `plist`, `files` | adapter `policy.rs` |
 | `ShellHost` (open, reveal, pick, notify, badge, focus) | `win`, `mac`, `linux` | `external.rs`, `notifications.rs`, `instance.rs` |
 
-What stays shared: every parser (OSC, stream-json, MCP, OTLP, OSC 7501), the store, the bridge and relay, the stream filter, `deny.rs` rules over normalized components, policy evaluation, environment rules (names, prefixes, `NEVER_SET`), detection logic (candidates, gates, versions) with an `InstallLayout` value per OS, and all UI.
+What stays shared: every parser (stream-json, MCP), the store, the bridge, the stream filter, `deny.rs` rules over normalized components, policy evaluation, environment rules (names, prefixes, `NEVER_SET`), detection logic (candidates, gates, versions) with an `InstallLayout` value per OS, and all UI.
 
 Three path rules replace `cfg!(windows)`:
 - `PathPolicy { case: Fold|Exact, separators, normalise: None|Nfc }` is a value, chosen per volume at run time on macOS (`pathconf(_PC_CASE_SENSITIVE)`) and per OS elsewhere; comparisons go through it;
@@ -125,7 +124,7 @@ Windows: every child is in a kill-on-close Job Object, and breakaway is explicit
 - **Crash behaviour:** on Windows a crash of Monolith kills every session. On Unix, without the watchdog, a `claude -p` whose stdin closes keeps its turn running for up to 10 minutes (brief §A.13), spending the plan unattended.
 
 ### 5.2 PTY and VT streams
-`posix_openpt`, `setsid`, `TIOCSCTTY`, `TIOCSWINSZ` (resize), exit through `waitpid` or `pidfd`/`EVFILT_PROC`. The probe filter, frames and OSC 7501 code are unchanged. **Difference:** ConPTY re-renders the stream (it is a terminal emulator), so bytes differ: on Unix they are the child's own. OSC 7501 and BEL tests and any fixture that asserts exact bytes after a ConPTY round trip need per-OS expectations. The bundled OpenConsole (OSC 7501 passthrough) has no Unix counterpart because nothing is in between.
+`posix_openpt`, `setsid`, `TIOCSCTTY`, `TIOCSWINSZ` (resize), exit through `waitpid` or `pidfd`/`EVFILT_PROC`. The frames and replay code are unchanged. **Difference:** ConPTY re-renders the stream (it is a terminal emulator), so bytes differ: on Unix they are the child's own. Any test that asserts exact bytes after a ConPTY round trip need per-OS expectations. The bundled OpenConsole has no Unix counterpart because nothing is in between.
 
 ### 5.3 Environment (the macOS GUI problem)
 Appendix B says "the user's default environment block, never Monolith's own". That has no macOS equivalent: a Finder-launched app inherits launchd's environment (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`), no Homebrew, no `~/.local/bin`. Options:
@@ -190,10 +189,10 @@ Assumptions in the product that assume Windows, and what replaces them:
 - **Candidates:** `PATH`, then native (`~/.local/bin/claude`), Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`), npm global prefix (the package's platform dependency `@anthropic-ai/claude-code-<platform>` holds the binary; the npm bin is a link), distro packages (`/usr/bin/claude` **[verify]**). No WinGet, no app execution alias, no PE check; use Mach-O or ELF magic with the same size rule.
 - **Signing:** macOS binaries are signed by "Anthropic PBC" and notarised [doc]; Windows by "Anthropic, PBC"; Linux binaries are not individually signed. Monolith does not verify signatures of the user's own CLI today (constraint 1), so this is information for the diagnostics page, not a gate.
 - **Updates:** the native CLI auto-updates in the background; Homebrew, apt, dnf and apk do not [doc]. The version cache keys on path, mtime and size, which still works through the resolved path.
-- **Shell:** Bash or Zsh on macOS and Linux (POSIX `sh -c`); on Windows Git Bash or PowerShell. The `statusLine` command must be POSIX-quoted.
+- **Shell:** Bash or Zsh on macOS and Linux (POSIX `sh -c`); on Windows Git Bash or PowerShell.
 - **Config folders:** `~/.claude`, `~/.claude.json` (same names everywhere; `USERPROFILE` becomes `HOME`). The Anthropic profile directory is `%APPDATA%\Anthropic` on Windows and `~/.config/anthropic` on macOS and Linux [doc]; it is a denied tree.
 - **Credential storage:** Keychain on macOS keyed by `CLAUDE_CONFIG_DIR` with a file fallback; `.credentials.json` (0600) on Linux and Windows [doc].
-- **Sandbox:** Claude Code's Bash sandbox exists on macOS, Linux and WSL2 only. The bypass dialog's sentence ("Native Windows has no Bash sandbox") must be per-OS, and a sandboxed network-request prompt runs **no** `PermissionRequest` hook while the session looks Working, so the input gate (§4.2) could type into it. Record a fake-claude test for it (verification `hooks.md` finding; no action on Windows).
+- **Sandbox:** Claude Code's Bash sandbox exists on macOS, Linux and WSL2 only. The bypass dialog's sentence ("Native Windows has no Bash sandbox") must be per-OS.
 - **Breakaway:** the CLI supervisor (S9) and the sign-in browser (BT-11) leave the Job on Windows through breakaway flags; on Unix they leave the process group by calling `setsid` themselves **[verify]** (spike with the real CLI).
 - **Not changeable by constraint:** running the unmodified binary by path, no bundling, no download, no patching, no stripping of quarantine, no Keychain access, no login-flag tricks (constraints 1-3); the sign-in flow itself stays the CLI's.
 
@@ -249,7 +248,7 @@ Sizes: XS ≤ 1 day, S ≤ 2 days, M ≤ 1 week, L ≤ 2-3 weeks, XL more (est.)
 | P-06 | `monolith-platform` crate, Windows implementation moved from the 16 files (mechanical; no behaviour change), allowlist shrinks to the crate | M | P-01 | after the current wave, to avoid merge conflicts |
 | P-07 | Unix PTY and process host: `posix_spawn`, `openpty`, session and process groups, resize, exit, the Linux subreaper and `PDEATHSIG`, the macOS watchdog, tree tests | L | P-06 | no |
 | P-08 | Unix filesystem guard: `openat` walk, `openat2`, `O_NOFOLLOW_ANY`, hard-link and network rules, `renameat2`/`renamex_np`, trash, watcher limits, inode deny set; port `hostile.rs`, `write.rs`, `watch.rs`, `big_log.rs` | L | P-06 | no |
-| P-09 | CLI on Unix: `PathPolicy`, detection layouts, environment (§5.3), policy sources (§8), permission paths, POSIX quoting, the sandbox input-gate test; fake-claude on Unix (console, hooks) and the Unix half of `runtime-tests` | L | P-06 | detection layouts as data could start earlier |
+| P-09 | CLI on Unix: `PathPolicy`, detection layouts, environment (§5.3), policy sources (§8), permission paths, POSIX quoting; fake-claude on Unix (console, hooks) and the Unix half of `runtime-tests` | L | P-06 | detection layouts as data could start earlier |
 | P-10 | Data root (`Application Support`, XDG), protection (`0700`), single instance (`flock` + socket), the short tmp root | M | P-06 | no |
 | P-11 | Desktop on macOS/Linux: app menu with Edit commands, Dock badge and notifications, `NSWorkspace`/portal openers, pickers, traffic-light title bar, context menus, per-OS `BLOCKED_EXTENSIONS` | L | P-06, P-05 | no |
 | P-12 | Git and language servers: git discovery per OS, LSP catalog platforms (darwin-arm64, darwin-x64, linux-x64, linux-arm64), TLS decision, executable bits on extraction | M | P-06, decision 6 | no |
@@ -257,7 +256,7 @@ Sizes: XS ≤ 1 day, S ≤ 2 days, M ≤ 1 week, L ≤ 2-3 weeks, XL more (est.)
 | P-14 | Browser pane for macOS/Linux (decision 3) | L-XL | P-13, W4-08 | no |
 | P-15 | Packaging: `tauri.macos.conf.json`, `tauri.linux.conf.json`, `tauri.windows.conf.json` (Windows bits moved out of the shared files), DMG, notarisation, `.deb`/`.rpm`/AppImage, per-arch builds | M | decision 2, P-11 | splitting the Tauri config files can be done now (XS, Windows output unchanged) |
 | P-16 | Dev loop: `check`, `clean-env`, `login-profile` and `prepare-native` as Node or pwsh 7 scripts that run on all OSes; `.githooks` without PowerShell | M | - | `scan-sensitive` and `check` in Node would remove the PowerShell dependency early |
-| P-17 | Real-CLI verification on macOS and Linux (spike): S9 breakaway, Keychain keying, TMPDIR socket length, statusline quoting, `agents --json` supervisor | M | P-09, the user's approval and a machine | no |
+| P-17 | Real-CLI verification on macOS and Linux (spike): S9 breakaway, Keychain keying, TMPDIR socket length, `agents --json` supervisor | M | P-09, the user's approval and a machine | no |
 
 Suggested order: P-01 → P-02 → P-03 → P-04 now; P-05 and the config split as small PRs between feature waves; P-06 at the next quiet point; then P-07 and P-08 in parallel, P-09, P-10, P-11, P-12; P-13 before P-14; P-15 last. Rough total for macOS (P-06 to P-13, P-15, P-17): 10-14 weeks of one agent (est.).
 

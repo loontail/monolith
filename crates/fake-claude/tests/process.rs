@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -48,10 +48,7 @@ impl Fixture {
                 c.env(k, v);
             }
         }
-        c.env("CLAUDE_CONFIG_DIR", &self.config)
-            .env("FAKE_CLAUDE_STEP_MS", "0")
-            .env("FAKE_CLAUDE_PROBE_MS", "0")
-            .current_dir(&self.cwd);
+        c.env("CLAUDE_CONFIG_DIR", &self.config).current_dir(&self.cwd);
         c
     }
 
@@ -73,7 +70,6 @@ impl Fixture {
         std::fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
         std::fs::create_dir_all(plugin.join("hooks")).unwrap();
         std::fs::write(plugin.join(".claude-plugin").join("plugin.json"), r#"{"name":"fake-bridge-test"}"#).unwrap();
-        std::fs::write(plugin.join("hooks").join("register.js"), "export function register(on) {}\n").unwrap();
         let mut hooks = serde_json::Map::new();
         for e in events.iter().chain(["SessionStart"].iter()) {
             hooks.insert(
@@ -93,7 +89,7 @@ impl Fixture {
             "args": ["--fake-hook-sink", self.sink().to_string_lossy(), "hook", "SessionStart"],
             "timeout": 5
         }]}));
-        let doc = json!({ "hooks": hooks, "modules": ["./register.js"] });
+        let doc = json!({ "hooks": hooks });
         std::fs::write(plugin.join("hooks").join("hooks.json"), serde_json::to_string_pretty(&doc).unwrap()).unwrap();
         plugin
     }
@@ -128,14 +124,14 @@ type Responder = dyn Fn(&Req) -> (u16, String) + Send + Sync;
 
 struct Server {
     port: u16,
-    reqs: Arc<(Mutex<Vec<Req>>, Condvar)>,
+    reqs: Arc<Mutex<Vec<Req>>>,
 }
 
 impl Server {
     fn start(respond: impl Fn(&Req) -> (u16, String) + Send + Sync + 'static) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let reqs = Arc::new((Mutex::new(Vec::new()), Condvar::new()));
+        let reqs = Arc::new(Mutex::new(Vec::new()));
         let shared = Arc::clone(&reqs);
         let respond: Arc<Responder> = Arc::new(respond);
         std::thread::spawn(move || {
@@ -148,32 +144,12 @@ impl Server {
         Server { port, reqs }
     }
 
-    fn wait_for(&self, what: &str, pred: impl Fn(&[Req]) -> bool) -> Vec<Req> {
-        let (m, cv) = &*self.reqs;
-        let deadline = Instant::now() + WAIT;
-        let mut g = m.lock().unwrap();
-        while !pred(&g) {
-            let now = Instant::now();
-            assert!(
-                now < deadline,
-                "timed out waiting for {what}; got {:?}",
-                g.iter().map(Req::event).collect::<Vec<_>>()
-            );
-            g = cv.wait_timeout(g, deadline - now).unwrap().0;
-        }
-        g.clone()
-    }
-
-    fn wait_event(&self, event: &str) -> Vec<Req> {
-        self.wait_for(event, |r| r.iter().any(|x| x.event() == event))
-    }
-
     fn all(&self) -> Vec<Req> {
-        self.reqs.0.lock().unwrap().clone()
+        self.reqs.lock().unwrap().clone()
     }
 }
 
-fn handle(mut s: TcpStream, reqs: &(Mutex<Vec<Req>>, Condvar), respond: &Responder) {
+fn handle(mut s: TcpStream, reqs: &Mutex<Vec<Req>>, respond: &Responder) {
     let mut raw = Vec::new();
     let mut buf = [0u8; 8192];
     let head_end = loop {
@@ -203,11 +179,7 @@ fn handle(mut s: TcpStream, reqs: &(Mutex<Vec<Req>>, Condvar), respond: &Respond
         body.extend_from_slice(&buf[..n]);
     }
     let req = Req { path, headers, body: serde_json::from_slice(&body).unwrap_or(Value::Null) };
-    {
-        let (m, cv) = reqs;
-        m.lock().unwrap().push(req.clone());
-        cv.notify_all();
-    }
+    reqs.lock().unwrap().push(req.clone());
     let (status, text) = respond(&req);
     let resp = format!("HTTP/1.1 {status} OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
     let _ = s.write_all(resp.as_bytes());
@@ -274,8 +246,6 @@ impl Drop for Tui {
         let _ = self.child.kill();
     }
 }
-
-const PROBE_REPLY: &str = "\x1b]7501;?\x1b\\";
 
 fn events(reqs: &[Req]) -> Vec<String> {
     reqs.iter().map(|r| r.event().to_string()).collect()
@@ -508,24 +478,30 @@ fn chat_capabilities_knob_and_an_unknown_control_subtype() {
 }
 
 #[test]
-fn http_hook_round_trip_in_the_tui() {
+fn http_hook_round_trip_in_print_mode() {
     let f = Fixture::new();
     let server = Server::start(|_| (200, String::new()));
     let events_wanted = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "MessageDisplay", "Stop", "SessionEnd"];
     let plugin = f.plugin(server.port, &events_wanted);
     let id = "9a1f7c44-55aa-4bcd-8e0f-123456789abc";
-    let mut c = f.cmd();
-    c.args(["--plugin-dir", plugin.to_str().unwrap(), "--session-id", id, "--model", "haiku", "--effort", "high"])
-        .env("MONOLITH_BRIDGE_TOKEN", TOKEN)
-        .env("SECRET_NOT_ALLOWED", "must-not-leak");
-    let mut tui = Tui::spawn(c);
-    tui.send("hello tool\r");
-    server.wait_event("Stop");
-    tui.send("/exit\r");
-    assert_eq!(tui.wait(), 0, "{}", tui.output());
+    let args = [
+        "-p",
+        "hello tool",
+        "--plugin-dir",
+        plugin.to_str().unwrap(),
+        "--session-id",
+        id,
+        "--model",
+        "haiku",
+        "--effort",
+        "high",
+    ];
+    let env = [("MONOLITH_BRIDGE_TOKEN", TOKEN), ("SECRET_NOT_ALLOWED", "must-not-leak")];
+    let o = f.run(&args, &env, "");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let reqs = server.all();
 
-    // SessionStart: exec form ran, the HTTP SessionStart handler was skipped.
+    // SessionStart: the exec form ran, the HTTP SessionStart handler was skipped.
     assert!(!reqs.iter().any(|r| r.event() == "SessionStart"));
     let sink = f.sink_records();
     assert_eq!(sink.len(), 1, "{sink:?}");
@@ -561,103 +537,57 @@ fn http_hook_round_trip_in_the_tui() {
     assert!(ups < pre && pre < post && post < stop && stop < end, "{:?}", events(&reqs));
     assert_eq!(reqs[ups].body["prompt"], "hello tool");
     assert_eq!(reqs[ups].body["permission_mode"], "default");
-    assert!(reqs[ups].body["prompt_id"].is_string());
     assert_eq!(reqs[pre].body["tool_name"], "Bash");
     assert_eq!(reqs[pre].body["effort"]["level"], "high");
     assert_eq!(reqs[pre].body["tool_use_id"], reqs[post].body["tool_use_id"]);
     assert_eq!(reqs[post].body["tool_response"]["stdout"], "fake-claude\n");
-    let displays: Vec<&Req> = reqs.iter().filter(|r| r.event() == "MessageDisplay").collect();
-    assert!(displays.len() >= 3);
-    for d in &displays {
-        for k in ["turn_id", "message_id", "index", "final", "delta"] {
-            assert!(!d.body[k].is_null(), "MessageDisplay without {k}");
-        }
-    }
-    assert_eq!(displays.iter().filter(|d| d.body["final"] == true).count(), 2, "one final batch per message");
+    let displays = reqs.iter().filter(|r| r.event() == "MessageDisplay");
+    assert_eq!(displays.clone().count(), 2, "one per message");
+    assert!(displays.clone().all(|d| d.body["final"] == true));
     let stop = &reqs[stop].body;
     assert!(stop["last_assistant_message"].as_str().unwrap().starts_with("Fake reply to: \"hello tool\""));
-    assert_eq!(stop["background_tasks"], json!([]));
-    assert_eq!(stop["session_crons"], json!([]));
     assert_eq!(stop["stop_hook_active"], false);
-    assert_eq!(reqs[end].body["reason"], "prompt_input_exit");
+    assert_eq!(reqs[end].body["reason"], "other");
 
     // Transcript: user, assistant (tool_use), tool_result, assistant.
     let text = std::fs::read_to_string(&transcript).unwrap();
     let kinds: Vec<String> =
         text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["type"].as_str().unwrap().to_string()).collect();
     assert_eq!(kinds, ["user", "assistant", "user", "assistant"]);
-
-    // No OSC 7501 reports without a probe reply.
-    let out = tui.output();
-    assert!(out.contains("\x1b]7501;?\x1b\\"));
-    assert!(!out.contains("state="));
 }
 
-fn permission_run(decision: Option<Value>) -> (Fixture, Server, Tui) {
-    let f = Fixture::new();
-    let body = decision
-        .map(|d| json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": d } }).to_string());
-    let server = Server::start(move |r| {
-        (200, if r.event() == "PermissionRequest" { body.clone().unwrap_or_default() } else { String::new() })
-    });
-    let plugin = f.plugin(server.port, &["PermissionRequest", "PostToolUse", "Notification", "Stop"]);
-    let mut c = f.cmd();
-    c.args(["--plugin-dir", plugin.to_str().unwrap()])
-        .env("MONOLITH_BRIDGE_TOKEN", TOKEN)
-        .env("FAKE_CLAUDE_PROBE_MS", "3000")
-        .env("FAKE_CLAUDE_NOTIFY_DELAY_MS", "150");
-    let mut tui = Tui::spawn(c);
-    tui.send(PROBE_REPLY);
-    tui.send("this needs perm\r");
-    (f, server, tui)
-}
-
+/// Print mode has nobody to ask: a PermissionRequest hook decides, or the call is denied.
 #[test]
-fn permission_request_allowed_by_hook() {
-    let (_f, server, mut tui) = permission_run(Some(json!({ "behavior": "allow" })));
-    let reqs = server.wait_event("Stop");
-    tui.send("/exit\r");
-    assert_eq!(tui.wait(), 0);
-    let pr = &reqs[position(&reqs, "PermissionRequest")].body;
+fn permission_request_hooks_decide_in_print_mode() {
+    let run = |decision: Option<Value>| {
+        let f = Fixture::new();
+        let body = decision.map(|d| {
+            json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": d } }).to_string()
+        });
+        let server = Server::start(move |r| {
+            (200, if r.event() == "PermissionRequest" { body.clone().unwrap_or_default() } else { String::new() })
+        });
+        let plugin = f.plugin(server.port, &["PermissionRequest", "PostToolUse", "Stop"]);
+        let args = ["-p", "this needs perm", "--plugin-dir", plugin.to_str().unwrap(), "--output-format", "json"];
+        let o = f.run(&args, &[("MONOLITH_BRIDGE_TOKEN", TOKEN)], "");
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        server.all()
+    };
+    let allowed = run(Some(json!({ "behavior": "allow" })));
+    let pr = &allowed[position(&allowed, "PermissionRequest")].body;
     assert_eq!(pr["tool_name"], "Bash");
     assert_eq!(pr["tool_input"]["command"], "echo fake-claude");
     assert!(pr["permission_suggestions"].is_array());
-    assert!(pr.get("tool_use_id").is_none());
-    assert!(position(&reqs, "PermissionRequest") < position(&reqs, "PostToolUse"));
-    let out = tui.output();
-    for report in ["state=idle", "state=working", "state=blocked:kind=permission", "state=done"] {
-        assert!(out.contains(&format!("\x1b]7501;{report}\x1b\\")), "missing {report}");
-    }
-    let blocked = out.find("state=blocked:kind=permission").unwrap();
-    let done = out.find("state=done").unwrap();
-    assert!(blocked < done);
-}
+    assert!(position(&allowed, "PermissionRequest") < position(&allowed, "PostToolUse"));
 
-#[test]
-fn permission_request_denied_by_hook() {
-    let (_f, server, mut tui) = permission_run(Some(json!({ "behavior": "deny", "message": "not today" })));
-    let reqs = server.wait_event("Stop");
-    tui.send("/exit\r");
-    assert_eq!(tui.wait(), 0);
-    assert!(!reqs.iter().any(|r| r.event() == "PostToolUse"), "{:?}", events(&reqs));
-    let stop = &reqs[position(&reqs, "Stop")].body;
+    let denied = run(Some(json!({ "behavior": "deny", "message": "not today" })));
+    assert!(!denied.iter().any(|r| r.event() == "PostToolUse"), "{:?}", events(&denied));
+    let stop = &denied[position(&denied, "Stop")].body;
     assert!(stop["last_assistant_message"].as_str().unwrap().contains("denied: not today"));
-}
 
-#[test]
-fn permission_answered_in_the_terminal_after_the_notification() {
-    // An empty 2xx body is no decision: the terminal answers.
-    let (_f, server, mut tui) = permission_run(None);
-    let reqs = server.wait_for("permission_prompt", |r| {
-        r.iter().any(|x| x.event() == "Notification" && x.body["notification_type"] == "permission_prompt")
-    });
-    assert!(!reqs.iter().any(|r| r.event() == "PostToolUse"));
-    tui.send("1");
-    server.wait_event("Stop");
-    tui.send("/exit\r");
-    assert_eq!(tui.wait(), 0);
-    let reqs = server.all();
-    assert!(position(&reqs, "Notification") < position(&reqs, "PostToolUse"));
+    // An empty 2xx body is no decision.
+    let undecided = run(None);
+    assert!(!undecided.iter().any(|r| r.event() == "PostToolUse"), "{:?}", events(&undecided));
 }
 
 #[test]
@@ -708,71 +638,45 @@ fn resume_fork_and_settings_hooks() {
     assert_eq!(reqs[0].headers.get("authorization").map(String::as_str), Some("Bearer"));
 }
 
+/// A terminal: the sign-in screen while signed out, Ctrl+C twice leaves, no hook ever runs.
 #[test]
-fn not_signed_in_shows_no_session_start() {
+fn a_terminal_shows_the_sign_in_screen_while_signed_out() {
     let f = Fixture::new();
     let settings = json!({ "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": BIN, "args": ["--fake-hook-sink", f.sink().to_string_lossy()] }] }] } }).to_string();
     let mut c = f.cmd();
-    c.args(["--settings", &settings]).env("FAKE_CLAUDE_AUTH", "none").env("FAKE_CLAUDE_PROBE_MS", "3000");
+    c.args(["--settings", &settings]).env("FAKE_CLAUDE_AUTH", "none");
     let mut tui = Tui::spawn(c);
-    tui.send(PROBE_REPLY);
-    tui.send("\x03\x03");
+    tui.send("1\r\x03\x03");
     assert_eq!(tui.wait(), 1);
     assert!(f.sink_records().is_empty());
-    assert!(tui.output().contains("\x1b]7501;state=blocked:kind=auth\x1b\\"));
+    let out = tui.output();
+    assert!(out.contains("Not signed in.") && out.contains("Select login method"), "{out}");
 }
 
+/// Signed in, a terminal shows the conversation and a prompt; lines run no turn.
 #[test]
-fn eof_ends_the_session_with_reason_other() {
+fn a_signed_in_terminal_shows_a_prompt_and_runs_nothing() {
     let f = Fixture::new();
-    let server = Server::start(|_| (200, String::new()));
-    let plugin = f.plugin(server.port, &["Stop", "SessionEnd"]);
+    let id = "5e0c1d2b-aaaa-4bbb-8ccc-0123456789ab";
     let mut c = f.cmd();
-    c.args(["--plugin-dir", plugin.to_str().unwrap()]);
+    c.args(["--session-id", id]);
     let mut tui = Tui::spawn(c);
-    tui.send("first\rsecond\r");
+    tui.send("hello\r/exit\r");
+    assert_eq!(tui.wait(), 0);
+    let out = tui.output();
+    assert!(out.contains(&format!("session: {id}")) && out.contains("runs no turns here"), "{out}");
+    assert!(!f.config.join("projects").exists(), "no transcript");
+
+    // The end of the input and Ctrl+C twice leave too.
+    let mut tui = Tui::spawn(f.cmd());
     tui.close_stdin();
     assert_eq!(tui.wait(), 0);
-    let reqs = server.all();
-    assert_eq!(events(&reqs), ["Stop", "Stop", "SessionEnd"], "the queued prompt runs before the exit");
-    assert_eq!(reqs[2].body["reason"], "other");
-}
-
-#[test]
-fn keys_newline_paste_interrupt_and_double_ctrl_c() {
-    let f = Fixture::new();
-    let server = Server::start(|_| (200, String::new()));
-    let plugin = f.plugin(server.port, &["UserPromptSubmit", "MessageDisplay", "Stop", "SessionEnd"]);
-    let mut c = f.cmd();
-    c.args(["--plugin-dir", plugin.to_str().unwrap()]).env("FAKE_CLAUDE_STEP_MS", "150");
-    let mut tui = Tui::spawn(c);
-    // Ctrl+J inserts a newline; a bracketed paste is inserted as text; Enter submits.
-    tui.send("line1\nline2 \x1b[200~p1\r\np2\x1b[201~\r");
-    let reqs = server.wait_event("UserPromptSubmit");
-    assert_eq!(reqs[position(&reqs, "UserPromptSubmit")].body["prompt"], "line1\nline2 p1\np2");
-    // Esc interrupts the running turn: no Stop.
-    server.wait_event("MessageDisplay");
-    tui.send("\x1b");
-    std::thread::sleep(Duration::from_millis(400));
-    // Ctrl+C twice on an empty prompt exits.
-    tui.send("\x03\x03");
+    let mut tui = Tui::spawn(f.cmd());
+    tui.send("text\x03\x03");
     assert_eq!(tui.wait(), 0);
-    let reqs = server.all();
-    assert!(!reqs.iter().any(|r| r.event() == "Stop"), "{:?}", events(&reqs));
-    assert_eq!(reqs.last().unwrap().event(), "SessionEnd");
-    assert_eq!(reqs.last().unwrap().body["reason"], "prompt_input_exit");
-    assert!(tui.output().contains("Interrupted by user"));
-}
 
-#[test]
-fn flood_writes_at_roughly_the_requested_rate() {
-    let f = Fixture::new();
-    let started = Instant::now();
-    let o = f.run(&["--flood", "4"], &[("FAKE_CLAUDE_FLOOD_SECONDS", "0.5")], "");
-    let elapsed = started.elapsed();
-    assert!(o.status.success());
-    let n = o.stdout.len();
-    assert!((1_000_000..3_500_000).contains(&n), "{n} bytes");
-    assert!(elapsed < Duration::from_secs(5));
-    assert!(String::from_utf8_lossy(&o.stdout[..200]).contains("\x1b["));
+    // An unknown conversation is refused as by the real CLI.
+    let o = f.run(&["--resume", id], &[], "");
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("No conversation found"));
 }

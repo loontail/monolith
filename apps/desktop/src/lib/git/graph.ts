@@ -39,8 +39,8 @@ export interface GraphLayout {
   width: number;
 }
 
-/** Lane colours cycle through this many hues; the first line of a log takes colour 0. */
-export const LANE_COLORS = 8;
+/** Lane colours cycle through these (`--lane-0` to `--lane-5`); a log's first line takes colour 0. */
+export const LANE_COLORS = 6;
 
 function firstFree(lanes: (string | null)[]): number {
   const at = lanes.indexOf(null);

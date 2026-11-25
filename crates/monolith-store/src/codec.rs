@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn enum_text_matches_serde_names() -> Result<()> {
         assert_eq!(enum_text(&InteractionState::Open)?, "open");
-        assert_eq!(enum_text(&InteractionState::HandedBack)?, "handedBack");
+        assert_eq!(enum_text(&InteractionState::Answered)?, "answered");
         assert_eq!(enum_from_text::<InteractionState>("expired")?, InteractionState::Expired);
         Ok(())
     }

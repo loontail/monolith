@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use monolith_core::{
-    BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind,
-    PolicyFlags, ProviderId, RateWindow, RepoInfo, RequestId, TransportKind, TurnId, VendorSessionRef,
+    BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind, ProviderId,
+    RepoInfo, RequestId, TurnId, VendorSessionRef,
 };
 use serde_json::json;
 
@@ -27,7 +27,6 @@ fn profile(id: &str, label: &str, created: i64) -> Profile {
         home_dir: Some(PathBuf::from(format!(r"D:\monolith-test\profiles\{id}\claude"))),
         env_allowlist: vec![("HTTPS_PROXY_NOTE".to_string(), "none".to_string())],
         identity_pin: None,
-        policy_flags: PolicyFlags::default(),
         created_at: Timestamp(created),
     }
 }
@@ -44,7 +43,6 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         profile_id: ProfileId::new(profile),
         project_id: ProjectId::new(project),
         worktree_id: None,
-        transport: TransportKind::Pty,
         vendor_sessions: vec![VendorSessionRef {
             vendor_session_id: format!("vendor-{id}"),
             transcript_path: Some(PathBuf::from(format!(r"D:\monolith-test\{id}.jsonl"))),
@@ -82,16 +80,6 @@ fn request(id: &str, session: &str) -> InteractionRequest {
         }],
         form: None,
         expires_at: None,
-    }
-}
-
-fn rate(profile: &str, window: RateWindow, used_pct: f64, observed: i64) -> RateLimit {
-    RateLimit {
-        profile_id: ProfileId::new(profile),
-        window,
-        used_pct,
-        resets_at: Some(Timestamp(observed + 18_000_000)),
-        observed_at: Timestamp(observed),
     }
 }
 
@@ -136,16 +124,17 @@ fn session_ids(rows: &[SessionRow]) -> Vec<&str> {
     rows.iter().map(|row| row.session.id.as_str()).collect()
 }
 
-// Migrations and opening
+// The tables and opening
 
 #[test]
-fn migrations_are_idempotent_and_versioned() -> TestResult {
+fn the_tables_are_created_once() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("monolith.sqlite");
+    let layout = migrations::layout(migrations::TABLES);
     {
         let store = Store::open(&path)?;
-        assert_eq!(store.schema_version()?, migrations::LATEST);
         let conn = store.lock();
+        assert_eq!(migrations::user_version(&conn)?, layout);
         let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
         assert_eq!(mode, "wal");
         let foreign_keys: i64 = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
@@ -156,8 +145,8 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         assert_eq!(app_id, migrations::APPLICATION_ID);
     }
     let store = Store::open(&path)?;
-    assert_eq!(store.schema_version()?, migrations::LATEST);
-    assert_eq!(migrations::migrate(&mut store.lock())?, migrations::LATEST);
+    migrations::create(&mut store.lock())?;
+    assert_eq!(migrations::user_version(&store.lock())?, layout);
     for table in [
         "settings",
         "profiles",
@@ -165,10 +154,10 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         "sessions",
         "events",
         "interactions",
-        "rate_limits",
         "search_docs",
         "search_fts",
         "attachments",
+        "worktrees",
         "git_folders",
         "git_journal",
         "git_project_repos",
@@ -180,79 +169,92 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));
         assert_eq!(found, 1, "{table}");
     }
-    assert_eq!(Store::open_in_memory()?.schema_version()?, migrations::LATEST);
+    assert_eq!(migrations::user_version(&Store::open_in_memory()?.lock())?, layout);
     Ok(())
 }
 
 #[test]
-fn failed_migration_rolls_back_to_previous_version() -> TestResult {
+fn a_failed_creation_leaves_the_database_empty() -> TestResult {
     let mut conn = Connection::open_in_memory()?;
-    let broken = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER); SELECT no_such_function();"];
-    assert!(migrations::migrate_with(&mut conn, &broken).is_err());
-    assert_eq!(migrations::user_version(&conn)?, 1);
-    let half: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'half_done'", [], |r| r.get(0))?;
-    assert_eq!(half, 0);
-    let fixed = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER);"];
-    assert_eq!(migrations::migrate_with(&mut conn, &fixed)?, 2);
+    let broken = [migrations::TABLES[0], "CREATE TABLE half_done (a INTEGER); SELECT no_such_function();"];
+    assert!(migrations::create_with(&mut conn, &broken).is_err());
+    assert_eq!(migrations::user_version(&conn)?, 0);
+    let objects: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
+    assert_eq!(objects, 0);
+    let fixed = [migrations::TABLES[0], "CREATE TABLE half_done (a INTEGER);"];
+    migrations::create_with(&mut conn, &fixed)?;
+    assert_eq!(migrations::user_version(&conn)?, migrations::layout(&fixed));
+    // Tables of another layout are never added to these.
+    assert!(matches!(migrations::create_with(&mut conn, &broken), Err(StoreError::OtherLayout { .. })));
     Ok(())
 }
 
+/// The stamp follows the tables by itself: whoever edits the SQL has nothing to remember.
 #[test]
-fn the_started_identity_migration_keeps_old_rows_and_copies_the_column() -> TestResult {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("monolith.sqlite");
-    // A version-1 database with a session stored before `startedIdentity` existed.
-    {
-        let mut conn = Connection::open(&path)?;
-        assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
-        conn.execute(
-            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES ('alpha', 'claude', 'Work', '#4f9fd5', 1, ?1)",
-            [serde_json::to_string(&profile("alpha", "Work", 1))?],
-        )?;
-        conn.execute(
-            "INSERT INTO projects (id, path, path_key, data) VALUES ('p1', 'C:\\w', 'c:\\w', ?1)",
-            [serde_json::to_string(&project("p1", r"C:\w"))?],
-        )?;
-        let mut old = serde_json::to_value(session("s1", "alpha", "p1", 1000))?;
-        old.as_object_mut().unwrap().remove("startedIdentity");
-        conn.execute(
-            "INSERT INTO sessions (id, provider_id, profile_id, project_id, transport, title, status, created_at, data)
-             VALUES ('s1', 'claude', 'alpha', 'p1', 'pty', 'Session s1', 'idle', 1000, ?1)",
-            [old.to_string()],
-        )?;
+fn every_change_of_the_tables_is_another_layout() {
+    let of = |sql: &str| migrations::layout(&[sql]);
+    let base = of("CREATE TABLE a (\n    id TEXT\n);");
+    for other in [
+        "CREATE TABLE a (\n    id TEXT NOT NULL\n);",
+        "CREATE TABLE a (\n    id TEXT,\n    n INTEGER\n);",
+        "CREATE TABLE a (\n    id TEXT\n);\nCREATE INDEX i ON a (id);",
+        "",
+    ] {
+        assert_ne!(of(other), base, "{other}");
     }
-    let store = Store::open(&path)?;
-    assert_eq!(store.schema_version()?, migrations::LATEST);
-    let s1 = store.get_session(&sid("s1"))?.unwrap();
-    assert_eq!(s1.started_identity, None, "an old row has none until the startup pass fills it");
-    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE started_identity IS NULL"), 1);
-    store.upsert_session(&Session { started_identity: Some("0a1b2c3d4e5f60718293a4b5".into()), ..s1 })?;
-    assert_eq!(store.get_session(&sid("s1"))?.unwrap().started_identity.as_deref(), Some("0a1b2c3d4e5f60718293a4b5"));
-    let column: String =
-        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
-    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
-    Ok(())
+    assert_ne!(migrations::layout(&["CREATE TABLE a (id);", "CREATE TABLE b (id);"]), of("CREATE TABLE a (id);"));
+    // A word about a table, or another indent or line end, is not.
+    for same in
+        ["-- what a is\nCREATE TABLE a (\n    id TEXT -- the id\n);\n\n", "CREATE TABLE a (\r\n  id TEXT\r\n);\r\n"]
+    {
+        assert_eq!(of(same), base, "{same}");
+    }
+    // A positive `user_version`, and never that of an empty file.
+    for layout in [base, migrations::layout(&[]), migrations::layout(migrations::TABLES)] {
+        assert!(layout > 0 && i32::try_from(layout).is_ok(), "{layout:08x}");
+    }
 }
 
+/// The folder of a data root that another build ran on: its database is neither read nor
+/// changed, and this build's chats are stored.
 #[test]
-fn refuses_a_newer_schema_without_touching_it() -> TestResult {
+fn a_database_of_another_layout_stays_where_it_is_and_chats_are_stored() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("monolith.sqlite");
-    drop(Store::open(&path)?);
-    let newer = i64::from(migrations::LATEST) + 1;
-    Connection::open(&path)?.pragma_update(None, "user_version", newer)?;
-    let refused = Store::open(&path);
-    assert!(matches!(refused, Err(StoreError::TooNew { found, supported })
-            if i64::from(found) == newer && supported == migrations::LATEST));
-    let version: i64 = Connection::open(&path)?.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    assert_eq!(version, newer);
+    // A file of another layout: a column without a default that this build does not know.
+    let sessions = "CREATE TABLE sessions (\n";
+    assert!(migrations::TABLES[0].contains(sessions));
+    let other = migrations::TABLES[0].replace(sessions, &format!("{sessions}    transport TEXT NOT NULL,\n"));
+    let name = |files: &[&str]| format!("monolith-{:08x}.sqlite", migrations::layout(files));
+    assert_ne!(name(&[&other]), migrations::file_name());
+    assert_eq!(name(migrations::TABLES), migrations::file_name());
+    // One named without a stamp, at a version an earlier build counted up.
+    let plain = dir.path().join("monolith.sqlite");
+    let stamped = dir.path().join(name(&[&other]));
+    for (path, version) in [(&plain, Some(4)), (&stamped, None)] {
+        let mut conn = Connection::open(path)?;
+        migrations::create_with(&mut conn, &[&other])?;
+        if let Some(version) = version {
+            conn.pragma_update(None, "user_version", version)?;
+        }
+        conn.execute("INSERT INTO settings (key, value) VALUES ('ui.theme', '\"dark\"')", [])?;
+    }
+    let before = (std::fs::read(&plain)?, std::fs::read(&stamped)?);
+    {
+        let store = Store::open_in(dir.path())?;
+        assert_eq!(store.setting_get("ui.theme")?, None, "nothing is read from the others");
+        seed(&store)?;
+        assert!(store.get_session(&sid("s1"))?.is_some());
+    }
+    assert_eq!((std::fs::read(&plain)?, std::fs::read(&stamped)?), before);
+    let again = Store::open_in(dir.path())?;
+    assert!(again.get_session(&sid("s1"))?.is_some(), "the same file on the next start");
 
-    let mut conn = Connection::open_in_memory()?;
-    conn.pragma_update(None, "user_version", 7)?;
-    assert!(matches!(
-        migrations::migrate_with(&mut conn, migrations::MIGRATIONS),
-        Err(StoreError::TooNew { found: 7, .. })
-    ));
+    // Opened by its path, such a file is refused and stays as it is.
+    for (path, version) in [(&plain, 4), (&stamped, migrations::layout(&[&other]))] {
+        assert!(matches!(Store::open(path), Err(StoreError::OtherLayout { found, expected })
+            if found == version && expected == migrations::layout(migrations::TABLES)));
+    }
+    assert_eq!((std::fs::read(&plain)?, std::fs::read(&stamped)?), before);
     Ok(())
 }
 
@@ -331,7 +333,6 @@ fn profile_crud() -> TestResult {
         email_hash: None,
         pinned_at: Timestamp(300),
     });
-    work.policy_flags.retention_days = Some(30);
     store.upsert_profile(&work)?;
     assert_eq!(store.get_profile(&work.id)?, Some(work.clone()));
     assert_eq!(store.list_profiles()?.len(), 2);
@@ -341,10 +342,9 @@ fn profile_crud() -> TestResult {
 }
 
 #[test]
-fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> TestResult {
+fn deleting_a_profile_needs_its_sessions_gone() -> TestResult {
     let store = seeded()?;
     let alpha = ProfileId::new("alpha");
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
     assert!(matches!(store.delete_profile(&alpha), Err(StoreError::Invalid(_))));
     assert!(store.get_profile(&alpha)?.is_some());
 
@@ -352,8 +352,6 @@ fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> Tes
     store.delete_session(&sid("s2"))?;
     store.delete_profile(&alpha)?;
     assert_eq!(store.get_profile(&alpha)?, None);
-    assert!(store.rate_limits(&alpha)?.is_empty());
-    assert_eq!(count(&store, "SELECT count(*) FROM rate_limits"), 0);
     store.delete_profile(&alpha)?;
     assert_eq!(store.list_profiles()?.len(), 1);
     Ok(())
@@ -392,19 +390,6 @@ fn project_crud_and_path_lookup() -> TestResult {
     let renamed = Project { name: "The repo".to_string(), ..moved };
     store.upsert_project(&renamed)?;
     assert_eq!(store.get_project(&renamed.id)?.map(|p| p.name), Some("The repo".to_string()));
-    Ok(())
-}
-
-#[test]
-fn projects_stored_before_names_existed_read_with_an_empty_name() -> TestResult {
-    let store = Store::open_in_memory()?;
-    store.lock().execute(
-        "INSERT INTO projects (id, path, path_key, data) VALUES ('old', 'C:\\old', 'c:/old', ?1)",
-        [r#"{"id":"old","path":"C:\\old","repo":null}"#],
-    )?;
-    let old = store.get_project(&ProjectId::new("old"))?.ok_or("missing")?;
-    assert_eq!(old.name, "");
-    assert_eq!(old.path, PathBuf::from(r"C:\old"));
     Ok(())
 }
 
@@ -491,10 +476,13 @@ fn session_crud_and_updates() -> TestResult {
         started_at: Timestamp(1500),
     });
     s1.worktree_id = Some("wt-1".into());
-    s1.transport = TransportKind::StreamJson;
+    s1.started_identity = Some("0a1b2c3d4e5f60718293a4b5".into());
     store.upsert_session(&s1)?;
     let back = store.get_session(&sid("s1"))?.unwrap();
     assert_eq!(back, s1);
+    let column: String =
+        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
+    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
     assert_eq!(back.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("vendor-s1-b"));
     Ok(())
 }
@@ -635,7 +623,7 @@ fn events_round_trip_and_page_in_order() -> TestResult {
         item_id: Some(ItemId::new("item-1")),
         kind: EventKind::Other("vendor.custom".to_string()),
         payload: json!({ "text": "hello", "nested": [1, { "a": null }], "ru": "привет" }),
-        source: EventSource::Mod,
+        source: EventSource::Stream,
         raw: Some(json!({ "vendor": "shape" })),
     };
     assert_eq!(store.append_event(&mut first)?, 1);
@@ -819,53 +807,15 @@ fn interactions_projection() -> TestResult {
     assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![b2.clone()]);
 
     store.upsert_interaction(&b2, InteractionState::Expired)?;
-    store.upsert_interaction(&c, InteractionState::HandedBack)?;
+    store.upsert_interaction(&c, InteractionState::Answered)?;
     assert!(store.open_interactions(None)?.is_empty());
     assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3);
-    assert_eq!(
-        count(&store, "SELECT count(*) FROM interactions WHERE state = 'handedBack' AND kind = 'permission'"),
-        1
-    );
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE state = 'answered' AND kind = 'permission'"), 1);
 
     let moved = InteractionRequest { session_id: sid("s3"), ..b2 };
     assert!(matches!(store.upsert_interaction(&moved, InteractionState::Open), Err(StoreError::Invalid(_))));
     assert!(matches!(
         store.upsert_interaction(&request("r-x", "nope"), InteractionState::Open),
-        Err(StoreError::NotFound(_))
-    ));
-    Ok(())
-}
-
-// Rate limits
-
-#[test]
-fn rate_limits_keep_the_latest_observation() -> TestResult {
-    let store = seeded()?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::SevenDay, 50.0, 1000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 20.0, 3000))?;
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 15.0, 2000))?; // older, arrives late
-    assert_eq!(
-        store.rate_limits(&ProfileId::new("alpha"))?,
-        vec![rate("alpha", RateWindow::FiveHour, 20.0, 3000), rate("alpha", RateWindow::SevenDay, 50.0, 1000)]
-    );
-    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 30.0, 3000))?; // same instant: the later write wins
-    store.upsert_rate_limit(&RateLimit { resets_at: None, ..rate("alpha", RateWindow::Other, 1.5, 10) })?;
-    let limits = store.rate_limits(&ProfileId::new("alpha"))?;
-    assert_eq!(
-        limits.iter().map(|l| l.window).collect::<Vec<_>>(),
-        [RateWindow::FiveHour, RateWindow::SevenDay, RateWindow::Other]
-    );
-    assert_eq!(limits[0].used_pct, 30.0);
-    assert_eq!(limits[2].resets_at, None);
-    assert!(store.rate_limits(&ProfileId::new("beta"))?.is_empty());
-
-    assert!(matches!(
-        store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, f64::NAN, 9000)),
-        Err(StoreError::Invalid(_))
-    ));
-    assert!(matches!(
-        store.upsert_rate_limit(&rate("ghost", RateWindow::FiveHour, 1.0, 1)),
         Err(StoreError::NotFound(_))
     ));
     Ok(())
@@ -1191,7 +1141,7 @@ fn worktree(id: &str, project: &str, path: &str, created: i64) -> Worktree {
 }
 
 /// W2-11: the worktree registry: one live worktree per folder, removed rows kept for their
-/// chats, chats found by their worktree, and a 0001 database migrates to it.
+/// chats, chats found by their worktree.
 #[test]
 fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
     let store = seeded()?;
@@ -1278,21 +1228,6 @@ fn the_attachment_index_merges_records_of_one_hash() -> TestResult {
     let s2: Vec<i64> = store.attachments(&sid("s2"))?.iter().map(|r| r.created_at.0).collect();
     assert_eq!(s2, [50, 60]);
     assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
-    Ok(())
-}
-
-#[test]
-fn a_0001_database_migrates_to_the_worktree_registry() -> TestResult {
-    let mut conn = Connection::open_in_memory()?;
-    assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
-    conn.execute_batch(
-        "INSERT INTO profiles VALUES ('alpha', 'claude', 'Work', '#fff', 1, '{}');
-         INSERT INTO projects VALUES ('p1', 'C:\r', 'c:\r', '{}');",
-    )?;
-    assert_eq!(migrations::migrate(&mut conn)?, migrations::LATEST);
-    let tables: i64 =
-        conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'worktrees'", [], |r| r.get(0))?;
-    assert_eq!(tables, 1);
     Ok(())
 }
 
