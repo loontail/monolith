@@ -1,6 +1,6 @@
 # GT-1a Git engine: runner, invocation, reads, watch, contract
 
-Branch `task/gt-1a`, main merged in (with ai-4). Spec: [git.md](../design/redesign/git.md) 6.1-6.3, 6.5, 6.6, 6.12 (init, trust), 6.15-6.19, GT-1 step 1. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md). Several agents worked here; `blame.rs`, `history.rs` and `store/git.rs`, which 9fc76ea took along, were reviewed line by line and tested.
+Branch `task/gt-1a`, main merged in (with ai-4, pt-1, br-1). Spec: [git.md](../design/redesign/git.md) 6.1-6.3, 6.5, 6.6, 6.12 (init, trust), 6.15-6.19, GT-1 step 1. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md). Several agents worked here; `blame.rs`, `history.rs` and `store/git.rs`, which 9fc76ea took along, were reviewed line by line and tested.
 
 ## What is built
 
@@ -26,13 +26,13 @@ Rejected: remembering that a folder is no checkout "for a while" (checkout.rs:21
 | What | Result |
 |---|---|
 | `check.ps1 -Fast` | all PASS |
-| `cargo test` of monolith-git, -pty, -desktop | all passed |
-| `pnpm -C apps/desktop exec vitest run src/lib/git`, svelte-check, eslint | passed |
+| `cargo test` of monolith-git, -pty, -store, -core, -desktop | all passed (git 173, desktop 415) |
+| `pnpm -C apps/desktop test` | 1343 and 92 passed |
 | Addresses nothing answers at (192.0.2.x) in every link and setting, in a nested folder, a worktree and the list of the run before | no test takes the time of one (21 s each before) |
 | The real Git LFS 3.7.0, git 2.51 | no extension runs, nothing is written, a touched file is no change |
 | A quick look for far repositories in this repository | 13 ms, every 30 s at most |
 
-The live run and the pictures of the first report hold: the page changed in `compat.ts` only (and asks again for a diff that ended while its tab was hidden).
+Live (fake-claude, ports 1570 and 9307, a scratch repository with a submodule, a file that became a folder, a file called `__proto__`, a nested `.git` that leads away and a planted `gc.recentObjectsHook`): the list names the reason, the whole state takes 79 ms, the diff, "stage all" and the submodule's worktree plan are right, nothing planted ran after the stage. The pictures of the first report hold: the page changed in `compat.ts` only (and asks again for a diff that ended while its tab was hidden).
 
 ## Deviations
 
@@ -57,7 +57,7 @@ The live run and the pictures of the first report hold: the page changed in `com
 
 ## Follow-ups
 
-- Lead: `0005_git.sql` gets its number at merge. Discovery is kept as it was and skips folders the parent repository ignores, where nested repositories usually are: decide whether they should be listed (GT-2).
+- Lead: discovery is kept as it was and skips folders the parent repository ignores, where nested repositories usually are: decide whether they should be listed (GT-2).
 - gp-1: implement `ProcessIdentities`; `set_identities` is for tests only today; `init` acts as nobody. `status_read` and `count_changes` lost their token (`Git::until`), `GitState::write` takes an `Op`.
 - gt-1b: `legacy.rs` goes; `git.write`, `Op::own_locks` and `Ops` are there for it, and a worktree's creation and removal should get their operation's id to the page (they can be cancelled in the core only).
 - After a reload of the page (a crashed renderer) its watches stay until the app ends, `ws_watch`'s too.

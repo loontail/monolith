@@ -1,6 +1,6 @@
-//! What Monolith keeps about git folders (docs/design/redesign/git.md 6.16; migration
-//! `0005_git.sql`): the user's choices per repository, and the repositories a project's last
-//! folder walk found. No token, no address with a secret, no commit message.
+//! What Monolith keeps about git folders (docs/design/redesign/git.md 6.16;
+//! `migrations/0005_git.sql`): the user's choices per repository, and the repositories a
+//! project's last folder walk found. No token, no address with a secret, no commit message.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
