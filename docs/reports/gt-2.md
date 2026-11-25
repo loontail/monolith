@@ -1,6 +1,6 @@
 # GT-2 Changes panel and Git tab
 
-Branch `task/gt-2`, with task/sh-2 and main 4ade0fd (gt-1a) merged in. task/gt-1b has not landed: the views are built against the 6.15 contract, so the core answers every write with `notBuilt` and the writes work in the dev mocks only. Spec: [git.md](../design/redesign/git.md) 2.0-2.3, 2.5, 2.6, 2.8, 2.9 (without Publish on a host or PR sign-in), 2.11-2.16, 3, 5.1-5.6 (without `diff/` and `conflict/`).
+Branch `task/gt-2`, built with task/sh-2 and main 4ade0fd (gt-1a) merged in, against the 6.15 contract; since then main with gt-1b, SH-2 and AS-4 (05d46fc) is merged and the writes run on gt-1b's `git_op` (see Integration). Spec: [git.md](../design/redesign/git.md) 2.0-2.3, 2.5, 2.6, 2.8, 2.9 (without Publish on a host or PR sign-in), 2.11-2.16, 3, 5.1-5.6 (without `diff/` and `conflict/`).
 
 ## What is built
 
@@ -39,15 +39,41 @@ New tests: the 5.4 paths and lanes, 20 000 commits, staging and its rollback, re
 - The centre's file view is a plain unified diff until GT-4's `DiffView`; `chd` (2.4) is GT-4's.
 - The refs list shows the focus ring as the graph does; the earlier allowlist entry for `RepoTab` is gone.
 - Commit 894dc3c2 also carries the removal of the old views: they had been staged before that commit.
-- `live-git-writes` became `live-git` (5.5) on the new views; `live-git-remote` and `live-git-conflict` wait for gt-1b.
+- `live-git-writes` became `live-git` (5.5) on the new views. The live scenes stay in `scripts/ui/live.mjs` with the other live scenes (5.5 names `git.mjs`); `live-git-remote` waits for GT-3, whose network operations answer `notBuilt`.
 
 ## Not verified
 
-- A live run of the Tauri app with fake-claude (ports 1580, 9308) and the `live-git*` scenes.
-- Any write against a real repository: `git_op` answers `notBuilt` until gt-1b.
 - A screen reader and forced colours.
+- `live-git-remote` (GT-3) and `live-git-perf` (a 10 000-commit repository; `git-perf` in the mocks covers 20 000).
 
 ## Left open
 
-- Merge gt-1b when it lands, run `live-git`, then drop the backend's W4-04 commands (`legacy.rs`).
 - GP-3: the profile button of the commit block and the profile rings.
+- GT-4: `DiffView` in the centre and `chd`, `gitd`.
+- Lead: after a page reload of the dev app, the core keeps sending a reloaded page's `git_watch` channels (TAURI "Couldn't find callback id" warnings per change); a production window does not reload, so it is noted, not fixed here.
+- Lead: the main checkout had an unstaged `apps/desktop/ui-debt.json` (`"max": 176`, list unchanged) at 23:52 on 2026-11-25 that this package did not write. It also briefly held an empty untracked `apps/desktop/src/lib/git/repo.test.ts`, written by a mistyped relative path in this session; it was deleted at once.
+
+## Integration
+
+Main merged twice: 3281562 (gt-1b, SH-2) and 05d46fc (AS-4).
+
+| What | How |
+|---|---|
+| Conflicts | the shell's `GitTab` stand-in, `git/store.svelte.ts` and its test (deleted here, changed on main) stay deleted; `dev/mocks/git.ts` is this package's (main's stand-in gave every project one repository; `git-fails` is `git-unreadable` here); `worktree_create` takes the plan's hook `sha`s (`hooks`) beside this package's `repo` and `WorktreeBranch`, and `hooksChanged` reads the plan again; `FileRow` takes DS's padding inside its button and keeps this package's label and tab stop; `ui-debt.json` is the union less the deleted files; the trust union keeps AS-4's `settings` |
+| SH-2's sentence for a failed read | `GitState`'s error state names the reason only for a known failure and folds what was said into its details (`refused.test.ts`) |
+| gt-1b's follow-up | `legacy.rs` and `git_hooks`, `git_stage`, `git_unstage`, `git_commit`, `git_switch`, `git_branch_create` gone with `HookPlan`, `TrustScope`, `GitWrite`, `GitHookView`, `WriteHooks`, `CommitDone`, `read::stageable` (bindings, ACL, `api.ts`), and the trust dialog's `git` continuation with `trust.then.git`. Their tests run on `git_op` (`tests/guard.rs`, `tests/writes.rs`) |
+| A safety gap the ported test found | git for Windows follows a junction: `git_op` staged a linked folder's files, a stash of everything took them and Discard all binned them. A path through a link to a folder is refused, left out of Stage all, Discard all and a stash of everything (which then names its files) and not listed (`local.rs`, `read.rs`, `writes.rs::a_link_to_a_folder…`) |
+| `OpNote::Draft` | Undo puts the message the core read from the undone commit into an empty box (it took HEAD's message from the last read); the mocks send it too |
+| DS's `FileRow` | the reference screens measure a file row's padding as the gallery does, the letter 13 px in and a commit file's counts 14 px from the edge |
+
+Checks on the branch after the second merge (main 05d46fc):
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped (289 s) |
+| `cargo test -p monolith-desktop` | 531 passed, 1 ignored (BR-2's helper process, started by another test) |
+| `pnpm -C apps/desktop test` | 168 files, 2187 tests passed (and the viewers' 92) |
+| `node --test scripts/*.test.mjs` | 79 passed |
+| The 136 `git-*` scenes and the 16 reference screens of this package in both themes (`--launch=build`) | pass; `git-perf` p95 0.0 ms with at most 40 rows of 20 001, `git-perf-files` p95 6.4 ms with at most 35 rows |
+| `tabs-*`, `panel-corner`, `ref:tabs`; after the second merge again the 16 screens and `git-first-press` | pass |
+| Live: dev app with fake-claude (ports 1620, 9312, data root `Monolith-dev\gt-2`, a scratch repository): `live-signin-done`, `live-project`, `live-start`, `live-git-panel`, `live-git-tab`, `live-git` (stage, commit, amend, Undo, Redo, stash, pop, branch, switch), `live-git-conflict` (merge, Abort, merge, Take incoming, commit the merge), `live-git-change` | all passed; the repository's reflog and stash list show each step; processes stopped, data root deleted |
