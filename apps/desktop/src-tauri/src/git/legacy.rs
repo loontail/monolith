@@ -14,7 +14,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_core::{Project, WorktreeId};
 use monolith_git::checks::plain_path;
-use monolith_git::{GitError, HookConsent, WriteOp, WriteRun, path_within};
+use monolith_git::{GitError, HookConsent, WriteOp, WriteRun, discover, native_path, path_within};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -229,7 +229,15 @@ pub(super) fn stage(
     if paths.iter().any(|p| protected(p)) {
         return Err(CommandError::refused("protected", "credential files are never staged from here"));
     }
-    let check = |o: &Opened| stageable(view, o.dir(), paths);
+    let check = |o: &Opened| {
+        stageable(view, o.dir(), paths)?;
+        // A folder would take everything in it along, also what is never staged.
+        let folder = |p: &String| {
+            let file = o.dir().join(native_path(p));
+            file.is_dir() && !discover::has_git(&file)
+        };
+        if paths.iter().any(folder) { Err(invalid("not a file of the repository")) } else { Ok(()) }
+    };
     write(rt, view, repo, WriteOp::Stage, hooks, check, |o, c, r| o.git.stage(o.dir(), paths, c, r)).map(|(_, d)| d)
 }
 

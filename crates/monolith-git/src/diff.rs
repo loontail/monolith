@@ -2,6 +2,9 @@
 //! line numbers, and a `rev` that says whether the same change is still there.
 //!
 //! Nothing is decoded here: the caller decodes what it shows, and line picks work on bytes.
+//!
+//! A diff is of one file: git takes a folder's name for everything in it, also files that are
+//! never shown, so a patch of any other file is refused.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -14,7 +17,7 @@ use crate::discover;
 use crate::errors::FailureCode;
 use crate::invocation::Kind;
 use crate::native_path;
-use crate::run::{Git, GitError, LONG_READ_TIMEOUT};
+use crate::run::{Git, GitError, LONG_READ_TIMEOUT, MAX_STDOUT};
 use crate::status::SubmoduleChange;
 
 /// Kept of a diff's text; the rest is cut (`truncated`), but counts for the `rev`.
@@ -199,9 +202,37 @@ struct Parser {
     changed: bool,
     binary: bool,
     submodule: bool,
+    /// The first lines of the patches it may read; any when there are none.
+    only: Vec<String>,
+    /// There was a patch of another file.
+    foreign: bool,
+}
+
+/// A name in the first line of a patch: in quotes when it holds a quote or a backslash.
+fn quoted(prefix: &str, name: &str) -> String {
+    if !name.contains(['"', '\\']) {
+        return format!("{prefix}{name}");
+    }
+    format!("\"{prefix}{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The first lines a patch of one file may have: its name on both sides, or the old one and the
+/// new one; the old one alone when git did not pair them.
+fn first_lines(path: &str, from: Option<&str>) -> Vec<String> {
+    let line = |old: &str, new: &str| format!("diff --git {} {}", quoted("a/", old), quoted("b/", new));
+    let mut out = vec![line(path, path)];
+    if let Some(from) = from {
+        out.extend([line(from, path), line(from, from)]);
+    }
+    out
 }
 
 impl Parser {
+    /// Reads patches of this file only.
+    fn of(path: &str, from: Option<&str>) -> Parser {
+        Parser { only: first_lines(path, from), ..Parser::new() }
+    }
+
     fn new() -> Parser {
         Parser {
             partial: Vec::new(),
@@ -215,6 +246,8 @@ impl Parser {
             changed: false,
             binary: false,
             submodule: false,
+            only: Vec::new(),
+            foreign: false,
         }
     }
 
@@ -283,6 +316,10 @@ impl Parser {
     }
 
     fn header(&mut self, line: &[u8]) {
+        if line.starts_with(b"diff --git ") {
+            self.foreign |= !self.only.is_empty() && !self.only.iter().any(|first| first.as_bytes() == line);
+            return;
+        }
         let text = String::from_utf8_lossy(line);
         if let Some(mode) = text.strip_prefix("old mode ") {
             self.diff.old_mode = Some(mode.to_string());
@@ -496,13 +533,20 @@ impl Git {
             args.push("--");
             args.extend(from);
             args.push(path);
-            let mut parser = Parser::new();
+            let mut parser = Parser::of(path, from);
+            let mut taken = 0usize;
             let spec = self.read_spec(top, &args).limit(LONG_READ_TIMEOUT);
             let out = self.stream(spec, &mut |bytes| {
+                taken += bytes.len();
                 parser.feed(bytes);
-                ControlFlow::Continue(())
+                if parser.foreign || taken > MAX_STDOUT { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
             })?;
-            if !out.success() {
+            if parser.foreign {
+                return Err(GitError::Invalid("not one file of the repository".into()));
+            }
+            if out.stopped {
+                parser.diff.truncated = true;
+            } else if !out.success() {
                 let e = out.failure();
                 if e.cause() == Some(FailureCode::NotDownloaded) {
                     return Ok(empty(What::NotDownloaded));
@@ -732,6 +776,28 @@ mod tests {
     }
 
     #[test]
+    fn a_patch_is_of_one_file_under_its_names() {
+        let read = |line: &str| {
+            let mut p = Parser::of("new name", Some("old name"));
+            p.feed(format!("{line}\n").as_bytes());
+            p.foreign
+        };
+        for own in
+            ["diff --git a/new name b/new name", "diff --git a/old name b/new name", "diff --git a/old name b/old name"]
+        {
+            assert!(!read(own), "{own}");
+        }
+        for other in ["diff --git a/new name/x b/new name/x", "diff --git a/x b/new name", "diff --git \"a/x\" b/x"] {
+            assert!(read(other), "{other}");
+        }
+        assert_eq!(first_lines("a\"b\\c", None), ["diff --git \"a/a\\\"b\\\\c\" \"b/a\\\"b\\\\c\""]);
+        // What looks like a first line inside a hunk is its text.
+        let mut p = Parser::of("x", None);
+        p.feed(b"diff --git a/x b/x\n@@ -1 +1 @@\n-diff --git a/y b/y\n+x\n");
+        assert!(!p.foreign);
+    }
+
+    #[test]
     fn quoted_paths_are_unquoted() {
         assert_eq!(unquoted("plain name"), "plain name");
         assert_eq!(unquoted(r#""a\tb\"c\\d""#), "a\tb\"c\\d");
@@ -802,6 +868,20 @@ mod tests {
         assert_eq!(snapshot(&r.dir.join(".git")), before, "a read touched the git folder");
         // Refused before anything runs.
         let c = r.git.checkout(&r.dir).unwrap();
+        // A folder is no file, whatever is in it.
+        git_ok(&r.git, &r.dir, &["add", "new.txt"]);
+        r.write("src/lib.rs", b"changed\n");
+        for source in [
+            Source::Unstaged { path: "src", from: None },
+            Source::Work { path: "src", from: None },
+            Source::Commit { id: &root, path: "src", from: None },
+            Source::Unstaged { path: "f.txt", from: Some("src") },
+        ] {
+            let refused = r.git.diff(&c, &source, 3).unwrap_err();
+            assert!(matches!(refused, GitError::Invalid(_)), "{source:?}: {refused}");
+        }
+        git_ok(&r.git, &r.dir, &["add", "src"]);
+        assert!(r.git.diff(&c, &Source::Staged { path: "src", from: None }, 3).is_err());
         for bad in ["../x", "C:/x", "-p"] {
             assert!(r.git.diff(&c, &Source::Unstaged { path: bad, from: None }, 3).is_err(), "{bad}");
         }

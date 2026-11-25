@@ -58,13 +58,17 @@ impl Git {
                 break;
             }
         }
-        let Some(name) = found else {
-            return Err(GitError::Failed {
-                command: "rev-parse".into(),
-                code: "1".into(),
-                stderr: format!("bad object {path}"),
-            });
+        let gone = |command: &str| GitError::Failed {
+            command: command.into(),
+            code: "1".into(),
+            stderr: format!("bad object {path}"),
         };
+        let name = found.ok_or_else(|| gone("rev-parse"))?;
+        // A folder is no file. What is not downloaded has no type here; the read says so.
+        let kind = self.run(top, &["cat-file", "-t", &name], Kind::Read)?;
+        if kind.success() && kind.text() != "blob" {
+            return Err(gone("cat-file"));
+        }
         let identity =
             ProcessIdentity { config: vec![("lfs.fetchexclude".into(), "*".into())], ..ProcessIdentity::none() };
         let invocation = self.invocation(top, &["cat-file", "--filters", &name], Kind::Read, &identity);
@@ -113,6 +117,7 @@ mod tests {
             assert!(matches!(git.blob(&c, &bad), Err(GitError::Invalid(_))), "{bad:?}");
         }
         assert_eq!(git.blob(&c, &BlobSide::Head { path: "nope.png" }).unwrap_err().code(), "gone");
+        assert_eq!(git.blob(&c, &BlobSide::Head { path: "src" }).unwrap_err().code(), "gone", "a folder");
         assert_eq!(snapshot(&repo.join(".git")), before);
         std::fs::write(repo.join("new.png"), [9u8]).unwrap();
         git_ok(&git, &repo, &["stash", "push", "-q", "-u"]);

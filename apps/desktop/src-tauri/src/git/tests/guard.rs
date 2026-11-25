@@ -246,6 +246,20 @@ fn credential_files_are_never_staged_shown_or_committed_from_here() {
         assert_eq!(code(read::blame(&f.rt, &f.view, &id, path, None)).as_deref(), Some("protected"));
         assert_eq!(code(read::conflict(&f.rt, &f.view, &id, path)).as_deref(), Some("protected"));
     }
+    // Nor along with a folder that holds one.
+    f.git(&f.repo, &["add", "cfg/.claude.json"]);
+    f.write("cfg/.claude.json", "{\"secret\":2}");
+    for source in [
+        DiffSource::Unstaged { path: "cfg".into(), from: None },
+        DiffSource::Staged { path: "cfg".into(), from: None },
+        DiffSource::Work { path: "cfg".into(), from: None },
+        DiffSource::Staged { path: "a.txt".into(), from: Some("cfg".into()) },
+    ] {
+        assert_eq!(code(diff(&f, &id, &source)).as_deref(), Some("invalid"), "{source:?}");
+    }
+    assert!(read::blob_bytes(&f.rt, &f.view, &id, &BlobSide::Index { path: "cfg".into() }).is_err());
+    assert_eq!(code(legacy::stage(&f.rt, &f.view, &id, &["cfg".into()], &[])).as_deref(), Some("invalid"));
+    f.git(&f.repo, &["reset", "-q"]);
     // Staged elsewhere (the user's own terminal): shown, so that it can be taken back; the
     // commit is refused and nothing was committed.
     f.git(&f.repo, &["add", ".credentials.json"]);
@@ -327,4 +341,33 @@ fn paths_and_ids_from_the_webview_are_checked() {
     for bad in ["", "  ", "a\nb"] {
         assert!(read::find(&o, bad).is_err(), "{bad:?}");
     }
+}
+
+/// Nothing a bridge endpoint or an agent reaches can start what only a click starts
+/// (docs/design/redesign/git.md 6.15): those modules are named by the webview's command list
+/// alone.
+#[test]
+fn what_changes_a_repository_is_reached_by_the_webviews_commands_only() {
+    fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = e.path();
+            match path.is_dir() {
+                true => sources(&path, out),
+                false if path.extension().is_some_and(|x| x == "rs") => out.push(path),
+                false => {}
+            }
+        }
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    let mut named = Vec::new();
+    for file in files {
+        let rel = file.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+        let text = std::fs::read_to_string(&file).unwrap();
+        if !rel.starts_with("git/") && ["git::ops", "git::folders", "git::legacy"].iter().any(|m| text.contains(m)) {
+            named.push(rel);
+        }
+    }
+    assert_eq!(named, ["ipc.rs"]);
 }
