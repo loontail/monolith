@@ -39,7 +39,7 @@ describe('the tree by keys', () => {
       null,
     );
     tree.show(ROOT);
-    show(FileTree, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
     await settle();
     await click('[data-file-row="f000.rs"]');
     expect(at().fileRow).toBe('f000.rs');
@@ -72,7 +72,7 @@ describe('the tree by keys', () => {
       null,
     );
     tree.show(ROOT);
-    show(FileTree, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
     await settle();
     await click('[data-file-row="src"]');
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
@@ -82,7 +82,7 @@ describe('the tree by keys', () => {
     await press('ArrowRight');
     expect(at().fileRow).toBe('src/main.rs');
     await cleanup();
-    show(FileTree, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
+    show(FileTree as never, { tree, root: ROOT, scope: SCOPE, marks: NO_MARKS, onfind: () => {} });
     await settle();
     expect(all('[data-file-row]').map((el) => el.dataset.fileRow)).toEqual(['src', 'src/main.rs', 'a.rs']);
   });
@@ -127,7 +127,7 @@ describe('the results by keys', () => {
   it('walks 200 rows of 440, folds, dismisses and goes back to the field', async () => {
     const s = session();
     let back: string | undefined | null = null;
-    show(FindResults, {
+    show(FindResults as never, {
       session: s,
       root: ROOT,
       marks: NO_MARKS,
