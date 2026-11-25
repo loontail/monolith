@@ -282,8 +282,7 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
-        let (git, git_identities) = crate::git_profiles::with_git(paths, &store);
-        adapter.set_tool_env(Arc::clone(&git_identities) as Arc<dyn monolith_core::ToolEnv>);
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -305,10 +304,11 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
-        let (git, git_identities) = crate::git_profiles::with_git(paths, &store);
+        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
-            adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
+            adapter,
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(Vec::new()),

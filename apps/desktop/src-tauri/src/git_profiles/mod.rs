@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use monolith_adapter_claude::adapter::ClaudeAdapter;
 use monolith_core::git_profile::{TOOL_ENV_UNSET, host_name};
 use monolith_core::{
     AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState,
@@ -106,11 +107,12 @@ pub struct GitIdentities {
     sink: RwLock<Option<Sink>>,
 }
 
-/// The app's git and who it acts as.
-pub fn with_git(paths: &Paths, store: &Arc<StoreHandle>) -> (GitState, Arc<GitIdentities>) {
+/// The app's git and who it acts as; the adapter's chats get what their folder's profile changes.
+pub fn with_git(paths: &Paths, store: &Arc<StoreHandle>, adapter: &ClaudeAdapter) -> (GitState, Arc<GitIdentities>) {
     let git = GitState::default();
     let identities = Arc::new(GitIdentities::new(paths, Arc::clone(store), git.held()));
     git.set_identities(Arc::clone(&identities) as Arc<dyn ProcessIdentities>);
+    adapter.set_tool_env(Arc::clone(&identities) as Arc<dyn ToolEnv>);
     (git, identities)
 }
 

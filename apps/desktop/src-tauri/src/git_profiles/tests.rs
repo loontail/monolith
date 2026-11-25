@@ -647,6 +647,7 @@ fn tools_of_a_folder_are_the_profiles() {
     f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", &linked.display().to_string()]);
     assert_eq!(f.ids().for_folder(&linked).set, set);
     assert_eq!(f.ids().for_folder(f.tmp.path()), nothing);
+    assert_eq!(f.rt.adapter.tool_env_of(&linked), f.ids().for_folder(&linked), "what a chat there gets");
     // No process, whatever is asked.
     assert_eq!(f.runs.of(|| f.ids().for_folder(&linked)), 0);
     // The usual GitHub of this computer.
