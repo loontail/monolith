@@ -19,11 +19,13 @@
   let { pad = 22, panels = true, children, end }: Props = $props();
 
   let buttons = $derived(panels && layout.panelShown === null && !layout.beside);
+  /** At the right end, px: the buttons' place is always the same, a file's chips end as its name starts. */
+  let right = $derived(buttons ? 8 : pad === 18 ? 18 : 12);
 </script>
 
 <Bar
   inset={pad === 18 ? 'file' : 'chat'}
-  style="padding-right: {buttons ? 8 : 12}px"
+  style="padding-right: {right}px"
   data-measure="header"
   data-header
 >

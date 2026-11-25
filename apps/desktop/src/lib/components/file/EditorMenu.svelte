@@ -27,6 +27,8 @@
   let { tab, doc, buffer, children }: Props = $props();
   const t = i18n.t;
 
+  const SERVED = ['definition', 'references', 'rename', 'quickFix', 'format'] as const;
+
   let open = $state(false);
   let commands = $state.raw<EditorCommands | null>(null);
   let selected = $derived(doc.cursor.selected > 0);
@@ -106,7 +108,7 @@
     {/snippet}
   </ContextMenu.Trigger>
   <ContextMenu.Content label={t('file.menu.label')}>
-    {#if commands}
+    {#if commands && SERVED.some((what) => commands?.[what]())}
       {@const server = commands}
       {#if server.definition()}
         <ContextMenu.Item keys="F12" onselect={() => void run(server.run.definition)}>

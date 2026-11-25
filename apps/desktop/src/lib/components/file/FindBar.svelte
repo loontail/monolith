@@ -28,10 +28,13 @@
   let found = $state.raw({ at: 0, total: 0, more: false });
 
   // Asked for: the words are ready to be typed over.
+  let asked = $derived(find.asked);
   $effect(() => {
-    void find.asked;
-    text?.focus();
-    text?.select();
+    void asked;
+    untrack(() => {
+      text?.focus();
+      text?.select();
+    });
   });
 
   // What is typed is looked for from where the caret is.
