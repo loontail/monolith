@@ -32,8 +32,7 @@
   );
 
   function openTab(): void {
-    ui.panelTab = 'extensions';
-    ui.panelOpen = true;
+    ui.openContext('loaded');
   }
 </script>
 

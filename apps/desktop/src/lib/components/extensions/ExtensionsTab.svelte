@@ -28,7 +28,7 @@
   import { SKILL_STATES, type SkillState } from '$lib/chat/events';
   import { formatWhen } from '$lib/chat/usage';
   import PanelEmpty from '$lib/components/chat/panel/PanelEmpty.svelte';
-  import type { PanelTabProps } from '$lib/components/chat/panel/tabs';
+  import type { PanelTabProps } from '$lib/components/shell/panels/state.svelte';
   import {
     addedSince,
     agentRows,
@@ -53,7 +53,7 @@
   } from '$lib/extensions/model';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { ReloadWhat } from '$lib/runtime';
-  import { app, policy, sessions, ui } from '$lib/stores';
+  import { app, layout, policy, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChoiceDialogs from './ChoiceDialogs.svelte';
   import ChoiceSwitch from './ChoiceSwitch.svelte';
@@ -65,8 +65,8 @@
   let { session }: PanelTabProps = $props();
   const t = i18n.t;
 
-  // Mounted with the panel whatever tab shows: open only while it is the shown tab.
-  let open = $derived(ui.panelOpen && ui.panelTab === 'extensions' && !!session && ui.chatId === session.id);
+  // Mounted while its panel shows it: open only while that is the chat's own.
+  let open = $derived(layout.panelShown === 'context' && !!session && layout.chatId === session.id);
   const reads = trackMcpReads(() => ({ session, open }));
 
   let chat = $derived(session ? app.chat(session.id) : undefined);

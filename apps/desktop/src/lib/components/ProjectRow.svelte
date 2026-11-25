@@ -14,11 +14,12 @@
   import Trash from '@lucide/svelte/icons/trash-2';
   import { slide } from 'svelte/transition';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { VISIBLE_CHATS, visibleChats } from '$lib/chats';
+  import { chatMark } from '$lib/attention/marks';
+  import { LISTED_CHATS, listedChats } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
   import { filterToken } from '$lib/commandPalette';
-  import { projects, ui } from '$lib/stores';
+  import { layout, projects, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
   import IconButton from './IconButton.svelte';
@@ -40,10 +41,16 @@
   let menuOpen = $state(false);
   let draft = $state('');
   let expanded = $derived(ui.expanded.has(project.id));
-  let renaming = $derived(ui.renaming === project.id);
-  let showAll = $derived(ui.showAll.has(project.id));
-  let list = $derived(visibleChats(chats, showAll));
-  let current = $derived(ui.chatId !== null && chats.some((c) => c.session.id === ui.chatId));
+  let renaming = $derived(projects.renaming === project.id);
+  let showAll = $derived(ui.allShown.has(project.id));
+  let list = $derived(
+    listedChats(chats, {
+      all: showAll,
+      openId: layout.chatId,
+      marks: (c) => chatMark(c, sessions.get(c.session.id), ui.unseen.has(c.session.id)),
+    }),
+  );
+  let current = $derived(chats.some((c) => c.session.id === layout.chatOnScreen));
   // What a collapsed project says about its chats.
   let counts = $derived(projectCounts(chats, countList));
 
@@ -52,9 +59,9 @@
   });
 
   async function commitRename(): Promise<void> {
-    if (ui.renaming !== project.id) return;
+    if (projects.renaming !== project.id) return;
     const name = draft.trim();
-    ui.renaming = null;
+    projects.renaming = null;
     if (name && name !== project.name) await projects.rename(project.id, name);
   }
 
@@ -65,7 +72,7 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      ui.renaming = null;
+      projects.renaming = null;
     }
   }
 
@@ -75,11 +82,6 @@
       node.focus();
       node.select();
     });
-  }
-
-  function toggleShowAll(): void {
-    if (showAll) ui.showAll.delete(project.id);
-    else ui.showAll.add(project.id);
   }
 </script>
 
@@ -179,12 +181,12 @@
               <FolderOpen />
               {t('project.reveal')}
             </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={() => (ui.renaming = project.id)}>
+            <DropdownMenu.Item onSelect={() => (projects.renaming = project.id)}>
               <Pencil />
               {t('project.rename')}
             </DropdownMenu.Item>
             <DropdownMenu.Item
-              onSelect={() => ui.openPalette(`is:archived ${filterToken('project', project.name)} `)}
+              onSelect={() => ui.openSearch(`is:archived ${filterToken('project', project.name)} `)}
             >
               <Archive />
               {t('project.showArchived')}
@@ -194,7 +196,7 @@
               variant="destructive"
               disabled={totalChats > 0}
               class="h-auto min-h-8 py-1.5"
-              onSelect={() => (ui.removing = project.id)}
+              onSelect={() => (projects.removing = project.id)}
             >
               <Trash />
               <span class="flex min-w-0 flex-col">
@@ -220,12 +222,12 @@
       {:else}
         <li class="flex h-[30px] items-center pl-1.5 text-caption text-faint">{t('project.noChats')}</li>
       {/each}
-      {#if chats.length > VISIBLE_CHATS}
+      {#if list.hidden > 0 || (showAll && chats.length > LISTED_CHATS)}
         <li>
           <button
             type="button"
             class="flex h-7 w-full items-center rounded-sm pl-1.5 text-left text-caption text-faint hover:bg-hover hover:text-fg"
-            onclick={toggleShowAll}
+            onclick={() => ui.toggleAllShown(project.id)}
           >
             {showAll ? t('project.showFewer') : t('project.showAll', { count: chats.length })}
           </button>

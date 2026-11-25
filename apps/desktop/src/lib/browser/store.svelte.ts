@@ -10,8 +10,7 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
-import { targetId, type TabRef, type TabTarget } from '$lib/layout/tabs';
-import type { OpenOptions } from '$lib/layout/tabs';
+import { targetId, type OpenOptions, type TabRef, type TabTarget } from '$lib/layout/strip';
 import {
   addBlocked,
   chordEvent,
@@ -30,6 +29,7 @@ import {
   type TabInfo,
 } from './model';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings } from './port';
+import type { TabInput } from '$lib/stores/layout.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
 export interface PageError {
@@ -71,9 +71,8 @@ export class Page {
 
 export interface BrowserDeps {
   layout: {
-    open(tab: TabRef, options?: OpenOptions): void;
+    open(tab: TabInput, options?: OpenOptions): void;
     close(id: string): void;
-    readonly active: TabRef;
   };
   /** The root that holds a file's tab now. */
   rootOf(target: TabTarget): Promise<{ id: string } | null>;
@@ -109,6 +108,8 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
+  /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
+  readonly pageKeys = new WeakSet<Event>();
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
@@ -202,7 +203,7 @@ export class BrowserStore {
       if (page && address) void this.go(id, address);
     });
     this.#create(id, identity ?? CLEAN, null);
-    this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
+    this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
     return id;
   }
 
@@ -445,7 +446,7 @@ export class BrowserStore {
       const popup = this.#create(id, info.identity, null);
       popup.tab = info.id;
       this.#update(popup, info);
-      this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
+      this.#deps.layout.open({ id, kind: 'browser', title: '', projectId: null }, { keep: true });
       return;
     }
     if (this.#opening > 0) this.#unclaimed.set(info.id, info);
@@ -607,6 +608,12 @@ export class BrowserStore {
     if (!page) return '';
     const info = page.info;
     return info?.title || siteOf(info?.url ?? page.last ?? '', page.target !== null).host;
+  }
+
+  /** Where the page is; null while it is nowhere yet. */
+  address(id: string): string | null {
+    const page = this.pages.get(id);
+    return editable(page?.info?.url ?? page?.last) || null;
   }
 }
 

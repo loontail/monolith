@@ -1,0 +1,67 @@
+<script lang="ts">
+  // The Files panel until FE-2 draws it: the project's tree, find in files and the language
+  // servers' problems. A command that opens the panel says which, and what to find.
+  import { untrack } from 'svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
+  import { askSearchFocus, searchSession } from '$lib/workspace/searchSession.svelte';
+  import FileTree from '../../workspace/FileTree.svelte';
+  import ProblemsPanel from '../../workspace/ProblemsPanel.svelte';
+  import SearchPanel from '../../workspace/SearchPanel.svelte';
+  import type { PanelContext } from '../registry';
+  import InnerTabs from './InnerTabs.svelte';
+  import { panelViews } from './state.svelte';
+
+  let { context }: { context: PanelContext } = $props();
+  const t = i18n.t;
+
+  let project = $derived(context.projectId);
+  let chat = $derived(context.chat?.session.projectId === project ? context.chat : null);
+  const items = [
+    { id: 'tree', label: t('layout.files') },
+    { id: 'search', label: t('layout.search') },
+    { id: 'problems', label: t('problems.panel') },
+  ];
+
+  $effect(() => {
+    const focus = layout.panelFocus('files');
+    const id = project;
+    if (!focus || !id) return;
+    untrack(() => {
+      layout.takePanelFocus('files');
+      if (focus.list) panelViews.files = focus.list === 'problems' ? 'problems' : 'tree';
+      if (focus.find === undefined && focus.include === undefined && !focus.replace) return;
+      const session = searchSession(id);
+      if (focus.find) session.query = focus.find;
+      if (focus.include !== undefined) {
+        session.include = focus.include;
+        session.showDetails = true;
+      }
+      if (focus.replace) session.showReplace = true;
+      panelViews.files = 'search';
+      askSearchFocus();
+    });
+  });
+</script>
+
+{#if !project}
+  <p class="p-4 text-base text-muted">{t('shell.panel.noProject')}</p>
+{:else}
+  <div class="h-8 shrink-0 border-b border-line px-3">
+    <InnerTabs
+      {items}
+      active={panelViews.files}
+      label={t('shell.panel.files')}
+      onselect={(id) => (panelViews.files = id as typeof panelViews.files)}
+    />
+  </div>
+  {#key project}
+    {#if panelViews.files === 'tree'}
+      <FileTree projectId={project} chat={chat ?? undefined} />
+    {:else if panelViews.files === 'search'}
+      <SearchPanel projectId={project} chat={chat ?? undefined} />
+    {:else}
+      <ProblemsPanel />
+    {/if}
+  {/key}
+{/if}

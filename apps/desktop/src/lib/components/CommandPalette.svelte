@@ -1,135 +1,39 @@
 <script lang="ts">
-  // Search and commands (docs/design/ui-v2.md 2.8): Ctrl+K or Ctrl+Shift+P. Groups:
-  // Actions, Filters, Projects, Chats. Filter tokens (account:, state:, is:, project:,
-  // vendor:) replace the old sidebar chips (R2); see $lib/palette.
+  // Search in the old chrome (SH-3 draws the new one): Ctrl+K, and Ctrl+Shift+P with `>` for the
+  // commands only (components/shell/commands.ts). Groups: Actions, Filters, Projects, Chats.
+  // Filter tokens (account:, state:, is:, project:, vendor:) are $lib/commandPalette's.
   import Archive from '@lucide/svelte/icons/archive';
   import Folder from '@lucide/svelte/icons/folder';
-  import Globe from '@lucide/svelte/icons/globe';
-  import FolderPlus from '@lucide/svelte/icons/folder-plus';
-  import Info from '@lucide/svelte/icons/info';
   import Layers from '@lucide/svelte/icons/layers';
   import ListFilter from '@lucide/svelte/icons/list-filter';
-  import Moon from '@lucide/svelte/icons/moon';
-  import Sun from '@lucide/svelte/icons/sun';
-  import SunMoon from '@lucide/svelte/icons/sun-moon';
-  import PanelLeft from '@lucide/svelte/icons/panel-left';
-  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
-  import FileSearch from '@lucide/svelte/icons/file-search';
   import Search from '@lucide/svelte/icons/search';
-  import Settings from '@lucide/svelte/icons/settings';
-  import SquarePen from '@lucide/svelte/icons/square-pen';
-  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import type { Component } from 'svelte';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { lastActivity, rowState } from '$lib/chats';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { SHORTCUT_KEYS } from '$lib/keys';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
-  import { addAccount, app, browser, projects, settings, ui } from '$lib/stores';
-  import { THEMES, type ThemeSetting } from '$lib/theme.svelte';
-  import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
+  import { app, keymap, ui } from '$lib/stores';
   import ProfileAvatar from './ProfileAvatar.svelte';
+  import { matchesCommand, shownCommands } from './shell/commands';
   import Shortcut from './Shortcut.svelte';
   import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
-  const themeLabel: Record<ThemeSetting, MessageKey> = {
-    dark: 'settings.theme.dark',
-    light: 'settings.theme.light',
-    system: 'settings.theme.system',
-  };
-
-  interface Action {
-    id: string;
-    label: string;
-    icon: Component<{ class?: string }>;
-    keys?: readonly string[];
-    run: () => void;
-  }
 
   let query = $state('');
   let selected = $state('');
 
-  // Opening takes the requested text (e.g. a filter token from the sidebar).
+  // Opening takes the requested text (a filter token from the sidebar, `>` for the commands).
   $effect(() => {
-    if (ui.paletteOpen) query = ui.paletteQuery;
+    if (ui.search.open) query = ui.search.query;
   });
 
-  let parsed = $derived(parseQuery(query));
+  let onlyCommands = $derived(query.startsWith('>'));
+  let parsed = $derived(parseQuery(onlyCommands ? query.slice(1) : query));
   let searching = $derived(isSearch(parsed));
   let filtering = $derived(parsed.filters.length > 0);
-
-  /** The project in view (quick open needs one). */
-  let projectInView = $derived(
-    (ui.chatId ? app.chat(ui.chatId)?.session.projectId : undefined) ?? ui.composerProjectId,
-  );
-
-  let actions = $derived.by((): Action[] => [
-    {
-      id: 'new-chat',
-      label: t('cmd.newChat'),
-      icon: SquarePen,
-      keys: SHORTCUT_KEYS.newChat,
-      run: () => ui.newChat(),
-    },
-    // W4-05: quick open over the project's folder.
-    ...(projectInView
-      ? [
-          {
-            id: 'quick-open',
-            label: t('quickOpen.action'),
-            icon: FileSearch,
-            keys: SHORTCUT_KEYS.quickOpen,
-            run: () => quickOpen.show(),
-          },
-        ]
-      : []),
-    {
-      id: 'add-project',
-      label: t('cmd.addProject'),
-      icon: FolderPlus,
-      run: () => void projects.addFromPicker(),
-    },
-    {
-      id: 'settings',
-      label: t('cmd.settings'),
-      icon: Settings,
-      keys: SHORTCUT_KEYS.settings,
-      run: () => ui.openSettings(),
-    },
-    {
-      id: 'sidebar',
-      label: t('cmd.toggleSidebar'),
-      icon: PanelLeft,
-      keys: SHORTCUT_KEYS.sidebar,
-      run: () => (ui.sidebarOpen = !ui.sidebarOpen),
-    },
-    {
-      id: 'terminal',
-      label: t('cmd.toggleTerminal'),
-      icon: SquareTerminal,
-      keys: SHORTCUT_KEYS.terminal,
-      run: () => ui.toggleBottom('terminal'),
-    },
-    // W4-08b: a tab of Monolith's own browser.
-    {
-      id: 'browser',
-      label: t('browser.newTabAction'),
-      icon: Globe,
-      keys: SHORTCUT_KEYS.browser,
-      run: () => void browser.newTab(),
-    },
-    ...THEMES.map((theme) => ({
-      id: `theme-${theme}`,
-      label: t('cmd.theme', { name: t(themeLabel[theme]) }),
-      icon: theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon,
-      run: () => void settings.setTheme(theme),
-    })),
-    { id: 'add-account', label: t('cmd.addAccount'), icon: UserPlus, run: addAccount },
-    { id: 'about', label: t('cmd.about'), icon: Info, run: () => ui.openSettings('about') },
-  ]);
 
   interface FilterItem {
     id: string;
@@ -167,19 +71,24 @@
   });
 
   let shownActions = $derived(
-    filtering ? [] : searching ? actions.filter((a) => matchesWords(a.label, parsed.words)) : actions,
+    filtering ? [] : shownCommands().filter((command) => matchesCommand(command, parsed.words)),
   );
   let shownFilters = $derived(
-    filtering ? [] : searching ? filters.filter((f) => matchesWords(f.label, parsed.words)) : filters,
+    filtering || onlyCommands
+      ? []
+      : searching
+        ? filters.filter((f) => matchesWords(f.label, parsed.words))
+        : filters,
   );
   let shownProjects = $derived(
-    filtering
+    filtering || onlyCommands
       ? []
       : searching
         ? app.projects.filter((p) => matchesWords(p.name, parsed.words))
         : app.projects.slice(0, 6),
   );
   let shownChats = $derived.by((): SessionListItem[] => {
+    if (onlyCommands) return [];
     const ctx = {
       projectName: (item: SessionListItem) => app.project(item.session.projectId)?.name ?? '',
       unseen: (item: SessionListItem) => ui.unseen.has(item.session.id),
@@ -201,7 +110,7 @@
   });
 
   function run(action: () => void): void {
-    ui.paletteOpen = false;
+    ui.closeSearch();
     action();
   }
 
@@ -214,7 +123,7 @@
   const heading = 'text-label px-2.5 pt-3 pb-1.5 text-faint';
 </script>
 
-<Dialog.Root bind:open={ui.paletteOpen}>
+<Dialog.Root bind:open={ui.search.open}>
   <Dialog.Portal>
     <Dialog.Overlay />
     <DialogPrimitive.Content
@@ -245,10 +154,12 @@
                 <Command.GroupItems>
                   {#each shownActions as action (action.id)}
                     {@const Icon = action.icon}
-                    <Command.Item value={action.id} class={item} onSelect={() => run(action.run)}>
+                    <Command.Item value={action.id} class={item} onSelect={() => run(() => action.run())}>
                       <Icon class="text-muted" />
-                      <span class="min-w-0 flex-1 truncate">{action.label}</span>
-                      {#if action.keys}<Shortcut keys={action.keys} />{/if}
+                      <span class="min-w-0 flex-1 truncate">{t(action.label)}</span>
+                      {#if action.action && keymap.chord(action.action)}
+                        <Shortcut keys={keymap.caps(action.action)} />
+                      {/if}
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>

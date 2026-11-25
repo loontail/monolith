@@ -10,7 +10,7 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { FileAccess, FsChangeBatch, RootInfo, TextMeta, WsScope } from '$lib/ipc/bindings';
-import type { TabRef, TabTarget } from '$lib/layout/tabs';
+import type { TabRef, TabTarget } from '$lib/layout/strip';
 import { workspace } from '$lib/workspace';
 import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';

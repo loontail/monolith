@@ -30,8 +30,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { RootInfo, SearchLine, SearchOptions } from '$lib/ipc/bindings';
-  import { shortcutFor } from '$lib/keys';
-  import type { TabTarget } from '$lib/layout/tabs';
+  import type { TabTarget } from '$lib/layout/strip';
   import { notices, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
@@ -49,7 +48,7 @@
   } from '$lib/workspace/search';
   import { searchSession, takeFocusRequest } from '$lib/workspace/searchSession.svelte';
   import IconButton from '../IconButton.svelte';
-  import type { ProjectViewProps } from '../layout/project-views';
+  import type { ProjectViewProps } from '../shell/panels/state.svelte';
   import RefusedFolder from './RefusedFolder.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();
@@ -98,26 +97,19 @@
     if (root) void s.run(root);
   }
 
-  // The view opens focused when the user opened it (Ctrl+Shift+F, or a click on its tab),
-  // not when a project's stored layout shows it; Ctrl+Shift+F focuses it again while shown.
+  // The box takes the focus when "Find in files" asks for it, and as the view opens from a
+  // click in its panel; not when the layout brings it back.
+  let focusable = true;
   $effect(() => {
     const el = input;
     if (!el) return;
-    untrack(() => {
-      const panel = el.closest('[data-context-panel]');
-      if (takeFocusRequest() || (panel && panel.contains(document.activeElement))) {
-        el.focus();
-        el.select();
-      }
-    });
+    const asked = takeFocusRequest();
+    const clicked = focusable && el.closest('[data-context-panel]')?.contains(document.activeElement);
+    focusable = false;
+    if (!asked && !clicked) return;
+    el.focus();
+    el.select();
   });
-  function onwindowkey(event: KeyboardEvent): void {
-    if (shortcutFor(event, false) !== 'search') return;
-    queueMicrotask(() => {
-      input?.focus();
-      input?.select();
-    });
-  }
 
   /** "1 result" / "12 results", "1 file" / "4 files". */
   const results = (n: number) =>
@@ -285,8 +277,6 @@
     'h-6 w-full min-w-0 rounded-xs border border-line surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg';
   const toggleClass = 'size-5 rounded-xs [&_svg]:size-3.5';
 </script>
-
-<svelte:window onkeydown={onwindowkey} />
 
 {#snippet partsOf(line: SearchLine)}
   {#if line.cutBefore}<span class="text-faint">…</span>{/if}

@@ -1,10 +1,10 @@
-// W2-07b: the sidebar's states and counts, the expand-once rule, the "•" for a result not
-// yet seen, and honest account rows (roadmap W2-07b "Accept").
+// W2-07b: the sidebar's states and counts, the "•" for a result not yet seen, and honest account
+// rows (roadmap W2-07b "Accept").
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { rowSignIn } from '$lib/accounts/model';
-import { rowState, waitingProjects } from '$lib/chats';
+import { rowState } from '$lib/chats';
 import AccountMenu from '$lib/components/AccountMenu.svelte';
 import ChatRow from '$lib/components/ChatRow.svelte';
 import Composer from '$lib/components/Composer.svelte';
@@ -103,40 +103,6 @@ describe('chat row states (UX-P1-done, ux-audit P1-5)', () => {
     ui.resultArrived('r1');
     expect(ui.unseen.has('r1')).toBe(false);
     ui.newChat();
-  });
-});
-
-describe('a waiting chat expands its project once (ux-audit P0-6)', () => {
-  it('expands on the start of a waiting episode; a user collapse then stays', () => {
-    const store = new UiStore();
-    const calm = [chat('a', 'p1'), chat('b', 'p1'), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(calm))).toEqual([]);
-    expect(store.expanded.has('p1')).toBe(false);
-
-    // Chat a starts waiting: its collapsed project opens itself.
-    const waiting = [chat('a', 'p1', blocked), chat('b', 'p1'), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual(['p1']);
-    expect(store.expanded.has('p1')).toBe(true);
-
-    // The user collapses it while a still waits: it stays collapsed, also when b waits too.
-    store.toggleExpanded('p1');
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual([]);
-    const both = [chat('a', 'p1', blocked), chat('b', 'p1', {}, 0, { openInteractions: 1 }), chat('c', 'p2')];
-    expect(store.expandWaiting(waitingProjects(both))).toEqual([]);
-    expect(store.expanded.has('p1')).toBe(false);
-
-    // The episode ends when nothing waits; the next wait opens it once more.
-    store.expandWaiting(waitingProjects(calm));
-    expect(store.expandWaiting(waitingProjects(waiting))).toEqual(['p1']);
-    expect(store.expanded.has('p1')).toBe(true);
-    expect(store.expanded.has('p2')).toBe(false);
-  });
-
-  it('leaves an expanded project as it is', () => {
-    const store = new UiStore();
-    store.toggleExpanded('p1');
-    expect(store.expandWaiting(new Set(['p1']))).toEqual(['p1']);
-    expect([...store.expanded]).toEqual(['p1']);
   });
 });
 

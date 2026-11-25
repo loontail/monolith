@@ -83,8 +83,7 @@
   }
 
   function openActivity(): void {
-    ui.panelTab = 'activity';
-    ui.panelOpen = true;
+    ui.openAgents(session.id);
   }
 
   let countText = $derived(

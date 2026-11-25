@@ -4,7 +4,7 @@
 // Opening is a tab only: nothing is written to a chat (C4).
 
 import type { FsStat, WsScope } from '$lib/ipc/bindings';
-import { targetId, type TabTarget } from '$lib/layout/tabs';
+import { targetId, type TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import type { Resolved } from './links';
 import { openAs } from './preview';

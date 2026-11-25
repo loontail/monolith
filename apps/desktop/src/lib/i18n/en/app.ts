@@ -40,11 +40,12 @@ export const app = area(
     'titlebar.breadcrumb': 'Location',
 
     'inbox.label': 'Inbox',
-    'inbox.labelCount': 'Inbox: {count} waiting',
-    'inbox.title': 'Inbox',
-    'inbox.empty': 'Nothing needs you right now.',
-    'inbox.emptyBody': 'Approvals and questions from your chats show up here.',
-    'inbox.waiting': '{count} waiting',
+    'inbox.labelCount': 'Inbox, {count} chats need you',
+    'inbox.needsYou': 'Needs you',
+    'inbox.empty': 'No chat needs you',
+    'inbox.loading': 'Loading…',
+    'inbox.failed': 'The chats did not load',
+    'inbox.again': 'Try again',
 
     'warnings.label': 'Warnings ({count})',
     'warnings.title': 'Warnings',

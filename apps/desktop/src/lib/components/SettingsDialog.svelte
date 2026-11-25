@@ -17,10 +17,10 @@
   const t = i18n.t;
 
   let content: HTMLElement | null = $state(null);
-  let view = $derived(SETTINGS_SECTION_VIEWS[ui.section]);
+  let view = $derived(SETTINGS_SECTION_VIEWS[ui.settings.section]);
 </script>
 
-<Dialog.Root bind:open={ui.settingsOpen}>
+<Dialog.Root bind:open={ui.settings.open}>
   <Dialog.Portal>
     <Dialog.Overlay />
     <DialogPrimitive.Content
@@ -43,12 +43,12 @@
           {@const Icon = SETTINGS_SECTION_VIEWS[section.id].icon}
           <button
             type="button"
-            aria-current={ui.section === section.id ? 'page' : undefined}
+            aria-current={ui.settings.section === section.id ? 'page' : undefined}
             class={cn(
               'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors hover:bg-hover hover:text-fg',
-              ui.section === section.id && 'bg-selected text-fg',
+              ui.settings.section === section.id && 'bg-selected text-fg',
             )}
-            onclick={() => (ui.section = section.id)}
+            onclick={() => (ui.settings.section = section.id)}
           >
             <Icon class="size-4 text-muted" />
             {t(section.label)}
@@ -65,9 +65,9 @@
           {/snippet}
         </DialogPrimitive.Close>
 
-        {#key ui.section}
+        {#key ui.settings.section}
           <!-- An account's Extensions (W4-06) have a heading of their own. -->
-          {#if view.heading && !(ui.section === 'accounts' && library.profileId)}
+          {#if view.heading && !(ui.settings.section === 'accounts' && library.profileId)}
             <SectionHeading
               title={t(view.heading.title)}
               body={view.heading.body ? t(view.heading.body) : undefined}

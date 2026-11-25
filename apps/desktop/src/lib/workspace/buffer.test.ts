@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileVersion, RootInfo, TextFile } from '$lib/ipc/bindings';
-import type { TabRef } from '$lib/layout/tabs';
+import type { TabRef } from '$lib/layout/strip';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { ChatLike } from './agents';
 import { Autosave } from './autosave';
@@ -82,6 +82,7 @@ const TAB: TabRef = {
   id: 'file:c:\\proj|src/main.rs',
   kind: 'file',
   title: 'main.rs',
+  projectId: 'p1',
   target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\proj', path: 'src/main.rs' },
 };
 

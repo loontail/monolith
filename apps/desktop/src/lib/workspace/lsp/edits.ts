@@ -14,7 +14,7 @@
 
 import type { Text } from '@codemirror/state';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import {
   applyTextEdits,
   type FileOperation,

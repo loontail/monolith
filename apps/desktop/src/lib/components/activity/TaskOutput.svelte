@@ -9,7 +9,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import { untrack } from 'svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions, ui } from '$lib/stores';
+  import { layout, sessions } from '$lib/stores';
   import type { BackgroundTask } from '$lib/stores/activity.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
@@ -20,7 +20,7 @@
   const REFRESH_MS = 2_000;
 
   let out = $derived(session.parts.activity.outputs.get(task.taskId) ?? null);
-  let shown = $derived(ui.panelOpen && ui.panelTab === 'activity' && ui.chatId === session.id);
+  let shown = $derived(layout.panelShown === 'agents' && layout.chatId === session.id);
   let running = $derived(task.status === 'running');
 
   // While it shows: a read when it shows again (another tab, chat or section before) or

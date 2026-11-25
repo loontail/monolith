@@ -8,13 +8,13 @@
   import type { ToolItem } from '$lib/chat/timeline.svelte';
   import { baseName, relativePath, totalCounts } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { review } from '$lib/workspace/files';
   import { openReview } from '$lib/workspace/open';
   import PanelEmpty from './PanelEmpty.svelte';
-  import type { PanelTabProps } from './tabs';
+  import type { PanelTabProps } from '../../shell/panels/state.svelte';
 
   let { session, cwd }: PanelTabProps = $props();
 

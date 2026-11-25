@@ -16,7 +16,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, worktrees } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
-  import type { ProjectViewProps } from '../layout/project-views';
+  import type { ProjectViewProps } from '../shell/panels/state.svelte';
   import RefusedFolder from '../workspace/RefusedFolder.svelte';
   import RepoRow from './RepoRow.svelte';
 

@@ -200,7 +200,7 @@
     // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
     // must not stop a hidden chat).
     if (!visible) return;
-    if (!live?.working || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || sessions.trust) return;
+    if (!live?.working || ui.search.open || ui.settings.open || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
     if (

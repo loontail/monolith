@@ -16,8 +16,8 @@ import {
   type BrowserResult,
   type BrowserSettings,
 } from '$lib/browser/port';
-import { targetId } from '$lib/layout/tabs';
-import { browser, layout, ui } from '$lib/stores';
+import { targetId } from '$lib/layout/strip';
+import { browser, layout } from '$lib/stores';
 import { later, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -56,6 +56,12 @@ const SITES: Readonly<Record<string, Site>> = {
       '#209 Keep the zoom per site',
       '#198 Docs',
     ],
+  },
+  // The page of the approved picture.
+  'localhost:5173': {
+    title: 'Sessions',
+    color: '#2f6fd0',
+    lines: ['Sessions', 'Map the session runtime', 'Clamp terminal resize', 'Port the tray menu'],
   },
   'docs.example.org': {
     title: 'Conpty notes – Docs',
@@ -327,6 +333,7 @@ function mockPort(world: MockWorld): BrowserPort {
       return ok(null);
     },
     focus: async () => ok(null),
+    setChords: async () => ok(null),
     answer: async (tab, prompt) => {
       emit({ kind: 'promptGone', tab, prompt });
       return ok(null);
@@ -431,7 +438,7 @@ export const browserMocks: MockArea = {
       if (flags.has('browser-two'))
         later(200, () => browser.newTab('https://docs.example.org/conpty?view=all', work));
       if (flags.has('browser-file') || flags.has('browser-web')) {
-        const project = layout.key || ui.composerProjectId || 'mockp1';
+        const project = layout.projectId ?? 'mockp1';
         const target = {
           scope: { kind: 'project' as const, id: project },
           base: 'C:\\src\\monolith',

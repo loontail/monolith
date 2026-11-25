@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The outcome of an action the user just took, bottom right, for a few seconds. Cards that
-  // wait for an answer (NOTICE_CARDS: the language-server prompt) sit above them.
+  // The outcome of an action the user just took, bottom right: for a few seconds, an error until
+  // it is closed. Cards that wait for an answer (NOTICE_CARDS: the language-server prompt) sit
+  // above them.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Info from '@lucide/svelte/icons/info';
   import X from '@lucide/svelte/icons/x';
   import { fly } from 'svelte/transition';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { notices } from '$lib/stores';
   import { NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
@@ -13,6 +15,7 @@
   const t = i18n.t;
 
   function autoDismiss(_node: HTMLElement, notice: Notice) {
+    if (notice.sticky) return;
     const timer = window.setTimeout(() => notices.dismiss(notice.id), NOTICE_MS);
     return { destroy: () => window.clearTimeout(timer) };
   }
@@ -38,6 +41,11 @@
         <Info class="mt-0.5 size-4 shrink-0 text-muted" />
       {/if}
       <p class="min-w-0 flex-1 leading-5 select-text">{notice.text}</p>
+      {#if notice.action}
+        <Button size="sm" variant="ghost" class="-my-1" onclick={() => notices.act(notice.id)}>
+          {notice.action.label}
+        </Button>
+      {/if}
       <button
         type="button"
         class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"

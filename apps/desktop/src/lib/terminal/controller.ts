@@ -39,6 +39,8 @@ export interface ControllerOptions {
   webLinks?: boolean;
   /** OSC 52: the program may set the clipboard; it is never read back. */
   osc52?: boolean;
+  /** One of the app's actions has this chord in a terminal; without it every key is the PTY's. */
+  bound?(event: KeyboardEvent): boolean;
 }
 
 export class TerminalController {
@@ -102,7 +104,11 @@ export class TerminalController {
     this.host.addEventListener('contextmenu', this.#onContextMenu);
 
     this.term.attachCustomKeyEventHandler((event) => {
-      const action = terminalKeyAction(event, this.term.hasSelection());
+      const action = terminalKeyAction(
+        event,
+        this.term.hasSelection(),
+        () => options.bound?.(event) ?? false,
+      );
       if (action === 'copy' && event.type === 'keydown') {
         event.preventDefault();
         this.#copySelection();

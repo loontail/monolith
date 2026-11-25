@@ -152,6 +152,11 @@ export class SettingsStore {
     return this.#save('notifications.badge', on);
   }
 
+  /** The chords the user chose (stores/keymap.svelte.ts reads and applies them). */
+  setKeymap(value: Record<string, string | null>): Promise<boolean> {
+    return this.#save('ui.keymap', value);
+  }
+
   /** "Got it" on the status bar's "Claude Code updated" note: it does not show again for it. */
   setCliVersionSeen(version: string): Promise<boolean> {
     this.cliVersionSeen = version;
