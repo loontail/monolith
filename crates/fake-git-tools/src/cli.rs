@@ -212,9 +212,31 @@ fn git_credential(cli: Cli, args: &[String]) -> ExitCode {
 
 fn api(cli: Cli, args: &[String]) -> ExitCode {
     let host = option(args, "--hostname").unwrap_or_else(|| "github.com".into());
+    // The path is the first word that is no option and no option's value.
+    let mut path = None;
+    let mut words = args.iter();
+    while let Some(w) = words.next() {
+        if matches!(w.as_str(), "--hostname" | "--method" | "-X" | "--input") {
+            words.next();
+        } else if !w.starts_with('-') {
+            path = Some(w.split('?').next().unwrap_or(w).to_string());
+            break;
+        }
+    }
+    if args.iter().any(|a| a == "--input") {
+        // What a POST sent is read, as the real ones read it.
+        let _ = std::io::stdin().read_to_string(&mut String::new());
+    }
     match token(cli, &mut store::load(), &host) {
         Some((login, _)) if !login.is_empty() => {
-            println!(r#"{{"login":"{login}","username":"{login}"}}"#);
+            let answer = match path.as_deref() {
+                Some("graphql") => crate::pulls::github(),
+                Some(p) if p.starts_with("projects/") && p.ends_with("/merge_requests") => crate::pulls::gitlab(),
+                Some("user/orgs") => crate::pulls::orgs(),
+                Some("groups") => crate::pulls::groups(),
+                _ => format!(r#"{{"login":"{login}","username":"{login}"}}"#),
+            };
+            println!("{answer}");
             ExitCode::SUCCESS
         }
         _ => fail("HTTP 401: Bad credentials"),

@@ -259,6 +259,38 @@ impl Client {
         }
         Err(HostError::Redirect)
     }
+
+    /// `POST url` with a JSON body as `auth`. A refusal of what was sent (400, 409, 422) is an
+    /// answer, whose body says why (a name that is taken); other statuses are errors as for
+    /// [`Client::get`]. A redirect is not followed: what a host sends elsewhere is not sent again.
+    pub fn post(&self, url: &str, auth: &Auth<'_>, body: &serde_json::Value) -> Result<Answer, HostError> {
+        let host = https_authority(url).ok_or(HostError::Invalid)?;
+        if banned_host(&host) {
+            return Err(HostError::Banned);
+        }
+        let header = auth.header();
+        let body = serde_json::to_vec(body).map_err(|_| HostError::Invalid)?;
+        tracing::info!(host = %host, "git host: request");
+        let mut request = self
+            .agent
+            .post(&self.target(url))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+        if let Some(value) = &header {
+            request = request.header("Authorization", value.reveal());
+        }
+        let response = request.config().timeout_global(Some(self.time)).build().send(&body[..]).map_err(transport)?;
+        let status = response.status().as_u16();
+        if (300..400).contains(&status) {
+            return Err(HostError::Redirect);
+        }
+        let challenge = response.headers().get("www-authenticate").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let body = read_body(response)?;
+        match status {
+            400 | 409 | 422 => Ok(Answer { status, body, scopes: None }),
+            _ => answer(status, body, None, challenge.as_deref()),
+        }
+    }
 }
 
 /// A redirect's target, when it stays on `host`.

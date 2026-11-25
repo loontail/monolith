@@ -185,6 +185,19 @@ impl Cli<'_> {
         if out.success() { Ok(out.stdout) } else { Err(failed(self.exe_name(), &out)) }
     }
 
+    /// `api --method POST` with a JSON body on stdin (GitHub's `graphql`, a new repository):
+    /// whether the host took it, and the answer's body, which says why when it did not.
+    pub fn post(&self, host: &str, path: &str, body: &[u8]) -> Result<(bool, Vec<u8>), GitError> {
+        Self::checked(host)?;
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '%');
+        if path.is_empty() || path.starts_with(['-', '/']) || !path.chars().all(plain) {
+            return Err(GitError::Invalid("not a path of the host's interface".into()));
+        }
+        let args = ["api", "--hostname", host, "--method", "POST", path, "--input", "-"];
+        let out = self.git.execute(self.spec(&args).stdin(body.to_vec()).max_stdout(MAX_API))?;
+        Ok((out.success(), out.stdout))
+    }
+
     fn exe_name(&self) -> &'static str {
         match self.kind {
             CliKind::Github => "gh",
