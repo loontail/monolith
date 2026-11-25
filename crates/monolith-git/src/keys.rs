@@ -387,12 +387,10 @@ pub(crate) mod tests {
             Some(PathBuf::from(if cfg!(windows) { format!("C:/tools/{name}.exe") } else { format!("/tools/{name}") }))
         };
         Tools {
-            git_root: None,
             credential_manager: program("git-credential-manager").filter(|_| manager),
             gh: program("gh").filter(|_| cli),
             glab: program("glab").filter(|_| cli),
-            ssh: None,
-            gpg: None,
+            ..Tools::default()
         }
     }
 

@@ -49,6 +49,7 @@ pub mod checkout;
 pub mod checks;
 pub mod config;
 pub mod conflicts;
+pub mod credential;
 pub mod diff;
 pub mod discover;
 pub mod errors;
