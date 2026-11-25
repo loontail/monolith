@@ -27,6 +27,12 @@ pub struct Tools {
     pub gh: Option<PathBuf>,
     pub glab: Option<PathBuf>,
     pub ssh: Option<PathBuf>,
+    /// The SSH key tools beside that SSH: they make and read keys, and look up a host's.
+    pub ssh_keygen: Option<PathBuf>,
+    pub ssh_keyscan: Option<PathBuf>,
+    pub ssh_add: Option<PathBuf>,
+    /// Git's own shell, which starts the SSH command git would start.
+    pub sh: Option<PathBuf>,
     pub gpg: Option<PathBuf>,
 }
 
@@ -50,22 +56,27 @@ impl Tools {
     /// Looks for them. `front` (debug builds): a folder of stand-ins, which then are the only
     /// ones.
     pub fn find(git: &Git, front: Option<&Path>) -> Tools {
-        if let Some(dir) = front {
-            let stand_in = |name: &str| Some(dir.join(exe(name))).filter(|p| p.is_file());
-            return Tools {
-                git_root: git.install_root(),
-                credential_manager: stand_in("fake-gcm"),
-                gh: stand_in("fake-gh"),
-                glab: stand_in("fake-glab"),
-                ssh: None,
-                gpg: None,
-            };
-        }
         let root = git.install_root();
         let in_git = |dirs: &[&str], name: &str| {
             let root = root.as_deref()?;
             dirs.iter().map(|d| root.join(native_path(d)).join(exe(name))).find(|p| p.is_file())
         };
+        if let Some(dir) = front {
+            let stand_in = |name: &str| Some(dir.join(exe(name))).filter(|p| p.is_file());
+            // Keys are made and read by git's own tools: they reach no host.
+            return Tools {
+                credential_manager: stand_in("fake-gcm"),
+                gh: stand_in("fake-gh"),
+                glab: stand_in("fake-glab"),
+                ssh: stand_in("fake-ssh"),
+                ssh_keygen: in_git(&["usr/bin"], "ssh-keygen"),
+                ssh_keyscan: stand_in("fake-ssh-keyscan"),
+                ssh_add: None,
+                sh: in_git(&["usr/bin", "bin"], "sh"),
+                gpg: stand_in("fake-gpg"),
+                git_root: root,
+            };
+        }
         let on_path = |name: &str| {
             let path = git.variable("PATH")?;
             let sep = if cfg!(windows) { ';' } else { ':' };
@@ -106,6 +117,10 @@ impl Tools {
                 )
             }),
             ssh: in_git(&["usr/bin"], "ssh").or_else(|| on_path("ssh")),
+            ssh_keygen: in_git(&["usr/bin"], "ssh-keygen").or_else(|| on_path("ssh-keygen")),
+            ssh_keyscan: in_git(&["usr/bin"], "ssh-keyscan").or_else(|| on_path("ssh-keyscan")),
+            ssh_add: in_git(&["usr/bin"], "ssh-add").or_else(|| on_path("ssh-add")),
+            sh: in_git(&["usr/bin", "bin"], "sh"),
             gpg: in_git(&["usr/bin"], "gpg").or_else(|| on_path("gpg")),
             git_root: root,
         }
@@ -181,6 +196,33 @@ impl Git {
         path.ancestors().nth(3).filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf)
     }
 
+    /// One of the programs in `dir`, with the user's block without `unset` and with `set` on
+    /// top. Never an argument that is a secret.
+    pub fn tool_invocation(
+        &self,
+        program: &Path,
+        dir: &Path,
+        args: &[&str],
+        set: &[(&str, &str)],
+        unset: &[&str],
+    ) -> Invocation {
+        let mut block: Vec<(String, String)> = self.tool_env();
+        let gone = |k: &str| {
+            set.iter().any(|(name, _)| name.eq_ignore_ascii_case(k)) || unset.iter().any(|n| n.eq_ignore_ascii_case(k))
+        };
+        block.retain(|(k, _)| !gone(k));
+        block.extend(set.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
+        let command = program.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Invocation {
+            exe: program.to_path_buf(),
+            args: args.iter().map(OsString::from).collect(),
+            env: block,
+            cwd: dir.to_path_buf(),
+            command,
+            refused: None,
+        }
+    }
+
     /// Runs one of the programs in `dir` with the user's block (and `env` on top) and reads what
     /// it says. Never an argument that is a secret.
     pub fn run_tool(
@@ -191,18 +233,7 @@ impl Git {
         env: &[(&str, &str)],
         limit: Duration,
     ) -> Result<RunOut, GitError> {
-        let mut block: Vec<(String, String)> = self.tool_env();
-        block.retain(|(k, _)| !env.iter().any(|(name, _)| name.eq_ignore_ascii_case(k)));
-        block.extend(env.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
-        let command = program.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let invocation = Invocation {
-            exe: program.to_path_buf(),
-            args: args.iter().map(OsString::from).collect(),
-            env: block,
-            cwd: dir.to_path_buf(),
-            command,
-            refused: None,
-        };
+        let invocation = self.tool_invocation(program, dir, args, env, &[]);
         self.execute(RunSpec::new(invocation, Kind::Read).limit(limit))
     }
 
@@ -272,7 +303,8 @@ mod tests {
         std::fs::create_dir_all(&front).unwrap();
         std::fs::write(front.join(exe("fake-gcm")), "").unwrap();
         let tools = Tools::find(&git, Some(&front));
-        assert_eq!((tools.gh.clone(), tools.ssh.clone()), (None, None));
+        assert_eq!((tools.gh.clone(), tools.ssh.clone(), tools.gpg.clone()), (None, None, None));
+        assert_eq!(tools.sh.is_some(), cfg!(windows), "git's own shell");
         let helper = tools.credential_manager_helper().unwrap();
         assert!(helper.starts_with("!'") && helper.ends_with("fake-gcm.exe'") == cfg!(windows), "{helper}");
         assert!(is_credential_manager(&helper, &tools));
