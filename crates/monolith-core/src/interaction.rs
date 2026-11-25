@@ -94,3 +94,114 @@ impl InteractionAnswer {
         self.option_id.is_none() && self.form_values.is_none()
     }
 }
+
+/// What the user answered on a card, as the conversation keeps it (docs/design/redesign/chat.md
+/// 6.1): stored with the `interactionAnswered` event, shown in the transcript and written by the
+/// export. The adapter builds it from the card and the answer; texts are cleaned and capped, and an
+/// elicitation's form values are never in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum AnswerRecord {
+    /// A permission card: how it was answered, the rule an "always" answer saved and where, the
+    /// reason a deny gave.
+    #[serde(rename_all = "camelCase")]
+    Permission { outcome: PermissionOutcome, rule: Option<String>, scope: Option<String>, note: Option<String> },
+    /// A question card: each question with what was chosen (none: skipped); `skipped` when none
+    /// was answered.
+    #[serde(rename_all = "camelCase")]
+    Question { answers: Vec<QuestionAnswer>, skipped: bool, note: Option<String> },
+    /// A plan card: approved (and the mode it continued in), or kept with the user's feedback.
+    #[serde(rename_all = "camelCase")]
+    Plan { approved: bool, mode: Option<String>, note: Option<String> },
+    /// An MCP server's request: how it ended, never what was typed into it.
+    #[serde(rename_all = "camelCase")]
+    Elicitation { outcome: ElicitationOutcome, server: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionAnswer {
+    pub question: String,
+    pub header: Option<String>,
+    /// Empty: the question was skipped.
+    pub chosen: Vec<ChosenAnswer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ChosenAnswer {
+    pub text: String,
+    /// The user's own words, not one of the offered labels.
+    pub own: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum PermissionOutcome {
+    AllowOnce,
+    AllowSession,
+    AllowAlways,
+    Deny,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ElicitationOutcome {
+    Accepted,
+    Opened,
+    Declined,
+    Cancelled,
+}
+
+impl AnswerRecord {
+    /// Its kind, the only part of it that may be logged.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            AnswerRecord::Permission { .. } => "permission",
+            AnswerRecord::Question { .. } => "question",
+            AnswerRecord::Plan { .. } => "plan",
+            AnswerRecord::Elicitation { .. } => "elicitation",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn records_serialize_with_their_kind_in_camel_case() {
+        let r = AnswerRecord::Permission {
+            outcome: PermissionOutcome::AllowAlways,
+            rule: Some("Bash(npm test:*)".into()),
+            scope: Some("localSettings".into()),
+            note: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&r).unwrap(),
+            serde_json::json!({ "kind": "permission", "outcome": "allowAlways", "rule": "Bash(npm test:*)", "scope": "localSettings", "note": null })
+        );
+        let q = AnswerRecord::Question {
+            answers: vec![QuestionAnswer {
+                question: "Which?".into(),
+                header: None,
+                chosen: vec![ChosenAnswer { text: "Mine".into(), own: true }],
+            }],
+            skipped: false,
+            note: None,
+        };
+        let v = serde_json::to_value(&q).unwrap();
+        assert_eq!(v["answers"][0]["chosen"][0], serde_json::json!({ "text": "Mine", "own": true }));
+        assert_eq!(serde_json::from_value::<AnswerRecord>(v).unwrap(), q);
+        let e = AnswerRecord::Elicitation { outcome: ElicitationOutcome::Opened, server: "tracker".into() };
+        assert_eq!(serde_json::to_value(&e).unwrap()["outcome"], "opened");
+        assert_eq!(e.kind(), "elicitation");
+    }
+}

@@ -38,6 +38,12 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let id = request_id(&opened);
     chat.answer(id.clone(), pick("allow-once")).await.unwrap();
     assert!(chat.answer(id, pick("allow-once")).await.is_err(), "a card is answerable once");
+    // What was answered stays with the answer (chat.md 6.1).
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "permission", "outcome": "allowOnce", "rule": null, "scope": null, "note": null })
+    );
     rec.next_kind(from, EventKind::ToolCallFinished).await;
     rec.next_kind(from, EventKind::TurnCompleted).await;
     let answers = h.log_events("permission_answer");
@@ -50,6 +56,10 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     chat.send(text("perm again")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     chat.answer(request_id(&opened), pick("always-0")).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(answered.payload["record"]["outcome"], "allowAlways");
+    assert_eq!(answered.payload["record"]["scope"], "localSettings");
+    assert_eq!(answered.payload["record"]["rule"], "Bash(echo fake-claude)");
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(h.log_events("permission_answer")[1]["updated_permissions"], 1);
 
@@ -65,6 +75,11 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), deny).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "permission", "outcome": "deny", "rule": null, "scope": null, "note": "not now" })
+    );
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
     assert_eq!(failed.payload["error"], "not now");
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -131,6 +146,13 @@ async fn ask_user_question_answers_reach_the_cli() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "question", "skipped": false, "note": null, "answers": [
+            { "question": "Which color should the button be?", "header": "Color", "chosen": [{ "text": "Green", "own": true }] }
+        ] })
+    );
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("You chose Green"));
     assert_eq!(
@@ -169,6 +191,11 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), keep).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(
+        answered.payload["record"],
+        json!({ "kind": "plan", "approved": false, "mode": null, "note": "add tests first" })
+    );
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("add tests first"));
     assert_eq!(chat.permission_mode(), "plan");
@@ -178,6 +205,9 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
     chat.send(text("plan again")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     chat.answer(request_id(&opened), pick("approve-mode-0")).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    assert_eq!(answered.payload["record"]["mode"], "acceptEdits");
+    assert_eq!(answered.payload["record"]["approved"], true);
     let changed = rec.wait_from(from, "mode change", |e| is_other(e, "permissionModeChanged")).await;
     assert_eq!(changed.payload["permissionMode"], "acceptEdits");
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -226,8 +256,17 @@ async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
         interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
+    let answered = rec.next_kind(from, EventKind::InteractionAnswered).await;
+    let record = &answered.payload["record"];
+    assert_eq!(record["kind"], "elicitation");
+    assert_eq!(record["outcome"], "accepted");
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(h.log_events("elicitation_answer")[0]["action"], "accept");
+    // What was typed into the form is in no event of the chat.
+    rec.drain().await;
+    for e in &rec.seen[from..] {
+        assert!(!e.payload.to_string().contains("teal"), "{:?} holds a form value", e.kind);
+    }
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

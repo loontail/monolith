@@ -471,11 +471,16 @@ impl ChatSession {
         };
         let mut out = Vec::new();
         match &result {
-            Ok(()) => out.push(app_event(
-                &self.id,
-                EventKind::InteractionAnswered,
-                json!({ "requestId": id, "optionId": answer.option_id, "denied": answer.is_unanswered() }),
-            )),
+            Ok(()) => {
+                // What was answered stays with the answer (chat.md 6.1); only its kind is logged.
+                let record = mapper::answer_record(&card.pending, &answer);
+                tracing::debug!(session = %self.id, record = record.as_ref().map(|r| r.kind()), "card answered");
+                out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionAnswered,
+                    json!({ "requestId": id, "optionId": answer.option_id, "denied": answer.is_unanswered(), "record": record }),
+                ));
+            }
             Err(_) => {
                 // A failed write means the process ended (BT-16, not `expired`); an
                 // elicitation the bridge no longer holds was closed there.
