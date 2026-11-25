@@ -46,6 +46,8 @@ export const openPalette = async (page, text = '') => {
   await pause(page);
 };
 export const openSettings = async (page, section) => {
+  // Once the window is there it hears keys.
+  await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
   await page.keyboard.press('Control+Comma');
   await page.locator('[data-settings]').waitFor();
   await pause(page);
