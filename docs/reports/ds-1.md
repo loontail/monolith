@@ -22,7 +22,7 @@ Date: 2026-11-25. Branch `task/ds-1`, from `main` 48c382d, `main` cf29ba1 merged
 | Forced colours and more contrast, emulated | focus, selected rows, avatars, dots, switches and the radio mark show in both palettes; lines and muted text step up |
 | Box drawing, blocks, braille, wide letters in Geist Mono, Cascadia Mono, Consolas | columns stay aligned; upright strokes have small gaps at line height 1.2 except in Cascadia Mono |
 | Build | 4,928,042 bytes (4,949,281 before); every class in the sources has CSS |
-| Tests | `cargo test -p monolith-desktop` 260, `pnpm -C apps/desktop test` 1136 + 92, `node --test scripts/*.test.mjs` 53; `check.ps1 -Fast`: see the commit that adds this line |
+| Tests | `cargo test -p monolith-desktop` 260, `pnpm -C apps/desktop test` 1136 + 92, `node --test scripts/*.test.mjs` 53; `check.ps1 -Fast` on 12286c1: 8 passed, 0 failed, 0 skipped |
 
 Two faults were found only in the running app and fixed: reading the look inside the effect that builds a terminal threw the terminal away on every change (`lookNow`, rule test), and xterm draws find's current match as its selection, which hid that match's colour.
 
