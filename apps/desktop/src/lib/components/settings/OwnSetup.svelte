@@ -5,7 +5,7 @@
   import { ownSetup } from '$lib/stores';
 
   const t = i18n.t;
-  const program = t('settings.about.program.claude');
+  let program = $derived(t('settings.about.program.claude'));
 </script>
 
 <ConfirmDialog
