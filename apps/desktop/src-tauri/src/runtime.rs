@@ -270,6 +270,7 @@ impl Runtime {
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         crate::settings::hand_to_chats(&store, &adapter);
+        adapter.set_project_folders(crate::project_settings::for_launches(&store));
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();

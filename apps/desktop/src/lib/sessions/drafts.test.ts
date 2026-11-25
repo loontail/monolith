@@ -84,6 +84,7 @@ function runtime() {
       }),
     },
     trust: {
+      ...notConnected.trust,
       status: vi.fn(async () => ok(trust(false))),
       accept: vi.fn(async () => ok(trust(true))),
     },

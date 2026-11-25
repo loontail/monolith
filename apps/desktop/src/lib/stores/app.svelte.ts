@@ -19,7 +19,7 @@ async function ask<T>(call: () => Promise<T>): Promise<T | null> {
   }
 }
 
-type Answer<T> = { status: 'ok'; data: T } | { status: 'error' } | null;
+type Answer<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message: string } } | null;
 
 export class AppStore {
   info = $state<AppInfo | null>(null);
@@ -38,6 +38,8 @@ export class AppStore {
   /** The chats were read once; until then their list is empty only because it is not known. */
   chatsRead = $state(false);
   projectsRead = $state(false);
+  /** Why the projects could not be read the last time; empty: the core was not reached. */
+  projectsFailed = $state<string | null>(null);
   /** Null until both were read: nothing is concluded from what is not in them. */
   readonly lists: Lists | null = $derived(
     this.chatsRead && this.projectsRead ? { sessions: this.sessions, projects: this.projects } : null,
@@ -101,7 +103,11 @@ export class AppStore {
   }
 
   #takeProjects(answer: Answer<ProjectItem[]>): void {
-    if (answer?.status !== 'ok') return;
+    if (answer?.status !== 'ok') {
+      this.projectsFailed = answer?.error.message ?? '';
+      return;
+    }
+    this.projectsFailed = null;
     this.projects = answer.data;
     this.projectsRead = true;
     if (this.chatsRead) this.#tellKnown();

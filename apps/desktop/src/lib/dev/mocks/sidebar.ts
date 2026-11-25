@@ -170,6 +170,8 @@ export const sidebar: MockArea = {
     many: '60 projects with 2,000 chats besides the demo ones, every project expanded',
     'chats-slow': 'the chats never come',
     'lists-locked': 'the chats and projects cannot be read the first time',
+    'projects-locked':
+      'the projects cannot be read at the start nor when Settings › Projects reads them again',
   },
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
@@ -184,6 +186,7 @@ export const sidebar: MockArea = {
   },
   api: (world) => {
     const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    let projectsLocked = world.flags.has('projects-locked') ? 2 : 0;
     return {
       listSessions: async () => {
         if (world.flags.has('chats-slow')) return new Promise(() => {});
@@ -200,7 +203,13 @@ export const sidebar: MockArea = {
           ) as SessionListItem_Serialize[],
         );
       },
-      projectsList: async () => (refuses.delete('projects') ? locked() : okData(byFolder(world.projects))),
+      projectsList: async () => {
+        if (projectsLocked > 0) {
+          projectsLocked--;
+          return locked();
+        }
+        return refuses.delete('projects') ? locked() : okData(byFolder(world.projects));
+      },
     };
   },
 };

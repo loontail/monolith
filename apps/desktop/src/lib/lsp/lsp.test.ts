@@ -1,306 +1,220 @@
-import { describe, expect, it, vi } from 'vitest';
-import { en } from '$lib/i18n/en';
-import { format } from '$lib/i18n/index.svelte';
-import type { MessageKey } from '$lib/i18n/index.svelte';
-import { languageList, sizeLabel } from './languages';
-import { checksText, licenceNotice, rowStatus, statusText } from './model';
-import type { LspOverview, LspPort, LspPrompt, LspServer } from './port';
-import { LspPromptStore, LspStore, promptTitle } from './store.svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Result } from '$lib/runtime/types';
+import { languageName, megabytes, sizeLabel } from './languages';
+import type { LspLanguage, LspOverview, LspPort, LspProgress } from './port';
+import { LspStore } from './store.svelte';
 
-const t = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => format(en[key], params);
-const ok = <T>(data: T) => ({ status: 'ok' as const, data });
+const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
+const err = (code: string, message: string): Result<never> => ({
+  status: 'error',
+  error: { kind: 'refused', code, message },
+});
 const trusted = { isTrusted: true };
 const scripted = { isTrusted: false };
 
-function server(over: Partial<LspServer> = {}): LspServer {
+function language(over: Partial<LspLanguage> = {}): LspLanguage {
   return {
-    id: 'rust-analyzer',
-    name: 'rust-analyzer',
-    kind: 'server',
-    languages: ['rust'],
-    version: '2026-11-23',
-    released: null,
-    licence: 'MIT OR Apache-2.0',
-    licenceUrl: 'https://example.invalid/LICENSE',
-    licenceNote: null,
-    licenceOnList: true,
-    dependencyLicences: [],
-    homepage: 'https://example.invalid',
-    sourceKind: 'github',
-    sourceLabel: 'GitHub releases of rust-lang/rust-analyzer',
-    sourcePage: 'https://example.invalid/releases',
-    hosts: ['github.com'],
-    note: null,
-    available: true,
-    downloadSize: 18147240,
-    verification: ['githubDigest'],
-    runtime: null,
-    installed: null,
+    id: 'python',
+    server: 'basedpyright',
+    name: 'basedpyright',
+    state: 'notInstalled',
     installing: false,
-    found: [],
-    update: null,
+    on: false,
+    version: null,
+    available: null,
+    found: null,
+    sizeOnDisk: 0,
+    needs: null,
+    offer: {
+      version: '1.40.2',
+      licence: 'MIT',
+      offList: [],
+      source: 'the npm registry (basedpyright)',
+      size: 100,
+      node: null,
+      command: null,
+    },
     ...over,
   };
 }
 
-function overview(servers: LspServer[]): LspOverview {
-  return {
-    platform: 'windows-x64',
-    catalogReviewed: '2026-11-24',
-    servers,
-    languages: [],
-    checkOnStart: false,
-    lastCheck: null,
-    diskUse: 0,
-  };
-}
+const overview = (...languages: LspLanguage[]): LspOverview => ({ languages });
+const installed = language({ state: 'installed', on: true, version: '1.40.2' });
 
-function fakePort(servers: LspServer[] = [server()]) {
+function setup(first: LspOverview = overview(language())) {
   const port = {
-    available: true,
-    overview: vi.fn(async () => ok(overview(servers))),
-    install: vi.fn(
-      async (
-        _id: string,
-        onProgress: (p: { phase: 'downloading'; received: number; total: number }) => void,
-      ) => {
-        onProgress({ phase: 'downloading', received: 50, total: 100 });
-        return ok({ version: '1', origin: 'catalog', installedAt: 1, diskSize: 10, path: 'x', checks: [] });
-      },
-    ),
-    installUpdate: vi.fn(async () =>
-      ok({ version: '2', origin: 'update', installedAt: 1, diskSize: 10, path: 'x', checks: [] }),
-    ),
-    cancel: vi.fn(async () => ok(true)),
-    remove: vi.fn(async () => ok(10)),
-    checkUpdates: vi.fn(async () => ok([])),
-    setCheckOnStart: vi.fn(async () => ok(null)),
-    setChoice: vi.fn(async () => ok(null)),
-    useInstalledNode: vi.fn(async () => ok(null)),
-    prompt: vi.fn(async (language: string): Promise<{ status: 'ok'; data: LspPrompt }> =>
-      ok({ language, ask: true, server: servers[0] ?? null, found: [], answer: null }),
-    ),
-    answerPrompt: vi.fn(async () => ok(null)),
+    overview: vi.fn<LspPort['overview']>(async () => ok(first)),
+    set: vi.fn<LspPort['set']>(async (id, on) => ok(overview(language({ id, on, state: 'installed' })))),
+    install: vi.fn<LspPort['install']>(async () => ok(overview(installed))),
+    cancel: vi.fn<LspPort['cancel']>(async () => ok(true)),
+    remove: vi.fn<LspPort['remove']>(async () => ok(overview(language()))),
   };
-  return port;
+  return { port, store: new LspStore(() => port) };
 }
 
-const NETWORK = ['install', 'installUpdate', 'checkUpdates'] as const;
-
-describe('language servers: no request without a click (C12)', () => {
-  it('loading Settings reads the overview only', async () => {
-    const port = fakePort();
-    const store = new LspStore(
-      () => port as unknown as LspPort,
-      () => {},
-      t,
-    );
-    await store.load();
+describe('language servers: nothing without a click (C12)', () => {
+  it('reading the languages only reads', async () => {
+    const { port, store } = setup();
+    await Promise.all([store.load(), store.load()]);
     expect(port.overview).toHaveBeenCalledOnce();
-    for (const m of NETWORK) expect(port[m]).not.toHaveBeenCalled();
-    expect(store.servers.map((s) => s.id)).toEqual(['rust-analyzer']);
+    for (const call of ['set', 'install', 'cancel', 'remove'] as const)
+      expect(port[call]).not.toHaveBeenCalled();
+    expect(store.language('python')?.name).toBe('basedpyright');
+    expect(store.language('rust')).toBeNull();
+    await store.ensure();
+    expect(port.overview).toHaveBeenCalledOnce();
   });
 
-  it('refuses downloads and checks that are not the user’s click', async () => {
-    const port = fakePort();
-    const store = new LspStore(
-      () => port as unknown as LspPort,
-      () => {},
-      t,
-    );
+  it('refuses what is not the user’s click', async () => {
+    const { port, store } = setup();
     await store.load();
-    expect(await store.install('rust-analyzer', scripted)).toBe(false);
-    expect(await store.installUpdate('rust-analyzer', scripted)).toBe(false);
-    await store.checkUpdates(scripted);
-    await store.remove('rust-analyzer', scripted);
-    await store.setCheckOnStart(true, scripted);
-    for (const m of [...NETWORK, 'remove', 'setCheckOnStart'] as const)
-      expect(port[m]).not.toHaveBeenCalled();
+    expect(await store.install('python', scripted)).toBe(false);
+    expect(await store.set('python', true, scripted)).toBe(false);
+    await store.remove('python', scripted);
+    await store.cancel('python', scripted);
+    for (const call of ['set', 'install', 'cancel', 'remove'] as const)
+      expect(port[call]).not.toHaveBeenCalled();
   });
 
-  it('a click downloads, shows progress, then reloads', async () => {
-    const port = fakePort();
-    const notes: string[] = [];
-    const store = new LspStore(
-      () => port as unknown as LspPort,
-      (_k, text) => notes.push(text),
-      t,
-    );
-    await store.load();
-    const seen: number[] = [];
-    port.install.mockImplementationOnce(async (_id, onProgress) => {
-      onProgress({ phase: 'downloading', received: 50, total: 100 });
-      seen.push(store.progress['rust-analyzer']?.received ?? -1);
-      return ok({ version: '1', origin: 'catalog', installedAt: 1, diskSize: 10, path: 'x', checks: [] });
-    });
-    expect(await store.install('rust-analyzer', trusted)).toBe(true);
-    expect(seen).toEqual([50]);
-    expect(store.progress).toEqual({});
-    expect(notes).toEqual(['rust-analyzer is installed.']);
-    expect(port.overview).toHaveBeenCalledTimes(2);
-  });
-
-  it('a failed download is shown in the row and as a notice', async () => {
-    const port = fakePort();
-    port.install.mockResolvedValueOnce({
-      status: 'error',
-      error: { kind: 'refused', code: 'hashMismatch', message: 'the file does not match the catalog’s hash' },
-    } as never);
-    const notes: string[] = [];
-    const store = new LspStore(
-      () => port as unknown as LspPort,
-      (_k, text) => notes.push(text),
-      t,
-    );
-    await store.load();
-    expect(await store.install('rust-analyzer', trusted)).toBe(false);
-    expect(store.failures['rust-analyzer']?.code).toBe('hashMismatch');
-    expect(notes[0]).toContain('was not installed');
-  });
-
-  it('the stores call the network commands only from click handlers (source scan)', () => {
+  it('the app calls the network command only from click handlers (source scan)', () => {
     const sources = import.meta.glob(['/src/lib/**/*.ts', '/src/lib/**/*.svelte', '!/src/lib/**/*.test.ts'], {
       query: '?raw',
       import: 'default',
       eager: true,
     }) as Record<string, string>;
-    const files = Object.keys(sources);
-    expect(files.length).toBeGreaterThan(100);
-    for (const file of files) {
-      const text = sources[file] ?? '';
+    expect(Object.keys(sources).length).toBeGreaterThan(100);
+    const calls: string[] = [];
+    for (const [file, text] of Object.entries(sources)) {
       const rel = file.replace('/src/lib/', '');
       if (rel !== 'lsp/port.ts' && rel !== 'ipc/bindings.ts')
-        expect(/commands\.lsp(Install|InstallUpdate|CheckUpdates)\b/.test(text), rel).toBe(false);
-      // The store itself chains its own calls; ServerPromptHost forwards ServerPrompt's clicks.
-      if (rel === 'lsp/store.svelte.ts') continue;
-      for (const [i, line] of text.split('\n').entries()) {
-        if (!/\blsp(Prompts)?\.(install|installUpdate|checkUpdates|answer)\(/.test(line)) continue;
-        expect(/\bon(click|Answer)=/.test(line), `${rel}:${i + 1} must be a click handler`).toBe(true);
-      }
+        expect(/commands\.lsp(Install|LanguageSet|Remove)\b/.test(text), rel).toBe(false);
+      for (const line of text.split('\n'))
+        if (/\blsp\.install\(/.test(line)) calls.push(`${rel}: ${line.trim()}`);
     }
+    // Both take the event of the click they are called from.
+    expect(calls).toEqual([
+      'components/settings/editor/InstallDialog.svelte: if (language !== null) void lsp.install(language, event);',
+      'components/settings/editor/LanguageRow.svelte: void lsp.install(id, event);',
+    ]);
+    expect(sources['/src/lib/components/settings/editor/InstallDialog.svelte']).toContain(
+      'onclick={install}',
+    );
+    expect(sources['/src/lib/components/settings/editor/LanguageRow.svelte']).toContain('onclick={press}');
   });
 });
 
-describe('the first-open prompt', () => {
-  it('asks once per language, and Download and use downloads on that click', async () => {
-    const port = fakePort();
-    const lsp = new LspStore(
-      () => port as unknown as LspPort,
-      () => {},
-      t,
-    );
-    const prompts = new LspPromptStore(() => port as unknown as LspPort, lsp);
-    await prompts.fileOpened('rust');
-    expect(prompts.pending?.language).toBe('rust');
-    expect(port.install).not.toHaveBeenCalled();
-    await prompts.answer('download', scripted);
-    expect(port.answerPrompt).not.toHaveBeenCalled();
-    await prompts.answer('download', trusted);
-    expect(port.answerPrompt).toHaveBeenCalledWith('rust', 'download', null);
+describe('what the user does', () => {
+  it('an install shows how far it is, and then what there is', async () => {
+    const { port, store } = setup();
+    await store.load();
+    let finish: (r: Result<LspOverview>) => void = () => {};
+    let tell: (p: LspProgress) => void = () => {};
+    port.install.mockImplementationOnce((_id, onProgress) => {
+      tell = onProgress;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    const done = store.install('python', trusted);
+    expect(store.progress).toEqual({ basedpyright: { phase: 'downloading', received: 0, total: 100 } });
+    tell({ phase: 'downloading', received: 50, total: 100 });
+    expect(store.progress.basedpyright?.received).toBe(50);
+    // Another click, on this language or on one that shares its server, starts nothing.
+    expect(await store.install('python', trusted)).toBe(false);
+    await store.cancel('python', trusted);
+    expect(port.cancel).toHaveBeenCalledWith('python');
+    finish(ok(overview(installed)));
+    expect(await done).toBe(true);
+    expect(store.progress).toEqual({});
+    expect(store.language('python')?.on).toBe(true);
     expect(port.install).toHaveBeenCalledOnce();
-    expect(prompts.pending).toBeNull();
   });
 
-  it('Never and Not now record the answer and download nothing', async () => {
-    const port = fakePort();
-    const lsp = new LspStore(
-      () => port as unknown as LspPort,
-      () => {},
-      t,
-    );
-    const prompts = new LspPromptStore(() => port as unknown as LspPort, lsp);
-    await prompts.fileOpened('rust');
-    await prompts.answer('never', trusted);
-    expect(port.answerPrompt).toHaveBeenCalledWith('rust', 'never', null);
-    expect(port.install).not.toHaveBeenCalled();
-    // The manager answers ask: false from now on (it persists the answer).
-    port.prompt.mockResolvedValue(
-      ok({ language: 'rust', ask: false, server: server(), found: [], answer: 'never' }),
-    );
-    await prompts.fileOpened('rust');
-    expect(prompts.pending).toBeNull();
+  it('one that failed says why until the next action, one that was cancelled says nothing', async () => {
+    const { port, store } = setup();
+    await store.load();
+    port.install.mockResolvedValueOnce(err('hashMismatch', 'the file does not match its pinned hash'));
+    expect(await store.install('python', trusted)).toBe(false);
+    expect(store.failures.python).toEqual({
+      what: 'install',
+      reason: 'the file does not match its pinned hash',
+    });
+    port.install.mockResolvedValueOnce(err('cancelled', 'cancelled'));
+    expect(await store.install('python', trusted)).toBe(false);
+    expect(store.failures).toEqual({});
+    // Without words of its own, its code.
+    port.remove.mockResolvedValueOnce(err('busy', ''));
+    await store.remove('python', trusted);
+    expect(store.failures.python).toEqual({ what: 'remove', reason: 'busy' });
+    await store.remove('python', trusted);
+    expect(store.failures).toEqual({});
   });
 
-  it('closing it keeps quiet for the rest of the run without an answer', async () => {
-    const port = fakePort();
-    const prompts = new LspPromptStore(
-      () => port as unknown as LspPort,
-      new LspStore(
-        () => port as unknown as LspPort,
-        () => {},
-        t,
-      ),
-    );
-    await prompts.fileOpened('rust');
-    prompts.dismiss();
-    await prompts.fileOpened('rust');
-    expect(prompts.pending).toBeNull();
-    expect(port.prompt).toHaveBeenCalledOnce();
-    expect(port.answerPrompt).not.toHaveBeenCalled();
+  it('a switch moves at once and goes back when it could not be', async () => {
+    const { port, store } = setup(overview(installed));
+    await store.load();
+    const done = store.set('python', false, trusted);
+    expect(store.switching).toEqual({ python: false });
+    expect(await done).toBe(true);
+    expect(store.switching).toEqual({});
+    port.set.mockResolvedValueOnce(err('io', 'disk full'));
+    expect(await store.set('python', true, trusted)).toBe(false);
+    expect(store.failures.python).toEqual({ what: 'switch', reason: 'disk full' });
+    expect(store.language('python')?.on).toBe(false);
   });
 
-  it('names the server, licence and size', () => {
-    const p: LspPrompt = { language: 'rust', ask: true, server: server(), found: [], answer: null };
-    expect(promptTitle(t, p)).toBe(
-      'Install the Rust language server (rust-analyzer, MIT OR Apache-2.0, 17 MB)?',
+  it('says what could not be read, and reads it again', async () => {
+    const { port, store } = setup();
+    port.overview.mockResolvedValueOnce(err('io', 'the store is locked'));
+    await store.load();
+    expect(store.error?.message).toBe('the store is locked');
+    await store.load();
+    expect([store.error, store.language('python')?.id]).toEqual([null, 'python']);
+  });
+
+  it('tells who follows the languages what they were and are', async () => {
+    const { store } = setup();
+    const heard: [number, boolean | undefined][] = [];
+    const off = store.listen((before, now) =>
+      heard.push([before?.languages.length ?? 0, now.languages[0]?.on]),
     );
+    await store.load();
+    await store.install('python', trusted);
+    off();
+    await store.remove('python', trusted);
+    expect(heard).toEqual([
+      [0, false],
+      [1, true],
+    ]);
   });
 });
 
-describe('server rows', () => {
-  it('derives the status from install, progress, failure and update', () => {
-    const inst = { version: '1.0', origin: 'catalog', installedAt: 1, diskSize: 1, path: 'x', checks: [] };
-    expect(rowStatus(server()).kind).toBe('notInstalled');
-    expect(rowStatus(server({ available: false })).kind).toBe('unavailable');
-    expect(rowStatus(server({ installed: inst })).kind).toBe('installed');
-    expect(
-      rowStatus(
-        server({
-          installed: inst,
-          update: { kind: 'available', version: '1.1', verifiable: true, reason: null },
-        }),
-      ),
-    ).toEqual({ kind: 'update', version: '1.1', verifiable: true });
-    expect(rowStatus(server(), { phase: 'downloading', received: 25, total: 100 })).toEqual({
-      kind: 'progress',
-      phase: 'downloading',
-      percent: 25,
-    });
-    expect(statusText(t, { kind: 'progress', phase: 'downloading', percent: 25 })).toBe('Downloading 25%');
-    expect(rowStatus(server(), undefined, { kind: 'refused', code: 'x', message: 'boom' })).toEqual({
-      kind: 'failed',
-      message: 'boom',
-    });
-  });
+describe('an install nobody here follows', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
 
-  it('flags licences outside the list with the notice, before the download', () => {
-    expect(licenceNotice(t, server())).toBeNull();
-    const texlab = server({
-      name: 'TexLab',
-      licence: 'GPL-3.0-only',
-      licenceOnList: false,
-      sourceLabel: 'GitHub releases of latex-lsp/texlab',
-    });
-    expect(licenceNotice(t, texlab)).toBe(
-      'TexLab is licensed under GPL-3.0-only, which is not one of the licences Monolith itself ships under. It is downloaded from GitHub releases of latex-lsp/texlab and runs as a separate program.',
-    );
-    const bash = server({
-      name: 'Bash Language Server',
-      licence: 'MIT',
-      licenceOnList: false,
-      dependencyLicences: ['BlueOak-1.0.0'],
-    });
-    expect(licenceNotice(t, bash)).toContain('dependencies licensed under BlueOak-1.0.0');
-    expect(checksText(t, server({ verification: ['githubDigest', 'minisign'] }))).toBe(
-      'Verified with the pinned hash, GitHub’s digest, the publisher’s signature',
-    );
+  it('is looked at until it is over', async () => {
+    const { port, store } = setup(overview(language({ installing: true })));
+    await store.load();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(port.overview).toHaveBeenCalledTimes(2);
+    port.overview.mockResolvedValue(ok(overview(installed)));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.language('python')?.state).toBe('installed');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(port.overview).toHaveBeenCalledTimes(3);
   });
+});
 
-  it('formats sizes and language lists', () => {
+describe('names and sizes', () => {
+  it('are short', () => {
     expect(sizeLabel(18147240)).toBe('17 MB');
     expect(sizeLabel(4872862)).toBe('4.6 MB');
     expect(sizeLabel(523059)).toBe('511 KB');
-    expect(languageList(['c', 'cpp'])).toBe('C, C++');
-    expect(languageList(['html', 'css', 'scss', 'less', 'json', 'jsonc'])).toBe('HTML, CSS, SCSS +3');
+    expect(sizeLabel(12)).toBe('12 B');
+    expect(megabytes(4404019)).toBe('4.2');
+    expect([languageName('svelte'), languageName('go'), languageName('zig-like')]).toEqual([
+      'Svelte',
+      'Go',
+      'zig-like',
+    ]);
   });
 });
