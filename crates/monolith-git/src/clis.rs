@@ -126,12 +126,9 @@ impl Cli<'_> {
             }
             CliKind::Gitlab => vec!["auth", "login", "--hostname", host, if device { "--device" } else { "--web" }],
         };
-        let mut printed = String::new();
-        let mut told = false;
+        let mut printed = Printed::default();
         let mut hear = |bytes: &[u8]| {
-            printed.push_str(&String::from_utf8_lossy(bytes));
-            if !told && let Some(code) = read_code(&printed) {
-                told = true;
+            if let Some(code) = printed.hear(bytes) {
                 on_code(code);
             }
         };
@@ -141,7 +138,9 @@ impl Cli<'_> {
         }
         let out = self.git.execute(spec)?;
         let all = format!("{}\n{}", out.text(), out.stderr).to_ascii_lowercase();
-        if !told && let Some(code) = read_code(&out.text()) {
+        if !printed.told
+            && let Some(code) = read_code(&out.text())
+        {
             on_code(code);
         }
         if !out.success() {
@@ -205,6 +204,29 @@ impl Cli<'_> {
             CliKind::Github => "gh",
             CliKind::Gitlab => "glab",
         }
+    }
+}
+
+/// What a sign-in has printed so far, as it arrives in parts.
+#[derive(Default)]
+struct Printed {
+    bytes: Vec<u8>,
+    told: bool,
+}
+
+impl Printed {
+    /// Takes the next part; the code and its page the first time both are whole. A part may end
+    /// inside the code, its page's address or a character, so only what stands before the last
+    /// space or line end is read.
+    fn hear(&mut self, part: &[u8]) -> Option<Code> {
+        if self.told {
+            return None;
+        }
+        self.bytes.extend_from_slice(part);
+        let text = String::from_utf8_lossy(&self.bytes);
+        let code = read_code(&text[..text.rfind(char::is_whitespace)?])?;
+        self.told = true;
+        Some(code)
     }
 }
 
@@ -287,6 +309,27 @@ mod tests {
         assert_eq!(read_code(lab).map(|c| c.url), Some("https://gitlab.example.com/oauth/device".into()));
         assert_eq!(read_code("! First copy your one-time code: 1A2B-3C4D\n"), None, "no page yet");
         assert_eq!(read_code("Opening https://x in your browser"), None);
+    }
+
+    #[test]
+    fn a_code_is_told_once_when_its_words_have_arrived_whole() {
+        let said = "! First copy your one\u{2011}time code: 1A2B-3C4D\nOpen this URL to continue in your web browser: https://github.com/login/device\n";
+        let whole = Code { code: "1A2B-3C4D".into(), url: "https://github.com/login/device".into() };
+        let said = said.as_bytes();
+        // In two parts cut anywhere: inside the code, the address and a character too.
+        for cut in 1..said.len() {
+            let mut printed = Printed::default();
+            let told: Vec<Code> = [&said[..cut], &said[cut..]].into_iter().filter_map(|p| printed.hear(p)).collect();
+            assert_eq!(told, std::slice::from_ref(&whole), "cut at {cut}");
+        }
+        // A byte at a time.
+        let mut printed = Printed::default();
+        let told: Vec<Code> = said.chunks(1).filter_map(|p| printed.hear(p)).collect();
+        assert_eq!(told, [whole]);
+        // Nothing before the address ends.
+        let mut printed = Printed::default();
+        assert_eq!(printed.hear(b"Your device code: ABCD-EFGH\nVisit https://gitlab.example.com/oauth/dev"), None);
+        assert_eq!(printed.hear(b"ice.\n").map(|c| c.url), Some("https://gitlab.example.com/oauth/device".into()));
     }
 
     #[test]
