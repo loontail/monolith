@@ -463,6 +463,11 @@ struct Proc {
     /// the bridge becomes a card. It also means the launch passed `--plugin-dir`, so the
     /// bridge entry belongs in a live `enabledPlugins` map (W3-02b, L20).
     hook_route: bool,
+    /// The folder it works in, and what that folder's Git profile changed in its environment.
+    cwd: PathBuf,
+    tool_env: monolith_core::ToolEnvChange,
+    /// The profile asks for something else by now: the process ends when it may.
+    tool_env_changed: AtomicBool,
     /// The extension choices this process runs with (W3-02b): the launch's, then what a
     /// click applied live. A chat whose choices differ offers "Apply now".
     choices: Mutex<monolith_core::ExtensionChoices>,

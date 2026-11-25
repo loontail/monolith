@@ -532,6 +532,7 @@ impl ChatShared {
             policy,
             hook_route,
             checklist,
+            tool_env,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -582,6 +583,9 @@ impl ChatShared {
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
             hook_route,
+            cwd: cwd.clone(),
+            tool_env,
+            tool_env_changed: AtomicBool::new(false),
             choices: Mutex::new(choices.clone()),
             fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
             fork_checked: AtomicBool::new(false),
@@ -889,6 +893,9 @@ impl ChatShared {
             let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
             consider(Timestamp(st.last_activity.0.saturating_add(ms)));
         }
+        if proc.tool_env_changed.load(Ordering::Acquire) && facts.may_close() {
+            consider(now());
+        }
         for t in &st.schedule {
             consider(*t);
         }
@@ -952,6 +959,16 @@ impl ChatShared {
         });
     }
 
+    /// Closes the input of a chat that may close, once; the next message resumes it.
+    fn idle_exit(&self, proc: &Arc<Proc>, why: &str) -> Option<Event> {
+        if proc.idle_exit.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        tracing::info!(session = %self.id, why, "closing an idle chat's stdin");
+        self.close_input(proc, self.options.stop_grace);
+        Some(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})))
+    }
+
     pub(super) async fn on_timer(&self, proc: &Arc<Proc>) {
         self.timer_wakeups.fetch_add(1, Ordering::Relaxed);
         let ts = now();
@@ -986,6 +1003,15 @@ impl ChatShared {
             drop(st);
             out.push(event);
         }
+        if proc.tool_env_changed.load(Ordering::Acquire) {
+            let close = {
+                let st = lock(&self.state);
+                self.close_facts(&st, proc).may_close()
+            };
+            if close {
+                out.extend(self.idle_exit(proc, "the folder's Git profile changed"));
+            }
+        }
         if let Some(idle) = self.options.chat_idle_exit {
             let (close, held) = {
                 let mut st = lock(&self.state);
@@ -998,10 +1024,8 @@ impl ChatShared {
                 });
                 (facts.may_close() && past, held)
             };
-            if close && !proc.idle_exit.swap(true, Ordering::AcqRel) {
-                tracing::info!(session = %self.id, "idle ceiling: closing stdin");
-                self.close_input(proc, self.options.stop_grace);
-                out.push(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})));
+            if close {
+                out.extend(self.idle_exit(proc, "idle ceiling"));
             }
             if let Some((reasons, until)) = held {
                 // Extending the ceiling writes nothing; the chat says why it stays open.
@@ -1451,6 +1475,26 @@ impl ChatSession {
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
         self.shared.close_input(&proc, self.shared.options.stop_grace);
         true
+    }
+
+    /// The user's click on a Git profile may have changed what the programs of this chat's folder
+    /// get (docs/design/redesign/git-profiles.md 6.14). A process started with something else
+    /// ends like an idle one: at once when the close predicate holds, else after its turn. The
+    /// next message resumes it.
+    pub async fn follow_tool_env(&self, by: &UserAction) {
+        let _one = self.shared.launch_lock.lock().await;
+        let Some(proc) = self.shared.current() else { return };
+        let changed = self.shared.adapter.tool_env_of(&proc.cwd) != proc.tool_env;
+        proc.tool_env_changed.store(changed, Ordering::Release);
+        let close = changed && {
+            let st = lock(&self.shared.state);
+            self.shared.close_facts(&st, &proc).may_close()
+        };
+        if close {
+            tracing::info!(session = %self.id, by = by.command(), "a Git profile's click ends an idle chat's process");
+            let ended = self.shared.idle_exit(&proc, "the folder's Git profile changed");
+            self.shared.publish(ended.into_iter().collect());
+        }
     }
 
     /// App exit (BT-15, [`end_all`]): stdin closes (nothing is written); with `by`, the
