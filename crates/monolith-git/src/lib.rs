@@ -32,7 +32,7 @@
 //! change nothing when they refuse.
 //! - [`index`] (stage, unstage, restore), [`patch`] (lines), [`commit`], [`branch`] (and tags),
 //!   [`sequence`] (merge, rebase, cherry-pick, revert, reset, conflicts), [`stash`], [`remotes`],
-//!   [`worktree`].
+//!   [`worktree`]; [`net`] what reaches a remote (fetch, pull, push, clone, submodules).
 //! - [`snapshot`] keeps files as they are before something replaces them; [`undo`] takes
 //!   operations back.
 //!
@@ -77,6 +77,7 @@ pub mod lfs;
 pub mod links;
 pub mod location;
 pub mod locks;
+pub mod net;
 pub mod patch;
 pub mod porcelain;
 pub mod ports;
