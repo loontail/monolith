@@ -82,16 +82,15 @@
 
   function enter(e: Event) {
     e.preventDefault();
-    const first = focusables(body)[0];
-    const last = focusables(footer).at(-1);
     const target =
-      initialFocus === 'safe'
-        ? safe()
+      initialFocus === 'first'
+        ? focusables(body)[0]
         : initialFocus === 'primary'
           ? // Until it settled the action cannot have the focus.
-            (last ?? safe())
-          : (first ?? (kind === 'alert' ? safe() : last));
-    (target ?? content)?.focus({ preventScroll: true });
+            focusables(footer).at(-1)
+          : undefined;
+    // Where nothing else is asked for, Enter answers no.
+    (target ?? safe() ?? content)?.focus({ preventScroll: true });
   }
 
   function leave(e: Event) {

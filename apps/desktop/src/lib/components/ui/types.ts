@@ -576,7 +576,10 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
-  /** The first control, the safe button (`data-safe`, else the footer's first), or its last. */
+  /**
+   * The first control of the content; the safe button (`data-safe`, else the footer's first), also
+   * where the content has no control; or the footer's last.
+   */
   initialFocus?: 'first' | 'safe' | 'primary';
   /** Nothing closes it. */
   busy?: boolean;

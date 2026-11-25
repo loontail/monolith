@@ -8,7 +8,7 @@
 
   type Props = {
     log: (what: string) => void;
-    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'alert' | 'top';
+    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top';
     busy?: boolean;
     open?: boolean;
   };
