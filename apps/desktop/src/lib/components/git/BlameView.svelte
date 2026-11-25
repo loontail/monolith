@@ -1,0 +1,285 @@
+<script lang="ts">
+  // Who wrote each line last (docs/design/redesign/git.md 2.7, files-editor.md 2.10): the saved file's text
+  // (or the text at a commit) with a 104 px cell before the numbers that says "Sam 3 d" on the first line of
+  // each run; lines that are not committed have none. Its card comes on hover after 300 ms, on focus, or on
+  // a click, which puts the focus into it. Only the lines on screen are drawn.
+  import { untrack } from 'svelte';
+  import { EmptyState, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { git } from '$lib/git';
+  import { gitApi, type BlameCommit, type BlameView as Blame, type GitError } from '$lib/git/api';
+  import { blameLines, decodeBlob, textLines, whoOf, type BlameLine } from '$lib/git/blame';
+  import { errorOf } from '$lib/git/errors';
+  import { minute } from '$lib/git/minute.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { TabTarget } from '$lib/layout/strip';
+  import { parseOpenedText, workspace } from '$lib/workspace';
+  import { rootOf } from '$lib/workspace/roots';
+  import VisibleText from '../cards/VisibleText.svelte';
+  import BlameCard from './BlameCard.svelte';
+
+  interface Props {
+    repoId: string;
+    /** The file's path in the repository. */
+    path: string;
+    /** A commit: the file as it was there. Without it the saved file. */
+    rev?: string | null;
+    /** The file in a root: where the saved text is read. */
+    target?: TabTarget | null;
+    visible?: boolean;
+    /** Opens Edit at a line. */
+    onopen?: (line: number) => void;
+  }
+
+  let { repoId, path, rev = null, target = null, visible = true, onopen }: Props = $props();
+  const t = i18n.t;
+
+  /** The editor's own limit: a longer text has no Blame. */
+  const MAX_BYTES = 20 * 1024 * 1024;
+  const PAD = 10;
+  const MORE = 20;
+  const LATE_MS = 150;
+  const HOVER_MS = 300;
+
+  type Got =
+    | { kind: 'reading' }
+    | { kind: 'ok'; lines: BlameLine[] }
+    | { kind: 'said'; text: string }
+    | { kind: 'failed'; error: GitError };
+
+  let got = $state.raw<Got>({ kind: 'reading' });
+  let late = $state(false);
+  let turn = 0;
+
+  let repo = $derived(git.repo(repoId) ?? null);
+  $effect(() => {
+    if (visible && repo) return repo.look('panel');
+  });
+  $effect(() => {
+    if (visible) return minute.follow();
+  });
+
+  /** The saved text, or the text at the commit. */
+  async function readText(): Promise<{ ok: string } | { said: string } | { error: GitError }> {
+    if (rev !== null) {
+      const r = await gitApi.gitBlob(repoId, { kind: 'commit', id: rev, path });
+      if (r.status === 'error') return { error: r.error };
+      const text = decodeBlob(r.data);
+      return text === null ? { said: t('git.blame.binary') } : { ok: text };
+    }
+    const root = target ? await rootOf(target) : null;
+    if (!root || !target) return { error: { kind: 'notFound', code: 'gone', message: path } };
+    const r = await workspace.fsOpenText(root.id, target.path, null, MAX_BYTES);
+    if (r.status === 'error') {
+      if (r.error.code === 'binary') return { said: t('git.blame.binary') };
+      if (r.error.code === 'tooLarge') return { said: t('git.blame.long') };
+      return { error: r.error };
+    }
+    return { ok: parseOpenedText(r.data).text };
+  }
+
+  async function read(): Promise<void> {
+    const mine = ++turn;
+    const timer = setTimeout(() => {
+      if (mine === turn && got.kind === 'reading') late = true;
+    }, LATE_MS);
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [blame, text] = await Promise.all([
+          gitApi.gitBlame(repoId, path, rev).catch((e: unknown) => ({
+            status: 'error' as const,
+            error: errorOf(e),
+          })),
+          readText().catch((e: unknown) => ({ error: errorOf(e) })),
+        ]);
+        if (mine !== turn) return;
+        if (blame.status === 'error') {
+          if (blame.error.code === 'notTracked') got = { kind: 'said', text: t('git.blame.notTracked') };
+          else if (blame.error.code !== 'cancelled') got = { kind: 'failed', error: blame.error };
+          return;
+        }
+        if (blame.data.truncated) {
+          got = { kind: 'said', text: t('git.blame.long') };
+          return;
+        }
+        if ('said' in text) {
+          got = { kind: 'said', text: text.said };
+          return;
+        }
+        if ('error' in text) {
+          got = { kind: 'failed', error: text.error };
+          return;
+        }
+        const lines = textLines(text.ok);
+        // The file changed between the two reads: once more.
+        if (lines.length !== blame.data.lines.length && attempt === 0) continue;
+        got = { kind: 'ok', lines: blameLines(lines, blame.data as Blame) };
+        return;
+      }
+    } finally {
+      clearTimeout(timer);
+      if (mine === turn) late = false;
+    }
+  }
+
+  /** What makes the blame another: the commit, HEAD, and this file's entries in the state. */
+  let key = $derived.by(() => {
+    const entries = repo?.detail?.files.filter((e) => e.path === path) ?? [];
+    const head = repo?.detail?.brief.head.oid ?? '';
+    return `${rev ?? ''}|${head}|${entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join()}`;
+  });
+  let readKey: string | null = null;
+  let readPath: string | null = null;
+  $effect(() => {
+    const k = key;
+    const shown = visible;
+    const p = path;
+    untrack(() => {
+      if (p !== readPath) {
+        readPath = p;
+        got = { kind: 'reading' };
+        top = 0;
+        if (scroller) scroller.scrollTop = 0;
+      }
+      if (!shown || k === readKey) return;
+      readKey = k;
+      void read();
+    });
+  });
+  $effect(() => () => void turn++);
+
+  // ---- Lines on screen ----
+
+  let scroller = $state<HTMLElement>();
+  let lh = $state(21);
+  let top = $state(0);
+  let height = $state(600);
+  $effect(() => {
+    if (!scroller) return;
+    const value = parseFloat(getComputedStyle(scroller).getPropertyValue('--lh-code'));
+    if (value > 0) lh = value;
+  });
+  let lines = $derived(got.kind === 'ok' ? got.lines : []);
+  let from = $derived(Math.max(0, Math.floor((top - PAD) / lh) - MORE));
+  let to = $derived(Math.min(lines.length, Math.ceil((top + height) / lh) + MORE));
+  let digits = $derived(String(lines.length).length);
+  let widest = $derived(lines.reduce((n, l) => Math.max(n, l.text.length), 0));
+
+  function ondblclick(event: MouseEvent): void {
+    const el = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-line]') : null;
+    const line = Number(el?.dataset.line);
+    if (line > 0) onopen?.(line);
+  }
+
+  // ---- The card ----
+
+  let card = $state.raw<{ commit: BlameCommit; anchor: HTMLElement; focus: boolean } | null>(null);
+  let cardOpen = $state(false);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+
+  function show(commit: BlameCommit, anchor: HTMLElement, focus: boolean): void {
+    stop();
+    card = { commit, anchor, focus };
+    cardOpen = true;
+  }
+
+  function soon(commit: BlameCommit, anchor: HTMLElement): void {
+    stop();
+    timer = setTimeout(() => show(commit, anchor, false), HOVER_MS);
+  }
+
+  function leave(): void {
+    stop();
+    // Room to reach the card.
+    timer = setTimeout(() => {
+      if (card && !card.focus) cardOpen = false;
+    }, HOVER_MS);
+  }
+
+  $effect(() => () => stop());
+</script>
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-blame={path}>
+  {#if got.kind === 'reading'}
+    {#if late}<div class="px-[18px] py-2.5">
+        <LoadingState scale="row" text={t('git.blame.reading')} />
+      </div>{/if}
+  {:else if got.kind === 'said'}
+    <div class="px-[18px] py-2.5"><EmptyState scale="row" text={got.text} /></div>
+  {:else if got.kind === 'failed'}
+    <div class="px-[18px] py-2.5">
+      <ErrorState
+        scale="row"
+        text={t('git.blame.failed', { reason: got.error.message })}
+        actions={[{ label: t('git.tryAgain'), onclick: () => void read() }]}
+      />
+    </div>
+  {:else}
+    <div
+      bind:this={scroller}
+      bind:clientHeight={height}
+      class="min-h-0 flex-1 overflow-auto font-mono text-code select-text"
+      style="--digits: max(24px, {digits}ch)"
+      onscroll={(e) => (top = e.currentTarget.scrollTop)}
+      {ondblclick}
+      role="group"
+      aria-label={t('git.blame.label', { file: visibleText(path) })}
+      data-git-blame-lines={lines.length}
+    >
+      <div
+        class="relative"
+        style="height: {lines.length * lh +
+          2 * PAD}px; width: max(100%, calc(174px + var(--digits) + {widest}ch))"
+      >
+        <div class="absolute inset-x-0" style="top: {PAD + from * lh}px">
+          {#each lines.slice(from, to) as line (line.line)}
+            <div
+              class="flex h-(--lh-code) items-center gap-2.5 px-[18px] whitespace-pre"
+              data-line={line.line}
+            >
+              {#if line.first && line.commit}
+                {@const commit = line.commit}
+                <Pressable
+                  inset
+                  class="w-[104px] shrink-0 truncate rounded-xs text-left font-sans text-label text-faint over:text-fg"
+                  onpointerenter={(e) => soon(commit, e.currentTarget)}
+                  onpointerleave={leave}
+                  onfocus={(e) => soon(commit, e.currentTarget)}
+                  onblur={leave}
+                  onclick={(e) => show(commit, e.currentTarget, true)}
+                  data-git-blame-who={commit.id}
+                >
+                  {whoOf(commit, minute.now)}
+                </Pressable>
+              {:else}
+                <span class="w-[104px] shrink-0"></span>
+              {/if}
+              <span
+                class="w-(--digits) shrink-0 text-right text-faint tabular-nums select-none"
+                aria-hidden="true"
+              >
+                {line.line}
+              </span>
+              <span class="text-fg"><VisibleText text={line.text} /></span>
+            </div>
+          {/each}
+        </div>
+      </div>
+    </div>
+  {/if}
+  {#if card}
+    <BlameCard
+      {repoId}
+      commit={card.commit}
+      anchor={card.anchor}
+      focus={card.focus}
+      bind:open={cardOpen}
+      onpointerenter={stop}
+      onpointerleave={leave}
+    />
+  {/if}
+</div>
