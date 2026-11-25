@@ -63,6 +63,13 @@ The attention store reads every chat's live events after the session store's sub
 
 After a webview reload, `sessions.attachRunning(app.sessions, layout.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`, `background`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
 
+## The Inbox (`components/inbox/InboxView.svelte`, AI-3)
+
+- **Needs you:** `needRows` (`lib/attention/inbox.ts`), the same list as the count: one row per chat, its oldest card, longest wait first. Line 1 says what it asks (`askText` in `lib/agents/words.ts`: "Run cargo test -p bridge?", a command cut at ` -- `, a pipe, `&&` or 60 characters; "Edit lib.rs?"; "Two questions about currency"; "Approve the plan?"; "<server> asks for your input"; "Needs you" while the card is not read), the whole of it as the tooltip, hidden characters as tokens. A click opens the chat at its card; nothing is answered here (brief §8.4).
+- **Running:** `runRows`, one row per chat whose mark is working, in the side bar's order, with its project, its tokens and its agents at the top level; a chat that also waits is under Needs you only, and a chat whose only work is a command or a watcher is not listed. A click opens the chat, or the chat with that agent in the Agents panel.
+- **Stop all** asks first with what it ends (each turn that runs and each agent, with their projects; `stopTargets`) and writes nothing before the click; then `sessions.stopAllRunning` interrupts each turn and stops each agent, children first. Background commands, watchers and schedules run on: a turn whose interrupt would end them (a process without `perTaskStopAffordance`) is kept and counts as refused.
+- Both groups always show: "Loading…" while the chats are read, "The chats did not load" with Try again, "No chat needs you", "Nothing is running". Up and Down move along all rows, Enter opens.
+
 ## Limit resets (`limits.rs`)
 
 The watch is in the core: a hidden window's timers are throttled, and it must outlive the page.
