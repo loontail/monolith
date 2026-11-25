@@ -166,7 +166,7 @@
   data-continue-dialog={asked?.target}
 >
   {#if from && to}
-    <div class="flex items-center gap-[13px] rounded-lg border border-line px-4 py-[13px]" data-continue-move>
+    <div class="flex items-center gap-[13px] rounded-md border border-line px-4 py-[13px]" data-continue-move>
       {@render side(from)}
       <ArrowRight size={20} class="mx-2.5 shrink-0 text-muted" />
       {@render side(to)}

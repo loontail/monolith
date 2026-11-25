@@ -41,10 +41,8 @@ function summary(s: MockSession): string {
       prompts.push(text);
       unanswered = text;
     }
-    if (e.kind.type === 'turnCompleted') {
-      unanswered = null;
-      answer = str(p?.lastAssistantMessage) ?? answer;
-    }
+    if (e.kind.type === 'agentText') answer = str(p?.text) ?? answer;
+    if (e.kind.type === 'turnCompleted') unanswered = null;
   }
   const parts: string[] = [];
   if (prompts[0]) parts.push(`Goal: ${sentence(prompts[0])}`);

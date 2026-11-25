@@ -48,15 +48,21 @@
   {#if divider.kind === 'compacted'}
     <Divider label={t('divider.compacted')} />
   {:else if divider.kind === 'moved'}
-    <div class="flex items-center gap-2">
-      <Divider
-        label={t('divider.moved', { account: divider.item.to, time: formatStamp(divider.item.at) })}
+    {@const words = t('divider.moved', { account: divider.item.to, time: formatStamp(divider.item.at) })}
+    {#if divider.item.undoable && onUndo}
+      <!-- While the move is unused: Undo after its words, between the lines. -->
+      <div
+        class="flex items-center gap-3.5 text-label text-muted before:h-px before:min-w-4 before:flex-1 before:bg-line after:h-px after:min-w-4 after:flex-1 after:bg-line"
         data-measure="chat-divider"
-      />
-      {#if divider.item.undoable && onUndo}
-        <Button variant="ghost" size="sm" onclick={onUndo} data-undo-move>{t('divider.undo')}</Button>
-      {/if}
-    </div>
+      >
+        <span class="min-w-0 text-center wrap-anywhere">{words}</span>
+        <Button variant="ghost" size="sm" onclick={onUndo} data-undo-move>
+          {t('divider.undo')}
+        </Button>
+      </div>
+    {:else}
+      <Divider label={words} data-measure="chat-divider" />
+    {/if}
   {:else if divider.kind === 'parent'}
     {#if divider.error !== null}
       <ErrorState scale="row" text={t('divider.failed', { title: divider.title, reason: divider.error })} />

@@ -188,7 +188,9 @@ pub async fn session_start(
                     started_at: ts,
                     profile_id: Some(profile.id.clone()),
                 }],
-                title: String::new(),
+                // A hand-off goes on with its source's work, under its name; any other chat is
+                // named by its first message.
+                title: fork.as_ref().map(|f| f.parent_title.clone()).unwrap_or_default(),
                 status: SessionStatus::Starting,
                 parent_session_id: fork.as_ref().map(|f| f.parent.clone()),
                 created_at: ts,

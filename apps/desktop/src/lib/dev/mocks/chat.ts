@@ -525,7 +525,8 @@ export const chat: MockArea = {
           id: `mnew${world.nextId()}`,
           projectId,
           profileId,
-          title: 'New chat',
+          // A hand-off goes on under its source's name.
+          title: source?.title ?? 'New chat',
           status: { state: 'starting' },
           minutesAgo: 0,
           ...(worktreeId ? { worktreeId } : {}),
