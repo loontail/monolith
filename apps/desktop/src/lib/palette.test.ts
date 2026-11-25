@@ -290,7 +290,7 @@ describe('the terminal', () => {
         selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
       };
       expect(terminalFindTheme(theme)).toEqual({ ...terminalTheme(theme), ...current });
-      const on = rgb(activeMatchBackground);
+      const on = rgb(activeMatchBackground as string);
       expect(contrast(rgb(current.selectionForeground), on)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(rgb(TOKENS[theme].fg), rgb(matchBackground as string))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(on, rgb(TOKENS[theme].side))).toBeGreaterThan(1.3);
