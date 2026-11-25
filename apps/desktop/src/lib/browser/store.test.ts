@@ -672,6 +672,31 @@ describe('what each identity keeps', () => {
     expect([store.keeps(work), store.clearing(work)]).toEqual([false, false]);
   });
 
+  it('what a site was given is read and forgotten; what cannot be read is not none', async () => {
+    const rule = { origin: 'https://x.example', feature: 'camera' as const, allow: true };
+    const gone = {
+      status: 'error' as const,
+      error: { kind: 'notFound' as const, code: 'gitProfileGone', message: 'x' },
+    };
+    let rules = [rule];
+    engine({
+      sites: async (identity) => (identity === work ? { status: 'ok', data: rules } : gone),
+      forgetSite: async (identity) => {
+        if (identity !== work) return gone;
+        rules = [];
+        return { status: 'ok', data: null };
+      },
+    });
+    const { store, notices } = make({ profiles: [HOME, WORK] });
+    expect(await store.sites(home)).toBeNull();
+    await store.forgetSite(home, rule);
+    expect(notices).toEqual(['gitProfileGone']);
+    expect(await store.sites(work)).toEqual([rule]);
+    await store.forgetSite(work, rule);
+    expect(await store.sites(work)).toEqual([]);
+    expect(notices).toHaveLength(1);
+  });
+
   it('settings that wait for pages to close are said to', async () => {
     engine();
     const { store } = make();
@@ -1055,9 +1080,10 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       'IdentityChip',
       'IdentityMark',
       'LocalWebChip',
+      'BrowserSettings',
     ]) {
       const text = read(`${name}.svelte`);
-      expect(text, name).not.toMatch(/webview2|@tauri-apps|commands\./iu);
+      expect(text, name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);
     }
   });
 });

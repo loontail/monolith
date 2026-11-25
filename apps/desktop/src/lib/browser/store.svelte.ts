@@ -32,7 +32,7 @@ import {
   type SearchEngine,
   type TabInfo,
 } from './model';
-import { browserPort, type Answer, type BrowserResult, type BrowserSettings } from './port';
+import { browserPort, type Answer, type BrowserResult, type BrowserSettings, type SiteRule } from './port';
 import type { BrowserProfile } from './profiles.svelte';
 
 /** What went wrong with a call, for the pane's own words. */
@@ -664,6 +664,17 @@ export class BrowserStore {
     const done = await this.#choose(browserPort().clearData(identity));
     this.#clearing.delete(key);
     return done;
+  }
+
+  /** What an identity's sites were given; null when it cannot be read. */
+  async sites(identity: Identity): Promise<SiteRule[] | null> {
+    const r = await browserPort().sites(identity);
+    return isError(r) ? null : r.data;
+  }
+
+  async forgetSite(identity: Identity, rule: SiteRule): Promise<void> {
+    const r = await browserPort().forgetSite(identity, rule.origin, rule.feature);
+    if (isError(r)) this.#deps.notify('info', r.error.code, r.error.message);
   }
 
   /** A choice about an identity: a failure is said, and what is now is read again. */

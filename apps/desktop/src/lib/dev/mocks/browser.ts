@@ -9,7 +9,8 @@
 // that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
 // Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
 // profile), `browser-stale` (open pages keep an old setting), `browser-slow` (the Git profiles are
-// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored).
+// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no
+// site answer read), `browser-unread` (the status cannot be read).
 
 import {
   identityKey,
@@ -259,8 +260,9 @@ function mockPort(world: MockWorld): BrowserPort {
 
   return {
     available: true,
-    status: async () =>
-      ok({
+    status: async () => {
+      if (flags.has('browser-unread')) return refuse('browserFailed', 'the status cannot be read');
+      return ok({
         capabilities: {
           tabs: true,
           identities: true,
@@ -295,7 +297,8 @@ function mockPort(world: MockWorld): BrowserPort {
         stale: flags.has('browser-stale'),
         managed: { blockExternal: false, externalToolsOff: false },
         managedUnknown: false,
-      }),
+      });
+    },
     open: async (identity, address) => {
       if (flags.has('browser-guard'))
         return refuse(
@@ -392,7 +395,8 @@ function mockPort(world: MockWorld): BrowserPort {
       else kept.delete(identityKey(identity));
       return ok(null);
     },
-    sites: async (identity) => ok(answers.get(identityKey(identity)) ?? []),
+    sites: async (identity) =>
+      flags.has('browser-refuse') ? full() : ok(answers.get(identityKey(identity)) ?? []),
     forgetSite: async (identity, origin, feature) => {
       const list = answers.get(identityKey(identity)) ?? [];
       answers.set(
@@ -434,7 +438,8 @@ export const browserMocks: MockArea = {
     'browser-none': 'no Git profile: only Private',
     'browser-stale': 'open pages keep a setting that was changed',
     'browser-slow': 'the Git profiles are read for a while; clearing takes its time',
-    'browser-refuse': 'no choice can be stored',
+    'browser-refuse': 'no choice can be stored, no site answer read',
+    'browser-unread': 'the status cannot be read',
     'browser-file': 'an HTML file of the project, offline',
     'browser-web': 'an HTML file with web access',
     'browser-error': 'a page that did not load',
