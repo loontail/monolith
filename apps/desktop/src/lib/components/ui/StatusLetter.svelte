@@ -24,6 +24,7 @@
   let { status, from, to, class: className, ...rest }: StatusLetterProps = $props();
 
   let look = $derived(LOOK[status]);
+  /** What a moved file says besides its letter's name: the tooltip and the description. */
   let moved = $derived(
     from === undefined ? '' : to === undefined ? from : i18n.t('ui.status.from', { from, to }),
   );
@@ -32,7 +33,7 @@
 <span
   role="img"
   aria-label={i18n.t(look.name)}
-  {...tipProps({ text: moved })}
+  {...moved === '' ? {} : { ...tipProps({ text: moved }), 'aria-description': moved }}
   {...rest}
   class={cn('inline-block w-3.5 shrink-0 text-center text-caption font-bold', look.color, className)}
   data-status={status}

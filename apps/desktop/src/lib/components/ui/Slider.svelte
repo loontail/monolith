@@ -1,6 +1,8 @@
 <script lang="ts">
   // A number between two others, where the result is seen while it moves (previews only). The
   // browser's own control: arrows, Page Up and Down, Home and End.
+  import { mergeProps } from 'bits-ui';
+  import { tick } from 'svelte';
   import { cn } from '$lib/utils';
   import type { SliderProps } from './types';
 
@@ -19,23 +21,26 @@
   /** How much of the way the thumb has gone, 0 to 1. */
   let part = $derived(max > min ? (Math.min(max, Math.max(min, value)) - min) / (max - min) : 0);
 
-  function set(event: Event & { currentTarget: HTMLInputElement }): void {
-    const next = event.currentTarget.valueAsNumber;
+  async function set(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    const input = event.currentTarget;
+    const next = input.valueAsNumber;
     if (onchange) onchange(next);
     else value = next;
+    // The browser moved the thumb already: it stands where the value is, also after a refusal.
+    await tick();
+    if (input.valueAsNumber !== value) input.value = String(value);
   }
 </script>
 
 <input
   aria-valuetext={format?.(value)}
-  {...rest}
+  {...mergeProps(rest, { oninput: set })}
   type="range"
   aria-label={label}
   {min}
   {max}
   {step}
   {value}
-  oninput={set}
   class={cn('slider h-6 w-32 min-w-0', className)}
   style:--part={part}
 />
@@ -49,6 +54,7 @@
     --empty: var(--selected);
     --thumb-ground: var(--primary);
     appearance: none;
+    border-radius: var(--radius-sm);
     background: none;
   }
   .slider::-webkit-slider-runnable-track {
