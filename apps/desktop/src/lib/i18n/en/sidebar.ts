@@ -3,9 +3,7 @@
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const sidebar = area(['sidebar.', 'project.'], {
-  'sidebar.newChat': 'New chat',
-
+export const sidebar = area(['project.'], {
   'project.missing': 'Folder not found',
   'project.reveal': 'Open in Explorer',
   'project.rename': 'Rename',
