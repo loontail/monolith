@@ -97,6 +97,15 @@ Found on the way: opened at a step by a key, the + menu gave the focus to the st
 | `pnpm -C apps/desktop exec vitest run` | 2145 pass |
 | `check.ps1` (full) on 2b76dd15 with the timeout | 12 of 12 passed (fmt, clippy, cargo-test, deny, lint, svelte-check, js-test, script-test, npm-licenses, gitleaks, scan-sensitive, plugin-validate) |
 
+### Integration on main 523bbb63 (GT-1b landed)
+
+GT-1b (Git's local operations) merged without a conflict. Both sides had changed `bindings.ts` and `docs/design/worktrees.md`: the regenerated bindings equal the merge, and the design keeps GT-1b's hooks and `worktree_create(…, hooks)` beside SH-2's header and side bar. No ADR or migration number is taken twice. GT-1b changed the desktop crate, so the full gate ran.
+
+| What | Result |
+|---|---|
+| `MONOLITH_UPDATE_BINDINGS=1 cargo test -p monolith-desktop bindings` | pass, no change |
+| `check.ps1` (full) on 66944bab | 12 of 12 passed; js-test 2146 and 92 pass |
+
 ## Deviations
 
 1. `SideRow` and `ProjectGroup` are `NavRow`, `ProjectRow`, `ChatRow` in the windowed `SideList`. Rows of the + menu are measured by a selector (`PickList.Item` has no `data-measure`).
