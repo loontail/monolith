@@ -26,7 +26,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsChangeBatch, RootInfo, WsScope } from '$lib/ipc/bindings';
-  import { targetId, type TabRef, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
   import { browser, layout, notices, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
@@ -52,7 +52,7 @@
     topmost,
   } from '$lib/workspace/tree';
   import IconButton from '../IconButton.svelte';
-  import type { ProjectViewProps } from '../layout/project-views';
+  import type { ProjectViewProps } from '../shell/panels/state.svelte';
   import RefusedFolder from './RefusedFolder.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();

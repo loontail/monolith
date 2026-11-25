@@ -20,7 +20,7 @@
   import { openTarget } from '$lib/workspace/open';
   import { hasSource, hasTree, isExecutable, viewerOf, type ViewerKind } from '$lib/workspace/preview';
   import { rootOf } from '$lib/workspace/roots';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import { VIEWERS, type ViewerModule } from './viewers/types';
 
   let { tab, visible }: TabViewProps = $props();

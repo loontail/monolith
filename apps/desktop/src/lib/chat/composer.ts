@@ -22,7 +22,7 @@ export interface KeyContext {
 }
 
 /**
- * Enter sends; Shift+Enter and Ctrl+J add a newline; Esc interrupts only while a turn
+ * Enter sends; Shift+Enter adds a newline; Esc interrupts only while a turn
  * runs. With the `/` menu open, arrows move, Enter or Tab picks, Esc closes it. Keys
  * during IME composition belong to the IME.
  */
@@ -39,7 +39,6 @@ export function composerKey(e: ComposerKeyLike, ctx: KeyContext): ComposerKey {
     if (e.ctrlKey) return null;
     return 'send';
   }
-  if (e.ctrlKey && !e.shiftKey && e.code === 'KeyJ') return 'newline';
   if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && ctx.working) return 'interrupt';
   return null;
 }

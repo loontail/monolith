@@ -6,21 +6,18 @@
   // found. Read-only, and it never offers another account (C5).
   import Landmark from '@lucide/svelte/icons/landmark';
   import * as Popover from '$lib/components/ui/popover/index.js';
-  import { composerProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keyNames, shown, tone } from '$lib/policy/model';
-  import { accounts, app, policy, settings, ui } from '$lib/stores';
+  import { accounts, app, layout, policy, settings } from '$lib/stores';
   import StatusButton from '../statusbar/StatusButton.svelte';
   import PolicyDetails from './PolicyDetails.svelte';
 
   const t = i18n.t;
-  let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
+  let chat = $derived(layout.chatId && layout.active.kind !== 'new' ? app.chat(layout.chatId) : undefined);
   let profileId = $derived(
     chat?.session.profileId ?? accounts.defaultView(settings.defaultProfile)?.profile.id ?? null,
   );
-  let projectId = $derived(
-    chat?.session.projectId ?? composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null,
-  );
+  let projectId = $derived(chat?.session.projectId ?? layout.projectId);
   $effect(() => {
     void policy.ensure(profileId, projectId);
   });

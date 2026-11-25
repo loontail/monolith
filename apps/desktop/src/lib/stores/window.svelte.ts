@@ -5,21 +5,29 @@ import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
 
 export class WindowStore {
   maximized = $state(false);
-  focused = $state(true);
+  /** The document has the focus. */
+  #document = $state(true);
+  /** A page in the browser pane has it: its window is the engine's own, inside this one. */
+  engineFocused = $state(false);
   /** The page is on screen (not minimized or hidden): open views may read (D1). */
   visible = $state(true);
   #window: Window | null = null;
 
+  /** The user is in this window: in its document or in a page of the browser pane. */
+  get focused(): boolean {
+    return this.#document || this.engineFocused;
+  }
+
   /** Follows maximize and focus changes; returns the cleanup. */
   init(): () => void {
     const cleanups: (() => void)[] = [];
-    const onFocus = () => (this.focused = true);
-    const onBlur = () => (this.focused = false);
+    const onFocus = () => (this.#document = true);
+    const onBlur = () => (this.#document = false);
     const onVisibility = () => (this.visible = document.visibilityState !== 'hidden');
     window.addEventListener('focus', onFocus);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
-    this.focused = document.hasFocus();
+    this.#document = document.hasFocus();
     onVisibility();
     cleanups.push(() => {
       window.removeEventListener('focus', onFocus);
@@ -45,7 +53,7 @@ export class WindowStore {
     // The OS window's focus (W3-11): WebView2 keeps the page's focus while the window is
     // minimized or another app is in front, so only the window's own events say it.
     this.#window
-      .onFocusChanged(({ payload }) => (this.focused = payload))
+      .onFocusChanged(({ payload }) => (this.#document = payload))
       .then((unlisten) => (disposed ? unlisten() : cleanups.push(unlisten)))
       .catch(() => {});
     return () => {

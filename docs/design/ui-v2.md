@@ -1,5 +1,7 @@
 # UI v2: review of the Phase 1 skeleton and the redesign spec
 
+Superseded by the redesign ([redesign/design-system.md](redesign/design-system.md), [redesign/shell.md](redesign/shell.md)). Kept for the review it records.
+
 Date: 2026-11-22. Status: accepted by the lead and in progress (task/p2-ui).
 
 The user asked for these changes:

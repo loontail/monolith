@@ -15,22 +15,22 @@
   import { baseName, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { WsScope } from '$lib/ipc/bindings';
-  import { CHAT_TAB } from '$lib/layout/tabs';
-  import { app, layout, sessions, ui } from '$lib/stores';
+  import { CHAT_TAB } from '$lib/layout/strip';
+  import { app, layout, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files, review } from '$lib/workspace/files';
   import { openTarget } from '$lib/workspace/open';
   import type { ReviewChange, ReviewFile, ReviewTurn } from '$lib/workspace/review';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import ReviewHunk from './ReviewHunk.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
 
   let chatId = $derived(
-    tab.chatId ?? (tab.target?.scope.kind === 'chat' ? tab.target.scope.id : null) ?? ui.chatId,
+    tab.chatId ?? (tab.target?.scope.kind === 'chat' ? tab.target.scope.id : null) ?? layout.chatId,
   );
   let live = $derived(chatId ? sessions.get(chatId) : undefined);
   let chat = $derived(chatId ? app.chat(chatId) : undefined);
@@ -91,7 +91,7 @@
     const list = review.takeComments(chatId);
     if (list.length === 0) return;
     sessions.editDraft(chatId, appendBlock(live.draft, commentsDraft(list, cwd)));
-    if (layout.pinnedChat === chatId || ui.chatId === chatId) layout.activate(CHAT_TAB);
+    if (layout.chatId === chatId) layout.activate(CHAT_TAB);
   }
 
   async function openFile(file: ReviewFile): Promise<void> {

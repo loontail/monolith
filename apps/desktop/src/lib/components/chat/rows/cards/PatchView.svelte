@@ -7,7 +7,7 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import { firstChangedLine, patchCounts, patchRows, type EditFacts, type Hunk } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import VisibleText from '../../../cards/VisibleText.svelte';

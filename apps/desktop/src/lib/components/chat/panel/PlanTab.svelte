@@ -14,7 +14,7 @@
   import Markdown from '../../markdown/Markdown.svelte';
   import { exportMarkdown, planFileName } from './plan';
   import PanelEmpty from './PanelEmpty.svelte';
-  import type { PanelTabProps } from './tabs';
+  import type { PanelTabProps } from '../../shell/panels/state.svelte';
 
   let { session }: PanelTabProps = $props();
   const t = i18n.t;

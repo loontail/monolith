@@ -23,7 +23,7 @@
 
   // A closed tab gives its frame back, and what its preview kept (W5-05).
   $effect(() => {
-    const open = new Set(Object.values(layout.sets).flatMap((set) => set.tabs.map((tab) => tab.id)));
+    const open = new Set(layout.tabs.map((tab) => tab.id));
     frames.sweep(open);
     previewTabs.sweep(open);
   });
