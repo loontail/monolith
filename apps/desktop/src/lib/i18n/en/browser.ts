@@ -50,6 +50,13 @@ export const browser = area(['browser.'], {
   'browser.start.body':
     'Pages run in a browser of their own, apart from Monolith and from your other browsers.',
 
+  'browser.find.title': 'Find in page',
+  'browser.find.count': '{active} of {count}',
+  'browser.find.none': 'No results',
+  'browser.find.next': 'Next',
+  'browser.find.previous': 'Previous',
+  'browser.find.close': 'Close',
+
   'browser.search.with': 'Search with',
   'browser.search.words': '“{words}”',
 
@@ -120,6 +127,12 @@ export const browser = area(['browser.'], {
   'browser.blocked.notification': 'Notification',
   'browser.blocked.screenCapture': 'Screen capture',
   'browser.blocked.saveAs': 'Saving',
+  'browser.blocked.sensors': 'Sensors',
+  'browser.blocked.fileAccess': 'File access',
+  'browser.blocked.localFonts': 'Fonts',
+  'browser.blocked.midi': 'MIDI',
+  'browser.blocked.windowPlacement': 'Window placement',
+  'browser.blocked.autoplay': 'Autoplay',
 
   'browser.reason.invalid': 'This is not an address.',
   'browser.reason.scheme': 'This kind of address does not open here.',
@@ -169,9 +182,6 @@ export const browser = area(['browser.'], {
 
   'browser.link.pane': 'Open in Monolith',
 
-  'browser.section': 'Browser',
-  'browser.section.body':
-    'The browser inside Monolith. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
   'browser.setting.search': 'Search with',
   'browser.setting.search.note': 'What you type and that is not an address goes there.',
   'browser.setting.search.ask': 'Ask',

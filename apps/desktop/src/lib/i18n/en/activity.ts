@@ -150,9 +150,8 @@ export const activity = area(['activity.'], {
   'activity.checklist.chip.hide': 'Hide Claude’s checklist',
   'activity.checklist.empty': 'Claude has not made a checklist in this chat yet.',
   'activity.checklist.off':
-    'Claude’s checklist is off for this account. Turn on “Show Claude’s checklist” in Settings › Accounts; it applies when a chat starts next.',
-  'activity.checklist.nextStart':
-    'Turned on for this account: Claude gets its checklist tools when this chat starts next.',
+    'The checklist is off. Turn it on in Settings › General; it applies when a chat starts next.',
+  'activity.checklist.nextStart': 'Turned on: the checklist tools come when this chat starts next.',
   'activity.checklist.openSettings': 'Settings',
   'activity.checklist.status.pending': 'to do',
   'activity.checklist.status.in_progress': 'in progress',

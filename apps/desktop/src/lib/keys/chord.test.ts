@@ -156,6 +156,15 @@ describe('chords of the browser’s engine', () => {
       const c = chord(text);
       expect(codeOfVirtualKey(engineChord(c)?.key ?? 0), text).toBe(c.code);
     }
+    // The browser pane's own, which nothing is bound to.
+    for (const [key, code] of [
+      [0x60, 'Numpad0'],
+      [0x6b, 'NumpadAdd'],
+      [0x6d, 'NumpadSubtract'],
+      [0xbb, 'Equal'],
+      [0xbd, 'Minus'],
+    ] as const)
+      expect([codeOfVirtualKey(key), parseChord(`Ctrl+${code}`)], code).toEqual([code, null]);
     // Nothing the page keeps comes back, and nothing unknown.
     for (const key of [0x08, 0x0d, 0x1b, 0x20, 0x2e, 0xbe, 0x7c, 0, 0xffff])
       expect(codeOfVirtualKey(key), String(key)).toBeNull();

@@ -26,7 +26,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R13 | Update check | No feed, no button. With `MONOLITH_UPDATE_FEED` at build time the drawn button appears |
 | R14 | Numbers | Functional counts in find and replace bars and destructive dialogs are allowed; nowhere else beyond the reference's list |
 | R15 | Design corrections | The DS corrections C1-C8 (contrast), card radius 8, "Show all" without a number are accepted. Settings group labels follow the pictures |
-| R16 | Archive after | 30 days on by default, with one notice and Undo; never an open, running, waiting or terminal-locked chat |
+| R16 | Void (R29). Was: archive after 30 days on by default | |
 | R17 | Settings, Projects | AS-4 builds the page, GP-4 its two cards |
 | R18 | Background command | Opens its own view in the Agents panel with live output and Stop |
 | R19 | Terminal | One shell per tab; split, rename, find, clear, kill and the tip go; a close mark on hover |
@@ -39,6 +39,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R26 | Data root and process names | Dev data `%LOCALAPPDATA%\Monolith-dev\<package>`; agents never touch another app's data or processes |
 | R27 | **Three separate kinds of profile** (user, 2026-11-25: "better make separate profiles: AI profiles, Git profiles and browser profiles") | AI accounts, Git profiles and browser profiles are independent: each has its own list, settings section, mark and choice per project, and none is derived from or linked to another. The rules are `browser.md` 0.1, which replaces every "identity by Git profile" in all specs. BP-1 builds the core, store, IPC, chip and rows; BR-3 draws the menu from it; BR-4 gives it its own settings section; GP-4 adds the row "Browser profile" to Settings › Projects. GP-1 and GP-3 have nothing to do with the browser: no `impl BrowserProfiles for GitIdentities`, no call of `retire` or `tabs_of`, no `browserTabs` in the remove plan; what is already written of it is deleted |
 | R28 | Nested repositories in ignored folders (gt-1a follow-up) | Discovery lists a repository inside a folder its parent ignores (a vendored clone, a `third_party` checkout), like any nested one. It still skips dependency and build folders by name (`node_modules`, `target`, `.venv`, `vendor/bundle`, `dist`, `build`, `out`) and keeps its depth and time caps. GT-2 builds it |
+| R29 | **No "Open in terminal", no automatic archive** (user, 2026-11-25: "remove Open in terminal; do not make the auto-archive either") | Wins over `chat.md` H13, 2.3, 2.14, 2.15, 6.4, 6.5, 6.6, 9, 10 and every other spec that names them. (1) A chat is never handed to its CLI in a terminal: no menu item, no "Open in the terminal" bar, no divider "Continued in the terminal", no `chat_terminal.rs`, `session_open_terminal`, `resume_command`, `CommandSpec`, `terminalResume` capability, `chatTerminals`, lock by a terminal. Today's teaser goes too: `components/accounts/{TerminalItem,TerminalDialog}.svelte`, `accounts.terminalCommand`, IPC `session_terminal_command`, `TerminalCommand`, `shell_commands`, `terminal_command`, "Continue in terminal…" and their strings, mocks and tests. (2) Chats are archived only by the user: Archive in the chat menu with its notice and Undo, Unarchive from the bar and the menu, as 2.15 says. No `chat.archiveAfterDays` key, no "Archive after" row in Settings, no `archive.rs` pass, no `sessions-archived` event, no "{n} chats older than 30 days were archived" notice. CH-4 builds what remains (header, menu with four items, manual archive with Undo) and deletes all of the above, also what AS-1 or another package already added (the key, its row, strings, bindings); nothing of it stays in the tree (grep) |
 
 ## 2. Packages
 
@@ -64,7 +65,7 @@ Every package: own worktree slot and branch `task/<id>`, implementer, fresh revi
 | ct-2 | CT-2 backend half (hook events) | pt-1, ai-1 |
 | gp-2 | GP-2 hosts, sign-ins, keys | gp-1 |
 | ch-1 | CH-1 transcript | ds-3, sh-2, pt-1, ai-1 |
-| ch-4 | CH-4 header, menu, terminal, archive | ch-1, sh-4, as-1, pt-1 |
+| ch-4 | CH-4 header, menu, manual archive (R29: no terminal, no automatic archive) | ch-1, sh-4, as-1, pt-1 |
 | ch-2 | CH-2 cards, records, plan | ch-1 |
 | ch-3 | CH-3 composer, pickers, queue, New chat | ch-1, as-2 |
 | ai-2 | AI-2 Agents panel | ai-1, sh-2, ch-1 |

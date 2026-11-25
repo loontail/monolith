@@ -126,6 +126,10 @@ pub struct AppInfo {
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,
+    /// This build can ask for a newer version (updates.rs).
+    pub update_feed: bool,
+    /// The licences of what ships with the app are beside it ([`folders::open_licenses`]).
+    pub licenses: bool,
 }
 
 /// One sidebar row (mirrors `monolith_store::SessionRow`, which has no specta derive).
@@ -174,6 +178,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- App shell (ipc/app.rs) ----
             app::app_info,
             app::settings_get,
+            app::settings_get_all,
             app::settings_set,
             app::list_profiles,
             app::list_sessions,
@@ -186,7 +191,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::projects::project_reveal,
             // ---- Folders and dialogs (ipc/folders.rs) ----
             folders::open_logs_folder,
+            folders::open_data_folder,
+            folders::open_licenses,
             folders::pick_folder,
+            // ---- Programs and updates (programs.rs, updates.rs) ----
+            crate::programs::programs_status,
+            crate::updates::app_update_check,
             // ---- Runtime (runtime.rs) ----
             crate::runtime::cli_status,
             crate::runtime::runtime_status,
@@ -198,7 +208,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::profiles::profile_adopt_default_detect,
             crate::profiles::profile_adopt_default,
             crate::profiles::profile_update,
-            crate::profiles::profile_set_feature,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
             // ---- Terminals (terminals.rs) ----
@@ -438,7 +447,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::browser_place,
             crate::browser::browser_focus,
             crate::browser::browser_set_chords,
+            crate::browser::browser_set_theme,
+            crate::browser::browser_check,
             crate::browser::pane::browser_answer,
+            crate::browser::pane::browser_find,
+            crate::browser::pane::browser_zoom,
             crate::browser::pane::browser_capture,
             crate::browser::pane::browser_suspend,
             crate::browser::pane::browser_dev_tools,
@@ -455,6 +468,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
+            crate::browser::servers::browser_local_servers,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
