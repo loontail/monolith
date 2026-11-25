@@ -21,7 +21,7 @@
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import Square from '@lucide/svelte/icons/square';
   import UserCheck from '@lucide/svelte/icons/user-check';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import {
     COMPOSER_MAX_LINES,
@@ -37,6 +37,7 @@
   import type { SlashCommand } from '$lib/chat/events';
   import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { modalOpen } from '$lib/keys/modal';
   import { cn } from '$lib/utils';
   import SlashMenu from './SlashMenu.svelte';
   import { draftProblem, NotText, readDraft } from '$lib/chat/drafts';
@@ -127,8 +128,15 @@
   let matches = $derived(listed.matches);
   let menu = $derived(query !== null && commands.length > 0);
 
+  // The box takes the focus when it comes, or comes back, and nothing else: what the focus handlers
+  // read while it moves (a tooltip's) is no reason to take it again. Behind a modal window or dialog it
+  // leaves the focus where that has it.
   $effect(() => {
-    if (autofocus && box && !disabled) box.focus();
+    if (!autofocus || !box || disabled) return;
+    const field = box;
+    untrack(() => {
+      if (!modalOpen()) field.focus();
+    });
   });
 
   // The `@` picker: open while the word at the caret starts with `@` (and no `/` menu).

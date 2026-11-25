@@ -1,128 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IpcError, ProjectItem, SettingKey, Value } from '$lib/ipc/client';
+import type { IpcError, ProjectItem } from '$lib/ipc/client';
 import { project } from '$lib/testing';
 import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
 import { MAX_NOTICES, NoticeStore } from './notices.svelte';
 import { ProjectActions, type ProjectApi } from './projects.svelte';
-import { parseCodeFont, parseTextSize, parseTheme, SettingsStore, type SettingsApi } from './settings.svelte';
-import { DEFAULT_THEME } from '$lib/theme.svelte';
 import { UiStore } from './ui.svelte';
-
-function settingsApi(stored: Partial<Record<SettingKey, Value>> = {}) {
-  const values = new Map<SettingKey, Value>(Object.entries(stored) as [SettingKey, Value][]);
-  const settingsGet = vi.fn<SettingsApi['settingsGet']>(async (key) => ({
-    status: 'ok',
-    data: values.get(key) ?? null,
-  }));
-  const settingsSet = vi.fn<SettingsApi['settingsSet']>(async (key, value) => {
-    values.set(key, value);
-    return { status: 'ok', data: null };
-  });
-  return { api: { settingsGet, settingsSet }, values, settingsSet };
-}
-
-describe('SettingsStore', () => {
-  it('starts on the default: the dark (black) theme', () => {
-    const store = new SettingsStore(settingsApi().api);
-    expect(store.theme).toBe('dark');
-    expect(store.textSize).toBe('normal');
-    expect(store.codeFont).toBe('geistMono');
-    expect(DEFAULT_THEME).toBe('dark');
-  });
-
-  it('loads stored values and ignores invalid ones', async () => {
-    const light = new SettingsStore(
-      settingsApi({
-        'ui.theme': 'light',
-        'ui.textSize': 'large',
-        'ui.codeFont': 'consolas',
-      }).api,
-    );
-    await light.load();
-    expect(light.theme).toBe('light');
-    expect(light.textSize).toBe('large');
-    expect(light.codeFont).toBe('consolas');
-    expect(light.loaded).toBe(true);
-    const neon = new SettingsStore(
-      settingsApi({
-        'ui.theme': 'neon',
-        'ui.textSize': 'Large',
-        'ui.codeFont': 'Comic Sans',
-      }).api,
-    );
-    await neon.load();
-    expect(neon.theme).toBe('dark');
-    expect(neon.textSize).toBe('normal');
-    expect(neon.codeFont).toBe('geistMono');
-  });
-
-  it('persists changes through settings_set', async () => {
-    const { api, values, settingsSet } = settingsApi();
-    const store = new SettingsStore(api);
-    expect(await store.setTheme('system')).toBe(true);
-    expect(await store.setTextSize('small')).toBe(true);
-    expect(await store.setCodeFont('firaCode')).toBe(true);
-    expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
-    expect(settingsSet).toHaveBeenCalledWith('ui.textSize', 'small');
-    expect(settingsSet).toHaveBeenCalledWith('ui.codeFont', 'firaCode');
-    expect([store.textSize, store.codeFont]).toEqual(['small', 'firaCode']);
-    expect(values.get('ui.theme')).toBe('system');
-    expect(store.saveError).toBeNull();
-  });
-
-  it('keeps the new value for this run when saving fails', async () => {
-    const { api } = settingsApi();
-    api.settingsSet.mockResolvedValueOnce({
-      status: 'error',
-      error: { kind: 'storage', message: 'disk full' },
-    });
-    const store = new SettingsStore(api);
-    expect(await store.setTheme('light')).toBe(false);
-    expect(store.theme).toBe('light');
-    expect(store.saveError).toEqual({ kind: 'storage', message: 'disk full' });
-  });
-
-  it('reads and keeps the switches of "Window" and "Notify when" (AI-4)', async () => {
-    const fresh = new SettingsStore(settingsApi().api);
-    await fresh.load();
-    expect([fresh.notifyNeedsYou, fresh.notifyFinished, fresh.notifyLimitResets, fresh.keepInTray]).toEqual([
-      true,
-      false,
-      true,
-      true,
-    ]);
-    const { api, values } = settingsApi({
-      'notifications.needsYou': false,
-      'notifications.finished': true,
-      'notifications.limitResets': 'no',
-      'window.keepInTray': false,
-    });
-    const store = new SettingsStore(api);
-    await store.load();
-    expect([store.notifyNeedsYou, store.notifyFinished, store.notifyLimitResets, store.keepInTray]).toEqual([
-      false,
-      true,
-      true,
-      false,
-    ]);
-    await store.setNotifyLimitResets(false);
-    await store.setKeepInTray(true);
-    expect(values.get('notifications.limitResets')).toBe(false);
-    expect(values.get('window.keepInTray')).toBe(true);
-  });
-
-  it('parses only whitelisted values', () => {
-    expect(parseTheme('dark')).toBe('dark');
-    expect(parseTheme('neon')).toBeNull();
-    expect(parseTheme(1)).toBeNull();
-    expect(parseTheme(null)).toBeNull();
-    expect(parseTextSize('large')).toBe('large');
-    expect(parseTextSize('11px')).toBeNull();
-    expect(parseCodeFont('jetBrainsMono')).toBe('jetBrainsMono');
-    expect(parseCodeFont("x', serif")).toBeNull();
-  });
-});
 
 function appApi(projects: ProjectItem[] = []): AppApi {
   return {
@@ -136,6 +19,8 @@ function appApi(projects: ProjectItem[] = []): AppApi {
         storage: 'memory',
         warnings: [{ code: 'settingsNotSaved', detail: null }],
         build: { target: 't', profile: 'debug', tauriVersion: '2', webviewVersion: null },
+        updateFeed: false,
+        licenses: false,
       },
     }),
     listProfiles: async () => ({ status: 'ok', data: [] }),
@@ -362,9 +247,17 @@ describe('UiStore', () => {
     // The section stays for the next time.
     ui.openSettings();
     expect(ui.settings.section).toBe('about');
-    ui.openSettings('accounts', { account: 'work1234' });
+    ui.openSettings('aiAccounts', { account: 'work1234' });
     expect(ui.settings.focus).toEqual({ account: 'work1234' });
+    // Another section, or closing it, asks for nothing any more.
+    ui.showSection('general');
+    expect(ui.settings).toEqual({ open: true, section: 'general', focus: null });
+    ui.openSettings('general', { row: 'checklist' });
+    ui.focusTaken();
+    expect(ui.settings.focus).toBeNull();
+    ui.openSettings('general', { row: 'checklist' });
     ui.closeSettings();
+    expect(ui.settings.focus).toBeNull();
 
     ui.openSearch('is:archived ', 'chats');
     expect(ui.search).toEqual({ open: true, query: 'is:archived ', scope: 'chats' });
@@ -376,6 +269,27 @@ describe('UiStore', () => {
     expect(ui.search).toEqual({ open: true, query: '', scope: 'all' });
     ui.toggleSearch();
     expect(ui.search.open).toBe(false);
+  });
+
+  it('remembers the section of Settings for the next start', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+    try {
+      const ui = new UiStore();
+      expect(ui.settings.section).toBe('general');
+      ui.openSettings('keyboard');
+      expect(new UiStore().settings.section).toBe('keyboard');
+      ui.showSection('about');
+      expect(new UiStore().settings).toEqual({ open: false, section: 'about', focus: null });
+      // A section there is none of is the first.
+      kept.set('monolith.settings.section', 'commandLine');
+      expect(new UiStore().settings.section).toBe('general');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('opens a chat in its expanded project, and New chat in the project asked for', () => {

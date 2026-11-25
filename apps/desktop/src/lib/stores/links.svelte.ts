@@ -16,6 +16,8 @@ export interface PendingLink {
   url: string;
   host: string;
   secure: boolean;
+  /** Monolith's browser may be offered: false for a page it refuses (an AI vendor's). */
+  pane: boolean;
 }
 
 export type LinkProblem = { kind: 'refused'; reason: LinkRefusal } | { kind: 'openFailed'; message: string };
@@ -34,8 +36,11 @@ export class LinkPrompt {
     this.#api = api;
   }
 
-  /** Shows the confirm dialog for a link, or the reason it cannot be opened. */
-  request(raw: string): boolean {
+  /**
+   * Shows the confirm dialog for a link, or the reason it cannot be opened. `pane: false`: the
+   * system browser only (a page Monolith's browser would refuse).
+   */
+  request(raw: string, options: { pane?: boolean } = {}): boolean {
     const check = checkExternalUrl(raw);
     if (!check.ok) {
       this.pending = null;
@@ -43,7 +48,7 @@ export class LinkPrompt {
       return false;
     }
     this.problem = null;
-    this.pending = { url: check.url, host: check.host, secure: check.secure };
+    this.pending = { url: check.url, host: check.host, secure: check.secure, pane: options.pane ?? true };
     return true;
   }
 
@@ -71,7 +76,7 @@ export class LinkPrompt {
   /** Opens exactly the address the dialog shows, in Monolith's browser. */
   confirmPane(): boolean {
     const link = this.pending;
-    if (!link || this.busy || !this.pane) return false;
+    if (!link || this.busy || !this.pane || !link.pane) return false;
     this.pending = null;
     this.problem = null;
     this.pane.open(link.url);

@@ -84,6 +84,17 @@
     if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
+  // Settings that could not be read are read once the core answers again (after a load, or a "Try
+  // again"), and the keys with them (accounts-settings.md 5.1).
+  $effect(() => {
+    if (!app.loaded || app.loading || app.unreachable || !settings.loaded || settings.known) return;
+    untrack(() => {
+      void settings.load().then(() => {
+        if (settings.known) void keymap.load();
+      });
+    });
+  });
+
   // The tabs as they were left (nothing of them loads before it shows), and from then on without
   // the chats and the projects that are gone.
   $effect(() => {

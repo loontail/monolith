@@ -15,6 +15,7 @@ import { workspace } from '$lib/workspace';
 import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 import type { OutlineItem } from './outline';
+import { pickedRoot } from './roots';
 
 export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'tooLarge';
 
@@ -271,8 +272,10 @@ export class FilesStore {
     return (await this.#roots.get(key)) ?? [];
   }
 
-  /** The root a tab target lies in (by its folder). */
+  /** The root a tab target lies in (by its folder), or the picked file it is. */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
+    const pick = pickedRoot(target);
+    if (pick) return pick;
     const find = (list: RootInfo[]) =>
       list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
     return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));

@@ -44,7 +44,7 @@ export const scenes = {
   'settings-window-blocked': mock('demo,autostart-blocked,notify-off', (page) => showLifetimeRows(page)),
   'settings-window-refused': mock('demo,autostart-refused,notify-unsupported', async (page) => {
     await showLifetimeRows(page);
-    await page.locator('[data-setting="open-with-windows"] [role="switch"]').click();
+    await page.locator('[data-setting-row="open-with-windows"] [role="switch"]').click();
     await pause(page, 300);
   }),
   'limit-notice': mock('demo,open:m1', async (page) => {
