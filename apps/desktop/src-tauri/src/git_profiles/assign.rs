@@ -80,9 +80,18 @@ impl Closed {
 
 /// A repository nothing was written into yet.
 pub(super) fn new_row(roots: &RepoRoots, profile: GitProfileId, source: AssignmentSource) -> GitRepoRow {
+    GitRepoRow { profile_id: Some(profile), ..row_of(roots, source) }
+}
+
+/// A repository the user gave git's own settings.
+pub(super) fn own_row(roots: &RepoRoots) -> GitRepoRow {
+    GitRepoRow { state: AssignmentState::Own, ..row_of(roots, AssignmentSource::User) }
+}
+
+fn row_of(roots: &RepoRoots, source: AssignmentSource) -> GitRepoRow {
     GitRepoRow {
         key: path_key(&roots.common_dir),
-        profile_id: Some(profile),
+        profile_id: None,
         state: AssignmentState::Pending,
         updated_at: now(),
         data: GitAssignment {
@@ -245,25 +254,57 @@ impl GitIdentities {
         self.adopt(git, c, act, row.data.source.clone());
     }
 
-    /// Takes everything Monolith wrote out of a repository and forgets it. Returns the keys
-    /// something else changed, which stay.
-    pub(super) fn release(&self, git: &Git, row: &GitRepoRow) -> Result<Vec<String>, SettingsError> {
-        let scratch = self.paths.git();
+    /// Takes everything Monolith wrote out of a repository, as its row is while nobody else
+    /// writes the settings; `row` is the repository as the caller saw it. `then`: what is kept of
+    /// it afterwards, the user's choice of git's own settings, which takes out whatever profile
+    /// it has. Without one only `row`'s profile goes, and the repository is forgotten; one that
+    /// has another by now is left alone. Returns the keys something else changed, which stay.
+    pub(super) fn release(
+        &self,
+        git: &Git,
+        row: &GitRepoRow,
+        then: Option<&GitRepoRow>,
+    ) -> Result<Vec<String>, SettingsError> {
         let held = RepoRoots {
             top_level: row.data.top_level.clone(),
             git_dir: row.data.common_dir.clone(),
             common_dir: row.data.common_dir.clone(),
         };
         let Some(_held) = self.hold(&held) else { return Err(SettingsError::Locked) };
+        let fresh = match self.store.database().and_then(|db| db.git_repo(&row.key)) {
+            Ok(fresh) => fresh,
+            Err(e) => {
+                tracing::warn!(error = %e, "the profile of a repository cannot be read again");
+                Some(row.clone())
+            }
+        };
+        let same =
+            |r: &GitRepoRow| then.is_some() || r.profile_id == row.profile_id && r.data.source == row.data.source;
+        let kept = match fresh.filter(|r| r.state.assigned()) {
+            Some(fresh) if same(&fresh) => self.undo(git, &fresh)?,
+            Some(_) => return Ok(Vec::new()),
+            None => Vec::new(),
+        };
+        match then {
+            Some(then) => {
+                if let Err(e) = self.store.database().and_then(|db| db.upsert_git_repo(then)) {
+                    tracing::warn!(error = %e, "the choice of git's own settings cannot be kept");
+                }
+            }
+            None => self.forget(&row.key),
+        }
+        Ok(kept)
+    }
+
+    /// Puts back what was there before Monolith wrote into the settings.
+    fn undo(&self, git: &Git, row: &GitRepoRow) -> Result<Vec<String>, SettingsError> {
+        let scratch = self.paths.git();
         std::fs::create_dir_all(&scratch).map_err(|_| SettingsError::ReadOnly)?;
         let mut last = SettingsError::Changed;
         for _ in 0..ATTEMPTS {
             let edit = git.plan_undo(&row.data.common_dir, &scratch, &row.data.written, row.data.next.as_ref())?;
             match edit.commit() {
-                Ok(()) => {
-                    self.forget(&row.key);
-                    return Ok(edit.kept);
-                }
+                Ok(()) => return Ok(edit.kept),
                 Err(SettingsError::Changed) => last = SettingsError::Changed,
                 Err(e) => return Err(e),
             }
@@ -368,7 +409,7 @@ impl GitIdentities {
                 code: code.map(str::to_string),
             };
             let Some(git) = git else { return Some(kept(Vec::new(), Some("gitMissing"))) };
-            match self.release(git, row) {
+            match self.release(git, row, None) {
                 Ok(keys) if keys.is_empty() => None,
                 Ok(keys) => Some(kept(keys, None)),
                 // Nothing of it is there any more.
@@ -416,7 +457,8 @@ impl GitIdentities {
         let top = path_key(&c.roots.common_dir);
         let give = |sub: &Arc<Checkout>| -> Option<String> {
             let key = path_key(&sub.roots.common_dir);
-            let row = self.row(&key).filter(|r| r.state.assigned());
+            // Git's own settings the user chose for it are a choice of its own too.
+            let row = self.row(&key).filter(|r| r.state != AssignmentState::Seen);
             let inherited = row.as_ref().is_some_and(|r| r.data.source == AssignmentSource::Superproject(top.clone()));
             let base = sub.config.without(&sub.roots, &written_in(row.as_ref(), sub));
             let own = base.entries().iter().any(|e| e.scope.is_repository() && e.key == "user.email");
@@ -440,7 +482,7 @@ impl GitIdentities {
         let Ok(db) = self.store.database() else { return (keys, kept) };
         let of_it = AssignmentSource::Superproject(key.to_string());
         for row in db.git_repo_rows().unwrap_or_default().into_iter().filter(|r| r.data.source == of_it) {
-            match self.release(git, &row) {
+            match self.release(git, &row, None) {
                 Ok(stayed) => {
                     kept.extend(stayed);
                     keys.push(row.key);

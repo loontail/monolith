@@ -206,7 +206,11 @@ fn a_pick_writes_the_profiles_keys_and_gits_own_settings_gives_the_file_back() {
     assert!(back.kept.is_empty());
     assert_eq!((back.identity.source, back.identity.email.as_str()), (IdentitySource::Own, "mine@example.invalid"));
     assert_eq!(f.config(&f.repo), before);
-    assert!(f.row_of(&f.repo).is_none());
+    let chosen = f.row_of(&f.repo).unwrap();
+    assert_eq!(
+        (chosen.state, chosen.profile_id, chosen.data.written),
+        (AssignmentState::Own, None, Default::default())
+    );
     assert!(std::fs::read_dir(f.rt.adapter.config().paths.git()).unwrap().flatten().all(|e| e.path().is_dir()));
     // Once more is no error.
     f.own(&id).unwrap();
@@ -450,6 +454,62 @@ fn a_pick_beside_another_write_of_the_settings_keeps_what_was_there_before() {
     assert_eq!((row.profile_id.as_ref(), &row.data.written), (Some(&one), &second.data.written));
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
+}
+
+#[test]
+fn what_is_taken_out_is_what_is_there_by_then() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let before = f.config(&f.repo);
+    let (one, two) = (add(&f, "one", "one@x.example", false), add(&f, "two", "two@x.example", false));
+    let git = f.rt.git.git(&f.rt).unwrap();
+    f.pick(&id, &one).unwrap();
+    let seen = f.row_of(&f.repo).unwrap();
+    f.pick(&id, &two).unwrap();
+    // The profile that goes has the repository no more: the other one stays, with its row.
+    assert!(f.ids().release(&git, &seen, None).unwrap().is_empty());
+    assert_eq!(f.row_of(&f.repo).unwrap().profile_id.as_ref(), Some(&two));
+    assert_eq!(f.git(&f.repo, &["config", "user.email"]), "two@x.example");
+    // Git's own settings from a copy of before anything was written: what is written by now goes.
+    let mut stale = seen;
+    stale.data.written = Default::default();
+    let own = super::assign::own_row(&git.checkout(&f.repo).unwrap().roots);
+    assert!(f.ids().release(&git, &stale, Some(&own)).unwrap().is_empty());
+    assert_eq!(f.config(&f.repo), before);
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+}
+
+#[test]
+fn gits_own_settings_stay_the_users_choice() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    // Git's own e-mail here is that of a profile of its own.
+    let work = add(&f, "work", "test@example.invalid", false);
+    f.connect(&work, HostKind::Github, "github.com");
+    f.git(&f.repo, &["remote", "add", "origin", "https://github.com/o/r"]);
+    f.list();
+    let was = f.who(&id);
+    assert_eq!((was.source, was.profile_id.as_ref()), (IdentitySource::Matched, Some(&work)));
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Seen);
+    let before = f.config(&f.repo);
+    let chosen = f.own(&id).unwrap();
+    assert_eq!((chosen.identity.source, chosen.identity.profile_id), (IdentitySource::Own, None));
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+    // Neither a commit nor a fetch of the app's gives it the profile.
+    f.app_commit(&id, "a.txt").unwrap();
+    assert!(f.process(&f.repo, ProcessUse::Network).unwrap().profile.is_none());
+    assert_eq!(f.config(&f.repo), before);
+    assert!(f.last(&f.repo).starts_with("Test <test@example.invalid>"));
+    f.list();
+    assert_eq!((f.who(&id).source, f.row_of(&f.repo).unwrap().state), (IdentitySource::Own, AssignmentState::Own));
+    assert_eq!(f.ids().for_folder(&f.repo), ToolEnvChange::default());
+    assert_eq!(f.listed(&work).used_by, 0);
+    // A pick is the user's choice too, and so is the way back.
+    f.pick(&id, &work).unwrap();
+    assert_eq!(f.who(&id).source, IdentitySource::Assigned);
+    f.own(&id).unwrap();
+    assert_eq!(f.config(&f.repo), before);
+    assert_eq!(f.who(&id).source, IdentitySource::Own);
 }
 
 #[test]
