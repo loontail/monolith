@@ -190,6 +190,7 @@ struct Tui {
     child: Child,
     stdin: Option<ChildStdin>,
     out: Arc<Mutex<Vec<u8>>>,
+    reader: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Tui {
@@ -200,7 +201,7 @@ impl Tui {
         let mut stdout = child.stdout.take().unwrap();
         let out = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&out);
-        std::thread::spawn(move || {
+        let reader = std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             while let Ok(n) = stdout.read(&mut buf) {
                 if n == 0 {
@@ -209,7 +210,7 @@ impl Tui {
                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
             }
         });
-        Tui { child, stdin, out }
+        Tui { child, stdin, out, reader: Some(reader) }
     }
 
     fn send(&mut self, s: &str) {
@@ -222,10 +223,14 @@ impl Tui {
         self.stdin = None;
     }
 
+    /// The exit code, once everything the process printed was read.
     fn wait(&mut self) -> i32 {
         let deadline = Instant::now() + WAIT;
         loop {
             if let Some(st) = self.child.try_wait().unwrap() {
+                if let Some(reader) = self.reader.take() {
+                    reader.join().unwrap();
+                }
                 return st.code().unwrap_or(-1);
             }
             if Instant::now() > deadline {
