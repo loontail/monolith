@@ -28,6 +28,14 @@
 //! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
 //!   a walk with no git process; [`remote_url`]: addresses, pure.
 //!
+//! **Identity** (docs/design/redesign/git-profiles.md; ADR 0029).
+//! - [`keys`]: what a Git profile writes into a repository's own settings, pure;
+//!   [`settings_file`] writes it there and takes it out again, byte for byte.
+//! - [`identity`]: what the app's own runs get, whatever those settings say; [`risky`]: what the
+//!   settings would make git run or where they would send a push.
+//! - [`hosts`]: which of a profile's hosts a remote is on; [`tools`]: the programs that sign in,
+//!   connect and sign.
+//!
 //! **Worktrees.** Their folder and names ([`location`]), the `.worktreeinclude` copies
 //! ([`includes`]), ports ([`ports`]). Removal ([`Git::worktree_remove`]) follows the checks the
 //! caller ran first; junctions and directory symlinks inside the worktree are removed as links
@@ -46,9 +54,11 @@ pub mod discover;
 pub mod errors;
 pub mod graph;
 pub mod history;
+pub mod hosts;
 pub mod identity;
 pub mod includes;
 pub mod invocation;
+pub mod keys;
 pub mod launch;
 pub mod lfs;
 pub mod links;
@@ -61,13 +71,16 @@ pub mod reach;
 pub mod refs;
 pub mod remote_url;
 mod repo;
+pub mod risky;
 mod run;
+pub mod settings_file;
 pub mod state;
 pub mod status;
 pub mod submodule;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod text;
+pub mod tools;
 mod upkeep;
 #[cfg(feature = "watch")]
 pub mod watch;
@@ -78,13 +91,18 @@ use std::path::{Path, PathBuf};
 pub use checkout::{Checkout, Probe};
 pub use config::{Config, ConfigEntry, ConfigScope};
 pub use errors::{FailureCode, GitError};
+pub use hosts::RemoteHost;
 pub use identity::{IdentityRefusal, NoIdentities, ProcessIdentities, ProcessIdentity, ProcessUse};
 pub use invocation::{Invocation, Kind, SCRUBBED_VARIABLES};
+pub use keys::ActAs;
 pub use porcelain::{Branch, BranchHeader, ChangedFile, FileChange, Status, SubmoduleState, WorktreeEntry};
+pub use risky::{RiskUse, RiskyKey};
 pub use run::{
     CancelToken, FolderRules, Git, GitVersion, HookConsent, LONG_READ_TIMEOUT, MAX_STDOUT, MIN_VERSION, READ_TIMEOUT,
     RunOut, RunSpec, WriteRun, locate, locate_in,
 };
+pub use settings_file::{SettingsEdit, SettingsError};
+pub use tools::Tools;
 pub use write::WriteOp;
 
 /// The hooks `git worktree add -b <branch> <path> <commit>` can run, in the order git
