@@ -67,7 +67,7 @@ A browser profile is a name, a colour and a data folder. The list is the user's,
 - **`browser_status.profiles`** is the list in its order (`id, label, color, keepData`), or null: not known now (the database is not open), so only Private opens and the folders are left alone.
 - **`browser-profiles-changed`** (app event, to every window, no payload): the list, or a project's choice, is another. The windows read both again.
 - **A project's choice** is the settings row `browser.projectProfile.<project id>`; it goes with the project and with the profile, each in the transaction that removes them.
-- **Removed:** the profile leaves the list with every project's choice of it, the windows hear of it, and then `BrowserState::retire(id)` closes its tabs, ends its browser and deletes its folder (the runtime's components too). What cannot be deleted then, or what a crash cut off, goes with the exit or the next start: the folder of a profile that is not listed is removed there (`Retention::Remove`).
+- **Removed:** the profile leaves the list with every project's choice of it, the windows hear of it and close its tabs in their strips (a tab of it that is reopened opens as a new tab of its project would), and then `BrowserState::retire(id)` closes its tabs, ends its browser and deletes its folder (the runtime's components too). What cannot be deleted then, or what a crash cut off, goes with the exit or the next start: the folder of a profile that is not listed is removed there (`Retention::Remove`).
 
 ### One at a time
 

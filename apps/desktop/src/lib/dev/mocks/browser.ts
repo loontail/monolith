@@ -367,6 +367,11 @@ function mockPort(world: MockWorld): BrowserPort {
           'browserGuard',
           'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; MONOLITH_DEV_CDP is on',
         );
+      // As the core: only Private and a listed profile open.
+      if (identity.kind === 'profile' && !profiles?.some((p) => p.id === identity.id))
+        return profiles
+          ? refuse('profileGone', 'there is no such browser profile')
+          : refuse('browserFailed', 'the database is not open');
       const to = typed(address ?? 'about:blank');
       return 'url' in to ? ok(open(identity, to.url)) : refuse(to.code, 'the address is blocked');
     },

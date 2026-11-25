@@ -211,9 +211,11 @@ export class BrowserStore {
   async refresh(): Promise<void> {
     const [status] = await Promise.all([this.#readStatus(), this.#readProjectProfiles()]);
     if (!status) return;
+    const before = this.status?.profiles;
     this.status = status;
     this.prompts = status.prompts;
     this.downloads = status.downloads;
+    this.#closeRemoved(before);
   }
 
   /** What is so now; nothing when it cannot be read, or an answer to a later call came first. */
@@ -353,6 +355,8 @@ export class BrowserStore {
     page.last = before?.last ?? null;
     void this.ensure().then(() => {
       if (!this.#has(page) || page.tab !== null || page.busy) return;
+      // Its profile was removed since it closed: it opens as a new tab of its project would.
+      if (!page.picked && this.profileGone(page.identity)) page.identity = this.defaultIdentity();
       if (page.target) void this.#startFile(page);
       else if (page.last) void this.go(tab.id, page.last);
       else if (!before && !page.picked) page.identity = this.defaultIdentity();
@@ -834,8 +838,29 @@ export class BrowserStore {
   async refreshChoices(): Promise<void> {
     const status = await this.#readStatus();
     if (!status) return;
+    const before = this.status?.profiles;
     const { profiles, settings, stale, refusals } = status;
     this.status = this.status ? { ...this.status, profiles, settings, stale, refusals } : status;
+    this.#closeRemoved(before);
+  }
+
+  /**
+   * The pages of the profiles that were listed `before` and are not now close: the profile was
+   * removed, here or in another window, and its sign-ins went with it (browser.md 0.1).
+   */
+  #closeRemoved(before: readonly BrowserProfile[] | null | undefined): void {
+    const now = this.status?.profiles;
+    if (!before || !now) return;
+    const gone = before.filter((p) => !now.some((q) => q.id === p.id)).map((p) => p.id);
+    for (const page of [...this.pages.values()]) {
+      if (page.identity.kind === 'profile' && gone.includes(page.identity.id))
+        this.#deps.layout.close(page.id);
+    }
+  }
+
+  /** A profile the list has not (any more). While the list is not known, none is known to be gone. */
+  profileGone(identity: Identity): boolean {
+    return identity.kind === 'profile' && !!this.status?.profiles && !this.profileOf(identity);
   }
 
   /** One change after the other: each starts from what the last one stored. */
