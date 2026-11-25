@@ -2,7 +2,8 @@
 // is edited, moved and removed, and what a click does not do.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Identity } from '$lib/browser/model';
 import {
   notConnectedBrowser,
   useBrowserPort,
@@ -11,9 +12,13 @@ import {
   type BrowserResult,
   type SiteRule,
 } from '$lib/browser/port';
+import { Page } from '$lib/browser/store.svelte';
 import { RING_COLORS } from '$lib/identity';
-import { browser } from '$lib/stores';
+import { browser, ui } from '$lib/stores';
 import BrowserProfiles from './BrowserProfiles.svelte';
+import BrowserSettings from './BrowserSettings.svelte';
+import IdentityChip from './IdentityChip.svelte';
+import PageState from './PageState.svelte';
 import SiteAnswers from './SiteAnswers.svelte';
 
 const ok = <T>(data: T): BrowserResult<T> => ({ status: 'ok', data });
@@ -29,6 +34,8 @@ let sites: Record<string, SiteRule[] | null>;
 let calls: string[];
 /** What the core says to a name. */
 let wrong: string | null;
+/** The status cannot be read. */
+let unread: boolean;
 
 const CAPABILITIES = {
   ...{ tabs: true, identities: true, inPrivate: true, localPages: true, capture: true, endsWithApp: true },
@@ -41,19 +48,21 @@ const port: BrowserPort = {
   ...notConnectedBrowser,
   available: true,
   status: async () =>
-    ok({
-      capabilities: CAPABILITIES,
-      refusals: [],
-      profiles: profiles && [...profiles],
-      tabs: [],
-      prompts: [],
-      downloads: [],
-      downloadsFolder: null,
-      settings: { smartScreen: false, componentUpdates: true, search: 'ask' as const },
-      stale: false,
-      managed: { blockExternal: false, externalToolsOff: false },
-      managedUnknown: false,
-    }),
+    unread
+      ? refused('browserFailed')
+      : ok({
+          capabilities: CAPABILITIES,
+          refusals: [],
+          profiles: profiles && [...profiles],
+          tabs: [],
+          prompts: [],
+          downloads: [],
+          downloadsFolder: null,
+          settings: { smartScreen: false, componentUpdates: true, search: 'ask' as const },
+          stale: false,
+          managed: { blockExternal: false, externalToolsOff: false },
+          managedUnknown: false,
+        }),
   projectProfiles: async () => ok([]),
   createProfile: async (label, color) => {
     calls.push(`create ${label} ${color}`);
@@ -149,6 +158,7 @@ beforeEach(() => {
   sites = {};
   calls = [];
   wrong = null;
+  unread = false;
   useBrowserPort(port);
 });
 afterEach(async () => {
@@ -294,13 +304,149 @@ describe('the list of browser profiles', () => {
   });
 
   it('says that they cannot be read, and reads them again', async () => {
-    profiles = null;
+    unread = true;
+    browser.status = null;
     await show(BrowserProfiles);
-    expect(text('[data-browser-unread]')).toEqual(['Could not be read. Try again']);
+    expect(text('[data-browser-unread]')).toEqual(['Could not be read Try again']);
     expect(all('[data-profile-add]')).toEqual([]);
+    unread = false;
     profiles = [WORK];
     await click('[data-browser-unread] button');
     expect(all('[data-profile-row]')).toHaveLength(1);
+  });
+
+  it('are not known without the database, and nothing offers to read them again', async () => {
+    profiles = null;
+    await show(BrowserProfiles);
+    expect(text('[data-browser-unknown]')).toEqual(['Not available without the database']);
+    expect(all('[data-browser-unknown] button, [data-browser-unread], [data-profile-add]')).toEqual([]);
+  });
+
+  it('hands the focus of a row that goes to the next one, and to "Add profile" at last', async () => {
+    profiles = [PERSONAL, WORK, { ...WORK, id: 'o', label: 'Open source' }];
+    await show(BrowserProfiles);
+    await pick('w', 'remove');
+    await click('[data-browser-confirm="remove"]');
+    expect(calls).toEqual(['remove w']);
+    expect((document.activeElement as HTMLElement).dataset.profileMenu).toBe('o');
+    // Gone in another window while its menu button has the focus: the one before takes it.
+    profiles = [PERSONAL];
+    await browser.refreshProfiles();
+    await settle();
+    expect((document.activeElement as HTMLElement).dataset.profileMenu).toBe('p');
+    profiles = [];
+    await browser.refreshProfiles();
+    await settle();
+    expect(document.activeElement).toBe(one('[data-profile-add]'));
+  });
+
+  it('breaks a long name in the question rather than push its buttons out', async () => {
+    profiles = [PERSONAL, { ...WORK, label: 'W'.repeat(40) }];
+    await show(BrowserProfiles);
+    await pick('w', 'remove');
+    const title = one('[role="alertdialog"] [data-slot="alert-dialog-title"]');
+    expect(title.textContent?.trim()).toBe(`Remove ${'W'.repeat(40)}?`);
+    expect(title.classList).toContain('wrap-anywhere');
+    expect(title.classList).toContain('min-w-0');
+  });
+});
+
+describe('the identity of a tab', () => {
+  async function chip(identity: Identity): Promise<Page> {
+    await browser.refresh();
+    const page = browser.page(browser.newTab(null, identity)) as Page;
+    mounted.push(mount(IdentityChip, { target: document.body, props: { page } }));
+    await settle();
+    return page;
+  }
+  async function openMenu(): Promise<HTMLElement[]> {
+    one('[data-browser-identity]').dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, cancelable: true }),
+    );
+    await settle();
+    return all('[data-browser-pick]');
+  }
+
+  it('is one of the profiles or Private, picked in a menu that only picks', async () => {
+    const page = await chip({ kind: 'profile', id: 'w' });
+    const button = one('[data-browser-identity]');
+    expect([button.dataset.tip, button.textContent?.trim()]).toEqual(['Signed in as', 'Work']);
+    expect(one('[data-browser-identity] [data-identity]').style.width).toBe('20px');
+    const rows = await openMenu();
+    const checked = (row: HTMLElement) => row.getAttribute('aria-checked');
+    expect(rows.map((row) => [row.getAttribute('role'), row.textContent?.trim(), checked(row)])).toEqual([
+      ['menuitemradio', 'Personal', 'false'],
+      ['menuitemradio', 'Work', 'true'],
+      ['menuitemradio', 'Private', 'false'],
+    ]);
+    // One check, on the one it has; no boxes.
+    expect(rows.map((row) => row.querySelectorAll('svg.lucide-check').length)).toEqual([0, 1, 0]);
+    expect(all('[data-browser-pick] [data-identity]').map((mark) => mark.style.width)).toEqual([
+      '24px',
+      '24px',
+    ]);
+    expect(all('[role="menuitemcheckbox"]')).toEqual([]);
+    // The one it has is no pick.
+    rows[1]?.click();
+    await settle();
+    expect(page.identity).toEqual({ kind: 'profile', id: 'w' });
+    (await openMenu())[0]?.click();
+    await settle();
+    expect([page.identity, page.picked]).toEqual([{ kind: 'profile', id: 'p' }, true]);
+    expect((await openMenu()).map((row) => row.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it('opens the settings at the profiles', async () => {
+    await chip({ kind: 'private' });
+    await openMenu();
+    await click('[data-browser-manage]');
+    expect([ui.settings.open, ui.settings.section, ui.settings.focus]).toEqual([
+      true,
+      'browser',
+      { row: 'browserProfiles' },
+    ]);
+    const shown = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    await show(BrowserSettings);
+    expect(shown.mock.contexts.map((el) => (el as HTMLElement).textContent?.trim())).toEqual([
+      'Browser profiles',
+    ]);
+    expect(ui.settings.focus).toBeNull();
+    shown.mockRestore();
+    ui.closeSettings();
+  });
+});
+
+describe('a page whose profile is gone', () => {
+  async function state(page: Page): Promise<void> {
+    await browser.refresh();
+    mounted.push(mount(PageState, { target: document.body, props: { page } }));
+    await settle();
+  }
+  function made(id: string, set: (page: Page) => void): Page {
+    const page = new Page('browser:x', { kind: 'profile', id }, null);
+    page.last = 'https://example.org/';
+    set(page);
+    return page;
+  }
+
+  it('offers nothing that would open it as that profile again', async () => {
+    await state(made('gone', (p) => (p.error = { code: 'profileGone', message: 'x' })));
+    expect(text('[data-browser-state]')).toEqual(['This profile was removed.']);
+    await unmount(mounted.pop() as Record<string, unknown>);
+    await state(made('gone', (p) => (p.ended = 'host')));
+    expect([text('[data-browser-state]'), all('[data-browser-again]')]).toEqual([
+      ['This page was closed.'],
+      [],
+    ]);
+    await unmount(mounted.pop() as Record<string, unknown>);
+    // A profile that is there opens again.
+    await state(made('w', (p) => (p.ended = 'host')));
+    expect(text('[data-browser-again]')).toEqual(['Open again']);
   });
 });
 
@@ -348,17 +494,32 @@ describe('what sites were given', () => {
     await unmount(mounted.pop() as Record<string, unknown>);
     sites = { w: null };
     await show(SiteAnswers);
-    expect(text('[data-browser-unread]')).toEqual(['Could not be read. Try again']);
+    expect(text('[data-browser-unread]')).toEqual(['Could not be read Try again']);
     sites = {};
     await click('[data-browser-unread] button');
     expect(text('[data-browser-sites]')).toEqual(['None']);
-    // Nor while it is not known whose there are.
+    // Nor while it is not known whose there are: without the database nothing reads it.
     profiles = null;
     await browser.refreshProfiles();
     await settle();
-    expect(text('[data-browser-unread]')).toEqual(['Could not be read. Try again']);
+    expect(text('[data-browser-sites]')).toEqual(['Not available without the database']);
+    expect(all('[data-browser-sites] button')).toEqual([]);
     profiles = [WORK];
-    await click('[data-browser-unread] button');
+    await browser.refreshProfiles();
+    await settle();
     expect(text('[data-browser-sites]')).toEqual(['None']);
+  });
+
+  it('hands the focus of a Forget that goes to the next row, and to the list when none is left', async () => {
+    sites = { w: [rule('https://a.example'), rule('https://b.example')] };
+    await show(SiteAnswers);
+    const forget = (origin: string) => one(`[data-browser-site="${origin}"] button`);
+    expect(forget('https://a.example').className).toContain('size-[30px]');
+    forget('https://a.example').focus();
+    await click('[data-browser-site="https://a.example"] button');
+    expect(document.activeElement).toBe(forget('https://b.example'));
+    await click('[data-browser-site="https://b.example"] button');
+    expect(text('[data-browser-sites]')).toEqual(['None']);
+    expect(document.activeElement).toBe(one('[data-browser-sites]'));
   });
 });

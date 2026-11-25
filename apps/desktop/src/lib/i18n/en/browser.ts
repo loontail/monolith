@@ -181,7 +181,8 @@ export const browser = area(['browser.'], {
   'browser.setting.components': 'Component downloads',
   'browser.setting.components.note':
     'The browser engine fetches certificate, tracking-protection and media components from Microsoft. Off keeps it quiet, with older lists.',
-  'browser.setting.unread': 'Could not be read.',
+  'browser.setting.unread': 'Could not be read',
+  'browser.setting.noDatabase': 'Not available without the database',
   'browser.setting.stale': 'Open pages keep the old setting until they are closed.',
   'browser.profiles': 'Browser profiles',
   'browser.profiles.first': 'Default',
