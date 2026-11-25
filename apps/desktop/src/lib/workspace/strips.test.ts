@@ -18,6 +18,7 @@ const CALM: StripState = {
   name: 'main.rs',
   encoding: 'windows-1251',
   readOnlyRoot: false,
+  fileRoot: false,
   mode: 'edit',
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
@@ -57,6 +58,13 @@ describe('the strip', () => {
   it('says each thing of the table', () => {
     for (const [state, model] of TABLE) expect(strip(state)).toMatchObject(model);
     expect(strip({ readOnlyRoot: true })?.id).toBe('root');
+    // A root that is one file (a picked file, the app's licences) says so of the file.
+    expect(strip({ readOnlyRoot: true })?.text).toBe('file.strip.root');
+    expect(strip({ readOnlyRoot: true, fileRoot: true })).toMatchObject({
+      id: 'root',
+      text: 'file.strip.rootFile',
+      actions: [],
+    });
     expect(strip({ deleted: true })?.id).toBe('deleted');
     expect(strip({ conflict: 'changed', comparing: true })?.actions[0]).toBe('back');
   });

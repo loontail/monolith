@@ -102,6 +102,7 @@ export const editor = area(['file.', 'files.'], {
   'file.strip.managed': 'This file is managed on this computer and is read-only.',
   'file.strip.linked': 'This file is reached through a link, so it is read-only here.',
   'file.strip.root': 'This folder is read-only here.',
+  'file.strip.rootFile': 'This file is read-only here.',
   'file.strip.large': 'This file is over 20 MB and opens read-only.',
   'file.strip.unsaved': 'Unsaved edits are not shown.',
   'file.reason.inUse': 'another program holds it.',

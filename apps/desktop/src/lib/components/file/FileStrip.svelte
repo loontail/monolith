@@ -30,6 +30,7 @@
       name: doc.name,
       encoding: doc.meta?.encoding ?? '',
       readOnlyRoot: doc.root?.readOnly ?? false,
+      fileRoot: doc.root?.isFile ?? false,
       mode,
     }),
   );
