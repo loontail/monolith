@@ -14,8 +14,8 @@
 //! So the first instance waits on a named event ([`ShowEvent`], one per data root) and the second
 //! signals it ([`ask_to_show`]). The event carries nothing: whoever signals it can only show the
 //! window, and take the foreground only with a right Windows gave it (hard constraint 11). Where it
-//! does not exist (another logon session, an older build) the window is still looked for by its
-//! title ([`focus_main_window`]).
+//! does not exist (another logon session) the window is still looked for by its title
+//! ([`focus_main_window`]).
 //!
 //! **An instance that ends** takes some seconds (the chats get their grace, then shells, browser and
 //! language servers go) and has no window to show any more. It says so in the lock file

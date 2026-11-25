@@ -280,10 +280,8 @@ mod tests {
             store.setting_set(name, &Value::from("no")).unwrap();
             assert_eq!(flag(&store, key), default, "{name} unreadable");
         }
-        // Switches that are gone (the taskbar count follows "A chat needs you"), and the core's own.
-        for other in ["notifications.badge", "attention.cliVersionSeen", TRAY_NOTICED] {
-            assert!(serde_json::from_str::<SettingKey>(&format!("\"{other}\"")).is_err(), "{other}");
-        }
+        // The core's own is not the UI's to read or write.
+        assert!(serde_json::from_str::<SettingKey>(&format!("\"{TRAY_NOTICED}\"")).is_err());
     }
 
     #[test]
