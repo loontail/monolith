@@ -89,7 +89,7 @@ fn value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
 }
 
 /// An absolute local path (`X:\...`), not a UNC or device path.
-fn absolute_local(dir: &str) -> Option<PathBuf> {
+pub(crate) fn absolute_local(dir: &str) -> Option<PathBuf> {
     let d = dir.trim().trim_matches('"');
     let b = d.as_bytes();
     let ok = if cfg!(windows) {

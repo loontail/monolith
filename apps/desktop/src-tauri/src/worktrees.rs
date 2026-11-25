@@ -31,8 +31,8 @@ use monolith_adapter_claude::session::now;
 use monolith_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
 use monolith_git::location::{self, LOCATION};
 use monolith_git::{
-    Git, GitError, HookConsent, Probe, RepoRoots, WorktreeEntry, WriteRun, folder_within, includes, links, path_within,
-    ports, reach, same_folder, same_path,
+    Git, GitError, HookConsent, Probe, ProcessUse, RepoRoots, WorktreeEntry, WriteRun, folder_within, includes, links,
+    path_within, ports, reach, same_folder, same_path,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -140,7 +140,7 @@ fn operation<T>(
     run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
 ) -> Result<T, CommandError> {
     let repo = repo_id(repo);
-    rt.git.write(git, &Op { name, repo: &repo, roots, own_locks: false }, run)
+    rt.git.write(git, &Op { name, repo: &repo, roots, own_locks: false }, ProcessUse::Write, run)
 }
 
 /// The checkout a worktree is made from.
@@ -1381,8 +1381,9 @@ mod tests {
     impl monolith_git::ProcessIdentities for Nobody {
         fn process(
             &self,
+            _git: &Git,
             _repo: &RepoRoots,
-            _use: monolith_git::ProcessUse,
+            _use: ProcessUse,
         ) -> Result<monolith_git::ProcessIdentity, monolith_git::IdentityRefusal> {
             Err(monolith_git::IdentityRefusal::NoIdentity)
         }

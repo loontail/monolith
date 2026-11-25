@@ -45,6 +45,9 @@ const LOGGED_ENV_VALUES: &[&str] = &[
     // A worktree chat's ports (W2-11).
     "PORT",
     "MONOLITH_PORT_RANGE",
+    // Where the folder's Git profile has the tools of Git hosts keep what they know.
+    "GH_CONFIG_DIR",
+    "GLAB_CONFIG_DIR",
 ];
 
 fn main() -> ExitCode {
