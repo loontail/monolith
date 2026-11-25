@@ -1,6 +1,6 @@
 # GT-1b Git local operations, Undo and Redo, programs
 
-Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` merged. Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
+Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` (to 9148cf2) merged. Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
 
 ## What is built
 
@@ -17,8 +17,8 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` merg
 
 | What | Result |
 |---|---|
-| `check.ps1 -Fast` (after the last merge of main) | all PASS |
-| `cargo test` monolith-git, -workspace, -store, -desktop | all passed: git 254, desktop 470 (a gt-1a timing test failed once under the full suite's load; made robust, 7be0b74) |
+| `check.ps1 -Fast` (after the last merges) | all PASS |
+| `cargo test` monolith-git, -workspace, -store, -desktop (after the last merges) | git 257 of 258, desktop 477, workspace and store all; the one is gt-1a's peak of seven reads at once, missed once under load, passes alone 3 of 3. A gt-1a timing test was made robust (7be0b74) |
 | `pnpm -C apps/desktop test` (after the merge of DS-3) | 1965 and 92 passed |
 | Undo matrix: 32 operations (and a rebase, an outside commit, switch and merge, a first commit) from a work tree with a change, a staged file, a new file and CRLF; Undo gives back every byte of files, index, refs, stash list and HEAD, Redo the operation's result, Undo again | `git/tests/undo.rs` |
 | Line picks: 20 random files (CRLF, no final newline, non-UTF-8, autocrlf) stage, unstage block by block equal `git add`, discard equals the index | `patch.rs` |
@@ -47,3 +47,4 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3 landed) and `task/gp-1` merg
 - gt-2: the new view calls `git_op` with these needs and notes; then delete `legacy.rs`, `git_hooks`/`git_stage`/`git_unstage`/`git_commit`/`git_switch`/`git_branch_create`, `HookPlan`, `TrustScope`, `GitWrite`, `CommitDone` (bindings, ACL, `HookDialog`).
 - gt-3: the network rows answer `notBuilt` (`GitOp::network`); `OpNeed` network variants still carry their `expect(dead_code)`.
 - Lead: SH-1's Git tab and gt-1a's list shape needed the same fix main got at the gt-1a merge (4577cac, identical).
+- gt-1a: `run::tests::three_reads_of_a_folder_run_at_once…` counts a peak of concurrent processes and can miss it on a loaded machine.
