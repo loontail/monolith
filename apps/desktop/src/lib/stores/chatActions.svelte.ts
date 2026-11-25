@@ -105,9 +105,6 @@ export class ChatActionsStore {
   /** One action of the chat menu or the row's ⋯ menu, on the user's pick. */
   run(action: LifecycleActionId, id: SessionId): void {
     switch (action) {
-      case 'compact':
-        this.askCompact(id);
-        break;
       case 'recap':
         void this.recap(id);
         break;
@@ -220,7 +217,7 @@ export class ChatActionsStore {
     return chat ? this.#d.openFolder(chat) : false;
   }
 
-  /** Compact now…: opens the dialog; nothing is sent before its button. */
+  /** Context, Usage, "Compact now": opens the dialog; nothing is sent before its button. */
   askCompact(id: SessionId): void {
     this.compacting = { id, focus: '' };
   }

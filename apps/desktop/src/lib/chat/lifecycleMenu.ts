@@ -7,7 +7,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import { cliSessionId } from './lifecycle';
 
 export type LifecycleActionId =
-  'compact' | 'recap' | 'copyId' | 'openFolder' | 'export' | 'archive' | 'unarchive' | 'delete';
+  'recap' | 'copyId' | 'openFolder' | 'export' | 'archive' | 'unarchive' | 'delete';
 
 export interface LifecycleAction {
   id: LifecycleActionId;
@@ -29,8 +29,8 @@ export interface LiveFacts {
 }
 
 /**
- * The actions of `chat` in `where`: the header menu has the session commands (Compact
- * now, Recap) and leaves Open folder to the worktree item for worktree chats; the row menu
+ * The actions of `chat` in `where`: the header menu has the session command (Recap; Compact
+ * now is the Context panel's, context-tools.md 2.5) and leaves Open folder to the worktree item for worktree chats; the row menu
  * has no session commands. `available` is false while the build has no runtime.
  */
 export function lifecycleActions(
@@ -45,13 +45,6 @@ export function lifecycleActions(
     const waits = live?.working === true;
     const off = !available || waits || live?.busy === true;
     const hint = (usual: MessageKey): MessageKey => (waits ? 'lifecycle.afterTurn' : usual);
-    out.push({
-      id: 'compact',
-      label: 'lifecycle.compact',
-      hint: hint('lifecycle.compactHint'),
-      disabled: off,
-      group: 'session',
-    });
     out.push({
       id: 'recap',
       label: 'lifecycle.recap',

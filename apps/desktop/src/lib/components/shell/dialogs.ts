@@ -5,8 +5,8 @@ import type { Component } from 'svelte';
 import AddAccountDialog from '../accounts/AddAccountDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CommandPalette from '../CommandPalette.svelte';
-import CompactDialog from '../chat/CompactDialog.svelte';
 import BranchDialog from '../chat/branch/BranchDialog.svelte';
+import CompactDialog from '../context/CompactDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import GitHookDialog from '../git/HookDialog.svelte';
@@ -14,6 +14,7 @@ import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import SettingsDialog from '../SettingsDialog.svelte';
+import OwnSetup from '../settings/OwnSetup.svelte';
 import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
 import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
@@ -42,4 +43,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'compact', component: CompactDialog },
   { id: 'branch', component: BranchDialog },
   { id: 'account-terminal', component: TerminalDialog },
+  // Over the dialogs that ask for a change of the user's own setup.
+  { id: 'own-setup', component: OwnSetup },
 ];

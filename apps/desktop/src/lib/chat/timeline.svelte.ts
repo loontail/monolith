@@ -361,6 +361,8 @@ export interface UsageTotals {
   contextTokens: number | null;
   /** The main model's context window, from the last turn that named it. */
   contextWindow: number | null;
+  /** When `contextTokens` was reported. */
+  contextAt: number | null;
 }
 
 const EMPTY_USAGE: UsageTotals = {
@@ -373,6 +375,7 @@ const EMPTY_USAGE: UsageTotals = {
   durationMs: 0,
   contextTokens: null,
   contextWindow: null,
+  contextAt: null,
 };
 
 export class ChatTimeline {
@@ -999,6 +1002,7 @@ export class ChatTimeline {
           durationMs: u.durationMs + (e.durationMs ?? 0),
           contextTokens: e.contextTokens ?? u.contextTokens,
           contextWindow: e.contextWindow ?? u.contextWindow,
+          contextAt: e.contextTokens === null ? u.contextAt : e.ts,
         };
         this.#totals(e.modelUsage, false);
         this.#turnText = [];
@@ -1039,7 +1043,8 @@ export class ChatTimeline {
         break;
       case 'usage':
         // Each API response of the main conversation: the context ring's figure.
-        if (e.contextTokens !== null) this.usage = { ...this.usage, contextTokens: e.contextTokens };
+        if (e.contextTokens !== null)
+          this.usage = { ...this.usage, contextTokens: e.contextTokens, contextAt: e.ts };
         if (e.messageId && e.usage) this.tokens.main(e.messageId, e.model, e.usage);
         break;
       case 'agentUsage':

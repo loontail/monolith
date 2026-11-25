@@ -634,6 +634,8 @@ describe('what a row offers and what the codes mean', () => {
     scope: 'user',
     transport: 'http',
     program: null,
+    script: null,
+    args: null,
     argCount: null,
     origin: null,
     envNames: [],
@@ -641,6 +643,9 @@ describe('what a row offers and what the codes mean', () => {
     hasHeadersHelper: false,
     serverInfo: null,
     error: null,
+    failure: null,
+    connectedAt: null,
+    startedInMs: null,
     tools: [],
     ...over,
   });

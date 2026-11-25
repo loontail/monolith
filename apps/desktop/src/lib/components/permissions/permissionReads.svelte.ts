@@ -6,7 +6,7 @@
 import { PermissionReads } from '$lib/permissions/reads';
 import { permissions, win } from '$lib/stores';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import { processReady } from '../extensions/mcpReads.svelte';
+import { processReady } from '$lib/context/reads.svelte';
 
 /** Call while a component initializes; `view` says which chat it shows and whether it is open. */
 export function trackPermissionReads(

@@ -20,7 +20,6 @@ import {
 } from '$lib/runtime/types';
 import Composer from '$lib/components/Composer.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
 import AccountChip from '$lib/components/composer/AccountChip.svelte';
 import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
 import OptionChips from '$lib/components/composer/OptionChips.svelte';
@@ -30,7 +29,6 @@ import { sessions as appSessions } from '$lib/stores';
 import { chipView } from '$lib/stores/options.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { UserItem } from '$lib/chat/timeline.svelte';
-import { chat as listItem } from '$lib/testing';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import type { Component } from 'svelte';
 
@@ -426,7 +424,6 @@ describe('a DOM scan finds no action that buys or turns on usage credits (amendm
     const markups = [
       show(ChatComposer, { session: s, chips: [] }),
       show(Composer, { homeChips: [] }),
-      render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body,
       render(WarningBanner, { props: { code: 'internalError', running: true, onStop: () => {} } }).body,
     ];
     expect(markups[0]).toContain('data-fable-confirm');
@@ -487,34 +484,7 @@ describe('the BT-05 banner', () => {
   });
 });
 
-describe('the Session popover and the account chip', () => {
-  it('lists the init’s servers with their status, the tools and the chat’s own account', () => {
-    const s = new LiveSession('s1');
-    s.running = true;
-    s.init = {
-      model: 'claude-opus-5-5',
-      permissionMode: 'default',
-      cwd: 'C:\\src\\p1',
-      commands: [],
-      tools: ['Read', 'Edit', 'Bash'],
-      mcpServers: [
-        { name: 'issue-tracker', status: 'connected', source: 'project' },
-        { name: 'docs-search', status: 'failed', source: null },
-      ],
-      effort: null,
-    };
-    const markup = render(SessionDetails, { props: { chat: listItem('s1', 'p1'), session: s } }).body;
-    const shown = text(markup);
-    expect(markup).toContain('data-server="issue-tracker"');
-    expect(markup).toContain('data-server="docs-search"');
-    // W3-02a: the statuses read as words, from init until a view read the details.
-    expect(shown).toContain('issue-tracker Connected');
-    expect(shown).toContain('docs-search Failed');
-    expect(shown).toContain('3 tools');
-    expect(shown).toContain('Work');
-    expect(shown).not.toMatch(ACCOUNT_ACTIONS);
-  });
-
+describe('the account chip', () => {
   it('the account chip names only this chat’s account and lists no other (W3-04)', () => {
     const markup = render(AccountChip, {
       props: { session: new LiveSession('s1'), account: { label: 'Work', color: '#4f9fd5' } },

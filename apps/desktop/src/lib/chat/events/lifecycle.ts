@@ -33,6 +33,15 @@ export type LifecycleEvent =
   | { type: 'warning'; code: string; message: string | null }
   | {
       type: 'processStarted';
+      cliVersion: string | null;
+      /** It goes on with a conversation that was there before. */
+      resumed: boolean;
+      cwd: string | null;
+      permissionMode: string | null;
+      model: string | null;
+      effort: string | null;
+      /** The folders it was given besides its own. */
+      addDirs: string[];
       /** What the launch did about bypass (W3-03): the opt-in it saw and its flag. */
       bypass?: { optIn: boolean; flag: boolean };
       /**
@@ -160,6 +169,13 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     return {
       ...base,
       type: 'processStarted',
+      cliVersion: str(p.cliVersion),
+      resumed: p.resumed === true,
+      cwd: str(p.cwd),
+      permissionMode: str(p.permissionMode),
+      model: str(p.model),
+      effort: str(p.effort),
+      addDirs: strings(p.addDirs),
       ...(b ? { bypass: { optIn: b.optIn === true, flag: b.flag === true } } : {}),
       ...(typeof p.perTaskStopAffordance === 'boolean' ? { perTaskStop: p.perTaskStopAffordance } : {}),
       ...(typeof p.checklist === 'boolean' ? { checklist: p.checklist } : {}),

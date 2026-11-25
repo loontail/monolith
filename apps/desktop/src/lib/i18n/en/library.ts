@@ -201,11 +201,6 @@ export const library = area(['library.'], {
   'library.keptData': 'Its data folder was kept.',
   'library.savedKept': 'Its options and secrets were kept.',
   'library.commandFailed': 'The declared command ran and failed.',
-  'library.reload': 'Reload in open chats of this account',
-  'library.reloaded': 'Reloaded in {reloaded} chats.',
-  'library.reloadHeld': '{held} held: their Extensions tab asks first.',
-  'library.reloadFailed': '{failed} could not reload now.',
-  'library.reloadNone': 'No open chat of this account runs now.',
 
   'library.options.title': 'Options of {name}',
   'library.options.none': 'This plugin declares no options.',

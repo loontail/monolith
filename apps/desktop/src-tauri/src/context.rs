@@ -7,9 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use monolith_adapter_claude::context_files::{self, LoadedPlugin, Place};
-use monolith_core::workspace::{FsErrorCode, RootKind, RootPath};
+use monolith_core::workspace::{FsErrorCode, RootInfo, RootKind};
 use monolith_core::{ContextFiles, Event, EventKind, Project, Session, SessionId, Worktree};
 use monolith_workspace::{RootSpec, Workspace};
+use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
@@ -76,6 +77,15 @@ fn reported(rt: &Runtime, id: &SessionId) -> Result<Vec<String>, CommandError> {
     Ok(rows.filter_map(|row| row["path"].as_str()).map(str::to_string).collect())
 }
 
+/// Where a file that a chat loaded opens.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextFile {
+    pub root: RootInfo,
+    /// Its place in the root; empty for a file that is a root of its own.
+    pub path: String,
+}
+
 /// Opens a file the chat's latest context report names: where it lies in the chat's folders, else
 /// as a file of its own, read-only. A share outside the chat's folders is not opened, nor a link.
 fn open_reported(
@@ -84,15 +94,17 @@ fn open_reported(
     paths: &monolith_core::Paths,
     id: &SessionId,
     path: &str,
-) -> Result<RootPath, CommandError> {
+) -> Result<ContextFile, CommandError> {
     if !reported(rt, id)?.iter().any(|known| known == path) {
         return Err(CommandError::refused("notReported", "this chat's Claude Code named no such file"));
     }
     let scope = WsScope::Chat(id.clone());
-    build_roots(rt, ws, paths, &scope)?;
+    let roots = build_roots(rt, ws, paths, &scope)?;
     let here = ws.resolve_paths(&scope.key(), &[path.to_string()]).map_err(fs_error)?.pop().flatten();
-    if let Some(found) = here.filter(|found| !found.is_dir) {
-        return Ok(found);
+    if let Some(found) = here.filter(|found| !found.is_dir)
+        && let Some(root) = roots.into_iter().find(|r| r.id == found.root)
+    {
+        return Ok(ContextFile { root, path: found.path });
     }
     let file = Path::new(path);
     let share = path.starts_with(r"\\") || path.starts_with("//");
@@ -104,8 +116,7 @@ fn open_reported(
         Err(_) => return Err(fs_error(FsErrorCode::Unavailable)),
     }
     let spec = RootSpec { kind: RootKind::Pick, path: file.to_path_buf(), scope: "pick".into(), read_only: true };
-    let root = ws.add_root(spec).map_err(fs_error)?;
-    Ok(RootPath { root: root.id, path: String::new(), is_dir: false })
+    Ok(ContextFile { root: ws.add_root(spec).map_err(fs_error)?, path: String::new() })
 }
 
 /// Where the editor opens a file that the chat's latest context report names. Refused:
@@ -118,7 +129,7 @@ pub async fn context_open_file(
     state: State<'_, AppState>,
     session_id: SessionId,
     path: String,
-) -> Result<RootPath, CommandError> {
+) -> Result<ContextFile, CommandError> {
     let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
     blocking(move || open_reported(&rt, &ws, &paths, &session_id, &path)).await
 }
@@ -193,7 +204,7 @@ mod tests {
             path
         }
 
-        fn open(&self, path: &Path) -> Result<RootPath, String> {
+        fn open(&self, path: &Path) -> Result<ContextFile, String> {
             let profiles = self.rt.db().unwrap().list_profiles().unwrap();
             let ws = crate::workspace::create(&self.paths, &profiles);
             open_reported(&self.rt, &ws, &self.paths, &self.chat, &path.display().to_string())
@@ -220,7 +231,8 @@ mod tests {
         assert_eq!(f.open(&project).unwrap().path, "CLAUDE.md");
         assert_eq!(f.open(&skill).unwrap().path, ".claude/skills/notes/SKILL.md");
         // Elsewhere: a file of its own.
-        assert_eq!(f.open(&parent).unwrap().path, "");
+        let own = f.open(&parent).unwrap();
+        assert!(own.path.is_empty() && own.root.is_file && own.root.read_only);
         for (path, code) in [
             (gone.as_path(), "notFound"),
             (gone_outside.as_path(), "notFound"),

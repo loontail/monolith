@@ -84,14 +84,15 @@ export const notConnected: Runtime = {
   usage: { view: refuse, checkPlan: refuse, limits: refuse },
   extensions: {
     view: refuse,
-    toggle: refuse,
+    files: refuse,
+    openFile: refuse,
+    wake: refuse,
+    enable: refuse,
     reconnect: refuse,
     signIn: refuse,
     signInConsole: refuse,
     choose: refuse,
-    plugins: refuse,
     reload: refuse,
-    restart: refuse,
   },
   permissions: { rules: refuse },
   attention: {

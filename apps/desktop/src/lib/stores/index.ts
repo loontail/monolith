@@ -65,6 +65,8 @@ export const sessions = new SessionsStore(runtime, {
   titleOf: (id) => app.chat(id)?.session.title ?? '',
   resultArrived: (id) => ui.resultArrived(id),
 });
+/** The question before a change of the user's own setup (components/settings/OwnSetup.svelte). */
+export const ownSetup = sessions.ownSetup;
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));

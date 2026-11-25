@@ -376,7 +376,7 @@ export const commands = {
 	 *  Where the editor opens a file that the chat's latest context report names. Refused:
 	 *  `notReported`, `notFound`, `denied`.
 	 */
-	contextOpenFile: (sessionId: SessionId, path: string, options?: InvokeOptions) => typedError<RootPath, CommandError_Serialize>(__TAURI_INVOKE("context_open_file", { sessionId, path }, options)),
+	contextOpenFile: (sessionId: SessionId, path: string, options?: InvokeOptions) => typedError<ContextFile, CommandError_Serialize>(__TAURI_INVOKE("context_open_file", { sessionId, path }, options)),
 	/**
 	 *  Starts the chat's process without a message, the user's click on Start in the Context panel.
 	 *  A chat that runs stays as it is. Refused like a send: `trustRequired`, `chatIdentityChanged`,
@@ -1867,6 +1867,13 @@ export type CommitRow = {
 	/**  Author time, seconds since 1970. */
 	time: number,
 	subject: string,
+};
+
+/**  Where a file that a chat loaded opens. */
+export type ContextFile = {
+	root: RootInfo,
+	/**  Its place in the root; empty for a file that is a root of its own. */
+	path: string,
 };
 
 /**  What the files say about one chat. */

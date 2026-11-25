@@ -132,7 +132,15 @@ export type ConversationEvent =
   | { type: 'started'; itemIds: string[] }
   /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
-  | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
+  | {
+      type: 'compaction';
+      phase: 'started' | 'finished';
+      trigger: string | null;
+      /** What the context held before it, when the CLI said. */
+      preTokens: number | null;
+      failed: boolean;
+      error: string | null;
+    }
   | {
       /** A thinking block began (`started`), or the CLI's running token estimate for it (live only). */
       type: 'thinkingProgress';
@@ -179,6 +187,9 @@ const compaction: EventParser<ConversationEvent> = ({ p, base, kind }) => ({
   type: 'compaction',
   phase: kind === 'compactionStarted' ? 'started' : 'finished',
   trigger: str(p.trigger),
+  preTokens: num(p.preTokens),
+  failed: p.failed === true,
+  error: str(p.error),
 });
 
 export const conversationParsers: EventParsers<ConversationEvent> = {

@@ -60,7 +60,6 @@
     flow?.action.kind === 'install' && flow.action.scope === 'project' && !flow.share,
   );
   let hasProjectScope = $derived(!!preview?.folderPath);
-  let pluginChange = $derived(flow ? 'id' in flow.action : false);
 
   /** After an install with options still unset: its options instead of this dialog. */
   function configureNow(e: MouseEvent): void {
@@ -227,20 +226,6 @@
                 : t('library.unset', { count: outcome.unsetOptionCount })}
             </p>
           {/if}
-          {#if library.reloaded}
-            {@const r = library.reloaded}
-            <p data-reloaded>
-              {r.reloaded + r.held + r.failed === 0
-                ? t('library.reloadNone')
-                : [
-                    t('library.reloaded', { reloaded: r.reloaded }),
-                    r.held ? t('library.reloadHeld', { held: r.held }) : '',
-                    r.failed ? t('library.reloadFailed', { failed: r.failed }) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-            </p>
-          {/if}
         </div>
       {/if}
 
@@ -269,18 +254,6 @@
 
       <Dialog.Footer>
         <div class="contents" use:safeFocus={flow.phase}>
-          {#if flow.phase === 'done' && pluginChange}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={library.reloading}
-              onclick={(e) => void library.reloadChats(e)}
-              data-reload-chats
-            >
-              {#if library.reloading}<LoaderCircle class="size-3.5 animate-spin" />{/if}
-              {t('library.reload')}
-            </Button>
-          {/if}
           {#if flow.phase === 'done' && flow.action.kind === 'install' && outcome?.unsetOptionCount}
             <Button variant="outline" size="sm" onclick={configureNow} data-configure-now>
               {t('library.plugin.configure')}

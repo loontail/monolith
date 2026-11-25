@@ -1,9 +1,9 @@
 // Context and plan usage (W3-05), a sub-store of the session store (W2-00b): each
 // account's plan windows as its chats reported them (`rate_limit_event`, "Check plan
-// usage"), the reads of an open Usage view (D1, ADR 0009) and the "Check plan usage" click.
+// usage"), the reads of an open Context panel (D1, ADR 0009) and the "Check plan usage" click.
 // Limits only inform (C5): nothing here picks, suggests or switches an account. Nothing
-// sends on its own: `viewReads` is called only by an open, visible Usage view
-// (`UsageReads`), `checkPlanUsage` only from its button.
+// sends on its own: `viewReads` is called only by an open, visible Context panel
+// (`ContextReads`) and its "Try again", `checkPlanUsage` only from its button.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChatEvent, RateLimit } from '$lib/chat/events';
@@ -20,6 +20,8 @@ export class UsageStore implements SessionPart {
   readonly checking = new SvelteSet<SessionId>();
   /** Why a chat's last "Check plan usage" failed. */
   readonly checkErrors = new SvelteMap<SessionId, CommandError>();
+  /** Why the Context panel's last read of a chat's context was not answered. */
+  readonly viewErrors = new SvelteMap<SessionId, CommandError>();
   /** Accounts whose stored record was read (not shown, so not reactive). */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #loaded = new Set<ProfileId>();
@@ -52,11 +54,13 @@ export class UsageStore implements SessionPart {
   }
 
   /**
-   * The reads of an open Usage view (D1): the CLI's context breakdown and applied effort,
-   * answered as events. Only `UsageReads` calls it, for a view the user opened and sees.
+   * The reads of an open Context panel (D1): the CLI's context breakdown and applied settings,
+   * answered as events. Only `ContextReads` and a "Try again" click call it.
    */
   async viewReads(id: SessionId): Promise<void> {
-    await call(() => this.#ctx.rt().usage.view(id));
+    const result = await call(() => this.#ctx.rt().usage.view(id));
+    if (result.status === 'ok') this.viewErrors.delete(id);
+    else this.viewErrors.set(id, result.error);
   }
 
   /** "Check plan usage": `get_usage`, only on that click (the CLI calls its usage endpoint). */

@@ -70,6 +70,12 @@ export interface SessionsContext {
   ): void;
   /** Where a runtime channel delivers a chat's events. */
   onEvents(batch: SessionEvent[]): void;
+  /**
+   * Runs a call that may change the user's own setup (the adopted default login, D5): asks once
+   * per account and run of the app when the core refuses with `ownSetupConfirm`; null: not
+   * confirmed, nothing ran.
+   */
+  ownSetup<T>(id: SessionId, run: (confirmed: boolean) => Promise<Result<T>>): Promise<Result<T> | null>;
 }
 
 /** A sub-store: reads the chat events of its area (after the session store's own). */

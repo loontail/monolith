@@ -4,8 +4,6 @@
 import type { ProfileId, ProjectId } from '$lib/runtime/types';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
-import ExtensionsChip from '../extensions/ExtensionsChip.svelte';
-import ContextRing from '../usage/ContextRing.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
 import GoalChip from '../chat/lifecycle/GoalChip.svelte';
 import AccountChip from './AccountChip.svelte';
@@ -25,14 +23,10 @@ export interface HomeChipProps {
 }
 
 /**
- * The context ring right after the option chips (W3-05: the last turn's usage, no request);
- * the Extensions chip (W3-02a: a problem count from what the chat received, no request);
- * the chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…").
+ * The chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…"). What
+ * the chat loaded and how full its context is are the Context panel's (context-tools.md 2.1, 2.5).
  */
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
-  { id: 'context', component: ContextRing },
-  // W3-02a: only when an extension failed or needs sign-in; it sends nothing.
-  { id: 'extensions', component: ExtensionsChip },
   { id: 'account', component: AccountChip },
   // W3-08: the goal a typed `/goal` set, with Clear.
   { id: 'goal', component: GoalChip },

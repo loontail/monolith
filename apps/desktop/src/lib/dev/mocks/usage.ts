@@ -1,4 +1,4 @@
-// DEV ONLY. Context and plan usage (W3-05): an open Usage view's reads (D1) answer with the
+// DEV ONLY. Context and plan usage (W3-05): an open Context panel's reads (D1) answer with the
 // context breakdown and the applied effort, once per finished turn of the chat, as the
 // runtime bounds them; "Check plan usage" answers with the plan windows; each account's
 // stored windows. Nothing here is real data; paths use placeholders.
@@ -6,6 +6,7 @@
 import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
 import type { PlanWindow } from '$lib/runtime/types';
+import { refBreakdown } from './context';
 import { ok, wait, type MockArea } from './registry';
 import { p, Script } from './script';
 import type { MockSession, MockWorld } from './world';
@@ -136,12 +137,12 @@ const lastRead = new Map<string, number>();
 
 export const usage: MockArea = {
   flags: {
-    'usage-high': "m1's context is at 92% of its window (the ring turns amber)",
+    'usage-high': "m1's context is at 92% of its window (Used turns amber)",
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
     'usage-past': 'the plan windows were reported before a reset (the five-hour one greys out)',
     'usage-none': 'no plan windows were reported ("Plan usage: run /usage")',
     'usage-report': 'm1 ends with typed /context and /usage answers (tables)',
-    'usage-read': "m1's history holds a context breakdown an earlier Usage view read",
+    'usage-read': "m1's history holds a context breakdown an earlier read of the Context panel",
   },
   seed: (world) => {
     const f = world.flags;
@@ -251,11 +252,15 @@ export const usage: MockArea = {
         if (lastRead.get(sessionId) === turns) return ok([]);
         lastRead.set(sessionId, turns);
         await wait(180);
-        s.emit('contextUsageReported', breakdown(Math.max(1_200, contextOf(s) - 20_000)));
+        s.emit(
+          'contextUsageReported',
+          world.flags.has('ref') ? refBreakdown() : breakdown(Math.max(1_200, contextOf(s) - 20_000)),
+        );
         const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
         s.emit('settingsReported', {
           effort: capped ? 'high' : (s.options.effort ?? 'medium'),
           ultracode: false,
+          sources: ['account', 'project', 'local'],
         });
         return ok(['get_context_usage', 'get_settings']);
       },

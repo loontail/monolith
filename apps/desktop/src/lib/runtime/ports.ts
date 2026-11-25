@@ -9,8 +9,8 @@
 // action in the window: a key in the composer or the focused login console, a click (hard
 // constraint 4).
 
-import type { InputCause } from '$lib/ipc/bindings';
-import type { ExtensionChoices, SkillState } from '$lib/chat/events/extensions';
+import type { ContextFile, ContextFiles, InputCause } from '$lib/ipc/bindings';
+import type { ExtensionChoices } from '$lib/chat/events/extensions';
 import type {
   AccountKind,
   AccountSettings,
@@ -437,7 +437,7 @@ export interface UsagePort {
   limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
 }
 
-/** An Extensions view's read, or an MCP click's answer (W3-02a; ADR 0009 D1). */
+/** A Context panel's read, or an MCP click's answer (ADR 0009 D1). */
 export interface McpRead {
   /** `mcp_status` was written now. */
   asked: boolean;
@@ -445,55 +445,18 @@ export interface McpRead {
   nextInMs: number | null;
 }
 
-/** One change of a chat's extension choices (W3-02b), a click in the Extensions views. */
+/** "Turn off here" and "Turn on here": one change of what a chat turned off. */
 export type ExtensionChange =
-  | { kind: 'plugin'; id: string; on: boolean | null }
-  | { kind: 'skill'; name: string; state: SkillState | null }
-  | { kind: 'server'; name: string; off: boolean }
-  | { kind: 'connectors'; off: boolean }
-  | { kind: 'agent'; name: string; off: boolean }
-  | { kind: 'outputStyle'; style: string | null };
+  | { kind: 'plugin'; id: string; off: boolean }
+  | { kind: 'skill'; name: string; off: boolean }
+  | { kind: 'server'; name: string; off: boolean };
 
-/** What a held plugin reload would change. */
-export interface CacheImpact {
-  serversAdded: string[];
-  serversRemoved: string[];
-  lspToolChange: string | null;
-}
-
-/** What a choice did (W3-02b). */
+/** What a choice did. */
 export interface ChoiceAnswer {
-  /** `now`, `nextStart`, or `held` (a plugin reload Claude Code held: ask the user). */
-  applied: 'now' | 'nextStart' | 'held';
   choices: ExtensionChoices;
-  /** The running process lacks some choices: "Apply now" restarts it. */
+  /** The running process lacks some of them: it restarts at the next message. */
   pending: boolean;
-  cacheImpact: CacheImpact | null;
-  /** Plugins turned on that the account does not have installed (not sent). */
-  skipped: string[];
-  /** An MCP switch's live toggle: the open view's next read. */
-  mcp: McpRead | null;
 }
-
-/** One plugin the chat's account has installed (`claude plugin list --json`, reduced). */
-export interface InstalledPlugin {
-  id: string;
-  name: string;
-  scope: string | null;
-  version: string | null;
-  enabled: boolean;
-  errors: number;
-}
-
-/** What a Reload did. */
-export interface ReloadAnswer {
-  held: boolean;
-  cacheImpact: CacheImpact | null;
-  errorCount: number;
-}
-
-/** What `session_extensions_reload` reloads. */
-export type ReloadWhat = 'plugins' | 'skills' | 'outputStyles';
 
 /** What an MCP sign-in reports (`claude mcp login`, the CLI's own flow). */
 export type McpSignInEvent =
@@ -503,25 +466,26 @@ export type McpSignInEvent =
   | { type: 'reconnected'; status: string | null };
 
 /**
- * What a chat loaded, and MCP sign-in (W3-02a; docs/design/extensions.md). `view` is the
- * call of an Extensions view the user opened and that is on screen (the panel's tab, the
- * Session popover): `opened` when it opens, then the follow-ups `nextInMs` asks for; never
- * from the composer chip, a hidden chat or another timer. The other calls are clicks.
+ * What a chat loaded, and MCP sign-in (docs/design/extensions.md). `view` is the call of a Context
+ * panel the user opened and that is on screen: `opened` when it opens, its window comes back or a
+ * turn ended, then the follow-ups `nextInMs` asks for; never from a hidden chat or another timer.
+ * `files` and `openFile` only read; `wake` and the others are clicks.
  */
 export interface ExtensionsPort {
   /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
   view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
+  /** -> `session_context_files(sessionId)`: what the settings files say; no process is asked. */
+  files(sessionId: SessionId): Promise<Result<ContextFiles>>;
+  /** -> `context_open_file(sessionId, path)`: where a file the CLI reported as loaded opens. */
+  openFile(sessionId: SessionId, path: string): Promise<Result<ContextFile>>;
+  /** -> `session_wake(sessionId)`: starts the chat's process without a message. */
+  wake(sessionId: SessionId): Promise<Result<null>>;
   /**
-   * -> `session_mcp_toggle(sessionId, server, enabled, ownSetupConfirmed)`: the server off or on
-   * for this chat (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off /
-   * on). Refused with `ownSetupConfirm` on the adopted default login until confirmed (D5).
+   * -> `session_mcp_enable(sessionId, server, ownSetupConfirmed)`: turns on a server that the CLI
+   * keeps off for the project. Refused with `ownSetupConfirm` on the adopted default login until
+   * confirmed (D5).
    */
-  toggle(
-    sessionId: SessionId,
-    server: string,
-    enabled: boolean,
-    ownSetupConfirmed: boolean,
-  ): Promise<Result<ChoiceAnswer>>;
+  enable(sessionId: SessionId, server: string, ownSetupConfirmed: boolean): Promise<Result<McpRead>>;
   /** -> `session_mcp_reconnect(sessionId, server)`. */
   reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
   /**
@@ -542,17 +506,10 @@ export interface ExtensionsPort {
     ownSetupConfirmed: boolean,
     size: TerminalSize,
   ): Promise<Result<TerminalSource>>;
-  /** -> `session_extensions_choose(sessionId, change)`: one per-chat choice, a click (W3-02b). */
+  /** -> `session_extensions_choose(sessionId, change)`: one per-chat choice, a click. */
   choose(sessionId: SessionId, change: ExtensionChange): Promise<Result<ChoiceAnswer>>;
-  /**
-   * -> `session_extensions_plugins(sessionId)`: what the account has installed, read once when
-   * an Extensions view opens (`claude plugin list --json`; ids, scopes and flags only).
-   */
-  plugins(sessionId: SessionId): Promise<Result<InstalledPlugin[]>>;
-  /** -> `session_extensions_reload(sessionId, what, hold)`: Reload, or the held dialog's "Apply now". */
-  reload(sessionId: SessionId, what: ReloadWhat, hold: boolean): Promise<Result<ReloadAnswer>>;
-  /** -> `session_extensions_restart(sessionId)`: "Apply now" (the restart dialog's click). */
-  restart(sessionId: SessionId): Promise<Result<null>>;
+  /** -> `session_extensions_reload(sessionId)`: the chat's plugins again, a click. */
+  reload(sessionId: SessionId): Promise<Result<null>>;
 }
 
 /**

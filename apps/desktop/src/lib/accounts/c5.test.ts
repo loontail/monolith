@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, NoticeItem } from '$lib/chat/timeline.svelte';
 import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
-import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
+import UsageTab from '$lib/components/context/UsageTab.svelte';
 import RefusalCard from '$lib/components/session/RefusalCard.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { CommandError, SessionEvent } from '$lib/runtime/types';
@@ -102,10 +102,11 @@ describe('C5: refusals and limit notices offer no account', () => {
     session.timeline.apply(events.map(chatEvent).filter((e) => e !== null));
     session.timeline.flush();
     const usage = show(UsageTab, { session });
-    expect(usage).toContain('Plan limits');
+    expect(usage).toContain('Tokens by model');
     expect(usage).not.toMatch(ACCOUNT_ACTIONS);
-    // W3-05: its one button checks this account's plan usage (a read on the click).
-    expect(buttons(usage)).toEqual(['Check plan usage']);
+    // Plan limits live at the account (AS 2.5); the panel's one button compacts this chat.
+    expect(usage.split('<button').length - 1).toBe(1);
+    expect(usage).toMatch(/data-compact-now[^]*Compact now/u);
     const notice = show(NoteRow, {
       item: new NoticeItem('n1', 'notification', 'The plan’s included usage is used up.', 'warning'),
     });
@@ -169,7 +170,7 @@ describe('C5: where an account can change (source scan)', () => {
         'components/session/RefusalCard.svelte',
         'components/session/CapRefusal.svelte',
         'components/chat/rows/NoteRow.svelte',
-        'components/chat/panel/UsageTab.svelte',
+        'components/context/UsageTab.svelte',
         'components/composer/WarningBanner.svelte',
       ]),
     );

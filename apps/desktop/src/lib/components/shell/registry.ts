@@ -33,11 +33,12 @@ import InboxView from '../inbox/InboxView.svelte';
 import EditorTab from '../workspace/EditorTab.svelte';
 import PreviewTab from '../workspace/PreviewTab.svelte';
 import ReviewTab from '../workspace/ReviewTab.svelte';
+import { contextMark } from '$lib/context/model';
+import ContextView from '../context/ContextView.svelte';
 import AgentsPanel from './panels/AgentsPanel.svelte';
 import ChangesPanel from './panels/ChangesPanel.svelte';
-import ContextPanel from './panels/ContextPanel.svelte';
 import FilesPanel from './panels/FilesPanel.svelte';
-import { agentsMark, contextMark } from './panels/marks';
+import { agentsMark } from './panels/marks';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
 import DocTab from './views/DocTab.svelte';
@@ -215,11 +216,5 @@ export const PANELS: readonly PanelEntry[] = [
   { id: 'agents', label: 'shell.panel.agents', icon: PanelAgents, view: AgentsPanel, mark: agentsMark },
   { id: 'changes', label: 'shell.panel.changes', icon: PanelChanges, view: ChangesPanel },
   { id: 'files', label: 'shell.panel.files', icon: PanelFiles, view: FilesPanel },
-  {
-    id: 'context',
-    label: 'shell.panel.context',
-    icon: ContextIcon,
-    view: ContextPanel,
-    mark: contextMark,
-  },
+  { id: 'context', label: 'shell.panel.context', icon: ContextIcon, view: ContextView, mark: contextMark },
 ];

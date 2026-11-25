@@ -50,9 +50,11 @@ import { AlertsStore, SessionAlerts } from './alerts.svelte';
 import { BranchStore, type BranchRequest } from './branch.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
+import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
+import { OwnSetupStore } from './ownSetup.svelte';
 import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
@@ -70,6 +72,7 @@ export class LiveSession {
     options: new SessionOptions(),
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
+    context: new SessionContext(),
     alerts: new SessionAlerts(),
     bypass: new SessionBypass(),
   };
@@ -243,6 +246,10 @@ export class SessionsStore {
   readonly options: OptionsStore;
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
+  /** The Context panel's part (context-tools.md 5). */
+  readonly context: ContextStore;
+  /** The question before a change of the user's own setup (D5). */
+  readonly ownSetup = new OwnSetupStore();
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
   readonly usage: UsageStore;
@@ -275,12 +282,14 @@ export class SessionsStore {
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
+      ownSetup: (id, run) => this.ownSetup.run(hooks.profileOf?.(id) ?? null, run),
     };
     this.options = new OptionsStore(ctx);
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
     this.cards = new CardsStore(ctx);
     this.activity = new ActivityStore(ctx);
     this.extensions = new ExtensionsStore(ctx);
+    this.context = new ContextStore(ctx);
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);
@@ -291,6 +300,7 @@ export class SessionsStore {
       this.options,
       this.activity,
       this.extensions,
+      this.context,
       this.alerts,
       this.usage,
     ];

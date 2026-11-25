@@ -11,10 +11,8 @@
 import { Channel } from '@tauri-apps/api/core';
 import { commands, events } from '$lib/ipc/bindings';
 import type {
-  CacheImpactView_Serialize,
-  ChoiceView_Serialize,
+  ChoiceView,
   Event_Deserialize,
-  ExtensionChange_Deserialize,
   SendResult_Serialize,
   SettingsResult_Serialize,
   TerminalEvent_Deserialize,
@@ -26,13 +24,10 @@ import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type {
-  CacheImpact,
   ChoiceAnswer,
   EventsHandler,
   IdentityConfirm,
-  InstalledPlugin,
   McpRead,
-  ReloadAnswer,
   McpSignInEvent,
   Runtime,
   SignInHandle,
@@ -249,30 +244,16 @@ function browserLogin(onEvent: (event: SignInEvent) => void): {
   return { output, events };
 }
 
-/** An Extensions view's read or an MCP click's answer. */
+/** A Context panel's read or an MCP click's answer. */
 const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => ({
   asked: r.asked,
   nextInMs: typeof r.nextInMs === 'number' && r.nextInMs >= 0 ? r.nextInMs : null,
 });
 
-/** A held reload's impact (W3-02b). */
-const impactOf = (c: CacheImpactView_Serialize | null | undefined): CacheImpact | null =>
-  c
-    ? {
-        serversAdded: [...(c.serversAdded ?? [])],
-        serversRemoved: [...(c.serversRemoved ?? [])],
-        lspToolChange: c.lspToolChange ?? null,
-      }
-    : null;
-
-/** What a choice did (W3-02b). */
-const choiceOf = (r: ChoiceView_Serialize): ChoiceAnswer => ({
-  applied: r.applied === 'now' || r.applied === 'held' ? r.applied : 'nextStart',
+/** What a choice did. */
+const choiceOf = (r: ChoiceView): ChoiceAnswer => ({
   choices: choicesOf(r.choices as unknown as Value),
   pending: r.pending,
-  cacheImpact: impactOf(r.cacheImpact),
-  skipped: [...r.skipped],
-  mcp: r.mcp ? mcpReadOf(r.mcp) : null,
 });
 
 /** An MCP sign-in's terminal events (`started` is implied). */
@@ -438,8 +419,11 @@ export const ipcRuntime: Runtime = {
   },
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),
-    toggle: (sessionId, server, enabled, ownSetupConfirmed) =>
-      map(() => commands.sessionMcpToggle(sessionId, server, enabled, ownSetupConfirmed), choiceOf),
+    files: (sessionId) => run(() => commands.sessionContextFiles(sessionId)),
+    openFile: (sessionId, path) => run(() => commands.contextOpenFile(sessionId, path)),
+    wake: (sessionId) => run(() => commands.sessionWake(sessionId)),
+    enable: (sessionId, server, ownSetupConfirmed) =>
+      map(() => commands.sessionMcpEnable(sessionId, server, ownSetupConfirmed), mcpReadOf),
     reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
     signIn: (sessionId, server, ownSetupConfirmed, onEvent) => {
       // A browser sign-in: no output is read (it is drained and dropped by the runtime).
@@ -472,31 +456,8 @@ export const ipcRuntime: Runtime = {
       if (result.status === 'error') return result;
       return { status: 'ok', data: terminal.ready(result.data) };
     },
-    choose: (sessionId, change) =>
-      map(() => commands.sessionExtensionsChoose(sessionId, change as ExtensionChange_Deserialize), choiceOf),
-    plugins: (sessionId) =>
-      map(
-        () => commands.sessionExtensionsPlugins(sessionId),
-        (list): InstalledPlugin[] =>
-          list.map((p) => ({
-            id: p.id,
-            name: p.name,
-            scope: p.scope ?? null,
-            version: p.version ?? null,
-            enabled: p.enabled,
-            errors: p.errors,
-          })),
-      ),
-    reload: (sessionId, what, hold) =>
-      map(
-        () => commands.sessionExtensionsReload(sessionId, what, hold),
-        (r): ReloadAnswer => ({
-          held: r.held,
-          cacheImpact: impactOf(r.cacheImpact),
-          errorCount: r.errorCount,
-        }),
-      ),
-    restart: (sessionId) => run(() => commands.sessionExtensionsRestart(sessionId)),
+    choose: (sessionId, change) => map(() => commands.sessionExtensionsChoose(sessionId, change), choiceOf),
+    reload: (sessionId) => run(() => commands.sessionExtensionsReload(sessionId)),
   },
   usage: {
     view: (sessionId) =>

@@ -37,7 +37,7 @@
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import VisibleText from '../cards/VisibleText.svelte';
-  import { processReady } from '../extensions/mcpReads.svelte';
+  import { processReady } from '$lib/context/reads.svelte';
 
   let {
     session,
