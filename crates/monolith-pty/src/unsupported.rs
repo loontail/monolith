@@ -36,6 +36,12 @@ impl Process {
 
 pub(crate) struct Job;
 
+impl Job {
+    pub(crate) fn pids(&self) -> Result<Vec<u32>> {
+        Err(PtyError::Spawn("monolith-pty has no PTY host for this platform yet".into()))
+    }
+}
+
 pub(crate) fn spawn(_config: &PtyConfig) -> Result<Spawned> {
     Err(PtyError::Spawn("monolith-pty has no PTY host for this platform yet".into()))
 }

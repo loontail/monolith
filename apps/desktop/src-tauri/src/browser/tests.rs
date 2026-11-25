@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use monolith_adapter_claude::policy::PolicyConfig;
 use monolith_browser::policy::{APP_HOSTS, RequestKind, TabScope, VENDOR_HOSTS};
 use monolith_browser::{
-    Answer, BlockReason, BrowserClick, EngineChoices, EngineResult, LocalFile, LocalFiles, LocalSite, PromptId,
-    SearchEngine, SiteFeature, SiteOrigin, SiteRule,
+    Answer, BlockReason, BrowserClick, EngineChoices, EngineResult, FindRequest, LocalFile, LocalFiles, LocalSite,
+    PromptId, SearchEngine, SiteFeature, SiteOrigin, SiteRule,
 };
 use monolith_core::browser_profile::{BrowserProfile, COLORS};
 use monolith_core::{BrowserProfileId, Project, ProjectId, Timestamp};
@@ -32,6 +32,7 @@ struct Counting {
     given: Mutex<Vec<EngineChoices>>,
     ended: Mutex<Vec<Identity>>,
     chords: Mutex<Vec<Chord>>,
+    schemes: Mutex<Vec<ColorScheme>>,
     /// Every `window_minimized` (the pages are off).
     away: Mutex<Vec<bool>>,
     /// Refuses every tab above this many (0: no limit).
@@ -73,6 +74,9 @@ impl BrowserEngine for Counting {
             can_go_forward: false,
             error: None,
             crashed: false,
+            zoom: 100,
+            ready: true,
+            document: 1,
         };
         lock(&self.tabs).push(info.clone());
         Ok(info)
@@ -90,7 +94,7 @@ impl BrowserEngine for Counting {
     fn history(&self, _tab: TabId, _action: HistoryAction) -> EngineResult<()> {
         Ok(())
     }
-    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>) -> EngineResult<()> {
+    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>, _holes: &[PixelHole]) -> EngineResult<()> {
         Ok(())
     }
     fn window_moved(&self) {}
@@ -102,6 +106,15 @@ impl BrowserEngine for Counting {
     }
     fn set_chords(&self, chords: Vec<Chord>) {
         *lock(&self.chords) = chords;
+    }
+    fn find(&self, _tab: TabId, _request: FindRequest) -> EngineResult<()> {
+        Ok(())
+    }
+    fn zoom(&self, _tab: TabId, percent: u16) -> EngineResult<u16> {
+        Ok(percent)
+    }
+    fn set_color_scheme(&self, scheme: ColorScheme) {
+        lock(&self.schemes).push(scheme);
     }
     fn suspend(&self, _tab: TabId, _suspended: bool) -> EngineResult<()> {
         Ok(())
@@ -1497,6 +1510,41 @@ fn the_chords_follow_the_user_and_the_pane_keeps_its_own() {
     assert!(state.chords.contains(&f9) && !state.chords.contains(&ctrl(letter('M'))));
 }
 
+/// The pane's own keys (docs/design/redesign/browser.md 2.12), with the main keys and the numeric
+/// ones.
+#[test]
+fn the_pane_has_its_own_chords() {
+    let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
+    let shift = |chord: Chord| Chord { shift: true, ..chord };
+    let alt = |key: u16| Chord { alt: true, ..plain(key) };
+    let wanted: BTreeSet<Chord> = [
+        // Address, new tab, reload, find.
+        ctrl(letter('L')),
+        ctrl(letter('T')),
+        ctrl(letter('R')),
+        ctrl(letter('F')),
+        // F5, F12, F3 and back; Alt with the arrows.
+        plain(0x74),
+        plain(0x7B),
+        plain(0x72),
+        shift(plain(0x72)),
+        alt(0x25),
+        alt(0x27),
+        // Larger, smaller, as it is: `=` (also with Shift), `-`, `0`, and on the numeric pad.
+        ctrl(0xBB),
+        shift(ctrl(0xBB)),
+        ctrl(0xBD),
+        ctrl(letter('0')),
+        ctrl(0x6B),
+        ctrl(0x6D),
+        ctrl(0x60),
+    ]
+    .into();
+    let pane: BTreeSet<Chord> = pane_chords().into_iter().collect();
+    assert_eq!(pane, wanted);
+    assert!(pane.is_disjoint(&app_chords().into_iter().collect()), "the app's are the app's");
+}
+
 /// A key pressed in a page never sends, stops or answers a card in the chat beside it.
 #[test]
 fn chords_of_the_chat_and_plain_keys_are_refused() {
@@ -1682,6 +1730,108 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     assert!(dir(&home).join(COOKIES).exists());
 }
 
+fn site(url: &str) -> SiteOrigin {
+    SiteOrigin::of(&Url::parse(url).unwrap()).unwrap()
+}
+
+/// How large a site is shown is kept like its answers: in the identity's folder, read once when it
+/// opens, gone with its data. Private's is never written.
+#[test]
+fn sizes_stay_in_the_identitys_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let store = store();
+    // The list outlives a run, as the database does.
+    let known = profiles(&["work1234", "home1234"]);
+    let start = || {
+        let engine = Arc::new(Counting::default());
+        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
+            .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+        Arc::new(state)
+    };
+    let (work, home, private) = (profile("work1234"), profile("home1234"), Identity::Private);
+    let click = BrowserClick::clicked("test");
+    let file = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap().join("zoom.json");
+    let open = |state: &BrowserState, identity: &Identity| {
+        state.open(|| state.require(), identity.clone(), blank()).unwrap();
+    };
+    let (docs, dev) = (site("https://docs.example/"), site("http://localhost:3000/"));
+    let state = start();
+    for identity in [&work, &home] {
+        set_keep(&state, identity, true).unwrap();
+    }
+    // Written a moment after the change, all of them at once.
+    for identity in [&work, &home, &private] {
+        open(&state, identity);
+        state.zooms.set(identity, &docs, 110);
+        state.zooms.set(identity, &docs, 125);
+        state.zooms_changed();
+    }
+    state.zooms.set(&work, &dev, 75);
+    state.zooms_changed();
+    assert!(!file(&work).exists(), "not at once: the wheel makes many changes");
+    let written = Instant::now();
+    while !(file(&work).exists() && file(&home).exists()) {
+        assert!(written.elapsed() < Duration::from_secs(20), "the sizes were not written");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!file(&private).exists(), "InPrivate keeps none");
+    // Another run shows them as they were, per identity, from the first page on.
+    let again = start();
+    assert_eq!(again.zooms.of(&work, &docs), 100, "nothing is read before");
+    for identity in [&work, &home, &private] {
+        open(&again, identity);
+    }
+    let sizes = |state: &BrowserState, i: &Identity| (state.zooms.of(i, &docs), state.zooms.of(i, &dev));
+    assert_eq!([&work, &home, &private].map(|i| sizes(&again, i)), [(125, 75), (125, 100), (100, 100)]);
+    // At 100 % there is nothing to keep, and no file.
+    again.zooms.set(&home, &docs, 100);
+    again.store_zooms(&home);
+    assert!(!file(&home).exists());
+    // What cannot be read of a file is left out.
+    std::fs::write(file(&home), vec![0xff; 40]).unwrap();
+    let third = start();
+    open(&third, &home);
+    assert_eq!(sizes(&third, &home), (100, 100));
+
+    // Clear data: gone, and what was about to be written is not written either.
+    again.zooms.set(&work, &dev, 50);
+    again.clear(&click, &work).unwrap();
+    assert!(!file(&work).exists());
+    assert_eq!(sizes(&again, &work), (100, 100));
+    again.zooms_changed();
+    again.store_zooms(&work);
+    assert!(!file(&work).exists());
+    // A profile that was removed: nothing of it is written any more.
+    let gone = profile("gone1234");
+    again.zooms.set(&gone, &docs, 150);
+    again.store_zooms(&gone);
+    assert!(!file(&gone).parent().unwrap().exists());
+}
+
+/// The exit writes what was about to be written, of what is kept.
+#[test]
+fn the_exit_keeps_the_sizes_of_what_is_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let (kept, not) = (profile("kept1234"), profile("free1234"));
+    let state = BrowserState::with_guard(&paths, store(), profiles(&["kept1234", "free1234"]), guard(&[], &[]))
+        .with_engine(Arc::new(Counting::default()));
+    set_keep(&state, &kept, true).unwrap();
+    for identity in [&kept, &not] {
+        state.open(|| state.require(), identity.clone(), blank()).unwrap();
+        fill(&data::identity_dir(&paths.browser(), identity).unwrap());
+        state.zooms.set(identity, &site("https://docs.example/"), 150);
+    }
+    state.shutdown();
+    let file = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap().join("zoom.json");
+    assert!(std::fs::read_to_string(file(&kept)).unwrap().contains("https://docs.example"));
+    assert!(!file(&not).exists());
+    // What comes after that writes nothing.
+    state.store_zooms(&not);
+    assert!(!file(&not).exists());
+}
+
 /// Answers that another program holds are not written over: they are read when that is possible,
 /// and what was answered meanwhile is added.
 #[cfg(windows)]
@@ -1832,6 +1982,124 @@ fn a_local_page_gets_the_named_hosts_and_its_own_environment() {
         assert!(on.identity.folder().is_some(), "{:?}", on.identity);
         engine.close_tab(on.id).unwrap();
     }
+}
+
+/// What the app draws over the pane, as the engine cuts it.
+#[test]
+fn holes_are_those_that_touch_the_pane() {
+    let pane = PixelRect { x: 100, y: 100, width: 600, height: 400 };
+    let hole = |x: f64, y: f64| PaneHole { x, y, width: 50.0, height: 40.0, radius: 12.0 };
+    let cut = pixel_holes(&[hole(100.0, 100.0), hole(0.0, 0.0), hole(f64::NAN, 100.0), hole(300.5, 60.0)], 1.5, pane);
+    assert_eq!(
+        cut,
+        [
+            PixelHole { rect: PixelRect { x: 150, y: 150, width: 75, height: 60 }, radius: 18 },
+            PixelHole { rect: PixelRect { x: 450, y: 90, width: 76, height: 60 }, radius: 18 },
+        ]
+    );
+    let many: Vec<PaneHole> = (0..20).map(|n| hole(100.0 + f64::from(n), 100.0)).collect();
+    assert_eq!(pixel_holes(&many, 1.0, pane).len(), 8);
+    // One that is nowhere does not take another one's place.
+    let behind: Vec<PaneHole> = (0..9).map(|_| hole(0.0, 0.0)).chain([hole(100.0, 100.0)]).collect();
+    assert_eq!(pixel_holes(&behind, 1.0, pane).len(), 1);
+    let wire: PaneHole =
+        serde_json::from_value(json!({ "x": 1, "y": 2, "width": 3, "height": 4, "radius": 5 })).unwrap();
+    assert_eq!(wire, PaneHole { x: 1.0, y: 2.0, width: 3.0, height: 4.0, radius: 5.0 });
+}
+
+/// NaN and infinity come as `null` (JSON has neither): only what has one is left out, and the pane
+/// is still placed.
+#[test]
+fn a_measure_that_is_no_number_leaves_out_only_its_own() {
+    let pane = PixelRect { x: 100, y: 100, width: 600, height: 400 };
+    let args = json!({
+        "rect": { "x": 100, "y": 100, "width": 600, "height": 400 },
+        "holes": [
+            { "x": null, "y": 100, "width": 50, "height": 40, "radius": 12 },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": null },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": 12 },
+        ],
+    });
+    let holes: Vec<PaneHole> = serde_json::from_value(args["holes"].clone()).unwrap();
+    assert!(holes[0].x.is_nan() && holes[1].radius.is_nan());
+    let cut = pixel_holes(&holes, 1.0, pane);
+    assert_eq!(cut, [PixelHole { rect: PixelRect { x: 100, y: 100, width: 50, height: 40 }, radius: 12 }]);
+    let rect: PaneRect = serde_json::from_value(args["rect"].clone()).unwrap();
+    assert_eq!(rect, PaneRect { x: 100.0, y: 100.0, width: 600.0, height: 400.0 });
+    // A rectangle that is no place hides the pane.
+    let rect: PaneRect = serde_json::from_value(json!({ "x": 0, "y": 0, "width": null, "height": 400 })).unwrap();
+    assert_eq!(PixelRect::from_css([rect.x, rect.y, rect.width, rect.height], 1.0, (800, 600)), None);
+    // Anything else is still refused.
+    for bad in [json!({ "x": "1", "y": 0, "width": 1, "height": 1, "radius": 0 }), json!({ "x": 1 })] {
+        assert!(serde_json::from_value::<PaneHole>(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+/// Pages follow the app's theme, also in an engine that starts later.
+#[test]
+fn pages_follow_the_theme() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
+    assert_eq!(*lock(&state.scheme), ColorScheme::Auto);
+    state.set_scheme(ColorScheme::Dark);
+    assert_eq!(*lock(&state.scheme), ColorScheme::Dark, "what an engine starts with");
+    let engine = Arc::new(Counting::default());
+    let state = state.with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    state.set_scheme(ColorScheme::Light);
+    assert_eq!(*lock(&engine.schemes), [ColorScheme::Light]);
+}
+
+/// What a link's dialog asks: the policy's answer, and nothing opens.
+#[test]
+fn an_address_is_checked_without_opening_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Counting::default());
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]))
+        .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    state.policy.set_app_ports(BTreeSet::from([4321]));
+    let code = |address: &str| state.may_open(address).err().map(|e| (e.kind, e.code.unwrap()));
+    for open in ["https://tracker.example.org/x?y#z", "http://localhost:5173/", "http://10.0.0.1/"] {
+        assert_eq!(code(open), None, "{open}");
+    }
+    for (closed, why) in [
+        ("https://claude.ai/login", "blockedVendor"),
+        ("http://tauri.localhost/", "blockedAppHost"),
+        ("http://127.0.0.1:4321/", "blockedAppPort"),
+        ("https://user:pass@x.example/", "blockedCredentials"),
+        ("file:///C:/x.html", "blockedScheme"),
+        ("javascript:alert(1)", "blockedScheme"),
+        // A link's address is whole; what a user types is something else.
+        ("tracker.example.org", "blockedInvalid"),
+        ("two words", "blockedInvalid"),
+        ("", "blockedInvalid"),
+    ] {
+        assert_eq!(code(closed), Some((CommandErrorKind::Refused, why.to_string())), "{closed}");
+    }
+    state.policy.set_managed(ManagedBrowser { block_external: true, external_tools_off: false });
+    assert_eq!(code("https://tracker.example.org/").unwrap().1, "blockedManaged");
+    assert_eq!(code("http://localhost:5173/"), None);
+    assert_eq!(engine.opened.load(Ordering::SeqCst), 0);
+}
+
+/// The list of local servers sends nothing and tells nothing but ports and projects.
+#[test]
+fn local_servers_are_never_contacted() {
+    let mut all = Vec::new();
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser"), &mut all);
+    let listen = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-browser/src");
+    sources(&listen, &mut all);
+    for name in ["servers.rs", "listen.rs"] {
+        let files: Vec<&(PathBuf, String)> = all.iter().filter(|(p, _)| p.ends_with(name)).collect();
+        assert!(!files.is_empty(), "{name}");
+        for (path, code) in files {
+            for word in ["TcpStream", "connect", "UdpSocket", "http", "reqwest", "ureq", "PROCESS_VM_READ", "tracing::"]
+            {
+                assert!(!code.contains(word), "{} mentions {word}", path.display());
+            }
+        }
+    }
+    let wire = serde_json::to_value(servers::LocalServer { port: 5173, project: monolith_core::ProjectId::new("p1") });
+    assert_eq!(wire.unwrap(), json!({ "port": 5173, "project": "p1" }));
 }
 
 fn sources(dir: &Path, out: &mut Vec<(PathBuf, String)>) {
