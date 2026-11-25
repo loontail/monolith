@@ -31,7 +31,7 @@ export interface HookPrompt {
   repo: Repo;
   projectId: ProjectId;
   write: GitWrite;
-  hooks: { name: string; path: string }[];
+  hooks: { name: string; path: string; sha: string }[];
   trusted: boolean;
   trustScope: 'project' | 'worktree' | 'outside';
   worktreeId: WorktreeId | null;
@@ -379,12 +379,12 @@ export class GitStore {
     });
   }
 
-  /** The hooks dialog's button: the write runs with the hooks it named. */
+  /** The hooks dialog's button: the write runs with the hooks it showed, by what each holds. */
   async confirmPrompt(): Promise<void> {
     const p = this.prompt;
     if (!p || p.busy || !p.trusted) return;
     p.busy = true;
-    const ok = await p.run(p.hooks.map((h) => h.name));
+    const ok = await p.run(p.hooks.map((h) => h.sha));
     if (this.prompt === p) this.prompt = null;
     p.done(ok);
   }
