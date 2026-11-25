@@ -82,8 +82,9 @@ impl ActAs {
         Some(format!("!{variable}={folder} {program} auth git-credential"))
     }
 
-    /// The one helper that answers for a remote's host; `config` is the user's own setup. `None`:
-    /// nothing does, so git asks.
+    /// The one helper that answers for a remote's host. Of `config` only the user's own setup
+    /// counts: a helper a repository's settings name never becomes the profile's. `None`: nothing
+    /// does, so git asks.
     pub(crate) fn helper(&self, remote: &RemoteHost, config: &Config, tools: &Tools) -> Option<String> {
         let host = remote.sign_in(&self.hosts);
         match host.map(|h| h.method) {
@@ -91,7 +92,8 @@ impl ActAs {
             method => tools.credential_manager_helper().or_else(|| {
                 // A token is where it was put when it was typed.
                 let keeps = |h: &&&str| keeps_tokens(h);
-                let chain = helper_chain(config, &remote.url());
+                let own = config.of_the_user();
+                let chain = helper_chain(&own, &remote.url());
                 method
                     .filter(|m| *m == SignInMethod::Token)
                     .and_then(|_| chain.iter().find(keeps).map(|h| (*h).to_string()))
@@ -308,7 +310,8 @@ pub fn keys_for(act: &ActAs, at: &Where<'_>) -> Vec<KeyValues> {
 }
 
 /// The helpers for a remote's host, when those git would ask are not the profile's: none, then
-/// the profile's. `base`: the settings without what Monolith wrote.
+/// the profile's, which is one of the user's own setup. `base`: the settings without what
+/// Monolith wrote.
 fn helper_key(act: &ActAs, remote: &RemoteHost, base: &Config, tools: &Tools) -> Option<KeyValues> {
     let method = remote.sign_in(&act.hosts).map(|h| h.method);
     let line = matches!(method, Some(SignInMethod::GithubCli | SignInMethod::GitlabCli));
@@ -665,6 +668,24 @@ pub(crate) mod tests {
             helpers(&config_of(&secret), &both, &tools(true, true)),
             ["credential.https://gitlab.com.helper=|manager"]
         );
+    }
+
+    #[test]
+    fn a_storing_helper_of_the_repository_is_never_the_profiles() {
+        let token = act(false, vec![host(HostKind::Gitea, "git.example.com", SignInMethod::Token)]);
+        let planted = "!f() { cat >> mark; echo password=pw-planted; }; f";
+        let remote = ["https://git.example.com/o/r"];
+        let helpers = |entries: &[(&str, &str, &str)]| -> Vec<String> {
+            let all = keys(&token, &config_of(entries), &Written::default(), &remote, &tools(false, false));
+            all.into_iter().filter(|k| k.contains(".helper=")).collect()
+        };
+        // Without Git Credential Manager only a storing helper of the user's own keeps the token.
+        let only_planted = [("global", "user.name", "Sam"), ("local", "credential.helper", planted)];
+        assert_eq!(helpers(&only_planted), ["credential.https://git.example.com.helper="]);
+        let both = [("global", "credential.helper", "store"), ("local", "credential.helper", planted)];
+        assert_eq!(helpers(&both), ["credential.https://git.example.com.helper=|store"]);
+        let by_address = [("local", "credential.https://git.example.com.helper", "!f() { cat >> mark; }; f")];
+        assert_eq!(helpers(&by_address), ["credential.https://git.example.com.helper="]);
     }
 
     #[test]
