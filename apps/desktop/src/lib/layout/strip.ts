@@ -324,10 +324,14 @@ export function reopenClosed(s: Strip): Strip {
   return last ? openTab({ ...s, closed: rest }, last, { keep: true }) : s;
 }
 
-/** Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. */
+/**
+ * Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. A
+ * preview that is moved is kept.
+ */
 export function moveTab(s: Strip, id: string, index: number): Strip {
-  const tab = s.open.find((t) => t.id === id);
-  if (!tab) return s;
+  const found = s.open.find((t) => t.id === id);
+  if (!found) return s;
+  const tab = found.preview ? { ...found, preview: false } : found;
   const rest = s.open.filter((t) => t.id !== id);
   const at = Math.min(rest.length, Math.max(0, index - 1));
   const open = [...rest.slice(0, at), tab, ...rest.slice(at)];

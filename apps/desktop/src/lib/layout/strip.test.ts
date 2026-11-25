@@ -346,6 +346,17 @@ describe('order', () => {
     expect(moveTab(s, INBOX_TAB, 1)).toBe(s);
   });
 
+  it('keeps a preview that is moved', () => {
+    const s = openTab(withFiles('a.rs'), file('b.rs'));
+    expect(tabsOf(s).at(-1)?.preview).toBe(true);
+    const moved = moveTab(s, file('b.rs').id, 1);
+    expect(tabsOf(moved).map((t) => [t.title, t.preview ?? false])).toEqual([
+      ['', false],
+      ['b.rs', false],
+      ['a.rs', false],
+    ]);
+  });
+
   it('cycles by recency and by place, around the ends', () => {
     const s = withFiles('a.rs', 'b.rs');
     // recent: b, a, chat; strip: chat, a, b

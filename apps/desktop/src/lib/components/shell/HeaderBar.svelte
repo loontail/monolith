@@ -23,12 +23,7 @@
   let right = $derived(buttons ? 8 : pad === 18 ? 18 : 12);
 </script>
 
-<Bar
-  inset={pad === 18 ? 'file' : 'chat'}
-  style="padding-right: {right}px"
-  data-measure="header"
-  data-header
->
+<Bar inset={pad === 18 ? 'file' : 'chat'} style="padding-right: {right}px" data-measure="header" data-header>
   {@render children()}
   <span class="min-w-0 flex-1"></span>
   {@render end?.()}
