@@ -84,18 +84,15 @@
     await app.load();
     // Notification clicks open their chat (or card) from now on (W3-11).
     attention.listen();
-    await Promise.all([
-      accounts.load(),
-      cli.load(),
-      cli.loadRuntime(),
-      // The chats may come later, with a "Try again": until then no card has a place.
-      app.known.then(() => sessions.refreshCards(null)),
-    ]);
+    // The chats may be read later, with a "Try again": until then no card has a place.
+    const cards = app.known.then(() => sessions.refreshCards(null));
+    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime()]);
+    // A reloaded window ends the browser pages it cannot show any more (W4-08b).
+    void browser.reclaim();
+    await cards;
     // After a webview reload the chats that still run are attached, so their cards, counts
     // and finished turns are known without opening them (reads only; W3-01b follow-up).
     await sessions.attachRunning(app.sessions, layout.chatId);
-    // A reloaded window ends the browser pages it cannot show any more (W4-08b).
-    await browser.reclaim();
   }
 
   // What the core should know: the chats that need the user, as the Inbox lists them, whether
