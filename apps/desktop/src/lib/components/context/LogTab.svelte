@@ -22,8 +22,9 @@
   let filter = $state<Filter>('all');
   let part = $derived(session.parts.context);
   let namer = $derived(hookItems({ files: part.files, runs: part.hookRuns }, t).namer);
+  // A new array for every added line (`SessionContext.log`), so the rows, Problems and Copy follow it.
   let all = $derived(part.log);
-  let shown = $derived(filter === 'problems' ? all.filter(isProblem) : [...all]);
+  let shown = $derived(filter === 'problems' ? all.filter(isProblem) : all);
 
   interface Line {
     item: LogItem;
@@ -54,16 +55,17 @@
     return out;
   });
 
-  // Opens at the bottom; follows while within FOLLOW_PX of it.
+  // Opens at the bottom; follows while within FOLLOW_PX of it. Both run on every change of the
+  // lines, also at the cap, where a new line pushes the oldest out and the count stays.
   let mounted = false;
   let follow = true;
   $effect.pre(() => {
-    void lines.length;
+    void lines;
     if (!mounted || !scroller) return;
     follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= FOLLOW_PX;
   });
   $effect(() => {
-    void lines.length;
+    void lines;
     mounted = true;
     if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
   });

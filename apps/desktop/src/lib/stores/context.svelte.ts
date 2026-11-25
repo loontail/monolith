@@ -30,6 +30,9 @@ export class SessionContext {
   readonly hookProblems = new SvelteMap<string, string>();
   readonly #log = new LogProjector();
   #logVersion = $state(0);
+  /** The Log as it was at `#logAt`: a new array for every version, so what reads it sees the change. */
+  #logCopy: readonly LogItem[] = [];
+  #logAt = -1;
   /** The process starts seen; the running process is the last. */
   starts = $state(0);
   /** The first start, and how often the conversation was resumed after it. */
@@ -51,10 +54,14 @@ export class SessionContext {
   /** Why the last instruction file did not open. */
   openError = $state.raw<{ path: string; error: CommandError } | null>(null);
 
-  /** The Log's lines, oldest first (a view of the projector's capped list). */
+  /** The Log's lines, oldest first: a copy of the projector's capped list, one per added line. */
   get log(): readonly LogItem[] {
-    void this.#logVersion;
-    return this.#log.items;
+    const version = this.#logVersion;
+    if (this.#logAt !== version) {
+      this.#logCopy = this.#log.items.slice();
+      this.#logAt = version;
+    }
+    return this.#logCopy;
   }
 
   /** Older lines of the Log were dropped. */
