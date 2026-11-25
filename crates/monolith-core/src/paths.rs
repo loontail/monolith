@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{ProfileId, SessionId};
+use crate::ids::{GitProfileId, ProfileId, SessionId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -41,6 +41,10 @@ impl Paths {
     pub fn browser(&self) -> PathBuf {
         self.root.join("browser")
     }
+    /// What the Git profiles keep: a folder per profile, and drafts of settings files.
+    pub fn git(&self) -> PathBuf {
+        self.root.join("git")
+    }
     pub fn db(&self) -> PathBuf {
         self.root.join("db")
     }
@@ -61,7 +65,12 @@ impl Paths {
 
     /// Folders created with a protected DACL (current user + SYSTEM, inheritance off; 9.4).
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
-        vec![self.profiles(), self.archive(), self.attachments(), self.runtime(), self.db(), self.browser()]
+        vec![self.profiles(), self.archive(), self.attachments(), self.runtime(), self.db(), self.browser(), self.git()]
+    }
+
+    /// `git\<id>\`: the `gh` and `glab` folders of a Git profile.
+    pub fn git_profile_dir(&self, id: &GitProfileId) -> PathBuf {
+        self.git().join(id.as_str())
     }
 
     /// `profiles\<id>\`: holds the vendor config folder and the profile's temp folder.
@@ -106,6 +115,8 @@ mod tests {
         let p = Paths::resolve(Some(home), lad, false);
         let id = ProfileId::new("ab12cd34");
         assert_eq!(p.profile_config_dir(&id), home.join("profiles").join("ab12cd34").join("claude"));
-        assert_eq!(p.protected_dirs().len(), 6);
+        assert_eq!(p.git_profile_dir(&GitProfileId::new("ab12cd34")), home.join("git").join("ab12cd34"));
+        assert_eq!(p.protected_dirs().len(), 7);
+        assert!(p.protected_dirs().contains(&p.git()));
     }
 }
