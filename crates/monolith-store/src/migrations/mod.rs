@@ -23,6 +23,7 @@ pub(crate) const TABLES: &[&str] = &[
     include_str!("0001_initial.sql"),
     include_str!("0003_w2-09_attachments.sql"),
     include_str!("0004_w2-11_worktrees.sql"),
+    include_str!("0007_browser_profiles.sql"),
 ];
 
 /// The stamp of the tables that `files` create: FNV-1a over [`ROWS`] and their lines, without

@@ -158,6 +158,7 @@ fn the_tables_are_created_once() -> TestResult {
         "search_fts",
         "attachments",
         "worktrees",
+        "browser_profiles",
     ] {
         let found =
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));

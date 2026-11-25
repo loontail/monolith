@@ -20,6 +20,7 @@
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
 
 mod attachments;
+mod browser_profiles;
 mod codec;
 mod fts;
 mod migrations;
@@ -295,9 +296,10 @@ impl Store {
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
-    /// Forgets a project: only Monolith's record goes, never the folder. Refused with
-    /// [`StoreError::InUse`] while sessions (archived ones included) belong to it; their
-    /// history is deleted explicitly with [`Store::delete_session`]. Idempotent.
+    /// Forgets a project: only Monolith's record goes (with its choice of a browser profile),
+    /// never the folder. Refused with [`StoreError::InUse`] while sessions (archived ones
+    /// included) belong to it; their history is deleted explicitly with
+    /// [`Store::delete_session`]. Idempotent.
     pub fn delete_project(&self, id: &ProjectId) -> Result<()> {
         self.write(|conn| {
             let sessions: i64 =
@@ -306,6 +308,7 @@ impl Store {
                 return Err(StoreError::InUse { what: format!("project {id}"), sessions: to_u64(sessions, "count")? });
             }
             conn.execute("DELETE FROM projects WHERE id = ?1", [id.as_str()])?;
+            conn.execute("DELETE FROM settings WHERE key = ?1", [browser_profiles::project_key(id.as_str())])?;
             Ok(())
         })
     }
