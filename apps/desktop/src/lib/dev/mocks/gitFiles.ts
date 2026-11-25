@@ -98,11 +98,14 @@ const README = (): FileModel => ({
   ].map((item) => ({ ...item, state: item.kind === 'context' ? 'unstaged' : 'staged' })),
 });
 
-/** 20 000 lines with a change every 25, some of them long: what the windowing has to keep up with. */
+/**
+ * 20 000 lines with a change every seven, so no run of them folds, some of them long: what the windowing
+ * has to keep up with.
+ */
 const BIG = (): FileModel => {
   const items: Item[] = [];
   for (let i = 0; items.length < 20_000; i++) {
-    if (i % 25 === 3) {
+    if (i % 7 === 3) {
       items.push(del(`    let value_${i} = compute(${i});`));
       items.push(add(`    let value_${i} = compute(${i}).clamp(0, ${i * 3}); // ${'wide '.repeat(i % 50)}`));
     } else items.push(ctx(`    step(${i}); // the ${i}th line of a long generated file`));
