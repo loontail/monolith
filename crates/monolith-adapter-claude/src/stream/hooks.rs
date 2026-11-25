@@ -240,7 +240,7 @@ fn problem_line(output: &str) -> Option<String> {
         if line.is_empty() {
             return None;
         }
-        // One mask: the log redaction's own ("Bearer …", `token=…`) reads the same.
+        // One mask: the log redaction's own ("Bearer …", `token=…`, a URL's user) reads the same.
         let line = redact(&line).replace(REDACTED, MASK);
         let words: Vec<String> = line.split(' ').map(mask_word).collect();
         let text = words.join(" ");
@@ -256,7 +256,7 @@ fn problem_line(output: &str) -> Option<String> {
 const PART_ENDS: &[char] = &['"', '\'', '`', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}', '<', '>', '|', '&', '?'];
 
 /// A word with its credential-shaped parts masked: each part on its own (`"ghp_…",`), the value
-/// of a `token=…`, and the whole word when it is one only as a whole (a password in a URL).
+/// of a `token=…`, and the whole word when it is one only as a whole.
 fn mask_word(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     let mut named_secret = false;
@@ -482,7 +482,7 @@ mod tests {
             (&*format!("{{\"key\":\"{token}\"}}"), "{\"key\":\"•••\"}"),
             ("password=hunter2 rejected", "password=••• rejected"),
             ("db_password='hunter2' rejected", "db_password='•••' rejected"),
-            ("cannot reach https://bot:hunter2@git.example/x", "cannot reach •••"),
+            ("cannot reach https://bot:hunter2@git.example/x", "cannot reach https://•••@git.example/x"),
             ("Authorization: Bearer abcdef", "Authorization: Bearer •••"),
             (&*format!("GITHUB_TOKEN={token} refused"), "GITHUB_TOKEN=••• refused"),
             ("a key=value pair of a token", "a key=••• pair of a token"),
