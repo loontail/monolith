@@ -4,7 +4,7 @@ Date: 2026-11-25. Branch `task/br-3` from `main` b79d66a, with `task/ds-3`, `tas
 
 ## Built
 
-- **Pane on the registry** (`lib/browser/pane.svelte.ts`): reads only `overlays`; menus, popovers and notices are holes in a live page (`html[data-pane-live]`: no shadow, no motion), a dialog or the settings window a picture that is decoded and drawn before the window goes, at most 150 ms after it is asked for; a covered tab counts as shown (never suspended); a new size takes a new picture; the window's `blur` and a page's `focused` close menus and popovers. Without `cutouts` every menu freezes it and a notice takes its rows. BR-2's rule kept: a page that has not arrived is hidden under a dialog. The old dialog, menu and popover wrappers, `Notices` and the settings window register themselves.
+- **Pane on the registry** (`lib/browser/pane.svelte.ts`): reads only `overlays`; menus, popovers and notices are holes in a live page (`html[data-pane-live]`: no shadow, no motion), a dialog or the settings window a picture that is decoded and drawn before the window goes, at most 150 ms after it is asked for; a covered tab counts as shown (never suspended); a new size takes a new picture; the window's `blur` and a page's `focused` close menus and popovers. Without `cutouts` every menu freezes it and a notice takes its rows. BR-2's rule kept: a page that has not arrived is hidden under a dialog. The old dialog, menu and popover wrappers and `Notices` register themselves; the Settings window of AS-1 is the design system's `Window` (a `sheet`).
 - **Bar** 46 px (`BrowserBar`), **address** (`AddressField`, `address.svelte.ts`: rows, Enter and Esc; `servers.svelte.ts`: the projects' servers every 2 s while a blank tab is on screen), **site popover** (`SitePopover`: connection, allowed and blocked rules with Forget, what was refused, a file's web), **identity menu** of the browser profiles (`IdentityMenu`, 0.1), **More** with the zoom stepper (`MoreMenu`), **strips** over `QuestionStrip`/`Strip` (`AskStrip`, `DownloadStrip`, `NoteStrip`; Remember maps to the four answers, a yes after 500 ms and only from the user), **page states** (`PageState`, every code, "The browser did not answer"), the beside-the-chat button (its rule and states; the split's behaviour is BR-4).
 - **Store:** rules per identity, focus to the page once it is there after going from the address, `pageFocused`, three downloads newest first, words that wait go into the address field, the address a page was refused for, `statusFailed`, `takeFocus`/`focusPage`.
 - **Keys (2.12):** beside a chat the pane's keys are the page's and its own column's only (`paneHasKeys`, in the view and in `AppShell`); every Esc of the view stays in it; Esc in the view stops a loading page.
@@ -33,10 +33,35 @@ Found by the live run and fixed: the settings window (bits-ui's own scrim) was n
 5. Words entered elsewhere (a link, `browser.open`) wait in the address field with the "Search with" list; the old question strip is gone.
 6. Sizes are said without a decimal that says nothing ("18 MB").
 7. "The browser did not answer" shows on a blank tab whose status could not be read.
-8. Old floating wrappers and the settings window got a registry attachment (shared files of DS and AS) so that nothing is under a live page until their areas redraw them.
+8. Old floating wrappers got a registry attachment (shared files of DS) so that nothing is under a live page until their areas redraw them. The old settings dialog had one too, until AS-1 replaced it.
 
 ## Not verified
 
 - Shift+F10 and the page's own context menu, a real keyboard (keys were injected), several monitors, a runtime without holes (`browser-flat` covers it in the mocks).
 - The split's behaviour and keys beyond the button and 2.12's rule (BR-4); the link dialog's variant from More (BR-4).
 - A screen reader.
+
+## After the dependencies landed
+
+2026-11-26: `main` 3281562 merged (BR-2, AS-1, GT-1b and SH-2 landed, R29). Conflicts, each resolved for both sides:
+
+- `SettingsDialog.svelte`: deleted, as on `main`. AS-1's `SettingsWindow` is the design system's `Window`, which registers as a `sheet`, so the page under it is a picture as under the old dialog (`pane.dom.test.ts` opens that `Window`).
+- `AppShell.svelte`: the pane's keys beside a chat (`paneHasKeys`) next to `main`'s imports.
+- `stores/index.ts`: the `PaneController` with `cutouts`, beside AS-1's link to the pane that closes Settings first.
+- `problems.dom.test.ts`: `main`'s (AS-1's `AboutPage`); it types the two components as this branch did.
+- `ui-debt.json`: `main`'s list without the five browser components this package rewrote or deleted (185).
+- `scripts/ui/browser.mjs`: `browser-narrow` stays removed (5.5: `browser-narrow-split` replaces it).
+
+Nothing of this package waited for them: "Manage profiles" opens AS-1's window at Settings › Browser (hosted there until BR-4 gives the profiles their section) with the profiles in view; the scene `browser-manage` checks that the window has the focus. The branch changes no Rust, so `bindings.ts` is `main`'s.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast`; `node --test scripts/*.test.mjs` | 8 passed, 0 failed; 79 pass |
+| `pnpm -C apps/desktop test` | 2191 + 92 pass (`dev/mocks/scenes.test.ts` timed out once at 30 s while Vite optimised beside it; alone 1.6 s) |
+| `ref:web*`, `ref-light:web*` (30), `browser-*` (32), `tabs-gap`, `beside`, `beside-narrow`, `design:layer-webm` in both themes, over the mocks | all pass their sizes and checks; looked at beside the reference |
+
+Seen and not this package's: in the reference world the finished chat (`open:done`) has no green mark in the strip and the side bar of the browser screens, where the pictures have one; `unseen:done` does not bring it either (the shell's mock world).
+
+The live check with the real engine was not repeated: the pane's code did not change in the merge, and the Settings window reaches it through the same `sheet` the DOM test opens.
+
+Not taken up: BR-2's note that a page opened at once after its profile's browser stopped can fail under load with `0x800700AA` (ERROR_BUSY, which `creation_error` does not map). It is the engine's start in `monolith-browser` (Rust), outside this package's face; it stays a follow-up.
