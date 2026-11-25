@@ -6,7 +6,8 @@
 //   `applied: false` and changes nothing.
 // - `window/showDocument`: an external address goes to the link dialog (opening is the user's
 //   click there); a file inside the folder's roots opens as a tab; anything else is refused.
-// - `window/showMessageRequest` shows the message; no action is picked for the user (null).
+// - `window/showMessageRequest` keeps the message for the server's Output (no notice: nothing the
+//   user did is behind it); no action is picked for the user (null).
 // - Configuration and capability bookkeeping get neutral answers; anything else is "method
 //   not found".
 
@@ -34,7 +35,7 @@ export interface RequestDeps {
   openFile(uri: string, takeFocus: boolean): Promise<boolean>;
   /** An external address: the link dialog (the user decides there). */
   openExternal(uri: string): void;
-  /** `window/showMessageRequest`: shown, never answered for the user. */
+  /** `window/showMessageRequest`: kept for Output, never answered for the user. */
   showMessage(type: number, message: string): void;
 }
 

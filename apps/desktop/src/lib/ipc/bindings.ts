@@ -833,21 +833,23 @@ export const commands = {
 	 */
 	lspRemove: (language: string, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { language }, options)),
 	/**
-	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
-	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+	 *  The launch `lsp_start` would make for `language` in the folder, its trust, and whether it
+	 *  waits for the user's Review (a program inside the folder). Local only; checks the managed
 	 *  executable's hash before its first start in this run.
 	 */
 	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
 	/**
-	 *  The user's first-start confirmation (a click, L16) for exactly the launch the dialog
-	 *  showed. Refused with `launchChanged` when the launch changed since, and with
-	 *  `trustRequired` while the folder is not trusted.
+	 *  The user's Start in the Review of a program inside the folder (a click, L16), for exactly the
+	 *  launch the dialog showed. Refused with `launchChanged` when the launch changed since, with
+	 *  `trustRequired` while the folder is not trusted, and with `notNeeded` for a launch from
+	 *  outside the folder, which needs no confirmation.
 	 */
 	lspConfirmStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, fingerprint: string, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_confirm_start", { language, projectId, worktreeId, fingerprint }, options)),
 	/**
 	 *  Starts `language`'s server in the project (or worktree) folder, or attaches to the one
-	 *  running there. Refused with `trustRequired` until the folder is trusted and with
-	 *  `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+	 *  running there. Refused with `trustRequired` until the folder is trusted, and, for a program
+	 *  inside the folder, with `confirmationNeeded` until `lsp_confirm_start` recorded this exact
+	 *  launch.
 	 */
 	lspStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent_Deserialize>, options?: InvokeOptions) => typedError<HostInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_start", { language, projectId, worktreeId, onMessage, onEvent }, options)),
 	/**  One message to the server (the client's `send`). */
@@ -3934,9 +3936,14 @@ export type LaunchPreview_Deserialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
+	/**
+	 *  It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
+	 *  it is project-local and not confirmed yet.
+	 */
+	needsConfirm: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -3951,9 +3958,14 @@ export type LaunchPreview_Serialize = {
 	confirmed: boolean,
 	/**
 	 *  The program, or a path among its arguments, lies inside the folder: repository code
-	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 *  (C10). Only such a launch is confirmed, each fingerprint on its own.
 	 */
 	projectLocal: boolean,
+	/**
+	 *  It starts only after the user's Review of exactly this command line (`lsp_confirm_start`):
+	 *  it is project-local and not confirmed yet.
+	 */
+	needsConfirm: boolean,
 };
 
 /**  Where a launch comes from. */

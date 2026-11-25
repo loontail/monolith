@@ -18,6 +18,7 @@ vi.mock('$lib/stores', () => ({
   links: { request: () => true },
   lsp: { listen: () => undefined },
   notices: { push: () => 0 },
+  sessions: { onTrusted: () => () => undefined },
   settings: { get: (key: string) => key === 'editor.formatOnSave' && prefs.format },
   worktrees: { ensure: async () => undefined, byId: new Map() },
 }));

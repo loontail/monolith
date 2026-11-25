@@ -13,8 +13,8 @@
   import { lspClients } from '$lib/workspace/lsp/clients.svelte';
   import CodeActionMenu from '../workspace/lsp/CodeActionMenu.svelte';
   import EditPreviewDialog from '../workspace/lsp/EditPreviewDialog.svelte';
-  import LspCard from '../workspace/lsp/LspCard.svelte';
   import OutputDialog from '../workspace/lsp/OutputDialog.svelte';
+  import ServerReview from '../workspace/lsp/ServerReview.svelte';
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import EditorMenu from './EditorMenu.svelte';
@@ -115,8 +115,6 @@
   {:else if !buffer}
     {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
   {:else}
-    <!-- The language server's first-start card and its stopped state, until FE-4's strips. -->
-    <LspCard {doc} />
     <div class="relative min-h-0 flex-1">
       {#if doc.comparing && doc.conflict === 'changed' && buffer.pending}
         <CompareView {buffer} {doc} />
@@ -137,4 +135,5 @@
   <EditPreviewDialog />
   <CodeActionMenu />
   <OutputDialog />
+  <ServerReview />
 {/if}

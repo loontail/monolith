@@ -9,12 +9,33 @@
   import { layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { openWith } from '$lib/workspace/external';
+  import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import type { FileDoc } from '$lib/workspace/store.svelte';
-  import { fileStrip, type StripAction } from '$lib/workspace/strips';
+  import { fileStrip, type ServerStrip, type StripAction } from '$lib/workspace/strips';
   import { filePopover } from './popover.svelte';
 
   let { tab, doc, mode }: { tab: TabRef; doc: FileDoc; mode: FileMode } = $props();
   const t = i18n.t;
+
+  /** What the file's language server waits for (the editor chunk's clients, once it is loaded). */
+  let entry = $derived(activeLsp.clients?.entryKeyOf(doc.key) ?? null);
+  let server = $derived.by((): ServerStrip | null => {
+    const state = activeLsp.clients?.stateOf(doc.key);
+    switch (state?.kind) {
+      case 'server':
+        return state.server.status === 'crashed' || state.server.status === 'failed'
+          ? { kind: 'stopped', name: state.server.name }
+          : null;
+      case 'error':
+        return state.name ? { kind: 'stopped', name: state.name } : null;
+      case 'untrusted':
+        return { kind: 'untrusted' };
+      case 'needsReview':
+        return { kind: 'review', name: state.preview.launch.name };
+      default:
+        return null;
+    }
+  });
 
   let strip = $derived(
     fileStrip({
@@ -31,6 +52,7 @@
       encoding: doc.meta?.encoding ?? '',
       readOnlyRoot: doc.root?.readOnly ?? false,
       mode,
+      server,
     }),
   );
   let text = $derived.by(() => {
@@ -61,7 +83,7 @@
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
   }
 
-  const DO: Readonly<Record<StripAction, () => void>> = {
+  const DO: Readonly<Record<StripAction, (event: MouseEvent) => void>> = {
     compare: () => {
       // Both texts show where the file is edited.
       if (mode !== 'edit') layout.patch(tab.id, { mode: 'edit' });
@@ -85,6 +107,16 @@
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
     save: () => void buffer?.save({ format: true }),
+    output: (e) => {
+      if (entry) void activeLsp.clients?.showOutput(entry, e);
+    },
+    restart: (e) => {
+      if (entry) void activeLsp.clients?.restart(entry, e);
+    },
+    trust: (e) => {
+      if (entry) activeLsp.clients?.trust(entry, e);
+    },
+    review: () => (activeLsp.reviewing = entry),
   };
 </script>
 

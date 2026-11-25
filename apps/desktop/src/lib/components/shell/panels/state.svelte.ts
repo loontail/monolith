@@ -20,7 +20,7 @@ export interface ProjectViewProps {
 }
 
 class PanelViews {
-  files = $state<'tree' | 'search' | 'problems'>('tree');
+  files = $state<'tree' | 'search' | 'problems' | 'references'>('tree');
 }
 
 export const panelViews = new PanelViews();

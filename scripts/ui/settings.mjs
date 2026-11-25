@@ -901,7 +901,7 @@ export const scenes = {
   "settings-editor-crashed": mock(
     "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs,lang-crashed",
     async (page) => {
-      await page.locator("[data-lsp-crashed]").waitFor({ timeout: 20_000 });
+      await page.locator('[data-file-strip="serverStopped"]').waitFor({ timeout: 20_000 });
       await openSettings(page, "Editor and terminal");
       await says(page, language("rust"), "Stopped after 2 crashes");
       await pause(page, 200);

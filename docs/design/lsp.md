@@ -12,7 +12,7 @@ The user decided on 2026-11-24 (ide-program U2) that Monolith downloads and host
 | Manager | `crates/monolith-lsp-manager` (`Manager`) | the overview by language, the switches, installs, removal, the resolver |
 | Network | `net.rs` (`Fetcher`) | the only HTTP client: HTTPS over SChannel, the entry's hosts, redirects checked per hop, caps |
 | Host | `host/` (`Host`, `HostRegistry`, `frame`) | one pipe child per server and folder, Content-Length framing with caps, stderr in memory |
-| IPC | `apps/desktop/src-tauri/src/lsp_manager.rs` | 11 commands (§4, §5), the trust and confirmation gates for hosting |
+| IPC | `apps/desktop/src-tauri/src/lsp_manager.rs` | 11 commands (§4, §5), the trust gate for hosting and the Review of a program inside the folder |
 | UI | `lib/lsp/*` (port, store), `lib/workspace/lsp/rows.ts`, `components/settings/editor/*`, `components/workspace/lsp/*` | Settings, Editor and terminal; the editor's client |
 | Dev script | `scripts/update-lsp-catalog.mjs` | proposes catalog updates from the publishers' records (dev only, real network) |
 
@@ -42,7 +42,7 @@ pub struct ServerLaunch {
     pub version: Option<String>,
     pub source: LaunchSource,                 // Managed | Found
 }
-impl ServerLaunch { pub fn fingerprint(&self) -> String }  // what L16's confirmation records
+impl ServerLaunch { pub fn fingerprint(&self) -> String }  // what the Review of a program in the folder records
 
 Manager::resolve(language, root, user_default_env) -> Result<ServerLaunch, ManagerError>
 ```
@@ -65,8 +65,8 @@ Per-language launches: an entry may start a different program of the same instal
 ## 4. Hosting (the channel W4-10's transport uses)
 
 ```text
-lsp_launch_preview(language, projectId, worktreeId?) -> { launch, fingerprint, folder, trusted, confirmed }
-lsp_confirm_start(language, projectId, worktreeId?, fingerprint)   // click; L16 confirmation
+lsp_launch_preview(language, projectId, worktreeId?) -> { launch, fingerprint, folder, trusted, confirmed, projectLocal, needsConfirm }
+lsp_confirm_start(language, projectId, worktreeId?, fingerprint)   // click; the Review of a program inside the folder
 lsp_start(language, projectId, worktreeId?, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent>)
     -> { hostId, launch, attached }
 lsp_send(hostId, message: string)
@@ -74,7 +74,7 @@ lsp_stop(hostId)
 lsp_output(hostId) -> string                                      // stderr, in memory only
 ```
 
-- **Gates.** `lsp_start` needs the folder's Monolith trust (the chats' gate, `trust::require_trusted_in`) and a recorded confirmation for exactly that launch fingerprint, server and folder (`lsp.confirm.project.<id>.<server>` or `lsp.confirm.worktree.<id>.<server>` in the settings table). A changed command line asks again (`launchChanged`). Errors: `trustRequired`, `confirmationNeeded`, `tampered`, `notConfigured`, `runtimeMissing`.
+- **Gates** (ADR 0020 as amended by FE-4). `lsp_start` needs the folder's Monolith trust (the chats' gate, `trust::require_trusted_in`). The language's switch, or its Install, is the consent to run its server: in a trusted folder it starts without a further question. Only a launch whose program, or a path among its arguments, lies inside the folder itself (`projectLocal`, repository code, C10) needs a recorded confirmation of exactly that launch fingerprint, server and folder (`lsp.confirm.project.<id>.<server>` or `lsp.confirm.worktree.<id>.<server>` in the settings table), made by the editor's Review (strip 14) through `lsp_confirm_start`. A changed command line asks again (`launchChanged`); `lsp_confirm_start` for a launch from outside the folder is `notNeeded` and records nothing. Errors: `trustRequired`, `confirmationNeeded`, `switchedOff`, `tampered`, `notInstalled`, `runtimeMissing`.
 - **One server per (launch, folder).** A second `lsp_start` for the same language and folder attaches the new channels to the running server (`attached: true`). The check and the spawn are one step under a lock. W4-10's client stops an attached server and starts it again: `initialize` runs once per process, so a new client cannot take over the old one's session.
 - **Messages.** One LSP body per `ArrayBuffer` on `onMessage`, in order; the transport decodes UTF-8 and hands the string to `@codemirror/lsp-client`. `lsp_send` takes one JSON string; Rust adds the `Content-Length` header. Rust neither reads nor rewrites messages.
 - **Caps.** 16 MiB per message in either direction (`host::MAX_MESSAGE`, to calibrate), 8 KiB of headers, 256 queued messages (a full queue is `queueFull`, not growth). An oversize or malformed frame from the server ends it with `HostEvent::Failed { code: "messageTooLarge" | "badHeader" | … }`.
@@ -122,6 +122,5 @@ An install: download each asset into `.partial` (exact catalog size, 30 min cap)
 ## 7. Open points
 
 - **Real-layout check.** rust-analyzer (W4-10) and svelte-language-server (AS-4) were installed for real. The other entries stay unverified until one real install each: `MONOLITH_LSP_LIVE=1 MONOLITH_LSP_LIVE_SERVER=<id>` runs one.
-- **The L16 confirmation.** `lsp_confirm_start` per folder stays until FE-4 decides whether the switch is enough.
 - **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed lockfile is checked for every package.
 - **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls come with later catalog updates, one server per language.

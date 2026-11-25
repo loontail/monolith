@@ -259,6 +259,8 @@ export class SessionsStore {
   readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
+  /** Told when the user trusted a project's folder (`onTrusted`). */
+  readonly #trusted: ((projectId: ProjectId) => void)[] = [];
 
   constructor(rt: () => Runtime, hooks: SessionHooks, schedule?: Schedule) {
     this.#rt = rt;
@@ -903,8 +905,18 @@ export class SessionsStore {
     const resume = this.#afterTrust;
     this.#afterTrust = null;
     this.trust = null;
+    for (const listener of this.#trusted) listener(prompt.projectId);
     await resume?.();
     return true;
+  }
+
+  /** Hears every "Trust this folder" of the user (the editor's language servers start then). */
+  onTrusted(listener: (projectId: ProjectId) => void): () => void {
+    this.#trusted.push(listener);
+    return () => {
+      const at = this.#trusted.indexOf(listener);
+      if (at >= 0) this.#trusted.splice(at, 1);
+    };
   }
 
   /**

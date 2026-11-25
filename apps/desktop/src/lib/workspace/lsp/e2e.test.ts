@@ -23,12 +23,13 @@ import {
   hoverMarkdown,
   hoverSource,
   lspSlot,
+  referencesCommand,
   requestRename,
   runAction,
 } from './features';
 import { plainHtml } from './plain';
 import { ProblemsStore } from './problems.svelte';
-import type { CodeAction, Hover, WorkspaceEdit } from './protocol';
+import type { CodeAction, Hover, Location, WorkspaceEdit } from './protocol';
 import { LspServer } from './server.svelte';
 import { FakeLspPort, fakeLspExe, until } from './testkit';
 import { parseMarkdown } from '$lib/markdown';
@@ -105,6 +106,8 @@ interface World {
   opened: string[];
   external: string[];
   notes: string[];
+  /** What Shift+F12 listed: its title and the server's answer. */
+  listed: { title: string; locations: Location[] | null }[];
   writes: { path: string; text: string; expected: FileVersion }[];
   host: EditHost;
   features(): FeatureHost;
@@ -172,6 +175,7 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     pickAction: async (_view, actions) => actions[0] ?? null,
     writable: () => true,
     mark: () => undefined,
+    references: (title, ask) => void ask().then((locations) => w.listed.push({ title, locations })),
     notify: (_kind, text) => void w.notes.push(text),
   });
   const server = new LspServer('k', 'rust', { projectId: 'p1', worktreeId: null }, port.launchPreview(), {
@@ -194,7 +198,6 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
         return true;
       },
       openExternal: (uri) => void w.external.push(uri),
-      showMessage: (_type, message) => void w.notes.push(message),
     },
     previewEdit: (_s, edit, label) => preview(w, edit, label),
     changed: () => undefined,
@@ -208,6 +211,7 @@ async function start(args: string[] = [], open: string[] = ['main.rs']): Promise
     opened: [],
     external: [],
     notes: [],
+    listed: [],
     writes: [],
     features,
   });
@@ -353,6 +357,21 @@ suite('fake-lsp end to end', () => {
     expect(target.state.doc.lineAt(target.state.selection.main.head).text).toContain('pub fn helper');
   });
 
+  it('lists the references of a name in open and closed files', async () => {
+    const w = await start();
+    const view = mainView(w);
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('helper') + 1 } });
+    expect(referencesCommand(w.features())(view)).toBe(true);
+    await until('the references', () => w.listed.length === 1);
+    const [{ title, locations }] = w.listed as [{ title: string; locations: Location[] }];
+    expect(title).toBe('helper');
+    const files = new Set(locations.map((l) => uriPath(l.uri)?.toLowerCase()));
+    expect(files).toEqual(
+      new Set([join(dir, 'src', 'main.rs'), join(dir, 'src', 'lib.rs')].map((f) => f.toLowerCase())),
+    );
+    expect(w.notes).toEqual([]);
+  });
+
   it('renames across open and closed files after the preview, version-checked', async () => {
     const w = await start();
     const view = mainView(w);
@@ -476,7 +495,7 @@ suite('fake-lsp end to end', () => {
       resolve: async () => null,
       displayFile: async () => null,
       extensions: () => [],
-      requests: { openFile: async () => false, openExternal: () => undefined, showMessage: () => undefined },
+      requests: { openFile: async () => false, openExternal: () => undefined },
       previewEdit: async () => ({ applied: false }),
       changed: (s) => statuses.push(s.status),
     });
@@ -502,7 +521,7 @@ suite('fake-lsp end to end', () => {
       resolve: async () => null,
       displayFile: async () => null,
       extensions: () => [],
-      requests: { openFile: async () => false, openExternal: () => undefined, showMessage: () => undefined },
+      requests: { openFile: async () => false, openExternal: () => undefined },
       previewEdit: async () => ({ applied: false }),
       changed: () => undefined,
     });

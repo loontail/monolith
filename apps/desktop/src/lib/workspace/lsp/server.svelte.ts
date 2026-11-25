@@ -1,7 +1,8 @@
 // One hosted language server for one folder (W4-10): its LSPClient, the transport over the
 // host channel, its open files, and its lifecycle.
 //
-// - Start: `lsp_start` (the gates are Rust's: trust, the L16 confirmation). A server that was
+// - Start: `lsp_start` (the gates are Rust's: trust, the Review of a program inside the folder).
+//   A server that was
 //   already running (the webview reloaded) is stopped and started fresh, since a new client
 //   cannot take over another client's session (`initialize` runs once per process).
 // - `initialize` and `initialized` are lsp-client's; `shutdown` and `exit` are sent here before
@@ -32,6 +33,15 @@ export const IDLE_MS = 3 * 60 * 1000;
 export const SHUTDOWN_MS = 2000;
 /** Requests wait this long (servers index large folders before they answer). */
 export const REQUEST_TIMEOUT_MS = 30000;
+/** What a server asked to show is kept to this many messages, newest last. */
+export const MESSAGES_KEPT = 50;
+
+/** A `window/showMessageRequest`: kept for Output, never put on screen by itself. */
+export interface ServerMessage {
+  /** LSP's MessageType: 1 error, 2 warning, 3 info, 4 log. */
+  type: number;
+  text: string;
+}
 
 export interface ServerDeps {
   port: () => LspHostPort;
@@ -41,8 +51,8 @@ export interface ServerDeps {
   displayFile(uri: string): Promise<EditorView | null>;
   /** The editor extensions of this server's buffers (features.ts), given the server. */
   extensions(server: LspServer): (Extension | LSPClientExtension)[];
-  /** Server requests' UI (preview, tabs, the link dialog, messages). */
-  requests: Pick<RequestDeps, 'openFile' | 'openExternal' | 'showMessage'>;
+  /** Server requests' UI (tabs, the link dialog). */
+  requests: Pick<RequestDeps, 'openFile' | 'openExternal'>;
   /** The plan, preview and apply of an edit (the editor's edit flow). */
   previewEdit(server: LspServer, edit: WorkspaceEdit, label: string): Promise<ApplyWorkspaceEditResult>;
   /** The status changed (the clients reconfigure their buffers). */
@@ -76,6 +86,8 @@ export class LspServer {
   error = $state<string | null>(null);
   /** How often it ended by itself since the user last started it. */
   crashes = $state(0);
+  /** What it asked to show, for its Output (in memory only). */
+  messages: ServerMessage[] = [];
   hostId = $state<string | null>(null);
   readonly #deps: ServerDeps;
   readonly #source: ProblemSource;
@@ -183,6 +195,7 @@ export class LspServer {
         folderName: this.folderPath.split('\\').pop() ?? this.folderPath,
         solicited: () => this.#solicited,
         preview: (edit, label) => this.#deps.previewEdit(this, edit, label),
+        showMessage: (type, text) => this.said(type, text),
         ...this.#deps.requests,
       }),
       (e: CommandError) => {
@@ -295,6 +308,12 @@ export class LspServer {
     } finally {
       this.#solicited = null;
     }
+  }
+
+  /** A message the server asked to show: kept for Output, at most `MESSAGES_KEPT`. */
+  said(type: number, text: string): void {
+    this.messages.push({ type, text: text.length > 4000 ? `${text.slice(0, 4000)}…` : text });
+    if (this.messages.length > MESSAGES_KEPT) this.messages.splice(0, this.messages.length - MESSAGES_KEPT);
   }
 
   /** The server's stderr (the Output dialog), from memory. */

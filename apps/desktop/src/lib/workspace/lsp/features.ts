@@ -2,11 +2,11 @@
 //
 // From `@codemirror/lsp-client` 6.3.1: completion (through the editor's one completion
 // source, `editorCompletion`), signature help, go to definition (F12) and implementation
-// (Ctrl+F12), references (Shift+F12), document formatting (Shift+Alt+F) and diagnostics (with
-// gutter marks).
+// (Ctrl+F12), document formatting (Shift+Alt+F) and diagnostics (with gutter marks).
 //
 // Monolith's own, over `LSPClient.request`:
 // - hover, drawn by the safe Markdown renderer (no HTML string; brief §9.2);
+// - references (Shift+F12), listed in the Files panel (references.svelte.ts);
 // - rename (F2) and code actions (Ctrl+.), whose edits become a preview the user applies
 //   (edits.ts), never a direct write; a code action's command runs with its
 //   `workspace/applyEdit` solicited (requests.ts);
@@ -18,7 +18,6 @@
 import { completeAnyWord, type CompletionSource } from '@codemirror/autocomplete';
 import { lintGutter } from '@codemirror/lint';
 import {
-  findReferences,
   formatDocument,
   jumpToDefinition,
   jumpToImplementation,
@@ -33,6 +32,7 @@ import { Compartment, EditorState, type Extension, Facet } from '@codemirror/sta
 import { type Command, EditorView, hoverTooltip, keymap, showDialog, type Tooltip } from '@codemirror/view';
 import { mount, unmount } from 'svelte';
 import HoverCard from '$lib/components/workspace/lsp/HoverCard.svelte';
+import { i18n } from '$lib/i18n/index.svelte';
 import { docOffset } from './edits';
 import { problemCard, stepProblem } from './problemCard';
 import type {
@@ -41,11 +41,19 @@ import type {
   Command as LspCommand,
   Diagnostic,
   Hover,
+  Location,
   MarkedString,
   MarkupContent,
   Range,
   WorkspaceEdit,
 } from './protocol';
+
+const t = i18n.t;
+
+/** What failed, in the server's words (text only). */
+function why(e: unknown): string {
+  return (e as { message?: string })?.message ?? String(e);
+}
 
 /**
  * Whether the server may answer `provider` (lsp-client's own check is internal): false only
@@ -83,6 +91,8 @@ export interface FeatureHost {
   writable(view: EditorView): boolean;
   /** The user is about to jump to another place (back leads here). */
   mark(): void;
+  /** Lists what `ask` answers as the references of `title` (the Files panel's References). */
+  references(title: string, ask: () => Promise<Location[] | null>): void;
   notify(kind: 'info' | 'error', text: string): void;
 }
 
@@ -194,14 +204,14 @@ export async function requestRename(
       newName,
     });
   } catch (e) {
-    host.notify('error', `Rename failed: ${(e as { message?: string })?.message ?? String(e)}`);
+    host.notify('error', t('lsp.msg.renameFailed', { reason: why(e) }));
     return;
   }
   if (!edit) {
-    host.notify('info', 'The language server found nothing to rename here.');
+    host.notify('info', t('lsp.msg.nothingToRename'));
     return;
   }
-  await host.previewEdit(edit, `Rename to ${newName}`);
+  await host.previewEdit(edit, t('lsp.msg.renameTo', { name: newName }));
 }
 
 /** F2: asks for the new name, then shows the server's edits as a preview. */
@@ -213,15 +223,15 @@ export function renameCommand(host: FeatureHost): Command {
     const word = view.state.wordAt(head);
     if (!word) return false;
     if (!host.writable(view)) {
-      host.notify('info', 'This file is read-only here.');
+      host.notify('info', t('lsp.msg.readOnly'));
       return true;
     }
     const current = view.state.sliceDoc(word.from, word.to);
     const { close, result } = showDialog(view, {
-      label: 'Rename to',
+      label: t('lsp.rename.label'),
       input: { name: 'name', value: current, spellcheck: 'false', autocomplete: 'off' },
       focus: true,
-      submitLabel: 'Preview',
+      submitLabel: t('lsp.rename.preview'),
       class: 'cm-lsp-rename-panel',
     });
     void result.then((form) => {
@@ -272,7 +282,7 @@ export async function runAction(host: FeatureHost, action: CodeAction): Promise<
         }),
       );
     } catch (e) {
-      host.notify('error', `${a.title}: ${(e as { message?: string })?.message ?? String(e)}`);
+      host.notify('error', t('lsp.msg.commandFailed', { title: a.title, reason: why(e) }));
     }
   }
 }
@@ -298,7 +308,7 @@ export function codeActionCommand(host: FeatureHost): Command {
           },
         );
       } catch (e) {
-        host.notify('error', `Code actions failed: ${(e as { message?: string })?.message ?? String(e)}`);
+        host.notify('error', t('lsp.msg.actionsFailed', { reason: why(e) }));
         return;
       }
       // A bare Command (older servers) is an action with only that command.
@@ -313,16 +323,38 @@ export function codeActionCommand(host: FeatureHost): Command {
           Number(b.kind === 'quickfix') - Number(a.kind === 'quickfix'),
       );
       if (list.length === 0) {
-        host.notify('info', 'No code actions here.');
+        host.notify('info', t('lsp.msg.noActions'));
         return;
       }
       if (!host.writable(view)) {
-        host.notify('info', 'This file is read-only here.');
+        host.notify('info', t('lsp.msg.readOnly'));
         return;
       }
       const picked = await host.pickAction(view, list);
       if (picked) await runAction(host, picked);
     })();
+    return true;
+  };
+}
+
+/** Shift+F12: the references of the symbol at the caret, listed in the Files panel. */
+export function referencesCommand(host: FeatureHost): Command {
+  return (view) => {
+    const plugin = LSPPlugin.get(view);
+    if (!plugin || !serves(plugin.client, 'referencesProvider')) return false;
+    const head = view.state.selection.main.head;
+    const word = view.state.wordAt(head);
+    const title = word ? view.state.sliceDoc(word.from, word.to) : '';
+    plugin.client.sync();
+    const position = plugin.toPosition(head);
+    const uri = plugin.uri;
+    host.references(title, () =>
+      plugin.client.request<unknown, Location[] | null>('textDocument/references', {
+        textDocument: { uri },
+        position,
+        context: { includeDeclaration: true },
+      }),
+    );
     return true;
   };
 }
@@ -361,7 +393,7 @@ function commandsOf(host: FeatureHost): EditorCommands {
     format: has('documentFormattingProvider'),
     run: {
       definition: jump(host, jumpToDefinition),
-      references: jump(host, findReferences),
+      references: referencesCommand(host),
       rename: renameCommand(host),
       quickFix: codeActionCommand(host),
       format: formatCommand(host),
@@ -424,15 +456,6 @@ const theme = EditorView.theme({
   '.cm-lsp-signature-tooltip .cm-lsp-signature-num': { fontSize: SMALL, color: 'var(--fg-muted)' },
   '.cm-panel.cm-lsp-rename-panel': { padding: '6px 38px 6px 10px' },
   '.cm-panel.cm-lsp-rename-panel label': { fontSize: SMALL },
-  '.cm-lsp-reference-panel': {
-    maxHeight: '200px',
-    padding: '3px 38px 3px 6px',
-    fontSize: SMALL,
-    fontFamily: 'var(--font-mono)',
-  },
-  '.cm-lsp-reference-panel:focus-visible': { outlineOffset: '-2px' },
-  '.cm-lsp-reference-panel .cm-lsp-reference': { cursor: 'default' },
-  '.cm-lsp-reference-panel .cm-lsp-reference[aria-selected]': { backgroundColor: 'var(--selected)' },
   '.cm-lsp-message': { fontSize: SMALL, padding: '4px 10px' },
 });
 

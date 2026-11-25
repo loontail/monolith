@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Files panel until FE-2 draws it: the project's tree, find in files and the language
-  // servers' problems. A command that opens the panel says which, and what to find.
+  // The Files panel until FE-2 draws it: the project's tree, find in files, and the language
+  // servers' problems and references. A command that opens the panel says which, and what to find.
   import { untrack } from 'svelte';
   import { EmptyState, Tabs } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -8,6 +8,7 @@
   import { askSearchFocus, searchSession } from '$lib/workspace/searchSession.svelte';
   import FileTree from '../../workspace/FileTree.svelte';
   import ProblemsPanel from '../../workspace/ProblemsPanel.svelte';
+  import ReferencesList from '../../workspace/ReferencesList.svelte';
   import SearchPanel from '../../workspace/SearchPanel.svelte';
   import type { PanelContext } from '../registry';
   import { panelViews } from './state.svelte';
@@ -21,6 +22,7 @@
     { value: 'tree', label: t('layout.files') },
     { value: 'search', label: t('layout.search') },
     { value: 'problems', label: t('problems.panel') },
+    { value: 'references', label: t('references.panel') },
   ] as const;
 
   $effect(() => {
@@ -29,7 +31,7 @@
     if (!focus || !id) return;
     untrack(() => {
       layout.takePanelFocus('files');
-      if (focus.list) panelViews.files = focus.list === 'problems' ? 'problems' : 'tree';
+      if (focus.list) panelViews.files = focus.list;
       if (focus.find === undefined && focus.include === undefined && !focus.replace) return;
       const session = searchSession(id);
       if (focus.find) session.query = focus.find;
@@ -58,8 +60,10 @@
       <FileTree projectId={project} chat={chat ?? undefined} />
     {:else if panelViews.files === 'search'}
       <SearchPanel projectId={project} chat={chat ?? undefined} />
-    {:else}
+    {:else if panelViews.files === 'problems'}
       <ProblemsPanel />
+    {:else}
+      <ReferencesList />
     {/if}
   {/key}
 {/if}

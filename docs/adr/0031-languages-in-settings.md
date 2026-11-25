@@ -39,7 +39,7 @@ Chosen option: B, because the picture has no place for a choice, and every choic
 * A language's switch lives in the manager's `lsp\state.json` (`switches: { <language>: { on, found } }`), written only by `lsp_language_set`, a click. The setting `editor.languages` is gone.
 * Install (`lsp_install(language)`) first shows what comes and from where (version, licence, size, source, Node.js when it comes along, the `go install` line); its Install is the click that downloads, installs and turns the language on.
 * A server found on the PC (PATH, named folders, rustup's toolchains; a rustup stand-in that only forwards to a missing component is not one) is "Found: <server> from <where>". Its switch on is the consent to run exactly the program found then; a different program later is off again.
-* The L16 confirmation per folder (`lsp_confirm_start`) stays until FE-4 decides on it.
+* The L16 confirmation per folder is gone with FE-4 (ADR 0020, amended): the switch or Install is the consent; only a program inside the folder is reviewed (`lsp_confirm_start`).
 
 ### No update checks
 
