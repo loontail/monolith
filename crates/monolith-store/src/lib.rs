@@ -10,9 +10,10 @@
 //!
 //! Implementation notes:
 //! - Tables: `migrations/0001_initial.sql`; the attachment index is
-//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
-//!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
-//!   timestamps, path key); one write path per table keeps the two in step.
+//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]), the browser profiles are
+//!   `migrations/0007_browser_profiles.sql`. Domain structs are stored whole as JSON next to
+//!   denormalized, indexed columns (ids, status, archived, timestamps, path key); one write
+//!   path per table keeps the two in step.
 //! - There are no migrations. A build has a database file per layout of its tables
 //!   (`migrations/mod.rs`): changed SQL starts a new file, the earlier one is not read.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
@@ -20,6 +21,7 @@
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
 
 mod attachments;
+mod browser_profiles;
 mod codec;
 mod fts;
 mod git;
@@ -299,9 +301,10 @@ impl Store {
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
-    /// Forgets a project: only Monolith's record goes, never the folder. Refused with
-    /// [`StoreError::InUse`] while sessions (archived ones included) belong to it; their
-    /// history is deleted explicitly with [`Store::delete_session`]. Idempotent.
+    /// Forgets a project: only Monolith's record goes (with its choice of a browser profile),
+    /// never the folder. Refused with [`StoreError::InUse`] while sessions (archived ones
+    /// included) belong to it; their history is deleted explicitly with
+    /// [`Store::delete_session`]. Idempotent.
     pub fn delete_project(&self, id: &ProjectId) -> Result<()> {
         self.write(|conn| {
             let sessions: i64 =
@@ -310,6 +313,7 @@ impl Store {
                 return Err(StoreError::InUse { what: format!("project {id}"), sessions: to_u64(sessions, "count")? });
             }
             conn.execute("DELETE FROM projects WHERE id = ?1", [id.as_str()])?;
+            conn.execute("DELETE FROM settings WHERE key = ?1", [browser_profiles::project_key(id.as_str())])?;
             Ok(())
         })
     }
