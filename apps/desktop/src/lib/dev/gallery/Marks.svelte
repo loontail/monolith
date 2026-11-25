@@ -3,6 +3,7 @@
   import {
     AccountAvatar,
     BrandMark,
+    BrowserProfileMark,
     CountBadge,
     HostBadge,
     ProfileRing,
@@ -10,6 +11,7 @@
     StateMark,
     StatusLetter,
     type AccountAvatarProps,
+    type BrowserProfileMarkProps,
     type FileStatus,
     type MarkState,
     type ProfileRingProps,
@@ -38,6 +40,7 @@
   ];
   const AVATARS: readonly NonNullable<AccountAvatarProps['size']>[] = [16, 18, 20, 22, 26, 28, 34, 44];
   const RING_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [18, 20, 22, 24, 28, 44];
+  const PROFILE_SIZES: readonly NonNullable<BrowserProfileMarkProps['size']>[] = [18, 20, 24];
   const PAIRS = [
     ...['MW', 'OQ', 'IL', 'Wm', 'ÆŒ', 'МШ', 'ЖШ', 'ЩЩ'],
     ...['ЮФ', 'ИІ', 'ЉЊ', 'ΩΨ', '王明', '한국', 'شم'],
@@ -76,6 +79,19 @@
   {/each}
   <ProfileRing initials="OS" color={RINGS[2]} size={28} label="Open source" />
   <ProfileRing initials="MW" color={RINGS[3]} size={18} label="Two wide letters" />
+</Row>
+<Row name="browser profiles">
+  {#each PROFILE_SIZES as size (size)}
+    <BrowserProfileMark label="Personal" color={RINGS[0]} {size} data-measure="browser-mark-{size}" />
+  {/each}
+  {#each RING_COLORS as color, i (color)}
+    <BrowserProfileMark
+      label={['Default', 'Work', 'Open source', 'МШ', '王明', '', 'i', 'q'][i] ?? '?'}
+      {color}
+    />
+  {/each}
+  <BrowserProfileMark label="Work" color={RINGS[1]} size={18} alone />
+  <BrowserProfileMark label="A colour that is none" color="nonsense" size={24} alone />
 </Row>
 <!-- Letters of every width stay in their ring. -->
 {#each [18, 20, 24, 44] as const as size (size)}

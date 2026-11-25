@@ -10,7 +10,7 @@
 //!   start does not fetch about 20 MB again. A folder the list does not know is deleted.
 //! - **Kept:** nothing is deleted but crash reports: those older than a week, and the oldest
 //!   beyond [`MAX_CRASH_REPORTS`].
-//! - **Gone:** the folder of a Git profile that no longer exists is deleted whole.
+//! - **Gone:** the folder of a browser profile that no longer exists is deleted whole.
 //! - **Crash reports** stay in the identity's folder and are never uploaded (C12; the
 //!   environment's options say so). Clearing the identity's data deletes them.
 //!
@@ -270,12 +270,12 @@ pub fn sweep(root: &Path, retention: impl Fn(&Identity) -> Retention, now: Syste
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::GitProfileId;
+    use monolith_core::BrowserProfileId;
 
     use super::*;
 
     fn profile(id: &str) -> Identity {
-        Identity::Git(GitProfileId::new(id))
+        Identity::Profile(BrowserProfileId::new(id))
     }
 
     /// A folder as the runtime leaves it: site data, components, and something new.
@@ -343,16 +343,16 @@ mod tests {
         for identity in [&kept, &wiped, &unknown, &gone, &Identity::Private, &Identity::LocalPages] {
             fill(root, identity);
         }
-        let others = ["import-tmp/x", "notes.txt", "git-/x", "git-A/x", "private2/x", "wv2/Cookies"];
+        let others = ["import-tmp/x", "notes.txt", "profile-/x", "profile-A/x", "private2/x", "wv2/Cookies"];
         for other in others {
             let path = root.join(other);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, b"x").unwrap();
         }
-        let retention = |i: &Identity| match i.git().map(GitProfileId::as_str) {
+        let retention = |i: &Identity| match i.profile().map(BrowserProfileId::as_str) {
             Some("kept1234") => Retention::Keep,
             Some("what1234") => Retention::Unknown,
-            // The Git profile does not exist any more.
+            // The profile does not exist any more.
             Some("gone1234") => Retention::Remove,
             // The InPrivate identities are wiped whatever is answered.
             None => Retention::Keep,
@@ -502,22 +502,22 @@ mod tests {
         let root = tmp.path().join("browser");
         fs::create_dir_all(&root).unwrap();
         // The identity's folder is a junction: refused for use, removed as a link by a wipe.
-        junction(&root.join("git-ab12cd34"), &outside);
+        junction(&root.join("profile-ab12cd34"), &outside);
         assert!(prepare(&root, &profile("ab12cd34")).is_err());
         assert_eq!(sweep(&root, |_| Retention::Wipe, SystemTime::now()).unwrap().wiped, 1);
-        assert!(!root.join("git-ab12cd34").exists());
+        assert!(!root.join("profile-ab12cd34").exists());
         assert!(outside.join("precious.txt").exists());
         // Kept: what is behind it is not pruned either.
         let dump = outside.join("EBWebView/Crashpad/reports/a.dmp");
         fs::create_dir_all(dump.parent().unwrap()).unwrap();
         fs::write(&dump, b"x").unwrap();
-        junction(&root.join("git-ab12cd34"), &outside);
+        junction(&root.join("profile-ab12cd34"), &outside);
         let later = SystemTime::now() + CRASH_REPORT_AGE * 2;
         sweep(&root, |_| Retention::Keep, later).unwrap();
         assert!(dump.exists());
         // A removed profile's: the link goes, and nothing behind it.
         assert_eq!(sweep(&root, |_| Retention::Remove, later).unwrap().removed, 1);
-        assert!(!root.join("git-ab12cd34").exists());
+        assert!(!root.join("profile-ab12cd34").exists());
         assert!(dump.exists() && outside.join("precious.txt").exists());
         // A junction inside, one posing as a component included.
         let dir = fill(&root, &profile("ab12cd35"));

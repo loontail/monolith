@@ -502,7 +502,8 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     for file in plan.account.credential_files() {
         rule_pair(&mut out, &permission_path(&file)?);
     }
-    for dir in [plan.paths.archive(), plan.paths.runtime(), plan.paths.db(), plan.paths.browser()] {
+    let paths = plan.paths;
+    for dir in [paths.archive(), paths.runtime(), paths.db(), paths.browser(), paths.git()] {
         rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
     }
     out.dedup();
@@ -689,6 +690,7 @@ mod tests {
             format!("{root}/runtime/**"),
             format!("{root}/db/**"),
             format!("{root}/browser/**"),
+            format!("{root}/git/**"),
         ]
         .iter()
         .flat_map(|pat| [format!("Read({pat})"), format!("Edit({pat})")])

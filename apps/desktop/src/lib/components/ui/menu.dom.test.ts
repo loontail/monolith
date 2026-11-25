@@ -1,7 +1,7 @@
 // Menus (design-system.md 2.10): a menu that picks only picks.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, focused, press, show } from './dom';
+import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Menus from './fixtures/Menus.svelte';
 
 let seen: string[] = [];
@@ -43,11 +43,72 @@ describe('a menu that picks', () => {
     expect($('#pick').textContent).toContain('work');
   });
 
+  it('asks nothing when the current one is picked again, but says so to its row', async () => {
+    show(Menus, { log, decides: true });
+    await click('#pick');
+    await click(row('Claude Work'));
+    expect(seen).toEqual(['work']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
   it('names its groups by the label over them', async () => {
     show(Menus, { log });
     await click('#pick');
     const group = $('[role="menu"] [role="group"]');
     expect(document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Account');
+  });
+
+  it('is named by what opens it, or by its own name', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    expect($('[role="menu"]').getAttribute('aria-labelledby')).toBe('pick');
+    await press('Escape');
+    await click('#action');
+    expect($('[role="menu"]').getAttribute('aria-label')).toBe('More');
+  });
+
+  it('opens on its first row while nothing is picked; an empty value is one like any other', async () => {
+    const models = [
+      ['', 'As the account'],
+      ['opus', 'Opus'],
+    ] as const;
+    show(Menus, { log, models });
+    await click('#plain');
+    expect(focused()).toBe('As the account');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    await press('Enter');
+    expect(seen).toEqual(['model ']);
+    await click('#plain');
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  });
+
+  it('says that there is nothing to pick, to the keys too', async () => {
+    show(Menus, { log });
+    await click('#plain');
+    expect(focused()).toBe('Nothing to choose');
+    expect(row('Nothing to choose').getAttribute('aria-disabled')).toBe('true');
+    await press('Enter');
+    expect(all('[role="menu"]')).toHaveLength(1);
+  });
+
+  it('is not used by the key that opened it, while that is held', async () => {
+    show(Menus, { log });
+    $('#pick').focus();
+    await press('Enter');
+    await press('ArrowDown');
+    for (const held of ['Enter', ' ']) await press(held, { repeat: true });
+    expect(all('[role="menu"]')).toHaveLength(1);
+    expect(seen).toEqual([]);
+    await press('Enter');
+    expect(seen).toEqual(['personal']);
+  });
+
+  it('gives the focus back to its trigger when a press outside leaves it nowhere', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    await click(document.body);
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(focused()).toBe('pick');
   });
 
   it('keeps a row that cannot be picked reachable, says why, and stays open', async () => {
@@ -88,6 +149,14 @@ describe('a menu that picks', () => {
 });
 
 describe('a menu of actions', () => {
+  /** A press of the mouse, which gives the focus to what it is on unless that is prevented. */
+  const mouse = async (name: string) => {
+    const el = $(`[aria-label="${name}"]`);
+    if (el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))) el.focus();
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+  };
+
   it('runs one and closes; a disabled row does nothing', async () => {
     show(Menus, { log });
     await click('#action');
@@ -108,13 +177,21 @@ describe('a menu of actions', () => {
     await press('ArrowLeft');
     await press('ArrowLeft');
     expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 90%');
-    await click($('[aria-label="Larger"]'));
-    await click($('[aria-label="Larger"]'));
-    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 110%');
-    row('Zoom').focus();
+    await mouse('Larger');
+    await mouse('Larger');
+    expect(focused()).toBe('Zoom 110%');
     await press('Enter');
-    expect(row('Zoom').getAttribute('aria-label')).toBe('Zoom 100%');
+    expect(focused()).toBe('Zoom 100%');
     expect(all('[role="menu"]')).toHaveLength(1);
+    // The value's button goes with a press on it; the row has the keys.
+    await mouse('Smaller');
+    await mouse('Reset zoom');
+    expect(all('[aria-label="Reset zoom"]')).toEqual([]);
+    expect(focused()).toBe('Zoom 100%');
+    await press('ArrowRight');
+    expect(focused()).toBe('Zoom 110%');
+    await press('ArrowDown');
+    expect(focused()).toBe('Word wrap');
   });
 
   it('toggles', async () => {

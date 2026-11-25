@@ -10,7 +10,8 @@
   const x = (of: number) => 20 + 33 * (of - 1);
 </script>
 
-<span aria-hidden="true">
+<!-- No box of its own: in a row the gap would count it. -->
+<span class="contents" aria-hidden="true">
   {#each bars as bar, i (i)}
     {#if bar}<span class="bar" style:left="{x(i + 1)}px"></span>{/if}
   {/each}

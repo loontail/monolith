@@ -42,6 +42,7 @@
     Sun,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS, RINGS } from './colors';
+  import { LONG } from './long';
 
   let tray = $state(true);
   let mode = $state('ask');
@@ -74,6 +75,7 @@
         level={2}
         bars={[true]}
         last
+        data-measure="kid-2"
         onclick={nothing}
       />
       <KidRow mark="failed" title="Count them" value="2k" last onclick={nothing} />
@@ -89,6 +91,8 @@
   <CardList label="Background" busy>
     <ItemRow mark="working" title="npm run dev" mono data-measure="row-one" onclick={nothing} />
     <ItemRow icon={Clock} title="Check the build" value="20:15" selected onclick={nothing} />
+    <ItemRow icon={Clock} title="Cancel the schedule" value="20:30" busy onclick={nothing} />
+    <ItemRow title="Read again" busy onclick={nothing} />
     <ItemRow
       mark="failed"
       title="Draft the fix"
@@ -176,6 +180,18 @@
     />
     <FileRow status="!" name="logo.png" path="assets" binary onclick={nothing} />
   </CardList>
+  <CardList label="Files">
+    <FileRow
+      status="M"
+      name="session.rs"
+      path="crates/runtime/src"
+      added={42}
+      removed={7}
+      data-measure="file-row-plain"
+      onclick={nothing}
+    />
+    <FileRow status="A" name="resize.rs" path="crates/runtime/tests" added={31} onclick={nothing} />
+  </CardList>
   <CardList label="Context">
     <KeyValueRow name="Tokens" value="48.1k" data-measure="kv-row" />
     <KeyValueRow name="Parent" value="4f2a91c" mono />
@@ -186,7 +202,13 @@
     <KeyValueRow name="Author">
       <ProfileRing initials="Pe" color={RINGS[0]} size={20} /><span>Sam Reed</span>
     </KeyValueRow>
-    <BarRow name="Messages" percent={14} value="22.1k" data-measure="bar-row" />
+    <BarRow
+      name="Messages"
+      percent={14}
+      value="22.1k"
+      title="22,140 of 158,000 tokens"
+      data-measure="bar-row"
+    />
     <BarRow name="Used" percent={91} value="91%" />
     <BarRow name="Skills" percent={null} value="2.1k" />
   </CardList>
@@ -319,6 +341,8 @@
     </MasterRow>
     <MasterRow icon={Folder} label="atlas" onclick={nothing} />
     <MasterRow add label="Link account" data-measure="master-add" onclick={nothing} />
+    <MasterRow icon={Folder} label="billing-api" busy onclick={nothing} />
+    <MasterRow add label="Link account" busy onclick={nothing} />
   </div>
 </div>
 
@@ -331,9 +355,50 @@
   <TreeRow depth={2} kind="file" name="old.rs" status="D" onclick={nothing} />
   <TreeRow depth={2} kind="file" name="moved.rs" status="R" onclick={nothing} />
   <TreeRow depth={2} kind="file" name="merge.rs" status="!" onclick={nothing} />
+  <TreeRow depth={1} kind="file" name="build.rs" selected onclick={nothing} />
   <TreeRow depth={1} kind="folder" name="target" ignored busy onclick={nothing} />
   <TreeRow depth={0} kind="file" name="README.md" dirty onclick={nothing} />
   <TreeRow depth={0} kind="file" name="new file" onclick={nothing}>
     {#snippet edit()}<Input size="xs" value="notes.md" aria-label="Name" class="h-6" />{/snippet}
   </TreeRow>
+</div>
+
+<!-- Words without a place to break: they are cut, or they wrap. -->
+<div class="grid max-w-[363px] gap-[18px] surface-side p-3.5">
+  <CardList label={LONG} hint="tokens" data-narrow>
+    <ItemRow mark="done" title={LONG} detail={LONG} value={LONG} onclick={nothing} />
+    <ItemRow
+      size="compact"
+      mark="needsYou"
+      title={LONG}
+      source={LONG}
+      status={{ text: LONG, tone: 'attention' }}
+      chevron="right"
+      onclick={nothing}
+    />
+    <KidList><KidRow mark="done" title={LONG} value={LONG} last onclick={nothing} /></KidList>
+    <DetailRow><span class="wrap-anywhere">{LONG}</span></DetailRow>
+    <FileRow status="M" name={LONG} path={LONG} added={12345} removed={12345} onclick={nothing} />
+    <KeyValueRow name={LONG} value={LONG} mono />
+    <BarRow name={LONG} percent={14} value="1,022.1k" />
+    <LogRow time="19:40:02" kind="permission" text={LONG} />
+  </CardList>
+  <CardList label={LONG} density="settings" data-narrow>
+    <SettingRow label={LONG} detail={LONG} value={LONG} />
+    <SettingRow label={LONG}>
+      <Select value="long" label="Model" items={[{ value: 'long', label: LONG }]} class="max-w-[50%]" />
+    </SettingRow>
+    <AddRow label={LONG} onclick={nothing} />
+  </CardList>
+  <!-- The chevron hangs 2 px over the label's edge. -->
+  <div class="px-0.5" data-narrow>
+    <CardList label={LONG} fold mark="needsYou"><KeyValueRow name={LONG} value={LONG} /></CardList>
+  </div>
+  <div class="grid" data-narrow>
+    <NavRow icon={Plus} label={LONG} keys="Ctrl Shift G" onclick={nothing} />
+    <MasterRow icon={Folder} label={LONG} detail={LONG} mark="needsYou" onclick={nothing} />
+  </div>
+  <div class="grid" role="tree" aria-label="Long names" data-narrow>
+    <TreeRow depth={3} kind="file" name={LONG} status="M" onclick={nothing} />
+  </div>
 </div>

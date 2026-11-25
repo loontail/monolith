@@ -208,8 +208,10 @@ async fn relocate(rt: &Arc<Runtime>, id: &ProjectId, raw: &str) -> Result<Projec
     blocking(move || {
         // What is in the new folder was never looked at.
         crate::trust::forget(&rt, &project.id)?;
-        project.path = folder;
+        let old = std::mem::replace(&mut project.path, folder);
         rt.store.upsert_project(&project)?;
+        // The repositories Git profiles saw only in the old folder are nobody's now.
+        rt.git_identities.forget_seen(&old);
         tracing::info!(project = %project.id, "project located");
         Ok(project)
     })
@@ -229,7 +231,7 @@ async fn remove(
     id: &ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
-    let (found, places) = {
+    let (found, places, folder) = {
         let (rt, id) = (Arc::clone(rt), id.clone());
         blocking(move || {
             let project = project_of(&rt, &id)?;
@@ -237,7 +239,7 @@ async fn remove(
             if !delete_chats && !chats.is_empty() {
                 return Err(CommandError::refused("hasChats", "this project has chats"));
             }
-            Ok((chats, places(&rt, &project)?))
+            Ok((chats, places(&rt, &project)?, project.path))
         })
         .await?
     };
@@ -261,6 +263,7 @@ async fn remove(
         for key in rt.store.setting_keys("project.")?.into_iter().filter(|key| key.ends_with(&own)) {
             rt.store.setting_delete(&key)?;
         }
+        rt.git_identities.forget_seen(&folder);
         tracing::info!(project = %id, chats = found.len(), "project removed");
         Ok(())
     })

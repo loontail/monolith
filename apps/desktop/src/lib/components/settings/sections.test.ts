@@ -34,7 +34,7 @@ describe('the sections of Settings', () => {
       expect(isSection(old)).toBe(false);
   });
 
-  it('are listed once they have a page, in four groups, each with a name, an icon and a view', async () => {
+  it('are listed once they have a page, in four groups, each with a name and an icon', () => {
     // Git profiles comes with its area's page (GP-3).
     expect(SETTINGS.map((s) => s.id)).toEqual(SETTINGS_SECTIONS.filter((id) => id !== 'gitProfiles'));
     expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 2, 2, 2, 3, 3, 3]);
@@ -50,11 +50,18 @@ describe('the sections of Settings', () => {
       'Browser',
       'About',
     ]);
-    for (const entry of SETTINGS) {
-      expect(entry.icon).toBe(SETTINGS_ICONS[entry.id]);
-      expect((await entry.view()).default, entry.id).toBeTypeOf('function');
-    }
-  }, 30_000);
+    for (const entry of SETTINGS) expect(entry.icon, entry.id).toBe(SETTINGS_ICONS[entry.id]);
+  });
+
+  // One test a page: each import has its own time, so a busy machine's cold transform of one
+  // page's graph does not spend the others' (the import of all ten in one test timed out under load).
+  it.each(SETTINGS.map((entry) => [entry.id, entry] as const))(
+    'load the page of %s',
+    async (_id, entry) => {
+      expect((await entry.view()).default).toBeTypeOf('function');
+    },
+    30_000,
+  );
 
   it('show the first one in place of one that is not listed', () => {
     expect(entryOf('about').id).toBe('about');

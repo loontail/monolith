@@ -13,10 +13,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
+use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{Project, Worktree, WorktreeId};
 use monolith_git::checks::plain_path;
 use monolith_git::links::{EntryKind, kind_of};
-use monolith_git::{GitError, HookConsent, WriteOp, WriteRun, discover, folder_within, native_path, same_folder};
+use monolith_git::{
+    GitError, HookConsent, ProcessUse, WriteOp, WriteRun, discover, folder_within, native_path, same_folder,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -230,8 +233,12 @@ fn write<C, T>(
     let busy = rt.git.begin(&o.checkout.roots, classes)?;
     let checked = check(&o)?;
     let consent = gate(rt, &o, op, hooks)?;
+    let use_ = match op {
+        WriteOp::Commit | WriteOp::Amend => ProcessUse::Commit,
+        WriteOp::Stage | WriteOp::Unstage | WriteOp::Switch | WriteOp::BranchCreate => ProcessUse::Write,
+    };
     let named = Op { name: op.code(), repo, roots: &o.checkout.roots, own_locks: op.own_locks() };
-    let done = rt.git.write(&o.git, &named, |r| run(&o, checked, &consent, r));
+    let done = rt.git.write(&o.git, &named, use_, |r| run(&o, checked, &consent, r));
     drop(busy);
     let out = done?;
     rt.git.upkeep_later(&o.git, &o.checkout.roots);
@@ -423,8 +430,18 @@ pub async fn git_commit(
     amend: bool,
     hooks: Vec<String>,
 ) -> Result<CommitDone, CommandError> {
-    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || commit(&rt, &view, &repo, &message, amend, &hooks)).await
+    let by = UserAction::clicked("git_commit");
+    let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
+    let done = blocking(move || commit(&held, &view, &repo, &message, amend, &hooks)).await;
+    // The first commit of a repository may give it the profile its e-mail is of.
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
+    done
 }
 
 /// Switches to a local branch (the user's click, after a confirm when the tree is dirty).

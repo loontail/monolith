@@ -6,6 +6,6 @@
   let { class: className, children, ...rest }: KidListProps = $props();
 </script>
 
-<div data-attached class={cn('grid pb-1.5', className)} {...rest}>
+<div data-attached class={cn('grid grid-cols-[minmax(0,1fr)] pb-1.5', className)} {...rest}>
   {@render children()}
 </div>

@@ -4,10 +4,11 @@
 import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_COLORS } from '$lib/identity';
+import { ACCOUNT_COLORS, RING_COLORS } from '$lib/identity';
 import {
   AccountAvatar,
   BrandMark,
+  BrowserProfileMark,
   CodeText,
   CountBadge,
   Divider,
@@ -96,11 +97,33 @@ describe('identity', () => {
     ]);
   });
 
+  it('a browser profile draws the first letter of its name in a circle of its colour', () => {
+    const mark = (label: string, more: Record<string, unknown> = {}) =>
+      tag(show(BrowserProfileMark, { label, color: RING_COLORS[1], ...more }));
+    expect(['work', 'Open source', 'ёлка', '😀x', ''].map((l) => mark(l)['data-letters'])).toEqual([
+      'W',
+      'O',
+      'Ё',
+      '😀',
+      '?',
+    ]);
+    const plain = show(BrowserProfileMark, { label: 'Work', color: RING_COLORS[1], size: 24 });
+    expect(text(plain)).toBe('');
+    expect(tag(plain).style).toContain(`background: ${RING_COLORS[1]}`);
+    expect(tag(plain).style).toContain('width: 24px');
+    expect(tag(plain).class).toContain('rounded-full');
+    // Its name stands beside it, but where it stands alone.
+    expect([tag(plain)['aria-hidden'], tag(plain).role]).toEqual(['true', undefined]);
+    const alone = mark('Work', { alone: true });
+    expect([alone.role, alone['aria-label'], alone['data-tip']]).toEqual(['img', 'Work', 'Work']);
+  });
+
   it('lets only #rrggbb into a style', () => {
     const hostile = 'red;background:url(https://example.com/x)';
     for (const [component, props] of [
       [AccountAvatar, { letter: 'P', color: hostile }],
       [ProfileRing, { initials: 'Pe', color: hostile }],
+      [BrowserProfileMark, { label: 'Personal', color: hostile }],
     ] as const) {
       const html = show(component as Component, props);
       expect(html).not.toContain('url(');

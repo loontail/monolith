@@ -7,7 +7,8 @@
   import { onMount, untrack } from 'svelte';
   import { Tooltip } from '$lib/components/ui';
   import { anyWorking } from '$lib/attention/model';
-  import { paneKey } from '$lib/browser/model';
+  import { colorScheme, paneKey } from '$lib/browser/model';
+  import { browserPort } from '$lib/browser/port';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
   import {
@@ -106,9 +107,25 @@
     );
   });
 
+  // Pages in the browser pane are asked for the app's colours.
+  $effect(() => {
+    if (settings.loaded) void browserPort().setTheme(colorScheme(settings.theme));
+  });
+
   // The look the user chose, once it is known: until then the page keeps what it started with.
   $effect(() => {
     if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
+  });
+
+  // Settings that could not be read are read once the core answers again (after a load, or a "Try
+  // again"), and the keys with them (accounts-settings.md 5.1).
+  $effect(() => {
+    if (!app.loaded || app.loading || app.unreachable || !settings.loaded || settings.known) return;
+    untrack(() => {
+      void settings.load().then(() => {
+        if (settings.known) void keymap.load();
+      });
+    });
   });
 
   // The tabs as they were left (nothing of them loads before it shows), and from then on without

@@ -18,7 +18,7 @@
 <div
   {...rest}
   id={control.listId}
-  role={control.count > 0 ? 'listbox' : undefined}
+  role={control.hasRows ? 'listbox' : undefined}
   aria-label={pick.label}
   aria-activedescendant={control.hasField ? undefined : control.activeId}
   tabindex={control.hasField ? undefined : 0}

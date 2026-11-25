@@ -6,10 +6,12 @@
   import { untrack } from 'svelte';
   import { paneKey } from '$lib/browser/model';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { browser, browserPane } from '$lib/stores';
+  import { modalOpen } from '$lib/keys/modal';
+  import { browser, browserPane, ui } from '$lib/stores';
   import type { TabViewProps } from '../shell/registry';
   import BrowserBar from './BrowserBar.svelte';
   import BrowserStrips from './BrowserStrips.svelte';
+  import FindStrip from './FindStrip.svelte';
   import PageState from './PageState.svelte';
 
   let { tab, visible }: TabViewProps = $props();
@@ -27,8 +29,8 @@
 
   $effect(() => {
     if (!slot || !visible) return;
-    const [at, shown, hold] = [slot, page?.tab ?? null, !live];
-    untrack(() => browserPane.attach(at, shown, hold));
+    const [at, shown, hold, ready] = [slot, page?.tab ?? null, !live, page?.ready === true];
+    untrack(() => browserPane.attach(at, shown, hold, ready));
   });
   // The pane goes with its slot, at once.
   $effect(() => {
@@ -38,17 +40,33 @@
 
   function onkeydown(event: KeyboardEvent): void {
     if (!visible || event.defaultPrevented) return;
+    // A dialog over the page, and the terminal under it, keep their keys.
+    if (!browser.pageKeys.has(event) && (modalOpen() || ui.terminalFocused)) return;
     const key = paneKey(event);
     if (!key) return;
     event.preventDefault();
     if (key === 'address') focusAddress();
     else if (key === 'newTab') browser.newTab();
     else if (key === 'devTools') void browser.devTools(tab.id);
+    else if (key === 'find') findInPage();
+    else if (key === 'findNext') browser.findStep(tab.id, 1);
+    else if (key === 'findPrevious') browser.findStep(tab.id, -1);
+    else if (key === 'zoomIn') void browser.zoom(tab.id, 'in');
+    else if (key === 'zoomOut') void browser.zoom(tab.id, 'out');
+    else if (key === 'zoomReset') void browser.zoom(tab.id, 'reset');
     else void browser.history(tab.id, key);
   }
 
   function focusAddress(): void {
     const input = document.querySelector<HTMLInputElement>('[data-browser-address]');
+    input?.focus();
+    input?.select();
+  }
+
+  /** Opens the Find strip, which takes the focus, or goes back to it. */
+  function findInPage(): void {
+    browser.openFind(tab.id);
+    const input = document.querySelector<HTMLInputElement>('[data-browser-find-text]');
     input?.focus();
     input?.select();
   }
@@ -59,6 +77,7 @@
 <div class="flex h-full min-h-0 flex-col surface-ground" data-browser-view={tab.id}>
   {#if page}
     <BrowserBar {page} />
+    {#if page.find}<FindStrip {page} find={page.find} />{/if}
     <BrowserStrips {page} />
   {/if}
   <div bind:this={slot} class="relative min-h-0 flex-1 overflow-hidden" data-browser-slot>

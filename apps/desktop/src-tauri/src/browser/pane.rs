@@ -1,12 +1,14 @@
-//! What the pane's UI does with an open tab: answering a page's question, pictures for the
-//! freeze-frame, pausing a hidden tab, the developer tools, downloads, and "Load from the web"
-//! for a local page.
+//! What the pane's UI does with an open tab: answering a page's question, find and zoom, pictures
+//! for the freeze-frame, pausing a hidden tab, the developer tools, downloads, and "Load from the
+//! web" for a local page.
 
 use std::sync::Arc;
 
 use base64::Engine as _;
 use monolith_browser::identity::LOCAL_WEB_SLOTS;
-use monolith_browser::{Answer, BrowserClick, EngineError, Identity, PromptId, TabContent, TabId, TabInfo};
+use monolith_browser::{
+    Answer, BrowserClick, EngineError, FindRequest, Identity, PromptId, TabContent, TabId, TabInfo,
+};
 use tauri::{AppHandle, State, Url};
 
 use super::{BrowserState, blocking, engine_error, refresh_policy};
@@ -31,6 +33,31 @@ pub async fn browser_answer(
         identity.filter(|_| remembers).map_or(Ok(()), |identity| browser.store_sites(&identity))
     })
     .await
+}
+
+/// Looks for a text in a tab's page, or goes on to the next or previous match. What it found comes
+/// as an event.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_find(
+    browser: State<'_, Arc<BrowserState>>,
+    tab: TabId,
+    request: FindRequest,
+) -> Result<(), CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || browser.require()?.find(tab, request).map_err(engine_error)).await
+}
+
+/// Zooms a tab's page and its site's other pages. Returns what it is now, in percent.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_zoom(
+    browser: State<'_, Arc<BrowserState>>,
+    tab: TabId,
+    percent: u16,
+) -> Result<u16, CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || browser.require()?.zoom(tab, percent).map_err(engine_error)).await
 }
 
 /// A picture of a tab as a `data:` address (PNG): what stands in for the pane while the app

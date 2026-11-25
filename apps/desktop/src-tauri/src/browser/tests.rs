@@ -6,14 +6,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use monolith_adapter_claude::policy::PolicyConfig;
 use monolith_browser::policy::{APP_HOSTS, RequestKind, TabScope, VENDOR_HOSTS};
 use monolith_browser::{
-    Answer, BlockReason, BrowserClick, EngineChoices, EngineResult, IdentityPrefs, LocalFile, LocalFiles, LocalSite,
+    Answer, BlockReason, BrowserClick, EngineChoices, EngineResult, FindRequest, LocalFile, LocalFiles, LocalSite,
     PromptId, SearchEngine, SiteFeature, SiteOrigin, SiteRule,
 };
-use monolith_core::GitProfileId;
+use monolith_core::browser_profile::{BrowserProfile, COLORS};
+use monolith_core::{BrowserProfileId, Project, ProjectId, Timestamp};
 use monolith_store::StoreError;
 use serde_json::json;
 use tauri::Url;
 
+use super::profiles::BrowserProfileChange;
 use super::*;
 use crate::webview_env::{self, PolicyReader, PolicyRoot};
 
@@ -30,6 +32,7 @@ struct Counting {
     given: Mutex<Vec<EngineChoices>>,
     ended: Mutex<Vec<Identity>>,
     chords: Mutex<Vec<Chord>>,
+    schemes: Mutex<Vec<ColorScheme>>,
     /// Every `window_minimized` (the pages are off).
     away: Mutex<Vec<bool>>,
     /// Refuses every tab above this many (0: no limit).
@@ -71,6 +74,9 @@ impl BrowserEngine for Counting {
             can_go_forward: false,
             error: None,
             crashed: false,
+            zoom: 100,
+            ready: true,
+            document: 1,
         };
         lock(&self.tabs).push(info.clone());
         Ok(info)
@@ -88,7 +94,7 @@ impl BrowserEngine for Counting {
     fn history(&self, _tab: TabId, _action: HistoryAction) -> EngineResult<()> {
         Ok(())
     }
-    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>) -> EngineResult<()> {
+    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>, _holes: &[PixelHole]) -> EngineResult<()> {
         Ok(())
     }
     fn window_moved(&self) {}
@@ -100,6 +106,15 @@ impl BrowserEngine for Counting {
     }
     fn set_chords(&self, chords: Vec<Chord>) {
         *lock(&self.chords) = chords;
+    }
+    fn find(&self, _tab: TabId, _request: FindRequest) -> EngineResult<()> {
+        Ok(())
+    }
+    fn zoom(&self, _tab: TabId, percent: u16) -> EngineResult<u16> {
+        Ok(percent)
+    }
+    fn set_color_scheme(&self, scheme: ColorScheme) {
+        lock(&self.schemes).push(scheme);
     }
     fn suspend(&self, _tab: TabId, _suspended: bool) -> EngineResult<()> {
         Ok(())
@@ -159,33 +174,91 @@ impl BrowserEngine for Counting {
 }
 
 fn profile(id: &str) -> Identity {
-    Identity::Git(GitProfileId::new(id))
+    Identity::Profile(BrowserProfileId::new(id))
 }
 
-/// Git profiles of a test; `None`: not known now.
-struct Profiles(Mutex<Option<Vec<GitProfileId>>>);
+fn click() -> BrowserClick {
+    BrowserClick::clicked("test")
+}
+
+/// The list of a test.
+#[derive(Default)]
+struct Profiles {
+    list: Mutex<Vec<BrowserProfile>>,
+    known: AtomicBool,
+}
 
 impl Profiles {
+    /// Who stays in the list stays as they are.
     fn set(&self, ids: &[&str]) {
-        *lock(&self.0) = Some(ids.iter().copied().map(GitProfileId::new).collect());
+        self.known.store(true, Ordering::SeqCst);
+        let mut list = lock(&self.list);
+        let before = std::mem::take(&mut *list);
+        let new = |id: &str| BrowserProfile {
+            id: BrowserProfileId::new(id),
+            label: id.to_string(),
+            color: COLORS[0].to_string(),
+            keep_data: false,
+            created_at: Timestamp(0),
+        };
+        let found = |id: &str| before.iter().find(|p| p.id.as_str() == id).cloned();
+        *list = ids.iter().map(|id| found(id).unwrap_or_else(|| new(id))).collect();
+    }
+
+    /// The list is not known now.
+    fn hide(&self) {
+        self.known.store(false, Ordering::SeqCst);
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Vec<BrowserProfile>) -> T) -> Result<T, StoreError> {
+        if !self.known.load(Ordering::SeqCst) {
+            return Err(StoreError::Invalid("the database is not open".into()));
+        }
+        Ok(f(&mut lock(&self.list)))
     }
 }
 
 impl BrowserProfiles for Profiles {
-    fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        lock(&self.0).clone().ok_or_else(|| StoreError::Invalid("the database is not open".into()))
+    fn list(&self) -> Result<Vec<BrowserProfile>, StoreError> {
+        self.with(|list| list.clone())
+    }
+    fn add(&self, profile: &BrowserProfile) -> Result<(), StoreError> {
+        self.with(|list| list.push(profile.clone()))
+    }
+    fn change(&self, profile: &BrowserProfile) -> Result<(), StoreError> {
+        self.with(|list| list.iter_mut().filter(|p| p.id == profile.id).for_each(|p| *p = profile.clone()))
+    }
+    fn order(&self, ids: &[BrowserProfileId]) -> Result<(), StoreError> {
+        self.with(|list| list.sort_by_key(|p| ids.iter().position(|id| *id == p.id).unwrap_or(ids.len())))
+    }
+    fn remove(&self, id: &BrowserProfileId) -> Result<(), StoreError> {
+        self.with(|list| list.retain(|p| p.id != *id))
     }
 }
 
 fn profiles(ids: &[&str]) -> Arc<Profiles> {
-    let profiles = Profiles(Mutex::default());
+    let profiles = Profiles::default();
     profiles.set(ids);
     Arc::new(profiles)
 }
 
-/// The pane without Git profiles.
+/// The pane while the profiles are not known.
 fn plain_state(paths: &Paths, store: Arc<StoreHandle>, guard: StartGuard) -> BrowserState {
-    BrowserState::with_guard(paths, store, Arc::new(NoProfiles), guard)
+    BrowserState::with_guard(paths, store, Arc::new(Profiles::default()), guard)
+}
+
+fn id_of(identity: &Identity) -> BrowserProfileId {
+    identity.profile().unwrap().clone()
+}
+
+/// "Stay signed in", by the user's click.
+fn set_keep(state: &BrowserState, identity: &Identity, keep_data: bool) -> Result<(), CommandError> {
+    let change = BrowserProfileChange { keep_data: Some(keep_data), ..BrowserProfileChange::default() };
+    state.change_profile(&click(), &id_of(identity), &change)
+}
+
+fn keeps(state: &BrowserState, identity: &Identity) -> bool {
+    state.profile(&id_of(identity)).unwrap().keep_data
 }
 
 fn blank() -> TabContent {
@@ -289,7 +362,7 @@ fn the_app_uses_the_w3_00_check() {
 }
 
 /// What an engine's folder holds; a wipe leaves the components, a removal nothing.
-const COOKIES: &str = "EBWebView/WV2Profile_git/Network/Cookies";
+const COOKIES: &str = "EBWebView/WV2Profile_profile/Network/Cookies";
 const COMPONENT: &str = "EBWebView/WidevineCdm/latest";
 
 fn fill(dir: &Path) {
@@ -299,8 +372,6 @@ fn fill(dir: &Path) {
         std::fs::write(path, b"x").unwrap();
     }
 }
-
-const KEEP: IdentityPrefs = IdentityPrefs { keep_data: true };
 
 /// What holds a file is hardly waited for.
 #[cfg(windows)]
@@ -327,26 +398,11 @@ fn data_is_kept_only_when_the_user_said_so() {
     let (store, known) = (store(), profiles(&["kept1234", "left1234"]));
     let start = || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]));
     let state = start();
-    let click = BrowserClick::clicked("test");
-    assert_eq!(state.prefs(&profile("kept1234")), IdentityPrefs::default(), "off by default (D4)");
-    state.set_prefs(&click, &profile("kept1234"), KEEP).unwrap();
-    // A profile that is gone takes no choice and keeps nothing, whatever was chosen.
-    let refused = state.set_prefs(&click, &profile("gone1234"), KEEP).unwrap_err();
-    assert_eq!(refused.code.as_deref(), Some("gitProfileGone"));
-    // Nor does an InPrivate identity, or a local page's.
-    for identity in [Identity::Private, Identity::LocalPages, Identity::LocalWeb(1)] {
-        assert_eq!(state.set_prefs(&click, &identity, KEEP).unwrap_err().kind, CommandErrorKind::InvalidValue);
-    }
-    for key in ["browser.identity.gone1234", "browser.identity.private", "browser.identity.local"] {
-        assert_eq!(store.setting_get(key).unwrap(), None, "{key}");
-    }
-    for key in ["browser.identity.git-gone1234", "browser.identity.private"] {
-        store.setting_set(key, &json!({ "keepData": true })).unwrap();
-    }
-    assert_eq!(state.prefs(&profile("gone1234")), KEEP);
-    // What is no choice keeps nothing.
-    store.setting_set("browser.identity.git-left1234", &json!(7)).unwrap();
-    assert_eq!(state.prefs(&profile("left1234")), IdentityPrefs::default());
+    assert!(!keeps(&state, &profile("kept1234")), "off by default (D4)");
+    set_keep(&state, &profile("kept1234"), true).unwrap();
+    // A profile that is gone takes no choice and keeps nothing.
+    let refused = set_keep(&state, &profile("gone1234"), true).unwrap_err();
+    assert_eq!(refused.code.as_deref(), Some("profileGone"));
     let retention = state.retention();
     for (identity, what) in [
         (profile("kept1234"), Retention::Keep),
@@ -428,7 +484,6 @@ fn the_pages_are_off_while_the_window_is_minimized_or_in_the_tray() {
 fn the_exit_looks_after_what_was_not_opened() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let click = BrowserClick::clicked("test");
     let (work, home) = (profile("work1234"), profile("home1234"));
     let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
     let signed_in = |i: &Identity| dir(i).join(COOKIES).exists();
@@ -441,13 +496,13 @@ fn the_exit_looks_after_what_was_not_opened() {
         let state = start(known.clone());
         for identity in [&work, &home] {
             fill(&dir(identity));
-            state.set_prefs(&click, identity, KEEP).unwrap();
+            set_keep(&state, identity, true).unwrap();
         }
         state.sweep_once();
-        state.set_prefs(&click, &work, IdentityPrefs::default()).unwrap();
+        set_keep(&state, &work, false).unwrap();
         assert!(signed_in(&work) && signed_in(&home), "until the exit");
         // Which profiles there are is not known now: nothing is deleted.
-        start(Arc::new(Profiles(Mutex::default()))).shutdown();
+        start(Arc::new(Profiles::default())).shutdown();
         assert!(signed_in(&work) && signed_in(&home));
         state.shutdown();
         assert!(!signed_in(&work) && signed_in(&home));
@@ -459,32 +514,39 @@ fn the_exit_looks_after_what_was_not_opened() {
     }
 }
 
-/// What is not known is left alone: without the database, and while the Git profiles cannot be
-/// listed. The InPrivate identities are never kept.
+/// What is not known is left alone: without the database, and while the profiles cannot be listed.
+/// The InPrivate identities are never kept.
 #[test]
 fn what_is_not_known_is_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let listed = || profiles(&["kept1234"]);
-    let unknown = || Arc::new(Profiles(Mutex::default()));
-    let no_profiles: Arc<dyn BrowserProfiles> = Arc::new(NoProfiles);
+    let memory = |after_error| Arc::new(StoreHandle::memory(after_error));
     for (store, known) in [
-        (Arc::new(StoreHandle::memory(false)), listed() as Arc<dyn BrowserProfiles>),
-        (Arc::new(StoreHandle::memory(true)), listed()),
-        (store(), unknown()),
-        (store(), no_profiles),
+        (memory(false), memory(false) as Arc<dyn BrowserProfiles>),
+        (memory(true), memory(true)),
+        (store(), Arc::new(Profiles::default())),
     ] {
         let state = BrowserState::with_guard(&paths, store, known, guard(&[], &[]));
+        // There is nothing to make a first profile in.
+        state.first_profile();
         let retention = state.retention();
         assert_eq!(retention(&profile("kept1234")), Retention::Unknown);
-        assert_eq!(retention(&profile("other123")), Retention::Unknown);
         assert_eq!(retention(&Identity::Private), Retention::Wipe);
+        assert_eq!(state.profile_views(), None);
+        // The pane still works, as Private.
+        assert!(state.check(&Identity::Private).is_ok());
+        assert_eq!(state.check(&profile("kept1234")).unwrap_err().kind, CommandErrorKind::Storage);
+        let refused = state.open(|| panic!("the engine was asked for"), profile("kept1234"), blank());
+        assert_eq!(refused.unwrap_err().kind, CommandErrorKind::Storage);
+        assert_eq!(state.create_profile(&click(), "Work", COLORS[0]).unwrap_err().kind, CommandErrorKind::Storage);
     }
-    // The pane still works, as Private.
-    let state = BrowserState::with_guard(&paths, store(), unknown(), guard(&[], &[]));
-    assert_eq!(state.identities(), [Identity::Private]);
-    assert!(state.check(&Identity::Private).is_ok());
-    assert_eq!(state.check(&profile("kept1234")).unwrap_err().kind, CommandErrorKind::Storage);
+    // The folders of a run without the database are there when it is again.
+    let dir = data::identity_dir(&paths.browser(), &profile("kept1234")).unwrap();
+    fill(&dir);
+    let state = BrowserState::with_guard(&paths, memory(true), memory(true), guard(&[], &[]));
+    state.sweep_once();
+    state.shutdown();
+    assert!(dir.join(COOKIES).exists());
 }
 
 #[test]
@@ -496,83 +558,262 @@ fn only_private_and_listed_profiles_open() {
     for (identity, code) in [
         (Identity::LocalPages, None),
         (Identity::LocalWeb(1), None),
-        (profile("none1234"), Some("gitProfileGone")),
-        (profile("../x"), Some("gitProfileGone")),
+        (profile("none1234"), Some("profileGone")),
+        (profile("../x"), Some("profileGone")),
     ] {
         assert_eq!(state.check(&identity).unwrap_err().code.as_deref(), code, "{identity:?}");
     }
-    // As the list says now, in its order, then Private; what is open and kept is marked.
-    state.set_prefs(&BrowserClick::clicked("test"), &profile("home1234"), KEEP).unwrap();
     let engine = Arc::new(Counting::default());
-    let open = |i: Identity| state.open(|| Ok(Arc::clone(&engine) as Arc<dyn BrowserEngine>), i, blank()).unwrap();
-    open(profile("work1234"));
-    let shown = || -> Vec<_> {
-        let views = state.identity_views(&engine.tabs().unwrap());
-        views.iter().map(|v| (v.identity.clone(), v.in_private, v.keep_data, v.running)).collect()
-    };
-    let work = (profile("work1234"), false, false, true);
-    assert_eq!(shown(), [work, (profile("home1234"), false, true, false), (Identity::Private, true, false, false)]);
-    known.set(&["home1234"]);
-    assert_eq!(state.identities(), [profile("home1234"), Identity::Private]);
-    assert_eq!(state.check(&profile("work1234")).unwrap_err().kind, CommandErrorKind::NotFound);
+    let open = |i: Identity| state.open(|| Ok(Arc::clone(&engine) as Arc<dyn BrowserEngine>), i, blank());
+    open(profile("work1234")).unwrap();
     // Asked again by the open itself: the profile may go between the two.
+    known.set(&["home1234"]);
+    assert_eq!(state.check(&profile("work1234")).unwrap_err().kind, CommandErrorKind::NotFound);
     let refused = state.open(|| panic!("the engine was asked for"), profile("work1234"), blank());
-    assert_eq!(refused.unwrap_err().code.as_deref(), Some("gitProfileGone"));
+    assert_eq!(refused.unwrap_err().code.as_deref(), Some("profileGone"));
+    open(profile("home1234")).unwrap();
     known.set(&[]);
-    assert_eq!(state.identities(), [Identity::Private]);
-    // No Git profiles are known: Private only.
-    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
-    assert_eq!(state.identities(), [Identity::Private]);
-    assert!(state.check(&Identity::Private).is_ok() && state.check(&profile("work1234")).is_err());
+    assert!(open(profile("home1234")).is_err() && open(Identity::Private).is_ok());
 }
 
-/// Accept: removing a Git profile ends its browser and removes its folder and its choice, and
-/// only its own.
+/// The list as the user changes it, in the database; an empty one gets its first profile at the
+/// start, once.
+#[test]
+fn the_list_is_the_users() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let store = store();
+    let start = || BrowserState::with_guard(&paths, Arc::clone(&store), store.clone(), guard(&[], &[]));
+    let state = start();
+    let shown = |state: &BrowserState| -> Vec<(String, String, bool)> {
+        let views = state.profile_views().unwrap();
+        views.into_iter().map(|v| (v.label, v.color, v.keep_data)).collect()
+    };
+    let one = |label: &str, color: usize, keep: bool| (label.to_string(), COLORS[color].to_string(), keep);
+    assert!(shown(&state).is_empty());
+    state.first_profile();
+    assert_eq!(shown(&state), [one("Default", 0, false)]);
+    start().first_profile();
+    assert_eq!(shown(&state), [one("Default", 0, false)], "not a second one");
+
+    let work = state.create_profile(&click(), "  Work ", COLORS[1]).unwrap();
+    assert_eq!((work.label.as_str(), work.keep_data), ("Work", false));
+    assert!(work.id.is_valid());
+    let home = state.create_profile(&click(), "Home", COLORS[1]).unwrap();
+    assert_ne!(home.id, work.id);
+    assert_eq!(shown(&state), [one("Default", 0, false), one("Work", 1, false), one("Home", 1, false)]);
+    let code = |refused: Result<(), CommandError>| refused.unwrap_err().code;
+    let make = |label: &str, color: &str| state.create_profile(&click(), label, color).map(drop);
+    let too_long = "x".repeat(41);
+    for (label, why) in [
+        ("", "profileLabel"),
+        ("  ", "profileLabel"),
+        (too_long.as_str(), "profileLabel"),
+        ("a\nb", "profileLabelHidden"),
+        ("a\tb", "profileLabelHidden"),
+        ("\u{202e}krow", "profileLabelHidden"),
+        ("\u{3164}", "profileLabelHidden"),
+        ("wORK", "profileLabelTaken"),
+        (" default ", "profileLabelTaken"),
+        // It looks like Work.
+        ("Wo\u{200b}rk\u{e0041}", "profileLabelTaken"),
+    ] {
+        assert_eq!(code(make(label, COLORS[0])).as_deref(), Some(why), "{label:?}");
+    }
+    // A name of emoji is a name.
+    let coder = state.create_profile(&click(), "\u{1f469}\u{200d}\u{1f4bb} Code", COLORS[2]).unwrap();
+    assert_eq!(coder.label, "\u{1f469}\u{200d}\u{1f4bb} Code");
+    state.take_off(&click(), &coder.id).unwrap();
+    for color in ["", "#000000", "red", "url(x)"] {
+        assert_eq!(make("New", color).unwrap_err().kind, CommandErrorKind::InvalidValue, "{color:?}");
+    }
+
+    // Renamed, in another colour, kept: each alone, and the others stay.
+    let change = |label: Option<&str>, color: Option<&str>, keep_data| BrowserProfileChange {
+        label: label.map(str::to_string),
+        color: color.map(str::to_string),
+        keep_data,
+    };
+    let update = |id: &BrowserProfileId, c: BrowserProfileChange| state.change_profile(&click(), id, &c);
+    update(&work.id, change(None, None, Some(true))).unwrap();
+    update(&work.id, change(Some("WORK"), None, None)).unwrap();
+    update(&work.id, change(None, Some(COLORS[3]), None)).unwrap();
+    update(&home.id, change(None, None, None)).unwrap();
+    assert_eq!(shown(&state), [one("Default", 0, false), one("WORK", 3, true), one("Home", 1, false)]);
+    assert_eq!(code(update(&home.id, change(Some("work"), None, None))).as_deref(), Some("profileLabelTaken"));
+    assert_eq!(code(update(&home.id, change(Some(" "), None, None))).as_deref(), Some("profileLabel"));
+    assert!(update(&home.id, change(None, Some("red"), None)).is_err());
+    let none = BrowserProfileId::new("none1234");
+    assert_eq!(code(update(&none, change(Some("X"), None, None))).as_deref(), Some("profileGone"));
+    assert_eq!(shown(&state).len(), 3);
+
+    // Another order, as the next start finds it.
+    state.reorder_profiles(&click(), &[home.id.clone(), work.id.clone()]).unwrap();
+    let labels = |state: &BrowserState| shown(state).into_iter().map(|p| p.0).collect::<Vec<_>>();
+    assert_eq!(labels(&start()), ["Home", "WORK", "Default"]);
+
+    // The last one stays.
+    assert_eq!(code(state.take_off(&click(), &none)).as_deref(), Some("profileGone"));
+    for gone in [&home.id, &work.id] {
+        state.take_off(&click(), gone).unwrap();
+        assert_eq!(code(state.take_off(&click(), gone)).as_deref(), Some("profileGone"));
+    }
+    let last = state.profile_views().unwrap().remove(0);
+    assert_eq!(code(state.take_off(&click(), &last.id)).as_deref(), Some("profileLast"));
+    assert_eq!(labels(&state), ["Default"]);
+}
+
+/// The wire: what is left out of a change stays, and a window hears of changes by one event.
+#[test]
+fn the_profiles_wire_is_the_documented_one() {
+    use tauri_specta::Event as _;
+    assert_eq!(BrowserProfilesChanged::NAME, "browser-profiles-changed");
+    assert_eq!(serde_json::to_value(BrowserProfilesChanged).unwrap(), serde_json::Value::Null);
+    let change = |v| serde_json::from_value::<BrowserProfileChange>(v).unwrap();
+    assert_eq!(change(json!({})), BrowserProfileChange::default());
+    let kept = BrowserProfileChange { keep_data: Some(true), ..BrowserProfileChange::default() };
+    assert_eq!(change(json!({ "keepData": true, "label": null })), kept);
+    let view = BrowserProfileView {
+        id: BrowserProfileId::new("ab12cd34"),
+        label: "Work".into(),
+        color: COLORS[1].into(),
+        keep_data: true,
+    };
+    let wire = json!({ "id": "ab12cd34", "label": "Work", "color": COLORS[1], "keepData": true });
+    assert_eq!(serde_json::to_value(view).unwrap(), wire);
+}
+
+/// The colours are the design system's rings, in its order.
+#[test]
+fn the_colours_are_the_ring_colours() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/identity.ts");
+    let source = std::fs::read_to_string(path).unwrap();
+    let list = source.split("RING_COLORS: readonly string[] = [").nth(1).unwrap().split("];").next().unwrap();
+    let colors: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
+    assert_eq!(colors, COLORS);
+}
+
+/// Accept: a project's choice decides a new tab, and goes with the project and with the profile.
+#[test]
+fn a_project_has_a_profile_of_its_own() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store();
+    let state = BrowserState::with_guard(&paths(tmp.path()), Arc::clone(&store), store.clone(), guard(&[], &[]));
+    let project = |id: &str| {
+        let path = tmp.path().join(id);
+        store.upsert_project(&Project { id: ProjectId::new(id), name: id.into(), path, repo: None }).unwrap();
+        ProjectId::new(id)
+    };
+    let (one, two) = (project("p1"), project("p2"));
+    let [work, home] = ["Work", "Home"].map(|label| state.create_profile(&click(), label, COLORS[0]).unwrap().id);
+    let chosen = || -> Vec<(String, BrowserProfileId)> {
+        state.project_profiles().unwrap().into_iter().map(|c| (c.project.0, c.profile)).collect()
+    };
+    let choose = |p: &ProjectId, id: Option<&BrowserProfileId>| state.set_project_profile(&click(), p, id);
+    assert!(chosen().is_empty());
+    choose(&one, Some(&work)).unwrap();
+    choose(&two, Some(&home)).unwrap();
+    assert_eq!(chosen(), [("p1".to_string(), work.clone()), ("p2".to_string(), home.clone())]);
+    let refused = choose(&one, Some(&BrowserProfileId::new("none1234"))).unwrap_err();
+    assert_eq!(refused.code.as_deref(), Some("profileGone"));
+    assert_eq!(choose(&ProjectId::new("none"), Some(&work)).unwrap_err().kind, CommandErrorKind::NotFound);
+    choose(&two, None).unwrap();
+    choose(&two, Some(&work)).unwrap();
+    // With the project.
+    store.delete_project(&one).unwrap();
+    assert_eq!(chosen(), [("p2".to_string(), work.clone())]);
+    // With the profile.
+    state.take_off(&click(), &work).unwrap();
+    assert!(chosen().is_empty());
+    assert_eq!(store.setting_get("browser.projectProfile.p2").unwrap(), None);
+    // Without the database there is none, and it is said.
+    let memory = Arc::new(StoreHandle::memory(true));
+    let state = BrowserState::with_guard(&paths(tmp.path()), memory.clone(), memory, guard(&[], &[]));
+    assert!(state.project_profiles().is_err());
+    assert!(state.set_project_profile(&click(), &two, None).is_err());
+}
+
+/// Accept: removing a profile ends its browser and removes its folder, and only its own.
 #[test]
 fn a_removed_profile_takes_its_folder_along() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let (store, known) = (store(), profiles(&["work1234", "home1234"]));
+    let (store, known) = (store(), profiles(&["work1234", "home1234", "last1234"]));
     let engine = Arc::new(Counting::default());
     let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
         .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
-    let click = BrowserClick::clicked("test");
     let (work, home) = (profile("work1234"), profile("home1234"));
     let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
     for identity in [&work, &home, &work] {
         fill(&dir(identity));
-        state.set_prefs(&click, identity, KEEP).unwrap();
-        state.sites.remember(&click, identity, camera("https://x.example/", true));
+        set_keep(&state, identity, true).unwrap();
+        state.sites.remember(&click(), identity, camera("https://x.example/", true));
         state.store_sites(identity).unwrap();
         let engine = Arc::clone(&engine) as Arc<dyn BrowserEngine>;
         state.open(|| Ok(engine), identity.clone(), blank()).unwrap();
     }
-    let id = |identity: &Identity| identity.git().unwrap().clone();
-    assert_eq!((state.tabs_of(&id(&work)), state.tabs_of(&id(&home))), (2, 1));
-    known.set(&["home1234"]);
-    state.retire(&id(&work)).unwrap();
+    let open = || engine.tabs().unwrap().into_iter().map(|t| t.identity).collect::<Vec<_>>();
+    assert_eq!(open(), [work.clone(), home.clone(), work.clone()]);
+    state.take_off(&click(), &id_of(&work)).unwrap();
+    state.retire(&id_of(&work)).unwrap();
     assert_eq!(*lock(&engine.ended), std::slice::from_ref(&work));
-    assert_eq!((state.tabs_of(&id(&work)), state.tabs_of(&id(&home))), (0, 1));
+    assert_eq!(open(), std::slice::from_ref(&home));
     assert!(!dir(&work).exists(), "the components too");
     assert!(state.sites.list(&work).is_empty());
-    let chosen = |i: &Identity| store.setting_get(&format!("browser.identity.{}", i.key())).unwrap().is_some();
-    assert!(!chosen(&work) && chosen(&home));
     assert!(dir(&home).join(COOKIES).exists() && !state.sites.list(&home).is_empty());
+    assert!(keeps(&state, &home));
     // Nothing there (any more), or no folder name: nothing to do.
-    state.retire(&id(&work)).unwrap();
-    state.retire(&GitProfileId::new("../x")).unwrap();
+    state.retire(&id_of(&work)).unwrap();
+    state.retire(&BrowserProfileId::new("../x")).unwrap();
     // Its browser does not answer: the rest still goes, and the caller hears of it. Without one
     // running there is none to end.
     fill(&dir(&home));
     engine.hangs.store(true, Ordering::SeqCst);
-    let refused = state.retire(&id(&home)).unwrap_err();
+    state.take_off(&click(), &id_of(&home)).unwrap();
+    let refused = state.retire(&id_of(&home)).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some("browserTimeout"));
-    assert!(!dir(&home).exists() && !chosen(&home));
+    assert!(!dir(&home).exists());
     let idle = BrowserState::with_guard(&paths, Arc::clone(&store), known, guard(&[], &[]));
     fill(&dir(&home));
-    assert_eq!(idle.tabs_of(&id(&home)), 0);
-    idle.retire(&id(&home)).unwrap();
+    idle.retire(&id_of(&home)).unwrap();
     assert!(!dir(&home).exists());
+}
+
+/// Accept: the app ends right after a profile was taken off the list. The next start deletes its
+/// folder, kept or not; before that nothing opens as it. The others stay as they are.
+#[test]
+fn a_removal_that_is_cut_off_is_done_by_the_next_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let store = store();
+    let start = || BrowserState::with_guard(&paths, Arc::clone(&store), store.clone(), guard(&[], &[]));
+    let state = start();
+    state.first_profile();
+    let [work, home] =
+        ["Work", "Home"].map(|label| Identity::Profile(state.create_profile(&click(), label, COLORS[0]).unwrap().id));
+    let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
+    for identity in [&work, &home] {
+        fill(&dir(identity));
+        set_keep(&state, identity, true).unwrap();
+    }
+    let folder = dir(&work).file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(folder, format!("profile-{}", id_of(&work)));
+    state.sweep_once();
+    assert!(dir(&work).join(COOKIES).exists() && dir(&home).join(COOKIES).exists(), "both are kept");
+    state.take_off(&click(), &id_of(&work)).unwrap();
+    // As if the app had ended here.
+    let refused = state.open(|| panic!("the engine was asked for"), work.clone(), blank());
+    assert_eq!(refused.unwrap_err().code.as_deref(), Some("profileGone"));
+    assert!(dir(&work).join(COOKIES).exists());
+    let next = start();
+    next.first_profile();
+    next.sweep_once();
+    assert!(!dir(&work).exists());
+    assert!(dir(&home).join(COOKIES).exists());
+    assert_eq!(next.profile_views().unwrap().len(), 2);
+    // An id that nobody has is used: the folder of a new profile is empty.
+    let new = next.create_profile(&click(), "Work", COLORS[0]).unwrap();
+    assert!(!dir(&Identity::Profile(new.id)).exists());
 }
 
 /// Something still holds a file of a removed profile: that is said, and the next start removes
@@ -582,16 +823,16 @@ fn a_removed_profile_takes_its_folder_along() {
 fn what_a_removed_profile_leaves_goes_with_the_next_start() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let (store, known) = (store(), profiles(&["work1234"]));
+    let (store, known) = (store(), profiles(&["work1234", "home1234"]));
     let start =
         || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[])).with_waits(BRIEF);
     let state = start();
-    state.set_prefs(&BrowserClick::clicked("test"), &profile("work1234"), KEEP).unwrap();
+    set_keep(&state, &profile("work1234"), true).unwrap();
     let dir = data::identity_dir(&paths.browser(), &profile("work1234")).unwrap();
     fill(&dir);
     let held = hold(&dir.join(COOKIES));
-    known.set(&[]);
-    let refused = state.retire(&GitProfileId::new("work1234")).unwrap_err();
+    state.take_off(&click(), &BrowserProfileId::new("work1234")).unwrap();
+    let refused = state.retire(&BrowserProfileId::new("work1234")).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some("browserNotCleared"));
     assert!(dir.join(COOKIES).exists());
     drop(held);
@@ -599,7 +840,7 @@ fn what_a_removed_profile_leaves_goes_with_the_next_start() {
     assert!(!dir.exists());
 }
 
-/// A pane with Work, a Git profile that has something of its own and a page open.
+/// A pane with Work, a profile that has something of its own and a page open.
 #[cfg(windows)]
 struct Pane {
     paths: Paths,
@@ -657,13 +898,13 @@ impl Pane {
     }
 
     fn clear(&self) -> Result<(), String> {
-        code(self.state.clear(&BrowserClick::clicked("test"), &self.work()))
+        code(self.state.clear(&click(), &self.work()))
     }
 
-    /// The Git profile is removed.
+    /// Work is removed.
     fn retire(&self) -> Result<(), String> {
         self.known.set(&[]);
-        code(self.state.retire(&GitProfileId::new("work1234")))
+        code(self.state.retire(&BrowserProfileId::new("work1234")))
     }
 
     fn sites(&self) -> Vec<SiteRule> {
@@ -673,7 +914,7 @@ impl Pane {
 
     /// "Clear data" is noted as not finished.
     fn noted(&self) -> bool {
-        self.store.setting_get("browser.clear.git-work1234").unwrap().is_some()
+        self.store.setting_get("browser.clear.profile-work1234").unwrap().is_some()
     }
 
     /// The pane at the next start.
@@ -690,7 +931,7 @@ impl Pane {
     ) -> (A, B) {
         std::thread::scope(|scope| {
             let first = scope.spawn(first);
-            while !self.state.folders.is_claimed("git-work1234") {
+            while !self.state.folders.is_claimed("profile-work1234") {
                 std::thread::yield_now();
             }
             let second = scope.spawn(second);
@@ -734,7 +975,7 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     let held = hold(&pane.dir().join(COOKIES));
     let (cleared, opened) = std::thread::scope(|scope| {
         let clear = scope.spawn(|| pane.clear());
-        while !pane.state.folders.is_claimed("git-work1234") {
+        while !pane.state.folders.is_claimed("profile-work1234") {
             std::thread::yield_now();
         }
         let open = scope.spawn(open);
@@ -749,7 +990,7 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     pane.fill();
     let held = hold(&pane.dir().join(COOKIES));
     let (retired, refused) = pane.while_held(held, || pane.retire(), || code(pane.open().map(drop)));
-    assert_eq!((retired, refused), (Ok(()), Err("gitProfileGone".into())));
+    assert_eq!((retired, refused), (Ok(()), Err("profileGone".into())));
     assert_eq!(pane.opened(), before + 1);
 
     // Read while a clear waits, and written by an answer that came before it.
@@ -767,8 +1008,8 @@ fn pages_and_answers_wait_for_a_folder_that_goes() {
     // Answers that were not read are not written over, and Forget knows them without being asked
     // for them first.
     pane.fill();
-    let (click, work) = (BrowserClick::clicked("test"), pane.work());
-    pane.state.set_prefs(&click, &work, KEEP).unwrap();
+    let (click, work) = (click(), pane.work());
+    set_keep(&pane.state, &work, true).unwrap();
     let again = pane.again();
     again.sites.remember(&click, &work, camera("https://new.example/", false));
     again.store_sites(&work).unwrap();
@@ -800,7 +1041,7 @@ fn quitting_waits_for_nobody_and_decides_last() {
     };
     let (cleared, quit) = std::thread::scope(|scope| {
         let clear = scope.spawn(|| pane.clear());
-        while !pane.state.folders.is_claimed("git-work1234") {
+        while !pane.state.folders.is_claimed("profile-work1234") {
             std::thread::yield_now();
         }
         let quit = quit();
@@ -818,7 +1059,7 @@ fn quitting_waits_for_nobody_and_decides_last() {
     let tmp = tempfile::tempdir().unwrap();
     let pane = Arc::new(Pane::new(tmp.path(), Waits::default()));
     let meanwhile = Arc::clone(&pane);
-    let keep = move || meanwhile.state.set_prefs(&BrowserClick::clicked("test"), &meanwhile.work(), KEEP).unwrap();
+    let keep = move || set_keep(&meanwhile.state, &meanwhile.work(), true).unwrap();
     *lock(&pane.engine.at_shutdown) = Some(Box::new(keep));
     pane.state.shutdown();
     assert!(pane.has_cookies());
@@ -831,10 +1072,10 @@ fn quitting_waits_for_nobody_and_decides_last() {
 fn a_clear_that_is_cut_off_is_done() {
     let kept = |tmp: &Path| {
         let pane = Pane::new(tmp, Waits::default());
-        pane.state.set_prefs(&BrowserClick::clicked("test"), &pane.work(), KEEP).unwrap();
+        set_keep(&pane.state, &pane.work(), true).unwrap();
         pane
     };
-    let is_done = |pane: &Pane| !pane.has_cookies() && pane.state.prefs(&pane.work()) == KEEP;
+    let is_done = |pane: &Pane| !pane.has_cookies() && keeps(&pane.state, &pane.work());
     // Its browser is being ended when the engine ends.
     let tmp = tempfile::tempdir().unwrap();
     let pane = kept(tmp.path());
@@ -866,10 +1107,10 @@ fn a_clear_that_is_cut_off_is_done() {
     // It still waits for a page that is being opened.
     let tmp = tempfile::tempdir().unwrap();
     let pane = kept(tmp.path());
-    let opening = pane.state.folders.together("git-work1234");
+    let opening = pane.state.folders.together("profile-work1234");
     std::thread::scope(|scope| {
         let clear = scope.spawn(|| pane.clear());
-        while !pane.state.folders.is_claimed("git-work1234") {
+        while !pane.state.folders.is_claimed("profile-work1234") {
             std::thread::yield_now();
         }
         assert!(pane.has_cookies() && pane.noted(), "as if the app had ended here");
@@ -902,10 +1143,9 @@ fn a_clear_that_is_cut_off_is_done() {
 #[cfg(windows)]
 #[test]
 fn clearing_needs_no_database() {
-    let click = BrowserClick::clicked("test");
     let kept = |tmp: &Path| {
         let pane = Pane::new(tmp, BRIEF);
-        pane.state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+        set_keep(&pane.state, &pane.work(), true).unwrap();
         pane.store.set_writable(false).unwrap();
         pane
     };
@@ -958,7 +1198,6 @@ fn clearing_needs_no_database() {
 #[cfg(windows)]
 #[test]
 fn no_page_opens_on_what_an_earlier_run_left() {
-    let click = BrowserClick::clicked("test");
     let tmp = tempfile::tempdir().unwrap();
     let pane = Pane::new(tmp.path(), BRIEF);
     let held = hold(&pane.dir().join(COOKIES));
@@ -974,7 +1213,7 @@ fn no_page_opens_on_what_an_earlier_run_left() {
     assert_eq!(open(&state), Err("browserNotCleared".into()), "and at the start");
     assert_eq!(pane.opened(), before);
     // Kept from now on, not from then on.
-    state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+    set_keep(&state, &pane.work(), true).unwrap();
     assert_eq!(open(&state), Err("browserNotCleared".into()));
     drop(held);
     assert_eq!(open(&state), Ok(()));
@@ -983,11 +1222,11 @@ fn no_page_opens_on_what_an_earlier_run_left() {
     assert_eq!(open(&state), Ok(()));
     assert!(pane.has_cookies(), "signed in anew");
     // Nor when the profile is first opened in a later run.
-    state.set_prefs(&click, &pane.work(), IdentityPrefs::default()).unwrap();
+    set_keep(&state, &pane.work(), false).unwrap();
     let held = hold(&pane.dir().join(COOKIES));
     let state = next();
     state.sweep_once();
-    state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+    set_keep(&state, &pane.work(), true).unwrap();
     state.load_sites(&pane.work()).unwrap();
     assert!(state.sites.list(&pane.work()).is_empty(), "nor are its answers read");
     drop(held);
@@ -997,7 +1236,7 @@ fn no_page_opens_on_what_an_earlier_run_left() {
     assert_eq!(open(&state), Ok(()));
     assert!(!pane.noted());
     // At the exit, when nothing was opened.
-    state.set_prefs(&click, &pane.work(), IdentityPrefs::default()).unwrap();
+    set_keep(&state, &pane.work(), false).unwrap();
     pane.fill();
     let held = hold(&pane.dir().join(COOKIES));
     let state = next();
@@ -1008,10 +1247,9 @@ fn no_page_opens_on_what_an_earlier_run_left() {
 
     // Which profiles there are was not known at the start: what is so now decides, once.
     for keeps in [false, true] {
-        let prefs = IdentityPrefs { keep_data: keeps };
-        pane.state.set_prefs(&click, &pane.work(), prefs).unwrap();
+        set_keep(&pane.state, &pane.work(), keeps).unwrap();
         pane.fill();
-        *lock(&pane.known.0) = None;
+        pane.known.hide();
         let state = next();
         state.sweep_once();
         assert!(pane.has_cookies());
@@ -1030,12 +1268,11 @@ fn no_page_opens_on_what_an_earlier_run_left() {
 #[cfg(windows)]
 #[test]
 fn what_was_cleared_goes_whatever_is_kept() {
-    let click = BrowserClick::clicked("test");
     let not_cleared = || Err("browserNotCleared".to_string());
     // Nobody may delete its cookies, nor its sites' answers.
     let prepared = |tmp: &Path| {
         let pane = Pane::new(tmp, BRIEF);
-        pane.state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+        set_keep(&pane.state, &pane.work(), true).unwrap();
         let held = [COOKIES, "sites.json"].map(|file| hold(&pane.dir().join(file)));
         assert_eq!(pane.clear(), not_cleared());
         assert!(pane.has_cookies() && pane.noted());
@@ -1043,7 +1280,7 @@ fn what_was_cleared_goes_whatever_is_kept() {
     };
     let done = |pane: &Pane| {
         assert!(!pane.has_cookies() && !pane.noted());
-        assert_eq!(pane.state.prefs(&pane.work()), KEEP, "the choice stays");
+        assert!(keeps(&pane.state, &pane.work()), "the choice stays");
     };
     // The next start, and a page after it.
     let tmp = tempfile::tempdir().unwrap();
@@ -1098,7 +1335,7 @@ fn what_was_cleared_goes_whatever_is_kept() {
     let private = data::identity_dir(&pane.paths.browser(), &Identity::Private).unwrap();
     fill(&private);
     let held = hold(&private.join(COOKIES));
-    assert_eq!(code(pane.state.clear(&click, &Identity::Private)), not_cleared());
+    assert_eq!(code(pane.state.clear(&click(), &Identity::Private)), not_cleared());
     assert_eq!(pane.store.setting_get("browser.clear.private").unwrap(), None);
     drop(held);
 }
@@ -1273,6 +1510,41 @@ fn the_chords_follow_the_user_and_the_pane_keeps_its_own() {
     assert!(state.chords.contains(&f9) && !state.chords.contains(&ctrl(letter('M'))));
 }
 
+/// The pane's own keys (docs/design/redesign/browser.md 2.12), with the main keys and the numeric
+/// ones.
+#[test]
+fn the_pane_has_its_own_chords() {
+    let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
+    let shift = |chord: Chord| Chord { shift: true, ..chord };
+    let alt = |key: u16| Chord { alt: true, ..plain(key) };
+    let wanted: BTreeSet<Chord> = [
+        // Address, new tab, reload, find.
+        ctrl(letter('L')),
+        ctrl(letter('T')),
+        ctrl(letter('R')),
+        ctrl(letter('F')),
+        // F5, F12, F3 and back; Alt with the arrows.
+        plain(0x74),
+        plain(0x7B),
+        plain(0x72),
+        shift(plain(0x72)),
+        alt(0x25),
+        alt(0x27),
+        // Larger, smaller, as it is: `=` (also with Shift), `-`, `0`, and on the numeric pad.
+        ctrl(0xBB),
+        shift(ctrl(0xBB)),
+        ctrl(0xBD),
+        ctrl(letter('0')),
+        ctrl(0x6B),
+        ctrl(0x6D),
+        ctrl(0x60),
+    ]
+    .into();
+    let pane: BTreeSet<Chord> = pane_chords().into_iter().collect();
+    assert_eq!(pane, wanted);
+    assert!(pane.is_disjoint(&app_chords().into_iter().collect()), "the app's are the app's");
+}
+
 /// A key pressed in a page never sends, stops or answers a card in the chat beside it.
 #[test]
 fn chords_of_the_chat_and_plain_keys_are_refused() {
@@ -1391,11 +1663,10 @@ fn camera(url: &str, allow: bool) -> SiteRule {
 fn answers_and_data_stay_in_the_identitys_folder() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = paths(tmp.path());
-    let store = store();
+    let (store, known) = (store(), profiles(&["work1234", "home1234"]));
     let start = || {
         let engine = Arc::new(Counting::default());
-        let known = profiles(&["work1234", "home1234"]);
-        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known, guard(&[], &[]))
+        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
             .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
         (state, engine)
     };
@@ -1404,7 +1675,7 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
     let (state, engine) = start();
     for identity in [&work, &home] {
-        state.set_prefs(&click, identity, KEEP).unwrap();
+        set_keep(&state, identity, true).unwrap();
     }
     for identity in [&work, &home, &private] {
         let rule = camera(&format!("https://{}.example/", identity.key()), true);
@@ -1413,15 +1684,13 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     }
     let stored: Vec<bool> = [&work, &home, &private].iter().map(|i| dir(i).join("sites.json").exists()).collect();
     assert_eq!(stored, [true, true, false], "InPrivate keeps none");
-    let chosen = store.setting_get("browser.identity.git-work1234").unwrap();
-    assert_eq!(chosen, Some(json!({ "keepData": true })), "nothing of a site is in the database");
     // Another run reads them back, per identity.
     let (again, _) = start();
     for identity in [&work, &home, &private] {
         again.load_sites(identity).unwrap();
     }
-    assert_eq!(again.sites.list(&work), [camera("https://git-work1234.example/", true)]);
-    assert_eq!(again.sites.list(&home), [camera("https://git-home1234.example/", true)]);
+    assert_eq!(again.sites.list(&work), [camera("https://profile-work1234.example/", true)]);
+    assert_eq!(again.sites.list(&home), [camera("https://profile-home1234.example/", true)]);
     assert!(again.sites.list(&private).is_empty());
     // A file that was swapped for a link, or is too large, is not read; one that is damaged gives
     // what can be read of it, and can be written again.
@@ -1447,7 +1716,7 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     assert!(!dir(&work).join(COOKIES).exists() && !dir(&work).join("sites.json").exists());
     assert!(dir(&home).join(COOKIES).exists() && dir(&home).join("sites.json").exists());
     assert!(state.sites.list(&work).is_empty() && !state.sites.list(&home).is_empty());
-    assert_eq!(state.prefs(&work), KEEP, "the choice stays");
+    assert!(keeps(&state, &work), "the choice stays");
     // Private: what this run knows of its sites goes with its pages.
     state.clear(&click, &private).unwrap();
     assert!(state.sites.list(&private).is_empty());
@@ -1459,6 +1728,108 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     engine.hangs.store(true, Ordering::SeqCst);
     assert_eq!(state.clear(&click, &home).unwrap_err().code.as_deref(), Some("browserTimeout"));
     assert!(dir(&home).join(COOKIES).exists());
+}
+
+fn site(url: &str) -> SiteOrigin {
+    SiteOrigin::of(&Url::parse(url).unwrap()).unwrap()
+}
+
+/// How large a site is shown is kept like its answers: in the identity's folder, read once when it
+/// opens, gone with its data. Private's is never written.
+#[test]
+fn sizes_stay_in_the_identitys_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let store = store();
+    // The list outlives a run, as the database does.
+    let known = profiles(&["work1234", "home1234"]);
+    let start = || {
+        let engine = Arc::new(Counting::default());
+        let state = BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]))
+            .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+        Arc::new(state)
+    };
+    let (work, home, private) = (profile("work1234"), profile("home1234"), Identity::Private);
+    let click = BrowserClick::clicked("test");
+    let file = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap().join("zoom.json");
+    let open = |state: &BrowserState, identity: &Identity| {
+        state.open(|| state.require(), identity.clone(), blank()).unwrap();
+    };
+    let (docs, dev) = (site("https://docs.example/"), site("http://localhost:3000/"));
+    let state = start();
+    for identity in [&work, &home] {
+        set_keep(&state, identity, true).unwrap();
+    }
+    // Written a moment after the change, all of them at once.
+    for identity in [&work, &home, &private] {
+        open(&state, identity);
+        state.zooms.set(identity, &docs, 110);
+        state.zooms.set(identity, &docs, 125);
+        state.zooms_changed();
+    }
+    state.zooms.set(&work, &dev, 75);
+    state.zooms_changed();
+    assert!(!file(&work).exists(), "not at once: the wheel makes many changes");
+    let written = Instant::now();
+    while !(file(&work).exists() && file(&home).exists()) {
+        assert!(written.elapsed() < Duration::from_secs(20), "the sizes were not written");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!file(&private).exists(), "InPrivate keeps none");
+    // Another run shows them as they were, per identity, from the first page on.
+    let again = start();
+    assert_eq!(again.zooms.of(&work, &docs), 100, "nothing is read before");
+    for identity in [&work, &home, &private] {
+        open(&again, identity);
+    }
+    let sizes = |state: &BrowserState, i: &Identity| (state.zooms.of(i, &docs), state.zooms.of(i, &dev));
+    assert_eq!([&work, &home, &private].map(|i| sizes(&again, i)), [(125, 75), (125, 100), (100, 100)]);
+    // At 100 % there is nothing to keep, and no file.
+    again.zooms.set(&home, &docs, 100);
+    again.store_zooms(&home);
+    assert!(!file(&home).exists());
+    // What cannot be read of a file is left out.
+    std::fs::write(file(&home), vec![0xff; 40]).unwrap();
+    let third = start();
+    open(&third, &home);
+    assert_eq!(sizes(&third, &home), (100, 100));
+
+    // Clear data: gone, and what was about to be written is not written either.
+    again.zooms.set(&work, &dev, 50);
+    again.clear(&click, &work).unwrap();
+    assert!(!file(&work).exists());
+    assert_eq!(sizes(&again, &work), (100, 100));
+    again.zooms_changed();
+    again.store_zooms(&work);
+    assert!(!file(&work).exists());
+    // A profile that was removed: nothing of it is written any more.
+    let gone = profile("gone1234");
+    again.zooms.set(&gone, &docs, 150);
+    again.store_zooms(&gone);
+    assert!(!file(&gone).parent().unwrap().exists());
+}
+
+/// The exit writes what was about to be written, of what is kept.
+#[test]
+fn the_exit_keeps_the_sizes_of_what_is_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let (kept, not) = (profile("kept1234"), profile("free1234"));
+    let state = BrowserState::with_guard(&paths, store(), profiles(&["kept1234", "free1234"]), guard(&[], &[]))
+        .with_engine(Arc::new(Counting::default()));
+    set_keep(&state, &kept, true).unwrap();
+    for identity in [&kept, &not] {
+        state.open(|| state.require(), identity.clone(), blank()).unwrap();
+        fill(&data::identity_dir(&paths.browser(), identity).unwrap());
+        state.zooms.set(identity, &site("https://docs.example/"), 150);
+    }
+    state.shutdown();
+    let file = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap().join("zoom.json");
+    assert!(std::fs::read_to_string(file(&kept)).unwrap().contains("https://docs.example"));
+    assert!(!file(&not).exists());
+    // What comes after that writes nothing.
+    state.store_zooms(&not);
+    assert!(!file(&not).exists());
 }
 
 /// Answers that another program holds are not written over: they are read when that is possible,
@@ -1475,7 +1846,7 @@ fn answers_that_cannot_be_read_are_not_lost() {
     // Nobody else may read it; whether they may put another one in its place is the share mode.
     const FILE_SHARE_DELETE: u32 = 4;
     let alone = |share| std::fs::OpenOptions::new().read(true).share_mode(share).open(&file).unwrap();
-    pane.state.set_prefs(&click, &work, KEEP).unwrap();
+    set_keep(&pane.state, &work, true).unwrap();
     let before = std::fs::read(&file).unwrap();
     let not_stored = || Err("browserNotStored".to_string());
 
@@ -1529,7 +1900,7 @@ fn answers_end_with_the_data_they_belong_to() {
     let start = || BrowserState::with_guard(&paths, Arc::clone(&store), known.clone(), guard(&[], &[]));
     let state = start();
     let click = BrowserClick::clicked("test");
-    state.set_prefs(&click, &profile("kept1234"), KEEP).unwrap();
+    set_keep(&state, &profile("kept1234"), true).unwrap();
     let file = |id: &str| data::identity_dir(&paths.browser(), &profile(id)).unwrap().join("sites.json");
     for swept in [false, true] {
         for id in ["kept1234", "left1234"] {
@@ -1611,6 +1982,124 @@ fn a_local_page_gets_the_named_hosts_and_its_own_environment() {
         assert!(on.identity.folder().is_some(), "{:?}", on.identity);
         engine.close_tab(on.id).unwrap();
     }
+}
+
+/// What the app draws over the pane, as the engine cuts it.
+#[test]
+fn holes_are_those_that_touch_the_pane() {
+    let pane = PixelRect { x: 100, y: 100, width: 600, height: 400 };
+    let hole = |x: f64, y: f64| PaneHole { x, y, width: 50.0, height: 40.0, radius: 12.0 };
+    let cut = pixel_holes(&[hole(100.0, 100.0), hole(0.0, 0.0), hole(f64::NAN, 100.0), hole(300.5, 60.0)], 1.5, pane);
+    assert_eq!(
+        cut,
+        [
+            PixelHole { rect: PixelRect { x: 150, y: 150, width: 75, height: 60 }, radius: 18 },
+            PixelHole { rect: PixelRect { x: 450, y: 90, width: 76, height: 60 }, radius: 18 },
+        ]
+    );
+    let many: Vec<PaneHole> = (0..20).map(|n| hole(100.0 + f64::from(n), 100.0)).collect();
+    assert_eq!(pixel_holes(&many, 1.0, pane).len(), 8);
+    // One that is nowhere does not take another one's place.
+    let behind: Vec<PaneHole> = (0..9).map(|_| hole(0.0, 0.0)).chain([hole(100.0, 100.0)]).collect();
+    assert_eq!(pixel_holes(&behind, 1.0, pane).len(), 1);
+    let wire: PaneHole =
+        serde_json::from_value(json!({ "x": 1, "y": 2, "width": 3, "height": 4, "radius": 5 })).unwrap();
+    assert_eq!(wire, PaneHole { x: 1.0, y: 2.0, width: 3.0, height: 4.0, radius: 5.0 });
+}
+
+/// NaN and infinity come as `null` (JSON has neither): only what has one is left out, and the pane
+/// is still placed.
+#[test]
+fn a_measure_that_is_no_number_leaves_out_only_its_own() {
+    let pane = PixelRect { x: 100, y: 100, width: 600, height: 400 };
+    let args = json!({
+        "rect": { "x": 100, "y": 100, "width": 600, "height": 400 },
+        "holes": [
+            { "x": null, "y": 100, "width": 50, "height": 40, "radius": 12 },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": null },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": 12 },
+        ],
+    });
+    let holes: Vec<PaneHole> = serde_json::from_value(args["holes"].clone()).unwrap();
+    assert!(holes[0].x.is_nan() && holes[1].radius.is_nan());
+    let cut = pixel_holes(&holes, 1.0, pane);
+    assert_eq!(cut, [PixelHole { rect: PixelRect { x: 100, y: 100, width: 50, height: 40 }, radius: 12 }]);
+    let rect: PaneRect = serde_json::from_value(args["rect"].clone()).unwrap();
+    assert_eq!(rect, PaneRect { x: 100.0, y: 100.0, width: 600.0, height: 400.0 });
+    // A rectangle that is no place hides the pane.
+    let rect: PaneRect = serde_json::from_value(json!({ "x": 0, "y": 0, "width": null, "height": 400 })).unwrap();
+    assert_eq!(PixelRect::from_css([rect.x, rect.y, rect.width, rect.height], 1.0, (800, 600)), None);
+    // Anything else is still refused.
+    for bad in [json!({ "x": "1", "y": 0, "width": 1, "height": 1, "radius": 0 }), json!({ "x": 1 })] {
+        assert!(serde_json::from_value::<PaneHole>(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+/// Pages follow the app's theme, also in an engine that starts later.
+#[test]
+fn pages_follow_the_theme() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
+    assert_eq!(*lock(&state.scheme), ColorScheme::Auto);
+    state.set_scheme(ColorScheme::Dark);
+    assert_eq!(*lock(&state.scheme), ColorScheme::Dark, "what an engine starts with");
+    let engine = Arc::new(Counting::default());
+    let state = state.with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    state.set_scheme(ColorScheme::Light);
+    assert_eq!(*lock(&engine.schemes), [ColorScheme::Light]);
+}
+
+/// What a link's dialog asks: the policy's answer, and nothing opens.
+#[test]
+fn an_address_is_checked_without_opening_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Counting::default());
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]))
+        .with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    state.policy.set_app_ports(BTreeSet::from([4321]));
+    let code = |address: &str| state.may_open(address).err().map(|e| (e.kind, e.code.unwrap()));
+    for open in ["https://tracker.example.org/x?y#z", "http://localhost:5173/", "http://10.0.0.1/"] {
+        assert_eq!(code(open), None, "{open}");
+    }
+    for (closed, why) in [
+        ("https://claude.ai/login", "blockedVendor"),
+        ("http://tauri.localhost/", "blockedAppHost"),
+        ("http://127.0.0.1:4321/", "blockedAppPort"),
+        ("https://user:pass@x.example/", "blockedCredentials"),
+        ("file:///C:/x.html", "blockedScheme"),
+        ("javascript:alert(1)", "blockedScheme"),
+        // A link's address is whole; what a user types is something else.
+        ("tracker.example.org", "blockedInvalid"),
+        ("two words", "blockedInvalid"),
+        ("", "blockedInvalid"),
+    ] {
+        assert_eq!(code(closed), Some((CommandErrorKind::Refused, why.to_string())), "{closed}");
+    }
+    state.policy.set_managed(ManagedBrowser { block_external: true, external_tools_off: false });
+    assert_eq!(code("https://tracker.example.org/").unwrap().1, "blockedManaged");
+    assert_eq!(code("http://localhost:5173/"), None);
+    assert_eq!(engine.opened.load(Ordering::SeqCst), 0);
+}
+
+/// The list of local servers sends nothing and tells nothing but ports and projects.
+#[test]
+fn local_servers_are_never_contacted() {
+    let mut all = Vec::new();
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser"), &mut all);
+    let listen = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-browser/src");
+    sources(&listen, &mut all);
+    for name in ["servers.rs", "listen.rs"] {
+        let files: Vec<&(PathBuf, String)> = all.iter().filter(|(p, _)| p.ends_with(name)).collect();
+        assert!(!files.is_empty(), "{name}");
+        for (path, code) in files {
+            for word in ["TcpStream", "connect", "UdpSocket", "http", "reqwest", "ureq", "PROCESS_VM_READ", "tracing::"]
+            {
+                assert!(!code.contains(word), "{} mentions {word}", path.display());
+            }
+        }
+    }
+    let wire = serde_json::to_value(servers::LocalServer { port: 5173, project: monolith_core::ProjectId::new("p1") });
+    assert_eq!(wire.unwrap(), json!({ "port": 5173, "project": "p1" }));
 }
 
 fn sources(dir: &Path, out: &mut Vec<(PathBuf, String)>) {
@@ -1724,7 +2213,11 @@ fn clicks_are_made_by_their_own_commands() {
             "browser_answer",
             "browser_clear_data",
             "browser_local_web",
-            "browser_set_prefs",
+            "browser_profile_create",
+            "browser_profile_remove",
+            "browser_profile_reorder",
+            "browser_profile_update",
+            "browser_set_project_profile",
             "browser_set_settings",
             "browser_site_forget",
         ]
@@ -1749,4 +2242,21 @@ fn logs_carry_no_addresses() {
         }
     }
     assert!(seen > 10, "{seen}");
+}
+
+/// Plan R27: browser profiles, Git profiles and AI accounts are three kinds of their own. Neither the
+/// pane nor the engine names one of the others' stores. (What ends a profile's browser is the
+/// pane's own: `retire` is not seen outside it.)
+#[test]
+fn browser_profiles_are_a_kind_of_their_own() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut all = Vec::new();
+    sources(&app.join("src/browser"), &mut all);
+    sources(&app.join("../../../crates/monolith-browser/src"), &mut all);
+    assert!(all.iter().any(|(p, _)| p.ends_with("profiles.rs")) && all.len() > 15, "{}", all.len());
+    for (path, text) in &all {
+        for word in ["GitProfile", "git_profile", "list_profiles", "upsert_profile"] {
+            assert!(!text.contains(word), "{}: {word}", path.display());
+        }
+    }
 }

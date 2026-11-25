@@ -16,13 +16,15 @@
     Strip,
   } from '$lib/components/ui';
   import { Ban, Check, Clock, Download, GitBranch, Shield, Video } from '$lib/components/ui/icons';
+  import { LONG } from './long';
 
   let remember = $state(false);
   const nothing = () => undefined;
 </script>
 
-<div class="flex h-[300px] flex-col border border-line" data-measure="state-page">
+<div class="flex h-[300px] flex-col border border-line">
   <ErrorState
+    data-measure="state-page"
     scale="page"
     title="Git cannot read this folder"
     text="C:\src\atlas belongs to another Windows user, so Git refuses to work in it."
@@ -121,6 +123,42 @@
   </Strip>
 </div>
 
+<!-- Beside a chat a page is as narrow as this; so is a panel. -->
+<div class="grid w-[360px] gap-3" data-narrow>
+  <div class="border border-line">
+    <QuestionStrip icon={Video} tone="attention" bind:remember data-measure="strip-narrow">
+      <span><span class="font-semibold">localhost:5173</span> wants to use your camera</span>
+      {#snippet actions(gate)}
+        <Button size="strip">Block</Button>
+        <Button size="strip" variant="primary" disabled={!gate.armed}>Allow</Button>
+      {/snippet}
+    </QuestionStrip>
+    <QuestionStrip icon={Shield} tone="attention" progress={0.4} data-measure="strip-narrow">
+      <span class="font-semibold">setup.exe</span><span class="text-muted">18 MB from example.org</span><span
+        class="text-attention"
+      >
+        It can run a program on this computer
+      </span>
+      {#snippet actions(gate)}
+        <Button size="strip" variant="ghost" disabled={!gate.armed}>Save anyway</Button>
+        <Button size="strip">Cancel</Button>
+      {/snippet}
+    </QuestionStrip>
+    <Strip icon={Check} tone="ok" onclose={nothing} data-measure="strip-narrow">
+      <span class="font-semibold">trace.zip</span><span class="text-muted">saved to Downloads</span>
+      {#snippet actions()}<Button size="strip">Show in folder</Button>{/snippet}
+    </Strip>
+  </div>
+  <Notice icon={GitBranch} tone="attention" data-measure="notice-narrow">
+    Rebasing <CodeText>task/usage-ring</CodeText> onto main
+    {#snippet actions()}
+      <Button variant="ghost" size="sm">Abort</Button>
+      <Button variant="ghost" size="sm">Skip</Button>
+      <Button size="sm">Continue</Button>
+    {/snippet}
+  </Notice>
+</div>
+
 <DecisionFrame title="Run this command?" context="atlas" class="max-w-[700px]" data-measure="decision">
   <DecisionBox>cargo test -p bridge -- --nocapture</DecisionBox>
   {#snippet actions()}
@@ -134,3 +172,49 @@
   <DecisionBox mono={false}>1. Clamp the size. 2. Keep the last one. 3. Cover both with a test.</DecisionBox>
   {#snippet actions()}<Button variant="primary">Approve</Button>{/snippet}
 </DecisionFrame>
+
+<!-- Words without a place to break: they stay inside. -->
+<div class="grid max-w-[392px] gap-3" data-narrow>
+  <div class="flex h-[220px] flex-col border border-line">
+    <ErrorState
+      scale="page"
+      title={LONG}
+      text={LONG}
+      details={LONG}
+      actions={[
+        { label: 'Trust this folder', onclick: nothing },
+        { label: 'Try again', onclick: nothing },
+      ]}
+    />
+  </div>
+  <div class="flex h-[160px] flex-col border border-line">
+    <LoadingState scale="page" text="Looking for a repository in {LONG}" />
+  </div>
+  <div class="border border-line">
+    <EmptyState title={LONG} text={LONG} actions={[{ label: 'Open folder', onclick: nothing }]} />
+    <LoadingState text={LONG} />
+  </div>
+  <CardList label={LONG}>
+    <EmptyState scale="row" text={LONG} />
+    <LoadingState scale="row" text={LONG} />
+    <ErrorState scale="row" text={LONG} actions={[{ label: 'Try again', onclick: nothing }]} />
+  </CardList>
+  <Notice icon={Ban} action={{ label: 'Undo', onclick: nothing }} onclose={nothing}>{LONG}</Notice>
+  <NoticeCard icon={Ban} tone="error" action={{ label: 'Undo', onclick: nothing }} onclose={nothing}>
+    {LONG}
+  </NoticeCard>
+  <QuestionStrip icon={Shield} tone="attention">
+    <span class="font-semibold">{LONG}</span><span class="text-muted">18 MB from example.org</span>
+    {#snippet actions()}<Button size="strip">Cancel</Button>{/snippet}
+  </QuestionStrip>
+  <DecisionFrame title={LONG} context={LONG}>
+    <DecisionBox>{LONG}</DecisionBox>
+    <DecisionBox mono={false}>{LONG}</DecisionBox>
+    {#snippet actions()}
+      <Button variant="primary" hint="Ctrl Enter">Allow once</Button>
+      <Button>Always allow…</Button>
+      <span class="flex-1"></span>
+      <Button variant="danger">Deny</Button>
+    {/snippet}
+  </DecisionFrame>
+</div>

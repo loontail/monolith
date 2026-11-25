@@ -3,6 +3,7 @@
   import { ChevronRight } from './icons';
   import { matched } from './match';
   import { pickOf } from './pick.svelte';
+  import { fullText } from './text';
   import type { PickItemProps } from './types';
 
   let {
@@ -60,19 +61,19 @@
   <span class="grid min-w-0 flex-1 gap-0.5">
     <span class="flex min-w-0 gap-1">
       <!-- What comes after the label gives way first. -->
-      <span class="min-w-0 shrink truncate">
+      <span class="min-w-0 shrink truncate" use:fullText>
         {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
               {part.text}
             </span>{:else}{part.text}{/if}{/each}
       </span>
-      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
-      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted">{detail}</span>{/if}
-      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint">{path}</span>{/if}
+      {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{hint}</span>{/if}
+      {#if detail}<span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>{detail}</span>{/if}
+      {#if path}<span class="min-w-0 shrink-[999] truncate text-faint" use:fullText>{path}</span>{/if}
     </span>
     {#if typeof sub === 'string'}
-      <span class="truncate text-label text-muted">{sub}</span>
+      <span class="truncate text-label text-muted" use:fullText>{sub}</span>
     {:else if sub}
-      <span class="truncate text-label text-muted">{@render sub()}</span>
+      <span class="truncate text-label text-muted" use:fullText>{@render sub()}</span>
     {/if}
   </span>
   {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">

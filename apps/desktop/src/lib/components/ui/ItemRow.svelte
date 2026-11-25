@@ -5,7 +5,7 @@
     slots: {
       root: 'relative flex min-w-0 items-center',
       text: 'grid min-w-0 flex-1',
-      value: 'shrink-0 text-right whitespace-nowrap text-muted tabular-nums',
+      value: 'max-w-[50%] shrink-0 truncate text-right text-muted tabular-nums',
     },
     variants: {
       size: {
@@ -29,6 +29,7 @@
   import RadioItem from './RadioItem.svelte';
   import RadioMark from './RadioMark.svelte';
   import RowFrame from './RowFrame.svelte';
+  import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
   import { fullText } from './text';
   import { toneText } from './tone';
@@ -51,19 +52,23 @@
     chevron,
     hasKids = false,
     option,
+    busy = false,
     class: className,
     ...rest
   }: ItemRowProps = $props();
 
   let s = $derived(look({ size: size ?? (detail ? 'two' : 'one') }));
   let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
+  /** A running row turns where its mark or its icon is, else at the right. */
+  let turns = $derived(busy && !leading && (mark !== undefined || Icon !== undefined));
 </script>
 
 {#if option === undefined}
-  <RowFrame {...rest} class={cn(s.root(), className)}>{@render content(null)}</RowFrame>
+  <RowFrame {...rest} {busy} class={cn(s.root(), className)}>{@render content(null)}</RowFrame>
 {:else}
   <RadioItem
     {...rest}
+    {busy}
     value={option}
     class={cn('focus-inset w-full text-left over:bg-hover', s.root(), className)}
   >
@@ -75,6 +80,8 @@
   {#if checked !== null}<RadioMark {checked} />{/if}
   {#if leading}
     <span class="flex shrink-0">{@render leading()}</span>
+  {:else if turns}
+    <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
   {:else if mark}
     <StateMark state={mark} />
   {:else if Icon}
@@ -91,12 +98,19 @@
     {#if typeof detail === 'string'}
       <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
-      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])}>{@render detail()}</span>
+      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>
+        {@render detail()}
+      </span>
     {/if}
   </span>
-  {#if value !== undefined}<span class={s.value()}>{value}</span>{/if}
-  {#if status}<span class={cn('shrink-0 text-label', toneText[status.tone])}>{status.text}</span>{/if}
+  {#if value !== undefined}<span class={s.value()} use:fullText>{value}</span>{/if}
+  {#if status}
+    <span class={cn('max-w-[50%] shrink-0 truncate text-label', toneText[status.tone])} use:fullText>
+      {status.text}
+    </span>
+  {/if}
   {@render trailing?.()}
+  {#if busy && !turns}<Spinner />{/if}
   {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   {#if hasKids}
     <!-- Where the line to its children starts. -->

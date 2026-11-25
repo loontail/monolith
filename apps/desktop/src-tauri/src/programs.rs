@@ -2,7 +2,8 @@
 //! 2.9, 6.10): where each one is and which version it is. Monolith installs and updates none of
 //! them; the page of the vendor opens behind the link dialog, on the user's click.
 //!
-//! - Claude Code as the launches find it (`cli_status`), Git as the Git view does
+//! - Claude Code as the launches find it (`cli_status`), with their reason where they cannot start
+//!   an install that is new enough. Git as the Git view finds it
 //!   ([`monolith_git::locate`]). GitHub's and GitLab's programs by their name in the user's default
 //!   `PATH` (absolute local folders only), then in their installers' folders. A file that is a
 //!   link, or no regular file, is passed over.
@@ -14,7 +15,9 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Arc;
 use std::time::Duration;
 
+use monolith_adapter_claude::adapter::CliStatus;
 use monolith_adapter_claude::runner::{CommandRunner, RunRequest, SystemRunner};
+use monolith_browser::policy::is_vendor_host;
 use monolith_git::{GitVersion, MIN_VERSION};
 use monolith_lsp_manager::launch::server_env;
 use serde::Serialize;
@@ -22,7 +25,7 @@ use tauri::State;
 
 use crate::ipc::AppState;
 use crate::platform;
-use crate::runtime::{CliInfo, CommandError, Runtime};
+use crate::runtime::{CommandError, Runtime};
 
 /// How long a program may take to say its version.
 const DEADLINE: Duration = Duration::from_secs(5);
@@ -51,6 +54,9 @@ pub enum ProgramState {
     Old,
     /// Found, but it does not say its version.
     Silent,
+    /// Found or looked for, and not usable for a reason other than its version: `problem` says
+    /// which.
+    Failed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -62,8 +68,12 @@ pub struct ProgramRow {
     /// The oldest version Monolith works with, where there is one.
     pub required: Option<String>,
     pub path: Option<String>,
+    /// Why it cannot be used, where the state does not say it already.
+    pub problem: Option<String>,
     /// The vendor's page about installing and updating it.
     pub page: String,
+    /// Monolith's browser may show `page`: never a page of an AI vendor, which it refuses.
+    pub pane: bool,
 }
 
 impl ProgramRow {
@@ -74,9 +84,19 @@ impl ProgramRow {
             version: None,
             required: None,
             path: None,
+            problem: None,
             page: page(id).to_string(),
+            pane: in_pane(page(id)),
         }
     }
+}
+
+/// Whether Monolith's browser would show the page (its policy refuses the AI vendors' hosts).
+fn in_pane(page: &str) -> bool {
+    crate::links::validate_external_url(page)
+        .ok()
+        .and_then(|url| url.host_str().map(|host| !is_vendor_host(&host.to_ascii_lowercase())))
+        .unwrap_or(false)
 }
 
 const fn page(id: ProgramId) -> &'static str {
@@ -208,21 +228,40 @@ fn git_row(env: &Env, cwd: &Path, runner: &dyn CommandRunner) -> ProgramRow {
     row
 }
 
-/// Claude Code as the launches find it: the install they start, else the first one found.
-fn claude_row(cli: CliInfo) -> ProgramRow {
+/// Claude Code as the launches find it: the install they start; else the first one new enough, which
+/// they could not start, with their reason; else the first one with a version, which is too old;
+/// else the first one found. Where nothing was found because the search itself failed, its reason.
+fn claude_row(cli: CliStatus) -> ProgramRow {
     let mut row = ProgramRow { required: Some(cli.gate), ..ProgramRow::new(ProgramId::Claude) };
     if let (Some(path), true) = (&cli.selected, cli.meets_gate) {
         row.state = if cli.version.is_some() { ProgramState::Ok } else { ProgramState::Silent };
         row.version = cli.version;
-        row.path = Some(path.clone());
+        row.path = Some(path.display().to_string());
         return row;
     }
-    let found = cli.candidates.iter().find(|c| c.version.is_some()).or(cli.candidates.first());
-    if let Some(found) = found {
-        row.state = if found.version.is_some() { ProgramState::Old } else { ProgramState::Silent };
-        row.version = found.version.clone();
-        row.path = Some(found.path.display().to_string());
-    }
+    // "Not found" and "too old" are what the states say already.
+    let said = matches!(cli.problem_code, Some("noInstallation" | "belowGate"));
+    let other = if said { None } else { cli.problem.clone() };
+    let candidates = &cli.installation.candidates;
+    let found = candidates
+        .iter()
+        .find(|c| c.meets_gate)
+        .or_else(|| candidates.iter().find(|c| c.version.is_some()))
+        .or(candidates.first());
+    let Some(found) = found else {
+        if other.is_some() {
+            row.state = ProgramState::Failed;
+            row.problem = other;
+        }
+        return row;
+    };
+    (row.state, row.problem) = match (found.meets_gate, &found.version) {
+        (true, _) => (ProgramState::Failed, cli.problem),
+        (false, Some(_)) => (ProgramState::Old, other),
+        (false, None) => (ProgramState::Silent, other),
+    };
+    row.version = found.version.clone();
+    row.path = Some(found.path.display().to_string());
     row
 }
 
@@ -255,7 +294,7 @@ pub async fn programs_status(
         })
     };
     let (git, gh, glab) = (asked(ProgramId::Git), asked(ProgramId::GitHubCli), asked(ProgramId::GitLabCli));
-    let claude = claude_row(crate::runtime::cli_info(&rt).await);
+    let claude = claude_row(rt.adapter.cli_status().await);
     let join = CommandError::join;
     Ok(vec![claude, git.await.map_err(join)?, gh.await.map_err(join)?, glab.await.map_err(join)?])
 }
@@ -267,7 +306,7 @@ mod tests {
     use std::sync::Mutex;
 
     use monolith_adapter_claude::runner::{RunError, RunOutput};
-    use monolith_core::InstallCandidate;
+    use monolith_core::{InstallCandidate, Installation};
 
     use super::*;
 
@@ -419,35 +458,82 @@ mod tests {
         assert_eq!(none.state, ProgramState::Missing);
     }
 
-    #[test]
-    fn claude_code_is_the_install_the_launches_take() {
-        let candidate = |path: &str, version: Option<&str>| InstallCandidate {
+    fn candidate(path: &str, version: Option<&str>, meets_gate: bool) -> InstallCandidate {
+        InstallCandidate {
             path: PathBuf::from(path),
             version: version.map(str::to_string),
             source: "PATH".into(),
-            meets_gate: false,
-        };
-        let cli = |selected: Option<&str>, candidates: Vec<InstallCandidate>| CliInfo {
-            selected: selected.map(str::to_string),
+            meets_gate,
+        }
+    }
+
+    /// What the launches found: `selected` when they can start it, else their reason and its code.
+    fn cli(
+        selected: Option<&str>,
+        problem: Option<(&'static str, &str)>,
+        candidates: Vec<InstallCandidate>,
+    ) -> CliStatus {
+        CliStatus {
+            installation: Installation { candidates, selected: None, gate: "2.1.330".into() },
+            selected: selected.map(PathBuf::from),
             version: selected.map(|_| "2.1.331".to_string()),
             gate: "2.1.330".into(),
             meets_gate: selected.is_some(),
-            problem: None,
-            candidates,
+            problem: problem.map(|(_, text)| text.to_string()),
+            problem_code: problem.map(|(code, _)| code),
             override_active: false,
-            thinking_display: true,
-            verified_version: "2.1.331".into(),
-        };
-        let row = claude_row(cli(Some("C:/a/claude.exe"), vec![candidate("C:/b/claude.exe", Some("2.0.0"))]));
-        assert_eq!((row.state, row.version.as_deref()), (ProgramState::Ok, Some("2.1.331")));
-        assert_eq!(row.path.as_deref(), Some("C:/a/claude.exe"));
+        }
+    }
+
+    #[test]
+    fn claude_code_is_the_install_the_launches_take() {
+        let none = Some(("noInstallation", "no Claude Code installation at version 2.1.330 or later was found"));
         let row =
-            claude_row(cli(None, vec![candidate("C:/s/claude.cmd", None), candidate("C:/b/c.exe", Some("2.0.0"))]));
+            claude_row(cli(Some("C:/a/claude.exe"), None, vec![candidate("C:/b/claude.exe", Some("2.0.0"), false)]));
+        assert_eq!((row.state, row.version.as_deref()), (ProgramState::Ok, Some("2.1.331")));
+        assert_eq!((row.path.as_deref(), row.problem), (Some("C:/a/claude.exe"), None));
+        let old = Some(("belowGate", "C:/b/c.exe is Claude Code 2.0.0; Monolith needs 2.1.330 or later"));
+        let row = claude_row(cli(
+            None,
+            old,
+            vec![candidate("C:/s/claude.cmd", None, false), candidate("C:/b/c.exe", Some("2.0.0"), false)],
+        ));
         assert_eq!((row.state, row.version.as_deref()), (ProgramState::Old, Some("2.0.0")));
         assert_eq!((row.path.as_deref(), row.required.as_deref()), (Some("C:/b/c.exe"), Some("2.1.330")));
-        let row = claude_row(cli(None, vec![candidate("C:/s/claude.cmd", None)]));
-        assert_eq!((row.state, row.version), (ProgramState::Silent, None));
-        assert_eq!(claude_row(cli(None, Vec::new())).state, ProgramState::Missing);
+        assert_eq!(row.problem, None, "the state says it");
+        let row = claude_row(cli(None, none, vec![candidate("C:/s/claude.cmd", None, false)]));
+        assert_eq!((row.state, row.version, row.problem), (ProgramState::Silent, None, None));
+        let row = claude_row(cli(None, none, Vec::new()));
+        assert_eq!((row.state, row.problem), (ProgramState::Missing, None));
+    }
+
+    /// An install new enough that the launches could not start is no old one: their reason stands.
+    #[test]
+    fn a_new_enough_install_the_launches_cannot_start_says_why() {
+        let late = Some(("versionUnreadable", "could not read the version of C:/a/claude.exe: timed out"));
+        let row = claude_row(cli(
+            None,
+            late,
+            vec![candidate("C:/b/c.exe", Some("2.0.0"), false), candidate("C:/a/claude.exe", Some("2.1.331"), true)],
+        ));
+        assert_eq!((row.state, row.version.as_deref()), (ProgramState::Failed, Some("2.1.331")));
+        assert_eq!(row.path.as_deref(), Some("C:/a/claude.exe"));
+        assert_eq!(row.problem.as_deref(), late.map(|(_, text)| text));
+        // Whatever the code: the row never says "too old" of it.
+        let gone = Some(("noInstallation", "no Claude Code installation at version 2.1.330 or later was found"));
+        let row = claude_row(cli(None, gone, vec![candidate("C:/a/claude.exe", Some("2.1.331"), true)]));
+        assert_eq!(row.state, ProgramState::Failed);
+        assert!(row.problem.is_some());
+        // Nothing found because the search could not run: its reason, not "How to install".
+        let env = Some(("environment", "the user's environment could not be read"));
+        let row = claude_row(cli(None, env, Vec::new()));
+        assert_eq!((row.state, row.problem.as_deref(), row.version), (ProgramState::Failed, env.map(|(_, t)| t), None));
+        let failed = Some(("detectionFailed", "detection failed: task panicked"));
+        assert_eq!(claude_row(cli(None, failed, Vec::new())).state, ProgramState::Failed);
+        // A found one that is refused says so under "Version unknown".
+        let refused = Some(("installRejected", "C:/s/claude.exe is not launched: it is a link"));
+        let row = claude_row(cli(None, refused, vec![candidate("C:/s/claude.exe", None, false)]));
+        assert_eq!((row.state, row.problem.as_deref()), (ProgramState::Silent, refused.map(|(_, t)| t)));
     }
 
     #[test]
@@ -456,5 +542,17 @@ mod tests {
             let url = crate::links::validate_external_url(page(id)).unwrap();
             assert_eq!(url.scheme(), "https");
         }
+    }
+
+    /// Monolith's browser refuses the AI vendors' hosts: their pages open in the system browser only.
+    #[test]
+    fn a_vendor_page_is_never_offered_to_monolith_s_browser() {
+        assert!(!ProgramRow::new(ProgramId::Claude).pane);
+        for id in [ProgramId::Git, ProgramId::GitHubCli, ProgramId::GitLabCli] {
+            assert!(ProgramRow::new(id).pane, "{id:?}");
+        }
+        assert!(!in_pane("https://docs.anthropic.com/x"));
+        assert!(!in_pane("https://Claude.AI./x"));
+        assert!(!in_pane("not a page"));
     }
 }
