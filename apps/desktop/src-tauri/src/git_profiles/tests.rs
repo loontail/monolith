@@ -405,6 +405,32 @@ fn what_the_end_of_the_app_cut_off_is_repaired_by_the_next_click() {
 }
 
 #[test]
+fn a_git_file_that_leads_to_another_repository_is_no_submodule() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let work = add(&f, "work", "sam@work.example", false);
+    // Another repository of the user's, and a folder of this one that says it is that one.
+    let other = f.tmp.path().join("personal-oss");
+    f.init(&other);
+    let lib = f.repo.join("vendor").join("lib");
+    std::fs::create_dir_all(&lib).unwrap();
+    let to = other.join(".git").display().to_string().replace('\\', "/");
+    std::fs::write(lib.join(".git"), format!("gitdir: {to}\n")).unwrap();
+    std::fs::write(f.repo.join(".gitmodules"), "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = ../lib\n").unwrap();
+    assert!(git_top_is(&f, &lib), "git takes the folder for a checkout of that repository");
+    let before = f.config(&other);
+    f.pick(&id, &work).unwrap();
+    assert_eq!(f.config(&other), before, "nothing of the profile is written there");
+    assert!(f.row_of(&other).is_none());
+}
+
+/// Git says that `dir` is the top of a checkout.
+fn git_top_is(f: &Fixture, dir: &Path) -> bool {
+    let top = PathBuf::from(f.git(dir, &["rev-parse", "--show-toplevel"]).trim());
+    monolith_git::same_folder(&top, dir)
+}
+
+#[test]
 fn a_change_of_a_profile_reaches_its_repositories() {
     let Some(f) = fixture() else { return };
     let (assigned, matched) = (f.nested("assigned"), f.nested("matched"));

@@ -6,7 +6,7 @@
 //! What is about to be written is kept before it is, so that the next click repairs what the end
 //! of the app cut off. What cannot be written stays pending, with the reason.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,7 +15,9 @@ use monolith_core::{AssignmentSource, AssignmentState, GitAssignment, GitProfile
 use monolith_git::hosts::remote_hosts;
 use monolith_git::identity::{branch_of, push_host};
 use monolith_git::keys::{Where, keys_for};
-use monolith_git::{ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, native_path, reach, same_folder};
+use monolith_git::{
+    ActAs, Checkout, Git, RemoteHost, RepoRoots, SettingsError, folder_within, native_path, reach, same_folder,
+};
 use monolith_store::{GitRepoRow, path_key};
 use monolith_workspace::Workspace;
 use serde::Serialize;
@@ -356,22 +358,27 @@ impl GitIdentities {
         in_threads(rows, out).into_iter().flatten().flatten().collect()
     }
 
-    /// The initialised submodules of a checkout, and theirs, as far as the guard allows.
-    fn submodules(&self, git: &Git, ws: &Workspace, top: &Path) -> Vec<Arc<Checkout>> {
+    /// The initialised submodules of a checkout, and theirs, as far as the guard allows. A
+    /// submodule's git folder is in its superproject's or in its own folder: a folder whose `.git`
+    /// leads to another repository is that one, and no submodule of this.
+    fn submodules(&self, git: &Git, ws: &Workspace, top: &RepoRoots) -> Vec<Arc<Checkout>> {
         let mut out = Vec::new();
-        let mut look: Vec<(PathBuf, usize)> = vec![(top.to_path_buf(), 0)];
+        let mut look: Vec<(RepoRoots, usize)> = vec![(top.clone(), 0)];
         while let Some((top, depth)) = look.pop() {
-            for path in git.submodules(&top) {
-                let dir = top.join(native_path(&path));
-                if reach::follow(&dir, &top).is_none() {
+            let modules = [top.git_dir.join("modules"), top.common_dir.join("modules")];
+            for path in git.submodules(&top.top_level) {
+                let dir = top.top_level.join(native_path(&path));
+                if reach::follow(&dir, &top.top_level).is_none() {
                     continue;
                 }
                 let Ok(Access::Open(c)) = access(git, ws, &dir) else { continue };
-                if !same_folder(&c.roots.top_level, &dir) {
+                let common = &c.roots.common_dir;
+                let own = folder_within(common, &dir) || modules.iter().any(|m| folder_within(common, m));
+                if !same_folder(&c.roots.top_level, &dir) || !own {
                     continue;
                 }
                 if depth + 1 < MAX_DEPTH {
-                    look.push((dir, depth + 1));
+                    look.push((c.roots.clone(), depth + 1));
                 }
                 out.push(c);
             }
@@ -400,7 +407,7 @@ impl GitIdentities {
                 }
             }
         };
-        in_threads(&self.submodules(git, ws, &c.roots.top_level), give).into_iter().flatten().flatten().collect()
+        in_threads(&self.submodules(git, ws, &c.roots), give).into_iter().flatten().flatten().collect()
     }
 
     /// The same for "Git's own settings": what the submodules got from it goes too.
