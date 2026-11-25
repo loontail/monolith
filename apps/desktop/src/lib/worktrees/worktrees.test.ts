@@ -48,7 +48,7 @@ function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
     location: 'monolithHome',
     hooksDir: 'C:\\src\\repo\\.githooks',
     hooksPathSetting: '.githooks',
-    hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout' }],
+    hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout', sha: 'a'.repeat(64) }],
     trusted: true,
     includes: ['.env'],
     includesTotal: 1,
@@ -267,7 +267,7 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.create).not.toHaveBeenCalled();
     expect(d.start).not.toHaveBeenCalled();
     expect(await store.confirmCreate(NEW, 'main')).toBe(true);
-    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', null, NEW, 'main');
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', null, NEW, 'main', ['a'.repeat(64)]);
     expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
     expect(store.create).toBeNull();
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
@@ -306,6 +306,30 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.create).toHaveBeenCalledTimes(1);
     expect(d.start).toHaveBeenCalledTimes(2);
     expect(store.homeOf('p1').ready).toBeNull();
+  });
+
+  it('a create refused because a hook changed since the dialog shows the hooks read again', async () => {
+    const hook = (sha: string) => ({
+      name: 'post-checkout',
+      path: 'C:\\src\\repo\\.githooks\\post-checkout',
+      sha,
+    });
+    const plan = vi
+      .fn<Runtime['worktrees']['plan']>()
+      .mockResolvedValueOnce(ok(planOf()))
+      .mockResolvedValueOnce(ok(planOf({ hooks: [hook('b'.repeat(64))] })));
+    const create = vi.fn<Runtime['worktrees']['create']>(async () =>
+      refused('hooksChanged', 'the hook changed'),
+    );
+    const rt = worktreeRuntime({ plan, create });
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    await store.begin(request());
+    expect(await store.confirmCreate(NEW, 'main')).toBe(false);
+    expect(create).toHaveBeenCalledWith('p1', null, NEW, 'main', ['a'.repeat(64)]);
+    expect(store.create?.error?.code).toBe('hooksChanged');
+    expect(store.create?.plan?.hooks).toEqual([hook('b'.repeat(64))]);
+    expect(d.start).not.toHaveBeenCalled();
   });
 
   it('a create refused for trust keeps the dialog with the reason', async () => {
@@ -451,7 +475,7 @@ describe('the worktree dev mocks (W2-11)', () => {
   it('refuse a create before the project trust and a dirty removal', async () => {
     const untrusted = world('worktree', 'worktree-untrusted').runtime();
     expect(
-      await untrusted.worktrees.create('mockp1', null, { kind: 'new', name: 'aspen-41c' }, 'main'),
+      await untrusted.worktrees.create('mockp1', null, { kind: 'new', name: 'aspen-41c' }, 'main', []),
     ).toMatchObject({
       error: { code: 'trustRequired' },
     });

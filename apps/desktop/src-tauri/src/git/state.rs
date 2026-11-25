@@ -17,7 +17,7 @@ use monolith_git::{
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
 
 use super::launcher::launcher;
-use super::views::{GitOp, OpId, OpNeed};
+use super::views::{GitOp, OpAnswer, OpId, OpNeed};
 use super::{git_error, lock};
 use crate::runtime::{CommandError, Runtime};
 use crate::store::StoreHandle;
@@ -50,7 +50,20 @@ const NEED_LIFE: Duration = Duration::from_secs(10 * 60);
 pub struct OpenNeed {
     pub op: GitOp,
     pub need: OpNeed,
+    /// What the user answered to the questions the operation asked before this one: the next run
+    /// takes them along with the new answer (which parent of a merge stays, and then whether the
+    /// changes in the way come along).
+    pub answers: Vec<OpAnswer>,
     at: Instant,
+}
+
+/// The same operation: Remove of a worktree carries the checks the user ticked in its dialog,
+/// which the question listed only.
+fn same_operation(asked: &GitOp, answered: &GitOp) -> bool {
+    match (asked, answered) {
+        (GitOp::WorktreeRemove { path: a, .. }, GitOp::WorktreeRemove { path: b, .. }) => a == b,
+        _ => asked == answered,
+    }
 }
 
 /// A merge, rebase, pick or revert this app began, that stopped and waits: what it began at.
@@ -224,9 +237,10 @@ impl GitState {
         &self.ops
     }
 
-    /// Keeps the question an operation asked in a repository; an older one there is void.
-    pub fn ask(&self, repo: &str, op: &GitOp, need: &OpNeed) {
-        let open = OpenNeed { op: op.clone(), need: need.clone(), at: Instant::now() };
+    /// Keeps the question an operation asked in a repository, after the `answers` it was given to
+    /// its questions before; an older one there is void.
+    pub fn ask(&self, repo: &str, op: &GitOp, need: &OpNeed, answers: &[OpAnswer]) {
+        let open = OpenNeed { op: op.clone(), need: need.clone(), answers: answers.to_vec(), at: Instant::now() };
         lock(&self.needs).insert(repo.to_string(), open);
     }
 
@@ -235,7 +249,7 @@ impl GitState {
     pub fn answered(&self, repo: &str, op: &GitOp) -> Option<OpenNeed> {
         let mut needs = lock(&self.needs);
         let open = needs.remove(repo)?;
-        (open.op == *op && open.at.elapsed() < NEED_LIFE).then_some(open)
+        (same_operation(&open.op, op) && open.at.elapsed() < NEED_LIFE).then_some(open)
     }
 
     /// Something stopped in a checkout and waits.

@@ -132,9 +132,17 @@ pub fn unaccepted(rt: &Runtime, o: &Opened, act: Act, skip_hooks: bool) -> Resul
     Ok(programs.into_iter().filter(|p| !p.pinned && !p.accepted(&known)).collect())
 }
 
-/// A dialog of Monolith's own named the hooks and the user's click accepted them: they are
-/// remembered. What the repository's settings would run is not accepted that way.
-pub fn accept_shown_hooks(rt: &Runtime, git: &Git, checkout: &Checkout, act: Act) -> Result<(), CommandError> {
+/// A dialog of Monolith's own showed the hooks (`shown`: the SHA-256 of each) and the user's click
+/// accepted them: they are remembered. A hook that is new or another one since the dialog is not
+/// accepted that way (`hooksChanged`: the dialog shows them again); nor is what the repository's
+/// settings would run.
+pub fn accept_shown_hooks(
+    rt: &Runtime,
+    git: &Git,
+    checkout: &Checkout,
+    act: Act,
+    shown: &[String],
+) -> Result<(), CommandError> {
     let written = rt.git_identities.written(checkout);
     let programs = git.programs(checkout, act, false, &written).map_err(git_error)?;
     let known = accepted(rt, checkout);
@@ -143,6 +151,12 @@ pub fn accept_shown_hooks(rt: &Runtime, git: &Git, checkout: &Checkout, act: Act
         return Err(CommandError::refused(
             "programsNeeded",
             format!("the repository's settings name {}; allow it in the Git view first", config.name),
+        ));
+    }
+    if let Some(unseen) = missing.iter().find(|p| !shown.contains(&p.sha)) {
+        return Err(CommandError::refused(
+            "hooksChanged",
+            format!("the repository's {} hook changed since it was shown; look at it again", unseen.name),
         ));
     }
     if missing.is_empty() { Ok(()) } else { accept(rt, checkout, &missing) }

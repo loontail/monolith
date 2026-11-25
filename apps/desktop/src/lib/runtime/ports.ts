@@ -366,15 +366,18 @@ export interface WorktreePort {
    * make, in a listed repository (null: the one the project folder is in). */
   plan(projectId: ProjectId, repo: string | null): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, repo, branch, base)`: refused with `trustRequired` until the
-   * project folder is trusted (git runs the repository's hooks), `worktreeExists` when a new
-   * branch is there already, `branchInUse` when an existing one is checked out somewhere.
+   * -> `worktree_create(projectId, repo, branch, base, hooks)`, `hooks` the `sha` of each hook the
+   * plan showed: refused with `trustRequired` until the project folder is trusted (git runs the
+   * repository's hooks), `hooksChanged` when a hook is new or another one since the plan,
+   * `worktreeExists` when a new branch is there already, `branchInUse` when an existing one is
+   * checked out somewhere.
    */
   create(
     projectId: ProjectId,
     repo: string | null,
     branch: WorktreeBranch,
     base: string,
+    hooks: string[],
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
   list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;
