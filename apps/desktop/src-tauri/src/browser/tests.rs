@@ -330,6 +330,7 @@ fn hold(file: &Path) -> std::fs::File {
     std::fs::OpenOptions::new().read(true).share_mode(0).open(file).unwrap()
 }
 
+#[cfg(windows)]
 fn code(refused: Result<(), CommandError>) -> Result<(), String> {
     refused.map_err(|e| e.code.unwrap_or_else(|| format!("{:?}", e.kind)))
 }
@@ -720,6 +721,7 @@ fn an_old_identity_moves_to_a_profile_on_a_click() {
 
 /// A pane in which the user kept what an earlier version had of two accounts, A and B, and Work, a
 /// Git profile with a page open and something of its own.
+#[cfg(windows)]
 struct Moves {
     paths: Paths,
     store: Arc<StoreHandle>,
@@ -728,6 +730,7 @@ struct Moves {
     state: BrowserState,
 }
 
+#[cfg(windows)]
 impl Moves {
     fn new(tmp: &Path, waits: Waits) -> Moves {
         let paths = paths(tmp);
@@ -795,7 +798,6 @@ impl Moves {
     }
 
     /// Runs `first`, and while it has Work's folder alone and waits for `held`, `second`.
-    #[cfg(windows)]
     fn while_held<A: Send, B: Send>(
         &self,
         held: std::fs::File,

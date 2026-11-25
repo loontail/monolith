@@ -342,7 +342,7 @@ impl BrowserState {
         self
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     fn with_waits(self, waits: Waits) -> BrowserState {
         BrowserState { waits, ..self }
     }
