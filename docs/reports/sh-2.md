@@ -1,6 +1,6 @@
 # SH-2: title bar, tab strip, + menu, side bar, panel frame, centre (report)
 
-Date: 2026-11-25. Branch `task/sh-2`; `main` 48e57236 (AI-4, DS-1, DS-2, PT-1, BR-1, CT-2), `task/sh-1` 12b41594 and `task/ds-3` 6cb40f33 merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 2.1-2.7, 2.10, 2.13, 3, 8.
+Date: 2026-11-25. Branch `task/sh-2`; `main` 9fe8eedc (SH-1, GT-1a and DS-3 landed) merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 2.1-2.7, 2.10, 2.13, 3, 8.
 
 ## What is built
 
@@ -29,6 +29,19 @@ Date: 2026-11-25. Branch `task/sh-2`; `main` 48e57236 (AI-4, DS-1, DS-2, PT-1, B
 | Running app with fake-claude (1510, 9301) | sign-in, two projects, two chats; one waits: count, mark, Inbox, Ctrl+J with the focus in its card; the gap, free strip and brand drag, tabs and buttons do not; a double click maximizes, the button restores; Git in 86 ms with nothing loaded; finder over the real index; four panels, `Ctrl+Alt+B`, `Ctrl+B`, terminal; reload and a killed app bring back tabs, panel and chat |
 
 Found by these and fixed: 157 ms for the side bar at 2,000 chats (now rows in view and raw lists); Right in the + menu opened Browser; no unsaved dot on a new file; the finder was 4 px too wide.
+
+### After the dependencies landed
+
+`main` 9fe8eedc merged: SH-1 as it was merged before, DS-3 with its second review, GT-1a. Git's tab keeps its states as `EmptyState`, `ErrorState` and `LoadingState`, and takes from `main` the path of each repository as its tooltip and the project's folder from the app's list (GT-1a's list has no folder and no `problemDetail`). No Rust changed here, so `bindings.ts` is `main`'s. Nothing that waited for SH-1, DS-2 or DS-3 is left: `PickList.Item` still has no `data-measure` (deviation 1), and what waits for FE-3, AI-3, GT-2 and SH-4 waits as below.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `pnpm -C apps/desktop test` | 2011 and 92 pass |
+| `node --test scripts/*.test.mjs` | 72 pass |
+| `ref:work\|plus\|plusf\|plusg\|tabs\|bare\|inbox\|new\|files\|term`, Black and Fog, `--against` | pass sizes.mjs; looked at beside the pictures, the frame unchanged |
+| The shell's 31 scenes over the mocks | all pass; `shell-perf` side bar 16.1 ms, tab 4.6 ms. `narrow-chat` needs the running app |
+| Running app with fake-claude (1590, 9309) | a project with a repository: Ctrl+Shift+G opens Git, looking first, then the repository with its changes, branch and commit through GT-1a's engine |
 
 ## Deviations
 
