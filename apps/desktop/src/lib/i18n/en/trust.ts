@@ -24,6 +24,7 @@ export const trust = area(['trust.'], {
   'trust.section.now': 'Runs in chats now',
   'trust.section.nowHint':
     'Claude Code runs or loads these in every chat in this folder once you trust it here.',
+  'trust.section.nowHintTrusted': 'Claude Code runs or loads these in every chat in this folder.',
   'trust.section.cliTrust': 'Applies once Claude Code trusts this folder',
   'trust.section.cliTrustHint':
     'Chats skip these until the folder is trusted in Claude Code itself, for example from a terminal session. Monolith never answers that question for you.',
