@@ -607,7 +607,7 @@ export const commands = {
 	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
 	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  (`null`). Only the user's click calls it.
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
@@ -1197,14 +1197,14 @@ export type AccountMeta_Serialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Deserialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1214,8 +1214,8 @@ export type AccountSettings_Deserialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Serialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1286,16 +1286,25 @@ export type AppInfo_Serialize = {
 	licenses: boolean,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Deserialize = {
 	code: WarningCode,
 	detail?: string | null,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Serialize = {
 	code: WarningCode,
 	detail: string | null,
@@ -5608,15 +5617,15 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
 };
@@ -7264,10 +7273,16 @@ export type RuntimeView_Serialize = {
 	ready: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7279,7 +7294,10 @@ export type RuntimeWarning_Deserialize = {
 	detail?: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7734,11 +7752,6 @@ export type SettingKey =
  *  (src/lib/keys/actions.ts).
  */
 "ui.keymap" | 
-/**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
- */
-"ui.defaultProfile" | 
 /**
  *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
  *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.

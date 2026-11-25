@@ -54,15 +54,10 @@
   // W3-06b: the `@` picker lists the chosen project's folder.
   let homeMentions = $derived(project ? projectMentions(project.id) : null);
   // The chat's account (W3-04): the draft's pick, the project default, the longest folder
-  // rule, the project's latest chat, the global default, the first signed-in account. A
-  // removed account is never chosen; a signed-out one stays and reads "Sign in".
+  // rule, the project's latest chat, the first signed-in account. A removed account is never
+  // chosen; a signed-out one stays and reads "Sign in".
   let inputs = $derived(
-    accounts.inputs(
-      home.accountPick,
-      project ? { id: project.id, path: project.path } : null,
-      app.sessions,
-      settings.defaultProfile,
-    ),
+    accounts.inputs(home.accountPick, project ? { id: project.id, path: project.path } : null, app.sessions),
   );
   let resolved = $derived(accounts.resolve(inputs));
   let account = $derived(resolved?.view ?? null);

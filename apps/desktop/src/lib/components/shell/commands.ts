@@ -1,39 +1,41 @@
 // The commands Search lists (docs/design/redesign/shell.md 2.9, 5.5). An area adds its own here;
 // one that does not apply now is not listed. No command names or offers another account.
 
-import Bell from '@lucide/svelte/icons/bell-ring';
-import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
-import File from '@lucide/svelte/icons/file';
-import FileSearch from '@lucide/svelte/icons/file-search';
-import FolderPlus from '@lucide/svelte/icons/folder-plus';
-import GitBranch from '@lucide/svelte/icons/git-branch';
-import Globe from '@lucide/svelte/icons/globe';
-import Inbox from '@lucide/svelte/icons/inbox';
-import LogOut from '@lucide/svelte/icons/log-out';
-import Moon from '@lucide/svelte/icons/moon';
-import PanelBottom from '@lucide/svelte/icons/panel-bottom';
-import PanelLeft from '@lucide/svelte/icons/panel-left';
-import Plus from '@lucide/svelte/icons/plus';
-import ScrollText from '@lucide/svelte/icons/scroll-text';
-import Settings from '@lucide/svelte/icons/settings';
-import Shield from '@lucide/svelte/icons/shield';
-import Sun from '@lucide/svelte/icons/sun';
-import SunMoon from '@lucide/svelte/icons/sun-moon';
-import UserPlus from '@lucide/svelte/icons/user-plus';
-import X from '@lucide/svelte/icons/x';
+import type { IconComponent } from '$lib/components/ui';
+import {
+  Bell,
+  BottomPanel,
+  File,
+  FileSearch,
+  FolderPlus,
+  Git,
+  Globe,
+  Inbox,
+  LogOut,
+  Moon,
+  Plus,
+  ScrollText,
+  Shield,
+  SideBar,
+  Sliders,
+  Sun,
+  SunMoon,
+  Undo2,
+  UserPlus,
+  X,
+} from '$lib/components/ui/icons';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-import { api } from '$lib/ipc/client';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
-import { addAccount, app, attention, browser, layout, notices, projects, settings, ui } from '$lib/stores';
+import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
-import { findFile, openGit } from './actions';
-import { PANELS, type Icon } from './registry';
+import { addProject, findFile, openGit, openLogs, toggleSideBar } from './actions';
+import { PANELS } from './registry';
 
 export interface Command {
   readonly id: string;
   readonly label: MessageKey;
-  readonly icon: Icon;
+  readonly icon: IconComponent;
   /** The action whose chord its row shows. */
   readonly action?: ActionId;
   /** Other words it is found by. */
@@ -43,23 +45,7 @@ export interface Command {
   run(): void;
 }
 
-async function openLogs(): Promise<void> {
-  try {
-    const result = await api.openLogsFolder();
-    if (result.status === 'error') notices.push('error', result.error.message);
-  } catch (e) {
-    notices.push('error', e instanceof Error ? e.message : String(e));
-  }
-}
-
-async function addProject(): Promise<void> {
-  const added = await projects.addFromPicker();
-  if (!added) return;
-  if (!ui.expanded.has(added.id)) ui.toggleExpanded(added.id);
-  if (layout.active.kind === 'new') ui.composerProjectId = added.id;
-}
-
-const theme = (id: ThemeSetting, label: MessageKey, icon: Icon): Command => ({
+const theme = (id: ThemeSetting, label: MessageKey, icon: IconComponent): Command => ({
   id: `theme-${id}`,
   label,
   icon,
@@ -104,7 +90,7 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'git',
     label: 'shell.key.git',
-    icon: GitBranch,
+    icon: Git,
     action: 'git',
     words: 'commit branch history',
     shown: () => app.projects.length > 0,
@@ -121,7 +107,7 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'terminal',
     label: 'shell.key.terminal',
-    icon: PanelBottom,
+    icon: BottomPanel,
     action: 'terminal',
     words: 'shell console',
     run: () => layout.toggleTerminal(),
@@ -129,9 +115,9 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'side-bar',
     label: 'shell.command.sideBar',
-    icon: PanelLeft,
+    icon: SideBar,
     action: 'leftSide',
-    run: () => layout.setSideBar(!layout.sideBar),
+    run: toggleSideBar,
   },
   ...PANELS.map((panel): Command => ({
     id: `panel-${panel.id}`,
@@ -150,7 +136,7 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'settings',
     label: 'shell.command.settings',
-    icon: Settings,
+    icon: Sliders,
     action: 'settings',
     run: () => ui.openSettings(),
   },
@@ -182,7 +168,7 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'reopen-tab',
     label: 'shell.command.reopenTab',
-    icon: CornerUpLeft,
+    icon: Undo2,
     action: 'reopenTab',
     shown: () => layout.set.closed.length > 0,
     run: () => layout.reopen(),

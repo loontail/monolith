@@ -1,36 +1,21 @@
-// An account's short name and letter (docs/design/redesign/accounts-settings.md 2.10).
+import { describe, expect, it } from 'vitest';
+import { accountLetter } from './names';
 
-import { expect, it } from 'vitest';
-import type { ProfileView } from '$lib/runtime/types';
-import { letter, shortName } from './names';
+describe('the letter of an account', () => {
+  it('is the first one of its name, the vendor word aside', () => {
+    expect(accountLetter('Claude Personal')).toBe('P');
+    expect(accountLetter('claude work')).toBe('W');
+    expect(accountLetter('Work')).toBe('W');
+    expect(accountLetter('  Личный ')).toBe('Л');
+    expect(accountLetter('(dev) one')).toBe('D');
+    expect(accountLetter('2nd')).toBe('2');
+  });
 
-const account = (id: string, label: string, providerId = 'claude') =>
-  ({ profile: { id, label, providerId } }) as ProfileView;
-
-it('leaves out the provider’s word where what is left names one account', () => {
-  const all = [account('a', 'Claude Personal'), account('b', 'Claude Work'), account('c', 'Claude Client')];
-  expect(all.map((v) => shortName(v, all))).toEqual(['Personal', 'Work', 'Client']);
-  expect(all.map((v) => letter(v, all))).toEqual(['P', 'W', 'C']);
-});
-
-it('keeps the label where the word is not in front, or the rest is another account’s name', () => {
-  const all = [
-    account('a', 'Claude Work'),
-    account('b', 'Work'),
-    account('c', 'Claude Code (existing)'),
-    account('d', 'Claude'),
-    account('e', 'Claudette'),
-    account('f', 'claude personal'),
-  ];
-  expect(all.map((v) => shortName(v, all))).toEqual([
-    'Claude Work',
-    'Work',
-    'Code (existing)',
-    'Claude',
-    'Claudette',
-    'personal',
-  ]);
-  expect(all.map((v) => letter(v, all))).toEqual(['C', 'W', 'C', 'C', 'C', 'P']);
-  expect(letter(account('x', '  '), [])).toBe('?');
-  expect(shortName(account('y', 'Claude Personal', 'other'), [])).toBe('Claude Personal');
+  it('is there for every label', () => {
+    expect(accountLetter('Claude')).toBe('C');
+    expect(accountLetter('Claude ')).toBe('C');
+    expect(accountLetter('Claudette')).toBe('C');
+    expect(accountLetter('--')).toBe('-');
+    expect(accountLetter('')).toBe('?');
+  });
 });

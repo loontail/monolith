@@ -23,6 +23,7 @@
   import { files, review } from '$lib/workspace/files';
   import { openTarget } from '$lib/workspace/open';
   import type { ReviewChange, ReviewFile, ReviewTurn } from '$lib/workspace/review';
+  import HeaderBar from '../shell/HeaderBar.svelte';
   import type { TabViewProps } from '../shell/registry';
   import ReviewHunk from './ReviewHunk.svelte';
 
@@ -129,8 +130,8 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col surface-ground" data-review-view={tab.kind}>
-  <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-4 text-caption">
-    <span class="min-w-0 truncate text-muted">
+  <HeaderBar pad={18}>
+    <span class="min-w-0 truncate font-semibold">
       {#if only && tab.target}{tab.target.path}{:else}{title
           ? t('review.titleOf', { chat: title })
           : t('review.title')}{/if}
@@ -140,44 +141,46 @@
         {t('review.waiting', { count: waiting })}
       </span>
     {/if}
-    <span class="ml-auto flex shrink-0 items-center gap-1">
-      {#if total}
-        <button
-          type="button"
-          class="h-6 rounded-xs px-2 text-muted hover:bg-hover hover:text-fg"
-          aria-pressed={showDone}
-          onclick={() => (showDone = !showDone)}
-        >
-          {t(showDone ? 'review.hideDone' : 'review.showDone')}
-        </button>
-      {/if}
-      {#if comments.length > 0}
-        <button
-          type="button"
-          class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
-          title={t('review.comments.title')}
-          data-review-to-draft={comments.length}
-          onclick={toDraft}
-        >
-          {t(comments.length === 1 ? 'review.comments.one' : 'review.comments', { count: comments.length })}
-        </button>
-      {/if}
-      {#if waiting > 0 && chatId}
-        <button
-          type="button"
-          class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
-          data-review-keep-all
-          onclick={() => {
-            if (!chatId) return;
-            if (only) keep(shown.flatMap((s) => s.files.flatMap((f) => f.waiting)));
-            else review.keepAll(chatId);
-          }}
-        >
-          {t('review.keepAll')}
-        </button>
-      {/if}
-    </span>
-  </div>
+    {#snippet end()}
+      <span class="flex shrink-0 items-center gap-1 text-caption">
+        {#if total}
+          <button
+            type="button"
+            class="h-6 rounded-xs px-2 text-muted hover:bg-hover hover:text-fg"
+            aria-pressed={showDone}
+            onclick={() => (showDone = !showDone)}
+          >
+            {t(showDone ? 'review.hideDone' : 'review.showDone')}
+          </button>
+        {/if}
+        {#if comments.length > 0}
+          <button
+            type="button"
+            class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
+            title={t('review.comments.title')}
+            data-review-to-draft={comments.length}
+            onclick={toDraft}
+          >
+            {t(comments.length === 1 ? 'review.comments.one' : 'review.comments', { count: comments.length })}
+          </button>
+        {/if}
+        {#if waiting > 0 && chatId}
+          <button
+            type="button"
+            class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
+            data-review-keep-all
+            onclick={() => {
+              if (!chatId) return;
+              if (only) keep(shown.flatMap((s) => s.files.flatMap((f) => f.waiting)));
+              else review.keepAll(chatId);
+            }}
+          >
+            {t('review.keepAll')}
+          </button>
+        {/if}
+      </span>
+    {/snippet}
+  </HeaderBar>
 
   <div class="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6" bind:this={scroller}>
     {#if !live}

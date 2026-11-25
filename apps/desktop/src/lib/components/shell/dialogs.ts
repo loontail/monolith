@@ -15,8 +15,8 @@ import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import OwnSetup from '../settings/OwnSetup.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
-import QuickOpen from '../workspace/QuickOpen.svelte';
 import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
+import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
 import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
 
@@ -28,11 +28,11 @@ export interface AppDialog {
 /** Later ones lie over earlier ones. */
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: CommandPalette },
-  { id: 'find-file', component: QuickOpen },
   { id: 'settings', component: SettingsWindow },
   { id: 'own-setup', component: OwnSetup },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
+  { id: 'untitled', component: UntitledDialog },
   { id: 'add-account', component: AddAccountDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },

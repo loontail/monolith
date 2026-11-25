@@ -26,7 +26,7 @@ Written only through the typed commands below, never through `settings_set`.
 | `accounts.rules` | `FolderRule[] { pattern, profileId, warn }`, in the user's order. |
 | `accounts.projectDefaults` | `ProjectDefault[] { projectId, profileId }`, one per project; a forgotten project's entry is dropped on read. |
 
-`ui.defaultProfile` (the global default) is unchanged. Only the footer's "New chats use ▸" writes it (C5 source scan).
+There is no global default: `ui.defaultProfile` and the footer's "New chats use ▸" went with the side bar's footer (SH-2). The C5 source scan checks that nothing reads or writes one.
 
 ## IPC
 
@@ -52,12 +52,11 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
 | 2 | The project's own default | "Project default" |
 | 3 | The longest matching folder rule: most characters other than `*`; the first listed on a tie | "Folder rule D:\work\**" |
 | 4 | The account of the project's most recently active chat (not archived) | "Last used in this project" |
-| 5 | `ui.defaultProfile` | "Default for new chats" |
-| 6 | The first signed-in account in display order, else the first one left | "First signed-in account" |
+| 5 | The first signed-in account in display order, else the first one left (`firstAccount`) | "First signed-in account" |
 
 - **Skipping:** at each step only a removed (or unknown) account is skipped, and the step falls to the next. A signed-out account stays chosen.
-- **Inputs:** views, pick, project, project defaults, rules, chats and the saved default. There is no usage, limit, error or running input; the C5 test checks that the result is the same for any such state.
-- **The contradiction line:** a pick whose account differs from what steps 2-6 give, where that answer came from the project default or from a rule with `warn`.
+- **Inputs:** views, pick, project, project defaults, rules and chats. There is no usage, limit, error or running input; the C5 test checks that the result is the same for any such state.
+- **The contradiction line:** a pick whose account differs from what steps 2-5 give, where that answer came from the project default or from a rule with `warn`.
 
 ## UI
 
@@ -78,14 +77,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
   - the sticky-variable note for PowerShell and cmd;
   - a note that terminal turns do not show here;
   - while `lockHeld`, a warning with [Stop this chat].
-- **Sidebar.**
-  - The leading chat-row slot holds `sidebar/AccountAvatar.svelte`: a 14 px square with the initial. It is hidden while at most one account is in sight (`showsAccountAvatars`: the live accounts plus the accounts of non-archived chats).
-  - Rows are named by `aria-labelledby`: "title, account, state", then the glyph and trailing slots' own text.
-  - The old trailing account dot is gone.
-- **Footer** (`AccountMenu.svelte`).
-  - The trigger is unchanged ("Default for new chats").
-  - The menu is the overview: "Accounts" lists each live account with its plan, sign-in state and "N working · N need you", from the sidebar's row states. A row opens Settings › AI accounts.
-  - "New chats use ▸" is a submenu that writes `ui.defaultProfile`.
+- **Side bar.** Every chat row ends with its account's avatar (`components/shell/ChatRow.svelte`; its letter is `accounts/names.ts`), which says its name. There is no account footer; accounts are in Settings.
 - **Settings › AI accounts.**
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
   - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).

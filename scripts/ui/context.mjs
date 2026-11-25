@@ -142,7 +142,7 @@ export const scenes = {
   }),
   // The folders a chat was given besides its own.
   'context-folders': mock('folders,open:m2,panel:context', async (page) => {
-    await page.locator('[data-panel="context"] [data-panel-tab="folders"]').click();
+    await page.locator('[data-panel="context"]').getByRole('tab', { name: 'Folders' }).click();
     await pause(page, 700);
   }),
 };
