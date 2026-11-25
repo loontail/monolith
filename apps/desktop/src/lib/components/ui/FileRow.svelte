@@ -27,8 +27,8 @@
 
 <div
   class={cn(
-    'flex h-[38px] min-w-0 items-center gap-1 pl-[13px]',
-    action ? 'pr-1' : 'pr-3.5',
+    'flex h-[38px] min-w-0 items-center gap-1',
+    action && 'pr-1',
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
   )}
@@ -39,7 +39,10 @@
     tabindex={tab}
     aria-label={label}
     aria-current={selected ? 'true' : undefined}
-    class="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm text-left"
+    class={[
+      'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
+      !action && 'pr-3.5',
+    ]}
     {onclick}
   >
     <StatusLetter {status} {from} to={name} />

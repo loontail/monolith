@@ -1,12 +1,12 @@
 //! Browser identities (docs/design/browser.md "Identities"): whose sign-ins a tab uses. One per
-//! Git profile, Private, and those of local pages. Each has its own data folder
+//! browser profile, Private, and those of local pages. Each has its own data folder
 //! `<MONOLITH_HOME>\browser\<folder>\` (brief §9.6), its own WebView2 environment and so its
 //! own browser processes: no page, cookie or DevTools target is shared between two of them.
 //!
-//! This module is the data model only; the UI that picks one is the desktop's, and which Git
-//! profiles there are is asked by the host.
+//! This module is the data model only; which browser profiles there are, whether one stays signed
+//! in, and the UI that picks one are the desktop's.
 
-use monolith_core::GitProfileId;
+use monolith_core::BrowserProfileId;
 use serde::{Deserialize, Serialize};
 
 /// Who a tab browses as.
@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", content = "id", rename_all = "camelCase")]
 pub enum Identity {
-    /// The identity of a Git profile: a normal profile. Its data goes when Monolith closes
-    /// unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
-    Git(GitProfileId),
-    /// No Git profile: InPrivate, one environment for all Private tabs, never kept.
+    /// A browser profile. Its data goes when Monolith closes unless the user chose that it stays
+    /// signed in.
+    Profile(BrowserProfileId),
+    /// No profile: InPrivate, one environment for all Private tabs, never kept.
     Private,
     /// Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
     /// Never offered as a choice, so a local page sees no profile's cookies.
@@ -28,7 +28,7 @@ pub enum Identity {
     LocalWeb(u8),
 }
 
-const GIT_PREFIX: &str = "git-";
+const PROFILE_PREFIX: &str = "profile-";
 const PRIVATE: &str = "private";
 const LOCAL: &str = "local";
 const LOCAL_WEB_PREFIX: &str = "local-web-";
@@ -41,8 +41,8 @@ impl Identity {
     /// safe as a folder name.
     pub fn folder(&self) -> Option<String> {
         match self {
-            Identity::Git(id) if id.is_valid() => Some(format!("{GIT_PREFIX}{id}")),
-            Identity::Git(_) => None,
+            Identity::Profile(id) if id.is_valid() => Some(format!("{PROFILE_PREFIX}{id}")),
+            Identity::Profile(_) => None,
             Identity::Private => Some(PRIVATE.to_string()),
             Identity::LocalPages => Some(LOCAL.to_string()),
             Identity::LocalWeb(slot) if (1..=LOCAL_WEB_SLOTS).contains(slot) => {
@@ -64,22 +64,22 @@ impl Identity {
                 (identity.folder().as_deref() == Some(name)).then_some(identity)
             }
             _ => {
-                let id = GitProfileId::new(name.strip_prefix(GIT_PREFIX)?);
-                id.is_valid().then_some(Identity::Git(id))
+                let id = BrowserProfileId::new(name.strip_prefix(PROFILE_PREFIX)?);
+                id.is_valid().then_some(Identity::Profile(id))
             }
         }
     }
 
     /// The engine writes no browsing data to disk for this identity.
     pub fn in_private(&self) -> bool {
-        !matches!(self, Identity::Git(_))
+        !matches!(self, Identity::Profile(_))
     }
 
     /// The profile name inside the identity's own environment. The folder already tells the
     /// identities apart; a fixed name keeps the profile's id out of it.
     pub fn profile_name(&self) -> &'static str {
         match self {
-            Identity::Git(_) => "git",
+            Identity::Profile(_) => "profile",
             Identity::Private => PRIVATE,
             Identity::LocalPages => LOCAL,
             Identity::LocalWeb(_) => "local-web",
@@ -96,10 +96,10 @@ impl Identity {
         matches!(self, Identity::LocalPages | Identity::LocalWeb(_))
     }
 
-    /// The Git profile it belongs to.
-    pub fn git(&self) -> Option<&GitProfileId> {
+    /// The browser profile it is.
+    pub fn profile(&self) -> Option<&BrowserProfileId> {
         match self {
-            Identity::Git(id) => Some(id),
+            Identity::Profile(id) => Some(id),
             Identity::Private | Identity::LocalPages | Identity::LocalWeb(_) => None,
         }
     }
@@ -110,23 +110,6 @@ impl Identity {
     }
 }
 
-/// The user's choices for one identity.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase", default)]
-pub struct IdentityPrefs {
-    /// "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
-    /// the InPrivate identities.
-    pub keep_data: bool,
-}
-
-impl IdentityPrefs {
-    /// Whether the identity's browsing data survives the app.
-    pub fn keeps(self, identity: &Identity) -> bool {
-        self.keep_data && !identity.in_private()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -134,14 +117,14 @@ mod tests {
     use super::*;
 
     fn profile(id: &str) -> Identity {
-        Identity::Git(GitProfileId::new(id))
+        Identity::Profile(BrowserProfileId::new(id))
     }
 
     #[test]
     fn every_identity_has_its_own_folder_and_back() {
         let all = [
             profile("ab12cd34"),
-            profile("g1"),
+            profile("b1"),
             profile("ab12cd35"),
             Identity::Private,
             Identity::LocalPages,
@@ -151,16 +134,16 @@ mod tests {
         let folders: Vec<String> = all.iter().map(|i| i.folder().unwrap()).collect();
         assert_eq!(
             folders,
-            ["git-ab12cd34", "git-g1", "git-ab12cd35", "private", "local", "local-web-1", "local-web-12"]
+            ["profile-ab12cd34", "profile-b1", "profile-ab12cd35", "private", "local", "local-web-1", "local-web-12"]
         );
         for (identity, folder) in all.iter().zip(&folders) {
             assert_eq!(Identity::from_folder(folder).as_ref(), Some(identity));
         }
         // A profile called "private" or "local" is not the private or the local identity.
-        assert_eq!(profile("private").folder().unwrap(), "git-private");
-        assert_eq!(profile("local").folder().unwrap(), "git-local");
-        assert_eq!(profile("ab12cd34").git().unwrap().as_str(), "ab12cd34");
-        assert!(all[3..].iter().all(|i| i.git().is_none()));
+        assert_eq!(profile("private").folder().unwrap(), "profile-private");
+        assert_eq!(profile("local").folder().unwrap(), "profile-local");
+        assert_eq!(profile("ab12cd34").profile().unwrap().as_str(), "ab12cd34");
+        assert!(all[3..].iter().all(|i| i.profile().is_none()));
     }
 
     #[test]
@@ -172,10 +155,11 @@ mod tests {
         assert_eq!(Identity::LocalWeb(LOCAL_WEB_SLOTS + 1).folder(), None);
         for bad in [
             "",
-            "git-",
-            "git-..",
-            "git-A",
-            "Git-a",
+            "profile",
+            "profile-",
+            "profile-..",
+            "profile-A",
+            "Profile-a",
             "wv2",
             "EBWebView",
             "private ",
@@ -193,15 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn only_profiles_keep_data_and_only_when_chosen() {
-        let keep = IdentityPrefs { keep_data: true };
-        assert!(!IdentityPrefs::default().keep_data, "off by default (D4)");
-        assert_eq!(serde_json::from_str::<IdentityPrefs>("{}").unwrap(), IdentityPrefs::default());
-        assert_eq!(serde_json::to_value(keep).unwrap(), serde_json::json!({ "keepData": true }));
-        assert!(keep.keeps(&profile("ab12cd34")));
-        assert!(!IdentityPrefs::default().keeps(&profile("ab12cd34")));
-        assert!(!keep.keeps(&Identity::Private));
-        assert!(!keep.keeps(&Identity::LocalPages) && !keep.keeps(&Identity::LocalWeb(1)));
+    fn only_profiles_write_to_disk_and_local_pages_are_not_offered() {
         assert!(Identity::Private.in_private() && Identity::LocalPages.in_private());
         assert!(Identity::LocalWeb(1).in_private() && !Identity::LocalWeb(1).is_choosable());
         assert!(!profile("ab12cd34").in_private());
@@ -211,7 +187,7 @@ mod tests {
     #[test]
     fn the_wire_shape_is_tagged() {
         let v = serde_json::to_value(profile("ab12cd34")).unwrap();
-        assert_eq!(v, serde_json::json!({ "kind": "git", "id": "ab12cd34" }));
+        assert_eq!(v, serde_json::json!({ "kind": "profile", "id": "ab12cd34" }));
         assert_eq!(serde_json::to_value(Identity::Private).unwrap(), serde_json::json!({ "kind": "private" }));
         assert_eq!(serde_json::from_value::<Identity>(v).unwrap(), profile("ab12cd34"));
         let v = serde_json::to_value(Identity::LocalWeb(3)).unwrap();

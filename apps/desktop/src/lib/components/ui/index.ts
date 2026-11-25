@@ -13,6 +13,7 @@ export { default as Spinner } from './Spinner.svelte';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ChoiceTiles } from './ChoiceTiles.svelte';
 export { default as Chips } from './Chips.svelte';
+export { default as ColorDots } from './ColorDots.svelte';
 export { default as Radio } from './Radio.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
 export { default as Segmented } from './Segmented.svelte';
@@ -32,6 +33,7 @@ export const Tooltip = { Provider: TooltipProvider };
 
 export { default as AccountAvatar } from './AccountAvatar.svelte';
 export { default as BrandMark } from './BrandMark.svelte';
+export { default as BrowserProfileMark } from './BrowserProfileMark.svelte';
 export { default as CountBadge } from './CountBadge.svelte';
 export { default as HostBadge } from './HostBadge.svelte';
 export { default as ProfileRing } from './ProfileRing.svelte';

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { cn } from '$lib/utils';
   import { pickOf } from './pick.svelte';
   import type { PickListBodyProps } from './types';
@@ -8,9 +9,16 @@
   const pick = pickOf();
   const control = pick.control;
 
-  /** Without a field the list has the focus itself. */
+  /**
+   * Without a field the list has the focus itself, once it is on the page: a popover puts what it
+   * holds there after drawing it, and would give the focus to its first button (a step's way back).
+   */
   function focus(el: HTMLElement) {
-    if (!control.hasField) el.focus({ preventScroll: true });
+    $effect(() => {
+      untrack(() => {
+        if (!control.hasField) el.focus({ preventScroll: true });
+      });
+    });
   }
 </script>
 
@@ -18,7 +26,7 @@
 <div
   {...rest}
   id={control.listId}
-  role={control.count > 0 ? 'listbox' : undefined}
+  role={control.hasRows ? 'listbox' : undefined}
   aria-label={pick.label}
   aria-activedescendant={control.hasField ? undefined : control.activeId}
   tabindex={control.hasField ? undefined : 0}

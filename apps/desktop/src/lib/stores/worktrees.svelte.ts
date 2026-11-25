@@ -238,16 +238,20 @@ export class WorktreesStore {
   async confirmCreate(branch: WorktreeBranch, base: string): Promise<boolean> {
     const prompt = this.create;
     if (!prompt?.plan || prompt.busy || prompt.plan.problem !== null || !prompt.plan.trusted) return false;
-    const { request } = prompt;
+    const { request, plan } = prompt;
     this.create = { ...prompt, busy: true, error: null };
+    // The click accepts the hooks the dialog shows, as they are now.
+    const hooks = plan.hooks.map((h) => h.sha);
     const result = await call(() =>
-      this.#rt().worktrees.create(request.projectId, request.repoId, branch, base),
+      this.#rt().worktrees.create(request.projectId, request.repoId, branch, base, hooks),
     );
     if (this.create?.request !== request) return false;
     if (result.status === 'error') {
       this.create = { ...this.create, busy: false, error: result.error };
-      // Not trusted any more, or the name was taken meanwhile: a fresh plan.
-      if (needsTrust(result.error) || result.error.code === 'worktreeExists') await this.#refreshPlan();
+      // Not trusted (any more), a hook changed, or the name was taken meanwhile: a fresh plan.
+      const code = result.error.code ?? '';
+      if (needsTrust(result.error) || code === 'hooksChanged' || code === 'worktreeExists')
+        await this.#refreshPlan();
       return false;
     }
     const { worktree, warning } = result.data;

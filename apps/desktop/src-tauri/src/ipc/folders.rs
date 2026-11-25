@@ -1,11 +1,21 @@
-//! Folders and native dialogs: the logs folder and the project folder picker.
+//! Folders and native dialogs: the logs folder, the data folder, the licences of what ships with the
+//! app, and the project folder picker.
 
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::State;
+use monolith_core::workspace::{RootInfo, RootKind};
+use monolith_workspace::{RootSpec, Workspace};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager, State};
 
 use super::{AppState, IpcError, join_error, platform_error};
 use crate::platform;
+
+/// The licences of what ships with the app (scripts/third-party.mjs; tauri.bundle.conf.json puts it
+/// beside the app, and a release build without it fails).
+const LICENSES: &str = "THIRD-PARTY.txt";
 
 /// Opens Explorer on Monolith's logs folder (Settings > About).
 #[tauri::command]
@@ -14,6 +24,45 @@ pub async fn open_logs_folder(state: State<'_, AppState>) -> Result<(), IpcError
     let logs = state.paths.logs();
     tauri::async_runtime::spawn_blocking(move || {
         platform::open_folder(&logs).map_err(platform_error("cannot open the logs folder"))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Opens Explorer on the folder of the chats and settings (Settings, About). Only the user looks
+/// into it: nothing of it is listed or opened in the app.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_data_folder(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let root = state.paths.root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        platform::open_folder(&root).map_err(platform_error("cannot open the data folder"))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// The licences' file, when this build has it: beside the app, or in a development build where
+/// scripts/third-party.mjs writes it.
+pub(super) fn licenses<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let beside = app.path().resolve(LICENSES, BaseDirectory::Resource).ok();
+    let written =
+        cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("native").join(LICENSES));
+    beside.into_iter().chain(written).find(|path| platform::is_plain_file(path))
+}
+
+/// Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
+/// opens it as a file tab.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_licenses(app: AppHandle, ws: State<'_, Arc<Workspace>>) -> Result<RootInfo, IpcError> {
+    let ws = Arc::clone(&ws);
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = licenses(&app).ok_or_else(|| IpcError::NotFound(format!("{LICENSES} is not there")))?;
+        ws.add_root(RootSpec { kind: RootKind::Pick, path, scope: "pick".into(), read_only: true }).map_err(|code| {
+            tracing::warn!(%code, "the licences cannot be opened");
+            IpcError::Platform(code.as_str().to_string())
+        })
     })
     .await
     .map_err(join_error)?

@@ -1,6 +1,7 @@
 <script lang="ts" module>
   // Plain strings: some hundred rows come at once.
-  const ROW = 'relative flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
+  const ROW =
+    'relative focus-inset flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
   const ROOT = {
     context: `${ROW} text-fg`,
     add: `${ROW} bg-diff-add text-fg`,
@@ -13,7 +14,7 @@
     add: `${NUMBER} text-muted`,
     del: `${NUMBER} text-muted`,
   };
-  const FOLD = 'flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
+  const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
   /** Where the numbers do not say it, and where the tint is taken away. */
   const SIGN = {
     both: 'sr-only forced-colors:not-sr-only forced-colors:w-2 forced-colors:shrink-0 select-none',
@@ -47,7 +48,7 @@
 {:else if row.kind === 'fold'}
   <div class={FOLD}>{row.text}</div>
 {:else if row.kind === 'note'}
-  <div class="flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
+  <div class="focus-inset flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
 {:else}
   <div class={ROOT[row.kind]} data-diff={row.kind} aria-current={selected ? 'true' : undefined}>
     {#if selected}<span class="absolute inset-y-0 left-0 w-[3px] bg-fg" aria-hidden="true"></span>{/if}

@@ -13,8 +13,6 @@ export function reasonText(reason: AccountReason, t: (key: MessageKey, params?: 
       return t('account.reason.rule', { pattern: reason.rule.pattern });
     case 'recent':
       return t('account.reason.recent');
-    case 'default':
-      return t('account.reason.default');
     case 'first':
       return t('account.reason.first');
   }

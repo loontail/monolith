@@ -40,7 +40,6 @@ import type {
   PermissionRules,
   PlanWindow,
   PolicyView,
-  ProfileFeature,
   ProfileId,
   ProfileView,
   ProjectId,
@@ -165,14 +164,8 @@ export interface ProfilePort {
    * <account> for every new chat in <project>" (null clears it). Never the global default.
    */
   setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
-  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  /** -> `account_rules_set(rules)`: Settings › AI accounts › Folder rules, on Save. */
   setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
-  /**
-   * -> `profile_set_feature(profileId, feature, on)`: a switch the user sets per account in
-   * Settings › Accounts ("Show Claude's checklist", W3-01c); it applies from each chat's
-   * next start.
-   */
-  setFeature(profileId: ProfileId, feature: ProfileFeature, on: boolean): Promise<Result<ProfileView>>;
   /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
   setKind(
     profileId: ProfileId,
@@ -373,15 +366,18 @@ export interface WorktreePort {
    * make, in a listed repository (null: the one the project folder is in). */
   plan(projectId: ProjectId, repo: string | null): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, repo, branch, base)`: refused with `trustRequired` until the
-   * project folder is trusted (git runs the repository's hooks), `worktreeExists` when a new
-   * branch is there already, `branchInUse` when an existing one is checked out somewhere.
+   * -> `worktree_create(projectId, repo, branch, base, hooks)`, `hooks` the `sha` of each hook the
+   * plan showed: refused with `trustRequired` until the project folder is trusted (git runs the
+   * repository's hooks), `hooksChanged` when a hook is new or another one since the plan,
+   * `worktreeExists` when a new branch is there already, `branchInUse` when an existing one is
+   * checked out somewhere.
    */
   create(
     projectId: ProjectId,
     repo: string | null,
     branch: WorktreeBranch,
     base: string,
+    hooks: string[],
   ): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
   list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;

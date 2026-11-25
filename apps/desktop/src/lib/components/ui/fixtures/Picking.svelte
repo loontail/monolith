@@ -12,17 +12,32 @@
     outside?: boolean;
     highlight?: 'first' | 'none';
     tab?: boolean;
+    /** What the same rows are after a press on `#later`. */
+    later?: readonly string[];
+    off?: string;
   };
 
-  let { log, names, loading = false, outside = false, highlight = 'first', tab = false }: Props = $props();
+  let {
+    log,
+    names,
+    loading = false,
+    outside = false,
+    highlight = 'first',
+    tab = false,
+    later,
+    off = 'off.rs',
+  }: Props = $props();
 
   let open = $state(false);
   let text = $state('');
+  let came = $state(false);
   let anchor = $state<HTMLElement | null>(null);
   // svelte-ignore state_referenced_locally
   const control = new PickControl({ highlight, tab });
-  let rows = $derived(names.filter((n) => n.includes(text)));
+  let rows = $derived((came && later ? later : names).filter((n) => n.includes(text)));
 </script>
+
+{#if later}<button id="later" type="button" onclick={() => (came = true)}>later</button>{/if}
 
 {#if outside}
   <input
@@ -45,12 +60,12 @@
     <PickList.Root bind:value={text} label="Find a file" control={outside ? control : undefined} {highlight}>
       {#if !outside}<PickList.Field placeholder="Find a file" />{/if}
       <PickList.List>
-        {#each rows as name (name)}
+        {#each rows as name, i (later ? i : name)}
           <PickList.Item
             value={name}
             label={name}
             match={text ? [[name.indexOf(text), name.indexOf(text) + text.length]] : []}
-            disabled={name === 'off.rs'}
+            disabled={name === off}
             onselect={() => log(`pick ${name}`)}
           />
         {/each}

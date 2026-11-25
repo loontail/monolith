@@ -12,6 +12,8 @@
 
   menuOf('Stepper');
 
+  let row = $state<HTMLElement | null>(null);
+
   function keydown(e: KeyboardEvent) {
     if (e.key === 'ArrowLeft') onless();
     else if (e.key === 'ArrowRight') onmore();
@@ -24,12 +26,17 @@
     reset?.onselect();
   }
 
-  /** The buttons are for the mouse: a press on one is not a press on the row. */
+  /**
+   * The buttons are for the mouse: a press on one is not a press on the row, and the row keeps the
+   * focus, so the keys of the menu go on from it. The one that puts the value back goes with it.
+   */
   const own = (run: () => void) => ({
     onclick: (e: MouseEvent) => {
       e.stopPropagation();
+      row?.focus({ preventScroll: true });
       run();
     },
+    onmousedown: (e: MouseEvent) => e.preventDefault(),
     onpointerdown: (e: PointerEvent) => e.stopPropagation(),
     onpointerup: (e: PointerEvent) => e.stopPropagation(),
   });
@@ -39,6 +46,7 @@
   {#snippet child({ props })}
     <div
       {...props}
+      bind:this={row}
       class={[
         'focus-inset flex h-[38px] items-center gap-0.5 rounded-sm pr-1 pl-2.5 select-none data-highlighted:bg-hover',
         disabled && 'opacity-45',

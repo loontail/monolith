@@ -36,6 +36,8 @@ export interface Choice<V extends string = string> {
   detail?: string;
   icon?: IconComponent;
   leading?: Snippet;
+  /** The font its name is written in, where that is what is chosen (`Select`). */
+  font?: string;
   disabled?: boolean;
   /** Why it cannot be picked: it stays reachable and says so. */
   why?: string;
@@ -166,6 +168,15 @@ export interface ChipsProps<V extends string> extends Root {
   onchange?: (value: V) => void;
 }
 
+export interface ColorDotsProps extends Root {
+  /** #rrggbb */
+  value?: string;
+  label: string;
+  /** Each colour, and its name. */
+  items: readonly { value: string; label: string }[];
+  onchange?: (value: string) => void;
+}
+
 export interface SelectProps<V extends string> extends RootButton {
   ref?: HTMLButtonElement | null;
   value?: V | null;
@@ -214,6 +225,8 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   value?: string;
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
+  /** Without a box. */
+  bare?: boolean;
   invalid?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
@@ -295,6 +308,15 @@ export interface ProfileRingProps extends Root {
   color: string;
   size?: 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
+}
+
+export interface BrowserProfileMarkProps extends Root {
+  /** The profile's name: its first letter is drawn. */
+  label: string;
+  color: string;
+  size?: 18 | 20 | 24;
+  /** Its name does not stand beside it: the mark says it. */
+  alone?: boolean;
 }
 
 export interface HostBadgeProps extends Root {
@@ -569,6 +591,7 @@ export interface PickAddProps {
 export type CloseReason = 'esc' | 'outside' | 'button';
 
 export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   /** 440, 500, 520, 640, 820 px. */
@@ -577,7 +600,10 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
-  /** The first control, the safe button (`data-safe`, else the footer's first), or its last. */
+  /**
+   * The first control of the content; the safe button (`data-safe`, else the footer's first), also
+   * where the content has no control; or the footer's last.
+   */
   initialFocus?: 'first' | 'safe' | 'primary';
   /** Nothing closes it. */
   busy?: boolean;
@@ -591,6 +617,7 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
 }
 
 export interface ConfirmDialogProps {
+  /** May be bound; only the parent changes it, on `oncancel` or after `onconfirm`. */
   open: boolean;
   title: string;
   text?: string;
@@ -603,6 +630,7 @@ export interface ConfirmDialogProps {
 }
 
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   label: string;
@@ -625,6 +653,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Under the label: a line about all of it. */
+  note?: Snippet;
   /** The label folds the card away. */
   fold?: boolean;
   open?: boolean;
@@ -647,7 +677,7 @@ export interface SettingRowProps extends Plain {
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;
-  /** The controls; one without a name of its own is called as the row. */
+  /** The controls, in a row without `onclick`; one without a name of its own is called as the row. */
   children?: Snippet;
 }
 
@@ -665,6 +695,7 @@ export interface ItemRowProps extends Plain {
   detailTone?: Tone;
   value?: string;
   status?: { text: string; tone: Tone };
+  /** Marks at the right; controls only in a row without `onclick`. */
   trailing?: Snippet;
   chevron?: 'right' | 'down';
   selected?: boolean;
@@ -722,6 +753,8 @@ export interface BarRowProps extends Plain {
   percent: number | null;
   value: string;
   tone?: 'muted' | 'attention';
+  /** The tooltip of the row. */
+  title?: string;
 }
 
 export interface FileRowProps extends Plain {
@@ -894,7 +927,7 @@ export interface StripProps extends Plain {
   children: Snippet;
 }
 
-export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions' | 'onclose'> {
+export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'> {
   /** Not given: nothing to remember. */
   remember?: boolean;
   settleMs?: number;
