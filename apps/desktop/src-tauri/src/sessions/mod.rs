@@ -145,6 +145,14 @@ impl SessionRegistry {
     }
 }
 
+/// What chats left of an account that is removed: its limits, models and CLI report.
+pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+    for key in [usage::limits_key(id), models_key(id), options::cli_report_key(id)] {
+        rt.store.setting_delete(&key)?;
+    }
+    Ok(())
+}
+
 /// Applies one event to the store; returns it with its `seq` (transient events are not
 /// stored and keep `seq` 0).
 fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
@@ -166,8 +174,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind == EventKind::Other("accountPlan".into())
         && let Some(plan) = e.payload["plan"].as_str()
     {
-        // The plan the CLI reported for this account: a hint for the kind the user
-        // confirms in Settings › AI accounts (W3-04). Nothing else of `account` arrives.
+        // The plan the CLI reported for this account. Nothing else of `account` arrives.
         crate::accounts::note_plan(rt, live.chat.profile_id(), plan, e.ts);
     }
     if e.kind == EventKind::Other("foldersChanged".into())
@@ -412,7 +419,7 @@ mod tests {
             ".chat.read(",
             ".chat.rename(",
             ".chat.send_now(",
-            ".chat.check_plan_usage(",
+            ".chat.plan_usage(",
             ".chat.view_reads(",
             "ViewOpen::visible(",
             ".handle.send_input(",
@@ -440,6 +447,9 @@ mod tests {
             ".adapter.ext_lists(",
             ".adapter.ext_mcp_list(",
             ".adapter.ext_probe(",
+            // AS-2: an account's limits on the click, and its chats ended by a sign-out.
+            ".adapter.usage_probe(",
+            "stop_for_account(&rt, &by",
             // W4-07: every MCP change, and every request to a registry.
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",

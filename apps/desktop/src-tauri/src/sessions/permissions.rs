@@ -32,12 +32,11 @@ mod tests {
     include!("../ipc/acl_commands.rs");
 
     /// Roadmap L2 (W3-07 Accept "no save IPC exists"): the Permissions view reads only. The
-    /// app commands that name permissions or rules are the mode change, this read and the
-    /// accounts' folder rules (W3-04, which pick an account, not a permission).
+    /// app commands that name permissions or rules are the mode change and this read.
     #[test]
     fn no_app_command_writes_a_permission_rule() {
         let named: Vec<&str> =
             APP_COMMANDS.iter().copied().filter(|c| c.contains("permission") || c.contains("rule")).collect();
-        assert_eq!(named, ["session_set_permission_mode", "session_permission_rules", "account_rules_set"]);
+        assert_eq!(named, ["session_set_permission_mode", "session_permission_rules"]);
     }
 }

@@ -1,7 +1,6 @@
 //! The settings the UI may read and write. Only whitelisted keys exist; each value is
 //! checked here before anything reaches the store.
 
-use monolith_core::ProfileId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -22,10 +21,6 @@ pub enum SettingKey {
     /// (src/lib/keys/actions.ts).
     #[serde(rename = "ui.keymap")]
     UiKeymap,
-    /// The profile new chats start with (an identity choice, never a capacity switch):
-    /// a valid profile id.
-    #[serde(rename = "ui.defaultProfile")]
-    UiDefaultProfile,
     /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
     /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
     #[serde(rename = "chat.defaultPermission")]
@@ -78,12 +73,11 @@ pub enum SettingKey {
 }
 
 /// Every key, in the order above.
-pub const ALL: [SettingKey; 17] = [
+pub const ALL: [SettingKey; 16] = [
     SettingKey::UiTheme,
     SettingKey::UiTextSize,
     SettingKey::UiCodeFont,
     SettingKey::UiKeymap,
-    SettingKey::UiDefaultProfile,
     SettingKey::ChatDefaultPermission,
     SettingKey::ChatThinkingSummaries,
     SettingKey::ChatChecklist,
@@ -163,7 +157,6 @@ impl SettingKey {
             SettingKey::UiTextSize => "ui.textSize",
             SettingKey::UiCodeFont => "ui.codeFont",
             SettingKey::UiKeymap => "ui.keymap",
-            SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatDefaultPermission => "chat.defaultPermission",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatChecklist => "chat.checklist",
@@ -193,7 +186,6 @@ impl SettingKey {
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
             | SettingKey::UiKeymap
-            | SettingKey::UiDefaultProfile
             | SettingKey::ChatDefaultPermission
             | SettingKey::ChatArchiveAfterDays
             | SettingKey::GitPull
@@ -209,10 +201,6 @@ impl SettingKey {
             SettingKey::UiTextSize => one_of(value, &TEXT_SIZES),
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
             SettingKey::UiKeymap => validate_keymap(value),
-            SettingKey::UiDefaultProfile => match value.as_str() {
-                Some(s) if ProfileId::new(s).is_valid() => Ok(()),
-                _ => Err("expected a profile id".to_string()),
-            },
             SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
             SettingKey::ChatArchiveAfterDays => match value.as_u64() {
                 Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
@@ -332,8 +320,6 @@ mod tests {
         let key: SettingKey = serde_json::from_str("\"ui.theme\"").unwrap();
         assert_eq!(key, SettingKey::UiTheme);
         assert_eq!(key.as_str(), "ui.theme");
-        let key: SettingKey = serde_json::from_str("\"ui.defaultProfile\"").unwrap();
-        assert_eq!(key.as_str(), "ui.defaultProfile");
         assert!(serde_json::from_str::<SettingKey>("\"ui.other\"").is_err());
         // The UI is English only (docs/design/ui-v2.md R12): the language key is gone.
         assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
@@ -389,11 +375,6 @@ mod tests {
         ] {
             assert!(font.validate(&bad).is_err(), "{bad}");
         }
-        assert!(SettingKey::UiDefaultProfile.validate(&Value::from("work1234")).is_ok());
-        assert!(SettingKey::UiDefaultProfile.validate(&Value::from("default")).is_ok());
-        assert!(SettingKey::UiDefaultProfile.validate(&Value::from("../x")).is_err());
-        assert!(SettingKey::UiDefaultProfile.validate(&Value::from("")).is_err());
-        assert!(SettingKey::UiDefaultProfile.validate(&Value::Null).is_err());
         let thinking = SettingKey::ChatThinkingSummaries;
         assert_eq!(serde_json::to_string(&thinking).unwrap(), "\"chat.thinkingSummaries\"");
         assert_eq!(thinking.as_str(), "chat.thinkingSummaries");

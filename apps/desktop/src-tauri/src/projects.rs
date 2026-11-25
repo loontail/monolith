@@ -284,6 +284,7 @@ pub async fn project_remove(state: State<'_, AppState>, id: ProjectId) -> Result
     let store = Arc::clone(&state.store);
     tauri::async_runtime::spawn_blocking(move || {
         store.delete_project(&id)?;
+        crate::accounts::forget_project(&store, &id);
         tracing::info!(%id, "project removed");
         Ok(())
     })
