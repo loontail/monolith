@@ -1,7 +1,7 @@
 // Words for a repository's kind (W4-04): nothing for the project's own, otherwise nested,
 // submodule, or the worktree's origin.
 
-import type { Repo } from '$lib/git/api';
+import type { Repo } from '$lib/git/compat';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 
 type T = (key: MessageKey, params?: Readonly<Record<string, string | number>>) => string;

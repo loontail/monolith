@@ -38,6 +38,7 @@ Defaults named in the specs' open questions are accepted unless a row here says 
 | R25 | Worktree trust | A new worktree whose trust items are byte-identical to its trusted project's inherits trust; anything else asks |
 | R26 | Data root and process names | Dev data `%LOCALAPPDATA%\Monolith-dev\<package>`; agents never touch another app's data or processes |
 | R27 | **Three separate kinds of profile** (user, 2026-11-25: "better make separate profiles: AI profiles, Git profiles and browser profiles") | AI accounts, Git profiles and browser profiles are independent: each has its own list, settings section, mark and choice per project, and none is derived from or linked to another. The rules are `browser.md` 0.1, which replaces every "identity by Git profile" in all specs. BP-1 builds the core, store, IPC, chip and rows; BR-3 draws the menu from it; BR-4 gives it its own settings section; GP-4 adds the row "Browser profile" to Settings › Projects. GP-1 and GP-3 have nothing to do with the browser: no `impl BrowserProfiles for GitIdentities`, no call of `retire` or `tabs_of`, no `browserTabs` in the remove plan; what is already written of it is deleted |
+| R28 | Nested repositories in ignored folders (gt-1a follow-up) | Discovery lists a repository inside a folder its parent ignores (a vendored clone, a `third_party` checkout), like any nested one. It still skips dependency and build folders by name (`node_modules`, `target`, `.venv`, `vendor/bundle`, `dist`, `build`, `out`) and keeps its depth and time caps. GT-2 builds it |
 
 ## 2. Packages
 

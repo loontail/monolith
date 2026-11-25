@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use crate::run::{Git, GitError};
+use crate::{Git, GitError};
 
 /// A path as a pattern of an ignore file that matches it alone.
 fn pattern(path: &str) -> String {

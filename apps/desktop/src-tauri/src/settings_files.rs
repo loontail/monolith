@@ -184,7 +184,7 @@ pub(crate) async fn edit(
 
 /// The settings file of a project's own user is not one for the repository (blocking).
 fn keep_out_of_git(rt: &Runtime, folder: &std::path::Path) {
-    let done = rt.worktrees.git(rt).and_then(|git| {
+    let done = rt.git.git(rt).and_then(|git| {
         git.exclude_new_file(folder, ".claude/settings.local.json")
             .map_err(|e| CommandError::refused(e.code(), "git did not answer"))
     });
@@ -477,7 +477,7 @@ pub(crate) mod tests {
             let done = std::process::Command::new(git.exe()).args(args).current_dir(&s.project.path).output().unwrap();
             assert!(done.status.success(), "{done:?}");
         }
-        s.rt.worktrees.set_git(git);
+        s.rt.git.set_git(git);
         s.edit("settings.local.json", disable("tracker")).await.unwrap();
         let exclude = s.project.path.join(".git").join("info").join("exclude");
         assert!(std::fs::read_to_string(exclude).unwrap().ends_with(
