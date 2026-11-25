@@ -1,9 +1,10 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import CliWorktrees from '$lib/components/worktrees/CliWorktrees.svelte';
+import RefRow from '$lib/components/git/RefRow.svelte';
 import { checkText, problemText } from '$lib/components/worktrees/text';
 import { MOCK_AREAS } from '$lib/dev/mocks/areas';
 import { MockWorld } from '$lib/dev/mocks/world';
+import type { WorktreeRef } from '$lib/git/api';
 import { i18n } from '$lib/i18n/index.svelte';
 import { notConnected } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
@@ -13,12 +14,13 @@ import type {
   Result,
   TrustStatus,
   Worktree,
+  WorktreeBranch,
   WorktreePlan,
 } from '$lib/runtime/types';
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { WorktreesStore } from '$lib/stores/worktrees.svelte';
-import { baseOf, canCreate, canRemove, orderedChecks, portsText, shortBranch, toggled } from './model';
+import { baseOf, canRemove, folderFor, orderedChecks, toggled } from './model';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 const refused = (code: string, message = code): Result<never> => ({
@@ -26,6 +28,7 @@ const refused = (code: string, message = code): Result<never> => ({
   error: { kind: 'refused', code, message },
 });
 const settle = () => new Promise((r) => setTimeout(r, 0));
+const NEW: WorktreeBranch = { kind: 'new', name: 'monolith/cedar-3f2' };
 
 function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
   return {
@@ -123,31 +126,48 @@ describe('worktree model (W2-11)', () => {
     expect(ids).toEqual(['untracked', 'outsideSessions', 'commitsPastBase', 'changes', 'locked']);
   });
 
-  it('starts from the picked base while the plan offers it, and creates only when trusted', () => {
+  it('starts from the picked base while the plan offers it, in a folder named after the branch', () => {
     const plan = planOf();
     expect(baseOf(plan, null)).toBe('main');
     expect(baseOf(plan, 'feature')).toBe('feature');
     expect(baseOf(plan, 'gone')).toBe('main');
-    expect(canCreate(plan, 'main', false)).toBe(true);
-    expect(canCreate(planOf({ trusted: false }), 'main', false)).toBe(false);
-    expect(canCreate(planOf({ problem: 'notARepository' }), 'main', false)).toBe(false);
-    expect(canCreate(plan, null, false)).toBe(false);
-    expect(canCreate(plan, 'main', true)).toBe(false);
-    expect(portsText({ start: 41000, count: 10 })).toBe('41000–41009');
-    expect(portsText(null)).toBeNull();
-    expect(shortBranch('monolith/cedar-3f2')).toBe('cedar-3f2');
+    expect(folderFor(plan, plan.branch)).toBe(plan.path);
+    expect(folderFor(plan, '')).toBe(plan.path);
+    expect(folderFor(plan, 'monolith/Fix the Rounding')).toBe('D:\\dh\\worktrees\\abc\\fix-the-rounding');
+    expect(folderFor(plan, '///')).toBe('D:\\dh\\worktrees\\abc\\worktree');
   });
 
   it('names the CLI’s worktrees with their lock (F18: EnterWorktree leaves them locked)', () => {
     const path = 'C:\\src\\repo\\.claude\\worktrees\\v1wt';
-    const html = render(CliWorktrees, {
-      props: { items: [{ path, branch: 'worktree-v1wt', locked: true }] },
-    }).body;
-    expect(html).toContain(path);
-    expect(html).toContain('worktree-v1wt');
-    expect(html).toMatch(/locked\s*<\/span>/u);
-    const open = render(CliWorktrees, { props: { items: [{ path, branch: null, locked: false }] } }).body;
-    expect(open).not.toMatch(/locked\s*<\/span>/u);
+    const worktree: WorktreeRef = {
+      path,
+      name: 'v1wt',
+      branch: 'worktree-v1wt',
+      oid: null,
+      main: false,
+      shown: false,
+      locked: true,
+      missing: false,
+      origin: 'cli',
+      repo: null,
+      worktreeId: null,
+      chats: [],
+    };
+    const html = (w: WorktreeRef) =>
+      render(RefRow, {
+        props: {
+          id: undefined,
+          row: { kind: 'worktree', key: `worktree ${path}`, label: 'worktree-v1wt', worktree: w },
+          selected: false,
+          cursor: false,
+          onclick: () => {},
+          ondblclick: () => {},
+        },
+      }).body;
+    const lock = `aria-label="${i18n.t('git.ref.locked')}"`;
+    expect(html(worktree)).toContain('worktree-v1wt');
+    expect(html(worktree)).toContain(lock);
+    expect(html({ ...worktree, locked: false })).not.toContain(lock);
   });
 
   it('has words for every check the core reports, and for its problems', () => {
@@ -242,12 +262,12 @@ describe('WorktreesStore (W2-11)', () => {
     const onStarted = vi.fn();
     await store.begin(request({ onStarted }));
     expect(store.create?.plan?.branch).toBe('monolith/cedar-3f2');
-    expect(store.create?.base).toBe('main');
+    expect(store.create?.plan?.defaultBase).toBe('main');
     // Nothing is created or started before the click.
     expect(rt.worktrees.create).not.toHaveBeenCalled();
     expect(d.start).not.toHaveBeenCalled();
-    expect(await store.confirmCreate()).toBe(true);
-    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'monolith/cedar-3f2');
+    expect(await store.confirmCreate(NEW, 'main')).toBe(true);
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', null, NEW, 'main');
     expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
     expect(store.create).toBeNull();
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
@@ -262,14 +282,14 @@ describe('WorktreesStore (W2-11)', () => {
     const d = deps();
     const store = new WorktreesStore(() => rt, d);
     await store.begin(request());
-    expect(store.canCreate()).toBe(false);
-    expect(await store.confirmCreate()).toBe(false);
+    expect(store.create?.plan?.trusted).toBe(false);
+    expect(await store.confirmCreate(NEW, 'main')).toBe(false);
     expect(rt.worktrees.create).not.toHaveBeenCalled();
     store.reviewTrust();
     expect(d.askTrust).toHaveBeenCalledWith('p1', 'worktree', expect.any(Function));
     const resume = d.askTrust.mock.calls[0]?.[2] as () => Promise<void>;
     await resume();
-    expect(store.canCreate()).toBe(true);
+    expect(store.create?.plan?.trusted).toBe(true);
     expect(store.create?.plan?.name).toBe('oak-001');
   });
 
@@ -279,7 +299,7 @@ describe('WorktreesStore (W2-11)', () => {
     d.start.mockResolvedValueOnce(null);
     const store = new WorktreesStore(() => rt, d);
     await store.begin(request());
-    await store.confirmCreate();
+    await store.confirmCreate(NEW, 'main');
     expect(store.homeOf('p1').ready).toBe('w1');
     await store.begin(request());
     expect(store.create).toBeNull();
@@ -293,7 +313,7 @@ describe('WorktreesStore (W2-11)', () => {
     const d = deps();
     const store = new WorktreesStore(() => rt, d);
     await store.begin(request());
-    expect(await store.confirmCreate()).toBe(false);
+    expect(await store.confirmCreate(NEW, 'main')).toBe(false);
     expect(store.create?.error?.code).toBe('trustRequired');
     expect(d.start).not.toHaveBeenCalled();
   });
@@ -306,7 +326,7 @@ describe('WorktreesStore (W2-11)', () => {
     const rt = worktreeRuntime({ remove });
     const d = deps();
     const store = new WorktreesStore(() => rt, d);
-    await store.openRemoval('w1');
+    await store.openRemoval({ worktreeId: 'w1' });
     expect(store.removal?.check?.needsConfirm).toEqual(['outsideSessions']);
     expect(store.canRemove()).toBe(false);
     expect(await store.confirmRemove()).toBe(false);
@@ -320,6 +340,38 @@ describe('WorktreesStore (W2-11)', () => {
     expect(await store.confirmRemove()).toBe(true);
     expect(store.removal).toBeNull();
     expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('monolith/cedar-3f2'));
+  });
+
+  it('a worktree Monolith did not make is checked and removed through Git, with the ticks', async () => {
+    const rt = worktreeRuntime();
+    const store = new WorktreesStore(() => rt, deps());
+    const fresh = removal([check('changes', 'blocks', 1, ['a.rs']), check('outsideSessions', 'unknown')]);
+    const listed = {
+      check: vi.fn(async () => ok(removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]))),
+      remove: vi
+        .fn<NonNullable<WorktreesStore['listed']>['remove']>()
+        .mockResolvedValueOnce(ok(fresh))
+        .mockResolvedValueOnce(ok(null)),
+    };
+    const target = { repoId: 'r1', path: 'C:\\src\\repo-wt' };
+    // Without Git's side nothing is checked.
+    await store.openRemoval(target);
+    expect(store.removal?.error?.code).toBe('gone');
+    store.listed = listed;
+    await store.openRemoval(target);
+    expect(listed.check).toHaveBeenCalledWith('r1', target.path);
+    store.toggleConfirm('outsideSessions');
+    // Git found other checks: they show, and nothing more happens until the next click.
+    expect(await store.confirmRemove()).toBe(false);
+    expect(listed.remove).toHaveBeenCalledWith('r1', target.path, ['outsideSessions']);
+    expect(store.removal?.check).toBe(fresh);
+    expect(store.canRemove()).toBe(false);
+    const shown = store.removal;
+    if (!shown) throw new Error('the dialog closed');
+    store.removal = { ...shown, check: { ...fresh, checks: [], canRemove: true, needsConfirm: [] } };
+    expect(await store.confirmRemove()).toBe(true);
+    expect(store.removal).toBeNull();
+    expect(rt.worktrees.remove).not.toHaveBeenCalled();
   });
 
   it('knows a removed worktree, whose chats offer no resume', () => {
@@ -392,9 +444,9 @@ describe('the worktree dev mocks (W2-11)', () => {
     expect(row?.session.worktreeId).toBe('wt-mock1');
     expect(w.gate('wt-mock1')).toBeNull();
     expect(w.gate('wt-new')).toMatchObject({ error: { code: 'trustRequired' } });
-    const plan = await w.runtime().worktrees.plan('mockp1');
+    const plan = await w.runtime().worktrees.plan('mockp1', null);
     expect(plan).toMatchObject({ status: 'ok', data: { hooks: [{ name: 'post-checkout' }], trusted: true } });
-    const other = await w.runtime().worktrees.plan('mockp2');
+    const other = await w.runtime().worktrees.plan('mockp2', null);
     expect(other).toMatchObject({ status: 'ok', data: { problem: 'notARepository' } });
     // No worktree flag: no worktree chat.
     expect(world('demo').chats.some((c) => c.worktreeId)).toBe(false);
@@ -402,7 +454,9 @@ describe('the worktree dev mocks (W2-11)', () => {
 
   it('refuse a create before the project trust and a dirty removal', async () => {
     const untrusted = world('worktree', 'worktree-untrusted').runtime();
-    expect(await untrusted.worktrees.create('mockp1', 'main', 'aspen-41c')).toMatchObject({
+    expect(
+      await untrusted.worktrees.create('mockp1', null, { kind: 'new', name: 'aspen-41c' }, 'main'),
+    ).toMatchObject({
       error: { code: 'trustRequired' },
     });
     const dirty = world('worktree', 'worktree-dirty').runtime();

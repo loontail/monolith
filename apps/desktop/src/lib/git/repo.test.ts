@@ -1,0 +1,238 @@
+// What a checkout's state does with the core's answers (docs/design/redesign/git.md 2.1, 2.4, 2.9, 5.2,
+// 6.6): staging shows at once and is taken back on a refusal, reads come together, a watch waits for
+// Monolith's own operation, the message is kept, and a worktree's chat shows its worktree (G9).
+
+import { describe, expect, it } from 'vitest';
+import type { GitApi, GitResult, OpResult, RepoDetail } from './api';
+import { change, fakeGitApi, ok, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import { GitOps } from './ops.svelte';
+import { GitProjects } from './projects.svelte';
+import { RepoState } from './repo.svelte';
+import { GitStorage } from './storage';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const memory = () => {
+  const data = new Map<string, string>();
+  return new GitStorage({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
+};
+const later = <T>() => {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+function repoWith(api: Partial<GitApi>, storage = memory()): RepoState {
+  const full = fakeGitApi(api);
+  return new RepoState(repoView(), { api: full, ops: new GitOps({ api: full }), storage });
+}
+
+const FILES = [change('a.rs'), change('b.rs'), change('c.rs', { group: 'staged' })];
+const names = (list: readonly { path: string }[]) => list.map((e) => e.path);
+
+describe('staging shows at once', () => {
+  it('moves the rows before the core answers, then shows what it says', async () => {
+    const answer = later<GitResult<OpResult>>();
+    let detail = repoDetail({ files: FILES });
+    const repo = repoWith({ gitRepo: () => ok(detail), gitOp: () => answer.promise });
+    await repo.refresh();
+    repo.stage(['a.rs']);
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    expect(names(repo.groups.changes)).toEqual(['b.rs']);
+    detail = repoDetail({ files: [change('a.rs', { group: 'staged' }), ...FILES.slice(1)] });
+    answer.resolve({ status: 'ok', data: { kind: 'done', detail, refsMoved: false, note: null } });
+    await settle();
+    expect(names(repo.groups.staged)).toEqual(['a.rs', 'c.rs']);
+    expect(repo.failure).toBeNull();
+  });
+
+  it('takes the move back when git refuses it, and says why', async () => {
+    const repo = repoWith({
+      gitRepo: () => ok(repoDetail({ files: FILES })),
+      gitOp: () =>
+        ok<OpResult>({
+          kind: 'failed',
+          failure: { code: 'indexLocked', subject: null, files: [], line: '', output: false, op: 1 },
+          detail: null,
+        }),
+    });
+    await repo.refresh();
+    repo.stageAll();
+    expect(names(repo.groups.changes)).toEqual([]);
+    await settle();
+    await settle();
+    expect(names(repo.groups.changes)).toEqual(['a.rs', 'b.rs']);
+    expect(repo.failure?.failure.code).toBe('indexLocked');
+    expect(repo.strip?.kind).toBe('failed');
+  });
+
+  it('commits only after what was staged a moment ago is in the index', async () => {
+    const order: string[] = [];
+    const staged = later<GitResult<OpResult>>();
+    const detail = repoDetail({ files: FILES });
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: (_id, op) => {
+        order.push(op.op);
+        return op.op === 'stage'
+          ? staged.promise
+          : ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null });
+      },
+    });
+    await repo.refresh();
+    repo.draft = 'Clamp terminal resize';
+    repo.stage(['a.rs']);
+    const committing = repo.commit();
+    await settle();
+    expect(order).toEqual(['stage']);
+    staged.resolve({ status: 'ok', data: { kind: 'done', detail, refsMoved: false, note: null } });
+    await committing;
+    expect(order).toEqual(['stage', 'commit']);
+    expect(repo.draft).toBe('');
+  });
+});
+
+describe('reads', () => {
+  it('runs one of a kind and lets one more wait, however many ask', async () => {
+    let reads = 0;
+    const first = later<GitResult<RepoDetail>>();
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        return reads === 1 ? first.promise : ok(repoDetail());
+      },
+    });
+    const stop = repo.look('panel');
+    for (let i = 0; i < 20; i++) repo.changed(['workTree', 'index']);
+    first.resolve({ status: 'ok', data: repoDetail() });
+    await settle();
+    await settle();
+    expect(reads).toBe(2);
+    stop();
+  });
+
+  it('holds what a watch says while its own operation runs, and reads once after it', async () => {
+    let reads = 0;
+    const op = later<GitResult<OpResult>>();
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        return ok(repoDetail());
+      },
+      gitOp: () => op.promise,
+    });
+    const stop = repo.look('panel');
+    await settle();
+    reads = 0;
+    const pulling = repo.act({ op: 'pull' });
+    await settle();
+    for (let i = 0; i < 5; i++) repo.changed(['workTree']);
+    await settle();
+    expect(reads).toBe(0);
+    op.resolve({
+      status: 'ok',
+      data: {
+        kind: 'failed',
+        failure: { code: 'behind', subject: null, files: [], line: '', output: false, op: 1 },
+        detail: null,
+      },
+    });
+    await pulling;
+    await settle();
+    expect(reads).toBe(1);
+    stop();
+  });
+
+  it('does not read what nobody looks at, and reads it when a view comes', async () => {
+    let reads = 0;
+    const repo = repoWith({
+      gitRepo: () => {
+        reads++;
+        return ok(repoDetail());
+      },
+    });
+    repo.changed(['workTree']);
+    await settle();
+    expect(reads).toBe(0);
+    const stop = repo.look('panel');
+    await settle();
+    expect(reads).toBe(1);
+    stop();
+  });
+});
+
+describe('the message', () => {
+  it('is kept per checkout and comes back', () => {
+    const storage = memory();
+    const repo = repoWith({}, storage);
+    repo.draft = 'Update the README';
+    expect(repoWith({}, storage).draft).toBe('Update the README');
+  });
+
+  it('Amend puts the last message into an empty box, and the box back as it was', async () => {
+    const repo = repoWith({ gitRepo: () => ok(repoDetail({ headMessage: 'Clamp terminal resize' })) });
+    await repo.refresh();
+    repo.amend = true;
+    expect(repo.draft).toBe('Clamp terminal resize');
+    repo.amend = false;
+    expect(repo.draft).toBe('');
+    // What was typed stays.
+    repo.draft = 'Mine';
+    repo.amend = true;
+    expect(repo.draft).toBe('Mine');
+  });
+
+  it('Undo puts the message of a commit back, and Redo takes it again', async () => {
+    let detail = repoDetail({
+      undo: { kind: 'commit', label: 'Clamp' },
+      headMessage: 'Clamp terminal resize',
+    });
+    const repo = repoWith({
+      gitRepo: () => ok(detail),
+      gitOp: () => ok<OpResult>({ kind: 'done', detail, refsMoved: true, note: null }),
+    });
+    await repo.refresh();
+    await repo.undo();
+    expect(repo.draft).toBe('Clamp terminal resize');
+    detail = repoDetail({ redo: { kind: 'commit', label: 'Clamp' } });
+    repo.take(detail);
+    await repo.redo();
+    expect(repo.draft).toBe('');
+  });
+
+  it('Commit waits for a message and something staged', async () => {
+    const repo = repoWith({ gitRepo: () => ok(repoDetail({ files: [change('a.rs')] })) });
+    await repo.refresh();
+    repo.draft = 'Something';
+    expect(repo.canCommit).toBe(false);
+    repo.amend = true;
+    expect(repo.canCommit).toBe(true);
+  });
+});
+
+describe('a chat in a worktree (G9)', () => {
+  it('shows its worktree in the panel, and the project its own repository', async () => {
+    const tree = repoView({
+      id: 'wt',
+      key: 'c:\\src\\atlas-wt\\.git',
+      name: 'git-hunks',
+      path: 'C:\\src\\atlas-wt',
+      kind: 'worktree',
+      worktree: { origin: 'monolith', worktreeId: 'w1', chats: [], locked: false },
+    });
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({ gitRepos: () => ok(repoList({ repos: [repoView(), tree] })) }),
+    });
+    await projects.ensure('p1');
+    const chat = { session: { id: 's1', projectId: 'p1', worktreeId: 'w1' } } as never;
+    expect(projects.view('p1', 'panel', chat)?.id).toBe('wt');
+    expect(projects.view('p1', 'panel', null)?.id).toBe(REPO_ID);
+    expect(projects.view('p1', 'tab')?.id).toBe(REPO_ID);
+    // Picked in that chat's panel: the project's repository instead, for that chat only.
+    projects.pick('p1', REPO_ID, chat);
+    expect(projects.view('p1', 'panel', chat)?.id).toBe(REPO_ID);
+    projects.pick('p1', 'wt', chat);
+    expect(projects.view('p1', 'panel', chat)?.id).toBe('wt');
+  });
+});

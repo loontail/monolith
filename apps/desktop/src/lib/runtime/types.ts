@@ -120,6 +120,7 @@ export type WorktreeBase = BaseOption_Serialize;
 /** A worktree the CLI made itself (its `worktrees` folder): listed, never touched. */
 export type ForeignWorktree = ForeignWorktree_Serialize;
 export type WorktreeCreated = WorktreeCreated_Serialize;
+export type { WorktreeBranch } from '$lib/ipc/bindings';
 /** The BG-56 checks before "Remove worktree…". */
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;

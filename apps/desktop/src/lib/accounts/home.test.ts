@@ -4,7 +4,7 @@
 // "warn" folder rule shows the contradiction line.
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rowSignIn } from '$lib/accounts/model';
 import Composer from '$lib/components/Composer.svelte';
 import Home from '$lib/components/Home.svelte';
@@ -29,6 +29,7 @@ describe('the home account chip (profiles.md 3.2)', () => {
   afterEach(() => {
     sessions.home.accountPick = null;
     sessions.home.keptPick = null;
+    vi.restoreAllMocks();
   });
 
   it('names the chosen account and why', () => {
@@ -39,16 +40,18 @@ describe('the home account chip (profiles.md 3.2)', () => {
   });
 
   it('a pick is this draft’s only: it never writes the global default', async () => {
+    const spy = vi.spyOn(settings, 'set');
     const before = settings.defaultProfile;
     sessions.home.pickAccount('mockhome');
     const html = show(Composer);
     expect(chipLabel(html)).toBe('Account: Personal, Picked for this chat');
     expect(settings.defaultProfile).toBe(before);
+    expect(spy).not.toHaveBeenCalled();
     // The draft's start ends the pick; the next draft resolves again.
     const request = sessions.home.draftRequest('mockp1', 'mockhome', 'default');
     request.onStarted?.('s-new');
     expect(sessions.home.accountPick).toBeNull();
-    expect(settings.defaultProfile).toBe(before);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it('starts in the mode of Settings, General, until the draft has its own', async () => {
@@ -115,9 +118,10 @@ describe('honest accounts (profiles.md T2-T4)', () => {
     expect(app.profiles.some((p) => p.id === 'mockgone')).toBe(true);
     expect(accounts.live.map((v) => v.profile.id)).not.toContain('mockgone');
     expect(accounts.defaultView('mockgone')?.profile.id).toBe('mockwork');
+    const before = settings.defaultProfile;
     await settings.set('ui.defaultProfile', 'mockgone');
     expect(show(Composer)).not.toContain(views.find((v) => v.profile.id === 'mockgone')?.profile.label);
-    await settings.set('ui.defaultProfile', null);
+    await settings.set('ui.defaultProfile', before);
   });
 
   it('reads an expired or signed-out account as "Sign in", from the live view', () => {

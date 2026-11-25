@@ -17,6 +17,7 @@
     value,
     mono = false,
     disabled = false,
+    tight = false,
     class: className,
     children,
     ...rest
@@ -38,7 +39,7 @@
   {:else if Icon}
     <Icon size={16} class="shrink-0" />
   {/if}
-  <span class="grid min-w-0 flex-1">
+  <span class={cn('grid min-w-0 flex-1', tight && 'leading-[1.4]')}>
     <span id="{id}-label" class={cn('truncate', mono && 'mono')} use:fullText>{label}</span>
     {#if detail}
       <!-- Why it was not done is read out when it comes. -->

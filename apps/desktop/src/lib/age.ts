@@ -1,0 +1,52 @@
+// How long ago something was, in as few letters as a column of a list has (docs/design/redesign/
+// git.md 2.0): the graph, the refs, stashes and Blame say it the same way.
+
+import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+/** The mean length of a month and of a year. */
+const MONTH = 30.4375 * DAY;
+const YEAR = 365.25 * DAY;
+
+/** [up to this long, the length of its unit, its words]: days up to 13, weeks up to 8. */
+const STEPS: readonly (readonly [until: number, unit: number, words: MessageKey])[] = [
+  [HOUR, MINUTE, 'git.age.minutes'],
+  [DAY, HOUR, 'git.age.hours'],
+  [14 * DAY, DAY, 'git.age.days'],
+  [9 * WEEK, WEEK, 'git.age.weeks'],
+  [24 * MONTH, MONTH, 'git.age.months'],
+];
+
+/** "now", "12 min", "3 h", "3 d", "5 w", "4 mo", "2 y"; what lies ahead is now. */
+export function shortAge(at: number, now: number): string {
+  const ms = now - at;
+  if (!(ms >= MINUTE)) return i18n.t('git.age.now');
+  const step = STEPS.find(([until]) => ms < until);
+  const n = Math.floor(ms / (step?.[1] ?? YEAR));
+  return i18n.t(step?.[2] ?? 'git.age.years', { n });
+}
+
+/** "12 min ago", "now". */
+export function longAge(at: number, now: number): string {
+  const age = shortAge(at, now);
+  return now - at >= MINUTE ? i18n.t('git.age.ago', { age }) : age;
+}
+
+const full = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZoneName: 'short',
+});
+
+/** The local date, time and zone. */
+export function fullTime(at: number): string {
+  return full.format(at);
+}

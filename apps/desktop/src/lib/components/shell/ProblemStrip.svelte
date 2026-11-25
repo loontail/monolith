@@ -6,55 +6,31 @@
   import { Button, Strip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, cli, settings } from '$lib/stores';
+  import { app, problems } from '$lib/stores';
   import { openLogs } from './actions';
   import { readAgain } from './start';
 
   const t = i18n.t;
 
-  interface Problem {
-    id: string;
-    text: string;
-    action: 'logs' | 'again' | null;
-  }
-
   const closed = new SvelteSet<string>();
 
-  let problems = $derived.by((): Problem[] => {
-    const list: Problem[] = [];
-    const codes = new Set(app.warnings.map((w) => w.code));
-    if (app.unreachable)
-      list.push({ id: 'unreachable', text: t('warning.backendUnavailable'), action: 'again' });
-    if (codes.has('storageFailed'))
-      list.push({ id: 'storage', text: t('warning.storageFailed'), action: 'logs' });
-    else if (cli.runtime?.warnings.some((w) => w.code === 'databaseUnavailable'))
-      list.push({ id: 'database', text: t('warning.runtime.databaseUnavailable'), action: 'logs' });
-    else if (codes.has('settingsNotSaved'))
-      list.push({ id: 'memory', text: t('warning.settingsNotSaved'), action: null });
-    for (const [key, message] of settings.failed)
-      list.push({
-        id: `setting:${key}:${message}`,
-        text: t('warning.saveFailed', { message }),
-        action: null,
-      });
-    return list.filter((problem) => !closed.has(problem.id));
-  });
+  let shown = $derived(problems.of('strip').filter((problem) => !closed.has(problem.id)));
 </script>
 
-{#each problems as problem (problem.id)}
+{#each shown as problem (problem.id)}
   <Strip
     icon={TriangleAlert}
     tone="attention"
     onclose={() => closed.add(problem.id)}
     data-problem={problem.id}
   >
-    {problem.text}
+    {t(problem.text, problem.params)}
     {#snippet actions()}
       {#if problem.action === 'logs'}
         <Button size="strip" variant="quiet" onclick={() => void openLogs()}>
           {t('shell.command.openLogs')}
         </Button>
-      {:else if problem.action === 'again'}
+      {:else if problem.id === 'unreachable'}
         <Button size="strip" variant="quiet" busy={app.loading} onclick={() => void readAgain()}>
           {t('ui.tryAgain')}
         </Button>

@@ -544,13 +544,8 @@ pub struct CliInfo {
 #[tauri::command]
 #[specta::specta]
 pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandError> {
-    Ok(cli_info(&rt).await)
-}
-
-/// What [`cli_status`] says (also for Settings, About: programs.rs).
-pub(crate) async fn cli_info(rt: &Runtime) -> CliInfo {
     let s = rt.adapter.cli_status().await;
-    CliInfo {
+    Ok(CliInfo {
         selected: s.selected.map(|p| p.display().to_string()),
         version: s.version,
         gate: s.gate,
@@ -560,7 +555,7 @@ pub(crate) async fn cli_info(rt: &Runtime) -> CliInfo {
         override_active: s.override_active,
         thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
         verified_version: monolith_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
-    }
+    })
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]

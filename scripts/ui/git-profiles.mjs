@@ -1,0 +1,532 @@
+// Scenes of Git profiles (docs/design/redesign/git-profiles.md 2.1-2.4, 5.3): Settings › Git profiles,
+// Connect a host and the profile of a commit as the reference draws them, every state of their tables,
+// and walks with the keys.
+
+import { mock, pause, ref } from "./lib.mjs";
+
+// ---- What the faces measure, as the reference does ----
+
+const PAGE = {
+  "the list of profiles": { at: '[data-measure="master-list"]', w: 224 },
+  "a profile row": {
+    at: '[data-measure="master-row"]',
+    w: 203,
+    h: 48,
+    radius: 6,
+  },
+  "a card of the profile": {
+    at: "[data-settings-page] [data-card]",
+    w: 530,
+    radius: 8,
+  },
+  "the ring of the head": {
+    at: "[data-detail-head] [data-identity]",
+    w: 44,
+    h: 44,
+  },
+  "a ring of the list": {
+    at: '[data-measure="master-row"] [data-identity]',
+    w: 28,
+    h: 28,
+  },
+  "a host row": {
+    at: '[data-card] > [data-measure="host-row"]:first-child',
+    w: 528,
+    h: 59,
+  },
+  "a host badge": {
+    at: '[data-measure="host-row"] [data-letters]',
+    w: 26,
+    h: 26,
+    radius: 7,
+  },
+};
+const DIALOG = {
+  "the dialog": {
+    at: '[role="dialog"][data-connect-host]',
+    w: 520,
+    h: 364,
+    radius: 14,
+  },
+  "a tile": {
+    at: '[data-measure="host-tiles"] [role="radio"]',
+    h: 48,
+    radius: 8,
+  },
+};
+const PICKER = {
+  "identity-chip": { h: 26, radius: 8 },
+  "the ring of the chip": {
+    at: '[data-measure="identity-chip"] [data-identity]',
+    w: 20,
+    h: 20,
+  },
+  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 12 },
+  "a profile of the menu": {
+    at: '[data-overlay="menu"] [role="menuitemradio"]',
+    h: 57,
+    radius: 6,
+  },
+  "a ring of the menu": {
+    at: '[data-overlay="menu"] [role="menuitemradio"] [data-identity]',
+    w: 28,
+    h: 28,
+  },
+};
+
+// ---- Helpers ----
+
+/** Settings over the working chat at Git profiles. */
+const SETTINGS = "ref,open:working,tabs:git=atlas,settings:gitProfiles";
+/** The Git tab of atlas. */
+const GIT = "ref,open:working,tabs:git=atlas";
+
+const page = (p) => p.locator("[data-settings-page]");
+const ready = async (p) => {
+  await page(p).locator("[data-detail-head]").waitFor({ timeout: 10_000 });
+  await pause(p, 300);
+};
+const profile = async (p, name) => {
+  await p
+    .locator("[data-settings]")
+    .getByRole("tab", { name, exact: true })
+    .click();
+  await pause(p, 300);
+};
+const hostRow = (p, address) =>
+  page(p).locator("[data-host-row]").filter({ hasText: address }).first();
+const openHost = async (p, address) => {
+  await hostRow(p, address).click();
+  await pause(p, 600);
+};
+const connect = async (p, kind) => {
+  await page(p)
+    .getByRole("button", { name: "Connect a host", exact: true })
+    .click();
+  await p.locator("[data-connect-host]").waitFor();
+  await pause(p, 200);
+  if (kind)
+    await p
+      .locator('[data-measure="host-tiles"]')
+      .getByRole("radio", { name: kind })
+      .click();
+  await pause(p, 300);
+};
+const signIn = async (p) => {
+  await p.locator("[data-connect-primary]").click();
+  await pause(p, 900);
+};
+const settled = async (p) => {
+  await p
+    .locator("[data-git-rows] [data-git-row]")
+    .nth(3)
+    .waitFor({ timeout: 10_000 });
+  await pause(p, 300);
+};
+/** The Git tab with the reference's message, as GT-2 draws it. */
+const drafted = async (p) => {
+  await settled(p);
+  const box = p.locator('[data-git-pane="tab"] textarea[data-git-message]');
+  await box.fill("Update the README");
+  await box.blur();
+  await pause(p, 200);
+};
+const chip = (p) =>
+  p.locator('[data-git-pane="tab"] [data-measure="identity-chip"]');
+const openMenu = async (p) => {
+  await chip(p).click();
+  await p.locator('[data-overlay="menu"]').waitFor();
+  await pause(p, 400);
+};
+/** Throws unless `check` in the page says true. */
+const expectThat = async (p, what, check, arg) => {
+  const said = await p.evaluate(check, arg);
+  if (said !== true) throw new Error(`${what}: ${said}`);
+};
+const focused = (p) =>
+  p.evaluate(() => {
+    const el = document.activeElement;
+    return (
+      el?.getAttribute("aria-label") ||
+      el?.textContent?.trim().replace(/\s+/gu, " ") ||
+      el?.tagName ||
+      ""
+    );
+  });
+const press = async (p, ...keys) => {
+  for (const key of keys) {
+    await p.keyboard.press(key);
+    await pause(p, 150);
+  }
+};
+
+export const scenes = {
+  // ---- The reference ----
+  ...ref("sgp", { run: ready, sizes: PAGE }),
+  ...ref("shost", {
+    run: async (p) => {
+      await ready(p);
+      await connect(p, "GitLab");
+    },
+    sizes: DIALOG,
+  }),
+  ...ref("gitm", {
+    run: async (p) => {
+      await drafted(p);
+      await openMenu(p);
+    },
+    sizes: PICKER,
+  }),
+
+  // ---- Settings › Git profiles: the states of 2.1 ----
+  "sgp-open": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await openHost(p, "github.com");
+  }),
+  "sgp-open-ssh-free": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await openHost(p, "gitlab.work.example");
+  }),
+  "sgp-empty": mock(`${SETTINGS},git-profiles-empty`, (p) => pause(p, 800)),
+  "sgp-import": mock(`${SETTINGS},git-profiles-import`, (p) => pause(p, 800)),
+  "sgp-loading": mock(`${SETTINGS},git-profiles-slow`, (p) => pause(p, 800)),
+  "sgp-failed": mock(`${SETTINGS},git-profiles-failed`, (p) => pause(p, 800)),
+  "sgp-nogit": mock(`${SETTINGS},git-profiles-nogit`, ready),
+  "sgp-pending": mock(`${SETTINGS},git-profiles-pending`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p).locator('[data-pending-repo="infra"]').hover();
+    await pause(p, 700);
+  }),
+  "sgp-signedout": mock(`${SETTINGS},git-profiles-signedout`, ready),
+  "sgp-checking": mock(`${SETTINGS},git-profiles-checking`, async (p) => {
+    await ready(p);
+    await hostRow(p, "github.com").click();
+    await pause(p, 400);
+  }),
+  "sgp-full": mock(`${SETTINGS},git-profiles-full`, async (p) => {
+    await ready(p);
+    await expectThat(
+      p,
+      "no New profile at twenty",
+      () => !document.querySelector("[data-master-add]") || "it is there",
+    );
+  }),
+  "sgp-nohosts": mock(`${SETTINGS},git-profiles-nohosts`, ready),
+  "sgp-edit-email": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await page(p).locator('[data-setting-row="git-profile-email"]').click();
+    await p.keyboard.type("sam at home");
+    await press(p, "Enter");
+    await pause(p, 300);
+  }),
+  "sgp-saving-name": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await page(p).locator('[data-setting-row="git-profile-name"]').click();
+    await p.keyboard.type("Samuel Reed");
+    await p.keyboard.press("Enter");
+    await pause(p, 80);
+  }),
+  "sgp-rename": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await page(p).getByRole("button", { name: "Rename, remove" }).click();
+    await p.getByRole("menuitem", { name: "Rename" }).click();
+    await pause(p, 300);
+  }),
+  "sgp-new": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await p.locator("[data-master-add]").click();
+    await pause(p, 400);
+  }),
+  "sgp-new-invalid": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await p.locator("[data-master-add]").click();
+    await pause(p, 300);
+    await p
+      .locator(
+        '[data-new-profile="email"] input, input[data-new-profile="email"]',
+      )
+      .first()
+      .fill("nobody");
+    await p.getByRole("button", { name: "Create", exact: true }).click();
+    await pause(p, 300);
+  }),
+  "sgp-new-made": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await p.locator("[data-master-add]").click();
+    await pause(p, 300);
+    await p.keyboard.type("Client");
+    await press(p, "Enter");
+    await pause(p, 500);
+    await expectThat(
+      p,
+      "the new profile is shown",
+      () =>
+        document.querySelector("[data-detail-head] h3")?.textContent ===
+          "Client" || "another one is",
+    );
+  }),
+  "sgp-remove": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p).getByRole("button", { name: "Rename, remove" }).click();
+    await p.getByRole("menuitem", { name: "Remove…" }).click();
+    await pause(p, 500);
+  }),
+  "sgp-disconnect": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await openHost(p, "github.work.example");
+    await page(p)
+      .getByRole("button", { name: "Disconnect", exact: true })
+      .click();
+    await pause(p, 400);
+  }),
+  "sgp-commit-email": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await openHost(p, "github.com");
+    await page(p)
+      .getByRole("button", { name: /^Commit email/u })
+      .click();
+    await pause(p, 400);
+  }),
+  "sgp-signing": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing"] [role="switch"]')
+      .click();
+    await pause(p, 600);
+  }),
+  "sgp-sign-failed": mock(`${SETTINGS},git-sign-failed`, async (p) => {
+    await ready(p);
+    await profile(p, "Work");
+    await page(p)
+      .locator('[data-setting-row="git-profile-signing"] [role="switch"]')
+      .click();
+    await pause(p, 500);
+    await p.getByRole("menuitemradio", { name: /id_ed25519_work/u }).click();
+    await pause(p, 600);
+  }),
+  "sgp-keys": mock(SETTINGS, async (p) => {
+    await ready(p);
+    // The list is one stop: arrows choose, Enter goes into the page.
+    await p
+      .locator('[data-measure="master-row"][aria-selected="true"]')
+      .focus();
+    await press(p, "ArrowDown");
+    if (!(await focused(p)).includes("Work"))
+      throw new Error(`Down chose ${await focused(p)}`);
+    await press(p, "F2");
+    await expectThat(
+      p,
+      "F2 renames",
+      () => document.activeElement?.tagName === "INPUT" || "no field",
+    );
+    await press(p, "Escape");
+    // Esc in the page hands the focus to the window's menu (AS-1); back into the list.
+    await p
+      .locator('[data-measure="master-row"][aria-selected="true"]')
+      .focus();
+    await press(p, "ArrowUp");
+    // Right goes into the page: its first stop is the head's menu, the next is Name.
+    await press(p, "ArrowRight");
+    if ((await focused(p)) !== "Rename, remove")
+      throw new Error(`Right went to ${await focused(p)}`);
+    await press(p, "Tab");
+    await press(p, "Enter");
+    await expectThat(
+      p,
+      "Enter on Name edits it",
+      () =>
+        document.activeElement?.tagName === "INPUT" ||
+        `focus on ${document.activeElement?.outerHTML.slice(0, 120)}`,
+    );
+    await press(p, "Escape");
+  }),
+
+  // ---- Connect a host: the states of 2.2 ----
+  "shost-browser": mock(`${SETTINGS},git-host-browser`, async (p) => {
+    await ready(p);
+    await connect(p, "Bitbucket");
+    await signIn(p);
+  }),
+  "shost-window": mock(`${SETTINGS},git-host-window`, async (p) => {
+    await ready(p);
+    await connect(p, "Bitbucket");
+    await signIn(p);
+  }),
+  "shost-code": mock(`${SETTINGS},git-host-code`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await signIn(p);
+  }),
+  "shost-account": mock(`${SETTINGS},git-host-account`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "Bitbucket");
+    await signIn(p);
+  }),
+  "shost-hostkey": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await connect(p, "Other, over SSH");
+    await p.locator("[data-host-address]").fill("git@git.example.com");
+    await pause(p, 300);
+    await signIn(p);
+  }),
+  "shost-changed": mock(`${SETTINGS},git-host-changed`, async (p) => {
+    await ready(p);
+    await connect(p, "Other, over SSH");
+    await p.locator("[data-host-address]").fill("git@git.example.com");
+    await pause(p, 300);
+    await signIn(p);
+  }),
+  "shost-other": mock(`${SETTINGS},git-host-other`, async (p) => {
+    await ready(p);
+    await openHost(p, "github.com");
+    await page(p)
+      .getByRole("button", { name: "Sign in again", exact: true })
+      .click();
+    await pause(p, 300);
+    await signIn(p);
+  }),
+  "shost-failed": mock(`${SETTINGS},git-host-failed`, async (p) => {
+    await ready(p);
+    await connect(p, "Bitbucket");
+    await signIn(p);
+  }),
+  "shost-token": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "Gitea, Forgejo");
+    await p.locator("[data-host-address]").fill("codeberg.org");
+    await pause(p, 300);
+    await p.getByRole("button", { name: /^Sign in with/u }).click();
+    await p.getByRole("menuitemradio", { name: "Access token" }).click();
+    await pause(p, 300);
+  }),
+  "shost-invalid": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await connect(p, "Gitea, Forgejo");
+    await p.locator("[data-host-address]").fill("http://git.example.com");
+    await pause(p, 300);
+  }),
+  "shost-again": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await openHost(p, "github.com");
+    await page(p)
+      .getByRole("button", { name: "Sign in again", exact: true })
+      .click();
+    await pause(p, 400);
+  }),
+  "shost-done": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await connect(p, "Bitbucket");
+    await signIn(p);
+    await pause(p, 1500);
+    await expectThat(p, "the new host has the focus", () =>
+      document.activeElement
+        ?.closest("[data-host-row]")
+        ?.textContent?.includes("bitbucket.org")
+        ? true
+        : `focus on ${document.activeElement?.textContent}`,
+    );
+  }),
+  "shost-keys": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await connect(p);
+    // The grid is one stop: arrows move in it.
+    await press(p, "ArrowRight");
+    await expectThat(p, "Right chose the next tile", () =>
+      document.activeElement?.textContent?.includes("Gitea")
+        ? true
+        : document.activeElement?.textContent,
+    );
+    await press(p, "Escape");
+    await expectThat(
+      p,
+      "Esc closed it",
+      () => !document.querySelector("[data-connect-host]") || "still open",
+    );
+  }),
+
+  // ---- The profile of a commit: the states of 2.3 and 2.4 ----
+  "gitm-own": mock(`${GIT},git-identity-own`, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+  }),
+  "gitm-none": mock(`${GIT},git-identity-none`, drafted),
+  "gitm-drift": mock(`${GIT},git-identity-drift`, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+  }),
+  "gitm-signin": mock(`${GIT},git-repos`, async (p) => {
+    await settled(p);
+    await p.locator("[data-git-tab] [data-git-repository]").click();
+    await p.getByRole("menuitemradio", { name: /infra/u }).click();
+    await pause(p, 600);
+    await openMenu(p);
+  }),
+  "gitm-pick": mock(GIT, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+    await p.getByRole("menuitemradio", { name: /^Work/u }).click();
+    await pause(p, 100);
+    await expectThat(
+      p,
+      "the pick shows at once",
+      () =>
+        document
+          .querySelector('[data-git-pane="tab"] [data-identity-picker]')
+          ?.textContent?.includes("Work") || "it does not",
+    );
+    await pause(p, 900);
+  }),
+  "gitm-failed": mock(`${GIT},git-pick-failed`, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+    await p.getByRole("menuitemradio", { name: /^Work/u }).click();
+    await pause(p, 1000);
+    await expectThat(
+      p,
+      "the old profile is back",
+      () =>
+        document
+          .querySelector('[data-git-pane="tab"] [data-identity-picker]')
+          ?.textContent?.includes("Personal") || "it is not",
+    );
+  }),
+  "gitm-add": mock(GIT, async (p) => {
+    await drafted(p);
+    await openMenu(p);
+    await p.getByRole("menuitem", { name: "Add a Git profile" }).click();
+    await pause(p, 700);
+  }),
+  "gitm-keys": mock(GIT, async (p) => {
+    await drafted(p);
+    await chip(p).focus();
+    await press(p, "Enter");
+    await press(p, "ArrowDown");
+    await press(p, "Escape");
+    if (!(await focused(p)).startsWith("Commit and push as"))
+      throw new Error(`focus on ${await focused(p)}`);
+  }),
+  "gitm-panel": mock(
+    `ref,open:done,tabs:git=atlas+chat,panel:changes`,
+    async (p) => {
+      await p.locator('[data-git-pane="panel"]').waitFor({ timeout: 10_000 });
+      await pause(p, 400);
+    },
+  ),
+
+  // ---- Search finds the profiles ----
+  "git-profiles-search": mock(GIT, async (p) => {
+    await settled(p);
+    await p.keyboard.press("Control+KeyK");
+    await pause(p);
+    await p.keyboard.type("open source");
+    await pause(p, 400);
+  }),
+};

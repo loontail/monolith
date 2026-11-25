@@ -1,0 +1,170 @@
+// Git profiles in a DOM (docs/design/redesign/git-profiles.md 2.1-2.3, 2.8) over the dev mocks: the
+// page's list, head, author and hosts, their keys, New profile, and the profile of a commit that
+// shows a pick at once and goes back when it cannot be written.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { gitProfiles } from '$lib/git-profiles';
+import type { RepoIdentity } from '$lib/git-profiles/contract';
+import type { RepoState } from '$lib/git/repo.svelte';
+import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import GitProfilesPage from './GitProfilesPage.svelte';
+import IdentityPicker from './IdentityPicker.svelte';
+
+const there = async (selector: string) => {
+  for (let i = 0; i < 100 && all(selector).length === 0; i++) await settle();
+  return $(selector);
+};
+const texts = (selector: string) => all(selector).map((el) => el.textContent?.replace(/\s+/gu, ' ').trim());
+
+async function world(flags = ''): Promise<void> {
+  await installDevMocks(['ref', flags].filter(Boolean).join(','));
+  gitProfiles.selected = null;
+  gitProfiles.dialog = null;
+  gitProfiles.pickFailed.clear();
+  await gitProfiles.ensure();
+}
+
+afterEach(cleanup);
+
+describe('Settings â€º Git profiles', () => {
+  beforeEach(() => world());
+
+  it('lists the profiles as they were made and shows the first', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    expect(texts('[role="tab"]')).toEqual(['Personal', 'Work', 'Open source']);
+    expect($('[data-detail-head] h3').textContent).toBe('Personal');
+    expect(texts('[data-setting-row="git-profile-name"]')[0]).toContain('Sam Reed');
+    expect(texts('[data-host-row]')).toEqual([
+      'GitHub sam-reed, github.com',
+      'GitLab samreed, gitlab.com',
+      'Forgejo sam, git.home.example',
+    ]);
+    expect($('[data-detail-head] button').getAttribute('aria-label')).toBe('Rename, remove');
+  });
+
+  it('chooses with the arrows and renames with F2', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    $('[role="tab"][aria-selected="true"]').focus();
+    await press('ArrowDown');
+    expect(document.activeElement?.textContent).toContain('Work');
+    expect($('[data-detail-head] h3').textContent).toBe('Work');
+    await press('F2');
+    await settle();
+    expect(all('[data-detail-head] input')).toHaveLength(1);
+  });
+
+  it('edits the e-mail in its row: what is wrong stands under the label, Esc keeps the old one', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-detail-head]');
+    await click($('[data-setting-row="git-profile-email"]'));
+    const field = $('[data-setting-row="git-profile-email"] input') as HTMLInputElement;
+    expect(field.value).toBe('sam@home.example');
+    field.value = 'nobody';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+    await press('Enter');
+    expect($('[data-setting-row="git-profile-email"] [role="alert"]').textContent).toBe('Enter an email');
+    await press('Escape');
+    expect(texts('[data-setting-row="git-profile-email"]')[0]).toContain('sam@home.example');
+  });
+
+  it('opens one host at a time, and Esc closes it with the focus on its row', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-host-row]');
+    const [github, gitlab] = all('[data-host-row]');
+    await click(github as HTMLElement);
+    expect(github?.getAttribute('aria-expanded')).toBe('true');
+    await there('[data-host-open]');
+    expect(texts('[data-host-open] button')).toEqual(expect.arrayContaining(['Sign in again', 'Disconnect']));
+    await click(gitlab as HTMLElement);
+    expect(github?.getAttribute('aria-expanded')).toBe('false');
+    expect(all('[data-host-open]')).toHaveLength(1);
+    $('[data-host-open] button').focus();
+    await press('Escape');
+    expect(all('[data-host-open]')).toHaveLength(0);
+  });
+
+  it('makes a profile with New profile and shows it', async () => {
+    show(GitProfilesPage, {});
+    await there('[data-master-add]');
+    await click('[data-master-add]');
+    const label = (await there(
+      'input[data-new-profile="label"], [data-new-profile="label"] input',
+    )) as HTMLInputElement;
+    const email = $('input[data-new-profile="email"], [data-new-profile="email"] input') as HTMLInputElement;
+    expect(email.value).toBe('sam@home.example');
+    label.value = 'Client';
+    label.dispatchEvent(new Event('input', { bubbles: true }));
+    label.form?.requestSubmit();
+    for (let i = 0; i < 20 && gitProfiles.dialog; i++) await settle();
+    expect(gitProfiles.dialog).toBeNull();
+    expect(texts('[role="tab"]')).toEqual(['Personal', 'Work', 'Open source', 'Client']);
+    expect($('[data-detail-head] h3').textContent).toBe('Client');
+  });
+});
+
+describe('the profile of a commit', () => {
+  const repo = (identity: RepoIdentity): RepoState =>
+    ({ id: 'atlas', running: [], view: { identity }, detail: { identity } }) as unknown as RepoState;
+  const personal: RepoIdentity = {
+    profileId: 'personal',
+    source: 'assigned',
+    name: 'Sam Reed',
+    email: 'sam@home.example',
+    signing: false,
+    drift: null,
+    driftDetail: null,
+    remote: null,
+    signIn: null,
+  };
+
+  it('names the profile and lists every one with what a commit here gets', async () => {
+    await world();
+    show(IdentityPicker, { repo: repo(personal) });
+    await settle();
+    const chip = $('[data-identity-picker]');
+    expect(chip.getAttribute('aria-label')).toBe('Commit and push as Personal');
+    await click(chip);
+    await there('[role="menuitemradio"]');
+    expect(texts('[role="menuitemradio"]')).toEqual([
+      'Personal Sam Reed, sam@home.example',
+      'Work Sam Reed, s.reed@work.example',
+      'Open source sreed, sreed@oss.example',
+    ]);
+    expect(texts('[role="menuitem"]')).toEqual(['Add a Git profile']);
+  });
+
+  it('says there is nobody to commit as', async () => {
+    await world();
+    show(IdentityPicker, {
+      repo: repo({ ...personal, profileId: null, source: 'none', name: '', email: '' }),
+    });
+    await settle();
+    expect($('[data-identity-picker]').dataset.identityPicker).toBe('none');
+    expect($('[data-identity-picker]').textContent).toContain('Choose a Git profile');
+  });
+
+  it('marks a profile something else changed', async () => {
+    await world();
+    show(IdentityPicker, { repo: repo({ ...personal, drift: 'changed' }) });
+    await settle();
+    expect(all('[data-identity-picker] [data-mark-dot]')).toHaveLength(1);
+  });
+
+  it('puts the old profile back when a pick cannot be written', async () => {
+    await world('git-pick-failed');
+    const state = repo(personal);
+    show(IdentityPicker, { repo: state });
+    await settle();
+    const pick = gitProfiles.setIdentity(state, { kind: 'profile', id: 'work' });
+    await settle();
+    expect($('[data-identity-picker]').getAttribute('aria-label')).toBe('Commit and push as Work');
+    await pick;
+    await settle();
+    expect($('[data-identity-picker]').getAttribute('aria-label')).toBe('Commit and push as Personal');
+    expect(gitProfiles.pickFailed.get('atlas')?.message).toContain('repository');
+  });
+});

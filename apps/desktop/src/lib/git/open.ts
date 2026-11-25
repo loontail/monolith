@@ -1,31 +1,98 @@
-// Opening a project's Git tab at a repository (ADR 0030: one Git tab per project). Which of its
-// repositories the tab shows is kept here for this run, until GT-2's store has the pick.
-// Opening is a tab only; nothing is written anywhere.
+// What a click in the Git views opens (docs/design/redesign/git.md 5.1): a diff, a commit, a worktree, a
+// pull request, a file of a repository. Opening changes nothing on disk.
 
-import { SvelteMap } from 'svelte/reactivity';
 import type { ProjectId } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
-import { layout } from '$lib/stores';
-import type { Repo } from './compat';
+import { app, layout, links } from '$lib/stores';
+import { openWith } from '$lib/workspace/external';
+import { openTarget } from '$lib/workspace/open';
+import { rootOf } from '$lib/workspace/roots';
+import type { ChangeEntry, PrItem, RepoView, WorktreeRef } from './api';
+import { sourceOf } from './changes';
+import type { RepoState } from './repo.svelte';
 import { git } from './index';
-import type { GitFocus } from './store.svelte';
 
-const picked = new SvelteMap<ProjectId, string>();
-
-/** The folder of the repository the project's Git tab shows; null: its first one. */
-export const pickedRepo = (projectId: ProjectId): string | null => picked.get(projectId) ?? null;
-
-export function pickRepo(projectId: ProjectId, path: string): void {
-  picked.set(projectId, path);
-}
-
-export function repoTarget(projectId: string, repo: Pick<Repo, 'path'>): TabTarget {
-  return { scope: { kind: 'project', id: projectId }, base: repo.path, path: '' };
-}
-
-/** Opens (or shows) the project's Git tab at a repository, optionally at a change or commit. */
-export function openRepo(projectId: string, repo: Repo, focus: GitFocus | null = null): void {
-  if (focus) git.focus[repo.id] = focus;
-  pickRepo(projectId, repo.path);
+/** The project's Git tab, at this checkout. */
+export function openRepo(projectId: ProjectId, repo: RepoState): void {
+  if (git.view(projectId, 'tab')?.id !== repo.id) git.showInTab(projectId, repo.id);
   layout.openGit(projectId);
 }
+
+/** A changed file's diff, in place of the graph. */
+export function openDiff(projectId: ProjectId, repo: RepoState, entry: ChangeEntry): void {
+  repo.select({ kind: 'work' });
+  repo.open(sourceOf(entry));
+  openRepo(projectId, repo);
+}
+
+/** A commit in the graph. */
+export function openCommit(projectId: ProjectId, repoId: string, id: string): void {
+  const repo = git.repo(repoId);
+  if (!repo) return;
+  repo.centre = null;
+  repo.show(id);
+  openRepo(projectId, repo);
+}
+
+/** A worktree in the Git tab. */
+export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
+  git.showWorktree(projectId, ref);
+  layout.openGit(projectId);
+}
+
+/** A pull request's page. */
+export function openPr(pr: Pick<PrItem, 'url'>): void {
+  links.request(pr.url);
+}
+
+const plain = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/u, '');
+
+/**
+ * A file of a checkout as the file tabs and Explorer know it: below the project's folder, else below
+ * the checkout's own (a worktree elsewhere). Null: it lies beside the project's folder.
+ */
+export function fileTarget(projectId: ProjectId, view: RepoView, path: string): TabTarget | null {
+  const project = app.project(projectId);
+  if (!project) return null;
+  const scope = { kind: 'project' as const, id: projectId };
+  const file = path.replace(/\/+$/u, '');
+  if (view.rel === '') return { scope, base: project.path, path: file };
+  if (!/^(?:[a-z]:)?[\\/]/iu.test(view.rel))
+    return { scope, base: project.path, path: `${view.rel}/${file}` };
+  // The project is a folder inside the checkout: what lies in it.
+  const top = `${plain(view.path)}/`;
+  const folder = `${plain(project.path)}/`;
+  if (folder.toLowerCase().startsWith(top.toLowerCase())) {
+    const inside = folder.slice(top.length);
+    const is = file.toLowerCase().startsWith(inside.toLowerCase());
+    return is ? { scope, base: project.path, path: file.slice(inside.length) } : null;
+  }
+  return view.kind === 'worktree' ? { scope, base: view.path, path: file } : null;
+}
+
+/** A worktree's folder, where Explorer may be asked for it. */
+export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTarget | null {
+  const project = app.project(projectId);
+  if (!project) return null;
+  const scope = { kind: 'project' as const, id: projectId };
+  const base = `${plain(project.path)}/`;
+  const path = plain(worktree.path);
+  if (path.toLowerCase().startsWith(base.toLowerCase()))
+    return { scope, base: project.path, path: path.slice(base.length) };
+  return worktree.worktreeId === null ? null : { scope, base: worktree.path, path: '' };
+}
+
+/** A file in Edit. */
+export function openFile(target: TabTarget): void {
+  openTarget(target, null, { keep: true });
+}
+
+/** A file or a folder in Explorer. */
+export async function showInExplorer(target: TabTarget): Promise<void> {
+  const root = await rootOf(target);
+  if (root) await openWith(root, target.path, 'explorer');
+}
+
+/** The whole path of a file of a checkout, as Windows spells it. */
+export const fullPath = (view: RepoView, path: string): string =>
+  `${view.path.replace(/[\\/]+$/u, '')}\\${path.replaceAll('/', '\\')}`.replace(/\\+$/u, '');

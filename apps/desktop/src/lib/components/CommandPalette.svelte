@@ -18,7 +18,7 @@
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
   import { app, keymap, sessions, ui } from '$lib/stores';
   import ProfileAvatar from './ProfileAvatar.svelte';
-  import { matchesCommand, shownCommands } from './shell/commands';
+  import { commandLabel, matchesCommand, shownCommands } from './shell/commands';
   import Shortcut from './Shortcut.svelte';
 
   const t = i18n.t;
@@ -164,7 +164,7 @@
                     {@const Icon = action.icon}
                     <Command.Item value={action.id} class={item} onSelect={() => run(() => action.run())}>
                       <Icon class="text-muted" />
-                      <span class="min-w-0 flex-1 truncate">{t(action.label)}</span>
+                      <span class="min-w-0 flex-1 truncate">{commandLabel(action)}</span>
                       {#if action.action && keymap.chord(action.action)}
                         <Shortcut keys={keymap.caps(action.action)} />
                       {/if}
