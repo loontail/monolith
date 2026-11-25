@@ -40,7 +40,7 @@ CREATE TABLE sessions (
     archived          INTEGER NOT NULL DEFAULT 0,
     created_at        INTEGER NOT NULL,
     last_seq          INTEGER NOT NULL DEFAULT 0, -- highest event seq ever assigned (survives purges)
-    last_event_at     INTEGER,                    -- latest event ts
+    last_event_at     INTEGER,                    -- latest event ts, hook runs left out
     started_identity  TEXT,            -- copy of data.startedIdentity (profiles.md T10): hashed, never the e-mail
     data              TEXT NOT NULL    -- Session JSON, vendor_sessions included
 ) STRICT;
