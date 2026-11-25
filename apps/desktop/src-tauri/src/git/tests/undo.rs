@@ -261,6 +261,10 @@ fn a_commit_is_taken_back_with_its_message_and_the_first_one_too() {
     let (detail, _) =
         f.through(&id, GitOp::Commit { message: "first\n\nbody".into(), amend: false, skip_hooks: false });
     assert_eq!(detail.undo.as_ref().map(|u| (u.kind.as_str(), u.label.as_str())), Some(("commit", "first")));
+    // The message is in the commit, never in what Monolith keeps.
+    let key = monolith_store::path_key(&f.open(&id).unwrap().checkout.roots.git_dir);
+    let kept = f.rt.store.git_journal_top(&key, true).unwrap().unwrap();
+    assert!(!kept.data.contains("first") && !kept.data.contains("body"), "{}", kept.data);
     let (detail, note) = f.through(&id, GitOp::Undo);
     assert_eq!(note, Some(OpNote::Draft { message: "first\n\nbody".into() }));
     assert!(detail.brief.head.oid.is_none(), "unborn again");

@@ -52,6 +52,17 @@ impl Git {
         Ok(String::from_utf8_lossy(&head).trim().to_string())
     }
 
+    /// The whole message of a commit; `None` when it is gone or too long to be edited here.
+    pub fn message_of(&self, dir: &Path, oid: &str) -> Result<Option<String>, GitError> {
+        if !is_commit_id(oid) {
+            return Err(GitError::Invalid("not a commit id".into()));
+        }
+        let args = ["log", "--no-walk", "--no-decorate", "--format=%B", "--end-of-options", oid, "--"];
+        let out = self.execute(self.read_spec(dir, &args).max_stdout(MAX_MESSAGE))?;
+        // Some programs commit Windows line ends.
+        Ok(out.success().then(|| String::from_utf8_lossy(&out.stdout).trim_end().replace("\r\n", "\n")))
+    }
+
     /// The subject of a commit, or `None` when it is gone.
     pub fn subject(&self, dir: &Path, oid: &str) -> Result<Option<String>, GitError> {
         if !is_commit_id(oid) {

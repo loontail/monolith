@@ -189,7 +189,7 @@ pub struct Entry {
     pub entries_after: Vec<IndexEntry>,
     pub files_before: Vec<FileState>,
     pub files_after: Vec<FileState>,
-    /// A commit's message; a stash's.
+    /// A stash's message (a commit's is never kept: it is in the commit).
     pub message: Option<String>,
     /// The stash entry's commit, and what it was called.
     pub stash: Option<String>,
@@ -266,9 +266,23 @@ pub struct Candidate {
     pub at: Timestamp,
 }
 
+impl Kind {
+    /// What it is called is a commit's subject: it is read from the commit, never kept.
+    fn named_by_commit(self) -> bool {
+        matches!(self, Kind::Commit | Kind::Amend | Kind::CherryPick | Kind::Revert)
+    }
+}
+
 impl Candidate {
-    pub fn view(&self) -> UndoView {
-        UndoView { kind: self.kind.as_str().to_string(), label: self.entry.label.clone() }
+    /// What the buttons say of it.
+    pub fn view(&self, git: &Git, c: &Checkout) -> UndoView {
+        let label = match (&self.entry.label, &self.entry.after.oid) {
+            (label, Some(oid)) if label.is_empty() && (self.kind.named_by_commit() || self.kind == Kind::Merge) => {
+                git.subject(&c.roots.top_level, oid).ok().flatten().unwrap_or_default()
+            }
+            (label, _) => label.clone(),
+        };
+        UndoView { kind: self.kind.as_str().to_string(), label }
     }
 }
 
@@ -283,7 +297,11 @@ fn ago(span: Duration) -> Timestamp {
 /// Keeps what an operation did; what was taken back before cannot be done again now.
 pub fn record(rt: &Runtime, c: &Checkout, kind: Kind, entry: &Entry) {
     let key = checkout_key(c);
-    let kept = serde_json::to_string(entry).map_err(|e| e.to_string()).and_then(|data| {
+    let mut entry = entry.clone();
+    if kind.named_by_commit() {
+        entry.label.clear();
+    }
+    let kept = serde_json::to_string(&entry).map_err(|e| e.to_string()).and_then(|data| {
         let store = &rt.store;
         store.forget_undone(&key).map_err(|e| e.to_string())?;
         store.add_git_journal(&key, kind.as_str(), now(), true, &data).map_err(|e| e.to_string())?;
@@ -439,14 +457,14 @@ pub fn state(
     let side = |cand: Option<Candidate>, way: Way| -> (Option<UndoView>, Option<UndoOff>) {
         // Undo says why it is off while something is unfinished, Redo only what it would redo.
         if unfinished && (way == Way::Undo || cand.is_some()) {
-            return (cand.map(|c| c.view()), Some(UndoOff::Unfinished));
+            return (cand.map(|cand| cand.view(git, c)), Some(UndoOff::Unfinished));
         }
         let Some(cand) = cand else { return (None, Some(UndoOff::Nothing)) };
         let off = blocked(git, c, &cand, way, pushed_head).unwrap_or_else(|e| {
             tracing::info!(code = e.code(), "whether Undo can go is not known");
             Some(UndoOff::Changed)
         });
-        (Some(cand.view()), off)
+        (Some(cand.view(git, c)), off)
     };
     let undo = undo_candidate(rt, git, c, head).unwrap_or_else(|e| {
         tracing::info!(code = e.code(), "what Undo would take back is not known");

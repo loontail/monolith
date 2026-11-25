@@ -592,20 +592,18 @@ fn commit(ctx: &Ctx<'_>, message: &str, amend: bool, skip_hooks: bool) -> Res {
     }
     let before = ctx.head()?;
     let new = NewCommit { message, amend, skip_hooks };
-    let oid = ctx.run(false, |r| ctx.git().commit(ctx.dir(), &new, r))?;
+    ctx.run(false, |r| ctx.git().commit(ctx.dir(), &new, r))?;
     let after = ctx.head()?;
-    let subject = ctx.git().subject(ctx.dir(), &oid)?.unwrap_or_default();
     let concluded = matches!(state, Some(InProgress::Merge { squash: false, .. }));
     let kind = match () {
         _ if amend => Kind::Amend,
         _ if concluded => Kind::Merge,
         _ => Kind::Commit,
     };
-    let begun = ctx.rt.git.end_wait(&ctx.o.checkout.roots);
-    let before = begun.filter(|_| concluded).map_or(before, |b| b.before);
-    let mut entry = Entry::moved(subject, before, after);
-    entry.message = (kind == Kind::Commit).then(|| message.to_string());
-    ctx.record(kind, &entry);
+    // A merge this app began is called by what it merged; any other by its commit.
+    let begun = ctx.rt.git.end_wait(&ctx.o.checkout.roots).filter(|_| concluded);
+    let (label, before) = begun.map_or((String::new(), before), |b| (b.label, b.before));
+    ctx.record(kind, &Entry::moved(label, before, after));
     done()
 }
 
@@ -1229,7 +1227,12 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
             Err(journal::StepError::Command(e)) => return Err(Fail::Command(e)),
         };
         journal::stepped(rt, c, &cand, way, changed.as_deref());
-        let draft = cand.entry.message.clone().filter(|_| way == Way::Undo && cand.kind == Kind::Commit);
+        // The message of a commit taken back goes into the draft.
+        let undone = cand.entry.after.oid.as_deref().filter(|_| way == Way::Undo && cand.kind == Kind::Commit);
+        let draft = match undone {
+            Some(oid) => git.message_of(ctx.dir(), oid)?,
+            None => None,
+        };
         noted(draft.map(|message| OpNote::Draft { message }))
     })
 }
