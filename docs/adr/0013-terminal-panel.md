@@ -50,7 +50,7 @@ Chosen option: **A**. The sign-in terminals are tied to profiles and the sign-in
   The default is the user's pick in Settings › Terminal. Without a pick, it is PowerShell 7, then Windows PowerShell, then Command Prompt.
 * **Folder:** the open chat's working folder (its worktree's for a worktree chat), else its project's, else the home composer's project, else the user's home folder. A folder that is gone falls back to home, and the terminal says so.
 * **Process:** `PtySession::spawn` runs an absolute program with a complete, explicit environment block in a kill-on-close job. The bundled ConPTY is preferred, with the inbox one as the fallback. Output is never parsed and no query is answered by the core (`monolith-pty` has no parser), so a `claude` started in a shell gets no Monolith status integration.
-* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Monolith` (C3, Appendix B). Nothing from Monolith's own environment, no profile, bridge or telemetry variable. A `MONOLITH_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Monolith chat; the first-use tip and Settings say so.
+* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Monolith` (C3, Appendix B). Nothing from Monolith's own environment, no account, bridge or telemetry variable. *Amended on 2026-11-25 (ADR 0029): in a repository whose Git profile signs in by itself also `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR`, so that `gh` and `glab` are that profile's; nothing of the user's block is taken away.* A `MONOLITH_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Monolith chat; the first-use tip and Settings say so.
 * **Exit:** closing the app ends every shell through its job, and with it everything the shell started (`close_all` on `RunEvent::Exit`). A crash ends them the same way: the job closes with the process.
 
 ### The input rule (C4)
@@ -99,7 +99,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 ### Confirmation
 
 * **Rust** (`src-tauri/src/shells/`):
-  * a poisoned-parent test spawns a real `cmd.exe` and compares its `set` output with the user's default block plus `TERM_PROGRAM`;
+  * a poisoned-parent test spawns a real `cmd.exe` and compares its `set` output with the user's default block plus `TERM_PROGRAM` and what the folder adds (ADR 0029);
   * the write counter and the refused fake reply, on a real shell;
   * `close_all` ends a shell and its `ping` grandchild;
   * the replay without queries, and the in-memory cap;

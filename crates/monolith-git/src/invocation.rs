@@ -149,7 +149,7 @@ fn scrubbed(name: &str) -> bool {
 /// What finds out what git works in ([`Git::probe`]), and what has nothing to do with a
 /// repository: it opens no file the settings name.
 fn asks_only(command: &str) -> bool {
-    matches!(command, "rev-parse" | "config" | "var" | "version" | "--version" | "check-ref-format")
+    matches!(command, "rev-parse" | "config" | "var" | "version" | "--version" | "--exec-path" | "check-ref-format")
 }
 
 /// The configuration pairs of the user's block (`GIT_CONFIG_COUNT`), then `more`.
@@ -178,7 +178,7 @@ fn subcommand<S: AsRef<OsStr>>(args: &[S]) -> String {
     while let Some(a) = args.next() {
         if a == "-c" || a == "-C" {
             args.next();
-        } else if a == "--version" || !a.starts_with('-') {
+        } else if a == "--version" || a == "--exec-path" || !a.starts_with('-') {
             return a.into_owned();
         }
     }
@@ -191,6 +191,11 @@ fn set(env: &mut Vec<(String, String)>, name: &str, value: &str) {
 }
 
 impl Git {
+    /// The user's block for a program that is not git: without what redirects or traces it.
+    pub(crate) fn tool_env(&self) -> Vec<(String, String)> {
+        self.base_env().iter().filter(|(k, _)| !scrubbed(k)).cloned().collect()
+    }
+
     /// `git <args>` in `dir`, as `identity`. The only place that builds argv and environment.
     pub fn invocation<S: AsRef<OsStr>>(
         &self,

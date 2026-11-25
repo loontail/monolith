@@ -956,6 +956,24 @@ export const commands = {
 	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
 	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
+	/**  The Git profiles, with what the page needs beside them. */
+	gitProfilesList: (options?: InvokeOptions) => typedError<GitProfilesView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profiles_list", undefined, options)),
+	/**  Who commits and pushes in a repository. */
+	gitIdentity: (repo: string, options?: InvokeOptions) => typedError<RepoIdentity_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity", { repo }, options)),
+	/**  Who commits in each repository of a project. */
+	gitProjectIdentities: (project: ProjectId, options?: InvokeOptions) => typedError<ProjectRepo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_project_identities", { project }, options)),
+	/**  What removing a profile would change. */
+	gitProfileRemovePlan: (id: GitProfileId, options?: InvokeOptions) => typedError<RemovePlan, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove_plan", { id }, options)),
+	/**  Makes a profile, on the user's click. */
+	gitProfileCreate: (label: string, authorName: string, authorEmail: string, options?: InvokeOptions) => typedError<GitProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_create", { label, authorName, authorEmail }, options)),
+	/**  Changes a profile, and what is written of it into its repositories, on the user's click. */
+	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
+	/**  Writes a profile where it could not be written, on the user's click. */
+	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
+	/**  Removes a profile and takes it out of its repositories, on the user's click. */
+	gitProfileRemove: (id: GitProfileId, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id }, options)),
+	/**  Gives a repository a profile, or git's own settings back, on the user's pick. */
+	gitIdentitySet: (repo: string, choice: IdentityChoice, options?: InvokeOptions) => typedError<IdentityChanged_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity_set", { repo, choice }, options)),
 	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
@@ -1068,11 +1086,15 @@ export const events = {
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
 	browserProfilesChanged: makeEvent<BrowserProfilesChanged, BrowserProfilesChanged>("browser-profiles-changed"),
+	gitProfilesChanged: makeEvent<GitProfilesChanged, GitProfilesChanged>("git-profiles-changed"),
 	limitReset: makeEvent<LimitReset_Serialize, LimitReset_Deserialize>("limit-reset"),
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
+
+/* Constants */
+export const RING_COLORS = ["#8457c9","#2f6fd0","#12877d","#b03f8e","#5a5fd0","#4a7193","#b4552d","#6b7230"] as const;
 
 /* Types */
 /**
@@ -1191,6 +1213,11 @@ export type Answer_Serialize =
 { kind: "remember"; allow: boolean } | 
 /**  A dialog: no, and no more dialogs until the page is left. */
 { kind: "refuseAll" };
+
+/**  What a sign-in may do besides git. */
+export type ApiAccess = "full" | "gitOnly" | "unknown" | 
+/**  The host has no API Monolith knows. */
+"none";
 
 export type AppInfo = AppInfo_Serialize | AppInfo_Deserialize;
 
@@ -3458,8 +3485,76 @@ export type GitHookView = {
 	path: string,
 };
 
+/**  A host a profile signs in to. */
+export type GitHost = GitHost_Serialize | GitHost_Deserialize;
+
 /**  One host a Git profile signs in to. */
 export type GitHostId = string;
+
+/**  A host as the page lists it. */
+export type GitHostView = GitHostView_Serialize | GitHostView_Deserialize;
+
+/**  A host as the page lists it. */
+export type GitHostView_Deserialize = {
+	/**  What it is called. */
+	name: string,
+} & GitHost_Deserialize;
+
+/**  A host as the page lists it. */
+export type GitHostView_Serialize = {
+	/**  What it is called. */
+	name: string,
+} & GitHost_Serialize;
+
+/**  A host a profile signs in to. */
+export type GitHost_Deserialize = {
+	id: GitHostId,
+	profileId: GitProfileId,
+	kind: HostKind,
+	/**  What the server calls itself (`Forgejo`). */
+	flavour?: string | null,
+	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	address: string,
+	method: SignInMethod,
+	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
+	machineSignIn: boolean,
+	username?: string | null,
+	userId?: string | null,
+	/**  The name a credential helper keys by (a login, `oauth2`). */
+	credentialUser?: string | null,
+	/**  The address commits to this host carry instead of the profile's. */
+	commitEmail?: string | null,
+	ssh?: SshAuth_Deserialize | null,
+	api: ApiAccess,
+	state: HostState,
+	checkedAt?: Timestamp | null,
+	position: number,
+};
+
+/**  A host a profile signs in to. */
+export type GitHost_Serialize = {
+	id: GitHostId,
+	profileId: GitProfileId,
+	kind: HostKind,
+	/**  What the server calls itself (`Forgejo`). */
+	flavour: string | null,
+	/**  `github.com`, `git.example.com:3000`, `dev.azure.com/org`. */
+	address: string,
+	method: SignInMethod,
+	/**  It is the sign-in the user's other tools use (the default namespace or folder). */
+	machineSignIn: boolean,
+	username: string | null,
+	userId: string | null,
+	/**  The name a credential helper keys by (a login, `oauth2`). */
+	credentialUser: string | null,
+	/**  The address commits to this host carry instead of the profile's. */
+	commitEmail: string | null,
+	ssh: SshAuth_Serialize | null,
+	api: ApiAccess,
+	state: HostState,
+	checkedAt: Timestamp | null,
+	position: number,
+};
 
 /**  An operation, started by the user's click or key. */
 export type GitOp = GitOp_Serialize | GitOp_Deserialize;
@@ -3474,11 +3569,162 @@ export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll
 /**  Continue, Skip and Abort (Stop) of what is in progress. */
 { op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Serialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message: string | null; paths: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Serialize } | { op: "undo" } | { op: "redo" };
 
+/**  Who the user commits and pushes as. */
+export type GitProfile = GitProfile_Serialize | GitProfile_Deserialize;
+
 /**
  *  A Git profile: who commits and pushes. An id is never used again after its profile was
  *  removed.
  */
 export type GitProfileId = string;
+
+/**  What the user changes of a profile. */
+export type GitProfilePatch = GitProfilePatch_Serialize | GitProfilePatch_Deserialize;
+
+/**  What the user changes of a profile. */
+export type GitProfilePatch_Deserialize = {
+	label?: string | null,
+	authorName?: string | null,
+	authorEmail?: string | null,
+};
+
+/**  What the user changes of a profile. */
+export type GitProfilePatch_Serialize = {
+	label: string | null,
+	authorName: string | null,
+	authorEmail: string | null,
+};
+
+/**  A profile as the page shows it. */
+export type GitProfileView = GitProfileView_Serialize | GitProfileView_Deserialize;
+
+/**  A profile as the page shows it. */
+export type GitProfileView_Deserialize = {
+	/**  The letters in its ring. */
+	initials: string,
+	hosts: GitHostView_Deserialize[],
+	/**  The repositories it is not written into yet. */
+	pending: PendingRepo[],
+	/**  The repositories that have it. */
+	usedBy: number,
+} & GitProfile_Deserialize;
+
+/**  A profile as the page shows it. */
+export type GitProfileView_Serialize = {
+	/**  The letters in its ring. */
+	initials: string,
+	hosts: GitHostView_Serialize[],
+	/**  The repositories it is not written into yet. */
+	pending: PendingRepo[],
+	/**  The repositories that have it. */
+	usedBy: number,
+} & GitProfile_Serialize;
+
+/**  Who the user commits and pushes as. */
+export type GitProfile_Deserialize = {
+	id: GitProfileId,
+	label: string,
+	/**  One of [`RING_COLORS`]. */
+	color: string,
+	authorName: string,
+	authorEmail: string,
+	signing: Signing_Deserialize,
+	/**
+	 *  The user's own git identity, imported once: git's own sign-ins, the default `gh` and
+	 *  `glab` folders, the user's own SSH setup.
+	 */
+	machine: boolean,
+	position: number,
+	createdAt: Timestamp,
+};
+
+/**  Who the user commits and pushes as. */
+export type GitProfile_Serialize = {
+	id: GitProfileId,
+	label: string,
+	/**  One of [`RING_COLORS`]. */
+	color: string,
+	authorName: string,
+	authorEmail: string,
+	signing: Signing_Serialize,
+	/**
+	 *  The user's own git identity, imported once: git's own sign-ins, the default `gh` and
+	 *  `glab` folders, the user's own SSH setup.
+	 */
+	machine: boolean,
+	position: number,
+	createdAt: Timestamp,
+};
+
+/**  Sent (event name `git-profiles-changed`) after a change: what to read again. */
+export type GitProfilesChanged = {
+	/**  Profiles, their hosts, or what is pending. */
+	profiles: boolean,
+	/**  The repositories that commit as somebody else now. */
+	repos: string[],
+};
+
+export type GitProfilesView = GitProfilesView_Serialize | GitProfilesView_Deserialize;
+
+export type GitProfilesView_Deserialize = {
+	profiles: GitProfileView_Deserialize[],
+	tools: GitToolsView_Deserialize,
+	/**  The user's own git identity is being read. */
+	importing: boolean,
+	/**  Why the profiles cannot be read: `databaseUnavailable` or `storage`. */
+	problem?: string | null,
+};
+
+export type GitProfilesView_Serialize = {
+	profiles: GitProfileView_Serialize[],
+	tools: GitToolsView_Serialize,
+	/**  The user's own git identity is being read. */
+	importing: boolean,
+	/**  Why the profiles cannot be read: `databaseUnavailable` or `storage`. */
+	problem: string | null,
+};
+
+/**  A program beside git. */
+export type GitToolView = GitToolView_Serialize | GitToolView_Deserialize;
+
+/**  A program beside git. */
+export type GitToolView_Deserialize = {
+	path: string,
+	version?: string | null,
+	/**  New enough for Monolith. */
+	usable: boolean,
+};
+
+/**  A program beside git. */
+export type GitToolView_Serialize = {
+	path: string,
+	version: string | null,
+	/**  New enough for Monolith. */
+	usable: boolean,
+};
+
+/**  The programs on this computer that sign in, connect and sign. */
+export type GitToolsView = GitToolsView_Serialize | GitToolsView_Deserialize;
+
+/**  The programs on this computer that sign in, connect and sign. */
+export type GitToolsView_Deserialize = {
+	git?: GitToolView_Deserialize | null,
+	credentialManager?: GitToolView_Deserialize | null,
+	githubCli?: GitToolView_Deserialize | null,
+	gitlabCli?: GitToolView_Deserialize | null,
+	ssh?: GitToolView_Deserialize | null,
+	gpg?: GitToolView_Deserialize | null,
+};
+
+/**  The programs on this computer that sign in, connect and sign. */
+export type GitToolsView_Serialize = {
+	git: GitToolView_Serialize | null,
+	credentialManager: GitToolView_Serialize | null,
+	githubCli: GitToolView_Serialize | null,
+	gitlabCli: GitToolView_Serialize | null,
+	ssh: GitToolView_Serialize | null,
+	gpg: GitToolView_Serialize | null,
+};
 
 export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
 
@@ -3644,6 +3890,9 @@ export type HostKind = "github" | "gitlab" | "bitbucket" |
 /**  Any other host, reached over HTTPS. */
 "https";
 
+/**  What the last look at a sign-in found. */
+export type HostState = "connected" | "signedOut" | "unreachable";
+
 export type Hunk = Hunk_Serialize | Hunk_Deserialize;
 
 export type Hunk_Deserialize = {
@@ -3680,6 +3929,32 @@ export type Identity =
  *  resolves that page's sites and nothing else.
  */
 { kind: "localWeb"; id: number };
+
+/**  What a pick did. */
+export type IdentityChanged = IdentityChanged_Serialize | IdentityChanged_Deserialize;
+
+/**  What a pick did. */
+export type IdentityChanged_Deserialize = {
+	identity: RepoIdentity_Deserialize,
+	/**  The listed repositories that changed with it: its worktrees and submodules. */
+	also: string[],
+	/**  The keys something else changed: they stay as they are. */
+	kept: string[],
+};
+
+/**  What a pick did. */
+export type IdentityChanged_Serialize = {
+	identity: RepoIdentity_Serialize,
+	/**  The listed repositories that changed with it: its worktrees and submodules. */
+	also: string[],
+	/**  The keys something else changed: they stay as they are. */
+	kept: string[],
+};
+
+/**  What the user chose for a repository. */
+export type IdentityChoice = { kind: "profile"; id: GitProfileId } | 
+/**  "Git's own settings". */
+{ kind: "own" };
 
 /**  How a repository's settings differ from the profile it has. */
 export type IdentityDrift = 
@@ -3719,7 +3994,10 @@ export type IdentitySource =
 "inherited" | 
 /**  Git's own e-mail here is a profile's. */
 "matched" | 
-/**  Git's own name and e-mail, which no profile has. */
+/**
+ *  Git's own name and e-mail: no profile has them, or the user chose git's own settings for
+ *  the repository.
+ */
 "own" | 
 /**  Git has no identity here. */
 "none";
@@ -3948,6 +4226,29 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 { kind: "inUse"; message: string };
 
 export type ItemId = string;
+
+/**  A repository something stayed in. */
+export type KeptRepo = KeptRepo_Serialize | KeptRepo_Deserialize;
+
+/**  A repository something stayed in. */
+export type KeptRepo_Deserialize = {
+	name: string,
+	path: string,
+	/**  The keys something else changed: they stay as they are. */
+	keys: string[],
+	/**  Why nothing could be taken out (an error code). */
+	code?: string | null,
+};
+
+/**  A repository something stayed in. */
+export type KeptRepo_Serialize = {
+	name: string,
+	path: string,
+	/**  The keys something else changed: they stay as they are. */
+	keys: string[],
+	/**  Why nothing could be taken out (an error code). */
+	code: string | null,
+};
 
 /**  One language and its choice. */
 export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
@@ -5202,6 +5503,14 @@ export type ParentRef = {
 	subject: string,
 };
 
+/**  A repository whose profile is not in its settings yet. */
+export type PendingRepo = {
+	name: string,
+	path: string,
+	/**  Why (an error code). */
+	code: string,
+};
+
 /**  One rule with its source. */
 export type PermissionRule = PermissionRule_Serialize | PermissionRule_Deserialize;
 
@@ -5704,6 +6013,21 @@ export type ProfileFeatures_Serialize = {
  */
 export type ProfileId = string;
 
+/**  What a change of a profile did. */
+export type ProfileSaved = ProfileSaved_Serialize | ProfileSaved_Deserialize;
+
+/**  What a change of a profile did. */
+export type ProfileSaved_Deserialize = {
+	profile: GitProfileView_Deserialize,
+	pending: PendingRepo[],
+};
+
+/**  What a change of a profile did. */
+export type ProfileSaved_Serialize = {
+	profile: GitProfileView_Serialize,
+	pending: PendingRepo[],
+};
+
 /**  One profile as the UI shows it. */
 export type ProfileView = ProfileView_Serialize | ProfileView_Deserialize;
 
@@ -5848,6 +6172,33 @@ export type ProjectItem = {
 	path: string,
 	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
 	missing: boolean,
+};
+
+/**  A repository of a project with who commits in it. */
+export type ProjectRepo = ProjectRepo_Serialize | ProjectRepo_Deserialize;
+
+/**  A repository of a project with who commits in it. */
+export type ProjectRepo_Deserialize = {
+	id: string,
+	name: string,
+	/**  Below the project's folder. */
+	rel: string,
+	kind: RepoKind,
+	identity?: RepoIdentity_Deserialize | null,
+	/**  Why it cannot be read. */
+	error?: CommandError_Deserialize | null,
+};
+
+/**  A repository of a project with who commits in it. */
+export type ProjectRepo_Serialize = {
+	id: string,
+	name: string,
+	/**  Below the project's folder. */
+	rel: string,
+	kind: RepoKind,
+	identity: RepoIdentity_Serialize | null,
+	/**  Why it cannot be read. */
+	error: CommandError_Serialize | null,
 };
 
 export type Prompt = Prompt_Serialize | Prompt_Deserialize;
@@ -6336,6 +6687,24 @@ export type RemovalItem_Serialize = {
 	detail: string | null,
 };
 
+export type RemoveDone = RemoveDone_Serialize | RemoveDone_Deserialize;
+
+export type RemoveDone_Deserialize = {
+	/**  The repositories where something stayed. */
+	kept: KeptRepo_Deserialize[],
+};
+
+export type RemoveDone_Serialize = {
+	/**  The repositories where something stayed. */
+	kept: KeptRepo_Serialize[],
+};
+
+/**  What removing a profile changes. */
+export type RemovePlan = {
+	/**  The repositories that go back to their own settings. */
+	repos: RepoName[],
+};
+
 /**  One file of a replace: the version the search showed and the lines the user kept. */
 export type ReplaceFile = ReplaceFile_Serialize | ReplaceFile_Deserialize;
 
@@ -6500,6 +6869,7 @@ export type RepoIdentity_Deserialize = {
 	email: string,
 	signing: boolean,
 	drift?: IdentityDrift | null,
+	/**  The key that was changed, or why it could not be written (an error code). */
 	driftDetail?: string | null,
 	remote?: RepoRemote_Deserialize | null,
 	signIn?: SignInNeed | null,
@@ -6513,6 +6883,7 @@ export type RepoIdentity_Serialize = {
 	email: string,
 	signing: boolean,
 	drift: IdentityDrift | null,
+	/**  The key that was changed, or why it could not be written (an error code). */
 	driftDetail: string | null,
 	remote: RepoRemote_Serialize | null,
 	signIn: SignInNeed | null,
@@ -6559,6 +6930,12 @@ export type RepoList_Serialize = {
 	partial: boolean,
 };
 
+/**  A repository, by what it is called. */
+export type RepoName = {
+	name: string,
+	path: string,
+};
+
 /**  Why a listed repository cannot be opened. */
 export type RepoProblem = { kind: "notTrusted"; path: string } | { kind: "refused"; reason: RootRefusal } | { kind: "missing" } | { kind: "bare" } | { kind: "broken"; code: string; detail: string };
 
@@ -6585,6 +6962,7 @@ export type RepoRemote_Deserialize = {
 	pushHost?: string | null,
 	/**  A rule of the repository's own settings rewrote the address. */
 	rewritten: boolean,
+	/**  The host of the repository's profile that it is on. */
 	hostId?: GitHostId | null,
 };
 
@@ -6597,6 +6975,7 @@ export type RepoRemote_Serialize = {
 	pushHost: string | null,
 	/**  A rule of the repository's own settings rewrote the address. */
 	rewritten: boolean,
+	/**  The host of the repository's profile that it is on. */
 	hostId: GitHostId | null,
 };
 
@@ -7550,6 +7929,9 @@ export type ShownCommand_Serialize = {
 	truncated: boolean,
 };
 
+/**  How a profile signs in to a host. */
+export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token";
+
 /**  A sign-in the repository's remote is missing. */
 export type SignInNeed = {
 	hostName: string,
@@ -7566,6 +7948,34 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  Whether and how a profile signs its commits. */
+export type Signing = Signing_Serialize | Signing_Deserialize;
+
+/**  `gpg.format`. */
+export type SigningFormat = "ssh" | "openpgp" | "x509";
+
+/**  A key git signs with, as its settings name it. */
+export type SigningKey = {
+	format: SigningFormat,
+	/**  The path of a public key, a public key, a fingerprint or an id. */
+	value: string,
+	label: string,
+};
+
+/**  Whether and how a profile signs its commits. */
+export type Signing_Deserialize = {
+	on: boolean,
+	/**  Without one, git chooses. */
+	key?: SigningKey | null,
+};
+
+/**  Whether and how a profile signs its commits. */
+export type Signing_Serialize = {
+	on: boolean,
+	/**  Without one, git chooses. */
+	key: SigningKey | null,
+};
 
 /**  What a site may ask the user for. */
 export type SiteFeature = "camera" | "microphone" | "location" | "clipboardRead";
@@ -7590,6 +8000,32 @@ export type SkillState =
 "user-invocable-only" | 
 /**  Not offered at all. */
 "off";
+
+/**  How a host is reached over SSH. */
+export type SshAuth = SshAuth_Serialize | SshAuth_Deserialize;
+
+/**  How a host is reached over SSH. */
+export type SshAuth_Deserialize = {
+	user: string,
+	port?: number | null,
+	/**  Without one, SSH chooses. */
+	key?: SshKeyRef | null,
+};
+
+/**  How a host is reached over SSH. */
+export type SshAuth_Serialize = {
+	user: string,
+	port: number | null,
+	/**  Without one, SSH chooses. */
+	key: SshKeyRef | null,
+};
+
+/**  An SSH key on this computer. */
+export type SshKeyRef = {
+	/**  The private half, which is never opened here. */
+	path: string,
+	fingerprint: string,
+};
 
 export type StashRef = StashRef_Serialize | StashRef_Deserialize;
 
