@@ -1,4 +1,4 @@
-// Who is who: the colours and letters of accounts, Git profiles, authors and hosts
+// Who is who: the colours and letters of accounts, Git and browser profiles, authors and hosts
 // (docs/design/redesign/design-system.md 2.3, "Identity colours"). They are data, not theme:
 // the same in Black and Fog, never the only carrier (a letter and a name stand beside them),
 // and away from the colours of states. Only #rrggbb ever reaches a style.
@@ -17,7 +17,7 @@ export const ACCOUNT_COLORS: readonly string[] = [
   '#9c3f6f', // plum
 ];
 
-/** Git profiles, as rings. */
+/** Git profiles, as rings, and browser profiles, as circles. */
 export const RING_COLORS: readonly string[] = [
   '#8457c9', // violet
   '#2f6fd0', // blue

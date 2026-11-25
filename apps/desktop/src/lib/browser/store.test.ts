@@ -8,17 +8,17 @@ import {
   notConnectedBrowser,
   useBrowserPort,
   type BrowserPort,
+  type BrowserProfile,
   type BrowserResult,
   type BrowserSettings,
 } from './port';
-import { noProfiles, type BrowserProfile } from './profiles.svelte';
 import { BrowserStore, SUSPEND_AFTER, type Page } from './store.svelte';
 
-const work: Identity = { kind: 'git', id: 'work' };
-const home: Identity = { kind: 'git', id: 'home' };
+const work: Identity = { kind: 'profile', id: 'work' };
+const home: Identity = { kind: 'profile', id: 'home' };
 const incognito: Identity = { kind: 'private' };
-const WORK: BrowserProfile = { id: 'work', label: 'Work', color: '#2f6fd0' };
-const HOME: BrowserProfile = { id: 'home', label: 'Personal', color: '#8457c9' };
+const WORK: BrowserProfile = { id: 'work', label: 'Work', color: '#2f6fd0', keepData: false };
+const HOME: BrowserProfile = { id: 'home', label: 'Personal', color: '#8457c9', keepData: false };
 const turns = async (n: number) => {
   for (let i = 0; i < n; i++) await Promise.resolve();
 };
@@ -42,6 +42,24 @@ function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
   };
 }
 
+/** The core's list of profiles, and the projects' choices; by default no profile. */
+interface Known {
+  /** null: not known. */
+  profiles?: readonly BrowserProfile[] | null;
+  /** Of the project in view. */
+  ofProject?: string;
+  choices?: Record<string, string>;
+  /** Until it is read. */
+  load?: () => Promise<void>;
+  root?: () => Promise<{ id: string } | null>;
+}
+let core: Known = {};
+
+const failed = (code: string) => ({
+  status: 'error' as const,
+  error: { kind: 'refused' as const, code, message: 'x' },
+});
+
 /** An engine that answers and writes down what it was asked. */
 function engine(over: Partial<BrowserPort> = {}) {
   let next = 1;
@@ -59,24 +77,30 @@ function engine(over: Partial<BrowserPort> = {}) {
   };
   const log = (name: string) => (calls.push(name), undefined);
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
-  const kept = new Set<string>();
+  /** Every window that listens. */
+  const windows: (() => void)[] = [];
+  const changed = () => windows.forEach((on) => on());
+  /** What the core does on a click, and tells every window. */
+  const store = (profiles: readonly BrowserProfile[]) => {
+    core.profiles = profiles;
+    changed();
+    return { status: 'ok' as const, data: null };
+  };
   const ok = <T>(data: T) => ({ status: 'ok' as const, data });
   const port: BrowserPort = {
     ...notConnectedBrowser,
     available: true,
-    status: async () =>
-      ok({
+    status: async () => {
+      try {
+        await core.load?.();
+      } catch {
+        return failed('browserFailed');
+      }
+      const { profiles = [] } = core;
+      return ok({
         capabilities: { ...CAPABILITIES },
         refusals: [],
-        identities: [
-          ...['home', 'work'].map((id) => ({
-            identity: { kind: 'git' as const, id },
-            inPrivate: false,
-            keepData: kept.has(id),
-            running: false,
-          })),
-          { identity: incognito, inPrivate: true, keepData: false, running: false },
-        ],
+        profiles: profiles && [...profiles],
         tabs: [],
         prompts: [],
         downloads: [],
@@ -85,9 +109,10 @@ function engine(over: Partial<BrowserPort> = {}) {
         stale: settings.smartScreen,
         managed: { blockExternal: false, externalToolsOff: false },
         managedUnknown: false,
-      }),
+      });
+    },
     open: async (identity, address) => {
-      log(`open ${identity.kind === 'git' ? identity.id : identity.kind} ${address}`);
+      log(`open ${identity.kind === 'profile' ? identity.id : identity.kind} ${address}`);
       const url = address?.includes('://') ? address : `https://${address?.trim()}/`;
       return ok(arrives(info(next++, { identity, url })));
     },
@@ -111,15 +136,49 @@ function engine(over: Partial<BrowserPort> = {}) {
       settings = value;
       return ok(null);
     },
-    setPrefs: async (identity, { keepData }) => {
-      const id = identity.kind === 'git' ? identity.id : '';
-      if (keepData) kept.add(id);
-      else kept.delete(id);
-      return ok(null);
-    },
     clearData: async (identity) => {
       log(`clear ${identityKey(identity)}`);
       return ok(null);
+    },
+    createProfile: async (label, color) => {
+      const profile = { id: label.toLowerCase(), label, color, keepData: false };
+      store([...(core.profiles ?? []), profile]);
+      return ok(profile);
+    },
+    updateProfile: async (id, change) =>
+      store(
+        (core.profiles ?? []).map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                label: change.label ?? p.label,
+                color: change.color ?? p.color,
+                keepData: change.keepData ?? p.keepData,
+              }
+            : p,
+        ),
+      ),
+    reorderProfiles: async (ids) =>
+      store([...(core.profiles ?? [])].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),
+    removeProfile: async (id) => {
+      core.choices = Object.fromEntries(Object.entries(core.choices ?? {}).filter(([, p]) => p !== id));
+      return store((core.profiles ?? []).filter((p) => p.id !== id));
+    },
+    projectProfiles: async () =>
+      ok(
+        Object.entries({ ...core.choices, ...(core.ofProject ? { p1: core.ofProject } : {}) }).map(
+          ([project, profile]) => ({ project, profile }),
+        ),
+      ),
+    setProjectProfile: async (project, profile) => {
+      const rest = Object.entries(core.choices ?? {}).filter(([p]) => p !== project);
+      core.choices = Object.fromEntries(profile === null ? rest : [...rest, [project, profile]]);
+      changed();
+      return ok(null);
+    },
+    listenProfiles: (on) => {
+      windows.push(on);
+      return () => {};
     },
     listen: (on) => {
       emit = (events) => on(events, 0);
@@ -128,7 +187,16 @@ function engine(over: Partial<BrowserPort> = {}) {
     ...over,
   };
   useBrowserPort(port);
-  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept };
+  return {
+    calls,
+    emit: (...events: EngineEvent[]) => emit(events),
+    settings: () => settings,
+    /** The core's list is another, and every window hears of it. */
+    now: async (profiles: readonly BrowserProfile[]) => {
+      store(profiles);
+      await tick();
+    },
+  };
 }
 
 const CAPABILITIES = {
@@ -151,16 +219,14 @@ const CAPABILITIES = {
   isolatedWorld: false,
 };
 
-/** What the store knows of the Git profiles; by default none. */
-interface Known {
-  profiles?: BrowserProfile[];
-  ofProject?: string;
-  ofHost?: Record<string, string>;
-  load?: () => Promise<void>;
-  root?: () => Promise<{ id: string } | null>;
+/** A window, and what the core has. */
+function make(known: Known = {}) {
+  core = known;
+  return another(known);
 }
 
-function make(known: Known = {}) {
+/** Another window, over the same core. */
+function another(known: Known = core) {
   const stored = new Map<string, string>();
   const layout = new LayoutStore({
     getItem: (k) => stored.get(k) ?? null,
@@ -176,10 +242,6 @@ function make(known: Known = {}) {
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
     project: () => layout.key || null,
-    loadProfiles: known.load ?? noProfiles.ensure,
-    profiles: () => known.profiles ?? noProfiles.list(),
-    profileOfProject: () => known.ofProject ?? null,
-    profileOfHost: (host) => known.ofHost?.[host] ?? null,
     key: (init) => void keys.push(init),
     focusLeft: () => {},
   });
@@ -366,12 +428,13 @@ describe('whose sign-ins a new tab uses', () => {
     expect(await of({ profiles: both, ofProject: 'work' })).toEqual(work);
     expect(await of({ profiles: both })).toEqual(home);
     expect(await of({})).toEqual(incognito);
-    // One that is not listed is none.
+    expect(await of({ profiles: null })).toEqual(incognito);
+    // Another project's says nothing, and one that is not listed is none.
+    expect(await of({ profiles: both, choices: { p2: 'work' } })).toEqual(home);
     expect(await of({ profiles: both, ofProject: 'gone' })).toEqual(home);
 
     const e = engine();
-    const known: Known = { profiles: both };
-    const { store } = make(known);
+    const { store } = make({ profiles: both });
     const first = store.newTab('a.example', work);
     await tick();
     expect(store.page(first)?.identity).toEqual(work);
@@ -383,39 +446,52 @@ describe('whose sign-ins a new tab uses', () => {
     expect(store.defaultIdentity()).toEqual(incognito);
     await store.setIdentity(second, work);
     // Its profile was removed: the next that fits.
-    known.profiles = [HOME];
+    await e.now([HOME]);
     expect(store.defaultIdentity()).toEqual(home);
-    known.profiles = [];
+    await e.now([]);
     expect(store.defaultIdentity()).toEqual(incognito);
     // A page of a file says nothing about sign-ins.
-    known.profiles = both;
+    await e.now(both);
     store.openFile(file, 'x.html');
     await tick();
     expect(store.defaultIdentity()).toEqual(work);
     expect(e.calls.filter((c) => c.startsWith('open'))).toEqual(['open work a.example']);
   });
 
-  it('are, for a link, those of the only profile with its host, or the one asked for', async () => {
-    const known: Known = { profiles: both, ofProject: 'home', ofHost: { 'git.example.com:8443': 'work' } };
+  it('are, for a link, those of the project it is of, whatever its host', async () => {
     const link = 'https://git.example.com:8443/pulls/7';
-    expect(await of(known, (s) => s.open(link))).toEqual(work);
-    expect(await of(known, (s) => s.open('https://git.example.com/pulls/7'))).toEqual(home);
-    expect(await of(known, (s) => s.open(link, { identity: 'home' }))).toEqual(home);
-    // Asked for, but gone: as if nobody asked.
-    for (const identity of ['gone', null])
-      expect(await of(known, (s) => s.open(link, { identity }))).toEqual(work);
-    // What is typed is no link.
-    expect(await of(known, (s) => s.newTab(link))).toEqual(home);
+    const known = (): Known => ({ profiles: both, ofProject: 'home', choices: { p2: 'work' } });
+    expect(await of(known(), (s) => s.open(link))).toEqual(home);
+    expect(await of(known(), (s) => s.open(link, { project: 'p2' }))).toEqual(work);
+    // A project without one of its own: the one used last, else the first.
+    expect(await of(known(), (s) => s.open(link, { project: 'p3' }))).toEqual(home);
+    const e = engine();
+    const { store } = make({ profiles: both });
+    store.newTab('a.example', work);
+    await tick();
+    store.open(link, { project: 'p3' });
+    await tick();
+    expect(e.calls).toEqual(['open work a.example', `open work ${link}`]);
+  });
+
+  it('are those of the project the tab was opened in', async () => {
+    const e = engine();
+    let loaded: () => void = () => {};
+    const load = () => new Promise<void>((done) => (loaded = done));
+    const { store, layout } = make({ profiles: both, choices: { p1: 'work', p2: 'home' }, load });
+    const id = store.newTab('example.org');
+    await tick();
+    // Another project is in view when the profiles are known.
+    layout.use('p2');
+    loaded();
+    await tick();
+    expect(store.page(id)?.identity).toEqual(work);
+    expect(e.calls).toEqual(['open work example.org']);
   });
 
   it('wait for the profiles, and open without them when they cannot be read', async () => {
     const e = engine();
-    const load = async () => {
-      await Promise.resolve();
-      known.profiles = both;
-    };
-    const known: Known = { ofProject: 'work', load };
-    const a = make(known);
+    const a = make({ profiles: both, ofProject: 'work', load: () => Promise.resolve() });
     const id = a.store.newTab('example.org');
     expect(a.store.page(id)?.identity).toEqual(incognito);
     await tick();
@@ -430,14 +506,13 @@ describe('whose sign-ins a new tab uses', () => {
   it('are known before a typed address opens', async () => {
     const e = engine();
     let loaded: () => void = () => {};
-    const known: Known = { ofProject: 'work', load: () => new Promise<void>((done) => (loaded = done)) };
-    const { store } = make(known);
+    const load = () => new Promise<void>((done) => (loaded = done));
+    const { store } = make({ profiles: both, ofProject: 'work', load });
     const id = store.newTab();
     const typed = store.go(id, 'example.org');
     const again = store.go(id, 'other.example');
     await tick();
     expect(e.calls).toEqual([]);
-    known.profiles = both;
     loaded();
     await Promise.all([typed, again]);
     // One page opens, where the user wanted to go last.
@@ -458,27 +533,32 @@ describe('whose sign-ins a new tab uses', () => {
     expect(e.calls).toEqual(['open home example.org']);
   });
 
-  it('are offered in the order of Settings, then Private; a removed profile is said to be gone', async () => {
-    const known: Known = { profiles: both };
-    engine();
-    const { store } = make(known);
+  it('are offered in the order of the list, then Private; a removed profile is said to be gone', async () => {
+    const e = engine();
+    const { store } = make({ profiles: both });
+    await store.ensure();
     expect(store.identities).toEqual([home, work, incognito]);
     expect(store.profileOf(work)).toEqual(WORK);
     expect(store.profileOf(incognito)).toBeUndefined();
-    known.profiles = [HOME];
+    await e.now([WORK, HOME]);
+    expect(store.identities).toEqual([work, home, incognito]);
+    await e.now([HOME]);
     expect(store.identities).toEqual([home, incognito]);
     expect(store.profileOf(work)).toBeUndefined();
-    expect(make().store.identities).toEqual([incognito]);
+    // Not known, or not read yet: Private.
+    const unknown = make({ profiles: null }).store;
+    expect(unknown.identities).toEqual([incognito]);
+    await unknown.ensure();
+    expect([unknown.identities, unknown.profiles]).toEqual([[incognito], []]);
   });
 
   it('close with their profile, and a page of it opens as nothing else by itself', async () => {
-    const gone = { kind: 'notFound' as const, code: 'gitProfileGone', message: 'x' };
-    const known: Known = { profiles: both, ofProject: 'work' };
+    const gone = { kind: 'notFound' as const, code: 'profileGone', message: 'x' };
     const e = engine();
-    const { store } = make(known);
+    const { store } = make({ profiles: both, ofProject: 'work' });
     const id = store.newTab('example.org');
     await tick();
-    known.profiles = [HOME];
+    await e.now([HOME]);
     e.emit({ kind: 'closed', tab: 1, reason: 'host' });
     expect(store.page(id)).toMatchObject({ tab: null, ended: 'host', identity: work });
     // "Open again" is refused by the core; the page keeps its identity until the user picks one.
@@ -495,9 +575,8 @@ describe('whose sign-ins a new tab uses', () => {
   });
 
   it('open a page that failed or ended again when the user picks another, and no blank tab', async () => {
-    const known: Known = { profiles: both, ofProject: 'work' };
     const e = engine();
-    const { store } = make(known);
+    const { store } = make({ profiles: both, ofProject: 'work' });
     const id = store.newTab('example.org');
     await tick();
     e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
@@ -562,7 +641,7 @@ describe('whose sign-ins a new tab uses', () => {
     const { store } = make({ profiles: both, ofProject: 'work' });
     const id = store.newTab('example.org');
     await tick();
-    expect(e.calls).toEqual(['open git:work example.org']);
+    expect(e.calls).toEqual(['open profile:work example.org']);
     await store.setIdentity(id, home);
     await store.setIdentity(id, incognito);
     // Nothing opens beside it; the chip shows the pick.
@@ -599,7 +678,7 @@ describe('whose sign-ins a new tab uses', () => {
     const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
     opens.shift()?.({ status: 'error', error });
     await tick();
-    expect(e.calls.at(-1)).toBe('open git:home docs.example.org');
+    expect(e.calls.at(-1)).toBe('open profile:home docs.example.org');
     await open(home, 'https://docs.example.org/');
     expect(store.page(failed)).toMatchObject({ tab: 4, error: null, identity: home });
     // Its tab is closed meanwhile: nothing opens as anything.
@@ -740,7 +819,7 @@ describe('a page that has not answered yet', () => {
     const { store, e, id, page } = await slow();
     await store.setIdentity(id, home);
     await tick();
-    expect(e.calls).toEqual([`open git:work ${SLOW}`, 'close 1', `open git:home ${SLOW}`]);
+    expect(e.calls).toEqual([`open profile:work ${SLOW}`, 'close 1', `open profile:home ${SLOW}`]);
     expect(page).toMatchObject({ tab: 2, identity: home, address: SLOW, pending: null });
     // The old one's news comes late.
     e.at(1, { identity: work, url: SLOW });
@@ -752,14 +831,14 @@ describe('a page that has not answered yet', () => {
     b.layout.reopen();
     b.store.show(b.tabs()[0] as TabRef);
     await tick();
-    expect(b.e.calls).toEqual([`open git:work ${SLOW}`, 'close 1', `open git:work ${SLOW}`]);
+    expect(b.e.calls).toEqual([`open profile:work ${SLOW}`, 'close 1', `open profile:work ${SLOW}`]);
     // Its browser ends, or its profile is removed.
     const c = await slow();
     c.e.emit({ kind: 'closed', tab: 1, reason: 'host' });
     expect(c.page).toMatchObject({ tab: null, ended: 'host', address: SLOW });
     await c.store.setIdentity(c.id, home);
     await tick();
-    expect(c.e.calls.at(-1)).toBe(`open git:home ${SLOW}`);
+    expect(c.e.calls.at(-1)).toBe(`open profile:home ${SLOW}`);
   });
 
   it('that was stopped or failed is loaded again at its address', async () => {
@@ -791,7 +870,7 @@ describe('a page that has not answered yet', () => {
     expect(e.calls.slice(1)).toEqual([
       'navigate 1 second.example',
       'close 1',
-      'open git:home second.example',
+      'open profile:home second.example',
     ]);
   });
 
@@ -811,23 +890,23 @@ describe('a page that has not answered yet', () => {
       await tick();
       return made.e.calls.at(-1);
     };
-    expect(await opened(await there())).toBe('open git:home b.example');
+    expect(await opened(await there())).toBe('open profile:home b.example');
     // A title that changes meanwhile says nothing.
     const titled = await there();
     titled.e.at(1, { identity: work, url: A, title: 'A (2)' });
-    expect(await opened(titled)).toBe('open git:home b.example');
+    expect(await opened(titled)).toBe('open profile:home b.example');
     // It ended, was stopped, or another way was taken: it stays.
     const over = await there();
     over.e.at(1, { identity: work, url: A, loading: false });
-    expect(await opened(over)).toBe(`open git:home ${A}`);
+    expect(await opened(over)).toBe(`open profile:home ${A}`);
     for (const action of ['stop', 'back', 'reload'] as const) {
       const made = await there();
       await made.store.history(made.id, action);
-      expect(await opened(made), action).toBe(`open git:home ${A}`);
+      expect(await opened(made), action).toBe(`open profile:home ${A}`);
     }
     const moved = await there();
     moved.e.at(1, { identity: work, url: 'https://c.example/' });
-    expect(await opened(moved)).toBe('open git:home https://c.example/');
+    expect(await opened(moved)).toBe('open profile:home https://c.example/');
     // It was refused.
     const error = { kind: 'refused' as const, code: 'blockedVendor', message: 'x' };
     const refused = await slow();
@@ -835,20 +914,20 @@ describe('a page that has not answered yet', () => {
     useBrowserPort({ ...browserPort(), navigate: async () => ({ status: 'error', error }) });
     await refused.store.go(refused.id, 'vendor.example');
     expect(refused.page).toMatchObject({ note: error, going: null });
-    expect(await opened(refused)).toBe(`open git:home ${A}`);
+    expect(await opened(refused)).toBe(`open profile:home ${A}`);
     // Its browser ended on the way, or its tab was closed: it opens where it was going.
     const ended = await there();
     ended.e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
     expect(ended.page).toMatchObject({ ended: 'browserEnded', last: 'b.example' });
     ended.store.reopen(ended.id);
     await tick();
-    expect(ended.e.calls.at(-1)).toBe('open git:work b.example');
+    expect(ended.e.calls.at(-1)).toBe('open profile:work b.example');
     const closed = await there();
     closed.layout.close(closed.id);
     closed.layout.reopen();
     closed.store.show(closed.tabs()[0] as TabRef);
     await tick();
-    expect(closed.e.calls.at(-1)).toBe('open git:work b.example');
+    expect(closed.e.calls.at(-1)).toBe('open profile:work b.example');
   });
 
   it('lends its address to no page: not to one that went blank, nor to a window of one', async () => {
@@ -867,7 +946,7 @@ describe('a page that has not answered yet', () => {
     expect(popup.address).toBe('');
     // A pick opens what was entered.
     await store.setIdentity(popup.id, home);
-    expect(e.calls.at(-1)).toBe('open git:home bank.example');
+    expect(e.calls.at(-1)).toBe('open profile:home bank.example');
     expect(popup.address).toBe('bank.example');
   });
 
@@ -933,26 +1012,153 @@ describe('a page that has not answered yet', () => {
     await pick;
     await tick();
     // The old tab's pick is over: it neither opens nor leads the new one anywhere.
-    expect(e.calls.slice(1)).toEqual(['close 1', `open git:home ${SLOW}`]);
+    expect(e.calls.slice(1)).toEqual(['close 1', `open profile:home ${SLOW}`]);
     expect(page).toMatchObject({ tab: 2, pending: null });
   });
 });
 
+describe('the browser profiles', () => {
+  const both = [HOME, WORK];
+  const labels = (store: BrowserStore) => store.profiles.map((p) => p.label);
+
+  it('are made, renamed, put in order and removed, and another window shows it', async () => {
+    const e = engine();
+    const a = make({ profiles: [HOME] });
+    const b = another();
+    await Promise.all([a.store.ensure(), b.store.ensure()]);
+    expect([labels(a.store), labels(b.store)]).toEqual([['Personal'], ['Personal']]);
+    expect(await a.store.createProfile('Work', '#2f6fd0')).toBeNull();
+    await tick();
+    expect([labels(a.store), labels(b.store)]).toEqual(Array(2).fill(['Personal', 'Work']));
+    expect(await b.store.updateProfile('work', { label: 'Job', color: '#b03f8e' })).toBeNull();
+    await tick();
+    expect(a.store.profileOf(work)).toEqual({ ...WORK, label: 'Job', color: '#b03f8e' });
+    expect(await a.store.reorderProfiles(['work', 'home'])).toBe(true);
+    await tick();
+    expect(b.store.identities).toEqual([work, home, incognito]);
+    expect(await b.store.removeProfile('work')).toBe(true);
+    await tick();
+    expect([labels(a.store), labels(b.store)]).toEqual([['Personal'], ['Personal']]);
+    expect([...a.notices, ...b.notices]).toEqual([]);
+    // Nothing starts for it.
+    expect(e.calls).toEqual([]);
+  });
+
+  it('say in the form what is wrong, and nothing changes', async () => {
+    engine({
+      createProfile: async () => failed('profileLabelTaken'),
+      updateProfile: async () => failed('profileGone'),
+    });
+    const { store, notices } = make({ profiles: both });
+    await store.ensure();
+    expect((await store.createProfile('work', '#2f6fd0'))?.code).toBe('profileLabelTaken');
+    expect((await store.updateProfile('work', { label: 'Job' }))?.code).toBe('profileGone');
+    expect(notices).toEqual([]);
+    expect(labels(store)).toEqual(['Personal', 'Work']);
+  });
+
+  it('have their new order at once; one that could not be stored goes back', async () => {
+    let answer: () => void = () => {};
+    engine({
+      reorderProfiles: () => new Promise((done) => (answer = () => done(failed('browserFailed')))),
+    });
+    const { store, notices } = make({ profiles: both });
+    await store.ensure();
+    const stored = store.reorderProfiles(['work', 'home']);
+    expect(store.identities).toEqual([work, home, incognito]);
+    answer();
+    expect(await stored).toBe(false);
+    expect(store.identities).toEqual([home, work, incognito]);
+    expect(notices).toEqual(['browserFailed']);
+    // Nothing is known to put in an order.
+    const unknown = make({ profiles: null }).store;
+    await unknown.ensure();
+    expect(await unknown.reorderProfiles(['work'])).toBe(false);
+  });
+
+  it('are left alone while they are removed; what is wrong with it is said', async () => {
+    let answer: () => void = () => {};
+    engine({
+      removeProfile: () => new Promise((done) => (answer = () => done(failed('browserNotCleared')))),
+    });
+    const { store, notices } = make({ profiles: both });
+    await store.ensure();
+    const removed = store.removeProfile('work');
+    expect([work, home].map((i) => store.clearing(i))).toEqual([true, false]);
+    expect(await store.removeProfile('work')).toBe(false);
+    expect(await store.setKeep('work', true)).toBe(false);
+    answer();
+    expect(await removed).toBe(false);
+    expect(store.clearing(work)).toBe(false);
+    expect(notices).toEqual(['browserNotCleared']);
+  });
+
+  it('are the choice of a project, which another window shows, and which goes with its profile', async () => {
+    const e = engine();
+    const a = make({ profiles: both });
+    const b = another();
+    await Promise.all([a.store.ensure(), b.store.ensure()]);
+    expect(a.store.projectProfile('p1')).toBeNull();
+    expect(await a.store.setProjectProfile('p1', 'work')).toBe(true);
+    await tick();
+    expect([a.store.projectProfile('p1'), b.store.projectProfile('p1')]).toEqual(['work', 'work']);
+    expect([a.store.defaultIdentity(), a.store.defaultIdentity('p2')]).toEqual([work, home]);
+    const id = b.store.newTab('example.org');
+    await tick();
+    expect(b.store.page(id)?.identity).toEqual(work);
+    expect(e.calls).toEqual(['open work example.org']);
+    await a.store.removeProfile('work');
+    await tick();
+    expect([a.store.projectProfile('p1'), b.store.projectProfile('p1')]).toEqual([null, null]);
+    expect(a.store.defaultIdentity()).toEqual(home);
+    // None again.
+    await a.store.setProjectProfile('p1', 'home');
+    await a.store.setProjectProfile('p1', null);
+    expect(a.store.projectProfile('p1')).toBeNull();
+    // It cannot be read: what was read last stays; it cannot be stored: that is said.
+    await a.store.setProjectProfile('p1', 'home');
+    useBrowserPort({
+      ...browserPort(),
+      projectProfiles: async () => failed('browserFailed'),
+      setProjectProfile: async () => failed('profileGone'),
+    });
+    expect(await a.store.setProjectProfile('p1', 'gone')).toBe(false);
+    expect(a.store.projectProfile('p1')).toBe('home');
+    expect(a.notices).toEqual(['profileGone']);
+  });
+
+  it('are read again when they could not be', async () => {
+    let reads = 0;
+    engine();
+    const { store } = make({
+      profiles: both,
+      choices: { p1: 'work' },
+      load: () => (reads++ === 0 ? Promise.reject(new Error('not now')) : Promise.resolve()),
+    });
+    await store.ensure();
+    expect([store.status, store.identities]).toEqual([null, [incognito]]);
+    await store.refresh();
+    expect(store.identities).toEqual([home, work, incognito]);
+    expect(store.defaultIdentity()).toEqual(work);
+  });
+});
+
 describe('what each identity keeps', () => {
+  const keeps = (store: BrowserStore, identity: Identity) => store.profileOf(identity)?.keepData ?? false;
+
   it('is the user choice, off at first', async () => {
     const e = engine();
     const { store } = make({ profiles: [HOME, WORK] });
     await store.ensure();
-    expect(store.keeps(work)).toBe(false);
-    expect(await store.setKeep(work, true)).toBe(true);
-    expect([...e.kept]).toEqual(['work']);
-    expect([store.keeps(work), store.keeps(home), store.keeps(incognito)]).toEqual([true, false, false]);
-    await store.setKeep(work, false);
-    expect(store.keeps(work)).toBe(false);
+    expect(keeps(store, work)).toBe(false);
+    expect(await store.setKeep('work', true)).toBe(true);
+    expect([work, home, incognito].map((i) => keeps(store, i))).toEqual([true, false, false]);
+    await store.setKeep('work', false);
+    expect(keeps(store, work)).toBe(false);
     // Nothing is asked by a page that opens.
     store.newTab('example.org', work);
     await tick();
-    expect([...e.kept]).toEqual([]);
+    expect(core.profiles).toEqual([HOME, WORK]);
     expect(e.calls).toEqual(['open work example.org']);
   });
 
@@ -967,7 +1173,7 @@ describe('what each identity keeps', () => {
     };
     engine({
       clearData: (identity) => hold(`clear ${identityKey(identity)}`),
-      setPrefs: (identity) => hold(`keep ${identityKey(identity)}`),
+      updateProfile: (id) => hold(`keep ${id}`),
     });
     const { store } = make({ profiles: [HOME, WORK] });
     await store.ensure();
@@ -975,33 +1181,32 @@ describe('what each identity keeps', () => {
     expect([work, home, incognito].map((i) => store.clearing(i))).toEqual([true, false, true]);
     // A second click, and the switch of the same row.
     expect(await store.clearData(work)).toBe(false);
-    expect(await store.setKeep(work, true)).toBe(false);
-    const kept = store.setKeep(home, true);
-    expect(calls).toEqual(['clear git:work', 'clear private', 'keep git:home']);
+    expect(await store.setKeep('work', true)).toBe(false);
+    const kept = store.setKeep('home', true);
+    expect(calls).toEqual(['clear profile:work', 'clear private', 'keep home']);
     waiting.forEach((done) => done());
     expect(await Promise.all([...cleared, kept])).toEqual([true, true, true]);
     expect([work, incognito].map((i) => store.clearing(i))).toEqual([false, false]);
   });
 
   it('is said when it cannot be changed, and can be changed again', async () => {
-    const refusal = (code: string) => async () => ({
-      status: 'error' as const,
-      error: { kind: 'refused' as const, code, message: 'x' },
+    engine({
+      updateProfile: async () => failed('profileGone'),
+      clearData: async () => failed('browserNotCleared'),
     });
-    engine({ setPrefs: refusal('gitProfileGone'), clearData: refusal('browserNotCleared') });
     const { store, notices } = make({ profiles: [HOME, WORK] });
     await store.ensure();
-    expect(await store.setKeep(work, true)).toBe(false);
+    expect(await store.setKeep('work', true)).toBe(false);
     expect(await store.clearData(work)).toBe(false);
-    expect(notices).toEqual(['gitProfileGone', 'browserNotCleared']);
-    expect([store.keeps(work), store.clearing(work)]).toEqual([false, false]);
+    expect(notices).toEqual(['profileGone', 'browserNotCleared']);
+    expect([keeps(store, work), store.clearing(work)]).toEqual([false, false]);
   });
 
   it('what a site was given is read and forgotten; what cannot be read is not none', async () => {
     const rule = { origin: 'https://x.example', feature: 'camera' as const, allow: true };
     const gone = {
       status: 'error' as const,
-      error: { kind: 'notFound' as const, code: 'gitProfileGone', message: 'x' },
+      error: { kind: 'notFound' as const, code: 'profileGone', message: 'x' },
     };
     let rules = [rule];
     engine({
@@ -1015,7 +1220,7 @@ describe('what each identity keeps', () => {
     const { store, notices } = make({ profiles: [HOME, WORK] });
     expect(await store.sites(home)).toBeNull();
     await store.forgetSite(home, rule);
-    expect(notices).toEqual(['gitProfileGone']);
+    expect(notices).toEqual(['profileGone']);
     expect(await store.sites(work)).toEqual([rule]);
     await store.forgetSite(work, rule);
     expect(await store.sites(work)).toEqual([]);
@@ -1048,16 +1253,16 @@ describe('what each identity keeps', () => {
       },
     });
     // Read before the change, and answered after the one that was read since.
-    const early = store.refreshIdentities();
+    const early = store.refreshChoices();
     await tick();
-    const change = store.setKeep(work, true);
+    const change = store.setKeep('work', true);
     await tick();
-    answers[1]?.();
+    answers.slice(1).forEach((done) => done());
     expect(await change).toBe(true);
-    expect(store.keeps(work)).toBe(true);
+    expect(keeps(store, work)).toBe(true);
     answers[0]?.();
     await early;
-    expect(store.keeps(work)).toBe(true);
+    expect(keeps(store, work)).toBe(true);
   });
 
   it('settings change one after the other: none undoes another', async () => {
@@ -1473,20 +1678,21 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       expect(state, word).not.toContain(word);
     const strips = read('BrowserStrips.svelte');
     for (const word of ['setIdentity', 'identities', 'addAccount']) expect(strips, word).not.toContain(word);
-    // What can be picked is the Git profiles and Private, never an account.
+    // What can be picked is the browser profiles and Private, never an account.
     for (const name of ['IdentityChip.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
       for (const word of ['accounts', 'addAccount'])
         expect(read(name), `${name} ${word}`).not.toContain(word);
   });
 
-  /** A closed select changes with every arrow key: nothing that cannot be undone may hang on one. */
   it('no key alone deletes anything in Settings', () => {
-    const settings = read('BrowserSettings.svelte');
-    expect(settings.match(/<select/gu)).toHaveLength(1);
-    // Data is cleared in one place, when its question is answered with yes.
-    expect(settings.match(/browser\.clearData\(/gu)).toHaveLength(1);
-    expect(settings.match(/\bclear\(\)/gu)).toHaveLength(2);
-    expect(settings).toContain('<AlertDialog.Action onclick={() => void clear()}');
+    const [settings, profiles, sites] = ['BrowserSettings', 'BrowserProfiles', 'SiteAnswers'].map((name) =>
+      read(`${name}.svelte`),
+    );
+    for (const text of [settings, sites]) expect(text).not.toMatch(/browser\.(?:clearData|removeProfile)\(/u);
+    // Data goes in one place, when its question is answered with yes.
+    expect(profiles?.match(/browser\.(?:clearData|removeProfile)\(/gu)).toHaveLength(2);
+    expect(profiles?.match(/\bconfirmed\(\)/gu)).toHaveLength(2);
+    expect(profiles).toMatch(/<AlertDialog\.Action\s[^>]*onclick=\{\(\) => void confirmed\(\)\}/u);
   });
 
   it('no component reaches past the port', () => {
@@ -1499,6 +1705,8 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       'IdentityMark',
       'LocalWebChip',
       'BrowserSettings',
+      'BrowserProfiles',
+      'SiteAnswers',
     ]) {
       const text = read(`${name}.svelte`);
       expect(text, name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);

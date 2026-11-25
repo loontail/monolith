@@ -1,15 +1,15 @@
 <script lang="ts">
-  // Whose sign-ins the tab uses: the Git profiles and Private, chosen per tab; without a Git
-  // profile there is nothing to choose. The chip looks the same in every state: no badge on an
-  // error, no limit, nothing that offers another account (C5). A local page has an identity of
-  // its own, not to be chosen.
+  // Whose sign-ins the tab uses: a browser profile's or Private, chosen per tab. The chip looks the
+  // same in every state: no badge on an error, no limit, nothing that offers another account (C5). A
+  // local page has an identity of its own, not to be chosen.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import FileCode from '@lucide/svelte/icons/file-code';
-  import { identityKey, isLocalIdentity } from '$lib/browser/model';
+  import { identityKey, isLocalIdentity, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import { Settings } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { browser } from '$lib/stores';
+  import { browser, ui } from '$lib/stores';
   import { identityName } from './identity';
   import IdentityMark from './IdentityMark.svelte';
 
@@ -18,10 +18,26 @@
 
   let local = $derived(page.target !== null || isLocalIdentity(page.identity));
   let name = $derived(local ? t('browser.identity.local') : identityName(page.identity));
-  let identities = $derived(browser.identities);
-  /** More than Private, or a profile that is gone: there is something to pick. */
-  let pickable = $derived(identities.length > 1 || page.identity.kind !== 'private');
+  let profiles = $derived(browser.profiles.map((p): Identity => ({ kind: 'profile', id: p.id })));
+  /** Settings open: they take the focus. */
+  let managing = false;
+
+  function manage(): void {
+    managing = true;
+    ui.openSettings('browser');
+  }
 </script>
+
+{#snippet pick(identity: Identity)}
+  <DropdownMenu.CheckboxItem
+    checked={identityKey(identity) === identityKey(page.identity)}
+    onCheckedChange={() => void browser.setIdentity(page.id, identity)}
+    data-browser-pick={identityKey(identity)}
+  >
+    <IdentityMark {identity} size={20} />
+    <span class="min-w-0 flex-1 truncate">{identityName(identity)}</span>
+  </DropdownMenu.CheckboxItem>
+{/snippet}
 
 {#if local}
   <span
@@ -30,14 +46,6 @@
     data-browser-identity="local"
   >
     <FileCode class="size-3 text-faint" />{name}
-  </span>
-{:else if !pickable}
-  <span
-    class="flex h-6 shrink-0 items-center gap-1.5 px-1.5 text-caption text-muted"
-    title={t('browser.identity.label', { name })}
-    data-browser-identity={identityKey(page.identity)}
-  >
-    <IdentityMark identity={page.identity} size={12} />{name}
   </span>
 {:else}
   <DropdownMenu.Root>
@@ -50,7 +58,7 @@
           aria-label={t('browser.identity.label', { name })}
           data-browser-identity={identityKey(page.identity)}
         >
-          <IdentityMark identity={page.identity} size={14} />
+          <IdentityMark identity={page.identity} size={18} />
           <span class="truncate">{name}</span>
           <ChevronDown class="size-3 shrink-0 text-faint" />
         </button>
@@ -58,39 +66,24 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content
       align="end"
-      class="w-64"
+      class="w-[230px]"
       onCloseAutoFocus={(e) => {
+        const settings = managing;
+        managing = false;
         // On a new tab the next thing is its address.
-        if (page.tab !== null || page.last) return;
+        if (!settings && (page.tab !== null || page.last)) return;
         e.preventDefault();
-        document.querySelector<HTMLElement>('[data-browser-address]')?.focus();
+        if (!settings) document.querySelector<HTMLElement>('[data-browser-address]')?.focus();
       }}
     >
-      <DropdownMenu.Group>
-        <DropdownMenu.GroupHeading>{t('browser.identity.heading')}</DropdownMenu.GroupHeading>
-        {#each identities as identity (identityKey(identity))}
-          <DropdownMenu.CheckboxItem
-            checked={identityKey(identity) === identityKey(page.identity)}
-            onCheckedChange={() => void browser.setIdentity(page.id, identity)}
-            data-browser-pick={identityKey(identity)}
-          >
-            <IdentityMark {identity} size={14} />
-            <span class="min-w-0 flex-1 truncate">{identityName(identity)}</span>
-            <span class="shrink-0 text-caption text-faint">
-              {identity.kind === 'private'
-                ? t('browser.identity.privateNote')
-                : browser.keeps(identity)
-                  ? t('browser.identity.kept')
-                  : t('browser.identity.notKept')}
-            </span>
-          </DropdownMenu.CheckboxItem>
-        {/each}
-      </DropdownMenu.Group>
+      {#each profiles as identity (identityKey(identity))}{@render pick(identity)}{/each}
+      {#if profiles.length > 0}<DropdownMenu.Separator />{/if}
+      {@render pick(PRIVATE)}
       <DropdownMenu.Separator />
-      <p class="px-2 py-1 text-caption leading-4 text-faint">
-        {t('browser.identity.note')}
-        {#if page.tab !== null}{t('browser.identity.reopens')}{/if}
-      </p>
+      <DropdownMenu.Item onSelect={manage} data-browser-manage>
+        <span class="grid size-5 shrink-0 place-items-center"><Settings size={16} /></span>
+        {t('browser.identity.manage')}
+      </DropdownMenu.Item>
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/if}

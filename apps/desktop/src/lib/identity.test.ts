@@ -83,6 +83,11 @@ describe('letters', () => {
     expect(inkOn('#f5a524')).toBe('#14181c');
     expect(inkOn('#1f2937')).toBe('#ffffff');
     expect(inkOn('nope')).toBe('#ffffff');
+    // On a ring colour, too (browser profiles): drawn letters, with a name beside them.
+    for (const color of RING_COLORS) {
+      expect(inkOn(color), color).toBe('#ffffff');
+      expect(contrast([255, 255, 255], rgb(color)), color).toBeGreaterThanOrEqual(4.35);
+    }
   });
 });
 

@@ -3,7 +3,6 @@
 import { errorKey } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
-import { browserProfiles } from '$lib/browser/profiles.svelte';
 import { BrowserStore } from '$lib/browser/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
@@ -107,10 +106,6 @@ export const browser = new BrowserStore({
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
   project: () => layout.key || null,
-  loadProfiles: () => browserProfiles().ensure(),
-  profiles: () => browserProfiles().list(),
-  profileOfProject: (projectId) => browserProfiles().ofProject(projectId),
-  profileOfHost: (host) => browserProfiles().ofHost(host),
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools) leave the focus in it.
