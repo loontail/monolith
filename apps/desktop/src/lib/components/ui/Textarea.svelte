@@ -2,6 +2,7 @@
   // Several lines of text to type (design-system.md 2.10): in a box on `ground`, or `bare` inside a
   // card of its own (a commit message, the composer). It grows with what is in it.
   import { cn } from '$lib/utils';
+  import { notInButton } from './around';
   import type { TextareaProps } from './types';
 
   let {
@@ -16,6 +17,8 @@
     class: className,
     ...rest
   }: TextareaProps = $props();
+
+  notInButton('A field');
 
   // WebKit on the platforms to come may not size a field by its content yet.
   const grows = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
@@ -34,6 +37,7 @@
   spellcheck="false"
   aria-invalid={invalid ? 'true' : undefined}
   rows={rows ?? 1}
+  data-bare={bare ? '' : undefined}
   {...rest}
   class={cn(
     'block w-full min-w-0 resize-none text-fg outline-none placeholder:text-faint disabled:opacity-45',

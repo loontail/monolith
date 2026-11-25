@@ -4,6 +4,7 @@
   import { mergeProps } from 'bits-ui';
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
+  import { notInButton } from './around';
   import type { SliderProps } from './types';
 
   let {
@@ -17,6 +18,8 @@
     class: className,
     ...rest
   }: SliderProps = $props();
+
+  notInButton('A slider');
 
   /** How much of the way the thumb has gone, 0 to 1. */
   let part = $derived(max > min ? (Math.min(max, Math.max(min, value)) - min) / (max - min) : 0);
