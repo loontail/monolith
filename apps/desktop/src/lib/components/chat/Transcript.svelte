@@ -230,7 +230,7 @@
       case 'signIn': {
         const account = accounts.view(chat.session.profileId);
         if (account && accounts.canAdd) accounts.signInAgain(account);
-        else ui.openSettings('accounts');
+        else ui.openSettings('aiAccounts');
         break;
       }
       case 'retry':

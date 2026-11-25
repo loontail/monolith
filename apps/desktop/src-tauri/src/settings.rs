@@ -26,11 +26,29 @@ pub enum SettingKey {
     /// a valid profile id.
     #[serde(rename = "ui.defaultProfile")]
     UiDefaultProfile,
-    /// "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+    /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
+    /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
+    #[serde(rename = "chat.defaultPermission")]
+    ChatDefaultPermission,
+    /// "Thinking summaries": `false` (the default) or `true`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     #[serde(rename = "chat.thinkingSummaries")]
     ChatThinkingSummaries,
+    /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
+    /// task tools while it is on.
+    #[serde(rename = "chat.checklist")]
+    ChatChecklist,
+    /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
+    #[serde(rename = "chat.archiveAfterDays")]
+    ChatArchiveAfterDays,
+    /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
+    /// "merge". A branch's own `branch.<name>.rebase` wins.
+    #[serde(rename = "git.pull")]
+    GitPull,
+    /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
+    #[serde(rename = "git.backgroundFetch")]
+    GitBackgroundFetch,
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     #[serde(rename = "terminal.defaultShell")]
@@ -58,18 +76,36 @@ pub enum SettingKey {
     /// on; Quit is in the tray menu and the palette.
     #[serde(rename = "window.keepInTray")]
     WindowKeepInTray,
-    /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
-    /// "merge". A branch's own `branch.<name>.rebase` wins.
-    #[serde(rename = "git.pull")]
-    GitPull,
-    /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
-    #[serde(rename = "git.backgroundFetch")]
-    GitBackgroundFetch,
 }
+
+/// Every key, in the order above.
+pub const ALL: [SettingKey; 17] = [
+    SettingKey::UiTheme,
+    SettingKey::UiTextSize,
+    SettingKey::UiCodeFont,
+    SettingKey::UiKeymap,
+    SettingKey::UiDefaultProfile,
+    SettingKey::ChatDefaultPermission,
+    SettingKey::ChatThinkingSummaries,
+    SettingKey::ChatChecklist,
+    SettingKey::ChatArchiveAfterDays,
+    SettingKey::GitPull,
+    SettingKey::GitBackgroundFetch,
+    SettingKey::TerminalDefaultShell,
+    SettingKey::EditorLanguages,
+    SettingKey::NotificationsNeedsYou,
+    SettingKey::NotificationsFinished,
+    SettingKey::NotificationsLimitResets,
+    SettingKey::WindowKeepInTray,
+];
 
 const THEMES: [&str; 3] = ["dark", "light", "system"];
 const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
+/// What a new chat may start in; bypass is never among them.
+const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
+const PULLS: [&str; 2] = ["merge", "rebase"];
+const ARCHIVE_DAYS: [u64; 4] = [0, 7, 30, 90];
 
 /// One of the words `allowed` lists, exactly as written.
 fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -106,6 +142,13 @@ pub fn chosen(store: &crate::store::StoreHandle, key: SettingKey) -> Option<Stri
     value.as_str().map(str::to_string)
 }
 
+/// Hands the adapter what chats take from the settings at their next start (at the app's start, and
+/// when one of them changes).
+pub fn hand_to_chats(store: &crate::store::StoreHandle, adapter: &monolith_adapter_claude::adapter::ClaudeAdapter) {
+    adapter.set_thinking_summaries(flag(store, SettingKey::ChatThinkingSummaries));
+    adapter.set_checklist(flag(store, SettingKey::ChatChecklist));
+}
+
 /// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).
 const TRAY_NOTICED: &str = "window.trayNoticed";
 
@@ -121,11 +164,6 @@ pub fn note_tray(store: &crate::store::StoreHandle) {
     }
 }
 
-/// The "Show thinking summaries" setting as stored (unset or invalid: on).
-pub fn thinking_summaries(store: &crate::store::StoreHandle) -> bool {
-    flag(store, SettingKey::ChatThinkingSummaries)
-}
-
 impl SettingKey {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -134,34 +172,41 @@ impl SettingKey {
             SettingKey::UiCodeFont => "ui.codeFont",
             SettingKey::UiKeymap => "ui.keymap",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
+            SettingKey::ChatDefaultPermission => "chat.defaultPermission",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
+            SettingKey::ChatChecklist => "chat.checklist",
+            SettingKey::ChatArchiveAfterDays => "chat.archiveAfterDays",
+            SettingKey::GitPull => "git.pull",
+            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
             SettingKey::EditorLanguages => "editor.languages",
             SettingKey::NotificationsNeedsYou => "notifications.needsYou",
             SettingKey::NotificationsFinished => "notifications.finished",
             SettingKey::NotificationsLimitResets => "notifications.limitResets",
             SettingKey::WindowKeepInTray => "window.keepInTray",
-            SettingKey::GitPull => "git.pull",
-            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
         }
     }
 
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {
-            SettingKey::ChatThinkingSummaries
-            | SettingKey::NotificationsNeedsYou
-            | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::NotificationsFinished | SettingKey::GitBackgroundFetch => Some(false),
+            SettingKey::ChatChecklist | SettingKey::NotificationsNeedsYou | SettingKey::NotificationsLimitResets => {
+                Some(true)
+            }
+            SettingKey::ChatThinkingSummaries | SettingKey::GitBackgroundFetch | SettingKey::NotificationsFinished => {
+                Some(false)
+            }
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
             | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
+            | SettingKey::ChatDefaultPermission
+            | SettingKey::ChatArchiveAfterDays
+            | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell
-            | SettingKey::EditorLanguages
-            | SettingKey::GitPull => None,
+            | SettingKey::EditorLanguages => None,
         }
     }
 
@@ -176,12 +221,19 @@ impl SettingKey {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
             },
+            SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
+            SettingKey::ChatArchiveAfterDays => match value.as_u64() {
+                Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
+                _ => Err("expected 0, 7, 30 or 90 days".to_string()),
+            },
+            SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
+            | SettingKey::ChatChecklist
+            | SettingKey::GitBackgroundFetch
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
-            | SettingKey::WindowKeepInTray
-            | SettingKey::GitBackgroundFetch => match value {
+            | SettingKey::WindowKeepInTray => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
@@ -194,10 +246,6 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
-            SettingKey::GitPull => match value.as_str() {
-                Some("rebase" | "merge") => Ok(()),
-                _ => Err("expected one of: rebase, merge".to_string()),
-            },
         }
     }
 }
@@ -300,6 +348,24 @@ mod tests {
     }
 
     #[test]
+    fn every_key_is_listed_once_under_its_own_name() {
+        let mut names: Vec<&str> = ALL.iter().map(|k| k.as_str()).collect();
+        for (key, name) in ALL.iter().zip(&names) {
+            assert_eq!(serde_json::to_value(key).unwrap(), Value::from(*name));
+            assert_eq!(serde_json::from_value::<SettingKey>(Value::from(*name)).unwrap(), *key);
+        }
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), ALL.len());
+        // A switch's default is a value it takes.
+        for key in ALL {
+            if let Some(on) = key.default_flag() {
+                assert!(key.validate(&Value::Bool(on)).is_ok(), "{}", key.as_str());
+            }
+        }
+    }
+
+    #[test]
     fn values_are_whitelisted() {
         assert!(SettingKey::UiTheme.validate(&Value::from("light")).is_ok());
         assert!(SettingKey::UiTheme.validate(&Value::from("neon")).is_err());
@@ -342,6 +408,20 @@ mod tests {
         assert!(thinking.validate(&Value::Bool(false)).is_ok());
         for bad in [Value::from("true"), Value::from(1), Value::Null] {
             assert!(thinking.validate(&bad).is_err(), "{bad}");
+        }
+        let mode = SettingKey::ChatDefaultPermission;
+        for good in ["default", "acceptEdits", "plan", "auto"] {
+            assert!(mode.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("bypassPermissions"), Value::from("Plan"), Value::from(""), Value::Null] {
+            assert!(mode.validate(&bad).is_err(), "{bad}");
+        }
+        let days = SettingKey::ChatArchiveAfterDays;
+        for good in [0, 7, 30, 90] {
+            assert!(days.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
+            assert!(days.validate(&bad).is_err(), "{bad}");
         }
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
@@ -510,13 +590,24 @@ mod tests {
         assert!(tray_noticed(&store));
     }
 
+    /// Both are read from the store at start, and again when one changes; unset, thinking summaries
+    /// are off and the checklist is on.
     #[test]
-    fn thinking_summaries_default_to_on() {
-        let store = crate::store::StoreHandle::memory(false);
-        assert!(thinking_summaries(&store));
-        store.setting_set("chat.thinkingSummaries", &Value::Bool(false)).unwrap();
-        assert!(!thinking_summaries(&store));
+    fn chats_take_thinking_summaries_and_the_checklist_from_the_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
+        let store = std::sync::Arc::new(crate::store::StoreHandle::memory(false));
+        let rt = crate::runtime::Runtime::for_tests(&paths, std::sync::Arc::clone(&store));
+        let taken = || {
+            hand_to_chats(&store, &rt.adapter);
+            (rt.adapter.thinking_summaries(), rt.adapter.checklist())
+        };
+        assert_eq!(taken(), (false, true));
+        store.setting_set("chat.thinkingSummaries", &Value::Bool(true)).unwrap();
+        store.setting_set("chat.checklist", &Value::Bool(false)).unwrap();
+        assert_eq!(taken(), (true, false));
         store.setting_set("chat.thinkingSummaries", &Value::from("nope")).unwrap();
-        assert!(thinking_summaries(&store), "an invalid value reads as the default");
+        store.setting_set("chat.checklist", &Value::from(0)).unwrap();
+        assert_eq!(taken(), (false, true), "an invalid value reads as the default");
     }
 }

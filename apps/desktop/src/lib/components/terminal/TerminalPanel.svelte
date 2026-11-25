@@ -180,7 +180,9 @@
     {#if panel.noShell}
       <EmptyState
         title={t('shell.terminal.noShell')}
-        actions={[{ label: t('shell.terminal.settings'), onclick: () => ui.openSettings('terminal') }]}
+        actions={[
+          { label: t('shell.terminal.settings'), onclick: () => ui.openSettings('editor', { row: 'shell' }) },
+        ]}
       />
     {/if}
   </div>

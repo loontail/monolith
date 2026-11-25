@@ -418,7 +418,7 @@ pub async fn project_set_default_profile(
         .map_err(CommandError::join)?
 }
 
-/// Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+/// Replaces the folder rules (Settings › AI accounts › Folder rules). Refused with `badPattern`,
 /// `duplicatePattern` or `profileRemoved`; nothing is saved then.
 #[tauri::command]
 #[specta::specta]

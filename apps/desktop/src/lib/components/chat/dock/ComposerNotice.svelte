@@ -20,7 +20,7 @@
   function signIn(): void {
     const view = accounts.view(chat.session.profileId);
     if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    else ui.openSettings('aiAccounts');
   }
 </script>
 
@@ -31,7 +31,7 @@
     busy={session.sending || session.pending !== null}
     onSignIn={signIn}
     onRetry={() => void sessions.send(session.id)}
-    onOpenCli={() => ui.openSettings('commandLine')}
+    onOpenCli={() => ui.openSettings('about')}
     onDismiss={() => sessions.dismissRefusal(session.id)}
   />
 {/if}

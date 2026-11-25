@@ -102,7 +102,7 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 
 ## UI
 
-- Settings › Accounts: a badge per account (`AccountPolicyBadge.svelte`, account-row slot `components/accounts/slots.ts`, `ACCOUNT_ROW_BADGES`), for the account in any folder.
+- Settings › AI accounts: a badge per account (`AccountPolicyBadge.svelte`, account-row slot `components/accounts/slots.ts`, `ACCOUNT_ROW_BADGES`), for the account in any folder.
 - Mode menu (`OptionChips.svelte`, `autoPolicy`): Auto disabled with "Turned off by policy"; a chat whose stored mode is Auto shows Manual.
 - Cards (`cards/model.ts` `optionGroups(request, { rulesOff })`): options that save rules left out, with "Options that save rules are turned off by policy."
 - Refusal card: `policyVersionBlocked` → "Blocked by your organization's policy", no action.
