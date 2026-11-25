@@ -198,7 +198,7 @@
         aria-label={t('activity.row.showInChat')}
         title={t('activity.row.showInChat')}
         data-task-show
-        onclick={() => sessions.activity.reveal(session, call.key)}
+        onclick={() => sessions.reveal(session.id, { key: call.key })}
       >
         <Locate class="size-3.5" />
       </button>

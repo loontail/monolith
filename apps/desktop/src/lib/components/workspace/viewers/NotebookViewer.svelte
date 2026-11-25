@@ -54,7 +54,8 @@
   setMarkdownImages({
     resolve: async (href) => {
       const rel = joinInRoot(parentOf(target.path), href);
-      return rel === null ? null : fileUrl(root, rel);
+      const src = rel === null ? null : fileUrl(root, rel);
+      return src === null ? null : { src };
     },
   });
 

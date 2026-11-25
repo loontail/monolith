@@ -854,7 +854,7 @@ impl ChatShared {
                                     }
                                 }
                                 EventKind::TurnFailed if *failed && interrupted => {
-                                    e.payload["interrupted"] = Value::Bool(true);
+                                    crate::stream::interrupted(&mut e.payload);
                                 }
                                 _ => {}
                             }

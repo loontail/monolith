@@ -162,7 +162,7 @@ describe('a chat’s row in the dialog', () => {
     const at = (day: number, month = 10) => new Date(2026, month, day, 9, 0).getTime();
     expect(text({ kind: 'schedule', at: new Date(2026, 10, 25, 20, 15).getTime() })).toBe('Schedule 20:15');
     expect(text({ kind: 'schedule', at: at(30) })).toBe('Schedule Mon 09:00');
-    expect(text({ kind: 'schedule', at: at(24, 11) })).toBe('Schedule 24 Dec');
+    expect(text({ kind: 'schedule', at: at(24, 11) })).toBe('Schedule Dec 24');
     expect(text({ kind: 'schedule', at: null })).toBe('Schedule');
   });
 

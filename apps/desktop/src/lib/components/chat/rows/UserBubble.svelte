@@ -1,37 +1,55 @@
 <script lang="ts">
-  // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
-  // A queued message passes its controls (W3-08: Take back, Send now) as `actions`. The chat's
-  // latest message offers Branch from here (W3-12, `onBranch`: it opens the dialog).
-  import Check from '@lucide/svelte/icons/check';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import CircleSlash from '@lucide/svelte/icons/circle-slash';
-  import Copy from '@lucide/svelte/icons/copy';
-  import GitFork from '@lucide/svelte/icons/git-fork';
-  import FileText from '@lucide/svelte/icons/file-text';
-  import ImageIcon from '@lucide/svelte/icons/image';
+  // The user's message: a quiet surface at the right, its files above it. A long one is cut until it
+  // is asked for. What became of it stands under it: not sent, or dropped by Stop.
+  import { Button, ContextMenu, Tip } from '$lib/components/ui';
+  import { File as FileIcon } from '$lib/components/ui/icons';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { Snippet } from 'svelte';
+  import { copyText } from '$lib/workspace/external';
 
-  let { item, actions, onBranch }: { item: UserItem; actions?: Snippet; onBranch?: () => void } = $props();
-  const t = i18n.t;
-  let copied = $state(false);
-
-  async function copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(item.text);
-      copied = true;
-      setTimeout(() => (copied = false), 1400);
-    } catch {
-      // No clipboard access.
-    }
+  interface Props {
+    item: UserItem;
+    /** The chat can branch from here. */
+    onBranch?: () => void;
+    /** Sends it again, where it was not sent. */
+    onRetry?: () => void;
   }
+
+  let { item, onBranch, onRetry }: Props = $props();
+  const t = i18n.t;
+
+  /** Lines shown before "Show all". */
+  const LINES = 12;
+  let text = $state<HTMLElement | null>(null);
+  let cut = $state(false);
+  let all = $state(false);
+
+  $effect(() => {
+    const el = text;
+    if (!el || typeof ResizeObserver !== 'function') return;
+    // Cut is what does not fit into its lines; while all of it shows nothing changes that.
+    const look = () => {
+      if (!all) cut = el.scrollHeight > el.clientHeight + 1;
+    };
+    const observer = new ResizeObserver(look);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  let when = $derived(new Date(item.ts).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
 
-<div class="group/user flex flex-col items-end gap-1.5" data-user-message>
+<div
+  class="flex flex-col items-end gap-2"
+  role="article"
+  aria-label={item.text || t('user.files')}
+  tabindex="-1"
+  data-message
+  data-user-message
+>
   {#if item.attachments.length > 0}
-    <div class="flex max-w-[85%] flex-wrap justify-end gap-2">
+    <div class="flex max-w-[78%] flex-wrap justify-end gap-2">
       {#each item.attachments as a, i (i)}
         {#if a.url || a.image}
           <!-- A new message's local preview, else the thumbnail the runtime kept (W2-09). -->
@@ -39,64 +57,81 @@
             image={a.image}
             url={a.url}
             alt={t('user.attachment', { name: a.name })}
-            class="size-20 rounded-md border border-line"
+            class="size-20 rounded-md"
           />
         {:else}
-          <span
-            class="flex h-9 max-w-56 items-center gap-2 rounded-md border border-line bg-selected px-3 text-label text-muted"
-            title={a.name}
-          >
-            <!-- W3-06b: a PDF or text file went as a document. -->
-            {#if a.kind === 'file'}<FileText class="size-3.5 shrink-0" />{:else}<ImageIcon
-                class="size-3.5 shrink-0"
-              />{/if}
-            <span class="truncate">{a.name}</span>
-          </span>
+          <Tip text={a.name}>
+            {#snippet children({ props })}
+              <span
+                {...props}
+                class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
+              >
+                <FileIcon size={14} class="shrink-0 text-muted" />
+                <span class="max-w-[220px] truncate">{a.name}</span>
+              </span>
+            {/snippet}
+          </Tip>
         {/if}
       {/each}
     </div>
   {/if}
   {#if item.text}
-    <div class="relative max-w-[min(85%,640px)]">
-      <div
-        class={[
-          'rounded-xl bg-selected px-4 py-2.5 text-base leading-[1.62] whitespace-pre-wrap text-fg transition-opacity select-text [overflow-wrap:anywhere]',
-          item.pending && 'opacity-70',
-        ]}
-      >
-        {item.text}
-      </div>
-      <button
-        type="button"
-        class="absolute right-full bottom-1.5 mr-1.5 grid size-7 place-items-center rounded-sm text-faint opacity-0 transition-opacity group-hover/user:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
-        aria-label={copied ? t('code.copied') : t('user.copy')}
-        title={copied ? t('code.copied') : t('user.copy')}
-        onclick={() => void copy()}
-      >
-        {#if copied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
-      </button>
-      {#if onBranch}
-        <button
-          type="button"
-          class="absolute right-full bottom-1.5 mr-9 grid size-7 place-items-center rounded-sm text-faint opacity-0 transition-opacity group-hover/user:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
-          aria-label={t('branch.here')}
-          title={t('branch.here')}
-          data-branch-here
-          onclick={onBranch}
-        >
-          <GitFork class="size-3.5" />
-        </button>
-      {/if}
-    </div>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <Tip text={when} side="left">
+            {#snippet children({ props: tip })}
+              <div
+                {...props}
+                {...tip}
+                class={[
+                  'max-w-[78%] rounded-xl bg-selected px-[15px] py-[9px] @max-[420px]/chat:max-w-[86%]',
+                  item.pending && 'opacity-60',
+                ]}
+                data-measure="bubble"
+              >
+                <!-- A fade over the last lines of a cut message. -->
+                <div
+                  bind:this={text}
+                  class={[
+                    'wrap-anywhere whitespace-pre-wrap select-text',
+                    !all && 'overflow-hidden',
+                    cut && !all && 'cut',
+                  ]}
+                  style={all ? undefined : `max-height: ${LINES * 1.5}em`}
+                >
+                  {item.text}
+                </div>
+              </div>
+            {/snippet}
+          </Tip>
+        {/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Content>
+        <ContextMenu.Item onselect={() => void copyText(item.text)}>{t('ui.copy')}</ContextMenu.Item>
+        {#if onBranch}
+          <ContextMenu.Item onselect={onBranch}>{t('user.branch')}</ContextMenu.Item>
+        {/if}
+      </ContextMenu.Content>
+    </ContextMenu.Root>
+    {#if cut && !all}
+      <Button variant="ghost" size="sm" onclick={() => (all = true)}>{t('ui.showAll')}</Button>
+    {/if}
   {/if}
-  {@render actions?.()}
   {#if item.notSent}
-    <p class="mr-1 flex items-center gap-1.5 text-caption text-error" role="status">
-      <CircleAlert class="size-3.5" />{t('user.notSent')}
+    <p class="flex items-center gap-1.5 text-label text-error" role="status">
+      {t('user.notSent')}
+      {#if onRetry}
+        <Button variant="ghost" size="sm" onclick={onRetry}>{t('line.retry')}</Button>
+      {/if}
     </p>
   {:else if item.cancelled}
-    <p class="mr-1 flex items-center gap-1.5 text-caption text-muted" role="status" data-cancelled>
-      <CircleSlash class="size-3.5" />{t('user.cancelled')}
-    </p>
+    <p class="text-label text-muted" role="status" data-cancelled>{t('user.cancelled')}</p>
   {/if}
 </div>
+
+<style>
+  .cut {
+    mask-image: linear-gradient(to bottom, black calc(100% - 3em), transparent);
+  }
+</style>

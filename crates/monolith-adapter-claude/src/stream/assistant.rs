@@ -27,6 +27,10 @@
 //!   events count the bytes (one at the start, then every [`TOOL_INPUT_STEP`] bytes).
 //! - **Supersedes (P13).** An `assistant` message whose `supersedes` names earlier message
 //!   uuids retracts their items (`messagesRetracted`, reason `superseded`).
+//! - **Errors.** A message the CLI flags with an `error` is its own sentence about it, not an
+//!   answer: its `agentText` carries the code as `apiError`, and the main conversation's is what
+//!   the turn's end says it failed of (`failure.rs`). The `assistantError` warning says `folded`:
+//!   a row of the log only.
 //! - **Reports (W3-05).** The answer to a typed `/context` or `/usage` carries a structured
 //!   copy (`context_usage`, `usage_report`); its text block's `agentText` carries the
 //!   bounded projection as `contextReport` or `usageReport` ([`super::usage`]).
@@ -146,20 +150,29 @@ impl StreamMapper {
         } else if let Some(call) = &parent {
             self.agent_usage(v, &message, call, &message_id, ts, out);
         }
-        if let Some(err) = s(v, "error") {
+        let blocks = message.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
+        let error = s(v, "error").filter(|e| !e.is_empty()).map(|e| clean_text(truncate(e, 64).0));
+        if let Some(code) = &error {
             out.events.push(Event::new(
                 self.session.clone(),
                 ts,
                 EventKind::Warning,
                 EventSource::Stream,
-                json!({ "code": "assistantError", "error": err, "message": format!("Claude Code reported an error: {err}") }),
+                json!({
+                    "code": "assistantError",
+                    "error": code,
+                    "folded": true,
+                    "message": format!("Claude Code reported an error: {code}"),
+                }),
             ));
+            if parent.is_none() {
+                self.trouble.error(code, blocks.iter().find_map(|b| s(b, "text")).unwrap_or(""));
+            }
         }
         let superseded = self.retract(v.get("supersedes"));
         self.retracted_event(ts, superseded, "superseded", out);
         let aborted = v.get("aborted").and_then(Value::as_bool) == Some(true);
         let base = *self.blocks.get(&message_id).unwrap_or(&0);
-        let blocks = message.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
         // One block per message, streamed: the open block's index (P14).
         let open = if streamed && blocks.len() == 1 { self.open_block } else { None };
         let mut next = base;
@@ -188,6 +201,9 @@ impl StreamMapper {
                         with_parent(json!({ "messageId": message_id, "blockIndex": index, "text": clean_text(kept) }));
                     if truncated {
                         p["truncated"] = Value::Bool(true);
+                    }
+                    if let Some(code) = &error {
+                        p["apiError"] = Value::String(code.clone());
                     }
                     if let Some((key, value)) = report.take() {
                         p[key] = value;

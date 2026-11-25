@@ -1,0 +1,331 @@
+<script lang="ts">
+  // The conversation (docs/design/redesign/chat.md 2.0, 2.4): its turns as rows in a centred column,
+  // windowed, above them the history a branch continues. At the end the view follows; away from it
+  // nothing that is read moves, and a turn that ends meanwhile folds when the view is at the end again.
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { elicitationPayload } from '$lib/cards/model';
+  import { estimateRow } from '$lib/chat/estimate';
+  import type { LineAction } from '$lib/chat/failure';
+  import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
+  import { liveState, movable } from '$lib/chat/live';
+  import { modelLabel } from '$lib/chat/models';
+  import { TurnRows } from '$lib/chat/turnCache.svelte';
+  import { rowOf, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
+  import { accounts, chatActions, layout, lineage, sessions, ui } from '$lib/stores';
+  import { chipView } from '$lib/stores/options.svelte';
+  import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import AgentsLine from './rows/AgentsLine.svelte';
+  import AnswerText from './rows/AnswerText.svelte';
+  import ChatDivider from './rows/ChatDivider.svelte';
+  import InjectedMessage from './rows/InjectedMessage.svelte';
+  import LiveLine from './rows/LiveLine.svelte';
+  import RecordRow from './rows/RecordRow.svelte';
+  import StepFrame from './rows/StepFrame.svelte';
+  import StepRow from './rows/StepRow.svelte';
+  import TurnFoot from './rows/TurnFoot.svelte';
+  import TurnLineRow from './rows/TurnLineRow.svelte';
+  import UserBubble from './rows/UserBubble.svelte';
+  import WithdrawnLine from './rows/WithdrawnLine.svelte';
+  import WorkEnd from './rows/WorkEnd.svelte';
+  import WorkLine from './rows/WorkLine.svelte';
+  import WorkText from './rows/WorkText.svelte';
+  import VirtualList from './VirtualList.svelte';
+
+  interface Props {
+    chat: SessionListItem;
+    session: LiveSession;
+    cwd: string | null;
+    onBottomChange: (atEnd: boolean) => void;
+    /** Opens the composer's model menu. */
+    onModel: () => void;
+  }
+
+  let { chat, session, cwd, onBottomChange, onModel }: Props = $props();
+  const t = i18n.t;
+
+  let id = $derived(chat.session.id);
+  let items = $derived(session.timeline.items);
+  // One session per view.
+  const view = untrack(() => session.parts.view);
+
+  // ---- The rows ----
+
+  // A branch reads its parents' history up to each fork point (a read, once per fork point).
+  let fork = $derived(chat.session.fork ?? null);
+  $effect(() => {
+    if (fork && sessions.available) void lineage.load(id, `:${fork.forkPointSeq}`);
+  });
+  const parentRows = new TurnRows();
+  let parents = $derived.by((): ViewRow[] => {
+    if (!fork) return [];
+    const read = lineage.get(id);
+    const sections =
+      read && !read.loading && read.sections.length > 0
+        ? read.sections
+        : [
+            {
+              link: provisionalLink(fork),
+              items: [],
+              loading: read?.loading ?? true,
+              error: read?.error?.message ?? null,
+            },
+          ];
+    return lineageRows(sections, view.open, parentRows);
+  });
+
+  let working = $derived(session.working || session.state === 'starting');
+  let waits = $derived(session.openCards.length > 0);
+  let lastTurn = $derived(splitTurns(items).at(-1));
+  /** The items of the turn that runs. */
+  let current = $derived(lastTurn && lastTurn.end === null ? lastTurn.items : []);
+  let does = $derived(
+    working
+      ? liveState({
+          starting: session.state === 'starting',
+          retrying: session.retrying,
+          compacting: session.timeline.compacting,
+          waiting: waits,
+          items: current,
+        })
+      : null,
+  );
+  // The line comes a moment after the last text, so it does not flicker between two of them.
+  const SETTLE_MS = 300;
+  let afterText = $derived(current.at(-1)?.kind === 'text' && does?.kind === 'working');
+  let settled = $state(true);
+  $effect(() => {
+    settled = !afterText;
+    if (!afterText) return;
+    const timer = setTimeout(() => (settled = true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  let live = $derived(afterText && !settled ? null : does);
+
+  const cache = new TurnRows();
+  onDestroy(() => {
+    cache.clear();
+    parentRows.clear();
+  });
+  let own = $derived(
+    viewRows({
+      items,
+      running: working,
+      open: view.open,
+      held: (key) => view.held.has(key),
+      card: (requestId) => session.cards.find((c) => c.request.id === requestId),
+      confirmed: ({ request }) => {
+        const asked = elicitationPayload(request).elicitationId;
+        return asked !== null && session.parts.cards.completed.has(asked);
+      },
+      live: () => live,
+      waiting: () => waits,
+      cache,
+    }),
+  );
+  let rows = $derived(
+    parents.length === 0
+      ? own
+      : [...parents, ...own.map((row, i): ViewRow => (i === 0 ? { ...row, space: 'block' } : row))],
+  );
+
+  // ---- The end: follow, and hold what ends while the view is away ----
+
+  let list: VirtualList<ViewRow> | undefined = $state();
+  let atEnd = $state(view.anchor === null);
+
+  function bottom(now: boolean): void {
+    atEnd = now;
+    onBottomChange(now);
+  }
+  $effect(() => {
+    if (atEnd) view.release();
+    else if (working && lastTurn && lastTurn.end === null) view.hold(lastTurn.key);
+  });
+
+  // A message the user sends is shown.
+  let sent = $derived(items.findLast((i) => i.kind === 'user' && i.pending)?.key ?? null);
+  $effect(() => {
+    if (sent !== null) void tick().then(() => list?.scrollToBottom());
+  });
+
+  export function toEnd(): void {
+    list?.scrollToBottom();
+  }
+
+  // ---- What the user opens, and what is asked for ----
+
+  function toggle(row: ViewRow, keys: readonly string[]): void {
+    list?.keep(row.key);
+    view.open.toggle(keys);
+  }
+
+  // Search, or a panel, found something in this chat: its fold opens and it comes into view. The
+  // request is used once, so new rows never pull the view back to it.
+  $effect(() => {
+    const asked = view.reveal;
+    if (!asked || !list || !session.loaded) return;
+    view.reveal = null;
+    untrack(() => void show(asked.key));
+  });
+
+  async function show(key: string): Promise<void> {
+    let row = rowOf(rows, key);
+    if ((row?.kind === 'work' || row?.kind === 'live') && row.opens && !row.open) {
+      view.open.toggle(row.members);
+      await tick();
+      row = rowOf(rows, key);
+    }
+    // A call among several of its kind.
+    if (row?.kind === 'step' && row.step.kind === 'group' && !row.open) {
+      view.open.set(`step:${row.step.key}`, true);
+      await tick();
+      row = rowOf(rows, key);
+    }
+    if (row) list?.scrollToKey(row.key);
+  }
+
+  /** Alt+Up and Alt+Down go from message to message. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (!event.altKey || event.ctrlKey || event.shiftKey) return;
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (by === 0) return;
+    event.preventDefault();
+    const messages = rows.filter((r) => r.kind === 'user' || r.kind === 'injected');
+    const at = document.activeElement?.closest<HTMLElement>('[data-key]')?.dataset.key;
+    const here = messages.findIndex((r) => r.key === at);
+    const next = here >= 0 ? messages[here + by] : by < 0 ? messages.at(-1) : messages[0];
+    if (!next) return;
+    list?.scrollToKey(next.key);
+    // The row is in the page in the next frame.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        list?.element(next.key)?.querySelector<HTMLElement>('[data-message]')?.focus({ preventScroll: true }),
+      ),
+    );
+  }
+
+  // ---- What the rows can do ----
+
+  // The last message, once the runtime confirmed it and nothing runs or waits after it.
+  let branchFrom = $derived(
+    branchPoint(items, {
+      working: session.working || session.sending,
+      turnOpen: session.timeline.turnOpen,
+      queued: session.timeline.queued.length,
+    }),
+  );
+  let idle = $derived(!session.working && !session.sending && sessions.available);
+
+  let account = $derived(accounts.view(chat.session.profileId)?.profile.label ?? '');
+  let model = $derived.by(() => {
+    const name = chipView(session).model;
+    return modelLabel(sessions.catalog(session, chat.session.profileId), name, null) ?? name ?? '';
+  });
+  let movedTo = $derived(items.findLast((i) => i.kind === 'accountMove')?.to ?? null);
+
+  function act(action: LineAction): void {
+    switch (action) {
+      case 'signIn':
+        void accounts.signInAgain(chat.session.profileId);
+        break;
+      case 'retry':
+        void sessions.retry(id);
+        break;
+      case 'compact':
+        void sessions.sendText(id, '/compact');
+        break;
+      case 'model':
+        onModel();
+        break;
+      case 'newChat':
+        ui.newChat(chat.session.projectId);
+        break;
+    }
+  }
+
+  function openChat(other: string): void {
+    const project = layout.projectOfChat(other);
+    if (project !== null) ui.openChat(other, project);
+  }
+</script>
+
+<VirtualList
+  bind:this={list}
+  {rows}
+  estimate={estimateRow}
+  label={t('chat.list')}
+  class="h-full pt-5 pb-3"
+  innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
+  rowClass="px-6 @max-[420px]/chat:px-4"
+  start={view.anchor}
+  onBottomChange={bottom}
+  onleave={(anchor) => (view.anchor = anchor)}
+  {onkeydown}
+>
+  {#snippet row(r: ViewRow)}
+    <div style:padding-top="{SPACE_PX[r.space]}px">
+      {#if r.kind === 'user'}
+        {@const item = r.item}
+        <UserBubble
+          {item}
+          onBranch={branchFrom?.key === r.key ? () => chatActions.askBranch(id, item.itemId) : undefined}
+          onRetry={idle && session.timeline.lastUserMessage() === item
+            ? () => void sessions.retry(id)
+            : undefined}
+        />
+      {:else if r.kind === 'injected'}
+        <InjectedMessage item={r.item} />
+      {:else if r.kind === 'work'}
+        <WorkLine word={r.word} open={r.open} opens={r.opens} onToggle={() => toggle(r, r.members)} />
+      {:else if r.kind === 'live'}
+        <LiveLine
+          {session}
+          live={r.state}
+          {cwd}
+          open={r.open}
+          opens={r.opens}
+          movable={movable(current)}
+          onToggle={() => toggle(r, r.members)}
+        />
+      {:else if r.kind === 'step'}
+        <StepFrame first={r.first} last={r.last}>
+          <StepRow
+            step={r.step}
+            at={r.at}
+            {cwd}
+            open={r.open}
+            level={r.level}
+            onToggle={() => toggle(r, [`step:${r.step.key}`])}
+          />
+        </StepFrame>
+      {:else if r.kind === 'workText'}
+        <WorkText item={r.item} first={r.first} last={r.last} />
+      {:else if r.kind === 'workEnd'}
+        <WorkEnd durationMs={r.durationMs} tokens={r.tokens} first={r.first} last={r.last} />
+      {:else if r.kind === 'agents'}
+        <AgentsLine agents={r.agents} {session} />
+      {:else if r.kind === 'text'}
+        <AnswerText item={r.item} />
+      {:else if r.kind === 'withdrawn'}
+        <WithdrawnLine item={r.item} open={r.open} onToggle={() => toggle(r, [r.item.key])} />
+      {:else if r.kind === 'foot'}
+        <TurnFoot files={r.files} answer={r.answer} />
+      {:else if r.kind === 'record'}
+        <RecordRow record={r.record} />
+      {:else if r.kind === 'line'}
+        <TurnLineRow
+          line={r.line}
+          {account}
+          {model}
+          {movedTo}
+          act={r.last && idle ? act : undefined}
+          busy={session.pending === 'retry'}
+        />
+      {:else}
+        <ChatDivider divider={r.divider} onOpen={openChat} />
+      {/if}
+    </div>
+  {/snippet}
+</VirtualList>

@@ -5,7 +5,6 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const layout = area(['layout.'], {
   'layout.tab.unsaved': 'Unsaved changes',
-  'layout.tab.openHint': 'Open {path} in a tab (Ctrl+click keeps it open)',
   'layout.files': 'Files',
   'layout.git': 'Git',
   'layout.search': 'Search',
@@ -27,8 +26,4 @@ export const layout = area(['layout.'], {
   'layout.viewer.readOnly': 'Read-only',
   'layout.viewer.gone': 'This file is no longer there.',
   'layout.diff.open': 'Open as a tab',
-  'layout.link.open': 'opens it in a tab',
-  'layout.link.click': 'Click',
-  'layout.link.keep': 'Ctrl+click',
-  'layout.link.keepHint': 'keeps the tab open',
 });

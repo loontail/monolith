@@ -102,7 +102,7 @@ impl ChatShared {
             return;
         }
         for e in events.iter_mut().filter(|e| e.kind == EventKind::TurnFailed) {
-            e.payload["interrupted"] = Value::Bool(true);
+            crate::stream::interrupted(&mut e.payload);
             e.payload["sendNow"] = Value::Bool(true);
         }
     }

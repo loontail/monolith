@@ -1,11 +1,14 @@
-// Wave 1: the indicator after an approval, live counters, queued messages, replays.
+// The live line (docs/design/redesign/chat.md 2.6): what the running turn does, by precedence, in
+// the words of the one verb table; "Run in background" after 2 s; the line after an approval
+// (BT-18); live thinking; queued messages (CU-06); replays (CU-04).
 import { describe, expect, it } from 'vitest';
+import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { ChatTimeline, TextItem, ThinkingItem, ToolItem, TurnItem } from './timeline.svelte';
-import { lineState } from '$lib/activity/model';
-import { queuedRows, tailRow } from './view';
+import { canMoveToBackground, liveState, liveWords, movable, type LiveFacts } from './live';
+import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
+import { splitTurns, turnRows, viewRows } from './turns';
 
 let seq = 0;
 function ev(
@@ -56,8 +59,158 @@ const permission = (id: string): Value => ({
   expiresAt: null,
 });
 
-describe('the indicator after an approval (BT-18, bugs-reported 7)', () => {
-  it('the activity line says Working while the answered card is the last item', () => {
+const facts = (timeline: ChatTimeline, over: Partial<LiveFacts> = {}): LiveFacts => ({
+  starting: false,
+  retrying: null,
+  compacting: false,
+  waiting: false,
+  items: splitTurns(timeline.items).at(-1)?.items ?? [],
+  ...over,
+});
+const say = (timeline: ChatTimeline, over: Partial<LiveFacts> = {}, now = 0) => {
+  const state = liveState(facts(timeline, over));
+  return state ? liveWords(state, now, i18n.t, 'C:\\src\\app') : null;
+};
+
+describe('the live line', () => {
+  it('says what runs, highest precedence first, and nothing else', () => {
+    const { timeline, frame } = manual();
+    timeline.apply(events(ev('userPrompt', { text: 'go' })));
+    expect(say(timeline)?.word).toBe('Working');
+    expect(say(timeline, { starting: true, retrying: { at: 5 } })?.word).toBe('Starting');
+    expect(say(timeline, { retrying: { at: 8_400 }, compacting: true }, 0)?.word).toBe('Retrying in 9s');
+    expect(say(timeline, { retrying: { at: null } })?.word).toBe('Retrying');
+    expect(say(timeline, { compacting: true })?.word).toBe('Compacting the context');
+    // Text that streams says it itself.
+    timeline.apply(
+      events(ev('agentTextDelta', { messageId: 'm1', blockIndex: 0, delta: 'Hel' }, { seq: 0 })),
+    );
+    frame();
+    expect(say(timeline)).toBeNull();
+    timeline.apply(
+      events(
+        ev(
+          'agentThinkingProgress',
+          { messageId: 'm2', blockIndex: 0, estimatedTokens: 2300, started: true },
+          { seq: 0 },
+        ),
+      ),
+    );
+    expect(say(timeline)).toEqual({ word: 'Thinking', target: '', title: '' });
+    timeline.apply(
+      events(
+        ev('toolCallStarted', {
+          toolUseId: 'b1',
+          name: 'Bash',
+          kind: 'bash',
+          input: { command: 'cargo test\n--nocapture' },
+        }),
+      ),
+    );
+    expect(say(timeline)).toEqual({
+      word: 'Running',
+      target: 'cargo test',
+      title: 'cargo test\n--nocapture',
+    });
+    // A card that waits: the dock says it, not the line.
+    expect(say(timeline, { waiting: true })).toBeNull();
+  });
+
+  it('says what a running read, edit or page acts on; an agent alone is "Started agents"', () => {
+    const { timeline } = manual();
+    timeline.apply(
+      events(
+        ev('userPrompt', { text: 'go' }),
+        ev('toolCallStarted', {
+          toolUseId: 'r1',
+          name: 'Read',
+          kind: 'read',
+          input: { file_path: 'C:\\src\\app\\lifecycle.rs' },
+        }),
+      ),
+    );
+    expect(say(timeline)).toMatchObject({ word: 'Reading', target: 'lifecycle.rs' });
+    timeline.apply(
+      events(
+        ev('toolCallFinished', { toolUseId: 'r1', result: { text: 'ok', truncated: false, bytes: 2 } }),
+        ev('toolCallStarted', {
+          toolUseId: 'f1',
+          name: 'Agent',
+          kind: 'task',
+          input: { subagent_type: 'web-fetch', description: 'Fetch', prompt: 'https://docs.rs/tokio' },
+        }),
+        ev('subagentStarted', { toolUseId: 'f1', agentType: 'web-fetch', description: 'Fetch' }),
+      ),
+    );
+    expect(say(timeline)).toMatchObject({ word: 'Opening', target: 'docs.rs' });
+    timeline.apply(
+      events(
+        ev('toolCallFinished', { toolUseId: 'f1', result: { text: 'ok', truncated: false, bytes: 2 } }),
+        ev('toolCallStarted', {
+          toolUseId: 'a1',
+          name: 'Agent',
+          kind: 'task',
+          input: { subagent_type: 'Explore', description: 'Map the crates' },
+        }),
+        ev('subagentStarted', { toolUseId: 'a1', agentType: 'Explore', description: 'Map the crates' }),
+      ),
+    );
+    expect(say(timeline)).toBeNull();
+    // While only agents run the turn shows nothing but "Started agents".
+    const rows = viewRows({
+      items: timeline.items,
+      running: true,
+      open: { has: () => false },
+      held: () => false,
+      card: () => undefined,
+      confirmed: () => false,
+      live: () => null,
+      waiting: () => false,
+    });
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'agents']);
+    // A provisional edit says it is written; another provisional call only that it works.
+    timeline.apply(
+      events(
+        ev(
+          'toolInputProgress',
+          { toolUseId: 'w1', name: 'Write', kind: 'write', bytes: 0, started: true },
+          { seq: 0 },
+        ),
+      ),
+    );
+    expect(say(timeline)).toEqual({ word: 'Writing', target: '', title: '' });
+  });
+
+  it('offers "Run in background" for the main thread’s command or agent, after 2 s', () => {
+    const { timeline } = manual();
+    timeline.apply(
+      events(
+        ev('userPrompt', { text: 'go' }),
+        ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', kind: 'read', input: {} }),
+      ),
+    );
+    expect(movable(timeline.items)).toBeNull();
+    timeline.apply(events(ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: {} })));
+    expect(movable(timeline.items)?.key).toBe('b1');
+    timeline.apply(
+      events(
+        ev('toolCallStarted', {
+          toolUseId: 'a1',
+          name: 'Agent',
+          kind: 'task',
+          input: { subagent_type: 'Plan' },
+        }),
+        ev('subagentStarted', { toolUseId: 'a1', agentType: 'Plan', description: 'Plan it' }),
+      ),
+    );
+    expect(movable(timeline.items)).toBeInstanceOf(SubagentItem);
+    expect(canMoveToBackground(1000, 2999)).toBe(false);
+    expect(canMoveToBackground(1000, 3000)).toBe(true);
+  });
+});
+
+describe('the line after an approval (BT-18, bugs-reported 7)', () => {
+  it('says Working while the answered card is the last item; nothing while one waits', () => {
     const { timeline } = manual();
     timeline.apply(
       events(
@@ -69,29 +222,13 @@ describe('the indicator after an approval (BT-18, bugs-reported 7)', () => {
       ),
     );
     expect(timeline.items.at(-1)?.kind).toBe('card');
-    // W3-01a: the line above the composer shows it, whatever the last row is (ux-audit P0-1).
-    const line = (cards: { requestId: string; tool: string }[]) =>
-      lineState({
-        working: true,
-        cards,
-        items: timeline.items,
-        turnStartedAt: timeline.turnStartedAt,
-        turnOutput: timeline.turnOutput,
-        retrying: null,
-        queued: 0,
-      });
-    expect(line([])).toMatchObject({ kind: 'working', since: timeline.turnStartedAt });
-    // While a card is open the line says "Waiting for you" with its tool.
-    expect(line([{ requestId: 'c2', tool: 'Bash' }])).toMatchObject({ kind: 'waiting', tool: 'Bash' });
-    // The list has no Working row.
-    const facts = { running: true, refused: false, turnOpen: timeline.turnOpen, empty: false };
-    expect(tailRow({ ...facts, state: 'working', last: timeline.items.at(-1) })).toBeNull();
-    expect(tailRow({ ...facts, state: 'needsYou', last: timeline.items.at(-1) })).toBeNull();
+    expect(liveState(facts(timeline))).toEqual({ kind: 'working' });
+    expect(liveState(facts(timeline, { waiting: true }))).toBeNull();
   });
 });
 
-describe('live thinking and output counters', () => {
-  it('opens a live thinking row at its start, counts its tokens, keeps them after', () => {
+describe('live thinking', () => {
+  it('opens a thinking item at its start and ends it with its final block', () => {
     const { timeline } = manual();
     const progress = (extra: Record<string, Value>, ts: number) =>
       ev('agentThinkingProgress', { messageId: 'm1', blockIndex: 0, ...extra }, { seq: 0, ts });
@@ -101,44 +238,15 @@ describe('live thinking and output counters', () => {
     expect(item).toBeInstanceOf(ThinkingItem);
     expect(item.streaming).toBe(true);
     expect(item.startedAt).toBe(2000);
-    timeline.apply(events(progress({ estimatedTokens: 1200 }, 9000)));
-    expect(item.tokens).toBe(1200);
-    // The final block (text omitted, as Opus 5.5 sends it) ends it; the tokens stay.
+    // The final block (text omitted, as Opus 5.5 sends it) ends it.
     timeline.apply(
       events(
         ev('agentThinking', { messageId: 'm1', blockIndex: 0, text: '', redacted: false }, { ts: 14_000 }),
       ),
     );
     expect(item.streaming).toBe(false);
+    expect(item.readable).toBe(false);
     expect((item.endedAt ?? 0) - item.startedAt).toBe(12_000);
-    expect(item.tokens).toBe(1200);
-    // A frame without a block id updates an open block only.
-    timeline.apply(events(ev('agentThinkingProgress', { estimatedTokens: 5 }, { seq: 0 })));
-    expect(item.tokens).toBe(1200);
-  });
-
-  it('counts the turn output across its API calls and starts the timer at the prompt', () => {
-    const { timeline } = manual();
-    timeline.apply(events(ev('userPrompt', { text: 'go' }, { ts: 5000 })));
-    expect(timeline.turnStartedAt).toBe(5000);
-    const out = (messageId: string, outputTokens: number) =>
-      ev('outputProgress', { messageId, outputTokens }, { seq: 0 });
-    timeline.apply(events(out('a', 100), out('a', 400), out('b', 250)));
-    expect(timeline.turnOutput).toBe(650);
-    timeline.apply(
-      events(
-        ev('turnCompleted', {
-          durationMs: 1,
-          usage: { input: 1, output: 650, cacheRead: 0, cacheWrite: 0, thinking: 300 },
-        }),
-      ),
-    );
-    expect(timeline.turnStartedAt).toBeNull();
-    const footer = timeline.items.at(-1) as TurnItem;
-    expect(footer.usage.thinking).toBe(300);
-    // The next turn counts from zero.
-    timeline.apply(events(ev('userPrompt', { text: 'again' })));
-    expect(timeline.turnOutput).toBe(0);
   });
 
   it('times thinking without deltas from the last visible step (CU-09)', () => {
@@ -180,18 +288,30 @@ describe('a message sent while text streams (CU-06)', () => {
     expect(timeline.items.map((i) => i.kind)).toEqual(['user', 'text']);
     expect(timeline.queued).toEqual([local]);
     expect(local.pending).toBe(false);
-    expect(queuedRows(timeline.queued, true)).toMatchObject([
-      { kind: 'queued', first: true, space: 'block' },
-    ]);
     timeline.apply(
       events(
         ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Hello world' }),
         ev('turnCompleted', { durationMs: 1, usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 } }),
       ),
     );
-    const footer = timeline.items.find((i) => i.kind === 'turn') as TurnItem;
-    expect(footer.answer).toBe('Hello world');
     expect(timeline.items.map((i) => i.kind)).toEqual(['user', 'text', 'turn', 'user']);
+    // The answer of the first turn is its text; the second message starts a turn of its own.
+    const [first, second] = splitTurns(timeline.items);
+    expect(first?.end?.kind).toBe('turn');
+    expect(second?.messages.map((m) => m.text)).toEqual(['second']);
+    const rows = first
+      ? turnRows(first, {
+          last: false,
+          running: false,
+          open: { has: () => false },
+          held: () => false,
+          card: () => undefined,
+          confirmed: () => false,
+          live: () => null,
+          waiting: () => false,
+        })
+      : [];
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'text']);
     expect(timeline.queued).toEqual([]);
     expect(timeline.turnOpen).toBe(false);
   });

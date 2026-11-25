@@ -4,7 +4,7 @@
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Component } from 'svelte';
-import { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
+import { ToolItem } from '$lib/chat/timeline.svelte';
 import { structuredOf } from '$lib/chat/events';
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { Value } from '$lib/ipc/client';
@@ -15,8 +15,7 @@ import CodeSpan from '../../markdown/CodeSpan.svelte';
 import PathLink from '../PathLink.svelte';
 import PathsHarness from '../PathsHarness.svelte';
 import type { ChatPaths } from '../paths';
-import SubagentBlock from './SubagentBlock.svelte';
-import ToolRow from './ToolRow.svelte';
+import StepRow from './StepRow.svelte';
 import OutputText from './cards/OutputText.svelte';
 
 const root = {
@@ -77,7 +76,7 @@ describe('paths in a chat (W3-06b)', () => {
     expect(html(PathLink, { path: '\\\\srv\\s\\a.rs' })).not.toContain('data-path-link');
   });
 
-  it('a Read row’s file is a link, and its line is the first line it showed', () => {
+  it('a Read step’s file is a link; outside the roots it is text', () => {
     const tool = new ToolItem(
       't1',
       'Read',
@@ -101,7 +100,14 @@ describe('paths in a chat (W3-06b)', () => {
         startLine: 3,
       }),
     };
-    expect(html(ToolRow, { tool, cwd: 'C:\\src\\app' })).toContain('data-path-link="tool"');
+    const step = (item: ToolItem) =>
+      html(StepRow, {
+        step: { kind: 'call', key: item.key, item },
+        cwd: 'C:\\src\\app',
+        open: false,
+        onToggle: () => {},
+      });
+    expect(step(tool)).toContain('data-path-link="step"');
     const away = new ToolItem(
       't2',
       'Read',
@@ -111,41 +117,7 @@ describe('paths in a chat (W3-06b)', () => {
       null,
       0,
     );
-    expect(html(ToolRow, { tool: away, cwd: 'C:\\src\\app' })).not.toContain('data-path-link');
-  });
-});
-
-describe('an Agent’s facts (W3-06b)', () => {
-  it('a finished agent shows its model, tokens, time and lines from the structured result', () => {
-    const item = new SubagentItem('a1', null, 0);
-    item.agentType = 'Explore';
-    item.phase = 'done';
-    item.result = {
-      text: 'Found it.',
-      truncated: false,
-      bytes: 9,
-      structured: structuredOf({
-        v: 1,
-        kind: 'agent',
-        tool: 'Agent',
-        status: 'completed',
-        agentId: 'a1',
-        resolvedModel: 'fake-model',
-        totalTokens: 1250,
-        totalDurationMs: 4200,
-        toolStats: { linesAdded: 3, linesRemoved: 1 },
-      }),
-    };
-    // History starts folded; the facts sit in the open block.
-    const out = render(SubagentBlock, { props: { item, cwd: null } }).body;
-    expect(out).not.toContain('data-agent-facts');
-    const open = new SubagentItem('a2', null, 0);
-    open.phase = 'running';
-    open.result = item.result;
-    const html2 = render(SubagentBlock, { props: { item: open, cwd: null } }).body;
-    // A block shown while it ran stays open: the completed result's facts show.
-    expect(html2).toContain('data-agent-facts');
-    expect(html2).toContain('fake-model · 1.3k tokens · 4s · +3 −1');
+    expect(step(away)).not.toContain('data-path-link');
   });
 });
 

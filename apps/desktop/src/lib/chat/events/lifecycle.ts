@@ -30,7 +30,8 @@ export type LifecycleEvent =
       loaded: LoadedInit;
     }
   | { type: 'status'; state: ChatState; reason: string | null }
-  | { type: 'warning'; code: string; message: string | null }
+  /** `folded`: a row of the log only. */
+  | { type: 'warning'; code: string; message: string | null; folded: boolean }
   | {
       type: 'processStarted';
       /** What the launch did about bypass (W3-03): the opt-in it saw and its flag. */
@@ -55,6 +56,8 @@ export type LifecycleEvent =
       error: string | null;
       /** Monolith's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
       refused: string | null;
+      /** Monolith itself ended while it ran (the startup pass says so). */
+      appExit: boolean;
     }
   | {
       type: 'apiRetry';
@@ -154,6 +157,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     type: 'warning',
     code: text(p.code) || 'other',
     message: str(p.message),
+    folded: p.folded === true,
   }),
   processStarted: ({ p, base }) => {
     const b = obj(p.bypass);
@@ -173,6 +177,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     idleExit: p.idleExit === true,
     error: str(p.error),
     refused: str(p.refused),
+    appExit: p.appExit === true,
   }),
   apiRetry: ({ p, base }) => ({
     ...base,

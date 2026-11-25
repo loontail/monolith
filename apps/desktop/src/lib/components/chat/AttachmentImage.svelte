@@ -1,9 +1,8 @@
 <script lang="ts">
-  // A stored image (W2-09): a local preview while the message is new, else the thumbnail
-  // the runtime kept (it shows after a restart). An image that is no longer kept reads as
-  // such instead of a broken picture.
-  import ImageIcon from '@lucide/svelte/icons/image';
-  import ImageOff from '@lucide/svelte/icons/image-off';
+  // A stored image (W2-09): a local preview while the message is new, else the thumbnail the runtime
+  // kept (it shows after a restart). One that is no longer kept says so in its tooltip.
+  import { Image as ImageIcon, ImageOff } from '$lib/components/ui/icons';
+  import { Tip } from '$lib/components/ui';
   import type { ImageRef } from '$lib/chat/events';
   import { thumbnailUrl } from '$lib/chat/thumbnails';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -44,24 +43,24 @@
   <img
     {src}
     {alt}
-    title={alt}
     draggable="false"
     data-attachment={image?.hash ?? 'local'}
     class={cn('block surface-card object-cover', klass)}
   />
 {:else}
-  <span
-    class={cn('flex items-center justify-center gap-1.5 surface-card text-caption text-faint', klass)}
-    style:aspect-ratio={ratio}
-    title={missing ? t('attachment.missingHint') : alt}
-    data-attachment={image?.hash ?? 'none'}
-    data-missing={missing}
-  >
-    {#if missing || !image}
-      <ImageOff class="size-4 shrink-0" />
-      <span class="truncate">{t('attachment.missing')}</span>
-    {:else}
-      <ImageIcon class="size-4 shrink-0 animate-pulse" />
-    {/if}
-  </span>
+  <Tip text={t('attachment.missingHint')} off={!missing && !!image}>
+    {#snippet children({ props })}
+      <span
+        {...props}
+        class={cn('grid place-items-center bg-selected text-faint', klass)}
+        style:aspect-ratio={ratio}
+        role="img"
+        aria-label={missing || !image ? t('attachment.missing') : alt}
+        data-attachment={image?.hash ?? 'none'}
+        data-missing={missing}
+      >
+        {#if missing || !image}<ImageOff size={17} />{:else}<ImageIcon size={17} />{/if}
+      </span>
+    {/snippet}
+  </Tip>
 {/if}
