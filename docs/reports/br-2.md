@@ -1,6 +1,6 @@
 # BR-2: browser engine functions (report)
 
-Date: 2026-11-25. Branch `task/br-2`; `main` at 48e5723 (BR-1, DS-2 and CT-2 in) and `task/sh-1` at 12b4159 merged. Spec: [redesign/browser.md](../design/redesign/browser.md) 2.0, 2.12, 2.15, 6.3-6.6, 8. Contract: [design/browser.md](../design/browser.md); decision: ADR 0023, amended.
+Date: 2026-11-25. Branch `task/br-2`; `main` at 41dbeb4 merged (BR-1, DS-2, CT-2, SH-1 and GT-1a in). Spec: [redesign/browser.md](../design/redesign/browser.md) 2.0, 2.12, 2.15, 6.3-6.6, 8. Contract: [design/browser.md](../design/browser.md); decision: ADR 0023, amended.
 
 ## Built
 
@@ -21,6 +21,14 @@ Date: 2026-11-25. Branch `task/br-2`; `main` at 48e5723 (BR-1, DS-2 and CT-2 in)
 | `windows` calls in allowlisted files | `monolith-browser/src/windows`, `monolith-pty/src/win.rs` |
 
 ## Checked
+
+After the merge of `main` at 41dbeb4 (SH-1 and GT-1a landed; conflicts in `monolith-pty/src/win.rs`, where `Job::pids` stands beside GT-1a's `active` and `release`, the store's exports, the desktop's store imports, `portability.md` and `bindings.ts`, which was generated again):
+
+- `scripts\check.ps1 -Fast`: all PASS. `cargo test`: monolith-browser 112, -pty 56, -store 44, -adapter-claude 331, -git 174, -desktop 436. `pnpm -C apps/desktop test`: 1808 + 92.
+- Scenes over the dev mocks, looked at: `browser-find` (and its `-1-found`) and `browser-zoom` in Black and Fog; `browser-page`, `browser-ask`, `browser-error`, `browser-narrow` in Black.
+- `the_context_menu_is_filtered` failed about once in ten runs alone: the first right click right after the page was placed asked for no menu. As `tabs_navigate_hide_and_stop` on `main`, it now clicks again until the page takes it (15 of 15 runs, then the crate's whole suite).
+
+Before that merge:
 
 - `scripts\check.ps1 -Fast`: all PASS. `cargo test`: monolith-browser 112, -pty 52, -store 40, -adapter-claude 309, -desktop 351. `pnpm -C apps/desktop test`: 1792 + 92.
 - Real app with fake-claude (port 1600, home `Monolith-dev\br-2`, driver and one Git profile from a temporary patch, reverted): find and its wrap, three quick zoom steps in 22 ms, a new document ends the search and keeps the size, another site at 100 %, the check's codes, a hole at 150 % with the app's element in it and its rounded corners (picture of the window), Fog and Black in a profile's and a Private page, the size of a site back after a restart, and written by an exit right after a change.
@@ -45,4 +53,4 @@ Date: 2026-11-25. Branch `task/br-2`; `main` at 48e5723 (BR-1, DS-2 and CT-2 in)
 ## Not verified
 
 - Ctrl chords and the context menu by hand, spelling suggestions in it, pinch zoom, several monitors, a runtime older than 139.
-- `cutouts` in the pane: `PaneController` sends no holes until BR-3 has the registry.
+- `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry, which DS-3 builds and which is not on `main` yet (41dbeb4). The engine, `browser_place` and the port take them.
