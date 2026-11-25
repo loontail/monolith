@@ -30,21 +30,15 @@ describe('account colours', () => {
     }
   });
 
-  it('show an account of before the redesign in its new colour, one to one', () => {
-    const old = ['#5b8def', '#c26fd6', '#3fb6b6', '#d0679d', '#9a7cf0', '#7c86e8', '#62b0d8', '#a3a3a3'];
-    const shown = old.map(identityColor);
-    expect(new Set(shown).size).toBe(8);
-    for (const color of shown) expect(ACCOUNT_COLORS).toContain(color);
-    expect(identityColor('#5B8DEF')).toBe('#2f6fd0');
-    // A colour the user had some other way stays; anything unusable is slate.
+  it('are the stored ones, slate for anything unusable', () => {
     expect(identityColor('#123456')).toBe('#123456');
     expect(identityColor('red; background: url(https://x)')).toBe('#3d4450');
     expect(identityColor('')).toBe('#3d4450');
   });
 
-  it('give a new account the first colour nobody shows, counting old ones as they look now', () => {
+  it('go to new accounts in their order: the first one nobody has', () => {
     expect(defaultColor([])).toBe(ACCOUNT_COLORS[0]);
-    expect(defaultColor(['#9a7cf0'])).toBe(ACCOUNT_COLORS[1]);
+    expect(defaultColor([(ACCOUNT_COLORS[0] as string).toUpperCase()])).toBe(ACCOUNT_COLORS[1]);
     expect(defaultColor([...ACCOUNT_COLORS])).toBe(ACCOUNT_COLORS[0]);
   });
 });

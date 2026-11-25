@@ -32,7 +32,7 @@ Chosen option: **A**.
 * **Closed scales.** `styles/theme.css` clears Tailwind's text sizes, radii and shadows; layers have names. A size that is not listed does not exist.
 * **What is applied is one object.** `lib/theme.svelte.ts`: `applyLook` writes the root element and `look`; terminals and editors subscribe (`onLook`), frames get a message. A module that builds a view from it reads it with `lookNow()`, untracked: the effect that builds the view must not build it anew (`rules.test.ts`). `lib/palette.ts` repeats the tokens xterm.js and the tests need, and holds the contrast arithmetic. `minimumContrastRatio` and `readable()` keep the colours programs choose legible.
 * **Code has four syntax colours**: keywords, strings, numbers, comments. Names are plain text, in the chat and in the editor.
-* **Identity colours are data** (`lib/identity.ts`): the same in both themes, 4.5:1 under white letters, 20 degrees of hue away from the states. Colours stored before show as their new ones.
+* **Identity colours are data** (`lib/identity.ts`): the same in both themes, 4.5:1 under white letters, 20 degrees of hue away from the states.
 * **Held by machines.** `monolith/ui-tokens` (ESLint) refuses fixed colours, pixel sizes, old names and text under 12 px, without exceptions but the dev mocks and generated bindings. `palette.test.ts` compares the copy with the stylesheet and asserts every contrast; `rules.test.ts` covers stylesheets and editor themes and finds variables nobody defines; `ui-snapshot.mjs` counts text under 12 px on every capture and lists low contrast with `--contrast`.
 * **Moved by a codemod**, `scripts/codemods/ui-tokens.mjs`, one pass over each class string. It stays until the last old name is gone (DS-4).
 

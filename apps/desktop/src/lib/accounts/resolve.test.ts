@@ -299,8 +299,6 @@ describe('account colours and plans (T8, T12)', () => {
       for (const state of states)
         expect(distance(h, state), `${color} vs ${state}`).toBeGreaterThanOrEqual(20);
     }
-    // Codex accounts take it first.
-    expect(ACCOUNT_COLORS).toContain('#3d4450');
   });
 
   it('shows the plan as people say it and only suggests a kind', () => {
