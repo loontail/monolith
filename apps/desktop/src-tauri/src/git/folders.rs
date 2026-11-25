@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
+use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{Project, ProjectId};
 use monolith_git::{Git, Probe, path_within, same_path};
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
@@ -140,8 +141,14 @@ pub async fn git_init(
     view: State<'_, Arc<GitView>>,
     project: ProjectId,
 ) -> Result<RepoList, CommandError> {
-    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || init(&rt, &view, &project)).await
+    let by = UserAction::clicked("git_init");
+    let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
+    let done = blocking(move || init(&held, &view, &project)).await;
+    // A new repository has its Git profile at once.
+    for live in rt.sessions.all() {
+        live.chat.follow_tool_env(&by).await;
+    }
+    done
 }
 
 /// Lets Monolith's git work in a folder of another Windows user, on the user's click. Only a
