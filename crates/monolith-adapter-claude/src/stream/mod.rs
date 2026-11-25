@@ -372,7 +372,12 @@ pub struct StreamMapper {
     /// `content_block_start` and `content_block_stop`.
     open_thinking: Option<u64>,
     compacting: bool,
-    last_usage: Option<Value>,
+    /// The last reported usage of the main conversation, and the response it is of.
+    last_usage: Option<(String, Value)>,
+    /// The reported usage per response inside a call (call, message id), oldest first in
+    /// the order (`agentUsage`, `assistant.rs`).
+    agent_usage: HashMap<(String, String), Value>,
+    agent_usage_order: VecDeque<(String, String)>,
     context_tokens: Option<u64>,
     /// The model of the main conversation's latest API response (its `usageUpdated`): the
     /// `modelUsage` row whose window the turn's `contextWindow` names (W3-05).
@@ -433,6 +438,8 @@ impl StreamMapper {
             open_thinking: None,
             compacting: false,
             last_usage: None,
+            agent_usage: HashMap::new(),
+            agent_usage_order: VecDeque::new(),
             context_tokens: None,
             context_model: None,
             background: HashMap::new(),

@@ -5,11 +5,13 @@
 //
 // - Needs you: a card opened (once per card).
 // - Finished: a turn completed, the chat is not working any more (a queued message keeps it
-//   working), no card waits and none of its background tasks runs (amendments CLM-52); while
-//   one runs it waits for the last one to end. It also waits while the CLI says its session
-//   is `running` (`session_state_changed`): after a background agent ends, the CLI runs a
-//   turn of its own to deliver the result, and only then is the chat done. Scheduled wakeups
-//   and crons are not tasks that run, so they do not hold it back.
+//   working), no card waits and no agent, workflow, MCP task or cloud session of it runs
+//   (amendments CLM-52); while one runs it waits for the last one to end. A background command
+//   or a watcher does not hold it back: a chat that started a dev server is finished while the
+//   server runs. It also waits while the CLI says its session is `running`
+//   (`session_state_changed`): after a background agent ends, the CLI runs a turn of its own to
+//   deliver the result, and only then is the chat done. Scheduled wakeups and crons are not
+//   tasks that run, so they do not hold it back.
 // - Both only with their switch on and while the window is not focused; the core checks both
 //   again and builds the text from the store (the chat's name and the tool only).
 // - A click (`activate`) only opens the chat and shows the card: nothing here can answer a
@@ -29,8 +31,8 @@ export interface AttentionDeps {
   focused(): boolean;
   /** The kind's switch (Settings › Notifications; on by default). */
   enabled(kind: NotifyKind): boolean;
-  /** The chat's background tasks that run now (the CLI's live set, W3-01b). */
-  running(id: SessionId): number;
+  /** The agents' work that runs in the chat now (the CLI's live set, no commands). */
+  agentsRunning(id: SessionId): number;
   /** A click: the chat opens. */
   openChat(id: SessionId): void;
   /** A click on a card's notification: the card scrolls into view in its chat. */
@@ -105,7 +107,7 @@ export class AttentionStore implements SessionPart {
       this.#pending.delete(session.id);
       return;
     }
-    if (this.#deps.running(session.id) > 0) return;
+    if (this.#deps.agentsRunning(session.id) > 0) return;
     // The CLI goes on by itself (a task notification's turn follows); its `idle` says done.
     if (session.parts.activity.cliState === 'running') return;
     this.#pending.delete(session.id);

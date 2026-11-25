@@ -52,7 +52,7 @@ export class SettingsStore {
   defaultShell = $state<ShellSetting>('auto');
   /** Settings › Notifications (W3-11; each on by default): when a chat needs you. */
   notifyNeedsYou = $state(true);
-  /** When a chat finishes (no background task left). */
+  /** When a chat finishes (no agent left). */
   notifyFinished = $state(true);
   /** The waiting cards' count on the taskbar button. */
   notifyBadge = $state(true);

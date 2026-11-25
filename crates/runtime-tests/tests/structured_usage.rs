@@ -59,8 +59,7 @@ async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() 
         let done = rec.next_kind(from, EventKind::TurnCompleted).await;
         let tokens = done.payload["contextTokens"].as_u64().unwrap();
         assert!(tokens > 0, "turn {n}: {}", done.payload);
-        // The last response's usage (a response with the same usage as the one before
-        // publishes none of its own).
+        // The last response's usage.
         let usage = rec.seen.iter().rev().find(|e| e.kind == EventKind::UsageUpdated).expect("usage");
         assert_eq!(usage.payload["contextTokens"].as_u64(), Some(tokens), "the last response's usage");
         assert_eq!(done.payload["contextWindow"], 200_000, "measured against the main model's window");
