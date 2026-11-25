@@ -13,7 +13,7 @@ A chat whose `Session.worktree_id` names a Monolith worktree (`monolith_core::Wo
 - **Which git, and how it runs:** ADR 0028 ("The engine", "Reads"). The desktop finds it once per run (`git/state.rs`; a failure is tried again next time) and logs the path and version. The minimum is 2.38.
 - **Porcelain only.** `worktree list --porcelain -z`, `status --porcelain=v2 -z --untracked-files=all --ignore-submodules=dirty`, `for-each-ref` with NUL-separated fields, `ls-files -z`, `rev-parse --path-format=absolute`.
 - **Nothing here** fetches, commits, pushes, resets or deletes a branch. The branch stays when the worktree goes.
-- **Hooks.** `git worktree add -b <branch> <path> <commit>` runs `reference-transaction` (the new branch) and `post-checkout`. `Git::hooks` resolves the hooks folder with `rev-parse --git-path hooks`, which follows `core.hooksPath` (this repository's `.githooks`), and lists the hooks `worktree add` may run when present (also `<name>.exe`). `worktree_create` runs only after `require_trusted` passed for the project folder and the user clicked Create in the dialog that named the hooks; the click accepts them as the repository's programs (ADR 0028), and a program the repository's settings name is refused (`programsNeeded`) until it is allowed in the Git view.
+- **Hooks.** `git worktree add -b <branch> <path> <commit>` runs `reference-transaction` (the new branch) and `post-checkout`. `Git::hooks` resolves the hooks folder with `rev-parse --git-path hooks`, which follows `core.hooksPath` (this repository's `.githooks`), and lists the hooks `worktree add` may run when present (also `<name>.exe`). `worktree_create` runs only after `require_trusted` passed for the project folder and the user clicked Create in the dialog that named the hooks; the click accepts them as the repository's programs (ADR 0028) by the SHA-256 the plan showed (`HookView.sha`, sent back as `hooks`): a hook that is new or another one since is refused (`hooksChanged`) and the dialog shows the plan again. A program the repository's settings name is refused (`programsNeeded`) until it is allowed in the Git view.
 - **Base.** `--end-of-options <base>^{commit}` resolves the user's branch to a commit id, and `worktree add` gets that id: no upstream is set up, so nothing ties the branch to a remote. An existing branch is taken as it is (`git worktree add <path> <branch>`).
 
 ## Location (`monolith_git::location`)
@@ -79,8 +79,8 @@ Only on a click. The checks (BG-56), each `ok`, `blocks`, `warns` or `unknown`:
 ```rust
 // apps/desktop/src-tauri/src/worktrees.rs (area block "Worktrees" in ipc.rs)
 worktree_plan(project_id, repo: Option<RepoId>) -> WorktreePlan   // reads only; runs no hook
-worktree_create(project_id, repo: Option<RepoId>, branch: WorktreeBranch, base) -> WorktreeCreated
-                                                             // trustRequired, worktreeExists, branchInUse, git codes
+worktree_create(project_id, repo: Option<RepoId>, branch: WorktreeBranch, base, hooks: Vec<sha>) -> WorktreeCreated
+                                                             // trustRequired, hooksChanged, worktreeExists, branchInUse, git codes
                                                              // WorktreeBranch: new { name } | existing { name }
 git_worktree_check(repo, path) -> RemovalCheck               // a worktree Monolith did not make
 worktree_list(project_id: Option<ProjectId>) -> Vec<Worktree> // removed ones included

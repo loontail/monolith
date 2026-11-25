@@ -7,7 +7,9 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -101,12 +103,50 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// A file's size, write time and SHA-256, by where it is.
+type Seen = HashMap<PathBuf, (u64, SystemTime, String)>;
+
+/// Hashes of files by where they are, their size and their write time: a view that asks again and
+/// again whether a file is as it was reads it once while it stays as it is.
+static SEEN: LazyLock<Mutex<Seen>> = LazyLock::new(Mutex::default);
+/// Files remembered at most.
+const SEEN_MAX: usize = 20_000;
+
+/// [`hashed`], from what was seen of the file before while its size and write time stay.
+fn hashed_as_seen(file: &Path) -> std::io::Result<(u64, String)> {
+    let meta = std::fs::symlink_metadata(file)?;
+    let stamp = meta.modified()?;
+    let seen = |known: &Seen| {
+        known.get(file).filter(|(size, time, _)| *size == meta.len() && *time == stamp).map(|(_, _, sha)| sha.clone())
+    };
+    if let Some(sha) = seen(&SEEN.lock().unwrap_or_else(PoisonError::into_inner)) {
+        return Ok((meta.len(), sha));
+    }
+    let (size, sha) = hashed(file)?;
+    let mut known = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if known.len() >= SEEN_MAX {
+        known.clear();
+    }
+    known.insert(file.to_path_buf(), (size, stamp, sha.clone()));
+    Ok((size, sha))
+}
+
 impl FileState {
-    /// The path is as it was then.
+    /// The path is as it was then: every byte read again.
     pub fn holds(&self, top: &Path) -> bool {
+        self.holds_by(top, hashed)
+    }
+
+    /// [`FileState::holds`] for a view that asks often: a file whose size and write time did not
+    /// change since it was read is not read again. Before anything is written, `holds` decides.
+    pub fn holds_as_seen(&self, top: &Path) -> bool {
+        self.holds_by(top, hashed_as_seen)
+    }
+
+    fn holds_by(&self, top: &Path, hash: fn(&Path) -> std::io::Result<(u64, String)>) -> bool {
         match (at(top, &self.path), &self.content) {
             (At::Nothing, None) => true,
-            (At::File(size), Some(content)) if size == content.size => hashed(&top.join(native_path(&self.path)))
+            (At::File(size), Some(content)) if size == content.size => hash(&top.join(native_path(&self.path)))
                 .is_ok_and(|(size, sha)| size == content.size && sha == content.sha),
             _ => false,
         }
@@ -253,6 +293,28 @@ mod tests {
         git_ok(&git, &repo, &["gc", "-q", "--prune=now"]);
         assert!(!git.has_objects(&c, &ids).unwrap());
         assert_eq!(git.kept_bytes(&c, kept.files[0].content.as_ref().unwrap()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_file_is_read_again_where_its_size_or_write_time_changed() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let file = repo.join("a.txt");
+        std::fs::write(&file, "one\n").unwrap();
+        let c = git.checkout(&repo).unwrap();
+        let kept = git.keep_files(&c, &["a.txt".to_string()], &go().run()).unwrap();
+        let state = &kept.files[0];
+        assert!(state.holds_as_seen(&repo) && state.holds_as_seen(&repo) && state.holds(&repo));
+        // Another byte of the same size, written at another time.
+        std::fs::write(&file, "two\n").unwrap();
+        let then = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(then).unwrap();
+        assert!(!state.holds_as_seen(&repo) && !state.holds(&repo));
+        std::fs::write(&file, "one\n").unwrap();
+        assert!(state.holds_as_seen(&repo) && state.holds(&repo));
+        std::fs::remove_file(&file).unwrap();
+        assert!(!state.holds_as_seen(&repo));
     }
 
     #[cfg(windows)]

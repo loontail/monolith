@@ -298,6 +298,30 @@ impl Git {
         Ok(out.success())
     }
 
+    /// Which of `paths` a commit holds, in one read however many they are.
+    pub fn in_tree_all(&self, dir: &Path, commit: &str, paths: &[String]) -> Result<HashSet<String>, GitError> {
+        if paths.is_empty() {
+            return Ok(HashSet::new());
+        }
+        if !is_commit_id(commit) {
+            return Err(GitError::Invalid("not a commit id".into()));
+        }
+        check_paths(paths)?;
+        // One name per line: a path has no line break.
+        let names: String = paths.iter().map(|p| format!("{commit}:{p}\n")).collect();
+        let spec = self
+            .read_spec(dir, &["cat-file", "--batch-check=%(objecttype)"])
+            .stdin(names.into_bytes())
+            .limit(LONG_READ_TIMEOUT);
+        let out = self.execute(spec)?.ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let answers: Vec<&str> = text.lines().collect();
+        if answers.len() != paths.len() {
+            return Err(GitError::Parse { command: "cat-file".into(), detail: "expected a line per file".into() });
+        }
+        Ok(paths.iter().zip(answers).filter(|(_, a)| !a.ends_with(" missing")).map(|(p, _)| p.clone()).collect())
+    }
+
     /// HEAD names a commit.
     pub(crate) fn born(&self, dir: &Path) -> Result<bool, GitError> {
         Ok(self.run(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], Kind::Read)?.success())
@@ -313,6 +337,28 @@ mod tests {
 
     fn code(git: &Git, repo: &Path, path: &str) -> Option<String> {
         git.status(repo).unwrap().changed.into_iter().find(|c| c.path == path).map(|c| c.code)
+    }
+
+    #[test]
+    fn what_a_commit_holds_is_one_read_for_any_number_of_files() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("a b missing"), "x\n").unwrap();
+        commit_all(&git, &repo, "odd name");
+        let at = head(&git, &repo);
+        let mut paths: Vec<String> = ["README.md", "src", "src/lib.rs", "nope.txt", "a b missing", "src/nope"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        paths.extend((0..2000).map(|n| format!("many/{n}.txt")));
+        let held = git.in_tree_all(&repo, &at, &paths).unwrap();
+        let mut held: Vec<&str> = held.iter().map(String::as_str).collect();
+        held.sort_unstable();
+        assert_eq!(held, ["README.md", "a b missing", "src", "src/lib.rs"]);
+        assert!(git.in_tree_all(&repo, &at, &[]).unwrap().is_empty());
+        assert!(git.in_tree_all(&repo, "HEAD", &paths).is_err(), "an id only");
+        assert!(git.in_tree_all(&repo, &at, &["../x".to_string()]).is_err());
     }
 
     #[test]

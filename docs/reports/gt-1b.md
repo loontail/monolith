@@ -23,6 +23,7 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2a
 | Undo matrix: 32 operations (and a rebase, an outside commit, switch and merge, a first commit) from a work tree with a change, a staged file, a new file and CRLF; Undo gives back every byte of files, index, refs, stash list and HEAD, Redo the operation's result, Undo again | `git/tests/undo.rs` |
 | Line picks: 20 random files (CRLF, no final newline, non-UTF-8, autocrlf) stage, unstage block by block equal `git add`, discard equals the index | `patch.rs` |
 | No hook outside an operation's list runs; no program of a submodule runs (also with the user's `submodule.recurse`) | `programs.rs` |
+| After the review fixes and main e4866d6 (AS-1) merged: `check.ps1 -Fast`; `cargo test -p monolith-git -p monolith-desktop -p monolith-store`; `vitest run` | all 8 PASS (408 s); git 260, desktop 526 (1 ignored: BR-2's helper process, started by another test), store 52; 2079 |
 | Live, dev app with fake-claude and fake-git-tools (ports 1560, 9306), real IPC over CDP: stage all, commit, Undo with the draft, Redo, a hook asked then run, discard asked, undone byte for byte, an answer to no question refused, push `notBuilt`, the old `git_stage` | all passed; the log names operations only, no file of the data root holds the commit message; processes stopped, data deleted |
 
 ## Deviations
@@ -30,12 +31,33 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2a
 - Hooks keep up to eight accepted versions per name in `git_folders.programs` (`"<sha> <sha>"`): worktrees of one repository may differ. Config keys keep one.
 - The journal keeps no commit message or subject: labels and the draft are read from the commit. Stash titles are kept (6.7 needs them for `stash store`).
 - `OpNote::Draft { message }` added: the undone commit's message for the empty draft.
-- Undo of a hard reset moves HEAD with `reset --keep`, then the files and the index; ignored files at a path the target has are asked about (`overwritten`) before anything moves.
+- Undo of a hard reset moves HEAD with `reset --keep`, then writes the kept files over what the move left, then the index; Redo takes only the kept files (as Discard does) and then `reset --keep`, so an edit made since to any other file is kept or stops the Redo (`failed` naming it). Ignored files at a path the target has stop a move of HEAD before anything moves (`failed` naming them: no stash takes them, so Carry is not offered).
 - A squash merge's Abort forgets `SQUASH_MSG` only (git has no abort for it); staged changes stay.
 - A rebase run by this app is recorded when it ends by Continue or Skip; one begun outside is found in the reflog.
 - `stashBranch` and the resolve operations are not taken back (not in the 6.7 table); stage and unstage as specified.
 - An unaccepted program the identity pins (helpers, SSH, GPG) never blocks: it runs as the user's own.
 - Commit with nothing staged is refused before git (`invalid`), so `emptyPick` never names it.
+- `worktree_create` takes `hooks` (the `sha` of each hook its plan showed) and refuses `hooksChanged` (6.15 lists it without); the old view's writes take shas instead of hook names.
+- A stash of what is staged is refused (`protected`) while a sign-in file is staged: git takes no list of files with `--staged`.
+- A deleted branch's settings come back without a value that is an address with a user or password (never kept); the others still go to `git config` on the command line, which holds no secret then.
+
+## Review fixes
+
+| Finding | Fix | Test |
+|---|---|---|
+| Redo of a hard reset ran `reset --hard`; Undo of one restored over the wrong version ("stale" after HEAD moved) | `journal::{undo_hard, redo_hard}`: never `--hard`; the restore expects what the move left; a file that cannot be written puts back what was written and moves HEAD back (`Writer::restore` rolls back for every kind); the reset is kept in the journal before git runs and settled after, also when it is cancelled half way | `undo.rs`: commits differing in the discarded file and an untracked file the target holds; an edit outside the snapshot before Redo |
+| Monolith's own Undo was offered as an outside reset or switch | `undo_candidate`: HEAD where the newest undone entry moved it is explained | `undo.rs`: Undo twice after a commit and a switch in a terminal-made history |
+| Allow accepted programs recomputed at the click | the gate accepts only `(name, sha)` the stored question showed, else asks again; the old view's confirm and `worktree_create` carry the shas their plan showed (`GitHookView.sha`, `HookView.sha`, `worktree_create(…, hooks)`, new refusal `hooksChanged`, the dialog reads the plan again) | `ops.rs`, `writes.rs`, `worktrees.rs`, `worktrees.test.ts`, `store.test.ts` |
+| Carry and Stash stashed sign-in files | the carry stash, a stash of everything and Redo of one name the files without them (`KeptOut` note); a stash of what is staged is refused while such a file is staged (git takes no pathspec file with `--staged`) | `ops.rs::a_file_that_holds_a_sign_in_is_never_put_aside` |
+| Merge parent and Carry looped | an answer carries the answers given to the operation's earlier questions (`OpenNeed.answers`, `local::Answers`) | `ops.rs::which_parent_stays…` |
+| Overwritten needs Carry could not clear | rebase takes Carry and Stash; Continue, Skip, Abort and other operations that cannot carry name the files as `failed`; ignored files in the way of a move are `failed` at once | `ops.rs::an_untracked_file_in_the_way_of_a_rebase…`, `undo.rs::an_ignored_file_in_the_way…` |
+| Worktree removal's ticks broke the answer | questions of `worktreeRemove` match by path; the answer's op carries the ticks | `ops.rs::worktrees_are_locked…` |
+| Undo refused as pushed after a reset or fast-forward to a pushed commit | only commits the operation made count (commit, amend, rebase, pick, revert, a merge commit of its own) | `undo.rs::what_undo_takes_back_decides…` |
+| Discard lost its snapshot when a later step failed; two processes per staged path | the Recycle Bin first, then git; what happened is kept for Undo also after a failure or a cancel; HEAD's files in one `cat-file --batch-check` | `ops.rs::what_a_discard_did…`, `index.rs` |
+| `.` and `.git` paths; folders as conflicts | `plain_path` refuses `.`, `.git` (also `.git.`, `.git `, `git~1`); Mark resolved and Start over take only files in conflict | `checks.rs`, `ops.rs` |
+| Undo's buttons hashed every snapshot file on each refresh | the buttons use size and write time (`holds_as_seen`, a hash cache) and the stash's place; the click reads every byte | `snapshot.rs` |
+| A deleted branch's address with a token went to the journal and argv | `branch_settings` leaves out an address with a user or password | `branch.rs` |
+| Folder rows (`build/`) failed in Discard and stash; Stage all was quadratic with three status reads | paths lose the `/` once; one status read and a map | `ops.rs::an_untracked_folder_row…` |
 
 ## Not verified
 
@@ -53,3 +75,4 @@ Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 and GP-1 landed, to 2a
 
 - `main` 2aaf6e1 (GP-1 landed) merged without conflicts. The GP-1 code that landed is the code merged here before (183c6b3), so the merge only brought gp-1's report: no code, IPC type or binding changed, and nothing of this package was waiting on it. GP-1's follow-ups for this package are already in place: `Config::risky` with acceptance by key and `sha` in `git_folders.programs` (`programs.rs`), and `follow_tool_env` after an operation that may assign (`ops.rs`). `push_plan`, `note_failure` and `note_success` belong to gt-3.
 - `check.ps1 -Fast` after the merge: all 8 steps PASS (517 s). The old product name is absent (`git grep -i` is empty).
+- `main` e4866d6 (AS-1 and BR-2 landed) merged after the review fixes: one conflict, the imports of `src-tauri/store.rs` (this package's `Timestamp` and `JournalRow` beside main's `path_key`); no new migration, bindings up to date after the merge.

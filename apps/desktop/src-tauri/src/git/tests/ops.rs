@@ -136,6 +136,39 @@ fn a_discard_asks_first_and_new_files_go_to_the_recycle_bin() {
 }
 
 #[test]
+fn an_untracked_folder_row_is_discarded_as_git_lists_it() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("build/a.txt", "a\n");
+    f.write("build/b.txt", "b\n");
+    // As the status lists a folder when it does not list every file (`build/`).
+    let op = GitOp::Discard { files: vec![DiscardFile { untracked: true, ..unstaged("build/") }] };
+    let OpNeed::Discard { snapshot_missing, .. } = need(f.op(&id, op.clone())) else { panic!() };
+    assert_eq!(snapshot_missing, ["build"], "a folder is not kept for Undo, and the dialog says so");
+    done(f.answer(&id, op, OpAnswer::Yes));
+    assert!(!f.repo.join("build").exists());
+    assert_eq!(f.binned().iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["build"]);
+}
+
+#[test]
+fn what_a_discard_did_before_a_step_failed_is_taken_back() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("n.txt", "new\n");
+    // A file git does not know as changed in the work tree: its restore fails, after the new
+    // file went to the Recycle Bin.
+    let files = vec![DiscardFile { untracked: true, ..unstaged("n.txt") }, unstaged("nope.txt")];
+    let op = GitOp::Discard { files };
+    need(f.op(&id, op.clone()));
+    let failure = failed(f.answer(&id, op, OpAnswer::Yes));
+    assert_eq!(failure.code, "gone", "git knows no nope.txt");
+    assert!(!f.repo.join("n.txt").exists());
+    let (d, _) = done(f.op(&id, GitOp::Undo));
+    assert_eq!(read(&f, "n.txt"), "new\n");
+    assert_eq!(d.redo.map(|r| r.kind), Some("discard".to_string()));
+}
+
+#[test]
 fn ignore_adds_one_exact_line() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
@@ -228,6 +261,17 @@ fn conflicts_are_resolved_by_side_by_text_and_marked() {
     done(f.op(&id, GitOp::Resolve { path: "src/lib.rs".into(), how: ResolveHow::Incoming }));
     assert!(!f.repo.join("src/lib.rs").exists());
     assert_eq!(f.binned(), [("lib.rs".to_string(), b"main's\n".to_vec())]);
+    // Only a file in conflict is marked or started over: never a folder, which would take every
+    // file in it along, nor a file that is resolved already.
+    f.write("dir/x.txt", "x\n");
+    f.write("dir/.credentials.json", "{}");
+    for paths in [vec!["dir".to_string()], vec!["t.txt".into()], vec!["v.txt".into(), "dir".into()]] {
+        let refused = f.op(&id, GitOp::MarkResolved { paths: paths.clone() });
+        assert_eq!(code(refused).as_deref(), Some("invalid"), "{paths:?}");
+    }
+    assert_eq!(code(f.op(&id, GitOp::ResolveReset { path: "dir".into() })).as_deref(), Some("invalid"));
+    assert_eq!(f.git(&f.repo, &["ls-files", "dir"]), "", "nothing of it was staged");
+    std::fs::remove_dir_all(f.repo.join("dir")).unwrap();
     // Markers left: asked before it is marked resolved.
     let mark = GitOp::MarkResolved { paths: vec!["v.txt".into()] };
     assert!(same(&need(f.op(&id, mark.clone())), &OpNeed::Markers { files: vec!["v.txt".into()] }));
@@ -352,6 +396,141 @@ fn changes_in_the_way_are_carried_along_or_stashed() {
     done(f.op(&id, GitOp::Undo));
     let (d, _) = done(f.op(&id, GitOp::Undo));
     assert_eq!((read(&f, "f.txt").as_str(), d.stashes), ("1\n2\n3\n4\n5\n6\n7\nEIGHT\n", 0));
+}
+
+#[test]
+fn a_file_that_holds_a_sign_in_is_never_put_aside() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "f");
+    f.git(&f.repo, &["switch", "-q", "-c", "other"]);
+    f.write("f.txt", "ONE\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "other");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\nEIGHT\n");
+    f.write(".credentials.json", "{\"t\":1}");
+    f.write("cfg/.claude.json", "{}");
+    let signed_in = || (read(&f, ".credentials.json"), read(&f, "cfg/.claude.json"));
+    let kept = OpNote::KeptOut { files: vec![".credentials.json".into(), "cfg/.claude.json".into()] };
+    let op = GitOp::Switch { to: SwitchTarget::Local { name: "other".into() } };
+    need(f.op(&id, op.clone()));
+    let (_, note) = done(f.answer(&id, op, OpAnswer::Carry));
+    assert_eq!(note, Some(kept.clone()));
+    assert_eq!(read(&f, "f.txt"), "ONE\n2\n3\n4\n5\n6\n7\nEIGHT\n", "brought along");
+    assert_eq!(signed_in(), ("{\"t\":1}".into(), "{}".into()), "they never left");
+    // Stashed: the stash holds the change, and nothing of the files that stay.
+    let back = GitOp::Switch { to: SwitchTarget::Local { name: "main".into() } };
+    need(f.op(&id, back.clone()));
+    let (_, note) = done(f.answer(&id, back, OpAnswer::Stash));
+    assert_eq!(note, Some(kept));
+    let stashed = f.git(&f.repo, &["stash", "show", "--include-untracked", "--name-only", "stash@{0}"]);
+    assert_eq!(stashed, "f.txt");
+    assert_eq!(signed_in(), ("{\"t\":1}".into(), "{}".into()));
+    // Redo of that stash pushes the same files again.
+    done(f.op(&id, GitOp::Undo));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!(f.git(&f.repo, &["stash", "list"]), "");
+    done(f.op(&id, GitOp::Redo));
+    let stashed = f.git(&f.repo, &["stash", "show", "--include-untracked", "--name-only", "stash@{0}"]);
+    assert_eq!(stashed, "f.txt");
+    // What is staged alone goes into a stash without them; with one of them staged (git names no
+    // files of such a stash) it is refused, as a commit is.
+    f.git(&f.repo, &["stash", "pop", "-q"]);
+    f.git(&f.repo, &["add", "f.txt"]);
+    let staged = GitOp::StashPush { message: None, paths: None, staged: true };
+    let (_, note) = done(f.op(&id, staged.clone()));
+    assert_eq!(note, None);
+    assert_eq!(f.git(&f.repo, &["stash", "show", "--include-untracked", "--name-only", "stash@{0}"]), "f.txt");
+    f.git(&f.repo, &["stash", "pop", "-q", "--index"]);
+    f.git(&f.repo, &["add", "-f", ".credentials.json"]);
+    assert_eq!(code(f.op(&id, staged)).as_deref(), Some("protected"));
+    assert_eq!(f.git(&f.repo, &["stash", "list"]), "");
+    assert_eq!(signed_in(), ("{\"t\":1}".into(), "{}".into()));
+}
+
+#[test]
+fn which_parent_stays_and_the_changes_in_the_way_are_asked_one_after_the_other() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "base");
+    let base = f.head();
+    f.git(&f.repo, &["switch", "-q", "-c", "side"]);
+    f.write("f.txt", "ONE\n2\n3\n4\n5\n6\n7\n8\n");
+    f.commit(&f.repo, "side");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("m.txt", "m\n");
+    f.commit(&f.repo, "main");
+    f.git(&f.repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
+    let merge = f.head();
+    f.git(&f.repo, &["switch", "-q", "-c", "target", &base]);
+    f.write("f.txt", "1\n2\n3\n4\n5\n6\n7\nEIGHT\n");
+    let pick = GitOp::CherryPick { commit: merge, onto: None };
+    assert!(matches!(need(f.op(&id, pick.clone())), OpNeed::MergeParent { .. }));
+    let asked = need(f.answer(&id, pick.clone(), OpAnswer::Mainline { parent: 1 }));
+    assert!(matches!(asked, OpNeed::Overwritten { .. }), "{asked:?}");
+    // The parent chosen before still holds.
+    let (_, note) = done(f.answer(&id, pick, OpAnswer::Carry));
+    assert_eq!(note, None);
+    assert_eq!(read(&f, "f.txt"), "ONE\n2\n3\n4\n5\n6\n7\nEIGHT\n");
+    assert_eq!(f.git(&f.repo, &["log", "-1", "--format=%s"]), "Merge side");
+}
+
+#[test]
+fn an_untracked_file_in_the_way_of_a_rebase_is_put_aside() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.git(&f.repo, &["switch", "-q", "-c", "side"]);
+    f.write("u.txt", "theirs\n");
+    f.commit(&f.repo, "side");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.write("m.txt", "m\n");
+    f.commit(&f.repo, "main");
+    f.write("u.txt", "mine\n");
+    let op = GitOp::Rebase { onto: "side".into() };
+    let asked = need(f.op(&id, op.clone()));
+    assert!(same(&asked, &OpNeed::Overwritten { files: vec![], untracked: vec!["u.txt".into()] }), "{asked:?}");
+    let (_, note) = done(f.answer(&id, op, OpAnswer::Carry));
+    // Rebased; the file the stash took does not fit back where side has its own: it waits there.
+    assert_eq!(note, Some(OpNote::CarryConflict));
+    assert_eq!(f.git(&f.repo, &["log", "--format=%s", "-2"]), "main\nside");
+    assert_eq!(read(&f, "u.txt"), "theirs\n");
+    assert_eq!(f.git(&f.repo, &["show", "stash@{0}^3:u.txt"]), "mine");
+    // Continue and Skip never put anything aside: a stash would take what they need staged.
+    assert!(!GitOp::Proceed.carries() && !GitOp::Skip.carries() && GitOp::Rebase { onto: "x".into() }.carries());
+}
+
+#[test]
+fn a_program_that_changed_after_the_question_is_asked_about_again() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let log = f.tmp.path().join("ran.log");
+    let to = log.display().to_string().replace('\\', "/");
+    let hook = |name: &str, text: &str| {
+        std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
+        std::fs::write(f.repo.join(".git/hooks").join(name), format!("#!/bin/sh\necho {text} >> '{to}'\n")).unwrap();
+    };
+    hook("pre-commit", "shown");
+    f.write("a.txt", "a\n");
+    done(f.op(&id, GitOp::StageAll));
+    let commit = GitOp::Commit { message: "m".into(), amend: false, skip_hooks: false };
+    let OpNeed::Programs { items } = need(f.op(&id, commit.clone())) else { panic!() };
+    let shown: Vec<String> = items.iter().map(|i| i.sha.clone()).collect();
+    // While the dialog is open, something else writes the hook, and adds another.
+    hook("pre-commit", "planted");
+    hook("post-commit", "planted too");
+    let again = need(f.answer(&id, commit.clone(), OpAnswer::Programs { shas: shown.clone() }));
+    let OpNeed::Programs { items } = again else { panic!("{again:?}") };
+    let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["pre-commit", "post-commit"]);
+    assert!(items.iter().all(|i| !shown.contains(&i.sha)));
+    assert!(!log.exists(), "nothing ran");
+    assert!(crate::git::programs::accepted(&f.rt, &f.open(&id).unwrap().checkout).is_empty(), "nor was accepted");
+    // Allowed as they are now, they run.
+    let shas = items.into_iter().map(|i| i.sha).collect();
+    done(f.answer(&id, commit, OpAnswer::Programs { shas }));
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "planted\nplanted too\n");
 }
 
 #[test]
@@ -564,14 +743,23 @@ fn worktrees_are_locked_forgotten_and_removed_after_their_checks() {
     assert!(f.git(&f.repo, &["worktree", "list", "--porcelain"]).contains("locked"));
     done(f.op(&id, GitOp::WorktreeUnlock { path: path(&one) }));
     std::fs::write(two.join("work.txt"), "work\n").unwrap();
-    let remove = |p: &Path| GitOp::WorktreeRemove { path: path(p), confirmed: vec!["outsideSessions".into()] };
-    let OpNeed::WorktreeChecks(check) = need(f.op(&id, remove(&two))) else { panic!() };
+    // The dialog asks with nothing ticked; Remove answers with what the user ticked in it.
+    let remove = |p: &Path, ticked: &[String]| GitOp::WorktreeRemove { path: path(p), confirmed: ticked.to_vec() };
+    let OpNeed::WorktreeChecks(check) = need(f.op(&id, remove(&two, &[]))) else { panic!() };
     assert!(!check.can_remove, "untracked work would be lost");
-    assert_eq!(code(f.answer(&id, remove(&two), OpAnswer::Yes)).as_deref(), Some("worktreeNotClean"));
+    let refused = f.answer(&id, remove(&two, &check.needs_confirm), OpAnswer::Yes);
+    assert_eq!(code(refused).as_deref(), Some("worktreeNotClean"));
     assert!(two.join("work.txt").is_file());
-    let OpNeed::WorktreeChecks(check) = need(f.op(&id, remove(&one))) else { panic!() };
-    assert!(check.can_remove, "{check:?}");
-    done(f.answer(&id, remove(&one), OpAnswer::Yes));
+    let OpNeed::WorktreeChecks(check) = need(f.op(&id, remove(&one, &[]))) else { panic!() };
+    assert!(check.can_remove && !check.needs_confirm.is_empty(), "{check:?}");
+    // An answer for another worktree is no answer to this question.
+    assert_eq!(code(f.answer(&id, remove(&two, &check.needs_confirm), OpAnswer::Yes)).as_deref(), Some("invalid"));
+    need(f.op(&id, remove(&one, &[])));
+    // Without the ticks the removal does not go.
+    assert_eq!(code(f.answer(&id, remove(&one, &[]), OpAnswer::Yes)).as_deref(), Some("confirmationNeeded"));
+    assert!(one.exists());
+    need(f.op(&id, remove(&one, &[])));
+    done(f.answer(&id, remove(&one, &check.needs_confirm), OpAnswer::Yes));
     assert!(!one.exists());
     std::fs::remove_dir_all(&two).unwrap();
     done(f.op(&id, GitOp::WorktreeForget { path: path(&two) }));

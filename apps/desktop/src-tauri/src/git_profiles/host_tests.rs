@@ -466,8 +466,9 @@ fn publish_makes_the_repository_on_the_profiles_host_and_pushes_there() {
             headers: Vec::new(),
         },
     );
-    let run = |answer: Option<OpAnswer>| {
-        crate::git::ops::run_op(&h.f.rt, &h.f.view, &id, &GitOp::Publish, answer.as_ref(), &crate::git::tests::quiet())
+    let run = |answer: Option<OpAnswer>| match answer {
+        Some(answer) => h.f.answer(&id, GitOp::Publish, answer),
+        None => h.f.op(&id, GitOp::Publish),
     };
     let publish = |owner: &str| OpAnswer::Publish {
         to: PublishTo::Host { host_id: host.host_id.clone(), owner: owner.into(), name: "proj".into(), private: true },

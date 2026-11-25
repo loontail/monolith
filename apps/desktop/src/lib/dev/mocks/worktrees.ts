@@ -121,7 +121,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     path: `${HOME}\\${name}`,
     hooksDir: `${CHECKOUT}\\.githooks`,
     hooksPathSetting: '.githooks',
-    hooks: [{ name: 'post-checkout', path: `${CHECKOUT}\\.githooks\\post-checkout` }],
+    hooks: [{ name: 'post-checkout', path: `${CHECKOUT}\\.githooks\\post-checkout`, sha: 'c'.repeat(64) }],
     includes: ['.env.local', 'apps/desktop/.env', 'config/dev.local.toml'],
     includesTotal: 3,
     ports: { start: 41000 + taken * 10, count: 10 },

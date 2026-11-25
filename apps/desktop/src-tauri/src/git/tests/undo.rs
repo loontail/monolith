@@ -236,6 +236,147 @@ fn every_operation_is_taken_back_to_the_byte_and_done_again() {
 }
 
 #[test]
+fn a_hard_reset_comes_back_where_the_commits_differ_in_what_it_wrote_over() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("g.txt", "g1\n");
+    f.write("o.txt", "theirs\n");
+    f.commit(&f.repo, "one");
+    let one = f.head();
+    f.write("g.txt", "g2\n");
+    f.git(&f.repo, &["rm", "-q", "o.txt"]);
+    f.commit(&f.repo, "two");
+    // Work in g.txt, which the commit the reset drops changed too, and an untracked o.txt where
+    // the commit it goes to has one.
+    f.write("g.txt", "mine\n");
+    f.write("o.txt", "my own\n");
+    let before = f.state();
+    f.through(&id, GitOp::Reset { commit: one, mode: ResetMode::Hard });
+    assert_eq!((read_file(&f, "g.txt"), read_file(&f, "o.txt")), ("g1\n".into(), "theirs\n".into()));
+    let after = f.state();
+    f.through(&id, GitOp::Undo);
+    assert_eq!(f.state(), before, "every byte of the work is back");
+    f.through(&id, GitOp::Redo);
+    assert_eq!(f.state(), after);
+    let (d, _) = f.through(&id, GitOp::Undo);
+    assert_eq!(f.state(), before);
+    assert_eq!((d.redo.map(|r| r.kind), d.redo_off), (Some("hardReset".to_string()), None));
+}
+
+#[test]
+fn a_redo_of_a_hard_reset_writes_over_nothing_it_did_not_keep() {
+    let Some((f, id)) = bench() else { return };
+    f.through(&id, GitOp::Reset { commit: oid(&f, "HEAD~1"), mode: ResetMode::Hard });
+    let after = f.state();
+    f.through(&id, GitOp::Undo);
+    // A tracked file the reset did not keep, edited since and not staged, that the two commits
+    // do not differ in: it stays as it is.
+    f.write("src/lib.rs", "edited since\n");
+    f.through(&id, GitOp::Redo);
+    assert_eq!(read_file(&f, "src/lib.rs"), "edited since\n");
+    let now = f.state();
+    assert_eq!((now.head, now.index), (after.head, after.index));
+    f.through(&id, GitOp::Undo);
+    // One the commits differ in: the redo does not go, and nothing moved or was written.
+    f.write("g.txt", "mine since\n");
+    let before = f.state();
+    let failure = match f.op(&id, GitOp::Redo).unwrap() {
+        OpResult::Failed { failure, .. } => failure,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((failure.code.as_str(), failure.files), ("failed", vec!["g.txt".to_string()]));
+    assert_eq!(f.state(), before, "the files it took first are back");
+    assert!(f.detail(&id).redo.is_some(), "it can be done once g.txt is as it was");
+}
+
+#[test]
+fn undo_after_undo_takes_back_nothing_of_monoliths_own() {
+    // The bench's history was made in a terminal: its reflog is all outside lines.
+    let Some((f, id)) = bench() else { return };
+    let before = f.state();
+    f.through(&id, GitOp::Commit { message: "with w".into(), amend: false, skip_hooks: false });
+    let (d, _) = f.through(&id, GitOp::Undo);
+    assert_eq!(f.state(), before);
+    assert_eq!((d.undo, d.undo_off), (None, Some(UndoOff::Nothing)), "the reset Undo wrote is no outside reset");
+    assert_eq!(d.redo.map(|r| r.kind), Some("commit".to_string()));
+    assert_eq!(code(f.op(&id, GitOp::Undo)).as_deref(), Some("stale"));
+    assert_eq!(f.state(), before);
+    // A switch the same way.
+    let Some((f, id)) = bench() else { return };
+    f.through(&id, GitOp::Switch { to: SwitchTarget::Local { name: "side".into() } });
+    let (d, _) = f.through(&id, GitOp::Undo);
+    assert_eq!((f.state().branch, d.undo, d.undo_off), ("main".to_string(), None, Some(UndoOff::Nothing)));
+    let (d, _) = f.through(&id, GitOp::Redo);
+    assert_eq!((f.state().branch, d.undo.map(|u| u.kind)), ("side".to_string(), Some("switch".to_string())));
+}
+
+#[test]
+fn what_undo_takes_back_decides_whether_it_was_pushed() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let remote = f.tmp.path().join("remote.git");
+    f.git(f.tmp.path(), &["init", "-q", "--bare", remote.to_str().unwrap()]);
+    f.git(&f.repo, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    f.write("a.txt", "a\n");
+    let pushed = f.commit(&f.repo, "pushed");
+    f.git(&f.repo, &["push", "-q", "-u", "origin", "main"]);
+    // A commit of this computer and work on it, then a hard reset to what the remote has: its
+    // Undo goes forward to a commit nobody else has.
+    f.write("b.txt", "b\n");
+    let local = f.commit(&f.repo, "local");
+    f.write("a.txt", "work\n");
+    f.through(&id, GitOp::Reset { commit: pushed.clone(), mode: ResetMode::Hard });
+    let d = f.detail(&id);
+    assert_eq!((d.undo.map(|u| u.kind), d.undo_off), (Some("hardReset".to_string()), None));
+    f.through(&id, GitOp::Undo);
+    assert_eq!((f.head(), read_file(&f, "a.txt")), (local, "work\n".to_string()));
+    // A fast-forward to a pushed commit brought nothing of its own: it is taken back too.
+    f.git(&f.repo, &["checkout", "-q", "--", "a.txt"]);
+    f.git(&f.repo, &["switch", "-q", "-c", "old", "main~2"]);
+    let start = f.head();
+    f.through(&id, GitOp::Merge { name: "origin/main".into() });
+    assert_eq!(f.head(), pushed);
+    let d = f.detail(&id);
+    assert_eq!((d.undo.map(|u| u.kind), d.undo_off), (Some("merge".to_string()), None));
+    f.through(&id, GitOp::Undo);
+    assert_eq!(f.head(), start);
+    // A merge commit of its own that was pushed is not.
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.git(&f.repo, &["switch", "-q", "-c", "side", "main~1"]);
+    f.write("c.txt", "c\n");
+    f.commit(&f.repo, "side");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.through(&id, GitOp::Merge { name: "side".into() });
+    f.git(&f.repo, &["push", "-q", "origin", "main"]);
+    let d = f.detail(&id);
+    assert_eq!((d.undo.map(|u| u.kind), d.undo_off), (Some("merge".to_string()), Some(UndoOff::Pushed)));
+}
+
+#[test]
+fn an_ignored_file_in_the_way_of_an_undo_is_named_and_never_asked_about_again() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    std::fs::write(f.repo.join(".gitignore"), "target/\n*.local\n").unwrap();
+    f.commit(&f.repo, "ignore");
+    f.write("app.local", "tracked once\n");
+    f.git(&f.repo, &["add", "-f", "app.local"]);
+    f.git(&f.repo, &["commit", "-q", "-m", "tracked"]);
+    f.through(&id, GitOp::Revert { commit: f.head() });
+    f.write("app.local", "mine, and nowhere else\n");
+    let head = f.head();
+    let failure = match f.op(&id, GitOp::Undo).unwrap() {
+        OpResult::Failed { failure, .. } => failure,
+        other => panic!("no stash takes an ignored file: {other:?}"),
+    };
+    assert_eq!((failure.code.as_str(), failure.files), ("failed", vec!["app.local".to_string()]));
+    assert_eq!((f.head(), read_file(&f, "app.local")), (head, "mine, and nowhere else\n".to_string()));
+}
+
+fn read_file(f: &Fixture, name: &str) -> String {
+    std::fs::read_to_string(f.repo.join(name)).unwrap()
+}
+
+#[test]
 fn a_rebase_is_taken_back_with_the_work_in_the_files() {
     let Some((f, id)) = bench() else { return };
     let before = f.state();

@@ -6,8 +6,8 @@
 //!   only one; else the user chooses (`chooseRemote`). An upstream of another name asks once
 //!   (`pushTarget`) and the answer is kept per branch; a host other than the fetch host, or an
 //!   address the repository's own rule moved, asks once per host (`pushHost`). A host the
-//!   profile is not connected to fails before git starts. Every answer that leads to the next
-//!   question is kept first, so one question at a time is enough.
+//!   profile is not connected to fails before git starts. The answers of the earlier questions
+//!   come along with each later one.
 //! - **Replacing a rewritten branch** asks with the commits it replaces, and goes only on a
 //!   lease of the commit that was seen and only when that commit was in this branch once.
 //! - **Publish** makes the repository on a connected host or takes an address, adds `origin` and
@@ -27,7 +27,7 @@ use monolith_hosts::create::{self, CreateError, NewRepo};
 
 use super::invalid;
 use super::journal::Kind;
-use super::local::{Ctx, Fail, Outcome, Res, carried, done, ended, in_progress, unfinished};
+use super::local::{Answers, Ctx, Fail, Outcome, Res, carried, done, ended, in_progress, unfinished};
 use super::prompts::Sink;
 use super::registry::{self, GitView};
 use super::state::{Class, Op, RunningOp, options, set_options};
@@ -41,7 +41,7 @@ use crate::runtime::{CommandError, Runtime};
 const LISTED: usize = 5;
 
 /// Runs an operation that reaches a remote.
-pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
+pub fn run(ctx: &Ctx<'_>, op: &GitOp, answers: Answers<'_>) -> Res {
     let (git, dir) = (ctx.git(), ctx.dir());
     match op {
         GitOp::Fetch { remote } => {
@@ -52,12 +52,12 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
             ctx.run(false, |r| git.prune(dir, remote, r))?;
             done()
         }
-        GitOp::Pull => pull(ctx, answer),
-        GitOp::Push => push(ctx, answer, false),
-        GitOp::ForcePush => push(ctx, answer, true),
-        GitOp::Publish => publish(ctx, answer),
-        GitOp::RemoteBranchDelete { remote, name } => delete_there(ctx, remote, name, "heads", answer),
-        GitOp::RemoteTagDelete { remote, name } => delete_there(ctx, remote, name, "tags", answer),
+        GitOp::Pull => pull(ctx, answers),
+        GitOp::Push => push(ctx, answers, false),
+        GitOp::ForcePush => push(ctx, answers, true),
+        GitOp::Publish => publish(ctx, answers),
+        GitOp::RemoteBranchDelete { remote, name } => delete_there(ctx, remote, name, "heads", answers),
+        GitOp::RemoteTagDelete { remote, name } => delete_there(ctx, remote, name, "tags", answers),
         GitOp::TagPush { remote, name } => {
             known_remote(ctx, remote)?;
             ctx.run(false, |r| git.push_tag(dir, remote, name, r))?;
@@ -73,9 +73,14 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
             ctx.run(false, |r| git.download(dir, &objects, r))?;
             done()
         }
-        GitOp::Switch { to: SwitchTarget::Pr { number } } => switch_pr(ctx, *number, answer),
+        GitOp::Switch { to: SwitchTarget::Pr { number } } => switch_pr(ctx, *number, answers),
         _ => Err(invalid("not an operation that reaches a remote").into()),
     }
+}
+
+/// The newest answer of one kind.
+fn answered<'a, T>(answers: Answers<'a>, of: impl Fn(&'a OpAnswer) -> Option<T>) -> Option<T> {
+    answers.0.iter().rev().find_map(of)
 }
 
 /// HEAD's branch; an operation of a branch refuses a detached HEAD.
@@ -101,7 +106,7 @@ fn upstream_of(ctx: &Ctx<'_>, branch: &str) -> Option<(String, String)> {
 
 // ---- Pull ----
 
-fn pull(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
+fn pull(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     if let Some(state) = in_progress(ctx)? {
         return Err(unfinished(&state).into());
     }
@@ -122,7 +127,7 @@ fn pull(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
     let label = format!("{remote}/{from}");
     let before = ctx.head()?;
     let roots = &ctx.o.checkout.roots;
-    carried(ctx, answer, &label, || {
+    carried(ctx, answers, &label, || {
         let end = ctx.run(false, |r| ctx.git().pull(roots, mode, r))?;
         ended(ctx, Kind::Pull, &label, before.clone(), end)
     })
@@ -143,7 +148,7 @@ fn remembered_remote<'a>(names: &'a [String], remembered: &str) -> Option<&'a St
 }
 
 /// Where the branch goes, or the question that says it.
-fn target(ctx: &Ctx<'_>, branch: &str, answer: Option<&OpAnswer>) -> Result<Result<Target, OpNeed>, Fail> {
+fn target(ctx: &Ctx<'_>, branch: &str, answers: Answers<'_>) -> Result<Result<Target, OpNeed>, Fail> {
     let names = remote_names(ctx);
     if names.is_empty() {
         return Err(invalid("there is no remote: publish the repository").into());
@@ -157,9 +162,13 @@ fn target(ctx: &Ctx<'_>, branch: &str, answer: Option<&OpAnswer>) -> Result<Resu
         .find(|n| names.iter().any(|x| x == n))
         .map(str::to_string);
     let remembered = options(ctx.rt, roots).push_to.get(branch).cloned();
-    let remote = match answer {
-        Some(OpAnswer::Remote { name }) if names.contains(name) => {
-            // Kept first: a question after this one carries only its own answer.
+    let chosen = answered(answers, |a| match a {
+        OpAnswer::Remote { name } => Some(name),
+        _ => None,
+    });
+    let remote = match chosen {
+        Some(name) if names.contains(name) => {
+            // Kept: the next push goes there without asking.
             let chosen = format!("{name}/{branch}");
             set_options(ctx.rt, roots, |o| drop(o.push_to.insert(branch.to_string(), chosen)));
             Some(name.clone())
@@ -173,8 +182,12 @@ fn target(ctx: &Ctx<'_>, branch: &str, answer: Option<&OpAnswer>) -> Result<Resu
     let follows = upstream.as_ref().filter(|(r, _)| *r == remote).map(|(_, b)| b.clone());
     let new = format!("{remote}/{branch}");
     let prefix = format!("{remote}/");
-    let to = match answer {
-        Some(OpAnswer::Target { name }) => {
+    let picked = answered(answers, |a| match a {
+        OpAnswer::Target { name } => Some(name),
+        _ => None,
+    });
+    let to = match picked {
+        Some(name) => {
             let theirs = follows.as_ref().map(|b| format!("{remote}/{b}"));
             if *name != new && Some(name) != theirs.as_ref() {
                 return Err(invalid("not where the branch can go").into());
@@ -196,7 +209,7 @@ fn target(ctx: &Ctx<'_>, branch: &str, answer: Option<&OpAnswer>) -> Result<Resu
 
 /// A push to another host than fetches come from, or to an address a rule of the repository
 /// moved: asked once per host. One that the profile is not connected to fails here.
-fn host_check(ctx: &Ctx<'_>, remote: &str, answer: Option<&OpAnswer>) -> Result<Option<OpNeed>, Fail> {
+fn host_check(ctx: &Ctx<'_>, remote: &str, answers: Answers<'_>) -> Result<Option<OpNeed>, Fail> {
     let Some(plan) = ctx.rt.git_identities.push_plan_to(ctx.git(), &ctx.o.checkout, remote) else { return Ok(None) };
     let host = plan.host.clone().unwrap_or_default();
     if plan.refusal().is_some() {
@@ -210,25 +223,27 @@ fn host_check(ctx: &Ctx<'_>, remote: &str, answer: Option<&OpAnswer>) -> Result<
     if options(ctx.rt, roots).push_hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
         return Ok(None);
     }
-    if let Some(OpAnswer::Host { host: answered }) = answer
-        && answered.eq_ignore_ascii_case(&host)
-    {
+    let allowed = answered(answers, |a| match a {
+        OpAnswer::Host { host } => Some(host),
+        _ => None,
+    });
+    if allowed.is_some_and(|h| h.eq_ignore_ascii_case(&host)) {
         set_options(ctx.rt, roots, |o| o.push_hosts.push(host.clone()));
         return Ok(None);
     }
     Ok(Some(OpNeed::PushHost { host, fetch_host: plan.fetch_host, address: plan.address, rewritten: plan.rewritten }))
 }
 
-fn push(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, force: bool) -> Res {
+fn push(ctx: &Ctx<'_>, answers: Answers<'_>, force: bool) -> Res {
     let branch = branch_of(ctx)?;
     if ctx.head()?.oid.is_none() {
         return Err(CommandError::refused("noCommits", "there is no commit yet").into());
     }
-    let target = match target(ctx, &branch, answer)? {
+    let target = match target(ctx, &branch, answers)? {
         Ok(t) => t,
         Err(need) => return Ok(Outcome::Need(need)),
     };
-    if let Some(need) = host_check(ctx, &target.remote, answer)? {
+    if let Some(need) = host_check(ctx, &target.remote, answers)? {
         return Ok(Outcome::Need(need));
     }
     let (git, dir) = (ctx.git(), ctx.dir());
@@ -245,9 +260,13 @@ fn push(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, force: bool) -> Res {
                     let upstream = format!("{}/{}", target.remote, target.to);
                     return Err(Fail::Code { code: FailureCode::Behind, files: vec![upstream], line });
                 }
-                match answer {
-                    Some(OpAnswer::Force { expected }) => Some(expected.clone()),
-                    _ => {
+                let leased = answered(answers, |a| match a {
+                    OpAnswer::Force { expected } => Some(expected.clone()),
+                    _ => None,
+                });
+                match leased {
+                    Some(expected) => Some(expected),
+                    None => {
                         let head = ctx.head()?.oid.unwrap_or_default();
                         let (theirs_only, more) = git.only_in(dir, &head, &theirs, LISTED)?;
                         let default = git.remote_head(dir, &target.remote)?;
@@ -366,7 +385,7 @@ fn create_by_cli(
     Ok(create::parse_created(kind, at, &json)?)
 }
 
-fn publish(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
+fn publish(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     if !remote_names(ctx).is_empty() {
         return Err(invalid("the repository has a remote: push it").into());
     }
@@ -374,7 +393,11 @@ fn publish(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
     if ctx.head()?.oid.is_none() {
         return Err(CommandError::refused("noCommits", "there is no commit yet").into());
     }
-    let Some(OpAnswer::Publish { to }) = answer else { return Ok(Outcome::Need(OpNeed::Publish)) };
+    let to = answered(answers, |a| match a {
+        OpAnswer::Publish { to } => Some(to),
+        _ => None,
+    });
+    let Some(to) = to else { return Ok(Outcome::Need(OpNeed::Publish)) };
     let address = match to {
         PublishTo::Address { address } => address.clone(),
         PublishTo::Host { host_id, owner, name, private } => create_on_host(ctx, host_id, owner, name, *private)?,
@@ -397,9 +420,9 @@ fn publish(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
 
 // ---- Names on a remote ----
 
-fn delete_there(ctx: &Ctx<'_>, remote: &str, name: &str, kind: &str, answer: Option<&OpAnswer>) -> Res {
+fn delete_there(ctx: &Ctx<'_>, remote: &str, name: &str, kind: &str, answers: Answers<'_>) -> Res {
     known_remote(ctx, remote)?;
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+    if !answers.yes() {
         return Ok(Outcome::Need(OpNeed::RemoteDelete { remote: remote.to_string(), name: name.to_string() }));
     }
     let full = format!("refs/{kind}/{name}");
@@ -409,7 +432,7 @@ fn delete_there(ctx: &Ctx<'_>, remote: &str, name: &str, kind: &str, answer: Opt
 
 // ---- Pull requests ----
 
-fn switch_pr(ctx: &Ctx<'_>, number: u32, answer: Option<&OpAnswer>) -> Res {
+fn switch_pr(ctx: &Ctx<'_>, number: u32, answers: Answers<'_>) -> Res {
     let Some((pr, kind)) = super::prs::cached(ctx.rt, &ctx.o.checkout, number) else {
         return Err(CommandError::refused("gone", "this pull request is not listed any more").into());
     };
@@ -418,7 +441,7 @@ fn switch_pr(ctx: &Ctx<'_>, number: u32, answer: Option<&OpAnswer>) -> Res {
     if pr.same_repository {
         ctx.run(false, |r| git.fetch(dir, Some(&pr.remote), r))?;
         let to = SwitchTarget::Remote { remote: pr.remote.clone(), name: pr.branch.clone() };
-        return super::local::switch(ctx, &to, answer);
+        return super::local::switch(ctx, &to, answers);
     }
     let src = match kind {
         HostKind::Github | HostKind::Gitea => format!("refs/pull/{number}/head"),
@@ -436,7 +459,7 @@ fn switch_pr(ctx: &Ctx<'_>, number: u32, answer: Option<&OpAnswer>) -> Res {
     }
     ctx.run(false, |r| git.fetch_into(dir, &pr.remote, &src, &local, r))?;
     let to = SwitchTarget::Local { name: local };
-    super::local::switch(ctx, &to, answer)
+    super::local::switch(ctx, &to, answers)
 }
 
 // ---- What a partial clone left out ----
