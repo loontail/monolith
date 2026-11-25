@@ -390,9 +390,14 @@ function staged(repo: Repo): void {
   repo.content.files = repo.content.files.map((f) => ({ ...f, group: 'staged', untracked: false }));
 }
 
+/** A merge with five files in conflict: three with markers, a picture, and one deleted on one side. */
 function conflict(repo: Repo): void {
+  const both = { group: 'conflict' as const, conflict: 'bothChanged' as const };
   repo.content.files = [
-    change('crates/runtime/src/session.rs', '!', null, null, { group: 'conflict', conflict: 'bothChanged' }),
+    change('README.md', '!', null, null, both),
+    change('assets/logo.png', '!', null, null, { ...both, binary: true }),
+    change('crates/runtime/src/lifecycle.rs', '!', null, null, both),
+    change('crates/runtime/src/session.rs', '!', null, null, both),
     change('docs/adr/0030.md', '!', null, null, { group: 'conflict', conflict: 'deletedByThem' }),
     change('crates/pty/src/lib.rs', 'M', 10, 1, { group: 'staged' }),
   ];

@@ -214,7 +214,19 @@ export const scenes = {
   }),
 
   // A merge with two files in conflict, resolved with clicks and keys only, then committed.
+  // A merge with five files in conflict, resolved with clicks and keys only, then committed (GT-4).
   "git-conflict-resolve": tab("git-conflict", async (page, { shot }) => {
+    const blocks = () => page.locator("[data-git-conflict-block]").count();
+    const resolve = async (name) => {
+      same(`blocks left in ${name}`, await blocks(), 0);
+      await page.locator("[data-git-resolve]").click();
+      await pause(page, 500);
+    };
+    const showing = (name) =>
+      page
+        .locator(`[data-git-conflict$="${name}"]`)
+        .waitFor({ timeout: 10_000 });
+    // session.rs: the first block takes its side by a click, the last both by the keys.
     await fileRow(page, "tab", "session.rs").locator("button").first().click();
     await page
       .locator("[data-git-conflict-block]")
@@ -232,12 +244,32 @@ export const scenes = {
     await page.keyboard.press("Shift+F7");
     await page.keyboard.press("Alt+3");
     await pause(page, 300);
-    same(
-      "blocks left",
-      await page.locator("[data-git-conflict-block]").count(),
-      0,
-    );
-    await page.locator("[data-git-resolve]").click();
+    await resolve("session.rs");
+    // README.md comes next: F7 to its block, Alt+2 takes what comes in.
+    await showing("README.md");
+    await page.locator("[data-git-conflict-block]").first().waitFor();
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("F7");
+    await page.keyboard.press("Alt+2");
+    await pause(page, 300);
+    await resolve("README.md");
+    // The picture has no markers: one side.
+    await showing("logo.png");
+    await page
+      .getByRole("button", { name: "Take current", exact: true })
+      .click();
+    await pause(page, 500);
+    // lifecycle.rs: all of what comes in at once.
+    await showing("lifecycle.rs");
+    await page.locator("[data-git-conflict-block]").first().waitFor();
+    await page
+      .getByRole("button", { name: "Take all incoming", exact: true })
+      .click();
+    await pause(page, 300);
+    await resolve("lifecycle.rs");
+    // The file deleted on one side is kept.
+    await showing("0030.md");
     await page.getByRole("button", { name: "Keep", exact: true }).click();
     await page.locator("[data-git-rows]").waitFor({ timeout: 10_000 });
     same(
@@ -247,14 +279,15 @@ export const scenes = {
     );
     await page.locator('[data-git-pane="tab"] [data-git-commit]').click();
     await page
-      .locator("[data-git-strip]")
-      .first()
-      .waitFor({ state: "detached", timeout: 10_000 })
-      .catch(() => {});
+      .getByText("Merging task/git-hunks into main")
+      .waitFor({ state: "detached", timeout: 10_000 });
     await pause(page, 600);
   }),
   "git-conflict-file": panel("git-conflict", async (page) => {
-    await fileRow(page, "panel", "session.rs").locator("button").first().click();
+    await fileRow(page, "panel", "session.rs")
+      .locator("button")
+      .first()
+      .click();
     await page
       .locator("[data-git-conflict-block]")
       .first()

@@ -246,6 +246,46 @@ const SESSION_CONFLICT = [
   '',
 ].join('\n');
 
+/** The other texts of the merge's conflicts: a diff3 block and two plain ones. */
+const LIFECYCLE_CONFLICT = [
+  '/// How long a program may take to end by itself.',
+  '<<<<<<< HEAD',
+  'pub const GRACE: Duration = Duration::from_secs(2);',
+  '=======',
+  'pub const GRACE: Duration = Duration::from_millis(1500);',
+  '>>>>>>> task/git-hunks',
+  '',
+  '#[derive(Clone, Copy, Debug, PartialEq, Eq)]',
+  'pub struct Exit {',
+  '<<<<<<< HEAD',
+  '    pub code: i32,',
+  '=======',
+  '    pub code: u32,',
+  '>>>>>>> task/git-hunks',
+  '    pub forced: bool,',
+  '}',
+  '',
+].join('\n');
+const README_CONFLICT = [
+  '# atlas',
+  '<<<<<<< HEAD',
+  'A runtime for pseudo consoles, with one clamp for every size.',
+  '||||||| base',
+  'A runtime for consoles.',
+  '=======',
+  'A runtime for consoles, and their sizes.',
+  '>>>>>>> task/git-hunks',
+  '',
+].join('\n');
+
+/** A file of the merge with markers in it, by its name. */
+const CONFLICTS: Readonly<Record<string, string>> = {
+  'session.rs': SESSION_CONFLICT,
+  'lifecycle.rs': LIFECYCLE_CONFLICT,
+  'README.md': README_CONFLICT,
+};
+const IMAGE_NAME = /\.(png|jpe?g|gif|webp)$/iu;
+
 export class MockFiles {
   readonly #models = new Map<string, FileModel>();
   /** What a resolved conflict's file holds now. */
@@ -465,13 +505,16 @@ export class MockFiles {
 
   /** A file in conflict, with the sides' names of the operation. */
   conflict(path: string, current: string, incoming: string): ConflictView {
-    const text = this.#resolved.get(path) ?? (path.endsWith('session.rs') ? SESSION_CONFLICT : null);
+    const own = CONFLICTS[path.split('/').at(-1) ?? ''] ?? null;
+    const text = this.#resolved.get(path) ?? own;
     const sha = text === null ? null : `${text.length}`;
+    const deleted = path.endsWith('.md') && own === null;
+    const picture = IMAGE_NAME.test(path);
     return {
       path,
-      kind: path.endsWith('session.rs') ? 'bothChanged' : 'deletedByThem',
-      current: { label: current, exists: true, binary: false, size: 120 },
-      incoming: { label: incoming, exists: !path.endsWith('.md'), binary: false, size: 140 },
+      kind: deleted ? 'deletedByThem' : 'bothChanged',
+      current: { label: current, exists: true, binary: picture, size: 120 },
+      incoming: { label: incoming, exists: !deleted, binary: picture, size: 140 },
       base: null,
       text,
       version: sha === null ? null : { size: text?.length ?? 0, mtimeMs: 0, tag: sha, sha256: null },

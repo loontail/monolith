@@ -204,14 +204,13 @@
   function go(i: number, extend = false): void {
     if (rows.length === 0) return;
     const next = Math.max(0, Math.min(rows.length - 1, i));
+    // Shift and an arrow pick from the line the cursor leaves.
+    const was = lineOf(rows[cursor < 0 ? next : cursor]);
     cursor = next;
     reveal(next);
     const line = lineOf(rows[next]);
     if (extend && line) {
-      if (doc.anchor === null) {
-        const was = lineOf(rows[cursor]);
-        if (was) doc.anchor = was.at;
-      }
+      if (doc.anchor === null && was) doc.anchor = was.at;
       doc.pick(line.at, true);
     }
   }
