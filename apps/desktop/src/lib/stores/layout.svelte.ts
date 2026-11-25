@@ -480,8 +480,12 @@ export class LayoutStore {
     this.#save();
   }
 
+  setTerminal(shown: boolean): void {
+    this.terminalOpen = shown;
+  }
+
   toggleTerminal(): void {
-    this.terminalOpen = !this.terminalOpen;
+    this.setTerminal(!this.terminalOpen);
   }
 
   setTerminalHeight(height: number, save = true): void {

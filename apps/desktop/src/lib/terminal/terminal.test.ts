@@ -7,13 +7,13 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
-import { terminalFindTheme, terminalSearch, terminalTheme } from '$lib/palette';
+import { terminalTheme } from '$lib/palette';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { frameOrTimer, MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
 import { findLinks } from './links';
-import { findOptions, sizeFor, terminalLook } from './theme';
+import { PANEL_INSET, sizeFor, terminalLook } from './theme';
 
 const key = (init: Partial<TerminalKeyLike>): TerminalKeyLike => ({
   type: 'keydown',
@@ -372,8 +372,6 @@ describe('the look', () => {
       fontFamily: codeFamily('consolas'),
       fontSize: 13.5,
     });
-    expect(findOptions()).toEqual({ decorations: terminalSearch('light') });
-    expect(terminalLook(true).theme).toEqual(terminalFindTheme('light'));
     // A bigger text fits fewer cells.
     expect(sizeFor(900, 400)).toEqual({ cols: 108, rows: 16 });
     apply(NORMAL);
@@ -386,5 +384,7 @@ describe('sizeFor', () => {
     // Normal text: cells of 7.5 × 20.625 inside 12 px of padding.
     expect(sizeFor(24 + 7.5 * 100 + 1, 24 + 20.625 * 30 + 1)).toEqual({ cols: 100, rows: 30 });
     expect(sizeFor(0, 0)).toEqual({ cols: 20, rows: 6 });
+    // The panel keeps 16 px on both sides and nothing above or below.
+    expect(sizeFor(32 + 7.5 * 100 + 1, 20.625 * 8 + 1, PANEL_INSET)).toEqual({ cols: 100, rows: 8 });
   });
 });

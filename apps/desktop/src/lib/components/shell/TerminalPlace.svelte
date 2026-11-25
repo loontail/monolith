@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The terminal panel's place under the centre (shell.md 2.8; SH-4 draws the panel itself): sized
-  // at its top edge, hidden at every start. It is mounted when it is first shown and keeps its state
-  // while it is hidden. Opening it focuses its shell; hiding it gives the focus back.
+  // The terminal panel's place under the centre (shell.md 2.8): sized at its top edge, hidden at every
+  // start. It is mounted when it is first shown and keeps its state while it is hidden. Opening it
+  // focuses its shell; hiding it gives the focus back.
   import { ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
@@ -27,11 +27,13 @@
     mounted = true;
   });
 
-  // Hidden, its shells run on; the keyboard goes back to where it was, else to the composer.
+  // Hidden, its shells run on; the keyboard goes back to where it was, else to the composer. With its
+  // last tab the focus in it is gone already.
   $effect(() => {
-    if (layout.terminalOpen) return;
+    if (layout.terminalOpen || !mounted) return;
     const focused = document.activeElement;
-    if (!(focused instanceof HTMLElement) || !section?.contains(focused)) return;
+    if (!(focused instanceof HTMLElement) || !(focused === document.body || section?.contains(focused)))
+      return;
     focused.blur();
     const back = before?.isConnected && !before.closest('[inert]') ? before : null;
     const composer = document.querySelector<HTMLElement>(
