@@ -274,7 +274,8 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
 
 /**
  * Where what must be equally wide is not (`data-same`), where something runs out of its box
- * (`data-narrow`), and where the letters of a mark leave it (`data-letters`, drawn by `::before`).
+ * (`data-narrow`), where a state does not start at its top, and where the letters of a mark leave it
+ * (`data-letters`, drawn by `::before`).
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}
  */
@@ -304,6 +305,11 @@ export function checkFit(page) {
         (at) => at.width > 0 && (at.right > right + 1 || at.left < left - 1),
       );
       if (out) problems.push(`"${box.textContent.trim().slice(0, 40)}" runs out of its box`);
+    }
+    for (const state of document.querySelectorAll('[data-state-view]')) {
+      const top = state.firstElementChild?.getBoundingClientRect().top;
+      if (top < state.getBoundingClientRect().top - 0.5)
+        problems.push(`"${state.textContent.trim().slice(0, 40)}" starts above its box`);
     }
     for (const mark of document.querySelectorAll('[data-letters]')) {
       const drawn = getComputedStyle(mark, '::before');

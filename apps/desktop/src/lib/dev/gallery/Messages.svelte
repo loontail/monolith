@@ -139,7 +139,7 @@
 
 <!-- Words without a place to break: they stay inside. -->
 <div class="grid max-w-[392px] gap-3" data-narrow>
-  <div class="flex flex-col border border-line">
+  <div class="flex h-[220px] flex-col border border-line">
     <ErrorState
       scale="page"
       title={LONG}
@@ -150,6 +150,8 @@
         { label: 'Try again', onclick: nothing },
       ]}
     />
+  </div>
+  <div class="flex h-[160px] flex-col border border-line">
     <LoadingState scale="page" text="Looking for a repository in {LONG}" />
   </div>
   <div class="border border-line">

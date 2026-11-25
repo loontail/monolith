@@ -6,7 +6,8 @@
     variants: {
       scale: {
         page: {
-          root: 'flex min-h-0 flex-1 flex-col items-center justify-center gap-3.5 px-6 pb-[60px] text-center',
+          // Where it does not fit it scrolls from its title on.
+          root: 'flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-3.5 overflow-y-auto px-6 pb-[60px] text-center',
           title: 'max-w-full text-page leading-normal wrap-anywhere',
           text: 'max-w-[440px] wrap-anywhere',
           actions: 'justify-center',
