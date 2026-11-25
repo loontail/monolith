@@ -1,7 +1,8 @@
 //! The deny list (ide §5.2 step 6; brief §3.2; roadmap L9). A path is denied when it is:
 //!
-//! - inside Monolith's data root, except its ordinary user folders (the worktrees) and the
-//!   attachments root of the chat that asks;
+//! - inside Monolith's data root, except its ordinary user files (the worktrees, the accounts'
+//!   skills, agents, commands, rules and instructions) and the attachments root of the chat that
+//!   asks;
 //! - inside a denied tree (the vendor's `%APPDATA%` folder);
 //! - a protected entry of a profile config folder (the vendor's skip list, relative to the
 //!   folder: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE
@@ -29,7 +30,8 @@ pub type ConfigEntryProtected = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 pub struct DenyRulesSpec {
     /// `MONOLITH_HOME`.
     pub data_root: PathBuf,
-    /// Folders inside the data root that hold ordinary user files (the worktrees folder).
+    /// Folders and files inside the data root that are ordinary user files (the worktrees, an
+    /// account's skills). One that is a link leads nowhere else.
     pub data_root_allowed: Vec<PathBuf>,
     /// Trees denied whole (`%APPDATA%\Anthropic`).
     pub denied_trees: Vec<PathBuf>,
@@ -69,6 +71,14 @@ impl Place {
             }
         }
         Place { forms }
+    }
+
+    /// `path`, which lies in this place, as it is named in each of the place's forms: a link in its
+    /// stead is not followed.
+    fn inner(&self, path: &Path) -> Place {
+        let Some(given) = path.to_str().map(paths::comps) else { return Place::default() };
+        let Some(rel) = self.prefix_in(&given).map(|n| &given[n..]) else { return Place::default() };
+        Place { forms: self.forms.iter().map(|f| f.iter().chain(rel).cloned().collect()).collect() }
     }
 
     /// The length of the matching prefix, when `path` lies in this place.
@@ -119,9 +129,10 @@ impl DenyRules {
     /// Makes the rules comparable: each path in its given form and, when it exists, its
     /// final form. Call it again when a profile is added (its config folder joins).
     pub fn resolve(spec: &DenyRulesSpec) -> DenyRules {
+        let data_root = Place::new(&spec.data_root);
         DenyRules {
-            data_root: Place::new(&spec.data_root),
-            data_root_allowed: spec.data_root_allowed.iter().map(|p| Place::new(p)).collect(),
+            data_root_allowed: spec.data_root_allowed.iter().map(|p| data_root.inner(p)).collect(),
+            data_root,
             denied_trees: spec.denied_trees.iter().map(|p| Place::new(p)).collect(),
             config_dirs: spec.config_dirs.iter().map(|p| Place::new(p)).collect(),
             user_home: spec.user_home.as_deref().map(Place::new),
@@ -320,6 +331,40 @@ mod tests {
         assert!(r.is_denied(&paths::comps(r"Q:\dh\attachments\p\other\a.png"), &[&own]));
         assert!(r.in_data_root(&paths::comps(r"Q:\dh\x")));
         assert!(!r.in_data_root(&paths::comps(r"Q:\dh\worktrees\x")));
+    }
+
+    /// Places and single files of the data root may be allowed; a name outside it allows nothing.
+    #[test]
+    fn single_files_of_the_data_root_can_be_allowed() {
+        let mut spec = DenyRulesSpec {
+            data_root: PathBuf::from(r"Q:\dh"),
+            data_root_allowed: vec![
+                PathBuf::from(r"Q:\dh\profiles\p\claude\CLAUDE.md"),
+                PathBuf::from(r"Q:\dh\profiles\p\claude\skills"),
+            ],
+            denied_trees: vec![],
+            config_dirs: vec![PathBuf::from(r"Q:\dh\profiles\p\claude")],
+            user_home: None,
+            names_anywhere: vec![".credentials.json".into()],
+            config_entry_protected: skip_list(),
+            view_only_trees: vec![],
+        };
+        let r = DenyRules::resolve(&spec);
+        for p in [r"Q:\dh\profiles\p\claude\CLAUDE.md", r"Q:\dh\profiles\p\claude\skills\x\SKILL.md"] {
+            assert!(!denied(&r, p), "{p}");
+            assert!(!r.in_data_root(&paths::comps(p)), "{p}");
+        }
+        for p in [
+            r"Q:\dh\profiles\p\claude",
+            r"Q:\dh\profiles\p\claude\settings.json",
+            r"Q:\dh\profiles\p\claude\CLAUDE.md.bak",
+            r"Q:\dh\profiles\p\claude\skills\.credentials.json",
+            r"Q:\dh\profiles\q\claude\CLAUDE.md",
+        ] {
+            assert!(denied(&r, p), "{p}");
+        }
+        spec.data_root_allowed = vec![PathBuf::from(r"Q:\"), PathBuf::from(r"Q:\elsewhere")];
+        assert!(denied(&DenyRules::resolve(&spec), r"Q:\dh\x"));
     }
 
     #[test]

@@ -253,16 +253,16 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::usage::session_usage_view,
             crate::sessions::usage::session_check_plan_usage,
             crate::sessions::usage::profile_plan_limits,
-            // ---- Extensions (extensions.rs; W3-02a) ----
+            // ---- The Context panel (context.rs, extensions.rs, sessions/lifecycle.rs) ----
+            crate::context::session_context_files,
+            crate::context::context_open_file,
+            crate::sessions::lifecycle::session_wake,
             crate::extensions::session_extensions_view,
-            crate::extensions::session_mcp_toggle,
+            crate::extensions::session_extensions_choose,
+            crate::extensions::session_extensions_reload,
+            crate::extensions::session_mcp_enable,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
-            // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
-            crate::extensions::session_extensions_choose,
-            crate::extensions::session_extensions_plugins,
-            crate::extensions::session_extensions_reload,
-            crate::extensions::session_extensions_restart,
             // ---- Extension library (library.rs; W4-06) ----
             crate::library::library_open,
             crate::library::library_lists,
@@ -271,7 +271,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::library::library_options,
             crate::library::library_options_save,
             crate::library::library_official_dismiss,
-            crate::library::library_reload_chats,
             crate::library::library_mcp_list,
             crate::library::library_mcp_probe,
             // ---- Extension library: MCP servers and registries (mcp_library.rs, registry.rs; W4-07) ----

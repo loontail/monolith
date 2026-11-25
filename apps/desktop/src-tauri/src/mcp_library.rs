@@ -121,7 +121,9 @@ pub async fn library_mcp_add(
         blocking(move || draft(&rt, &registries, request)).await?
     };
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    Ok(rt.adapter.ext_mcp_add(&by, &profile, &folder, &draft, share, own_setup_confirmed).await?)
+    let done = rt.adapter.ext_mcp_add(&by, &profile, &folder, &draft, share, own_setup_confirmed).await?;
+    rt.adapter.tools_changed(&profile_id);
+    Ok(done)
 }
 
 /// Exactly what removing a server would run (no process).
@@ -158,7 +160,9 @@ pub async fn library_mcp_remove(
     let rt = Arc::clone(&rt);
     let (profile, folder) = plan(&rt, &profile_id, scoped(removal.scope, project_id)).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
-    Ok(rt.adapter.ext_mcp_remove(&by, &profile, &folder, &removal, share, own_setup_confirmed).await?)
+    let done = rt.adapter.ext_mcp_remove(&by, &profile, &folder, &removal, share, own_setup_confirmed).await?;
+    rt.adapter.tools_changed(&profile_id);
+    Ok(done)
 }
 
 /// What "Reconnect in open chats" did.
