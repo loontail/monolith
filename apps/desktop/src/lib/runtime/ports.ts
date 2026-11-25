@@ -353,6 +353,8 @@ export interface TrustPort {
     sessionId?: SessionId | null,
     worktreeId?: WorktreeId | null,
   ): Promise<Result<TrustStatus>>;
+  /** -> `project_trust_revoke(projectId)`: only on "Stop trusting". */
+  revoke(projectId: ProjectId): Promise<Result<null>>;
 }
 
 /**

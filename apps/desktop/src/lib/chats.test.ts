@@ -7,7 +7,6 @@ import {
   defaultProfile,
   LISTED_CHATS,
   listedChats,
-  projectChatCount,
   rowState,
 } from './chats';
 import { viewFromProfile } from './accounts/model';
@@ -70,9 +69,6 @@ describe('chatsByProject', () => {
     ];
     expect(chatCounts(items)).toEqual({ inbox: 2, background: 1, archived: 1 });
     expect(chatCounts([])).toEqual({ inbox: 0, background: 0, archived: 0 });
-    // Removing a project is refused while any chat, archived or not, belongs to it.
-    expect(projectChatCount(items, 'p')).toBe(3);
-    expect(projectChatCount(items, 'none')).toBe(0);
   });
 });
 

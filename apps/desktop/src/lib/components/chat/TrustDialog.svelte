@@ -32,6 +32,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TrustApplies, TrustItemKind } from '$lib/runtime/types';
   import { app, sessions } from '$lib/stores';
+  import type { TrustPrompt } from '$lib/stores/sessions.svelte';
 
   const t = i18n.t;
   let prompt = $derived(sessions.trust);
@@ -41,6 +42,8 @@
   // Asked again because the gate checks more now (the fingerprint scheme changed), not
   // because the folder changed: said once, until the folder is trusted again.
   let gateUpdated = $derived(prompt?.status?.gateUpdated === true);
+  // Opened from Settings to look at a folder that is trusted: it can be left.
+  let leave = $derived(prompt?.then === 'settings' && prompt.status?.trusted === true);
   let folder = $derived(prompt?.status?.folder ?? project?.path ?? project?.name ?? '');
 
   const heading: Record<TrustItemKind, MessageKey> = {
@@ -123,7 +126,7 @@
     providerOverride: 'trust.warning.providerOverride',
     credentials: 'trust.warning.credentials',
   };
-  const then: Record<'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git', MessageKey> = {
+  const then: Partial<Record<TrustPrompt['then'], MessageKey>> = {
     start: 'trust.then.start',
     send: 'trust.then.send',
     retry: 'trust.then.retry',
@@ -151,11 +154,13 @@
           <AlertDialog.Title>
             {blocking
               ? t('trust.blockingTitle')
-              : gateUpdated
-                ? t('trust.gateUpdatedTitle')
-                : prompt.status?.changed
-                  ? t('trust.changedTitle')
-                  : t('trust.title')}
+              : leave
+                ? t('trust.trustedTitle')
+                : gateUpdated
+                  ? t('trust.gateUpdatedTitle')
+                  : prompt.status?.changed
+                    ? t('trust.changedTitle')
+                    : t('trust.title')}
           </AlertDialog.Title>
           <p class="mt-1 truncate font-mono text-caption text-muted select-text" title={folder}>
             {folder}
@@ -163,11 +168,13 @@
           <AlertDialog.Description class="mt-2">
             {blocking
               ? t('trust.blockingBody')
-              : gateUpdated
-                ? t('trust.gateUpdatedBody')
-                : prompt.status?.changed
-                  ? t('trust.changedBody')
-                  : t('trust.body')}
+              : leave
+                ? t('trust.trustedBody')
+                : gateUpdated
+                  ? t('trust.gateUpdatedBody')
+                  : prompt.status?.changed
+                    ? t('trust.changedBody')
+                    : t('trust.body')}
           </AlertDialog.Description>
         </div>
       </div>
@@ -294,7 +301,7 @@
       {/if}
       {#if prompt.error && prompt.status}
         <p class="mx-6 mt-4 text-label text-error select-text" role="alert">
-          {t('trust.error', { message: prompt.error.message })}
+          {t(leave ? 'trust.revokeError' : 'trust.error', { message: prompt.error.message })}
         </p>
       {/if}
 
@@ -302,8 +309,21 @@
         {#if blocking}
           <span class="flex-1"></span>
           <AlertDialog.Cancel>{t('common.close')}</AlertDialog.Cancel>
+        {:else if leave}
+          <span class="flex-1"></span>
+          <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+          <Button
+            variant="destructive"
+            disabled={prompt.busy}
+            data-trust-revoke
+            onclick={() => void sessions.revokeTrust()}
+          >
+            {#if prompt.busy}<LoaderCircle class="animate-spin" />{/if}
+            {t('trust.revoke')}
+          </Button>
         {:else}
-          <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{t(then[prompt.then])}</p>
+          {@const next = then[prompt.then]}
+          <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{next ? t(next) : ''}</p>
           <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
           <Button disabled={!prompt.status || prompt.busy} onclick={() => void sessions.acceptTrust()}>
             {#if prompt.busy && prompt.status}<LoaderCircle class="animate-spin" />{/if}

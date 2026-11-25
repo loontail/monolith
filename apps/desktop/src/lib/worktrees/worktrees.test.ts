@@ -350,7 +350,11 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
       ...notConnected,
       available: true,
       sessions: { ...notConnected.sessions, start, send },
-      trust: { status: vi.fn(async () => ok(trust(false))), accept: vi.fn(async () => ok(trust(true))) },
+      trust: {
+        ...notConnected.trust,
+        status: vi.fn(async () => ok(trust(false))),
+        accept: vi.fn(async () => ok(trust(true))),
+      },
     };
     const hooks = {
       reloadSessions: vi.fn(async () => {}),

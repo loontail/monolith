@@ -11,7 +11,7 @@
   import Search from '@lucide/svelte/icons/search';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { archivedChats, chatCounts, chatsByProject, projectChatCount } from '$lib/chats';
+  import { archivedChats, chatCounts, chatsByProject } from '$lib/chats';
   import { Button } from '$lib/components/ui/button/index.js';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
@@ -67,11 +67,7 @@
       {:else if app.projects.length > 0}
         <ul class="flex flex-col gap-px">
           {#each app.projects as project (project.id)}
-            <ProjectRow
-              {project}
-              chats={byProject.get(project.id) ?? []}
-              totalChats={projectChatCount(app.sessions, project.id)}
-            />
+            <ProjectRow {project} chats={byProject.get(project.id) ?? []} />
           {/each}
         </ul>
       {:else}

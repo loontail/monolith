@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// When a language server starts (W4-10): after the install prompt's own gate, only in a
-// trusted folder, only after the user's Start (L16), and one per launch and folder. The host
+// When a language server starts (W4-10): only for a language that is on, only in a trusted
+// folder, only after the user's Start (L16), and one per launch and folder; and when it ends: its
+// language is switched off, its server is another one, its folder is no longer trusted. The host
 // port is fake-lsp's when it is built; here it counts starts and never spawns.
 
 import { EditorState } from '@codemirror/state';
@@ -9,10 +10,10 @@ import type { Buffer } from '$lib/workspace/editor/buffer';
 import type { LaunchPreview, LspHostPort } from './port';
 
 const fakes = vi.hoisted(() => ({
-  prompted: [] as string[],
   lspListeners: [] as (() => void)[],
+  languageListeners: [] as ((language: string) => void)[],
   notes: [] as string[],
-  settings: { rust: { enabled: true } } as Record<string, { enabled?: boolean; formatOnSave?: boolean }>,
+  on: ['rust'] as string[],
 }));
 
 vi.mock('$lib/stores', () => ({
@@ -20,8 +21,8 @@ vi.mock('$lib/stores', () => ({
   layout: { key: 'p1', open: () => undefined },
   links: { request: () => true },
   lsp: { listen: (l: () => void) => fakes.lspListeners.push(l) },
-  lspPrompts: { fileOpened: async (language: string) => void fakes.prompted.push(language) },
   notices: { push: (_k: string, text: string) => fakes.notes.push(text) },
+  settings: { get: () => false },
   worktrees: { ensure: async () => undefined, byId: new Map() },
 }));
 vi.mock('$lib/workspace', () => ({ parseOpenedText: () => null, workspace: {} }));
@@ -29,9 +30,8 @@ vi.mock('$lib/workspace/files', () => ({ files: { docs: new Map(), roots: async 
 vi.mock('./settings.svelte', () => ({
   languageSettings: {
     load: async () => undefined,
-    enabled: (l: string) => fakes.settings[l]?.enabled !== false,
-    formatOnSave: (l: string) => fakes.settings[l]?.formatOnSave === true,
-    listen: () => () => undefined,
+    enabled: (l: string) => fakes.on.includes(l),
+    listen: (l: (language: string) => void) => void fakes.languageListeners.push(l),
   },
 }));
 
@@ -39,7 +39,7 @@ const { LspClients } = await import('./clients.svelte');
 const { useHostPort } = await import('./port');
 
 type World = {
-  port: LspHostPort & { starts: number; previews: number; confirms: string[] };
+  port: LspHostPort & { starts: number; stops: string[]; previews: number; confirms: string[] };
   trusted: boolean;
   confirmed: boolean;
   errorCode: string | null;
@@ -64,6 +64,7 @@ function makePort(w: { trusted: boolean; confirmed: boolean; errorCode: string |
   });
   return {
     starts: 0,
+    stops: [] as string[],
     previews: 0,
     confirms: [] as string[],
     async preview() {
@@ -91,7 +92,8 @@ function makePort(w: { trusted: boolean; confirmed: boolean; errorCode: string |
     async send() {
       return { status: 'ok' as const, data: null };
     },
-    async stop() {
+    async stop(hostId: string) {
+      this.stops.push(hostId);
       return { status: 'ok' as const, data: null };
     },
     async output() {
@@ -138,18 +140,24 @@ function setup(over: Partial<{ trusted: boolean; confirmed: boolean; errorCode: 
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+/** The user switched a language, or it got another server. */
+async function switched(language: string) {
+  for (const l of fakes.languageListeners) l(language);
+  for (let i = 0; i < 5; i++) await tick();
+}
+
 beforeEach(() => {
-  fakes.prompted.length = 0;
   fakes.notes.length = 0;
-  fakes.settings = { rust: { enabled: true } };
+  fakes.lspListeners.length = 0;
+  fakes.languageListeners.length = 0;
+  fakes.on = ['rust'];
 });
 
 describe('starting language servers', () => {
-  it('asks the first-open prompt, and starts nothing before the confirmation', async () => {
+  it('starts nothing before the confirmation', async () => {
     const clients = setup();
     const b = buffer('main.rs');
     await clients.attach(b);
-    expect(fakes.prompted).toEqual(['rust']);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('confirm');
     expect(world.port.starts).toBe(0);
     const key = clients.entryKeyOf(b.doc.key) ?? '';
@@ -200,14 +208,14 @@ describe('starting language servers', () => {
     expect(world.port.starts).toBe(1);
   });
 
-  it('waits while nothing is installed, and starts after an install', async () => {
-    const clients = setup({ confirmed: true, errorCode: 'notConfigured' });
+  it('waits while its server is not there, and starts when it is', async () => {
+    const clients = setup({ confirmed: true, errorCode: 'notInstalled' });
     const b = buffer('main.rs');
     await clients.attach(b);
     expect(clients.stateOf(b.doc.key)?.kind).toBe('notConfigured');
     expect(world.port.starts).toBe(0);
     world.errorCode = null;
-    // The manager's overview after a download (W4-12's store calls its listeners).
+    // The languages after an install.
     for (const l of fakes.lspListeners) l();
     await tick();
     await tick();
@@ -216,13 +224,12 @@ describe('starting language servers', () => {
 
   it('does nothing for a language that is off, for files it does not know, or outside a project', async () => {
     const clients = setup({ confirmed: true });
-    fakes.settings = { rust: { enabled: false } };
+    fakes.on = [];
     await clients.attach(buffer('main.rs'));
     await clients.attach(buffer('notes.txt'));
-    fakes.settings = {};
+    fakes.on = ['rust'];
     await clients.attach(buffer('main.rs', { kind: 'attachments', path: 'C:\\att' }));
     await clients.attach(buffer('added.rs', { kind: 'addedDir', path: 'C:\\added' }));
-    expect(fakes.prompted).toEqual([]);
     expect(world.port.previews).toBe(0);
     expect(world.port.starts).toBe(0);
   });
@@ -240,5 +247,110 @@ describe('starting language servers', () => {
     await clients.confirm(key, { isTrusted: true });
     expect(clients.stateOf(b.doc.key)?.kind).toBe('confirm');
     expect(world.port.starts).toBe(0);
+  });
+});
+
+describe('a language that is switched', () => {
+  it('on: files that are open get its server; off: it ends, at once', async () => {
+    const clients = setup({ confirmed: true });
+    fakes.on = [];
+    const b = buffer('main.rs');
+    await clients.attach(b);
+    expect([clients.stateOf(b.doc.key), world.port.previews]).toEqual([null, 0]);
+    fakes.on = ['rust'];
+    await switched('rust');
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+    expect(world.port.starts).toBe(1);
+    // Another language is none of its.
+    await switched('python');
+    expect([world.port.starts, world.port.stops]).toEqual([1, []]);
+
+    fakes.on = [];
+    await switched('rust');
+    expect(clients.stateOf(b.doc.key)).toBeNull();
+    expect(world.port.stops).toEqual(['h1']);
+    fakes.on = ['rust'];
+    await switched('rust');
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+    expect(world.port.starts).toBe(2);
+  });
+
+  it('with another server: the running one ends, and the new one starts for the same files', async () => {
+    const clients = setup({ confirmed: true });
+    const b = buffer('main.rs');
+    void clients.attach(b);
+    for (let i = 0; i < 3; i++) await tick();
+    expect(world.port.starts).toBe(1);
+    await switched('rust');
+    expect(world.port.stops).toEqual(['h1']);
+    expect(world.port.starts).toBe(2);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+  });
+
+  it('a file that is opened while the languages are read is attached once', async () => {
+    const clients = setup({ confirmed: true });
+    const b = buffer('main.rs');
+    const first = clients.attach(b);
+    await switched('rust');
+    await first;
+    await tick();
+    expect(world.port.starts).toBe(1);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+  });
+});
+
+describe('a project whose trust is taken back', () => {
+  it('ends its servers, and they start when it is given again', async () => {
+    const clients = setup({ confirmed: true });
+    const b = buffer('main.rs');
+    void clients.attach(b);
+    for (let i = 0; i < 3; i++) await tick();
+    world.trusted = false;
+    await clients.trustChanged('another');
+    expect(world.port.stops).toEqual([]);
+    await clients.trustChanged('p1');
+    expect(world.port.stops).toEqual(['h1']);
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('untrusted');
+    world.trusted = true;
+    void clients.trustChanged('p1');
+    for (let i = 0; i < 3; i++) await tick();
+    expect(clients.stateOf(b.doc.key)?.kind).toBe('server');
+    expect(world.port.starts).toBe(2);
+  });
+});
+
+describe('what Settings says of a language', () => {
+  async function running() {
+    const clients = setup({ confirmed: true });
+    const b = buffer('main.rs');
+    void clients.attach(b);
+    for (let i = 0; i < 3; i++) await tick();
+    const state = clients.stateOf(b.doc.key);
+    if (state?.kind !== 'server') throw new Error('no server');
+    return { clients, server: state.server };
+  }
+
+  it('how often its server ended by itself, until the user tries again', async () => {
+    const { clients, server } = await running();
+    expect(clients.health('rust')).toBeNull();
+    server.status = 'crashed';
+    server.crashes = 2;
+    expect(clients.health('rust')).toEqual({ kind: 'crashed', crashes: 2 });
+    expect(clients.health('python')).toBeNull();
+    server.status = 'failed';
+    server.error = 'initialize: no answer';
+    expect(clients.health('rust')).toEqual({ kind: 'failed', reason: 'initialize: no answer' });
+    await clients.restartLanguage('rust', { isTrusted: false });
+    expect(world.port.starts).toBe(1);
+    void clients.restartLanguage('rust', { isTrusted: true });
+    for (let i = 0; i < 3; i++) await tick();
+    expect(world.port.starts).toBe(2);
+    expect([server.crashes, clients.health('rust')]).toEqual([0, null]);
+  });
+
+  it('that its files are not as they were installed', async () => {
+    const clients = setup({ errorCode: 'tampered' });
+    await clients.attach(buffer('main.rs'));
+    expect(clients.health('rust')).toEqual({ kind: 'tampered' });
   });
 });

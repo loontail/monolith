@@ -57,7 +57,7 @@ describe('project counts (W2-07b)', () => {
 
   it('match the chats states with the project collapsed', () => {
     expect(ui.expanded.has('p1')).toBe(false);
-    const html = show(ProjectRow, { project: project('p1', 'proj'), chats, totalChats: chats.length });
+    const html = show(ProjectRow, { project: project('p1', 'proj'), chats });
     expect(html).toContain('data-project-counts');
     // Each count is the number of rows that show that state.
     const rows = chats.map((c) => rowState(c));
@@ -69,7 +69,6 @@ describe('project counts (W2-07b)', () => {
     const calm = show(ProjectRow, {
       project: project('p1', 'proj'),
       chats: [chat('w1', 'p1', working)],
-      totalChats: 1,
     });
     expect(calm).toContain('1 working');
     expect(calm).not.toContain('need you');
@@ -241,7 +240,7 @@ describe('honest account rows (profiles.md T2-T4)', () => {
       chat('n1', 'p1', blocked, 0, { profileLabel: 'Work' }),
       chat('f1', 'p1', failed, 0, { profileLabel: 'Work' }),
     ];
-    const row = show(ProjectRow, { project: project('p1'), chats: items, totalChats: 2 });
+    const row = show(ProjectRow, { project: project('p1'), chats: items });
     for (const other of views.filter((v) => v.profile.label !== 'Work'))
       expect(row).not.toContain(other.profile.label);
   });
