@@ -11,6 +11,7 @@
 //! - definition: the first `fn|def|function|class|struct|const <word>` in the open documents,
 //!   then in the files under the root (those come back as `file:///c%3A/…` URIs, the way
 //!   VS Code spells them, so the client's URI matching is exercised);
+//! - references: every whole-word occurrence in the open documents and the root's files;
 //! - rename: every whole-word occurrence in the open documents and the root's files; the new
 //!   name `outside_the_roots` adds an edit to a file beside the root (the client must refuse);
 //! - formatting: trailing whitespace removed, a final line break added;
@@ -383,6 +384,7 @@ impl Server {
                         "hoverProvider": true,
                         "completionProvider": { "triggerCharacters": ["."] },
                         "definitionProvider": true,
+                        "referencesProvider": true,
                         "signatureHelpProvider": { "triggerCharacters": ["("] },
                         "renameProvider": true,
                         "documentFormattingProvider": true,
@@ -508,6 +510,20 @@ impl Server {
                     found
                 }
                 None => Value::Null,
+            }),
+            "textDocument/references" => Ok(match self.word_at_params(&params) {
+                Some((_, word, _, _)) => Value::Array(
+                    self.corpus()
+                        .into_iter()
+                        .flat_map(|(uri, text)| {
+                            occurrences(&text, &word)
+                                .into_iter()
+                                .map(|(from, to)| json!({ "uri": uri, "range": range_of(&text, from, to) }))
+                                .collect::<Vec<_>>()
+                        })
+                        .collect(),
+                ),
+                None => Value::Array(Vec::new()),
             }),
             "textDocument/rename" => match (self.word_at_params(&params), params["newName"].as_str()) {
                 (Some((_, word, _, _)), Some(new_name)) => {
