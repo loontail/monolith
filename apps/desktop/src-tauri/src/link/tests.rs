@@ -122,7 +122,7 @@ fn runtime(paths: &Paths, cli: &Arc<Cli>) -> Arc<Runtime> {
     let runner: Arc<dyn CommandRunner> = Arc::clone(cli) as Arc<dyn CommandRunner>;
     let adapter = ClaudeAdapter::with_runner(config, Err("no bridge in unit tests".into()), runner);
     let store = Arc::new(StoreHandle::sqlite_in_memory().unwrap());
-    Runtime::for_tests_with(store, Arc::new(adapter))
+    Runtime::for_tests_with(paths, store, Arc::new(adapter))
 }
 
 impl World {

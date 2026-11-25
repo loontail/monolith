@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use monolith_core::{
     CommandSpec, CoreError, Event, EventKind, EventSource, InstallCandidate, Installation, Paths, PolicyEffect,
-    PolicyView, Profile, ProfileId, ProjectId, Session, SessionId, StartSession, Worktree,
+    PolicyView, Profile, ProfileId, ProjectId, Session, SessionId, StartSession, ToolEnv, ToolEnvChange, Worktree,
 };
 use monolith_pty::{EventSink, PtyConfig, PtySession};
 use serde_json::json;
@@ -314,6 +314,9 @@ pub struct ClaudeAdapter {
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
     pub(crate) mcp_shown: crate::extmcp::ShownPlans,
+    /// What a folder's Git profile changes in a chat's environment (docs/design/redesign/
+    /// git-profiles.md 6.14); asked at every launch.
+    tool_env: std::sync::RwLock<Option<Arc<dyn ToolEnv>>>,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -353,7 +356,19 @@ impl ClaudeAdapter {
             checklist: AtomicBool::new(false),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
+            tool_env: std::sync::RwLock::new(None),
         }
+    }
+
+    /// Where the changes of a folder's Git profile come from, for every later launch.
+    pub fn set_tool_env(&self, source: Arc<dyn ToolEnv>) {
+        *self.tool_env.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(source);
+    }
+
+    /// What the Git profile of a folder changes in the environment of what runs there.
+    pub fn tool_env_of(&self, cwd: &Path) -> ToolEnvChange {
+        let source = self.tool_env.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        source.map(|s| s.for_folder(cwd)).unwrap_or_default()
     }
 
     /// The stored record of what `profile`'s CLI reported last (the desktop's settings):
@@ -853,6 +868,7 @@ impl ClaudeAdapter {
         spec.bridge = hook_route.then_some(BridgeEnv { token: &creds.hook_token });
         spec.additions = generated.env.clone();
         spec.additions.extend(extra_env.iter().cloned());
+        spec.tool_env = self.tool_env_of(&cwd);
         let child_env = env::build(&base, &spec)?;
         std::fs::create_dir_all(self.config.paths.profile_tmp_dir(&profile.id))
             .map_err(|e| AdapterError::Io(e.to_string()))?;
@@ -883,6 +899,7 @@ impl ClaudeAdapter {
             policy,
             hook_route,
             checklist,
+            tool_env: spec.tool_env,
         })
     }
 
@@ -972,6 +989,8 @@ pub(crate) struct Prepared {
     pub hook_route: bool,
     /// The settings env carries [`plugin::CHECKLIST_ENV`].
     pub checklist: bool,
+    /// What the folder's Git profile changed in the environment.
+    pub tool_env: ToolEnvChange,
 }
 
 impl Prepared {

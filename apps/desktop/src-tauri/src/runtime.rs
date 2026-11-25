@@ -172,6 +172,8 @@ pub struct Runtime {
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and what runs with it (git/state.rs).
     pub git: crate::git::GitState,
+    /// Who commits and pushes where (git_profiles/).
+    pub git_identities: Arc<crate::git_profiles::GitIdentities>,
     /// The worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
@@ -285,6 +287,7 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -295,7 +298,8 @@ impl Runtime {
             cdp,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             usage_reads: Default::default(),
@@ -309,12 +313,13 @@ impl Runtime {
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
         let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
-        Runtime::for_tests_with(store, Arc::new(adapter))
+        Runtime::for_tests_with(paths, store, Arc::new(adapter))
     }
 
     /// A runtime over `store` and an adapter of the test's own (unit tests).
     #[cfg(test)]
-    pub fn for_tests_with(store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
+    pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -325,7 +330,8 @@ impl Runtime {
             cdp: false,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
             usage_reads: Default::default(),
