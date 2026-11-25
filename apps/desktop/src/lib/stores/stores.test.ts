@@ -28,7 +28,6 @@ describe('SettingsStore', () => {
     expect(store.theme).toBe('dark');
     expect(store.textSize).toBe('normal');
     expect(store.codeFont).toBe('geistMono');
-    expect(store.defaultProfile).toBeNull();
     expect(DEFAULT_THEME).toBe('dark');
   });
 
@@ -38,28 +37,24 @@ describe('SettingsStore', () => {
         'ui.theme': 'light',
         'ui.textSize': 'large',
         'ui.codeFont': 'consolas',
-        'ui.defaultProfile': 'home1234',
       }).api,
     );
     await light.load();
     expect(light.theme).toBe('light');
     expect(light.textSize).toBe('large');
     expect(light.codeFont).toBe('consolas');
-    expect(light.defaultProfile).toBe('home1234');
     expect(light.loaded).toBe(true);
     const neon = new SettingsStore(
       settingsApi({
         'ui.theme': 'neon',
         'ui.textSize': 'Large',
         'ui.codeFont': 'Comic Sans',
-        'ui.defaultProfile': 3,
       }).api,
     );
     await neon.load();
     expect(neon.theme).toBe('dark');
     expect(neon.textSize).toBe('normal');
     expect(neon.codeFont).toBe('geistMono');
-    expect(neon.defaultProfile).toBeNull();
   });
 
   it('persists changes through settings_set', async () => {

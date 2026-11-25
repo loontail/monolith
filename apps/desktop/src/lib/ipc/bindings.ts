@@ -573,7 +573,7 @@ export const commands = {
 	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
 	/**
 	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
-	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 *  (`null`). Only the user's click calls it.
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
@@ -1107,14 +1107,14 @@ export type AccountMeta_Serialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Deserialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -1124,8 +1124,8 @@ export type AccountSettings_Deserialize = {
 };
 
 /**
- *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
- *  the chats and `ui.defaultProfile`.
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick
+ *  and the chats.
  */
 export type AccountSettings_Serialize = {
 	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
@@ -7145,11 +7145,6 @@ export type SettingKey =
  *  (src/lib/keys/actions.ts).
  */
 "ui.keymap" | 
-/**
- *  The profile new chats start with (an identity choice, never a capacity switch):
- *  a valid profile id.
- */
-"ui.defaultProfile" | 
 /**
  *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the

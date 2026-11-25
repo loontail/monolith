@@ -4,13 +4,7 @@
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
-import {
-  accountContradiction,
-  defaultProfile,
-  resolveAccount,
-  type AccountInputs,
-  type AccountReason,
-} from '$lib/chats';
+import { accountContradiction, resolveAccount, type AccountInputs, type AccountReason } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
@@ -95,11 +89,6 @@ export class AccountsStore {
     return !this.#rt().available || this.#settled;
   }
 
-  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
-  defaultView(saved: string | null): ProfileView | null {
-    return defaultProfile(this.live, saved);
-  }
-
   view(id: ProfileId): ProfileView | undefined {
     return this.list.find((v) => v.profile.id === id);
   }
@@ -115,7 +104,6 @@ export class AccountsStore {
     pick: ProfileId | null,
     project: { id: ProjectId; path: string } | null,
     chats: readonly SessionListItem[],
-    saved: string | null,
   ): AccountInputs<ProfileView> {
     return {
       views: this.list,
@@ -124,7 +112,6 @@ export class AccountsStore {
       projectDefaults: this.settings.projectDefaults,
       rules: this.settings.rules,
       chats,
-      saved,
     };
   }
 

@@ -30,7 +30,6 @@ function inputs(over: Partial<AccountInputs<ProfileView>> = {}): AccountInputs<P
     projectDefaults: [],
     rules: [],
     chats: [],
-    saved: null,
     ...over,
   };
 }
@@ -51,7 +50,6 @@ describe('resolveAccount (profiles.md 3.2)', () => {
     projectDefaults: [{ projectId: 'p1', profileId: 'home' }],
     rules: [rule('C:\\src\\**', 'work'), rule('C:\\src\\monolith\\**', 'side')],
     chats: recent,
-    saved: 'home',
   };
 
   it('takes each step in order, each one over every later one', () => {
@@ -61,8 +59,7 @@ describe('resolveAccount (profiles.md 3.2)', () => {
       [{ ...all, pick: null }, 'home', 'project'],
       [{ ...all, pick: null, projectDefaults: [] }, 'side', 'rule'],
       [{ ...all, pick: null, projectDefaults: [], rules: [] }, 'work', 'recent'],
-      [{ ...all, pick: null, projectDefaults: [], rules: [], chats: [] }, 'home', 'default'],
-      [{ ...all, pick: null, projectDefaults: [], rules: [], chats: [], saved: null }, 'work', 'first'],
+      [{ ...all, pick: null, projectDefaults: [], rules: [], chats: [] }, 'work', 'first'],
     ];
     for (const [over, account, reason] of table)
       expect(resolved(over), JSON.stringify(over)).toEqual([account, reason]);
@@ -97,11 +94,9 @@ describe('resolveAccount (profiles.md 3.2)', () => {
       resolved({
         pick: null,
         chats: [chat('c', 'p1', { profileId: 'gone' }, 50)],
-        saved: 'home',
       }),
-    ).toEqual(['home', 'default']);
-    expect(resolved({ saved: 'gone' })).toEqual(['work', 'first']);
-    expect(resolved({ pick: 'nobody', saved: 'nobody' })).toEqual(['work', 'first']);
+    ).toEqual(['work', 'first']);
+    expect(resolved({ pick: 'nobody' })).toEqual(['work', 'first']);
     expect(resolveAccount(inputs({ views: [gone] }))).toBeNull();
     expect(resolveAccount(inputs({ views: [] }))).toBeNull();
   });
@@ -114,27 +109,25 @@ describe('resolveAccount (profiles.md 3.2)', () => {
     ]);
     expect(resolved({ rules: [rule('C:\\src\\**', 'side')] })).toEqual(['side', 'rule']);
     expect(resolved({ chats: [chat('c', 'p1', { profileId: 'side' })] })).toEqual(['side', 'recent']);
-    expect(resolved({ saved: 'side' })).toEqual(['side', 'default']);
-    // Step 6 prefers a signed-in account, else the first one left.
+    // The last step prefers a signed-in account, else the first one left.
     expect(resolved({ views: [side, work] })).toEqual(['work', 'first']);
     expect(resolved({ views: [side, gone] })).toEqual(['side', 'first']);
   });
 
   it('the project matters only through its own default, its folder and its chats', () => {
-    expect(resolved({ ...all, pick: null, project: null })).toEqual(['home', 'default']);
+    expect(resolved({ ...all, pick: null, project: null })).toEqual(['work', 'first']);
     expect(resolved({ ...all, pick: null, project: { id: 'p2', path: 'D:\\elsewhere' } })).toEqual([
       'side',
       'recent',
     ]);
     // An archived chat is not the project's latest.
-    expect(resolved({ chats: [recent[3] as never], saved: 'home' })).toEqual(['home', 'default']);
+    expect(resolved({ chats: [recent[3] as never] })).toEqual(['work', 'first']);
   });
 
   it('gives the same answer for any rate-limit, usage or running state (C5)', () => {
     const cases: Partial<AccountInputs<ProfileView>>[] = [
       {},
       { pick: 'home' },
-      { saved: 'side' },
       { chats: recent },
       { rules: all.rules },
       { projectDefaults: all.projectDefaults },
@@ -167,7 +160,7 @@ describe('resolveAccount (profiles.md 3.2)', () => {
     }
     // Nothing that measures usage is an input at all.
     const keys = Object.keys(inputs()).sort();
-    expect(keys).toEqual(['chats', 'pick', 'project', 'projectDefaults', 'rules', 'saved', 'views']);
+    expect(keys).toEqual(['chats', 'pick', 'project', 'projectDefaults', 'rules', 'views']);
   });
 });
 
@@ -195,10 +188,8 @@ describe('the contradiction line (profiles.md 3.2)', () => {
         rules: [rule('C:\\src\\**', 'work', true)],
       }),
     ).toBeNull();
-    // A pick against the latest chat or the global default is just a pick.
-    expect(
-      against({ pick: 'home', saved: 'work', chats: [chat('c', 'p1', { profileId: 'work' })] }),
-    ).toBeNull();
+    // A pick against the latest chat is just a pick.
+    expect(against({ pick: 'home', chats: [chat('c', 'p1', { profileId: 'work' })] })).toBeNull();
   });
 });
 

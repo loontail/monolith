@@ -119,9 +119,7 @@ export class HomeStore {
     this.fableAsk = null;
   }
 
-  /**
-   * The account chip's pick: this draft's account only. It never writes `ui.defaultProfile`.
-   */
+  /** The account chip's pick: this draft's account only. */
   pickAccount(id: ProfileId): void {
     if (this.accountPick !== id) this.keptPick = null;
     this.accountPick = id;

@@ -29,7 +29,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.accounts.body': 'Each account keeps its own CLI sign-in, settings and history.',
   'settings.accounts.empty': 'No accounts yet.',
   'settings.accounts.addNote': 'Signing in from Monolith arrives with the session runtime.',
-  'settings.accounts.default': 'Default',
   'settings.projects.body':
     'Folders Monolith knows. Removing one forgets it here and never touches the folder.',
   'settings.projects.empty': 'No projects yet.',
