@@ -1,6 +1,6 @@
 # CT-1 Context panel: Loaded, Usage, Log
 
-Branch `task/ct-1`; main, `task/sh-2` and `task/ds-3` merged in (CT-2's backend half and PT-1 came with main). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.0 to 2.6, 6.2 to 6.7 and the UI half of CT-2; plan R12, R20.
+Branch `task/ct-1`; main merged in after SH-2, DS-3, AS-1, GT-1b, BR-2, GP-1 and BP-1 landed (CT-2's backend half and PT-1 came with main before). Spec: [context-tools.md](../design/redesign/context-tools.md) 2.0 to 2.6, 6.2 to 6.7 and the UI half of CT-2; plan R12, R20.
 
 ## What is built
 
@@ -26,6 +26,15 @@ Deleted with grep proof: the Extensions tab and its parts, the chip, the summary
 - Screenshots over the dev mocks: `ref:ctx`, `ctxm`, `ctxe`, `ctxu`, `ctxl` with sizes, in both themes, compared with the pictures; 27 `ctx-*` states incl. the keyboard walk and the 2,000-row log.
 - Live with fake-claude (`FAKE_CLAUDE_MCP=pending`, `CONNECT_MS=2000`; ports 1530, 9303; data root and scratch project deleted after): "since 18:47, started in 2.1 s"; a failed server's reason; `node.exe server.js, 2 arguments` (the secret argument not shown); "Turn off here" read "Off from the next message", survived an app restart ("off", Start offered with what was known) and the next message started the chat without the server; the docs sign-in in place connected it; Usage and Log filled; with the panel closed, five turns wrote five messages and no control request (the stdin capture).
 
+## After the dependencies landed
+
+Main merged in with SH-2, AS-1, GT-1b, BR-2, GP-1 and BP-1 (merge `a727ce5e`).
+
+- Conflicts: the checklist is AS-1's one setting for every account, beside CT-1's tools epochs per account; the launch keeps CT-1's choices (no `plugin list` before a launch, no `runtime_warnings`, no `SkillState`); GP-1's tool environment and its "ends when it may" stand beside the tools restart in `Proc`; `dialogs.ts` has AS-1's `SettingsWindow` and CT-1's `OwnSetup`; the mocks keep SH-2's `ATLAS_SERVERS` and CT-1's `settingsReported` sources; `ui-debt.json` lost both sides' files (178). `bindings.ts` regenerated.
+- "Manage tools" opens Settings, Tools on the chat's account (`ui.openSettings('tools', { account })`, spec 2.7), the page AS-1 added; a DOM test clicks it.
+- SH-2's follow-up: with `ref`, every atlas chat's Context read answers with the picture's servers its init names (`ATLAS_SERVERS`), the other projects' chats with the one issue tracker of theirs; before, any chat but "Clamp terminal resize" answered with the demo world's six servers.
+- Checks after the merge: `check.ps1 -Fast` 8 of 8; `pnpm -C apps/desktop test` 168 files, 2,157 tests (and the viewers' 92); `node --test scripts/*.test.mjs` 79; `cargo test`: core and adapter 388, desktop (529 of its own), fake-claude and runtime-tests 848, all passed. Screenshots `ref:ctx`, `ctxm`, `ctxe`, `ctxu`, `ctxl` in both themes, `ref:work` and `ref:files` (the Context button's amber dot) over a dev build, with sizes, compared with the pictures again.
+
 ## Deviations
 
 - No conversion of stored old choices (R20): earlier per-chat switches are not read.
@@ -33,7 +42,6 @@ Deleted with grep proof: the Extensions tab and its parts, the chip, the summary
 - Safe arguments stricter than 6.2: positionals only for interpreters and package runners; `cmd /c` read through. The launch's `get_settings` is quiet too.
 - Both a bypass and a tools change: one notice (bypass's). UNC paths outside the chat's folders do not open.
 - Skills are ordered by name (the picture shows pdf before code-review). A skill's tokens of its list entry only.
-- "Manage tools" opens Settings, Accounts on the chat's account until CT-4 adds Tools.
 - The Log has no app event for a tools change; the files are read again on open, focus and each new process.
 - The Log draws more than 200 rows in chunks the browser skips off screen (`content-visibility`), not a windowed list.
 - `extensions/model.ts` keeps only what other areas use (`serverRows`, `isConnector`, `sourceKey`, `statusKey`, `serverTone`); its use counters moved to `lib/context/model.ts`.
