@@ -1,0 +1,93 @@
+<script lang="ts">
+  // Settings, Appearance (docs/design/redesign/accounts-settings.md 2.3): the theme, the text size and
+  // the code font. All apply at once, everywhere (theme.svelte.ts). The code fonts are the ones this
+  // computer has, each in its own face; a chosen one that is gone stays listed and says what is used.
+  import { CardList, ChoiceTiles } from '$lib/components/ui';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { settings } from '$lib/stores';
+  import {
+    CODE_FONTS,
+    codeFamily,
+    codeFontName,
+    DEFAULT_CODE_FONT,
+    installedFonts,
+    TEXT_SIZES,
+    THEMES,
+    type TextSize,
+    type Theme,
+    type ThemeSetting,
+  } from '$lib/theme.svelte';
+  import SettingChoice from './SettingChoice.svelte';
+  import SettingsPage from './SettingsPage.svelte';
+
+  const t = i18n.t;
+  const THEME_WORDS: Readonly<Record<ThemeSetting, MessageKey>> = {
+    dark: 'settings.look.theme.dark',
+    light: 'settings.look.theme.light',
+    system: 'settings.look.theme.system',
+  };
+  const SIZE_WORDS: Readonly<Record<TextSize, MessageKey>> = {
+    small: 'settings.look.size.small',
+    normal: 'settings.look.size.normal',
+    large: 'settings.look.size.large',
+  };
+
+  const installed = installedFonts();
+  let gone = $derived(!installed.includes(settings.codeFont));
+  let fonts = $derived(CODE_FONTS.filter((font) => installed.includes(font) || font === settings.codeFont));
+  let reason = $derived(settings.failed.get('ui.theme'));
+</script>
+
+<!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is. -->
+{#snippet picture(theme: Theme)}
+  <span class="flex h-full" data-theme={theme}>
+    <span class="w-[30%] border-r border-line surface-side"></span>
+    <span class="flex-1 surface-ground"></span>
+  </span>
+{/snippet}
+{#snippet dark()}{@render picture('dark')}{/snippet}
+{#snippet light()}{@render picture('light')}{/snippet}
+{#snippet system()}
+  <span class="relative block h-full">
+    {@render picture('dark')}
+    <span
+      class="absolute inset-0 surface-ground [clip-path:polygon(74%_0,100%_0,100%_100%,55.1%_100%)]"
+      data-theme="light"
+    ></span>
+  </span>
+{/snippet}
+
+<SettingsPage title={t('settings.nav.appearance')}>
+  <div class="grid gap-2" data-setting-row="theme">
+    <ChoiceTiles
+      label={t('settings.look.theme')}
+      columns={3}
+      value={settings.theme}
+      items={THEMES.map((theme) => ({
+        value: theme,
+        label: t(THEME_WORDS[theme]),
+        preview: { dark, light, system }[theme],
+      }))}
+      onchange={(theme) => void settings.set('ui.theme', theme)}
+    />
+    {#if reason !== undefined}
+      <p class="text-label text-error" role="alert">{t('settings.state.notSaved', { reason })}</p>
+    {/if}
+  </div>
+  <CardList label={t('settings.look.text')} density="settings" data-settings-group="text">
+    <SettingChoice
+      setting="ui.textSize"
+      row="text-size"
+      label={t('settings.look.size')}
+      look="segmented"
+      items={TEXT_SIZES.map((size) => ({ value: size, label: t(SIZE_WORDS[size]) }))}
+    />
+    <SettingChoice
+      setting="ui.codeFont"
+      row="code-font"
+      label={t('settings.look.font')}
+      detail={gone ? t('settings.look.font.gone', { font: codeFontName(DEFAULT_CODE_FONT) }) : undefined}
+      items={fonts.map((font) => ({ value: font, label: codeFontName(font), font: codeFamily(font) }))}
+    />
+  </CardList>
+</SettingsPage>

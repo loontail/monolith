@@ -1,11 +1,11 @@
 <script lang="ts" generics="V extends string">
   // Small pills in a row (design-system.md 2.10): what of a thing is shown (`tabs`: Edit, Diff,
   // Blame), or how (`radio`: Unified, Split). Arrows, Home and End move and choose.
-  import { mergeProps, RadioGroup, Tabs } from 'bits-ui';
+  import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
-  import Pressable from './Pressable.svelte';
   import RadioItem from './RadioItem.svelte';
+  import TabRow from './TabRow.svelte';
   import type { ChipsProps, Choice } from './types';
 
   let {
@@ -19,29 +19,9 @@
     ...rest
   }: ChipsProps<V> = $props();
 
-  function set(key: string): void {
-    const next = fromKey<V>(key);
+  function choose(next: V): void {
     if (onchange) onchange(next);
     else value = next;
-  }
-
-  // Tab stops at what is chosen, or at the first that can be.
-  const usable = (item: Choice<V>) => item.disabled !== true || Boolean(item.why);
-  let stop = $derived(
-    (items.find((item) => item.value === value && usable(item)) ?? items.find(usable))?.value,
-  );
-
-  /**
-   * The arrows, Home and End choose the tab they move to, not one that has a reason against it.
-   * Not bits-ui's own way: there any focus chooses, also the window's when it comes back.
-   */
-  function move(event: KeyboardEvent & { currentTarget: HTMLElement }, keydown: unknown): void {
-    const from = event.currentTarget;
-    if (typeof keydown === 'function') keydown.call(from, event);
-    const to = from.ownerDocument.activeElement;
-    if (to === from || !(to instanceof HTMLElement) || to.parentElement !== from.parentElement) return;
-    const item = items.find((one) => toKey(one.value) === to.dataset.value);
-    if (item && !item.why && item.value !== value) set(toKey(item.value));
   }
 
   const ROW = 'flex shrink-0 gap-1.5';
@@ -61,32 +41,19 @@
 {/snippet}
 
 {#if role === 'tabs'}
-  <Tabs.Root bind:value={() => toKey(value), set} activationMode="manual" class="contents">
-    <Tabs.List>
-      {#snippet child({ props })}
-        <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
-          {#each items as item (item.value)}
-            <Tabs.Trigger value={toKey(item.value)} disabled={!usable(item)}>
-              {#snippet child({ props: tab })}
-                <Pressable
-                  {...tab}
-                  onkeydown={(event) => move(event, tab.onkeydown)}
-                  tabindex={item.value === stop ? 0 : -1}
-                  why={item.why}
-                  aria-controls={controls}
-                  class={look(item)}
-                >
-                  {@render words(item)}
-                </Pressable>
-              {/snippet}
-            </Tabs.Trigger>
-          {/each}
-        </div>
-      {/snippet}
-    </Tabs.List>
-  </Tabs.Root>
+  <TabRow
+    {...rest}
+    {value}
+    {label}
+    {items}
+    {controls}
+    {choose}
+    {look}
+    class={cn(ROW, className)}
+    children={words}
+  />
 {:else}
-  <RadioGroup.Root bind:value={() => toKey(value), set} orientation="horizontal">
+  <RadioGroup.Root bind:value={() => toKey(value), (key) => choose(fromKey<V>(key))} orientation="horizontal">
     {#snippet child({ props })}
       <div aria-label={label} {...mergeProps(props, rest)} class={cn(ROW, className)}>
         {#each items as item (item.value)}

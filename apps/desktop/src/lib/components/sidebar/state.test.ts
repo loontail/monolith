@@ -203,11 +203,11 @@ describe('honest account rows (profiles.md T2-T4)', () => {
   });
   const label = (id: string) => views.find((v) => v.profile.id === id)?.profile.label ?? id;
 
-  it('never lists a removed account or makes it the default', () => {
+  it('never lists a removed account or makes it the default', async () => {
     expect(app.profiles.some((p) => p.id === 'mockgone')).toBe(true);
     expect(accounts.live.map((v) => v.profile.id)).not.toContain('mockgone');
     expect(accounts.defaultView('mockgone')?.profile.id).toBe('mockwork');
-    settings.defaultProfile = 'mockgone';
+    await settings.set('ui.defaultProfile', 'mockgone');
     const footer = show(AccountMenu);
     expect(footer).toContain('Default for new chats');
     expect(footer).toContain(label('mockwork'));
@@ -215,11 +215,11 @@ describe('honest account rows (profiles.md T2-T4)', () => {
     expect(show(Composer)).not.toContain(label('mockgone'));
   });
 
-  it('reads an expired or signed-out account as "Sign in", from the live view', () => {
+  it('reads an expired or signed-out account as "Sign in", from the live view', async () => {
     // The pinned "Old laptop" is signed out now: its pin does not make it "Signed in".
     const old = views.find((v) => v.profile.id === 'mockold1');
     expect(old?.profile.identityPin).not.toBeNull();
-    settings.defaultProfile = 'mockold1';
+    await settings.set('ui.defaultProfile', 'mockold1');
     const footer = show(AccountMenu);
     expect(footer).toContain(label('mockold1'));
     expect(footer).toContain('data-sign-in="signIn"');
@@ -228,12 +228,12 @@ describe('honest account rows (profiles.md T2-T4)', () => {
     for (const state of ['needsSignIn', 'signedOut', 'mismatch', 'identityChanged'] as const)
       expect(rowSignIn({ signIn: state, removed: false })).toBe('signIn');
     expect(rowSignIn({ signIn: 'signedIn', removed: false })).toBe('signedIn');
-    settings.defaultProfile = 'mockwork';
+    await settings.set('ui.defaultProfile', 'mockwork');
     expect(show(AccountMenu)).toContain('data-sign-in="signedIn"');
   });
 
-  it('names no other account on a state', () => {
-    settings.defaultProfile = 'mockold1';
+  it('names no other account on a state', async () => {
+    await settings.set('ui.defaultProfile', 'mockold1');
     const footer = show(AccountMenu);
     for (const other of views.filter((v) => v.profile.id !== 'mockold1'))
       expect(footer).not.toContain(other.profile.label);

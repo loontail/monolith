@@ -14,7 +14,7 @@
 //   dialog closed or the library left, whatever the answer was.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { Gate } from '$lib/gate.svelte';
+import { Gate, READ_MS } from '$lib/gate.svelte';
 import type { TerminalSize, TerminalSource } from '$lib/runtime/ports';
 import type { CommandError, ProfileId, ProjectId } from '$lib/runtime/types';
 import { clicked, type UserEvent } from './flows.svelte';
@@ -223,7 +223,7 @@ export class McpLibrary {
   }
 
   #gate(): Gate {
-    return new Gate(this.#deps.now);
+    return new Gate(READ_MS, this.#deps.now);
   }
 
   /** Leaves the part: nothing typed stays. */

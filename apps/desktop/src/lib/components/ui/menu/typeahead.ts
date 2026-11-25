@@ -1,6 +1,8 @@
 // Typing in an open menu finds a row by the start of its words. bits-ui's own takes a space for a
 // press, so "claude w" would pick the first Claude account on its way to the second.
 
+import { isHeld } from '../press';
+
 /** After this long without a key the next one starts anew. */
 const PAUSE_MS = 800;
 
@@ -12,6 +14,12 @@ export function typeahead(now: () => number = () => performance.now()): (event: 
   let last = Number.NEGATIVE_INFINITY;
 
   return (event) => {
+    // A key that is held down opened the menu; it does not go on to press a row.
+    if (isHeld(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     const at = now();
     if (at - last > PAUSE_MS) typed = '';

@@ -1,8 +1,8 @@
 // Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
 // primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
-// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page;
-// a walk with the keyboard through every control; whether its focus is seen; the names in the
-// accessibility tree; how large what is pressed is.
+// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page
+// (./layers.mjs); a walk with the keyboard through every control; whether its focus is seen; the
+// names in the accessibility tree; how large what is pressed is.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
 //
@@ -10,9 +10,12 @@
 // what it must be; the runner captures what is on screen then.
 
 import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
-import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES } from './sizes.mjs';
+import layerScenes from './layers.mjs';
+import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES, ROW_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
+/** Everything the gallery names. */
+const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES };
 
 /** A scene whose error is a failure of the page, not a reason to leave it out. */
 const scene = (name, run) => async (page, tools) => {
@@ -75,7 +78,7 @@ async function forceStates(page) {
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
-    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { words, complete: true })),
+    ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
     ...(await checkFit(page)),
   ]);
   await forceStates(page);
@@ -97,7 +100,7 @@ const scaled = (scale) => async (page, tools) => {
   fail(`the gallery at ${scale * 100} %`, [
     // Emulated over a display that is scaled itself it is right to seven digits.
     ...(Math.abs((await page.evaluate(() => window.devicePixelRatio)) - scale) < 0.001 ? [] : ['it is not scaled']),
-    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { complete: true })),
+    ...(await checkSizes(page, GALLERY_SIZES, { complete: true })),
     ...(await checkFit(page)),
     ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
   ]);
@@ -543,6 +546,8 @@ async function targets(page, tools) {
     const found = [];
     for (const el of theme.querySelectorAll('button, input[type="range"]')) {
       if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      // A row of a panel that scrolls.
+      el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
       const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
       const missed = [
@@ -611,7 +616,9 @@ const forcedColours = (colorScheme) => async (page, tools) => {
       const s = getComputedStyle(el);
       const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';
       const border = parseFloat(s.borderTopWidth) > 0 && seen(s.borderTopColor);
-      if (!seen(s.backgroundColor) && !border) found.push(`${what}: not to be seen`);
+      // A ring stays where the colours are the element's own.
+      const rings = s.forcedColorAdjust === 'none' ? (s.boxShadow.match(/rgba?\([^)]*\)/g) ?? []) : [];
+      if (!seen(s.backgroundColor) && !border && !rings.some(seen)) found.push(`${what}: not to be seen`);
     };
     for (const state of ['needsYou', 'result', 'done', 'failed', 'stopped', 'available', 'off', 'working'])
       visible(`mark ${state}`, one(`[data-measure="mark-${state}"] span`));
@@ -672,8 +679,7 @@ const SCENES = {
   'design:names': names,
   'design:focus': focus,
   'design:targets': targets,
+  ...layerScenes,
 };
 
-export const scenes = Object.fromEntries(
-  Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]),
-);
+export const scenes = Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));

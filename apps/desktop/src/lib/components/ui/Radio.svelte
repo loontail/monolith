@@ -2,6 +2,7 @@
   // One choice of a `RadioGroup`. The whole label is the target.
   import { cn } from '$lib/utils';
   import RadioItem from './RadioItem.svelte';
+  import RadioMark from './RadioMark.svelte';
   import type { RadioProps } from './types';
 
   let { value, detail, class: className, children, ...rest }: RadioProps<V> = $props();
@@ -15,13 +16,7 @@
   {#snippet children({ checked })}
     <!-- As high as a line of the text, so the ring stands beside the first. -->
     <span class="flex h-[1.5em] shrink-0 items-center">
-      <span
-        class={cn(
-          'block size-4 rounded-full',
-          checked ? 'border-[5px] border-primary' : 'border-[1.5px] border-line-strong',
-        )}
-        data-box
-      ></span>
+      <RadioMark {checked} />
     </span>
     <span class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] wrap-anywhere">
       <span>{@render label()}</span>

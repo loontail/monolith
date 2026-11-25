@@ -170,9 +170,6 @@ export const browser = area(['browser.'], {
 
   'browser.link.pane': 'Open in Monolith',
 
-  'browser.section': 'Browser',
-  'browser.section.body':
-    'The browser inside Monolith. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
   'browser.setting.search': 'Search with',
   'browser.setting.search.note': 'What you type and that is not an address goes there.',
   'browser.setting.search.ask': 'Ask',
