@@ -20,10 +20,10 @@
 //! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
 //! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
 //! stays working while it is above 0, BT-09) and `userMessageIds` (the uuids of the
-//! messages the turn answered, which are the `userPrompt` item ids). `turnCompleted` adds
-//! `modelUsage`, the CLI's running totals per model (all calls, subagents included), and
-//! `contextWindow`, the window of the main conversation's model (its `modelUsage` row;
-//! W3-05: the context ring measures `contextTokens` against it). Both
+//! messages the turn answered, which are the `userPrompt` item ids), and `modelUsage`, the
+//! CLI's running totals per model (all calls, subagents included; left out when it has
+//! none). `turnCompleted` adds `contextWindow`, the window of the main conversation's model
+//! (its `modelUsage` row; W3-05: the context ring measures `contextTokens` against it). Both
 //! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
 //! `task-notification`, `peer`, `channel`, `auto-continuation`; `wakeup` or `cron` when its
 //! `command_lifecycle` frame named one, V1), or null when nothing names it.
@@ -168,6 +168,7 @@ impl StreamMapper {
             out.signals.push(Signal::EmptyResult { total_cost_usd: total, queued });
             return;
         }
+        let rows = model_usage(v.get("modelUsage"));
         if failed {
             // `terminal_reason` says whether it was interrupted, never the text.
             let aborted = terminal.as_deref().is_some_and(|r| r.starts_with("aborted_"));
@@ -207,6 +208,9 @@ impl StreamMapper {
             p["queuedTurns"] = json!(queued);
             p["userMessageIds"] = Value::Array(answered);
             p["origin"] = origin.clone();
+            if !rows.is_empty() {
+                p["modelUsage"] = Value::Array(rows);
+            }
             if let Some(at) = credential_expires {
                 p["credentialExpiresAt"] = json!(at.0);
             }
@@ -236,7 +240,6 @@ impl StreamMapper {
             if let Some(c) = self.context_tokens {
                 p["contextTokens"] = json!(c);
             }
-            let rows = model_usage(v.get("modelUsage"));
             if let Some(window) = self.context_window(&rows) {
                 p["contextWindow"] = json!(window);
             }
@@ -361,6 +364,7 @@ mod tests {
             cut.signals,
             vec![Signal::TurnEnded { failed: true, total_cost_usd: None, queued: 1, answered: vec!["u-2".into()] }]
         );
+        assert!(cut.events[0].payload.get("modelUsage").is_none(), "it had none");
         // G13: what started the turn.
         let note = m.map(
             &json!({ "type": "result", "subtype": "success", "result": "x", "origin": { "kind": "task-notification", "runId": "r\u{202e}1" } }),
@@ -373,6 +377,35 @@ mod tests {
         assert!(old.events[0].payload["terminalReason"].is_null());
         assert!(old.events[0].payload.get("modelUsage").is_none());
     }
+    /// V1 (b1-main:158, b3-background:110): an interrupted turn's result has the running totals
+    /// too; `/clear`'s result has none (b1-main:170, an empty object).
+    #[test]
+    fn a_failed_turn_carries_the_model_totals() {
+        let totals = |text: &str| {
+            let mut m = mapper();
+            let mut out = Vec::new();
+            for l in text.lines() {
+                let r: Value = serde_json::from_str(l).unwrap();
+                if r["dir"] == "out" && r["line"]["type"] == "result" {
+                    let mapped = m.map(&r["line"], Timestamp(1));
+                    out.extend(mapped.events.into_iter().map(|e| (e.kind, e.payload.get("modelUsage").cloned())));
+                }
+            }
+            out
+        };
+        let b1 = totals(include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"));
+        assert_eq!(b1.len(), 5);
+        let (kind, rows) = &b1[2];
+        assert_eq!(*kind, EventKind::TurnFailed);
+        let row = &rows.as_ref().unwrap()[0];
+        assert_eq!((&row["inputTokens"], &row["outputTokens"]), (&json!(16), &json!(722)));
+        assert_eq!((&row["cacheWriteTokens"], &row["cacheReadTokens"]), (&json!(17_525), &json!(262_510)));
+        assert_eq!(b1[3], (EventKind::TurnCompleted, None), "/clear starts over");
+        let b3 = totals(include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"));
+        assert_eq!(b3[2].0, EventKind::TurnFailed);
+        assert_eq!(b3[2].1.as_ref().unwrap()[0]["outputTokens"], 621);
+    }
+
     /// W3-11 (B2 CLN-13): `credential_expires_at` on success and error results becomes
     /// `credentialExpiresAt` in ms; absent or unreadable, the key is left out.
     #[test]

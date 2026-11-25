@@ -56,7 +56,7 @@ export const attention = new AttentionStore({
   rt: runtime,
   focused: () => win.focused && win.visible,
   enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
-  running: (id) => sessions.activity.backgroundOf(id).running,
+  agentsRunning: (id) => sessions.activity.agentsRunning(id),
   openChat: (id) => {
     const chat = app.chat(id);
     if (chat) ui.openChat(id, chat.session.projectId);

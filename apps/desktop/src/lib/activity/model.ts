@@ -5,18 +5,42 @@
 // start and end pairs, brief §8.5). Pure functions over what the stores hold; the views
 // tick the clock. Nothing here writes anything.
 
+import { agentFacts } from '$lib/chat/cards';
 import type { LiveTask, ScheduledJob, TaskKind } from '$lib/chat/events';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
+import { agentTokens, type AgentUsage } from '$lib/usage/tokens';
 
 /** The Finished section keeps the last 50 ended tasks (roadmap W3-01a). */
 export const FINISHED_MAX = 50;
 
 /**
- * Background commands stop after 30 minutes in `-p`, which counts as unattended
- * (tools-reference "Bash tool behavior"; orchestration §1 item 5). Shown on shell rows.
+ * Background commands stop after 30 minutes in `-p`, which counts as unattended, or at their
+ * call's own `timeout` when that is longer, up to 2 hours (tools-reference "Bash tool
+ * behavior"; orchestration §2.2). Shown on shell rows.
  */
 export const BACKGROUND_LIMIT_MS = 30 * 60_000;
+export const BACKGROUND_LIMIT_MAX_MS = 2 * 60 * 60_000;
+
+/** The `timeout` a command's call asked for (Bash, PowerShell), in ms. */
+export function callTimeout(call: ChatItem | undefined): number | null {
+  if (call?.kind !== 'tool' || !MOVABLE_TOOLS.has(call.name)) return null;
+  const input = call.input;
+  const raw = input !== null && typeof input === 'object' && !Array.isArray(input) ? input.timeout : null;
+  // A number, or its digits.
+  const ms = typeof raw === 'string' ? Number(raw) : raw;
+  return typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/** What a foreground Agent call's result counted (`structured.totalTokens`). */
+export function callTokens(call: ChatItem | undefined): number | null {
+  return call?.kind === 'subagent' ? (agentFacts(call.result?.structured)?.tokens ?? null) : null;
+}
+
+/** When a background command that started then stops on its own. */
+export function commandStopsAt(startedAt: number, timeoutMs: number | null): number {
+  return startedAt + Math.min(BACKGROUND_LIMIT_MAX_MS, Math.max(BACKGROUND_LIMIT_MS, timeoutMs ?? 0));
+}
 
 /** "Run in background" shows once a foreground Bash or Agent call ran this long (ux-patterns §2). */
 export const RUN_IN_BACKGROUND_AFTER_MS = 2_000;
@@ -249,23 +273,36 @@ export interface TaskFacts {
   tools: number | null;
   tokens: number | null;
   elapsedMs: number;
-  /** When a background shell stops on its own (the 30-minute limit), or null. */
+  /** When a background shell stops on its own (`commandStopsAt`), or null. */
   stopsAt: number | null;
 }
 
-export function taskFacts(task: BackgroundTask, now: number): TaskFacts {
+/**
+ * The facts of a task: `usage` is what its responses used (`SessionActivity.usageOf`, which a
+ * reload keeps), `total` and `timeoutMs` its call's (`callTokens`, `callTimeout`). A task that
+ * ended without a count of its own shows what was known of it, not only its last progress.
+ */
+export function taskFacts(
+  task: BackgroundTask,
+  now: number,
+  known: { usage?: AgentUsage; total?: number | null; timeoutMs?: number | null } = {},
+): TaskFacts {
   const usage = task.usage;
-  const elapsedMs =
-    task.status === 'running'
-      ? Math.max(usage?.durationMs ?? 0, now - task.startedAt)
-      : (usage?.durationMs ?? Math.max(0, (task.endedAt ?? task.startedAt) - task.startedAt));
+  const final = task.final ? usage : null;
+  const until = task.status === 'running' ? now : (task.endedAt ?? task.startedAt);
   return {
     tools: usage && usage.toolUses > 0 ? usage.toolUses : null,
-    tokens: usage && usage.tokens > 0 ? usage.tokens : null,
-    elapsedMs: Math.max(0, elapsedMs),
+    tokens: agentTokens({
+      final: final?.tokens,
+      // The call counted its first run only, when the agent was resumed in the background.
+      total: task.background ? null : known.total,
+      progress: usage?.tokens,
+      usage: known.usage,
+    }),
+    elapsedMs: final?.durationMs || Math.max(usage?.durationMs ?? 0, until - task.startedAt, 0),
     stopsAt:
       task.status === 'running' && task.kind === 'shell' && task.background
-        ? task.startedAt + BACKGROUND_LIMIT_MS
+        ? commandStopsAt(task.startedAt, known.timeoutMs ?? null)
         : null,
   };
 }

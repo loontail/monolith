@@ -56,7 +56,7 @@ export type {
   TaskState,
   TaskUsage,
 } from './tasks';
-export { taskKindOf } from './tasks';
+export { isAgentWork, taskKindOf } from './tasks';
 export type {
   BackgroundLaunch,
   Denial,

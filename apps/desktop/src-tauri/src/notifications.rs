@@ -59,7 +59,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub enum NotifyKind {
     /// A card opened (a permission, a question, a plan, an elicitation).
     NeedsYou,
-    /// A turn ended and no background task is left.
+    /// A turn ended and no agent is left.
     Finished,
 }
 

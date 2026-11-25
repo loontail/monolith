@@ -79,7 +79,8 @@
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
 //! `agent` (an Explore subagent that reads a file), `background` (an Explore subagent
 //! launched in the background: `async_launched`, later `task_notification` and a
-//! task-notification turn), `workflow` (a Workflow call that always asks; allowed, it
+//! task-notification turn), `agents` (two background agents that work step by step, one with
+//! two of its own, `scenarios/agents.rs`), `workflow` (a Workflow call that always asks; allowed, it
 //! runs in the background like `background` and ends with its task), `todo` (TaskCreate and
 //! TaskUpdate with the task tools on, TodoWrite with `FAKE_CLAUDE_LEGACY=tools`, else a
 //! note), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`

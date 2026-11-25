@@ -2,12 +2,13 @@
 //! `issue-kit:triager`, W3-02c, while the chat lists it) that reads the README; its messages carry
 //! `parent_tool_use_id` (its text only with `--forward-subagent-text`). The call is
 //! `Agent` in `tool_use` (init lists the tool as `Task`). An ask rule of `--settings` for
-//! Read makes the subagent's Read ask, with its `agent_id`.
+//! Read makes the subagent's Read ask, with its `agent_id`. Its two responses, the Read and the
+//! answer (also when its text is not forwarded), are in the process totals.
 
 use serde_json::{Value, json};
 
 use crate::chat::control::Decision;
-use crate::chat::turn::Acc;
+use crate::chat::turn::{Acc, api_usage};
 use crate::chat::{Chat, Stop, emit};
 
 impl Chat {
@@ -29,10 +30,11 @@ impl Chat {
         let read = self.tool_id();
         let path = self.s.cwd.join("README.md").to_string_lossy().into_owned();
         let rinput = json!({ "file_path": path });
-        let msg = self.s.assistant_message(
+        let responses = [api_usage(1_100, 0, 30), api_usage(1_200, 1_100, 20)];
+        let msg = self.agent_message(
             json!([{ "type": "tool_use", "id": read, "name": "Read", "input": rinput }]),
             "tool_use",
-            0,
+            &responses[0],
         );
         self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
         let found = match self.read_ask(&rinput, &path, &read, Some(&agent_id))? {
@@ -47,8 +49,8 @@ impl Chat {
                 "I could not read the README."
             }
         };
+        let msg = self.agent_message(json!([{ "type": "text", "text": found }]), "end_turn", &responses[1]);
         if self.forward_text {
-            let msg = self.s.assistant_message(json!([{ "type": "text", "text": found }]), "end_turn", found.len());
             self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
         }
         self.pause(self.delay)?;
@@ -60,9 +62,11 @@ impl Chat {
             super::results::agent_completed(
                 &agent_id,
                 agent_type,
+                &self.s.model,
                 "Find the README",
                 found,
                 2 * self.delay.as_millis() as u64,
+                &responses,
             ),
         );
         notes.push(if found.starts_with("The README") { "The agent found the README.".into() } else { found.into() });
