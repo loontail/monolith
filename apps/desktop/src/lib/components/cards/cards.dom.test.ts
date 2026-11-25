@@ -5,7 +5,7 @@
 // lost.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, press, settle, show, trusted } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import { hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { InteractionAnswer, InteractionRequest, Result } from '$lib/runtime/types';
@@ -151,6 +151,57 @@ describe('the keys of a card', () => {
     expect(answer).not.toHaveBeenCalled();
     await ctrl('Backspace');
     expect(answers().map((a) => a.optionId)).toEqual(['deny']);
+  });
+});
+
+describe('"Always allow…"', () => {
+  const row = (text: string) => {
+    const el = all('[role^="menuitem"]').find((r) => r.textContent?.includes(text));
+    if (!el) throw new Error(`no row ${text}`);
+    return el;
+  };
+
+  it('saves to the scope picked and allows on that click', async () => {
+    open(permissionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    await click('[data-always]');
+    expect(all('[role="menu"] [role^="menuitem"]').map((r) => r.textContent?.trim())).toEqual([
+      'In this project, for me',
+      'In this chat',
+      'In this project, for everyone',
+      'In all my projects',
+    ]);
+    await click(row('In this chat'));
+    expect(answers()).toEqual([
+      { optionId: 'always-0', formValues: null, message: null, destination: 'session', interrupt: false },
+    ]);
+  });
+
+  it('asks once more before it saves for everyone in the project', async () => {
+    open(permissionCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    await click('[data-always]');
+    await click(row('In this project, for everyone'));
+    expect(answer).not.toHaveBeenCalled();
+    const question = $('[role="alertdialog"]');
+    expect(question.textContent).toContain('Save for everyone in this project?');
+    await settled();
+    const yes = [...question.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Save for everyone'),
+    );
+    if (!yes) throw new Error('no confirm button');
+    await trusted(yes);
+    expect(answers()).toEqual([
+      {
+        optionId: 'always-0',
+        formValues: null,
+        message: null,
+        destination: 'projectSettings',
+        interrupt: false,
+      },
+    ]);
   });
 });
 

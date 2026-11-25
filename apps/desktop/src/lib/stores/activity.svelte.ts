@@ -33,7 +33,7 @@ import {
   type TaskKind,
   type TaskUsage,
 } from '$lib/chat/events';
-import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
+import type { CommandError, InteractionRequest, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
 import { stopConfirms } from '$lib/activity/model';
 import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
 import { agentFacts } from '$lib/chat/cards';
@@ -125,8 +125,8 @@ export interface TaskOutputState {
 export interface Announcement {
   n: number;
   kind: 'finished' | 'card';
-  /** The tool a card asks about (its title). */
-  tool: string;
+  /** The card that opened (its title is said). */
+  request: InteractionRequest | null;
 }
 
 /** One chat's activity (`session.parts.activity`). */
@@ -272,7 +272,7 @@ export class ActivityStore implements SessionPart {
       activity.announcement = {
         n: (activity.announcement?.n ?? 0) + 1,
         kind: event.type === 'turnCompleted' ? 'finished' : 'card',
-        tool: event.type === 'cardOpened' ? event.request.title : '',
+        request: event.type === 'cardOpened' ? event.request : null,
       };
     switch (event.type) {
       case 'processStarted':

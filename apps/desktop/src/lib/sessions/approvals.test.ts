@@ -2,7 +2,9 @@
 // after a reload, each by its card and its call (chat.md 2.18), and the chat's Folders follow the
 // runtime's `foldersChanged` and the user's removal.
 import { describe, expect, it, vi } from 'vitest';
+import { recordOf } from '$lib/chat/records';
 import { planFileName } from '$lib/components/chat/plan/save';
+import { elicitationFormCard, mockRecord, questionCard } from '$lib/dev/mocks/cards';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -161,6 +163,70 @@ describe('the plan document (chat.md 2.18)', () => {
   it('saves under a name from its first heading', () => {
     expect(planFileName(PLAN)).toBe('split-the-parser.md');
     expect(planFileName('')).toBe('plan.md');
+  });
+});
+
+describe('what was answered (chat.md 2.19, 6.1)', () => {
+  it('stands in the transcript after a restart, the user’s own words as typed', async () => {
+    const question = questionCard('s1', 1);
+    const answer = {
+      optionId: 'submit',
+      formValues: { q0: 'Canvas 2D', q1: ['vitest'] },
+      message: null,
+      destination: null,
+      interrupt: false,
+    };
+    const stored = [
+      ev('interactionOpened', { request: question as unknown as Value }, true),
+      ev(
+        'interactionAnswered',
+        { requestId: question.id, optionId: 'submit', record: mockRecord(question, answer) },
+        true,
+      ),
+    ];
+    // A new store reads the stored events, as after a restart.
+    const { rt } = runtime(stored);
+    const store = new SessionsStore(
+      () => rt,
+      hooks(),
+      (run) => run(),
+    );
+    await store.open('s1');
+    const entry = store.card(question.id);
+    if (!entry) throw new Error('no card');
+    expect(recordOf(entry)).toEqual({
+      kind: 'question',
+      rows: [
+        { question: 'Which renderer should the terminal use by default?', answer: 'Canvas 2D' },
+        { question: 'Which checks should run before each commit?', answer: 'vitest' },
+      ],
+    });
+    // A card answered before records were kept still says it was answered.
+    const old = runtime([
+      ev('interactionOpened', { request: question as unknown as Value }, true),
+      ev('interactionAnswered', { requestId: question.id, optionId: 'submit' }, true),
+    ]);
+    const before = new SessionsStore(
+      () => old.rt,
+      hooks(),
+      (run) => run(),
+    );
+    await before.open('s1');
+    const plain = before.card(question.id);
+    expect(plain && recordOf(plain)).toMatchObject({ kind: 'answered' });
+  });
+
+  it('never holds what was typed into a server’s form', () => {
+    const form = elicitationFormCard('s1', 1);
+    const record = mockRecord(form, {
+      optionId: 'accept',
+      formValues: { title: 's3cret title', severity: 'high' },
+      message: null,
+      destination: null,
+      interrupt: false,
+    });
+    expect(record).toEqual({ kind: 'elicitation', outcome: 'accepted', server: form.title });
+    expect(JSON.stringify(record)).not.toContain('s3cret');
   });
 });
 

@@ -15,7 +15,6 @@ export const chat = area(
     'chat.toEnd': 'To the end',
     'chat.failed': 'This chat did not load',
     'chat.announce.finished': '{agent} finished',
-    'chat.announce.card': 'Approval needed: {tool}',
     'chat.session.model': 'Model',
     'chat.session.mode': 'Permission mode',
     'chat.session.effort': 'Effort',

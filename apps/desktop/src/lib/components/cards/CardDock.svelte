@@ -62,6 +62,14 @@
   let root = $state<HTMLElement | null>(null);
   let card = $state<CardKeys | undefined>();
 
+  // A card no key may approve gives the focus it was given to Deny, once Deny takes a press.
+  $effect(() => {
+    if (!gate.armed || !root) return;
+    const frame = root.querySelector<HTMLElement>('[data-decision]');
+    const to = root.querySelector<HTMLElement>('[data-card-focus]');
+    if (to && frame && document.activeElement === frame) to.focus({ preventScroll: true });
+  });
+
   /** The focus is in this chat's column, or nowhere. */
   function ours(): boolean {
     const active = document.activeElement;

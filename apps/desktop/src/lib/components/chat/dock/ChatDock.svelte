@@ -74,10 +74,8 @@
     // What had the focus elsewhere keeps it, unless the card was asked for; no key answers it.
     if (next === null || !(ours || forced)) return;
     await tick();
-    const card =
-      dock?.querySelector<HTMLElement>('[data-card-focus]') ??
-      dock?.querySelector<HTMLElement>('[data-decision]');
-    card?.focus({ preventScroll: true });
+    // The card's frame; a card that opens on Deny moves it there once Deny takes a press.
+    dock?.querySelector<HTMLElement>('[data-decision]')?.focus({ preventScroll: true });
   }
 
   /** Opens the composer's model menu. */

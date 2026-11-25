@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, settle, show, trusted } from '$lib/components/ui/dom';
-import { permissionCard } from '$lib/dev/mocks/cards';
+import { hiddenCard, permissionCard } from '$lib/dev/mocks/cards';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type { Result } from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';
@@ -71,6 +71,24 @@ describe('a card and the composer', () => {
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(composer());
     expect(session.draft).toBe('half a sentence');
+  });
+
+  it('puts the focus on Deny of a card no key may approve', async () => {
+    const session = new LiveSession('s1');
+    sessions.live.set('s1', session);
+    const item = app.chat('s1');
+    if (!item) throw new Error('no chat');
+    show(SlotHarness, { component: ChatDock, props: { chat: item, session } });
+    await settle();
+    (document.activeElement as HTMLElement | null)?.blur();
+    session.cards = [
+      { request: hiddenCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
+    ];
+    await wait(100);
+    // The frame first; Deny once it takes a press.
+    expect(document.activeElement).toBe(card());
+    await wait(750);
+    expect(document.activeElement?.hasAttribute('data-card-deny')).toBe(true);
   });
 
   it('leaves the focus where it was outside the dock', async () => {

@@ -19,6 +19,7 @@
     webLinks,
   } from '$lib/chat/tools';
   import { editPath } from '$lib/chat/turnFiles';
+  import { scopeName } from '$lib/cards/decision';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
@@ -154,7 +155,7 @@
   {#if record && (record.rule || record.note)}
     <p class="wrap-anywhere text-muted select-text" data-step-record>
       {#if record.rule}<span class="mono text-fg"><VisibleText text={record.rule} /></span>{/if}
-      {#if record.scope}<span>{record.scope}</span>{/if}
+      {#if record.scope}<span>{scopeName(record.scope, t)}</span>{/if}
       {#if record.note}<span class="block whitespace-pre-wrap text-fg">
           <VisibleText text={record.note} />
         </span>{/if}

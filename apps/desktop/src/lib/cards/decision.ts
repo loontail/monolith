@@ -5,6 +5,8 @@
 
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { questionsOf } from './question';
+import { visibleText } from './visibleText';
 import type { InteractionOption, InteractionRequest } from '$lib/runtime/types';
 import {
   askedBecause,
@@ -161,6 +163,38 @@ export function askTitle(request: Pick<InteractionRequest, 'payload' | 'title'>)
   }
 }
 
+/** Translates a message key with its values (the i18n store's `t`). */
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * A card's title as it shows (chat.md 2.13, 2.18), hidden characters as codes: what a permission
+ * asks, the question shown first, "Approve this plan?", a server's own title. The live region says
+ * it when a card opens.
+ */
+export function cardTitle(
+  request: Pick<InteractionRequest, 'kind' | 'options' | 'form' | 'payload' | 'title'>,
+  t: Translate,
+): string {
+  switch (decisionKind(request)) {
+    case 'permission': {
+      const words = askTitle(request);
+      return visibleText(t(words.key, words.values));
+    }
+    case 'question':
+      return visibleText(questionsOf(request)[0]?.text ?? request.title);
+    case 'plan':
+      return t('card.title.plan');
+    case 'elicitation': {
+      const e = elicitationPayload(request);
+      return visibleText(
+        e.displayTitle ?? t('card.title.elicitation', { server: e.displayName ?? e.server }),
+      );
+    }
+    case 'unknown':
+      return t('card.title.unknown', { agent: t('line.agent') });
+  }
+}
+
 /** One line under a card's title, only where it is true. */
 export type CardLine =
   /** A subagent asks, by its title. */
@@ -271,6 +305,12 @@ const MODE_WORDS: Readonly<Record<string, MessageKey>> = {
   auto: 'card.mode.auto',
   bypassPermissions: 'card.mode.bypass',
 };
+
+/** Where an "always" answer was saved, in words ("In this project, for me"); the scope as sent else. */
+export function scopeName(scope: string, t: Translate): string {
+  const key = SCOPE_WORDS[scope];
+  return key ? t(key) : scope;
+}
 
 /** The scopes an option offers, in the runtime's order: its picker's, else its own. */
 function scopesOf(option: InteractionOption): string[] {
