@@ -52,6 +52,8 @@ export class AccountsStore {
   settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
   /** The chat whose "Continue in a terminal…" dialog is open. */
   terminalFor = $state<SessionId | null>(null);
+  /** Why the last read of the views failed; null once they were read. */
+  failed = $state<string | null>(null);
   /** The views were asked for once (`load`), whatever the answer. */
   #settled = $state(false);
   readonly flow: AddAccountFlow;
@@ -140,7 +142,7 @@ export class AccountsStore {
     if (!this.#rt().available) return;
     try {
       const [result] = await Promise.all([call(() => this.#rt().profiles.list()), this.loadSettings()]);
-      if (result.status === 'ok') this.views = result.data;
+      this.#take(result);
     } finally {
       this.#settled = true;
     }
@@ -149,8 +151,15 @@ export class AccountsStore {
   /** The views only (Settings › AI accounts reads them again when it opens). */
   async loadViews(): Promise<void> {
     if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.list());
-    if (result.status === 'ok') this.views = result.data;
+    this.#take(await call(() => this.#rt().profiles.list()));
+  }
+
+  /** A read that failed keeps the views there were, and says why. */
+  #take(result: Result<ProfileView[]>): void {
+    if (result.status === 'ok') {
+      this.views = result.data;
+      this.failed = null;
+    } else this.failed = errorText(result.error);
   }
 
   async loadSettings(): Promise<void> {

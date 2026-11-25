@@ -6022,8 +6022,12 @@ export type ProgramRow_Deserialize = {
 	/**  The oldest version Monolith works with, where there is one. */
 	required?: string | null,
 	path?: string | null,
+	/**  Why it cannot be used, where the state does not say it already. */
+	problem?: string | null,
 	/**  The vendor's page about installing and updating it. */
 	page: string,
+	/**  Monolith's browser may show `page`: never a page of an AI vendor, which it refuses. */
+	pane: boolean,
 };
 
 export type ProgramRow_Serialize = {
@@ -6033,8 +6037,12 @@ export type ProgramRow_Serialize = {
 	/**  The oldest version Monolith works with, where there is one. */
 	required: string | null,
 	path: string | null,
+	/**  Why it cannot be used, where the state does not say it already. */
+	problem: string | null,
 	/**  The vendor's page about installing and updating it. */
 	page: string,
+	/**  Monolith's browser may show `page`: never a page of an AI vendor, which it refuses. */
+	pane: boolean,
 };
 
 export type ProgramState = "ok" | 
@@ -6043,7 +6051,12 @@ export type ProgramState = "ok" |
 /**  Found, but older than `required`. */
 "old" | 
 /**  Found, but it does not say its version. */
-"silent";
+"silent" | 
+/**
+ *  Found or looked for, and not usable for a reason other than its version: `problem` says
+ *  which.
+ */
+"failed";
 
 export type Progress = {
 	phase: Phase,

@@ -5,99 +5,82 @@ use monolith_core::ProfileId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
-pub enum SettingKey {
+/// Declares the keys once: the enum, [`ALL`] in the same order and [`SettingKey::as_str`], so that no
+/// key can be left out of what `settings_get_all` reads.
+macro_rules! setting_keys {
+    ($($(#[doc = $doc:literal])* $key:ident = $name:literal,)+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+        pub enum SettingKey {
+            $($(#[doc = $doc])* #[serde(rename = $name)] $key,)+
+        }
+
+        /// Every key, in the order of their declaration.
+        pub const ALL: [SettingKey; [$($name),+].len()] = [$(SettingKey::$key),+];
+
+        impl SettingKey {
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(SettingKey::$key => $name,)+
+                }
+            }
+        }
+    };
+}
+
+setting_keys! {
     /// "dark" (the default, shown as Black), "light" (shown as Fog) or "system".
-    #[serde(rename = "ui.theme")]
-    UiTheme,
+    UiTheme = "ui.theme",
     /// "small", "normal" (the default) or "large": Settings, Appearance, Size.
-    #[serde(rename = "ui.textSize")]
-    UiTextSize,
+    UiTextSize = "ui.textSize",
     /// The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
     /// "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
-    #[serde(rename = "ui.codeFont")]
-    UiCodeFont,
+    UiCodeFont = "ui.codeFont",
     /// The chords the user changed (Settings, Keyboard): `{ "<action>": "<chord>" | null }`,
     /// null for none. An action missing from the object has its default
     /// (src/lib/keys/actions.ts).
-    #[serde(rename = "ui.keymap")]
-    UiKeymap,
+    UiKeymap = "ui.keymap",
     /// The profile new chats start with (an identity choice, never a capacity switch):
     /// a valid profile id.
-    #[serde(rename = "ui.defaultProfile")]
-    UiDefaultProfile,
+    UiDefaultProfile = "ui.defaultProfile",
     /// The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
     /// as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
-    #[serde(rename = "chat.defaultPermission")]
-    ChatDefaultPermission,
+    ChatDefaultPermission = "chat.defaultPermission",
     /// "Thinking summaries": `false` (the default) or `true`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
     /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
-    #[serde(rename = "chat.thinkingSummaries")]
-    ChatThinkingSummaries,
+    ChatThinkingSummaries = "chat.thinkingSummaries",
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
-    #[serde(rename = "chat.checklist")]
-    ChatChecklist,
+    ChatChecklist = "chat.checklist",
     /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
-    #[serde(rename = "chat.archiveAfterDays")]
-    ChatArchiveAfterDays,
+    ChatArchiveAfterDays = "chat.archiveAfterDays",
     /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
     /// "merge". A branch's own `branch.<name>.rebase` wins.
-    #[serde(rename = "git.pull")]
-    GitPull,
+    GitPull = "git.pull",
     /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
-    #[serde(rename = "git.backgroundFetch")]
-    GitBackgroundFetch,
+    GitBackgroundFetch = "git.backgroundFetch",
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
-    #[serde(rename = "terminal.defaultShell")]
-    TerminalDefaultShell,
+    TerminalDefaultShell = "terminal.defaultShell",
     /// The editor's per-language code-intelligence settings (W4-10, Settings › Language
     /// servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
     /// missing from the object is enabled, without format on save.
-    #[serde(rename = "editor.languages")]
-    EditorLanguages,
+    EditorLanguages = "editor.languages",
     /// "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
     /// notification when a card opens while the window is not focused, and the number of chats
     /// that wait on the taskbar button.
-    #[serde(rename = "notifications.needsYou")]
-    NotificationsNeedsYou,
+    NotificationsNeedsYou = "notifications.needsYou",
     /// "A chat finished": `false` (the default) or `true`. A Windows notification when a turn
     /// ends with no agent left, while the window is not focused.
-    #[serde(rename = "notifications.finished")]
-    NotificationsFinished,
+    NotificationsFinished = "notifications.finished",
     /// "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
     /// account's last refusing plan window resets (limits.rs), while the window is not focused.
-    #[serde(rename = "notifications.limitResets")]
-    NotificationsLimitResets,
+    NotificationsLimitResets = "notifications.limitResets",
     /// "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
     /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
     /// on; Quit is in the tray menu and the palette.
-    #[serde(rename = "window.keepInTray")]
-    WindowKeepInTray,
+    WindowKeepInTray = "window.keepInTray",
 }
-
-/// Every key, in the order above.
-pub const ALL: [SettingKey; 17] = [
-    SettingKey::UiTheme,
-    SettingKey::UiTextSize,
-    SettingKey::UiCodeFont,
-    SettingKey::UiKeymap,
-    SettingKey::UiDefaultProfile,
-    SettingKey::ChatDefaultPermission,
-    SettingKey::ChatThinkingSummaries,
-    SettingKey::ChatChecklist,
-    SettingKey::ChatArchiveAfterDays,
-    SettingKey::GitPull,
-    SettingKey::GitBackgroundFetch,
-    SettingKey::TerminalDefaultShell,
-    SettingKey::EditorLanguages,
-    SettingKey::NotificationsNeedsYou,
-    SettingKey::NotificationsFinished,
-    SettingKey::NotificationsLimitResets,
-    SettingKey::WindowKeepInTray,
-];
 
 const THEMES: [&str; 3] = ["dark", "light", "system"];
 const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
@@ -158,28 +141,6 @@ pub fn note_tray(store: &crate::store::StoreHandle) {
 }
 
 impl SettingKey {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SettingKey::UiTheme => "ui.theme",
-            SettingKey::UiTextSize => "ui.textSize",
-            SettingKey::UiCodeFont => "ui.codeFont",
-            SettingKey::UiKeymap => "ui.keymap",
-            SettingKey::UiDefaultProfile => "ui.defaultProfile",
-            SettingKey::ChatDefaultPermission => "chat.defaultPermission",
-            SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
-            SettingKey::ChatChecklist => "chat.checklist",
-            SettingKey::ChatArchiveAfterDays => "chat.archiveAfterDays",
-            SettingKey::GitPull => "git.pull",
-            SettingKey::GitBackgroundFetch => "git.backgroundFetch",
-            SettingKey::TerminalDefaultShell => "terminal.defaultShell",
-            SettingKey::EditorLanguages => "editor.languages",
-            SettingKey::NotificationsNeedsYou => "notifications.needsYou",
-            SettingKey::NotificationsFinished => "notifications.finished",
-            SettingKey::NotificationsLimitResets => "notifications.limitResets",
-            SettingKey::WindowKeepInTray => "window.keepInTray",
-        }
-    }
-
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {

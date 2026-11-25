@@ -35,12 +35,13 @@
   data-setting-row={row}
   data-row-state={failed ? 'failed' : busy ? 'busy' : 'ready'}
 >
-  {#if busy}
-    <Late><Spinner /></Late>
-  {:else if failed}
+  {#if failed}
+    <!-- Busy while it reads again: the button stays, and so does the focus. -->
     {#if onretry}
-      <Button variant="ghost" size="sm" onclick={onretry}>{t('ui.tryAgain')}</Button>
+      <Button variant="ghost" size="sm" {busy} onclick={onretry}>{t('ui.tryAgain')}</Button>
     {/if}
+  {:else if busy}
+    <Late><Spinner /></Late>
   {:else}
     {@render children?.()}
   {/if}
