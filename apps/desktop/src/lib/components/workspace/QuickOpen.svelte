@@ -235,7 +235,13 @@
       <DialogPrimitive.Title class="sr-only">
         {ui.plus.step === 'git' ? t('shell.key.git') : t('quickOpen.title')}
       </DialogPrimitive.Title>
-      <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
+      <Command.Root
+        shouldFilter={false}
+        loop
+        vimBindings={false}
+        bind:value={selected}
+        class="flex min-h-0 flex-col"
+      >
         <div class="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
           <Search class="size-4 shrink-0 text-muted" />
           <Command.Input
