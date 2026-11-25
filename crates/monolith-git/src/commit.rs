@@ -73,3 +73,56 @@ impl Git {
         Ok(out.success().then(|| cut(&out.text(), MAX_SUBJECT)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use crate::testing::{git, git_ok, go, head, init_repo};
+
+    fn new(message: &str, amend: bool, skip_hooks: bool) -> NewCommit<'_> {
+        NewCommit { message, amend, skip_hooks }
+    }
+
+    #[test]
+    fn a_commit_takes_its_message_from_stdin_and_amend_keeps_one_without() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git_ok(&git, &repo, &["add", "a.txt"]);
+        let id = git.commit(&repo, &new("Add a\r\n\r\n  with a body  \n\n\n", false, false), &go().run()).unwrap();
+        assert_eq!(id, head(&git, &repo));
+        assert_eq!(git.message_of(&repo, &id).unwrap().as_deref(), Some("Add a\n\n  with a body"));
+        assert_eq!(git.subject(&repo, &id).unwrap().as_deref(), Some("Add a"));
+        std::fs::write(repo.join("b.txt"), "b
+").unwrap();
+        git_ok(&git, &repo, &["add", "b.txt"]);
+        let amended = git.commit(&repo, &new("", true, false), &go().run()).unwrap();
+        assert_ne!(amended, id);
+        assert_eq!(git.subject(&repo, &amended).unwrap().as_deref(), Some("Add a"), "an empty message keeps HEAD's");
+        assert_eq!(git_ok(&git, &repo, &["rev-list", "--count", "HEAD"]), "2");
+        for refused in [new("", false, false), new(" \n", false, false), new("a\0b", false, false)] {
+            assert_eq!(git.commit(&repo, &refused, &go().run()).unwrap_err().code(), "invalid");
+        }
+        assert_eq!(git.subject(&repo, &"0".repeat(40)).unwrap(), None);
+        assert!(git.message_of(&repo, "HEAD").is_err(), "an id only");
+    }
+
+    #[test]
+    fn commit_anyway_runs_none_of_the_hooks_that_could_refuse_it() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+        std::fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::write(repo.join(".git/hooks/commit-msg"), "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git_ok(&git, &repo, &["add", "a.txt"]);
+        let refused = git.commit(&repo, &new("refused", false, false), &go().run()).unwrap_err();
+        assert!(matches!(refused, GitError::Failed { .. }), "{refused}");
+        git.commit(&repo, &new("anyway", false, true), &go().run()).unwrap();
+        assert_eq!(git_ok(&git, &repo, &["log", "-1", "--format=%s"]), "anyway");
+    }
+}
