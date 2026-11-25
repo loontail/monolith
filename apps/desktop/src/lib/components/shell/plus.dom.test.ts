@@ -58,6 +58,7 @@ beforeEach(async () => {
   roots = [ROOT];
   app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
   app.sessions = [chat('c1', 'p1')];
+  app.loaded = app.chatsRead = app.projectsRead = true;
   ui.openChat('c1', 'p1');
   show(PlusMenu, {});
   await settle();
@@ -69,6 +70,7 @@ afterEach(async () => {
   if (layout.chatId) layout.dropChat(layout.chatId);
   app.projects = [];
   app.sessions = [];
+  app.loaded = app.chatsRead = app.projectsRead = false;
   vi.restoreAllMocks();
 });
 
@@ -144,11 +146,49 @@ describe('Git and Browser', () => {
     ui.openPlus('git');
     await settle();
     expect($('[data-plus-step]').textContent).toContain('No projects yet');
-    await click(
-      all('[data-plus-step] button').find((b) => b.textContent?.includes('Add project')) as HTMLElement,
-    );
+    expect([rows(), on()]).toEqual([['Add project'], 'Add project']);
+    await press('Enter');
     expect(picked).toHaveBeenCalledOnce();
     expect(layout.active.id).toBe('git:p9');
+  });
+});
+
+describe('the projects of a step', () => {
+  it('have the keys without a project too: the focus is in the step, Left goes back', async () => {
+    app.projects = [];
+    await click(trigger());
+    await press('Enter');
+    expect(step()).toBe('project');
+    expect(document.activeElement?.closest('[data-plus-step]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    await press('ArrowLeft');
+    expect(step()).toBe('root');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(step()).toBe('git');
+    await press('Backspace');
+    expect(step()).toBe('root');
+  });
+
+  it('are read before they are said to be none', async () => {
+    app.projects = [];
+    app.loaded = false;
+    ui.openPlus('git');
+    await settle();
+    expect($('[data-plus-step]').textContent).toContain('Loading…');
+    expect($('[data-plus-step]').textContent).not.toContain('No projects yet');
+    app.loaded = true;
+    app.projectsRead = false;
+    await settle();
+    expect($('[data-plus-step] [role="alert"]').textContent).toBe('Chats and projects could not be read');
+    expect(rows()).toEqual(['Try again']);
+    const again = vi.spyOn(app, 'load').mockImplementation(async () => {
+      app.projectsRead = true;
+      app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    });
+    await press('Enter');
+    expect(again).toHaveBeenCalledOnce();
+    expect([step(), rows()]).toEqual(['git', ['atlas', 'billing']]);
   });
 });
 

@@ -5,16 +5,19 @@ import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
 import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
 
-/** Git of the project in view; with several projects and none in view, the user picks one. */
+/**
+ * Git of the project in view; else the + menu at Git, where the user picks a project, or sees that
+ * the projects are still read, could not be read, or that there is none yet.
+ */
 export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
   const id = layout.projectId ?? (app.projects.length === 1 ? app.projects[0]?.id : undefined);
   if (id) open(id);
-  else if (app.projects.length > 0) ui.openPlus('git');
+  else ui.openPlus('git');
 }
 
-/** Find a file of the project in view. */
+/** Find a file of the project in view: the + menu at File, which asks for the project without one. */
 export function findFile(query = ''): void {
-  if (app.projects.length > 0) ui.openPlus('file', layout.projectId, query);
+  ui.openPlus('file', layout.projectId, query);
 }
 
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
