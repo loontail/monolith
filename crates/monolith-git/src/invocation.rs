@@ -6,10 +6,12 @@
 //! English messages. Nothing goes through a shell; every argument is one argv entry.
 //!
 //! A read never refreshes the index (`GIT_OPTIONAL_LOCKS=0`, `diff.autoRefreshIndex=false`),
-//! never reaches the network (no lazy fetch, no protocol allowed) and never runs a program the
-//! repository's own settings name: filter drivers of the repository's settings are replaced by
-//! the user's own of that name, or blanked ([`crate::Config::filter_pins`]).
+//! never asks a remote (no lazy fetch, no protocol allowed), never runs a program the
+//! repository's own settings name and opens no file they name on another computer: filter
+//! drivers and files are replaced by the user's own, or blanked ([`crate::Config::pins`]). Where
+//! git would open something else on another computer, it is not started ([`crate::reach`]).
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -116,10 +118,12 @@ const FIXED_ENV: &[(&str, &str)] = &[
     ("LANGUAGE", "en"),
 ];
 
-/// Set for reads: no index refresh, and no way to the network (git before 2.44 does not know
+/// Set for what nobody started to reach a remote (git before 2.44 does not know
 /// `GIT_NO_LAZY_FETCH`, so no protocol is allowed either).
-const READ_ENV: &[(&str, &str)] =
-    &[("GIT_OPTIONAL_LOCKS", "0"), ("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+const LOCAL_ENV: &[(&str, &str)] = &[("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+
+/// Set for reads: no index refresh.
+const READ_ENV: &[(&str, &str)] = &[("GIT_OPTIONAL_LOCKS", "0")];
 
 /// Before the subcommand, for every run.
 const FIXED_CONFIG: &[&str] = &[
@@ -142,29 +146,10 @@ fn scrubbed(name: &str) -> bool {
         || SCRUBBED_PREFIXES.iter().any(|p| name.get(..p.len()).is_some_and(|n| n.eq_ignore_ascii_case(p)))
 }
 
-/// Subcommands that never look at a work tree file's content, so no filter driver can run.
-fn content_free(command: &str) -> bool {
-    matches!(
-        command,
-        "rev-parse"
-            | "config"
-            | "var"
-            | "version"
-            | "--version"
-            | "--exec-path"
-            | "for-each-ref"
-            | "show-ref"
-            | "symbolic-ref"
-            | "rev-list"
-            | "log"
-            | "reflog"
-            | "merge-base"
-            | "worktree"
-            | "check-ref-format"
-            | "ls-tree"
-            | "remote"
-            | "diff-tree"
-    )
+/// What finds out what git works in ([`Git::probe`]), and what has nothing to do with a
+/// repository: it opens no file the settings name.
+fn asks_only(command: &str) -> bool {
+    matches!(command, "rev-parse" | "config" | "var" | "version" | "--version" | "--exec-path" | "check-ref-format")
 }
 
 /// The configuration pairs of the user's block (`GIT_CONFIG_COUNT`), then `more`.
@@ -177,11 +162,14 @@ fn push_pairs(env: &mut Vec<(String, String)>, more: &[(String, String)]) {
         .find(|(k, _)| k.eq_ignore_ascii_case("GIT_CONFIG_COUNT"))
         .and_then(|(_, v)| v.trim().parse::<usize>().ok())
         .unwrap_or(0);
+    let mut pairs: Vec<(String, String)> = vec![("GIT_CONFIG_COUNT".into(), (count + more.len()).to_string())];
     for (i, (key, value)) in more.iter().enumerate() {
-        set(env, &format!("GIT_CONFIG_KEY_{}", count + i), key);
-        set(env, &format!("GIT_CONFIG_VALUE_{}", count + i), value);
+        pairs.push((format!("GIT_CONFIG_KEY_{}", count + i), key.clone()));
+        pairs.push((format!("GIT_CONFIG_VALUE_{}", count + i), value.clone()));
     }
-    set(env, "GIT_CONFIG_COUNT", &(count + more.len()).to_string());
+    let names: HashSet<&str> = pairs.iter().map(|(name, _)| name.as_str()).collect();
+    env.retain(|(name, _)| !names.contains(name.to_ascii_uppercase().as_str()));
+    env.extend(pairs);
 }
 
 /// The subcommand: the first argument that is neither an option nor the value of `-c` or `-C`.
@@ -228,12 +216,13 @@ impl Git {
         }
         let mut pairs = identity.config.clone();
         let mut refused = None;
+        if matches!(kind, Kind::Read | Kind::Upkeep) {
+            LOCAL_ENV.iter().for_each(|(k, v)| set(&mut env, k, v));
+        }
         if kind == Kind::Read {
-            for (k, v) in READ_ENV {
-                set(&mut env, k, v);
-            }
-            if !content_free(&command) {
-                match self.filter_pins(dir) {
+            READ_ENV.iter().for_each(|(k, v)| set(&mut env, k, v));
+            if !asks_only(&command) {
+                match self.pins(dir) {
                     Ok(pins) => pairs.extend(pins),
                     Err(detail) => refused = Some(detail),
                 }
@@ -346,6 +335,8 @@ mod tests {
         assert!(!args(&write).contains(&"diff.autoRefreshIndex=false".to_string()));
         let upkeep = git.invocation(dir, &["maintenance", "run", "--auto"], Kind::Upkeep, &ProcessIdentity::none());
         assert!(!args(&upkeep).iter().any(|a| a.starts_with("gc.auto") || a.starts_with("maintenance.auto")));
+        assert_eq!((get(&upkeep, "GIT_ALLOW_PROTOCOL"), get(&upkeep, "GIT_NO_LAZY_FETCH")), (Some("none"), Some("1")));
+        assert_eq!(get(&upkeep, "GIT_OPTIONAL_LOCKS"), None);
         assert_eq!(upkeep.command, "maintenance");
         // The subcommand is named, not an option before it.
         let add = git.invocation(dir, &["--literal-pathspecs", "add"], Kind::Write, &ProcessIdentity::none());

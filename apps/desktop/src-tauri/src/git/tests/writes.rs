@@ -110,6 +110,75 @@ fn hooks_run_only_after_the_folders_trust_and_a_confirm_that_names_them() {
     assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "ran", "the user's hook ran once");
 }
 
+/// Two projects share the repository: the one whose folder it is, and one in a subfolder.
+#[test]
+fn hooks_run_on_the_trust_of_any_project_that_covers_the_repository() {
+    for id in ["p0", "p2"] {
+        for trusted in ["", "p1", id] {
+            let Some(f) = fixture() else { return };
+            let names = f.pre_commit("exit 0");
+            let web = f.store_project(id, &f.repo.join("src"));
+            let root = f.root_id();
+            registry::scan_now(&f.rt, &f.view, &web.id).unwrap();
+            if !trusted.is_empty() {
+                let project = ProjectId::new(trusted);
+                let s = crate::trust::status_of(&f.rt, &project, None, None).unwrap();
+                crate::trust::accept(&f.rt, &project, &s.fingerprint, None, None).unwrap();
+            }
+            let plan = legacy::plan(&f.rt, &f.view, &root).unwrap();
+            assert_eq!((plan.trust_scope, plan.trusted), (TrustScope::Project, !trusted.is_empty()), "{id} {trusted}");
+            f.write("x.txt", "x\n");
+            f.stage(&root, &["x.txt"]).unwrap();
+            let commit = legacy::commit(&f.rt, &f.view, &root, "msg", false, &names);
+            let refused = trusted.is_empty().then(|| "trustRequired".to_string());
+            assert_eq!(code(commit), refused, "{id} {trusted}");
+        }
+    }
+}
+
+#[test]
+fn a_file_whose_name_is_a_folder_now_is_staged_as_gone() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("a.txt", "a\n");
+    f.commit(&f.repo, "file");
+    std::fs::remove_file(f.repo.join("a.txt")).unwrap();
+    f.write("a.txt/b", "b\n");
+    f.write("a.txt/c", "c\n");
+    // The file alone: nothing of the folder comes along.
+    f.stage(&id, &["a.txt"]).unwrap();
+    let index = || f.git(&f.repo, &["ls-files"]);
+    assert_eq!(index(), ".gitignore\nsrc/lib.rs");
+    // As "stage all" names them.
+    f.git(&f.repo, &["reset", "-q"]);
+    let d = f.stage(&id, &["a.txt", "a.txt/b"]).unwrap();
+    assert!(staged(&d).contains(&"a.txt/b") && unstaged(&d) == ["a.txt/c"], "{:?}", d.files);
+    assert_eq!(index(), ".gitignore\na.txt/b\nsrc/lib.rs");
+    // Other folders are no files, whatever is in them.
+    f.write("fresh/x.txt", "x\n");
+    for folder in ["src", "a.txt", "fresh"] {
+        assert_eq!(code(f.stage(&id, &[folder])).as_deref(), Some("invalid"), "{folder}");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let outside = f.tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
+    junction(&f.repo.join("junction"), &outside);
+    let _ = f.stage(&id, &["junction"]);
+    assert!(!f.git(&f.repo, &["ls-files"]).contains("secret"));
+    // Symbolic links need a privilege on Windows.
+    if std::os::windows::fs::symlink_dir(&outside, f.repo.join("link")).is_ok() {
+        let _ = f.stage(&id, &["link"]);
+        assert!(!f.git(&f.repo, &["ls-files"]).contains("secret"));
+    }
+}
+
 #[test]
 fn an_outside_worktrees_hooks_never_run_from_here() {
     let Some(f) = fixture() else { return };

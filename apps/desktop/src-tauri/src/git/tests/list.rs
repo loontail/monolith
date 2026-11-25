@@ -23,6 +23,141 @@ fn wait(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
+impl Fixture {
+    /// The row of a worktree Monolith made for the fixture's project.
+    fn store_worktree(&self, id: &str, path: &Path) {
+        let row = Worktree {
+            id: WorktreeId::new(id),
+            project_id: self.project.id.clone(),
+            path: monolith_adapter_claude::adapter::normalize_cwd(path).unwrap(),
+            branch: "monolith/cedar".into(),
+            base: "main".into(),
+            base_commit: None,
+            main_checkout: self.repo.clone(),
+            subdir: String::new(),
+            ports: None,
+            created_at: monolith_adapter_claude::session::now(),
+            removed_at: None,
+        };
+        self.rt.db().unwrap().upsert_worktree(&row).unwrap();
+    }
+}
+
+#[test]
+fn projects_that_share_a_checkout_keep_what_each_knows_of_it() {
+    for subfolder_last in [true, false] {
+        let Some(f) = fixture() else { return };
+        f.init(&f.repo.join("libs").join("a"));
+        let wt = f.tmp.path().join("dh").join("worktrees").join("cedar");
+        f.git(&f.repo, &["worktree", "add", "-q", "-b", "monolith/cedar", wt.to_str().unwrap()]);
+        f.store_worktree("wt-1", &wt);
+        // A subfolder of the same repository: it has no row for the worktree, and nothing in it.
+        let sub = f.store_project("p0", &f.repo.join("src"));
+        let mut order = [&f.project.id, &sub.id];
+        if !subfolder_last {
+            order.reverse();
+        }
+        for id in order {
+            registry::scan_now(&f.rt, &f.view, id).unwrap();
+        }
+        let entry = |name: &str| {
+            let all = f.view.entries(&f.project.id);
+            all.into_iter().find(|e| e.path.ends_with(name)).unwrap_or_else(|| panic!("no {name}"))
+        };
+        assert_eq!(entry("cedar").worktree(), Some(WorktreeId::new("wt-1")), "{subfolder_last}");
+        let root = entry("proj");
+        assert_eq!(root.projects().len(), 2);
+        assert_eq!(root.inner(), ["libs/a"], "{subfolder_last}");
+        assert!(f.detail(&root.id).files.is_empty(), "a listed checkout is no untracked folder");
+        // What only the removed project knew goes with it.
+        f.rt.store.delete_project(&f.project.id).unwrap();
+        f.view.forget_project(&f.project.id);
+        assert!(root.inner().is_empty() && root.projects() == [sub.id]);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_project_behind_a_junction_lists_its_repositories() {
+    let Some(f) = fixture() else { return };
+    let real = f.tmp.path().join("real").join("atlas");
+    f.init(&real);
+    f.init(&real.join("libs").join("a"));
+    let inside = real.join("wt").join("inside");
+    f.git(&real, &["worktree", "add", "-q", "-b", "inside", inside.to_str().unwrap()]);
+    junction(&f.tmp.path().join("link"), &f.tmp.path().join("real"));
+    let link = f.tmp.path().join("link").join("atlas");
+    let list = f.list_at("linked", &link);
+    assert_eq!(list.folder, FolderState::Ok);
+    let root = row(&list, RepoKind::Root);
+    assert_eq!((root.rel.as_str(), root.problem.is_none()), ("", true), "{list:?}");
+    assert!(monolith_git::same_path(Path::new(&root.path), &link), "by the project's name for it");
+    let rels: Vec<(RepoKind, &str)> = list.repos.iter().map(|r| (r.kind, r.rel.as_str())).collect();
+    assert_eq!(rels.len(), 3, "each once: {rels:?}");
+    assert!(rels.contains(&(RepoKind::Nested, "libs/a")) && rels.contains(&(RepoKind::Worktree, "wt/inside")));
+    let d = f.detail(&root.id);
+    assert_eq!((d.brief.head.label.as_str(), d.files.len()), ("main", 0), "{:?}", d.files);
+    // The folder's own state, also where it is below the top level.
+    let sub = f.list_at("sub", &link.join("src"));
+    assert_eq!((row(&sub, RepoKind::Root).problem, sub.folder), (None, FolderState::Ok));
+}
+
+#[test]
+fn a_submodule_and_its_worktrees_are_where_their_files_are() {
+    let Some(f) = fixture() else { return };
+    let lib = f.tmp.path().join("lib");
+    f.init(&lib);
+    let url = lib.display().to_string();
+    f.git(&f.repo, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &url, "vendor/lib"]);
+    f.commit(&f.repo, "submodule");
+    let sub = f.repo.join("vendor").join("lib");
+    let wt = f.tmp.path().join("lib-side");
+    f.git(&sub, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+    let list = f.list();
+    assert!(list.repos.iter().all(|r| r.problem.is_none()), "{list:?}");
+    let mut kinds: Vec<(RepoKind, &str)> = list.repos.iter().map(|r| (r.kind, r.name.as_str())).collect();
+    kinds.sort_by_key(|(_, name)| name.to_string());
+    assert_eq!(kinds, [(RepoKind::Submodule, "lib"), (RepoKind::Worktree, "lib-side"), (RepoKind::Root, "proj")]);
+    let refs = read::refs(&f.rt, &f.view, &f.open(&named(&list, "lib").id).unwrap()).unwrap();
+    let shown: Vec<_> = refs.worktrees.iter().map(|w| (w.name.as_str(), w.main, w.shown)).collect();
+    assert_eq!(shown, [("lib", true, true), ("lib-side", false, false)]);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_repository_that_leads_to_another_computer_is_listed_with_the_reason() {
+    let Some(f) = fixture() else { return };
+    let away = f.repo.join("away");
+    std::fs::create_dir_all(&away).unwrap();
+    std::fs::write(away.join(".git"), "gitdir: //192.0.2.90/share/x\n").unwrap();
+    let far = f.repo.join(".git").join("worktrees").join("far");
+    std::fs::create_dir_all(&far).unwrap();
+    std::fs::write(far.join("HEAD"), format!("{}\n", f.head())).unwrap();
+    std::fs::write(far.join("commondir"), "../..\n").unwrap();
+    std::fs::write(far.join("gitdir"), "//192.0.2.91/share/far/.git\n").unwrap();
+    let started = Instant::now();
+    let list = f.list();
+    let Some(RepoProblem::Broken { detail, .. }) = named(&list, "away").problem else { panic!("{list:?}") };
+    assert!(detail.contains("another computer"), "{detail}");
+    assert!(list.repos.iter().all(|r| r.name != "far"));
+    let root = row(&list, RepoKind::Root).id;
+    let o = f.open(&root).unwrap();
+    let refs = read::refs(&f.rt, &f.view, &o).unwrap();
+    assert!(refs.worktrees.iter().any(|w| w.name == "far" && w.missing && w.repo.is_none()));
+    assert!(f.detail(&root).files.is_empty(), "git would look there");
+    // One that was a repository here in the run before.
+    let kept = f.repo.join("kept");
+    f.init(&kept);
+    assert!(f.list().repos.iter().any(|r| r.name == "kept" && r.problem.is_none()));
+    std::fs::remove_dir_all(kept.join(".git")).unwrap();
+    std::fs::write(kept.join(".git"), "gitdir: //192.0.2.92/share/x\n").unwrap();
+    let view = Arc::new(GitView::new(Arc::clone(&f.view.ws)));
+    let first = registry::list(&f.rt, &view, &f.project.id, false).unwrap();
+    assert!(first.repos.iter().all(|r| r.name != "kept"));
+    wait("the look", || registry::idle(&view, &f.project.id));
+    assert!(started.elapsed() < Duration::from_secs(19), "{:?}", started.elapsed());
+}
+
 #[test]
 fn a_project_lists_its_root_nested_repositories_and_worktrees() {
     let Some(f) = fixture() else { return };
@@ -43,20 +178,7 @@ fn a_project_lists_its_root_nested_repositories_and_worktrees() {
     f.git(&f.repo, &["worktree", "add", "-q", "-b", "worktree-agent", cli.to_str().unwrap()]);
     let inside = f.repo.join("wt").join("inside");
     f.git(&f.repo, &["worktree", "add", "-q", "-b", "inside", inside.to_str().unwrap()]);
-    let row_of = Worktree {
-        id: WorktreeId::new("wt-1"),
-        project_id: f.project.id.clone(),
-        path: monolith_adapter_claude::adapter::normalize_cwd(&wt).unwrap(),
-        branch: "monolith/cedar".into(),
-        base: "main".into(),
-        base_commit: None,
-        main_checkout: f.repo.clone(),
-        subdir: String::new(),
-        ports: None,
-        created_at: monolith_adapter_claude::session::now(),
-        removed_at: None,
-    };
-    f.rt.db().unwrap().upsert_worktree(&row_of).unwrap();
+    f.store_worktree("wt-1", &wt);
 
     let list = f.list();
     assert_eq!(list.folder, FolderState::Ok);

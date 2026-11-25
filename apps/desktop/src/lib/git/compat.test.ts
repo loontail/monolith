@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ChangeEntry, LocalRef, RepoDetail, RepoList, RepoView } from './api';
-import { detailsOf, listOf, readLog, refList, statusOf, tipsOf } from './compat';
+import type { ChangeEntry, GitResult, LocalRef, RepoDetail, RepoList, RepoView } from './api';
+import { detailsOf, listOf, readAgain, readLog, refList, statusOf, tipsOf } from './compat';
+import { groupChanges } from './model';
 import {
   change,
   commitView,
@@ -97,6 +98,38 @@ describe('the W4-04 shapes of the new reads', () => {
     expect(statusOf(detail([change('a')], { truncated: true, total: 9000 })).total).toBe(9000);
   });
 
+  it('a file that is staged as deleted and still there is in both groups', () => {
+    const s = statusOf(
+      detail([
+        change('a.txt', { group: 'staged', letter: 'D' }),
+        change('a.txt', { letter: 'A', untracked: true }),
+      ]),
+    );
+    expect(s.files).toEqual([
+      { path: 'a.txt', from: null, code: 'D.' },
+      { path: 'a.txt', from: null, code: '??' },
+    ]);
+    expect([s.total, s.staged, s.untracked]).toEqual([2, 1, 1]);
+    const groups = groupChanges(s.files);
+    expect(groups.staged.map((c) => c.letter)).toEqual(['D']);
+    expect(groups.unstaged.map((c) => c.letter)).toEqual(['U']);
+  });
+
+  it('names that mean something to the page are files like any other', () => {
+    const names = ['__proto__', 'constructor', 'toString', 'hasOwnProperty', '12', '3'];
+    const s = statusOf(
+      detail([
+        ...names.map((name) => change(name, { letter: 'A', untracked: true })),
+        change('__proto__', { group: 'staged', letter: 'R', from: 'x' }),
+      ]),
+    );
+    expect(s.files.map((f) => f.path)).toEqual([...names, '__proto__']);
+    expect(s.files.at(-1)).toEqual({ path: '__proto__', from: 'x', code: 'R.' });
+    const plain: Record<string, unknown> = {};
+    expect([plain.code, plain.from, plain.x]).toEqual([undefined, undefined, undefined]);
+    for (const key in plain) expect.unreachable(key);
+  });
+
   it('the work inside a submodule is its own row, at every level; a moved one is a change', () => {
     const dirty = change('lib', { submodule: { from: 'c1', to: 'c1', dirty: true } });
     const moved = change('ext', { submodule: { from: 'c1', to: 'c2', dirty: true } });
@@ -106,6 +139,22 @@ describe('the W4-04 shapes of the new reads', () => {
       total: 1,
       unstaged: 1,
     });
+  });
+
+  it('a read that ended with the last view is asked once more while its tab is there', async () => {
+    let asked = 0;
+    const cancelled = async (): Promise<GitResult<string>> =>
+      asked++ ? await ok('it') : await refused('cancelled', 'ended');
+    expect(await readAgain(cancelled, () => false)).toEqual(await ok('it'));
+    asked = 0;
+    expect((await readAgain(cancelled, () => true)).status).toBe('error');
+    let other = 0;
+    const failed = (): Promise<GitResult<string>> => {
+      other++;
+      return refused('gitTimeout', 'slow');
+    };
+    expect((await readAgain(failed, () => false)).status).toBe('error');
+    expect(other).toBe(1);
   });
 
   it('a list says what cannot be opened and reads the rest, a few at a time', async () => {

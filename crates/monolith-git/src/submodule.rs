@@ -12,7 +12,6 @@ use std::path::Path;
 use crate::checkout::{Checkout, Probe};
 use crate::checks::is_commit_id;
 use crate::discover;
-use crate::invocation::Kind;
 use crate::porcelain;
 use crate::run::{Git, GitError, LONG_READ_TIMEOUT};
 use crate::{native_path, same_folder};
@@ -20,6 +19,8 @@ use crate::{native_path, same_folder};
 /// Submodules of a repository that are asked, and how deep.
 const MAX_SUBMODULES: usize = 100;
 const MAX_DEPTH: usize = 4;
+/// The paths named to one git, in bytes.
+const NAMED_BYTES: usize = 24 << 10;
 
 /// What a submodule's checkout holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -117,11 +118,14 @@ impl Git {
         if !same_folder(&checkout.roots.top_level, &dir) {
             return Err(GitError::Invalid("the submodule's files are in another folder".into()));
         }
-        let args =
-            ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignore-submodules=dirty"];
+        let far = self.far_inside(&dir)?;
+        let mut args =
+            vec!["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignore-submodules=dirty"];
+        args.extend(far.iter().map(String::as_str));
         let out = self.execute(self.read_spec(&dir, &args).limit(LONG_READ_TIMEOUT))?.ok()?.stdout;
-        let status =
+        let mut status =
             porcelain::status_v2(&out).map_err(|detail| GitError::Parse { command: "status".into(), detail })?;
+        self.settle_lfs(&dir, &mut status)?;
         let mut work = SubmoduleWork {
             head: porcelain::branch_header(&out).oid,
             modified: !status.changed.is_empty(),
@@ -135,22 +139,33 @@ impl Git {
         Ok(Some(work))
     }
 
-    /// Of `paths` (submodules at another commit than the recorded one), those the last move of
-    /// HEAD left behind. Work inside a submodule, or a branch checked out there, is the user's
-    /// own and is not "behind".
+    /// Of `paths` (submodules at another commit than the recorded one), those the last operation
+    /// that moved HEAD left behind. Work inside a submodule, or a branch checked out there, is the
+    /// user's own and is not "behind".
     pub fn submodules_behind(&self, checkout: &Checkout, paths: &[String]) -> Result<Vec<String>, GitError> {
-        if paths.is_empty() {
-            return Ok(Vec::new());
-        }
+        let paths = &paths[..paths.len().min(MAX_SUBMODULES)];
         let top = &checkout.roots.top_level;
-        let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", "HEAD@{1}", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        let out = self.run(top, &args, Kind::Read)?;
-        if !out.success() {
-            // HEAD never moved, or its past is gone.
+        // HEAD never moved, or its past is gone: nothing was left behind.
+        let Some(past) = (if paths.is_empty() { None } else { self.before_last_move(&checkout.roots)? }) else {
             return Ok(Vec::new());
+        };
+        let mut before = HashMap::new();
+        let mut left = paths;
+        while !left.is_empty() {
+            let mut bytes = 0;
+            let fits = |path: &&String| {
+                bytes += path.len() + 1;
+                bytes <= NAMED_BYTES
+            };
+            let (part, rest) = left.split_at(left.iter().take_while(fits).count().max(1));
+            let mut args = vec!["--literal-pathspecs", "ls-tree", "-z", &past, "--"];
+            args.extend(part.iter().map(String::as_str));
+            match self.execute(self.read_spec(top, &args))? {
+                out if out.success() => before.extend(recorded(&out.stdout)),
+                _ => return Ok(Vec::new()),
+            }
+            left = rest;
         }
-        let before = recorded(&out.stdout);
         let mut behind = Vec::new();
         for path in paths {
             let Some(was) = before.get(path) else { continue };
@@ -206,7 +221,7 @@ mod tests {
         assert!(work(&git).modified);
         assert_eq!(git.submodules_with_work(&repo).unwrap(), ["vendor/lib"]);
         // Git says nothing of it in the superproject: the change list does.
-        let read = git.status_read(&repo, false, None).unwrap();
+        let read = git.status_read(&repo, false).unwrap();
         assert!(read.changes.is_empty(), "{read:?}");
         let mut changes = read.changes;
         mark_submodules(&mut changes, vec![("vendor/lib".into(), work(&git))]);
@@ -216,7 +231,7 @@ mod tests {
         // At another commit: one entry, with where it is now.
         std::fs::write(sub.join("a.txt"), "a\n").unwrap();
         commit_all(&git, &sub, "moved on");
-        let mut changes = git.status_read(&repo, false, None).unwrap().changes;
+        let mut changes = git.status_read(&repo, false).unwrap().changes;
         mark_submodules(&mut changes, vec![("vendor/lib".into(), work(&git))]);
         assert_eq!(changes.len(), 1);
         let state = changes[0].submodule.clone().unwrap();
@@ -250,8 +265,8 @@ mod tests {
             std::fs::write(dir.join("README.md"), "# TEST\n").unwrap();
         }
         let c = git.checkout(&repo).unwrap();
-        let mut read = git.status_read(&repo, false, None).unwrap();
-        git.count_changes(&repo, &mut read.changes, &crate::status::LineCache::default(), &|_| false, None).unwrap();
+        let mut read = git.status_read(&repo, false).unwrap();
+        git.count_changes(&repo, &mut read.changes, &crate::status::LineCache::default(), &|_| false).unwrap();
         git.status(&repo).unwrap();
         for path in ["linked", "vendor/lib"] {
             for source in [
@@ -311,5 +326,51 @@ mod tests {
         assert!(behind(&git).is_empty());
         git_ok(&git, &sub, &["checkout", "-q", "-B", "mine", &old]);
         assert!(behind(&git).is_empty());
+    }
+
+    #[test]
+    fn a_rebase_is_one_operation_however_often_it_moves_head() {
+        let Some(git) = git() else { return };
+        for (name, commits, pull) in
+            [("ff", 0, true), ("one", 1, true), ("two", 2, true), ("rebase-one", 1, false), ("rebase-two", 2, false)]
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let allow = ["-c", "protocol.file.allow=always"];
+            let lib = init_repo(&git, &tmp.path().join("lib"));
+            let up = init_repo(&git, &tmp.path().join("up"));
+            let url = lib.display().to_string();
+            git_ok(&git, &up, &[&allow[..], &["submodule", "add", "-q", &url, "sub"]].concat());
+            commit_all(&git, &up, "submodule");
+            let repo = tmp.path().join("repo");
+            let (from, to) = (up.display().to_string(), repo.display().to_string());
+            git_ok(&git, tmp.path(), &[&allow[..], &["clone", "-q", "--recurse-submodules", &from, &to]].concat());
+            // Upstream takes a newer commit of the submodule.
+            std::fs::write(up.join("sub").join("a.txt"), "a\n").unwrap();
+            commit_all(&git, &up.join("sub"), "newer");
+            commit_all(&git, &up, "bump");
+            let mine = |at: usize| {
+                std::fs::write(repo.join(format!("mine{at}.txt")), "m\n").unwrap();
+                commit_all(&git, &repo, &format!("mine {at}"));
+            };
+            (0..commits).for_each(mine);
+            // What the move brings is recorded, and the submodule stays.
+            git_ok(&git, &repo, &["config", "submodule.recurse", "false"]);
+            let paths = vec!["sub".to_string()];
+            let behind = |git: &Git| git.submodules_behind(&git.checkout(&repo).unwrap(), &paths).unwrap();
+            if pull {
+                git_ok(&git, &repo, &["pull", "-q", "--rebase=merges", "--no-recurse-submodules"]);
+            } else {
+                git_ok(&git, &repo, &["fetch", "-q", "--no-recurse-submodules"]);
+                git_ok(&git, &repo, &["rebase", "-q", "origin/main"]);
+            }
+            assert_eq!(behind(&git), ["sub"], "{name}");
+            // More than fit on a command line.
+            let mut many: Vec<String> = (0..300).map(|i| format!("{}/{i}", "x".repeat(300))).collect();
+            many.insert(0, "sub".into());
+            assert_eq!(git.submodules_behind(&git.checkout(&repo).unwrap(), &many).unwrap(), ["sub"], "{name}");
+            // Another commit is the last operation then.
+            mine(9);
+            assert!(behind(&git).is_empty(), "{name}");
+        }
     }
 }

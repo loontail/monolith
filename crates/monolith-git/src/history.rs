@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::checks::{is_commit_id, plain_path};
+use crate::graph::{MAX_NAME, MAX_SUBJECT, cut};
 use crate::invocation::Kind;
 use crate::porcelain::{self, ChangedFile};
 use crate::run::{Git, GitError, LONG_READ_TIMEOUT};
@@ -11,6 +12,8 @@ use crate::run::{Git, GitError, LONG_READ_TIMEOUT};
 pub const MAX_FILES: usize = 3_000;
 /// Commits of a file per page.
 pub const HISTORY_PAGE: u32 = 200;
+/// The longest body handed on, in characters.
+const MAX_BODY: usize = 64 << 10;
 
 /// A parent, with its subject when it is here (a shallow clone may not have it).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,13 +89,13 @@ fn decorations(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The subject (its first lines up to a blank one, joined) and the rest. Some programs commit
-/// Windows line ends; here lines end with a line feed.
+/// The subject (its first lines up to a blank one, joined) and the rest, each up to its limit. Some
+/// programs commit Windows line ends; here lines end with a line feed.
 fn split_message(message: &str) -> (String, String) {
     let mut lines = message.trim().lines();
     let subject: Vec<&str> = lines.by_ref().map(str::trim).take_while(|l| !l.is_empty()).collect();
     let body: Vec<&str> = lines.collect();
-    (subject.join(" "), body.join("\n").trim_matches('\n').trim_end().to_string())
+    (cut(&subject.join(" "), MAX_SUBJECT), cut(body.join("\n").trim_matches('\n').trim_end(), MAX_BODY))
 }
 
 fn files(raw: Vec<ChangedFile>, untracked: bool) -> impl Iterator<Item = CommitFile> {
@@ -185,6 +188,12 @@ impl Git {
         }
         let files_truncated = list.len() > MAX_FILES;
         list.truncate(MAX_FILES);
+        // Git has no lines of what Git LFS keeps.
+        let paths: Vec<&str> = list.iter().filter(|f| !f.submodule).map(|f| f.path.as_str()).collect();
+        let kept = self.kept_by_lfs(self.checkout(dir)?.as_ref(), &paths)?;
+        for f in list.iter_mut().filter(|f| kept.contains(&f.path)) {
+            (f.added, f.removed) = (None, None);
+        }
         let (subject, body) = split_message(&own[9]);
         let time = |text: &str| text.trim().parse().unwrap_or(0);
         let in_head = self.run(dir, &["merge-base", "--is-ancestor", id, "HEAD"], Kind::Read)?.success();
@@ -193,11 +202,11 @@ impl Git {
             parents,
             subject,
             body,
-            author: own[2].clone(),
-            email: own[3].clone(),
+            author: cut(&own[2], MAX_NAME),
+            email: cut(&own[3], MAX_NAME),
             at: time(&own[4]),
-            committer: own[5].clone(),
-            committer_email: own[6].clone(),
+            committer: cut(&own[5], MAX_NAME),
+            committer_email: cut(&own[6], MAX_NAME),
             committed_at: time(&own[7]),
             refs: decorations(&own[8]),
             files: list,
@@ -240,7 +249,7 @@ impl Git {
             "--",
             path,
         ];
-        let out = self.execute(self.read_spec(dir, &args).limit(LONG_READ_TIMEOUT))?.ok()?;
+        let out = self.execute(self.read_spec(dir, &args).long())?.ok()?;
         let mut commits: Vec<HistoryCommit> =
             parse_history(&out.stdout, path).into_iter().skip(skip as usize).collect();
         let more = commits.len() > HISTORY_PAGE as usize;
@@ -271,7 +280,16 @@ fn parse_history(bytes: &[u8], asked: &str) -> Vec<HistoryCommit> {
         }
         let at = at.trim().parse().unwrap_or(0);
         let path = path.unwrap_or_else(|| asked.to_string());
-        out.push(HistoryCommit { id: id.to_string(), author, email, at, subject, path, letter });
+        let (author, email) = (cut(&author, MAX_NAME), cut(&email, MAX_NAME));
+        out.push(HistoryCommit {
+            id: id.to_string(),
+            author,
+            email,
+            at,
+            subject: cut(&subject, MAX_SUBJECT),
+            path,
+            letter,
+        });
     }
     out
 }

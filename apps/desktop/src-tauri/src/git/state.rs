@@ -41,7 +41,8 @@ const OUTPUTS: usize = 50;
 /// the views read first.
 const UPKEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 const UPKEEP_AFTER: Duration = Duration::from_secs(5);
-/// Hooks the housekeeping may run. Nobody accepted them, so it stays off where one is.
+/// Hooks the housekeeping may run. Nobody accepted them, so it stays off where one is, and where
+/// the repository's settings name a program for it.
 const UPKEEP_HOOKS: &[&str] = &["pre-auto-gc", "reference-transaction"];
 
 /// What is held right now.
@@ -89,6 +90,17 @@ impl Default for GitState {
             kept_up: Mutex::default(),
         }
     }
+}
+
+/// What a write is.
+#[derive(Clone, Copy)]
+pub struct Op<'a> {
+    pub name: &'static str,
+    /// The repository's id, for the log.
+    pub repo: &'a str,
+    pub roots: &'a RepoRoots,
+    /// It holds the locks it takes until it is done ([`locks`]).
+    pub own_locks: bool,
 }
 
 /// Lets the classes go when dropped.
@@ -189,25 +201,38 @@ impl GitState {
     /// can be cancelled, its output is kept, and what a killed run locked is free again.
     pub fn write<T>(
         &self,
-        name: &'static str,
-        repo: &str,
-        (git, roots): (&Git, &RepoRoots),
+        git: &Git,
+        op: &Op<'_>,
         use_: ProcessUse,
         run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, CommandError> {
-        let identity = self.identity(git, roots, use_)?;
+        let identity = self.identity(git, op.roots, use_)?;
+        self.write_as(git, op, &identity, run)
+    }
+
+    /// The same as `identity`, where there is no repository yet that could have one.
+    pub fn write_as<T>(
+        &self,
+        git: &Git,
+        op: &Op<'_>,
+        identity: &ProcessIdentity,
+        run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, CommandError> {
+        let Op { name, repo, roots, own_locks } = *op;
         let op = self.ops.start();
         // File times have coarse steps on some file systems.
         let since = SystemTime::now() - Duration::from_millis(50);
         let started = Instant::now();
-        let out = run(&WriteRun { identity: &identity, cancel: &op.token });
+        let out = run(&WriteRun { identity, cancel: &op.token });
         let code = out.as_ref().err().map_or("ok", GitError::code);
         tracing::info!(op = name, repo, code, ms = started.elapsed().as_millis() as u64, "git operation");
         if let Err(e) = &out {
-            // While something of a stopped run may go on, its locks are its own.
+            // While something of a stopped run may go on its locks are in use, and while another
+            // git runs a lock may be that one's.
             if matches!(e, GitError::Cancelled { gone: true, .. }) {
-                let removed = locks::sweep(roots, since);
-                tracing::info!(op = name, repo, locks = removed.len(), "git operation was stopped");
+                let alone = own_locks && git.others_run() == Some(false);
+                let removed = if alone { locks::sweep(roots, since) } else { Vec::new() };
+                tracing::info!(op = name, repo, alone, locks = removed.len(), "git operation was stopped");
             }
             op.keep(&match e {
                 GitError::Failed { stderr, .. } => stderr.clone(),
@@ -246,12 +271,13 @@ impl GitState {
     }
 }
 
-/// Runs git's housekeeping, unless a hook would run with it. True when it ran.
+/// Runs git's housekeeping, unless a program of the repository would run with it. True when it
+/// ran.
 fn upkeep(git: &Git, dir: &Path) -> Result<bool, GitError> {
-    if !git.hooks_present(dir, UPKEEP_HOOKS)?.1.is_empty() {
+    if !git.hooks_present(dir, UPKEEP_HOOKS)?.1.is_empty() || git.checkout(dir)?.config.names_upkeep_program() {
         return Ok(false);
     }
-    git.upkeep(dir, &CancelToken::new()).map(|()| true)
+    git.upkeep(dir).map(|()| true)
 }
 
 /// What the user chose for a repository.
@@ -345,7 +371,7 @@ mod tests {
     use monolith_core::Paths;
     use monolith_store::CommitOrder;
 
-    use crate::git::tests::{isolated_env, plain_repo};
+    use crate::git::tests::{isolated_env, plain_repo, with_others};
 
     fn roots(name: &str) -> RepoRoots {
         let top = PathBuf::from(r"C:\src\atlas");
@@ -435,12 +461,50 @@ mod tests {
         assert!(!upkeep(&git, &repo).unwrap());
     }
 
+    /// `gc.recentObjectsHook` is a command git runs, from the repository's own settings.
+    #[test]
+    fn housekeeping_runs_no_program_the_repository_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = isolated_env(tmp.path());
+        let Ok(git) = Git::discover_with(env.clone(), launcher()) else { return };
+        let repo = tmp.path().join("repo");
+        plain_repo(&git, tmp.path(), &repo);
+        let run = |args: &[&str]| crate::git::tests::run_git(git.exe(), &env, &repo, args);
+        // Objects nothing names, and a second pack: housekeeping is due and asks the hook.
+        for at in 0..3 {
+            std::fs::write(repo.join("x.txt"), format!("{at}\n")).unwrap();
+            for args in [&["add", "-A"][..], &["commit", "-q", "--amend", "-m", "again"], &["repack", "-q"]] {
+                assert!(run(args).0, "{args:?}");
+            }
+        }
+        std::fs::write(repo.join("loose.txt"), "loose\n").unwrap();
+        assert!(run(&["add", "-A"]).0 && run(&["rm", "-q", "--cached", "loose.txt"]).0);
+        let log = tmp.path().join("ran.log");
+        let hook = format!("echo ran >> '{}'; true", log.display().to_string().replace('\\', "/"));
+        for (key, value) in [
+            ("gc.auto", "1"),
+            ("gc.autoPackLimit", "1"),
+            ("gc.pruneExpire", "1.seconds.ago"),
+            ("gc.recentObjectsHook", hook.as_str()),
+        ] {
+            assert!(run(&["config", key, value]).0);
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(!upkeep(&git, &repo).unwrap());
+        assert!(!log.exists(), "a program of the repository ran");
+        assert!(run(&["maintenance", "run", "--auto", "--quiet"]).0);
+        if !log.exists() {
+            eprintln!("this git does not ask the hook here; the test shows nothing");
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_stopped_write_leaves_no_lock_of_its_own_and_keeps_another_processs() {
         use std::os::windows::fs::OpenOptionsExt;
         let tmp = tempfile::tempdir().unwrap();
-        let Ok(git) = Git::discover_with(isolated_env(tmp.path()), launcher()) else { return };
+        let with = |others| Git::discover_with(isolated_env(tmp.path()), with_others(others));
+        let Ok(git) = with(Some(false)) else { return };
         let repo = tmp.path().join("repo");
         plain_repo(&git, tmp.path(), &repo);
         let roots = git.checkout(&repo).unwrap().roots.clone();
@@ -449,9 +513,10 @@ mod tests {
         let theirs = repo.join(".git").join("packed-refs.lock");
         let held = std::fs::OpenOptions::new().create_new(true).write(true).share_mode(1 | 2).open(&theirs).unwrap();
         let mine = repo.join(".git").join("index.lock");
-        let stopped = |gone: bool| {
+        let op = |own_locks: bool| Op { name: "test", repo: "r", roots: &roots, own_locks };
+        let stopped = |git: &Git, own_locks: bool, gone: bool| {
             let err = state
-                .write("test", "r", (&git, &roots), ProcessUse::Write, |run| {
+                .write(git, &op(own_locks), ProcessUse::Write, |run| {
                     std::fs::write(&mine, "").unwrap();
                     run.cancel.cancel();
                     Err::<(), _>(GitError::Cancelled { command: "commit".into(), gone })
@@ -459,18 +524,22 @@ mod tests {
                 .unwrap_err();
             assert_eq!(err.code.as_deref(), Some("cancelled"));
         };
-        stopped(true);
+        stopped(&git, true, true);
         assert!(!mine.exists() && theirs.exists());
         assert!(state.ops().output(1).is_some_and(|t| t.contains("cancelled")));
-        // Something of it may still run: its lock is not touched.
-        stopped(false);
-        assert!(mine.exists());
+        // Something of it may still run; another git does, or that is not known; or the operation
+        // lets go of its locks before it is done: a lock is not touched.
+        let cases =
+            [(Some(false), true, false), (Some(true), true, true), (None, true, true), (Some(false), false, true)];
+        for (others, own_locks, gone) in cases {
+            stopped(&with(others).unwrap(), own_locks, gone);
+            assert!(mine.exists(), "{others:?} {own_locks} {gone}");
+        }
         drop(held);
         // A failure that is none of a stop touches no lock.
-        std::fs::write(&mine, "").unwrap();
         let failed = GitError::Failed { command: "add".into(), code: "1".into(), stderr: "fatal: no".into() };
-        assert!(state.write("test", "r", (&git, &roots), ProcessUse::Write, |_| Err::<(), _>(failed)).is_err());
+        assert!(state.write(&git, &op(true), ProcessUse::Write, |_| Err::<(), _>(failed)).is_err());
         assert!(mine.exists());
-        assert_eq!(state.ops().output(3).as_deref(), Some("fatal: no"));
+        assert_eq!(state.ops().output(6).as_deref(), Some("fatal: no"));
     }
 }

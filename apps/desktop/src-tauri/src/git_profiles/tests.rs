@@ -19,7 +19,7 @@ use super::repos::IdentityChanged;
 use super::{GitIdentities, IMPORTED};
 use crate::browser::BrowserProfiles;
 use crate::git::registry::Opened;
-use crate::git::state::Class;
+use crate::git::state::{Class, Op};
 use crate::git::tests::{Fixture, code, fixture, fixture_with, named, row, snapshot};
 use crate::git::views::RepoKind;
 use crate::runtime::CommandError;
@@ -119,7 +119,8 @@ impl Fixture {
     ) -> Result<T, CommandError> {
         let o = self.open(repo)?;
         let consent = HookConsent::none_present();
-        self.rt.git.write("test", repo, (&o.git, &o.checkout.roots), use_, |r| run(&o, &consent, r))
+        let op = Op { name: "test", repo, roots: &o.checkout.roots, own_locks: false };
+        self.rt.git.write(&o.git, &op, use_, |r| run(&o, &consent, r))
     }
 
     fn app_stage(&self, repo: &str, name: &str) -> Result<(), CommandError> {

@@ -12,8 +12,8 @@ mod writes;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use monolith_core::{Paths, Project, ProjectId};
@@ -24,7 +24,7 @@ use super::folders;
 use super::launcher::launcher;
 use super::registry::{self, GitView, Opened};
 use super::views::{RepoDetail, RepoKind, RepoLevel, RepoList, RepoView};
-use super::{read, state};
+use super::{lock, read, state};
 use crate::runtime::{CommandError, Runtime};
 use crate::store::StoreHandle;
 
@@ -69,11 +69,11 @@ pub fn plain_repo(git: &Git, tmp: &Path, dir: &Path) {
     }
 }
 
-/// Counts the processes git is started as, and can keep a status from ending.
+/// Counts the processes git is started as, and can keep a command from ending.
 #[derive(Clone, Default)]
 pub struct Runs {
     count: Arc<AtomicUsize>,
-    hold: Arc<AtomicBool>,
+    hold: Arc<Mutex<Option<&'static str>>>,
     held: Arc<AtomicUsize>,
 }
 
@@ -84,10 +84,15 @@ impl Runs {
 
     /// Until this is off again, a status that starts says nothing and ends only when it is stopped.
     pub fn hold(&self, on: bool) {
-        self.hold.store(on, Ordering::SeqCst);
+        self.hold_command(on.then_some("status"));
     }
 
-    /// The statuses that were kept from ending.
+    /// [`Runs::hold`] for another command.
+    pub fn hold_command(&self, command: Option<&'static str>) {
+        *lock(&self.hold) = command;
+    }
+
+    /// The commands that were kept from ending.
     pub fn held(&self) -> usize {
         self.held.load(Ordering::SeqCst)
     }
@@ -105,16 +110,37 @@ struct Counting(Runs, Box<dyn Launcher>);
 impl Launcher for Counting {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
         self.0.count.fetch_add(1, Ordering::SeqCst);
-        if self.0.hold.load(Ordering::SeqCst) && spec.args.iter().any(|a| a == "status") {
+        if lock(&self.0.hold).is_some_and(|command| spec.args.iter().any(|a| a == command)) {
             self.0.held.fetch_add(1, Ordering::SeqCst);
             return Ok(Box::new(Held(Arc::clone(&self.0.hold))));
         }
         self.1.spawn(spec)
     }
+
+    fn others_run(&self) -> Option<bool> {
+        Some(false)
+    }
+}
+
+/// The app's launcher, told whether another git runs (the other tests' do).
+struct Others(Box<dyn Launcher>, Option<bool>);
+
+impl Launcher for Others {
+    fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
+        self.0.spawn(spec)
+    }
+
+    fn others_run(&self) -> Option<bool> {
+        self.1
+    }
+}
+
+pub fn with_others(others: Option<bool>) -> Box<dyn Launcher> {
+    Box::new(Others(launcher(), others))
 }
 
 /// A process that says nothing and waits.
-struct Held(Arc<AtomicBool>);
+struct Held(Arc<Mutex<Option<&'static str>>>);
 
 impl Proc for Held {
     fn stdin(&mut self) -> Option<Box<dyn io::Write + Send>> {
@@ -131,7 +157,7 @@ impl Proc for Held {
 
     fn wait(&mut self, timeout: Duration) -> io::Result<Option<Exit>> {
         std::thread::sleep(timeout);
-        Ok((!self.0.load(Ordering::SeqCst)).then_some(Exit { code: Some(0) }))
+        Ok(lock(&self.0).is_none().then_some(Exit { code: Some(0) }))
     }
 
     fn kill(&mut self) -> bool {

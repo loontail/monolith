@@ -4,19 +4,30 @@
 //! - Up to [`MAX_DEPTH`] levels below the folder, every folder with a `.git` (a directory,
 //!   or a file for worktrees and submodules) is a repository.
 //! - The walk skips hidden folders, the heavy ones ([`SKIPPED`]) and what `.gitignore`,
-//!   `.git/info/exclude` and the parents' ignore files exclude. It never follows links,
-//!   never opens a file but `.gitmodules`, and stops after [`MAX_VISITS`] folders.
+//!   `.git/info/exclude` and the parents' ignore files exclude. It never follows links, never to
+//!   another computer ([`reach`]), and stops after [`MAX_VISITS`] folders.
 //! - A repository listed in its parent's `.gitmodules` is a submodule; any other is nested.
 //!
 //! The repository the folder itself is in (`.git` above it) comes from `git rev-parse`
 //! ([`crate::Git::repo_roots`]), by the caller.
 
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+
+use crate::reach;
 
 /// Levels below the project folder searched.
 pub const MAX_DEPTH: usize = 4;
 /// Folders visited at most (a huge tree stops early; the list says so).
 pub const MAX_VISITS: usize = 20_000;
+/// A look for repositories on other computers: levels, folders visited at most, and how many it
+/// names.
+const FAR_DEPTH: usize = 16;
+const FAR_VISITS: usize = 5_000;
+const MAX_FAR: usize = 100;
 /// Folders never entered, at any depth.
 pub const SKIPPED: &[&str] = &["node_modules", "target", ".venv", "venv", "__pycache__", "bower_components"];
 
@@ -79,21 +90,21 @@ pub fn git_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 /// The git folder the checkout at `dir` shares with the other worktrees of its repository, as its
-/// own `.git` says. Git is not asked.
+/// own `.git` says, when it is on this computer. Git is not asked.
 pub fn common_dir(dir: &Path) -> Option<PathBuf> {
-    let git_dir = git_dir(dir)?;
-    let Ok(named) = std::fs::read_to_string(git_dir.join("commondir")) else { return Some(git_dir) };
-    let mut out = PathBuf::new();
-    for part in git_dir.join(crate::native_path(named.trim())).components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            part => out.push(part),
-        }
+    let near = reach::real(dir);
+    let git_dir = reach::follow(&git_dir(dir)?, &near)?;
+    match crate::state::small(&git_dir.join("commondir")) {
+        Some(text) => reach::follow(&git_dir.join(crate::native_path(text.trim())), &near),
+        None => Some(git_dir),
     }
-    Some(out)
+}
+
+/// What `info/exclude` of the repository at `dir` ignores, when its git folder is on this computer.
+fn excludes(dir: &Path) -> Option<Gitignore> {
+    let mut builder = GitignoreBuilder::new(dir);
+    builder.add(reach::follow(&common_dir(dir)?.join("info").join("exclude"), &reach::real(dir))?);
+    builder.build().ok().filter(|rules| !rules.is_empty())
 }
 
 /// The nearest folder from `dir` up that holds a `.git`.
@@ -125,24 +136,79 @@ pub fn find_repos(folder: &Path) -> Found {
     find_repos_except(folder, |_| false)
 }
 
+/// A walk of the folders below one, without those the repositories around and in it ignore.
+struct Walk {
+    walk: ignore::Walk,
+    /// The walker itself would follow a `.git` file wherever it leads: what `info/exclude` says is
+    /// looked up here.
+    excluded: Arc<Mutex<Vec<Gitignore>>>,
+}
+
+impl Walk {
+    /// `enter` says which folders; hidden ones only with `hidden`.
+    fn new(folder: &Path, depth: usize, hidden: bool, enter: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Walk {
+        let excluded: Arc<Mutex<Vec<Gitignore>>> =
+            Arc::new(Mutex::new(nearest(folder).and_then(excludes).into_iter().collect()));
+        let rules = Arc::clone(&excluded);
+        let is_excluded = move |dir: &Path| {
+            lock(&rules).iter().any(|r| dir.starts_with(r.path()) && r.matched(dir, true).is_ignore())
+        };
+        let mut walker = ignore::WalkBuilder::new(folder);
+        walker
+            .max_depth(Some(depth))
+            .hidden(!hidden)
+            .ignore(false)
+            .git_global(false)
+            .git_ignore(true)
+            .git_exclude(false)
+            .require_git(false)
+            .parents(true)
+            .follow_links(false)
+            .filter_entry(move |e| {
+                e.file_type().is_some_and(|t| t.is_dir()) && enter(e.path()) && !is_excluded(e.path())
+            });
+        Walk { walk: walker.build(), excluded }
+    }
+}
+
+impl Iterator for Walk {
+    type Item = PathBuf;
+
+    /// The next folder; what its repository ignores is left out from then on.
+    fn next(&mut self) -> Option<PathBuf> {
+        let entry = self.walk.by_ref().flatten().find(|e| e.depth() > 0)?;
+        if has_git(entry.path()) {
+            lock(&self.excluded).extend(excludes(entry.path()));
+        }
+        Some(entry.into_path())
+    }
+}
+
+fn is_named(dir: &Path, names: &[&str]) -> bool {
+    dir.file_name().is_some_and(|name| names.iter().any(|n| name.to_string_lossy().eq_ignore_ascii_case(n)))
+}
+
+/// The folders in the checkout at `top` whose repository is on another computer (relative, forward
+/// slashes), as far as a quick look finds them: submodules, and what is not ignored. Git would look
+/// there when it lists changes.
+pub fn far_repos(top: &Path) -> Vec<String> {
+    let far = |dir: &Path| std::fs::symlink_metadata(dir.join(".git")).is_ok() && reach::check(dir, None).is_err();
+    let mut out: BTreeSet<String> =
+        submodule_paths(top).into_iter().filter(|p| far(&top.join(crate::native_path(p)))).collect();
+    for dir in Walk::new(top, FAR_DEPTH, true, |dir| !is_named(dir, &[".git"])).take(FAR_VISITS) {
+        if far(&dir)
+            && let Ok(rel) = dir.strip_prefix(top)
+        {
+            let parts: Vec<_> = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect();
+            out.insert(parts.join("/"));
+        }
+    }
+    out.into_iter().take(MAX_FAR).collect()
+}
+
 /// [`find_repos`] without the folders `skip` names: they are not entered or listed.
 pub fn find_repos_except(folder: &Path, skip: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Found {
-    let mut walker = ignore::WalkBuilder::new(folder);
-    walker
-        .max_depth(Some(MAX_DEPTH))
-        .hidden(true)
-        .ignore(false)
-        .git_global(false)
-        .git_ignore(true)
-        .git_exclude(true)
-        .require_git(false)
-        .parents(true)
-        .follow_links(false)
-        .filter_entry(move |e| {
-            e.file_type().is_some_and(|t| t.is_dir())
-                && !SKIPPED.iter().any(|s| e.file_name().to_string_lossy().eq_ignore_ascii_case(s))
-                && !skip(e.path())
-        });
+    let walk = Walk::new(folder, MAX_DEPTH, false, move |dir| !is_named(dir, SKIPPED) && !skip(dir));
     let mut found = Found::default();
     let mut visits = 0usize;
     // Submodule paths of each repository seen so far (absolute, lowercased on Windows).
@@ -150,27 +216,26 @@ pub fn find_repos_except(folder: &Path, skip: impl Fn(&Path) -> bool + Send + Sy
         .into_iter()
         .map(|p| key(&folder.join(p.replace('/', std::path::MAIN_SEPARATOR_STR))))
         .collect();
-    for entry in walker.build() {
-        let Ok(entry) = entry else { continue };
-        if entry.depth() == 0 {
-            continue;
-        }
+    for dir in walk {
         visits += 1;
         if visits > MAX_VISITS {
             found.partial = true;
             break;
         }
-        let dir = entry.path();
-        if !has_git(dir) {
+        if !has_git(&dir) {
             continue;
         }
-        let kind = if submodules.contains(&key(dir)) { FoundKind::Submodule } else { FoundKind::Nested };
+        let kind = if submodules.contains(&key(&dir)) { FoundKind::Submodule } else { FoundKind::Nested };
         submodules.extend(
-            submodule_paths(dir).into_iter().map(|p| key(&dir.join(p.replace('/', std::path::MAIN_SEPARATOR_STR)))),
+            submodule_paths(&dir).into_iter().map(|p| key(&dir.join(p.replace('/', std::path::MAIN_SEPARATOR_STR)))),
         );
-        found.repos.push(FoundRepo { path: dir.to_path_buf(), kind });
+        found.repos.push(FoundRepo { path: dir, kind });
     }
     found
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn key(path: &Path) -> String {
@@ -206,6 +271,14 @@ mod tests {
         repo(&root.join("crates").join("x").join("target").join("y"));
         repo(&root.join("build").join("gen"));
         repo(&root.join(".cache").join("hidden"));
+        // What a repository's own list leaves out, at any level.
+        std::fs::create_dir_all(root.join(".git").join("info")).unwrap();
+        std::fs::write(root.join(".git").join("info").join("exclude"), "/left-out/\n").unwrap();
+        repo(&root.join("left-out").join("x"));
+        let helper = root.join("tools").join("helper");
+        std::fs::create_dir_all(helper.join(".git").join("info")).unwrap();
+        std::fs::write(helper.join(".git").join("info").join("exclude"), "gen\n").unwrap();
+        repo(&helper.join("gen"));
 
         let skip = root.join("tools");
         let without = find_repos_except(&root, move |dir| dir == skip);
@@ -259,6 +332,42 @@ mod tests {
         assert_eq!(nearest(&sub.join("deeper")), Some(sub.as_path()));
         assert_eq!(nearest(&repo.join("src")), Some(repo.as_path()));
         assert_eq!(nearest(tmp.path()), nearest(tmp.path().parent().unwrap()));
+    }
+
+    /// Git itself would look there for half a minute, and sign in as the user.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_that_leads_to_another_computer_is_left_out_of_the_changes() {
+        let Some(git) = crate::testing::git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
+        std::fs::write(repo.join(".gitmodules"), "[submodule \"s\"]\n\tpath = a/b/c/d/e/sub\n").unwrap();
+        crate::testing::commit_all(&git, &repo, "submodules");
+        let lead = |rel: &str, file: &str, text: &str| {
+            let dir = repo.join(crate::native_path(rel));
+            std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+            std::fs::write(dir.join("x.txt"), "x\n").unwrap();
+            std::fs::write(dir.join(file), text).unwrap();
+        };
+        lead("near", "y.txt", "y\n");
+        lead("[n]", ".git", "gitdir: //192.0.2.120/share/x\n");
+        lead(".hid/den", ".git", "gitdir: //192.0.2.121/share/x\n");
+        lead("common", ".git/commondir", "//192.0.2.122/share/x\n");
+        lead("de/e/e/e/e/e/ep", ".git", "gitdir: //192.0.2.125/share/x\n");
+        lead("a/b/c/d/e/sub", ".git", "gitdir: //192.0.2.123/share/x\n");
+        // Ignored: git does not look there either.
+        lead("target/n", ".git", "gitdir: //192.0.2.124/share/x\n");
+        assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common", "de/e/e/e/e/e/ep"]);
+        let started = std::time::Instant::now();
+        let paths = |changes: Vec<String>| changes.into_iter().filter(|p| !p.starts_with("near/")).collect::<Vec<_>>();
+        for coarse in [false, true] {
+            let read = git.status_read(&repo, coarse).unwrap();
+            assert!(paths(read.changes.into_iter().map(|c| c.path).collect()).is_empty(), "{coarse}");
+        }
+        assert!(paths(git.status(&repo).unwrap().untracked).is_empty());
+        let mut read = git.status_read(&repo, false).unwrap();
+        git.count_changes(&repo, &mut read.changes, &crate::status::LineCache::default(), &|_| false).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(15), "{:?}", started.elapsed());
     }
 
     #[test]

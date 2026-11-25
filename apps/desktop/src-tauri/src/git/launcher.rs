@@ -1,13 +1,18 @@
 //! How the app starts git: a child on pipes in a kill-on-close job, with a handle allowlist,
 //! under the app's spawn lock and without a window (`monolith_pty::process`). Cancel and
-//! quitting end the whole tree; after a normal end what a hook left running lives on
+//! quitting end the whole tree; after a normal end what a hook left running lives on. Git's
+//! housekeeping is in no job: it goes on when the app ends
 //! (docs/design/redesign/git.md 6.2).
 
+use std::collections::{BTreeSet, HashMap};
 use std::io::{self, Read, Write};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use monolith_git::launch::{Exit, Launcher, Proc, ProcSpec, StdLauncher};
-use monolith_pty::process::{PipeChild, PipeConfig};
+use monolith_pty::process::{PipeChild, PipeConfig, RunningProcess, running_processes};
+
+use super::lock;
 
 /// How long a killed tree may take to be gone.
 const KILL_WAIT: Duration = Duration::from_secs(2);
@@ -21,7 +26,41 @@ pub fn launcher() -> Box<dyn Launcher> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct JobLauncher;
 
-struct JobProc(PipeChild);
+/// The first process of every git that was started here and runs.
+static OWN: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+/// Ancestors looked at.
+const MAX_ANCESTORS: usize = 64;
+
+struct Own(u32);
+
+impl Own {
+    fn new(pid: u32) -> Own {
+        lock(&OWN).insert(pid);
+        Own(pid)
+    }
+}
+
+impl Drop for Own {
+    fn drop(&mut self) {
+        lock(&OWN).remove(&self.0);
+    }
+}
+
+struct JobProc {
+    child: PipeChild,
+    _own: Own,
+}
+
+/// A git among `all` that none of `own` started.
+fn others(all: &[RunningProcess], own: &BTreeSet<u32>) -> bool {
+    let parents: HashMap<u32, u32> = all.iter().map(|p| (p.pid, p.parent)).collect();
+    let is_own = |pid: u32| {
+        let ancestors = std::iter::successors(Some(pid), |at| parents.get(at).copied().filter(|p| *p != 0));
+        ancestors.take(MAX_ANCESTORS).any(|p| own.contains(&p))
+    };
+    all.iter().any(|p| p.name.eq_ignore_ascii_case("git.exe") && !is_own(p.pid))
+}
 
 impl Launcher for JobLauncher {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
@@ -31,39 +70,46 @@ impl Launcher for JobLauncher {
         let env = spec.env.iter().filter(|(k, _)| !k.is_empty() && !k.contains('=')).cloned().collect();
         let mut config = PipeConfig::new(spec.program.clone(), args, env, spec.cwd.clone());
         config.below_normal = spec.background;
+        config.job = !spec.background;
         config.quiet = true;
         let child = PipeChild::spawn(&config).map_err(|e| io::Error::other(e.to_string()))?;
-        Ok(Box::new(JobProc(child)))
+        let _own = Own::new(child.pid());
+        Ok(Box::new(JobProc { child, _own }))
+    }
+
+    fn others_run(&self) -> Option<bool> {
+        let all = running_processes().ok()?;
+        Some(others(&all, &lock(&OWN)))
     }
 }
 
 impl Proc for JobProc {
     fn stdin(&mut self) -> Option<Box<dyn Write + Send>> {
-        self.0.take_stdin().map(|f| Box::new(f) as Box<dyn Write + Send>)
+        self.child.take_stdin().map(|f| Box::new(f) as Box<dyn Write + Send>)
     }
 
     fn stdout(&mut self) -> Option<Box<dyn Read + Send>> {
-        self.0.take_stdout().map(|f| Box::new(f) as Box<dyn Read + Send>)
+        self.child.take_stdout().map(|f| Box::new(f) as Box<dyn Read + Send>)
     }
 
     fn stderr(&mut self) -> Option<Box<dyn Read + Send>> {
-        self.0.take_stderr().map(|f| Box::new(f) as Box<dyn Read + Send>)
+        self.child.take_stderr().map(|f| Box::new(f) as Box<dyn Read + Send>)
     }
 
     fn wait(&mut self, timeout: Duration) -> io::Result<Option<Exit>> {
-        Ok(self.0.wait(Some(timeout)).map(|code| Exit { code: Some(i32::from_ne_bytes(code.to_ne_bytes())) }))
+        Ok(self.child.wait(Some(timeout)).map(|code| Exit { code: Some(i32::from_ne_bytes(code.to_ne_bytes())) }))
     }
 
     fn kill(&mut self) -> bool {
-        self.0.end_tree(KILL_WAIT)
+        self.child.end_tree(KILL_WAIT)
     }
 
     fn left_running(&self) -> Option<bool> {
-        self.0.tree_runs()
+        self.child.tree_runs()
     }
 
     fn finish(self: Box<Self>) {
-        self.0.finish();
+        self.child.finish();
     }
 }
 
@@ -157,6 +203,86 @@ mod tests {
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");
+    }
+
+    #[test]
+    fn a_git_somebody_else_started_is_told_from_our_own() {
+        let p = |pid: u32, parent: u32, name: &str| RunningProcess { pid, parent, name: name.into() };
+        let all = [
+            p(1, 0, "app.exe"),
+            p(2, 1, "git.exe"),
+            p(3, 2, "git.exe"),
+            p(4, 3, "sh.exe"),
+            p(5, 4, "Git.exe"),
+            p(6, 1, "claude.exe"),
+            p(7, 6, "gitk.exe"),
+            // Two that name each other.
+            p(8, 9, "x.exe"),
+            p(9, 8, "x.exe"),
+        ];
+        let own = BTreeSet::from([2]);
+        assert!(!others(&all, &own));
+        assert!(others(&all, &BTreeSet::from([3])), "the one above it is not ours");
+        for foreign in [p(10, 6, "git.exe"), p(10, 99, "GIT.EXE"), p(10, 8, "git.exe")] {
+            assert!(others(&[&all[..], &[foreign]].concat(), &own));
+        }
+    }
+
+    /// `git commit -a` in a terminal, its editor open: git has closed `index.lock` and needs it.
+    #[test]
+    fn the_lock_of_another_live_git_is_not_taken_for_our_own() {
+        let Some((tmp, git, repo)) = fixture() else { return };
+        let (env, open, done) = (isolated_env(tmp.path()), tmp.path().join("open.txt"), tmp.path().join("done.txt"));
+        std::fs::write(repo.join("x.txt"), "changed\n").unwrap();
+        let editor = format!(
+            "sh -c 'echo open > \"{}\"; while [ ! -e \"{}\" ]; do sleep 0.1; done; echo message > \"$1\"' -",
+            slashed(&open),
+            slashed(&done)
+        );
+        let mut other = std::process::Command::new(git.exe())
+            .args(["commit", "-q", "-a"])
+            .current_dir(&repo)
+            .env_clear()
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .env("GIT_EDITOR", editor)
+            .spawn()
+            .unwrap();
+        assert!(appears(&open, Duration::from_secs(30)));
+        let lock = repo.join(".git").join("index.lock");
+        assert!(lock.exists());
+        assert_eq!(git.others_run(), Some(true));
+        // A write of ours is stopped meanwhile.
+        let state = crate::git::GitState::default();
+        let roots = git.checkout(&repo).unwrap().roots.clone();
+        let op = crate::git::state::Op { name: "stage", repo: "r", roots: &roots, own_locks: true };
+        let err = state
+            .write(&git, &op, monolith_git::ProcessUse::Write, |run| {
+                run.cancel.cancel();
+                Err::<(), _>(monolith_git::GitError::Cancelled { command: "add".into(), gone: true })
+            })
+            .unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("cancelled"));
+        assert!(lock.exists(), "the other git's lock was removed");
+        std::fs::write(&done, "now\n").unwrap();
+        assert!(other.wait().unwrap().success(), "the other commit failed");
+        assert!(git.status(&repo).unwrap().is_clean());
+    }
+
+    /// Windows ends what is in a kill-on-close job with the app, and nothing else.
+    #[test]
+    fn housekeeping_is_in_no_job() {
+        let Some((tmp, _git, _repo)) = fixture() else { return };
+        for background in [false, true] {
+            let spec = ProcSpec {
+                program: Path::new(&std::env::var("SystemRoot").unwrap()).join("System32").join("ping.exe"),
+                args: ["-n", "30", "127.0.0.1"].map(Into::into).to_vec(),
+                env: std::env::vars().collect(),
+                cwd: tmp.path().to_path_buf(),
+                background,
+            };
+            let proc = JobLauncher.spawn(&spec).unwrap();
+            assert_eq!(proc.left_running(), if background { None } else { Some(true) });
+        }
     }
 
     #[test]

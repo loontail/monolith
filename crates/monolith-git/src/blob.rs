@@ -3,9 +3,8 @@
 
 use crate::checkout::Checkout;
 use crate::checks::{is_commit_id, plain_path};
-use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
-use crate::run::{Git, GitError, RunSpec};
+use crate::run::{Git, GitError};
 
 /// The largest file handed out.
 pub const MAX_BLOB: usize = 16 << 20;
@@ -30,8 +29,8 @@ impl<'a> BlobSide<'a> {
 }
 
 impl Git {
-    /// The bytes of one side: git's line end and filter settings applied, as in the work tree.
-    /// Git LFS takes a picture from what is here; it never downloads for a read.
+    /// The bytes of one side: git's line end and filter settings applied, as in the work tree. What
+    /// Git LFS keeps comes from what is here ([`crate::lfs`]).
     pub fn blob(&self, checkout: &Checkout, side: &BlobSide<'_>) -> Result<Vec<u8>, GitError> {
         let path = side.path();
         if !plain_path(path) {
@@ -69,10 +68,7 @@ impl Git {
         if kind.success() && kind.text() != "blob" {
             return Err(gone("cat-file"));
         }
-        let identity =
-            ProcessIdentity { config: vec![("lfs.fetchexclude".into(), "*".into())], ..ProcessIdentity::none() };
-        let invocation = self.invocation(top, &["cat-file", "--filters", &name], Kind::Read, &identity);
-        let out = self.execute(RunSpec::new(invocation, Kind::Read).max_stdout(MAX_BLOB))?;
+        let out = self.execute(self.read_spec(top, &["cat-file", "--filters", &name]).max_stdout(MAX_BLOB))?;
         let unread = ["bad file", "cannot read object"].iter().any(|p| out.stderr.contains(p));
         if !out.success() && unread && checkout.config.has_promisor() {
             return Err(GitError::Failed {
@@ -81,7 +77,7 @@ impl Git {
                 stderr: format!("missing blob: {path}"),
             });
         }
-        Ok(out.ok()?.stdout)
+        self.lfs_content(checkout, path, out.ok()?.stdout, MAX_BLOB)
     }
 }
 

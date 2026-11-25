@@ -2,11 +2,13 @@
 //! (docs/design/redesign/git.md 6.5).
 
 use std::io::{Read, Seek, SeekFrom};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::checks::{is_commit_id, plain_rev};
-use crate::config::Config;
+use crate::config::{Config, named_file};
+use crate::graph::cut;
 use crate::invocation::Kind;
 use crate::run::{Git, GitError};
 use crate::{RepoRoots, native_path};
@@ -43,7 +45,7 @@ pub enum InProgress {
     Bisect,
 }
 
-/// The newest entry of HEAD's reflog.
+/// An entry of HEAD's reflog.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReflogLine {
     pub before: String,
@@ -53,8 +55,15 @@ pub struct ReflogLine {
 
 /// The largest state file read.
 const MAX_STATE: u64 = 64 << 10;
-/// How much of the end of a reflog is read.
+/// How much of the end of a reflog is read, and how much to find where a rebase began; entries
+/// where it is a table.
 const REFLOG_TAIL: u64 = 64 << 10;
+const REBASE_TAIL: u64 = 2 << 20;
+const REBASE_ENTRIES: u32 = 10_000;
+/// The longest message handed on, in bytes; a longer one is not edited here.
+const MAX_MESSAGE: usize = 64 << 10;
+/// The longest subject handed on, in characters.
+const MAX_SUBJECT: usize = 400;
 /// How long "is it on a remote" may take; unknown counts as yes.
 const PUSHED_LIMIT: Duration = Duration::from_secs(2);
 /// Reflog entries looked through for a replaced commit.
@@ -65,7 +74,7 @@ pub fn short(oid: &str) -> String {
     oid.chars().take(7).collect()
 }
 
-fn small(path: &Path) -> Option<String> {
+pub(crate) fn small(path: &Path) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_STATE {
         return None;
@@ -83,7 +92,7 @@ fn number(path: &Path) -> u32 {
 
 /// The first line of a message that is not a comment.
 fn subject_line(text: &str) -> Option<String> {
-    text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string)
+    text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(|l| cut(l, MAX_SUBJECT))
 }
 
 /// The end of a file, from the start of a line.
@@ -208,7 +217,15 @@ impl Git {
         let at = format!("--points-at={oid}");
         let out = self.run(
             &roots.top_level,
-            &["for-each-ref", "--count=1", "--format=%(refname:short)", &at, "refs/heads", "refs/remotes", "refs/tags"],
+            &[
+                "for-each-ref",
+                "--count=1",
+                "--format=%(refname:lstrip=2)",
+                &at,
+                "refs/heads",
+                "refs/remotes",
+                "refs/tags",
+            ],
             Kind::Read,
         )?;
         let name = out.text();
@@ -217,7 +234,7 @@ impl Git {
 
     fn subject_of(&self, roots: &RepoRoots, oid: &str) -> Result<String, GitError> {
         let out = self.run(&roots.top_level, &["log", "-1", "--format=%s", oid, "--"], Kind::Read)?;
-        Ok(if out.success() { out.text() } else { short(oid) })
+        Ok(if out.success() { cut(&out.text(), MAX_SUBJECT) } else { short(oid) })
     }
 
     /// What to call a detached HEAD: the tag exactly there, else its first digits.
@@ -227,11 +244,20 @@ impl Git {
         Ok(if out.success() && !name.is_empty() { name } else { short(oid) })
     }
 
-    /// The whole message of HEAD.
-    pub fn head_message(&self, dir: &Path) -> Result<String, GitError> {
-        let out = self.read(dir, &["log", "-1", "--no-decorate", "--format=%B", "HEAD", "--"])?;
+    /// The whole message of HEAD; `None` when it is too long to be edited here.
+    pub fn head_message(&self, dir: &Path) -> Result<Option<String>, GitError> {
+        let mut bytes = Vec::new();
+        let spec = self.read_spec(dir, &["log", "-1", "--no-decorate", "--format=%B", "HEAD", "--"]);
+        let out = self.stream(spec, &mut |chunk| {
+            bytes.extend_from_slice(chunk);
+            if bytes.len() > MAX_MESSAGE { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        })?;
+        if bytes.len() > MAX_MESSAGE {
+            return Ok(None);
+        }
+        out.ok()?;
         // Some programs commit Windows line ends.
-        Ok(String::from_utf8_lossy(&out).trim_end().replace("\r\n", "\n"))
+        Ok(Some(String::from_utf8_lossy(&bytes).trim_end().replace("\r\n", "\n")))
     }
 
     /// The branch had `upstream` (a commit) once and left it: it was amended or rebased after a
@@ -279,23 +305,60 @@ impl Git {
 
     /// The newest line of HEAD's reflog.
     pub fn last_reflog(&self, roots: &RepoRoots) -> Result<Option<ReflogLine>, GitError> {
-        if roots.common_dir.join("reftable").is_dir() {
-            let out =
-                self.run(&roots.top_level, &["log", "-g", "-n", "2", "--format=%H%x00%gs", "HEAD", "--"], Kind::Read)?;
-            if !out.success() {
-                return Ok(None);
-            }
-            let text = out.text();
-            let mut lines = text.lines().filter_map(|l| l.split_once('\0'));
-            return Ok(lines.next().map(|(after, message)| ReflogLine {
-                after: after.to_string(),
-                message: message.to_string(),
-                before: lines.next().map_or_else(|| "0".repeat(after.len()), |(id, _)| id.to_string()),
-            }));
-        }
-        let Some(text) = tail(&roots.git_dir.join("logs").join("HEAD"), REFLOG_TAIL) else { return Ok(None) };
-        Ok(text.lines().last().and_then(reflog_line))
+        Ok(self.reflog(roots, REFLOG_TAIL, 2)?.into_iter().next())
     }
+
+    /// The lines of HEAD's reflog, newest first: those in its last `bytes`, or `entries` of them
+    /// where it is a table.
+    fn reflog(&self, roots: &RepoRoots, bytes: u64, entries: u32) -> Result<Vec<ReflogLine>, GitError> {
+        if !roots.common_dir.join("reftable").is_dir() {
+            let text = tail(&roots.git_dir.join("logs").join("HEAD"), bytes).unwrap_or_default();
+            return Ok(text.lines().rev().filter_map(reflog_line).collect());
+        }
+        let count = entries.to_string();
+        let args = ["log", "-g", "-n", &count, "--format=%H%x00%gs", "HEAD", "--"];
+        let out = self.run(&roots.top_level, &args, Kind::Read)?;
+        let text = out.text();
+        let lines: Vec<(&str, &str)> =
+            text.lines().filter(|_| out.success()).filter_map(|l| l.split_once('\0')).collect();
+        let before = |at: usize, after: &str| lines.get(at + 1).map_or("0".repeat(after.len()), |l| l.0.to_string());
+        Ok(lines
+            .iter()
+            .enumerate()
+            .map(|(at, (after, message))| ReflogLine {
+                before: before(at, after),
+                after: (*after).to_string(),
+                message: (*message).to_string(),
+            })
+            .collect())
+    }
+
+    /// The commit HEAD was at before the last operation; a rebase is one, however often it moved
+    /// HEAD.
+    pub fn before_last_move(&self, roots: &RepoRoots) -> Result<Option<String>, GitError> {
+        let lines = self.reflog(roots, REFLOG_TAIL, 2)?;
+        let Some(last) = lines.first() else { return Ok(None) };
+        let began = |lines: &[ReflogLine]| {
+            let start = lines.iter().find(|l| rebase_step(&l.message) == Some("start"));
+            start.map(|l| l.before.clone())
+        };
+        let before = match rebase_step(&last.message) {
+            None => Some(last.before.clone()),
+            Some(_) => match began(&lines) {
+                None => began(&self.reflog(roots, REBASE_TAIL, REBASE_ENTRIES)?),
+                found => found,
+            },
+        };
+        Ok(before.filter(|id| id.bytes().any(|b| b != b'0')))
+    }
+}
+
+/// Which step of a rebase a reflog message names: `pull --rebase origin main (start): …`,
+/// `rebase (pick): …`, `rebase (finish): …`.
+fn rebase_step(message: &str) -> Option<&str> {
+    let head = message.split_once(": ").map_or(message, |(head, _)| head);
+    let (action, step) = head.strip_suffix(')')?.rsplit_once(" (")?;
+    matches!(action.split(' ').next(), Some("rebase" | "pull")).then_some(step)
 }
 
 /// `<before> <after> <who> <time> <zone>\t<message>`.
@@ -337,14 +400,12 @@ pub fn prepared_message(roots: &RepoRoots, config: &Config) -> Option<String> {
 }
 
 /// Where `commit.template` points: a file, resolved as git resolves it (`~`, or from the top
-/// level).
+/// level). Not one that the repository's own settings put on another computer.
 pub fn template_path(roots: &RepoRoots, config: &Config, home: Option<&Path>) -> Option<PathBuf> {
-    let value = config.get("commit.template").filter(|v| !v.is_empty())?;
-    if let Some(rest) = value.strip_prefix("~/") {
-        return home.map(|h| h.join(native_path(rest)));
+    if config.names_far_file("commit.template", &roots.top_level, home) {
+        return None;
     }
-    let path = native_path(value);
-    Some(if path.is_absolute() { path } else { roots.top_level.join(path) })
+    named_file(config.get("commit.template")?, &roots.top_level, home)
 }
 
 /// The text of a template, its comment lines dropped.
@@ -476,7 +537,7 @@ mod tests {
         let first = head(&git, &repo);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         commit_all(&git, &repo, "second\n\nThe body.");
-        assert_eq!(git.head_message(&repo).unwrap(), "second\n\nThe body.");
+        assert_eq!(git.head_message(&repo).unwrap().as_deref(), Some("second\n\nThe body."));
         let line = git.last_reflog(&roots(&git, &repo)).unwrap().unwrap();
         assert_eq!((line.before.as_str(), line.message.as_str()), (first.as_str(), "commit: second"));
         assert_eq!(line.after, head(&git, &repo));
@@ -486,7 +547,7 @@ mod tests {
         // Another program's line ends.
         let crlf = "third\r\n\r\nBody\r\nmore\r\n";
         git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", crlf]);
-        assert_eq!(git.head_message(&repo).unwrap(), "third\n\nBody\nmore");
+        assert_eq!(git.head_message(&repo).unwrap().as_deref(), Some("third\n\nBody\nmore"));
     }
 
     #[test]

@@ -348,6 +348,7 @@ pub struct RepoDetail {
     pub redo_off: Option<UndoOff>,
     /// HEAD is on a remote.
     pub pushed_head: bool,
+    /// HEAD's message, unless there is none or it is too long to be edited here.
     pub head_message: Option<String>,
     /// The message git prepared, or the user's template.
     pub pending_message: Option<String>,
@@ -1209,9 +1210,10 @@ pub enum GitEvent {
     Fetched {
         repo: RepoId,
     },
-    /// The checkout is not watched: read it now and then.
+    /// The checkout is not watched: read it now and then. Without one it is the project's folder:
+    /// repositories that come and go in it are not heard of.
     WatchLost {
-        repo: RepoId,
+        repo: Option<RepoId>,
     },
 }
 

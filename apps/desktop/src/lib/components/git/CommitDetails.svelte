@@ -8,7 +8,7 @@
   import GitBranchPlus from '@lucide/svelte/icons/git-branch-plus';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { gitApi } from '$lib/git/api';
-  import { detailsOf, type CommitDetails, type Repo } from '$lib/git/compat';
+  import { detailsOf, readAgain, type CommitDetails, type Repo } from '$lib/git/compat';
   import { dirName, fileName, fullDate } from '$lib/git/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -41,8 +41,10 @@
     details = null;
     error = null;
     picked = null;
-    void gitApi
-      .gitCommitView(repoId, id)
+    void readAgain(
+      () => gitApi.gitCommitView(repoId, id),
+      () => gone,
+    )
       .then((r) => {
         if (gone) return;
         if (r.status === 'ok') {

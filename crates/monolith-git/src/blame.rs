@@ -2,8 +2,8 @@
 //!
 //! `blame.ignoreRevsFile` counts as git does. Git refuses to blame at all when that file is
 //! missing, and no command line takes the setting back (the list keeps every value); such a
-//! blame runs again over a throwaway git folder that has the repository's objects and index and
-//! the other settings a blame looks at.
+//! blame, and one whose repository names a list on another computer, runs over a throwaway git
+//! folder that has the repository's objects and index and the other settings a blame looks at.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use crate::checkout::Checkout;
 use crate::checks::{is_commit_id, plain_path};
 use crate::config::Config;
+use crate::graph::{MAX_NAME, MAX_SUBJECT, cut};
 use crate::identity::ProcessIdentity;
 use crate::invocation::Kind;
-use crate::run::{Git, GitError, LONG_READ_TIMEOUT, MAX_STDOUT, RunOut, RunSpec};
+use crate::run::{Git, GitError, MAX_STDOUT, RunOut, RunSpec};
 
 /// Lines blamed at most; a longer file answers `truncated`.
 pub const MAX_LINES: usize = 200_000;
@@ -111,12 +112,12 @@ impl Parser {
         }
         let Some(commit) = self.blame.commits.get_mut(self.current as usize) else { return };
         match key {
-            "author" => commit.author = value.to_string(),
+            "author" => commit.author = cut(value, MAX_NAME),
             "author-mail" => {
-                commit.email = value.trim_start_matches('<').trim_end_matches('>').to_string();
+                commit.email = cut(value.trim_start_matches('<').trim_end_matches('>'), MAX_NAME);
             }
             "author-time" => commit.at = value.trim().parse().unwrap_or(0),
-            "summary" => commit.summary = value.trim_end().to_string(),
+            "summary" => commit.summary = cut(value.trim_end(), MAX_SUBJECT),
             _ => {}
         }
     }
@@ -227,25 +228,28 @@ impl Git {
         if !plain_path(path) || rev.is_some_and(|r| !is_commit_id(r)) {
             return Err(GitError::Invalid("not a file of the repository".into()).into());
         }
-        let (out, blame) = self.blame_as(checkout, path, rev, &ProcessIdentity::none())?;
-        if out.stopped || out.success() {
-            return Ok(blame);
+        let home = self.home();
+        if !checkout.config.names_far_file("blame.ignorerevsfile", &checkout.roots.top_level, home.as_deref()) {
+            let (out, blame) = self.blame_as(checkout, path, rev, &ProcessIdentity::none())?;
+            if out.stopped || out.success() {
+                return Ok(blame);
+            }
+            if !list_is_missing(&out.stderr) {
+                return Err(self.refused(checkout, path, rev, &out));
+            }
         }
-        if list_is_missing(&out.stderr) {
-            // Where the blame starts; of the saved file that is the commit below it.
-            let head = match rev {
-                Some(rev) => rev.to_string(),
-                None => match self.run(&checkout.roots.top_level, &["rev-parse", "HEAD"], Kind::Read)? {
-                    out if out.success() => out.text(),
-                    _ => return Err(BlameError::NotTracked),
-                },
-            };
-            let dir = Throwaway::make(checkout, &head)?;
-            let identity = ProcessIdentity { env: dir.environment(checkout), ..ProcessIdentity::none() };
-            let (out, blame) = self.blame_as(checkout, path, rev, &identity)?;
-            return if out.stopped || out.success() { Ok(blame) } else { Err(self.refused(checkout, path, rev, &out)) };
-        }
-        Err(self.refused(checkout, path, rev, &out))
+        // Where the blame starts; of the saved file that is the commit below it.
+        let head = match rev {
+            Some(rev) => rev.to_string(),
+            None => match self.run(&checkout.roots.top_level, &["rev-parse", "HEAD"], Kind::Read)? {
+                out if out.success() => out.text(),
+                _ => return Err(BlameError::NotTracked),
+            },
+        };
+        let dir = Throwaway::make(checkout, &head)?;
+        let identity = ProcessIdentity { env: dir.environment(checkout), ..ProcessIdentity::none() };
+        let (out, blame) = self.blame_as(checkout, path, rev, &identity)?;
+        if out.stopped || out.success() { Ok(blame) } else { Err(self.refused(checkout, path, rev, &out)) }
     }
 
     fn refused(&self, checkout: &Checkout, path: &str, rev: Option<&str>, out: &RunOut) -> BlameError {
@@ -278,7 +282,7 @@ impl Git {
         args.extend(rev);
         args.extend(["--", path]);
         let invocation = self.invocation(&checkout.roots.top_level, &args, Kind::Read, identity);
-        let spec = RunSpec::new(invocation, Kind::Read).limit(LONG_READ_TIMEOUT);
+        let spec = RunSpec::new(invocation, Kind::Read).long();
         let mut parser = Parser::default();
         let out = self.stream(spec, &mut |bytes| parser.feed(bytes))?;
         Ok((out, parser.blame))

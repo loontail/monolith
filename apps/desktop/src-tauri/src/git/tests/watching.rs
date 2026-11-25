@@ -5,10 +5,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::git::lock;
-use crate::git::registry::list;
-use crate::git::views::{FolderState, GitEvent, RepoChange};
+use crate::git::registry::{list, read_for_views};
+use crate::git::views::{BlobSide, DiffSource, FolderState, GitEvent, RepoChange};
 use crate::git::watch::{Sink, unwatch, watch};
+use crate::git::{git_error, lock};
 
 /// What one view was told.
 #[derive(Clone, Default)]
@@ -245,7 +245,7 @@ fn a_state_nobody_looks_at_any_more_is_not_read_on() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     let o = f.open(&id).unwrap();
-    let state = || read::detail_for_view(&f.rt, &f.view, &o, RepoLevel::Full);
+    let state = || read_for_views(&f.view, &o, |o| read::detail(&f.rt, &f.view, o, RepoLevel::Full));
     let first = watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
     f.runs.hold(true);
     std::thread::scope(|s| {
@@ -283,6 +283,92 @@ fn a_state_nobody_looks_at_any_more_is_not_read_on() {
         f.runs.hold(false);
         assert!(read.join().unwrap().is_ok());
     });
+}
+
+/// Waits until one more command than `before` does not end.
+fn held_after(f: &Fixture, before: usize) {
+    held(f, before + 1);
+}
+
+#[test]
+fn every_read_ends_with_the_last_view() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("src/lib.rs", "changed\n");
+    f.commit(&f.repo, "second");
+    f.write("src/lib.rs", "changed again\n");
+    let o = f.open(&id).unwrap();
+    let head = f.head();
+    let (tips, diff) = (vec![head.clone()], DiffSource::Unstaged { path: "src/lib.rs".into(), from: None });
+    let path = "src/lib.rs";
+    type Read<'a> = Box<dyn Fn() -> Option<String> + Sync + 'a>;
+    let reads: [(&str, Read<'_>); 8] = [
+        ("log", Box::new(|| code(read_for_views(&f.view, &o, |o| read::find(o, "x").map_err(git_error))))),
+        ("log", Box::new(|| code(read_for_views(&f.view, &o, |o| read::commit_view(o, &head))))),
+        ("log", Box::new(|| code(read::history(&f.rt, &f.view, &id, path, None, 0)))),
+        ("log", Box::new(|| code(read::graph(&f.rt, &o.for_views(&f.view), &tips, 1, 9, &mut |_| true)))),
+        ("blame", Box::new(|| code(read::blame(&f.rt, &f.view, &id, path, None)))),
+        ("diff", Box::new(|| code(read::file_diff(&f.rt, &f.view, &id, &diff, None)))),
+        ("cat-file", Box::new(|| code(read::blob_bytes(&f.rt, &f.view, &id, &BlobSide::Head { path: path.into() })))),
+        ("for-each-ref", Box::new(|| code(read_for_views(&f.view, &o, |o| read::refs(&f.rt, &f.view, o))))),
+    ];
+    for (at, (command, read)) in reads.iter().enumerate() {
+        let view = watch(&f.rt, &f.view, &f.project.id, Heard::default().sink()).unwrap();
+        f.runs.hold_command(Some(command));
+        let before = f.runs.held();
+        std::thread::scope(|s| {
+            let running = s.spawn(read);
+            held_after(&f, before);
+            unwatch(&f.view, view);
+            assert_eq!(running.join().unwrap().as_deref(), Some("cancelled"), "{at}: {command}");
+        });
+        f.runs.hold_command(None);
+    }
+}
+
+#[test]
+fn a_newer_search_ends_the_older_one_and_a_newer_graph_its_pages() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let o = f.open(&id).unwrap();
+    let tips = vec![f.head()];
+    let find = || code(read::find(&o, "words").map_err(git_error));
+    let page = |skip: u32| code(read::graph(&f.rt, &o, &tips, skip, 9, &mut |_| true));
+    for (older, newer) in
+        [(&find as &(dyn Fn() -> Option<String> + Sync), &find as &(dyn Fn() -> _ + Sync)), (&|| page(1), &|| page(0))]
+    {
+        // The page belongs to a stream from the top.
+        assert_eq!(page(0), None);
+        f.runs.hold_command(Some("log"));
+        let before = f.runs.held();
+        std::thread::scope(|s| {
+            let first = s.spawn(older);
+            held_after(&f, before);
+            let second = s.spawn(newer);
+            assert_eq!(first.join().unwrap().as_deref(), Some("cancelled"));
+            f.runs.hold_command(None);
+            assert_eq!(second.join().unwrap(), None);
+        });
+    }
+}
+
+/// With nothing heard of the folder, the list may miss something: every look is a new one.
+#[test]
+fn a_folder_nobody_can_watch_is_looked_through_every_time() {
+    let Some(f) = fixture() else { return };
+    let gone = f.store_project("gone", &f.tmp.path().join("gone"));
+    for (project, again) in [(&f.project.id, false), (&gone.id, true)] {
+        let heard = Heard::default();
+        watch(&f.rt, &f.view, project, heard.sink()).unwrap();
+        assert!(list(&f.rt, &f.view, project, false).unwrap().scanning);
+        heard.list();
+        let limit = Instant::now() + Duration::from_secs(10);
+        while !registry::idle(&f.view, project) {
+            assert!(Instant::now() < limit);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(list(&f.rt, &f.view, project, false).unwrap().scanning, again, "{project}");
+    }
 }
 
 #[test]

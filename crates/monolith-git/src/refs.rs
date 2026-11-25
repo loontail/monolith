@@ -3,12 +3,15 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::checkout::Checkout;
+use crate::checks::is_commit_id;
 use crate::porcelain::{self, WorktreeEntry};
+use crate::reach;
 use crate::remote_url;
 use crate::run::{Git, GitError};
+use crate::state::small;
 use crate::{RepoRoots, native_path, same_path};
 
 /// Branches whose distance to their upstream is computed; above that nobody reads the arrows.
@@ -116,7 +119,7 @@ pub fn natural(a: &str, b: &str) -> Ordering {
     }
 }
 
-const FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(HEAD)%00%(upstream:short)%00%(worktreepath)%00%(symref)%00%(creatordate:unix)";
+const FORMAT: &str = "--format=%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(HEAD)%00%(upstream:lstrip=2)%00%(worktreepath)%00%(symref)%00%(creatordate:unix)";
 const FIELDS: usize = 10;
 const TRACK_FORMAT: &str = "--format=%(refname)%00%(upstream:track,nobracket)";
 
@@ -241,6 +244,44 @@ fn parse_stashes(bytes: &[u8]) -> Vec<Stash> {
         .collect()
 }
 
+/// A linked worktree as the repository keeps it.
+struct Linked {
+    admin: PathBuf,
+    /// Its `.git` file, when that can be read.
+    dot_git: Option<PathBuf>,
+}
+
+fn linked_worktrees(common: &Path) -> Vec<Linked> {
+    let Ok(entries) = std::fs::read_dir(common.join("worktrees")) else { return Vec::new() };
+    let mut out: Vec<Linked> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let admin = entry.path();
+            let file = admin.join("gitdir");
+            let dot_git = small(&file).map(|text| admin.join(native_path(text.trim())));
+            (dot_git.is_some() || file.exists()).then_some(Linked { admin, dot_git })
+        })
+        .collect();
+    out.sort_by(|a, b| a.admin.cmp(&b.admin));
+    out
+}
+
+/// Where the files of the main checkout are, when it is known. Git names the git folder where
+/// that is not the folder's `.git` (a submodule, a separate git folder).
+fn main_folder(checkout: &Checkout) -> Option<PathBuf> {
+    let roots = &checkout.roots;
+    if same_path(&roots.git_dir, &roots.common_dir) {
+        return Some(roots.top_level.clone());
+    }
+    // A linked worktree: the setting is the main checkout's.
+    if let Some(set) = checkout.config.get("core.worktree") {
+        let folder = roots.common_dir.join(native_path(set));
+        return reach::follow(&folder, &roots.common_dir).filter(|f| f.is_dir());
+    }
+    let is_dot_git = roots.common_dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case(".git"));
+    roots.common_dir.parent().filter(|_| is_dot_git).map(Path::to_path_buf)
+}
+
 impl Git {
     /// Local branches, remote branches and tags, sorted as shown.
     pub fn refs_read(&self, checkout: &Checkout) -> Result<RefsRead, GitError> {
@@ -279,12 +320,62 @@ impl Git {
     /// not asked.
     pub fn worktree_list(&self, checkout: &Checkout) -> Result<Vec<WorktreeEntry>, GitError> {
         let roots = &checkout.roots;
-        let linked = std::fs::read_dir(roots.common_dir.join("worktrees")).is_ok_and(|mut d| d.next().is_some());
-        if !linked && same_path(&roots.git_dir, &roots.common_dir) {
+        let own = same_path(&roots.git_dir, &roots.common_dir);
+        let linked = linked_worktrees(&roots.common_dir);
+        if linked.is_empty() && own {
             return Ok(vec![WorktreeEntry { path: roots.top_level.clone(), ..WorktreeEntry::default() }]);
         }
-        let out = self.read(&roots.top_level, &["worktree", "list", "--porcelain", "-z"])?;
-        Ok(porcelain::worktree_list(&out))
+        // Git looks whether each one's folder is there.
+        let near = |l: &Linked| l.dot_git.as_ref().is_some_and(|f| reach::follow(f, &roots.common_dir).is_some());
+        let mut list = if !linked.iter().all(near) {
+            self.worktrees_by_hand(checkout, &linked)?
+        } else {
+            let out = self.read(&roots.top_level, &["worktree", "list", "--porcelain", "-z"])?;
+            porcelain::worktree_list(&out)
+        };
+        if let Some(main) = list.first_mut().filter(|w| !w.bare) {
+            match main_folder(checkout) {
+                Some(folder) => main.path = folder,
+                // Nothing says where its files are.
+                None => main.bare = same_path(&main.path, &roots.common_dir),
+            }
+        }
+        Ok(list)
+    }
+
+    /// The same without git, which would look for folders on other computers: those count as
+    /// gone.
+    fn worktrees_by_hand(&self, checkout: &Checkout, linked: &[Linked]) -> Result<Vec<WorktreeEntry>, GitError> {
+        let (top, common) = (&checkout.roots.top_level, &checkout.roots.common_dir);
+        let entry = |path: &Path, admin: &Path| -> Result<WorktreeEntry, GitError> {
+            let head = small(&admin.join("HEAD")).unwrap_or_default();
+            let branch = head.trim().strip_prefix("ref: refs/heads/").map(str::to_string);
+            let commit = match &branch {
+                Some(name) => self.commit_of(top, &format!("refs/heads/{name}"))?,
+                None => Some(head.trim().to_string()).filter(|id| is_commit_id(id)),
+            };
+            Ok(WorktreeEntry {
+                path: path.to_path_buf(),
+                head: commit,
+                detached: branch.is_none(),
+                branch,
+                ..WorktreeEntry::default()
+            })
+        };
+        let bare = checkout.config.bool("core.bare") == Some(true);
+        let main = if bare { common } else { common.parent().unwrap_or(common) };
+        let mut out = vec![WorktreeEntry { bare, ..entry(main, common)? }];
+        for l in linked {
+            let Some(dot_git) = &l.dot_git else { continue };
+            let mut w = entry(dot_git.parent().unwrap_or(dot_git), &l.admin)?;
+            w.locked = small(&l.admin.join("locked")).map(|reason| reason.trim().to_string());
+            w.prunable = match reach::follow(dot_git, common) {
+                None => Some("its folder is on another computer".into()),
+                Some(file) => (!file.exists()).then(|| "its folder is gone".into()),
+            };
+            out.push(w);
+        }
+        Ok(out)
     }
 
     /// The stash, newest first. Without a stash git is not asked.
@@ -406,6 +497,67 @@ mod tests {
             assert_eq!(list.len(), 2, "{dir:?}");
             assert!(same_path(&list[0].path, &repo) && same_path(&list[1].path, &wt));
         }
+    }
+
+    /// A submodule's git folder is in its superproject's, and git names that as the checkout.
+    #[test]
+    fn the_main_checkout_is_where_its_files_are() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = init_repo(&git, &tmp.path().join("lib"));
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let url = lib.display().to_string();
+        git_ok(&git, &repo, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &url, "vendor/lib"]);
+        let sub = repo.join("vendor").join("lib");
+        let apart = tmp.path().join("apart");
+        let git_dir = tmp.path().join("git folder").display().to_string();
+        git_ok(&git, tmp.path(), &["init", "-q", "-b", "main", "--separate-git-dir", &git_dir, "apart"]);
+        std::fs::write(apart.join("a.txt"), "a\n").unwrap();
+        commit_all(&git, &apart, "apart");
+        for (name, dir) in [("sub", &sub), ("apart", &apart)] {
+            let list = git.worktrees(dir).unwrap();
+            assert!(list.len() == 1 && same_path(&list[0].path, dir), "{name}: {list:?}");
+            let wt = tmp.path().join(format!("{name}-linked"));
+            git_ok(&git, dir, &["worktree", "add", "-q", "-b", "side", &wt.display().to_string()]);
+            let list = git.worktrees(dir).unwrap();
+            assert!(same_path(&list[0].path, dir) && !list[0].bare, "{name}: {list:?}");
+            assert!(same_path(&list[1].path, &wt), "{name}");
+            // From the linked one: where the repository says, or unknown.
+            let first = git.worktrees(&wt).unwrap().remove(0);
+            assert_eq!((same_path(&first.path, dir), first.bare), (name == "sub", name == "apart"), "{first:?}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_worktree_on_another_computer_is_listed_without_looking_there() {
+        let Some((git, runs)) = counting() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let wt = tmp.path().join("wt");
+        git_ok(&git, &repo, &["worktree", "add", "-q", "-b", "side", &wt.display().to_string()]);
+        git_ok(&git, &repo, &["worktree", "lock", "--reason", "usb", &wt.display().to_string()]);
+        let far = repo.join(".git").join("worktrees").join("far");
+        std::fs::create_dir_all(&far).unwrap();
+        let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
+        std::fs::write(far.join("HEAD"), format!("{head}\n")).unwrap();
+        std::fs::write(far.join("commondir"), "../..\n").unwrap();
+        std::fs::write(far.join("gitdir"), "//192.0.2.50/share/far/.git\n").unwrap();
+        runs.take();
+        let list = git.worktrees(&repo).unwrap();
+        assert!(runs.take().iter().all(|run| !run.contains("worktree")), "git would look there");
+        assert_eq!(list.len(), 3);
+        // A link nobody reads whole is none.
+        let long = format!("//192.0.2.51/share/far/.git{}", "\n".repeat(100_000));
+        std::fs::write(far.join("gitdir"), long).unwrap();
+        assert_eq!(git.worktrees(&repo).unwrap().len(), 2);
+        assert!(runs.take().iter().all(|run| !run.contains("worktree")));
+        assert!(same_path(&list[0].path, &repo) && list[0].branch.as_deref() == Some("main"));
+        assert_eq!(list[0].head.as_ref(), Some(&head));
+        let of = |end: &str| list.iter().find(|w| w.path.ends_with(end)).unwrap();
+        assert!(of("far").prunable.is_some() && of("far").detached && of("far").head.as_ref() == Some(&head));
+        assert_eq!((of("wt").branch.as_deref(), of("wt").locked.as_deref()), (Some("side"), Some("usb")));
+        assert_eq!((&of("wt").prunable, of("wt").head.as_ref()), (&None, Some(&head)));
     }
 
     #[test]

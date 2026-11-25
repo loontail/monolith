@@ -11,6 +11,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::checkout::Probe;
 use crate::checks::{is_commit_id, plain_path};
 use crate::invocation::Kind;
 use crate::locks;
@@ -64,6 +65,12 @@ impl WriteOp {
         }
     }
 
+    /// It holds the locks it takes until it is done, so those a stopped one leaves are its own. A
+    /// commit of the index lets go of it before its hooks run.
+    pub fn own_locks(self) -> bool {
+        !matches!(self, WriteOp::Commit | WriteOp::Amend)
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             WriteOp::Stage => "stage",
@@ -85,6 +92,11 @@ impl Git {
     /// resolved; on Windows git also runs `<name>.exe`).
     pub fn hooks_present(&self, dir: &Path, names: &[&str]) -> Result<(std::path::PathBuf, Vec<HookFile>), GitError> {
         let hooks = self.git_path(dir, "hooks")?;
+        if let Probe::Checkout(c) = self.probe(dir)?
+            && c.config.names_far_file("core.hookspath", &c.roots.top_level, self.home().as_deref())
+        {
+            return Err(GitError::Invalid("the repository's hooks are on another computer".into()));
+        }
         let mut found = Vec::new();
         for name in names {
             let mut candidates = vec![hooks.join(name)];
@@ -126,9 +138,24 @@ impl Git {
         for chunk in paths.chunks(256) {
             let mut args = os(&["--literal-pathspecs", "add", "-A", "--"]);
             args.extend(chunk.iter().map(OsString::from));
-            locks::retry(|| self.write_as(dir, &args, None, run))?;
+            locks::retry(|| self.write(dir, &args, None, run))?;
         }
         Ok(())
+    }
+
+    /// Stages the removal of files whose names are folders now (`add` would take what is in the
+    /// folders).
+    pub fn stage_removed(
+        &self,
+        dir: &Path,
+        paths: &[String],
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
+        check_paths(paths)?;
+        let input: Vec<u8> = paths.iter().flat_map(|p| p.bytes().chain(std::iter::once(0))).collect();
+        let args = ["update-index", "--force-remove", "-z", "--stdin"];
+        locks::retry(|| self.write(dir, &args, Some(&input), run))
     }
 
     /// Unstages files: the index takes HEAD's version back (`restore --staged`), or, before
@@ -149,7 +176,7 @@ impl Git {
                 os(&["--literal-pathspecs", "restore", "--staged", "--"])
             };
             args.extend(chunk.iter().map(OsString::from));
-            locks::retry(|| self.write_as(dir, &args, None, run))?;
+            locks::retry(|| self.write(dir, &args, None, run))?;
         }
         Ok(())
     }
@@ -175,7 +202,7 @@ impl Git {
             args.push("--amend".into());
         }
         args.extend(os(&["-F", "-"]));
-        locks::retry(|| self.write_as(dir, &args, Some(message.as_bytes()), run))?;
+        locks::retry(|| self.write(dir, &args, Some(message.as_bytes()), run))?;
         let head = self.read(dir, &["rev-parse", "HEAD"])?;
         Ok(String::from_utf8_lossy(&head).trim().to_string())
     }
@@ -191,7 +218,7 @@ impl Git {
         if !self.branch_exists(dir, branch)? || branch.starts_with('-') {
             return Err(GitError::Invalid(format!("no local branch {branch:?}")));
         }
-        locks::retry(|| self.write_as(dir, &["switch", "--no-guess", "--quiet", branch], None, run))
+        locks::retry(|| self.write(dir, &["switch", "--no-guess", "--quiet", branch], None, run))
     }
 
     /// Creates branch `name` at `start` (a commit id), and switches to it when asked.
@@ -219,7 +246,7 @@ impl Git {
         } else {
             os(&["branch", "--no-track", name, start])
         };
-        locks::retry(|| self.write_as(dir, &args, None, run))
+        locks::retry(|| self.write(dir, &args, None, run))
     }
 
     /// The folder git keeps a worktree's or the main checkout's index in (`--absolute-git-dir`).

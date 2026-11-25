@@ -1,6 +1,8 @@
 //! Remote addresses: their parts, what may be shown of them, the host's kind and web page, and
 //! where git really goes after the `insteadOf` rules. Pure; nothing here reaches a host.
 
+use std::collections::HashMap;
+
 use monolith_core::{HostKind, RemoteProtocol};
 
 use crate::config::{Config, ConfigEntry};
@@ -268,20 +270,37 @@ fn effective(config: &Config, url: &str) -> Effective {
     rewrite(config, "insteadof", url).unwrap_or(Effective { url: url.to_string(), by_repository: false })
 }
 
+/// Remotes listed at most.
+pub const MAX_REMOTES: usize = 200;
+
 /// The remotes that have an address, in the order the settings name them.
 pub fn remotes(config: &Config) -> Vec<Remote> {
+    // The first address of each counts.
+    let mut addresses: HashMap<(&str, bool), &str> = HashMap::new();
+    for e in config.entries() {
+        let Some((section, rest)) = e.key.split_once('.') else { continue };
+        let Some((name, last)) = rest.rsplit_once('.') else { continue };
+        let push = last.eq_ignore_ascii_case("pushurl");
+        if section.eq_ignore_ascii_case("remote")
+            && (push || last.eq_ignore_ascii_case("url"))
+            && let Some(value) = e.value.as_deref()
+        {
+            addresses.entry((name, push)).or_insert(value);
+        }
+    }
     config
         .subsections("remote")
         .into_iter()
         .filter_map(|name| {
-            let url = config.all(&format!("remote.{name}.url")).next()?.to_string();
-            let push_url = config.all(&format!("remote.{name}.pushurl")).next().map(str::to_string);
+            let url = (*addresses.get(&(name.as_str(), false))?).to_string();
+            let push_url = addresses.get(&(name.as_str(), true)).map(|url| (*url).to_string());
             let push = match &push_url {
                 Some(p) => effective(config, p),
                 None => rewrite(config, "pushinsteadof", &url).unwrap_or_else(|| effective(config, &url)),
             };
             Some(Remote { fetch: effective(config, &url), name, url, push_url, push })
         })
+        .take(MAX_REMOTES)
         .collect()
 }
 

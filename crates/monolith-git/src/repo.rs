@@ -7,8 +7,8 @@ use crate::checkout::Probe;
 use crate::checks::{plain_ref_name, plain_rev};
 use crate::invocation::Kind;
 use crate::porcelain::{self, Branch, Status, WorktreeEntry};
-use crate::run::{Git, GitError, HookConsent};
-use crate::{ADD_HOOKS, HookFile, RepoRoots, Unpushed, native_path};
+use crate::run::{Git, GitError, HookConsent, WriteRun};
+use crate::{ADD_HOOKS, HookFile, RepoRoots, Unpushed, native_path, same_folder};
 
 fn text(bytes: Vec<u8>) -> String {
     String::from_utf8_lossy(&bytes).trim_end_matches(['\r', '\n']).to_string()
@@ -28,10 +28,12 @@ impl Git {
         })
     }
 
-    /// The branch checked out in `dir`, `None` when HEAD is detached.
+    /// The branch checked out in `dir`, `None` when HEAD is detached. Its whole name: git shortens
+    /// one a tag has too to `heads/<name>`.
     pub fn current_branch(&self, dir: &Path) -> Result<Option<String>, GitError> {
-        let out = self.run(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"], Kind::Read)?;
-        Ok(out.success().then(|| text(out.stdout)).filter(|b| !b.is_empty()))
+        let out = self.run(dir, &["symbolic-ref", "--quiet", "HEAD"], Kind::Read)?;
+        let name = out.text();
+        Ok(name.strip_prefix("refs/heads/").filter(|b| out.success() && !b.is_empty()).map(str::to_string))
     }
 
     /// The local branches (`refs/heads`).
@@ -59,8 +61,7 @@ impl Git {
 
     /// Every worktree of the repository `dir` belongs to (the main one first).
     pub fn worktrees(&self, dir: &Path) -> Result<Vec<WorktreeEntry>, GitError> {
-        let out = self.read(dir, &["worktree", "list", "--porcelain", "-z"])?;
-        Ok(porcelain::worktree_list(&out))
+        self.worktree_list(self.checkout(dir)?.as_ref())
     }
 
     /// An absolute path inside the repository's git folders (`--git-path`): `hooks` honours
@@ -83,26 +84,19 @@ impl Git {
     /// The hooks folder and the [`ADD_HOOKS`] present in it: what `worktree add` would run.
     /// On Windows git also runs `<name>.exe`.
     pub fn hooks_for_add(&self, dir: &Path) -> Result<(PathBuf, Vec<HookFile>), GitError> {
-        let hooks = self.git_path(dir, "hooks")?;
-        let mut found = Vec::new();
-        for name in ADD_HOOKS {
-            let mut candidates = vec![hooks.join(name)];
-            if cfg!(windows) {
-                candidates.push(hooks.join(format!("{name}.exe")));
-            }
-            if let Some(path) = candidates.into_iter().find(|p| p.is_file()) {
-                found.push(HookFile { name: (*name).to_string(), path });
-            }
-        }
-        Ok((hooks, found))
+        self.hooks_present(dir, ADD_HOOKS)
     }
 
     /// The changed and untracked files of `dir`. Work in submodules is not among them
     /// ([`Git::submodules_with_work`]).
     pub fn status(&self, dir: &Path) -> Result<Status, GitError> {
-        let out =
-            self.read(dir, &["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty"])?;
-        porcelain::status_v2(&out).map_err(|d| parse_err("status", d))
+        let far = self.far_inside(dir)?;
+        let mut args = vec!["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty"];
+        args.extend(far.iter().map(String::as_str));
+        let out = self.read(dir, &args)?;
+        let mut status = porcelain::status_v2(&out).map_err(|d| parse_err("status", d))?;
+        self.settle_lfs(dir, &mut status)?;
+        Ok(status)
     }
 
     /// Commits reachable from `head` but not from `base`.
@@ -146,7 +140,10 @@ impl Git {
     /// (`ls-files --others --ignored --exclude-from`), relative with forward slashes.
     pub fn untracked_matching(&self, root: &Path, patterns_file: &Path) -> Result<Vec<String>, GitError> {
         let arg = format!("--exclude-from={}", patterns_file.display());
-        let out = self.read(root, &["ls-files", "-z", "--others", "--ignored", &arg])?;
+        let far = self.far_inside(root)?;
+        let mut args = vec!["ls-files", "-z", "--others", "--ignored", &arg];
+        args.extend(far.iter().map(String::as_str));
+        let out = self.read(root, &args)?;
         Ok(porcelain::nul_paths(&out))
     }
 
@@ -174,6 +171,7 @@ impl Git {
         branch: &str,
         commit: &str,
         _consent: &HookConsent,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         if !plain_rev(branch) || !plain_rev(commit) || !path.is_absolute() {
             return Err(GitError::Invalid("worktree add needs a branch, a commit and an absolute path".into()));
@@ -187,7 +185,7 @@ impl Git {
             path.as_os_str().to_os_string(),
             commit.into(),
         ];
-        self.write(repo, &args)
+        self.write(repo, &args, None, run)
     }
 
     /// `git worktree add <path> <branch>` in `repo`: makes the worktree on an existing local
@@ -198,13 +196,39 @@ impl Git {
         path: &Path,
         branch: &str,
         _consent: &HookConsent,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         if !plain_rev(branch) || !path.is_absolute() || !self.branch_exists(repo, branch)? {
             return Err(GitError::Invalid(format!("no local branch {branch:?}")));
         }
         let args: [OsString; 5] =
             ["worktree".into(), "add".into(), "--".into(), path.as_os_str().to_os_string(), branch.into()];
-        self.write(repo, &args)
+        self.write(repo, &args, None, run)
+    }
+
+    /// Takes back what a stopped [`Git::worktree_add`] left: the half-made worktree, which git
+    /// keeps locked, and the branch when it was made for it (`made_at`, its commit).
+    pub fn worktree_undo_add(
+        &self,
+        repo: &Path,
+        path: &Path,
+        made: Option<(&str, &str)>,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
+        let listed = self.worktrees(repo)?.iter().any(|w| same_folder(&w.path, path));
+        if listed && path.exists() {
+            let args = ["worktree", "remove", "--force", "--force", "--"].map(OsString::from);
+            let args: Vec<OsString> = args.into_iter().chain([path.as_os_str().to_os_string()]).collect();
+            self.write(repo, &args, None, run)?;
+        }
+        if let Some((branch, commit)) = made
+            && self.branch_exists(repo, branch)?
+        {
+            // Only while it is where it was made.
+            let name = format!("refs/heads/{branch}");
+            self.write(repo, &["update-ref", "-d", &name, commit], None, run)?;
+        }
+        Ok(())
     }
 
     /// Commits of `dir`'s HEAD that no branch, tag or remote has: they go with the worktree.
@@ -216,14 +240,14 @@ impl Git {
     /// `git worktree remove [--force] <path>` in `repo`. The caller ran the removal checks
     /// first and removed the links inside ([`crate::links::remove_links`]); `force` only
     /// after that removed tracked links (git would see them as deleted files).
-    pub fn worktree_remove(&self, repo: &Path, path: &Path, force: bool) -> Result<(), GitError> {
+    pub fn worktree_remove(&self, repo: &Path, path: &Path, force: bool, run: &WriteRun<'_>) -> Result<(), GitError> {
         let mut args: Vec<OsString> = vec!["worktree".into(), "remove".into()];
         if force {
             args.push("--force".into());
         }
         args.push("--".into());
         args.push(path.as_os_str().to_os_string());
-        self.write(repo, &args)
+        self.write(repo, &args, None, run)
     }
 
     /// The branch a new repository in `dir` starts on: `init.defaultBranch`, else `main`.
@@ -234,15 +258,15 @@ impl Git {
     }
 
     /// `git init` in `dir`, on the user's click. A template's hooks are the user's own.
-    pub fn init(&self, dir: &Path) -> Result<(), GitError> {
+    pub fn init(&self, dir: &Path, run: &WriteRun<'_>) -> Result<(), GitError> {
         let branch = self.first_branch(dir)?;
-        self.write(dir, &["init", "-q", "-b", &branch])
+        self.write(dir, &["init", "-q", "-b", &branch], None, run)
     }
 
     /// `git worktree prune`: forgets worktrees whose folder is gone (after a removal that
     /// deleted the folder but failed before git's own bookkeeping).
-    pub fn worktree_prune(&self, repo: &Path) -> Result<(), GitError> {
-        self.write(repo, &["worktree", "prune"])
+    pub fn worktree_prune(&self, repo: &Path, run: &WriteRun<'_>) -> Result<(), GitError> {
+        self.write(repo, &["worktree", "prune"], None, run)
     }
 }
 
@@ -251,7 +275,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use crate::testing::{commit_all, git, init_repo};
+    use crate::testing::{commit_all, git, git_ok, go, init_repo};
 
     #[test]
     fn reads_a_repository_and_makes_and_removes_a_worktree() {
@@ -271,7 +295,8 @@ mod tests {
         assert!(git.commit_of(&repo, "--output=x").is_err());
 
         let wt = tmp.path().join("wt").join("cedar-3f2");
-        git.worktree_add(&repo, &wt, "monolith/cedar-3f2", &head, &HookConsent::after_trust_and_click()).unwrap();
+        let consent = HookConsent::after_trust_and_click();
+        git.worktree_add(&repo, &wt, "monolith/cedar-3f2", &head, &consent, &go().run()).unwrap();
         assert!(wt.join("src").join("lib.rs").is_file());
         assert!(git.branch_exists(&repo, "monolith/cedar-3f2").unwrap());
         let list = git.worktrees(&repo).unwrap();
@@ -292,10 +317,55 @@ mod tests {
         let up = git.unpushed(&wt, Some(&head)).unwrap();
         assert_eq!((up.count, up.no_remote, up.upstream), (1, true, None));
 
-        git.worktree_remove(&repo, &wt, false).unwrap();
+        git.worktree_remove(&repo, &wt, false, &go().run()).unwrap();
         assert!(!wt.exists());
         assert_eq!(git.worktrees(&repo).unwrap().len(), 1);
         assert!(git.branch_exists(&repo, "monolith/cedar-3f2").unwrap(), "the branch stays");
+    }
+
+    #[test]
+    fn a_branch_is_called_by_its_whole_name_also_where_a_tag_has_it_too() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["tag", "v1"]);
+        git_ok(&git, &repo, &["switch", "-q", "-c", "v1"]);
+        std::fs::write(repo.join("x.txt"), "x\n").unwrap();
+        commit_all(&git, &repo, "on the branch");
+        git_ok(&git, &repo, &["branch", "-q", "other", "refs/heads/v1"]);
+        git_ok(&git, &repo, &["config", "branch.other.remote", "."]);
+        git_ok(&git, &repo, &["config", "branch.other.merge", "refs/heads/v1"]);
+        assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("v1"));
+        let branches = git.branches(&repo).unwrap();
+        let names: Vec<_> = branches.iter().map(|b| (b.name.as_str(), b.upstream.as_deref())).collect();
+        assert_eq!(names, [("main", None), ("other", Some("v1")), ("v1", None)]);
+        let refs = git.refs_read(&git.checkout(&repo).unwrap()).unwrap();
+        assert!(refs.locals.iter().any(|b| b.name == "other" && b.upstream.as_deref() == Some("v1")));
+        git_ok(&git, &repo, &["switch", "-q", "--detach"]);
+        assert_eq!(git.current_branch(&repo).unwrap(), None);
+    }
+
+    #[test]
+    fn a_stopped_add_is_taken_back_with_its_branch() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
+        let wt = tmp.path().join("wt");
+        let consent = HookConsent::none_present();
+        git.worktree_add(&repo, &wt, "half", &head, &consent, &go().run()).unwrap();
+        // As git leaves one it did not finish.
+        git_ok(&git, &repo, &["worktree", "lock", "--reason", "initializing", &wt.display().to_string()]);
+        git.worktree_undo_add(&repo, &wt, Some(("half", &head)), &go().run()).unwrap();
+        assert!(!wt.exists() && git.worktrees(&repo).unwrap().len() == 1);
+        assert!(!git.branch_exists(&repo, "half").unwrap());
+        // Nothing was made; or the branch has moved on.
+        git.worktree_undo_add(&repo, &wt, Some(("half", &head)), &go().run()).unwrap();
+        git_ok(&git, &repo, &["switch", "-q", "-c", "half"]);
+        std::fs::write(repo.join("x.txt"), "x\n").unwrap();
+        commit_all(&git, &repo, "work");
+        assert!(git.worktree_undo_add(&repo, &wt, Some(("half", &head)), &go().run()).is_err());
+        assert!(git.branch_exists(&repo, "half").unwrap());
     }
 
     #[test]
@@ -305,7 +375,7 @@ mod tests {
         let dir = tmp.path().join("new");
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(git.first_branch(&dir).unwrap(), "main");
-        git.init(&dir).unwrap();
+        git.init(&dir, &go().run()).unwrap();
         assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("main"));
         let other = crate::testing::with_env(&[
             ("GIT_CONFIG_COUNT", "1"),
@@ -315,7 +385,7 @@ mod tests {
         .unwrap();
         let dir = tmp.path().join("other");
         std::fs::create_dir_all(&dir).unwrap();
-        other.init(&dir).unwrap();
+        other.init(&dir, &go().run()).unwrap();
         assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("trunk"));
     }
 

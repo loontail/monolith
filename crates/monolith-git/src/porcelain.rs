@@ -72,6 +72,8 @@ pub struct FileChange {
     pub index: Option<String>,
     /// The entry is a submodule.
     pub submodule: Option<SubmoduleState>,
+    /// Git LFS keeps its content ([`crate::lfs`]).
+    pub lfs: bool,
 }
 
 /// A submodule entry of `status --porcelain=v2`.
@@ -154,6 +156,7 @@ fn change(code: &str, path: &str, from: Option<String>, sub: &str, objects: Opti
         head: objects.map(|(h, _)| h.to_string()),
         index: objects.map(|(_, i)| i.to_string()),
         submodule: submodule(sub, path),
+        lfs: false,
     }
 }
 
@@ -168,7 +171,7 @@ pub struct Branch {
 }
 
 /// The `for-each-ref` format [`branches`] parses.
-pub const BRANCH_FORMAT: &str = "--format=%(refname:short)%00%(objectname)%00%(upstream:short)%00%(HEAD)";
+pub const BRANCH_FORMAT: &str = "--format=%(refname:lstrip=2)%00%(objectname)%00%(upstream:lstrip=2)%00%(HEAD)";
 
 /// `git for-each-ref` with [`BRANCH_FORMAT`] over `refs/heads`: one line per branch.
 pub fn branches(bytes: &[u8]) -> Vec<Branch> {
@@ -207,11 +210,11 @@ pub struct BranchHeader {
     pub stashes: u32,
 }
 
-/// Reads the header lines of `status --porcelain=v2 -z --branch --show-stash`; other entries
-/// are ignored ([`status_v2`] reads those).
+/// Reads the header lines of `status --porcelain=v2 -z --branch --show-stash`. They come first:
+/// what looks like one behind an entry is a file's name ([`status_v2`] reads those).
 pub fn branch_header(bytes: &[u8]) -> BranchHeader {
     let mut out = BranchHeader::default();
-    for field in bytes.split(|b| *b == 0) {
+    for field in bytes.split(|b| *b == 0).take_while(|f| f.starts_with(b"# ")) {
         let text = String::from_utf8_lossy(field);
         if let Some(n) = text.strip_prefix("# stash ") {
             out.stashes = n.trim().parse().unwrap_or(0);
@@ -368,6 +371,13 @@ u UU N... 100644 100644 100644 100644 ffff ffff ffff conflict.txt\0\
         assert_eq!(status_v2(raw).unwrap().changed.len(), 1);
         let h = branch_header(b"# branch.oid (initial)\0# branch.head (detached)\0");
         assert_eq!(h, BranchHeader::default());
+        // The old names of renamed files.
+        let raw = b"# branch.oid 1111\0# branch.head main\0\
+2 R. N... 100644 100644 100644 cccc cccc R100 plain.txt\0# branch.oid zzz\0\
+2 R. N... 100644 100644 100644 cccc cccc R100 other.txt\0# stash 7\0";
+        let h = branch_header(raw);
+        assert_eq!((h.oid.as_deref(), h.head.as_deref(), h.stashes), (Some("1111"), Some("main"), 0));
+        assert_eq!(status_v2(raw).unwrap().changed[0].from.as_deref(), Some("# branch.oid zzz"));
     }
 
     #[test]

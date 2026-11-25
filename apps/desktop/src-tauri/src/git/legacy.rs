@@ -8,20 +8,24 @@
 //! - Files that hold an AI sign-in, and files in the places the guard denies, are never staged
 //!   or committed (hard constraint 2).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::structured::UserAction;
-use monolith_core::{Project, WorktreeId};
+use monolith_core::{Project, Worktree, WorktreeId};
 use monolith_git::checks::plain_path;
-use monolith_git::{GitError, HookConsent, ProcessUse, WriteOp, WriteRun, discover, native_path, path_within};
+use monolith_git::links::{EntryKind, kind_of};
+use monolith_git::{
+    GitError, HookConsent, ProcessUse, WriteOp, WriteRun, discover, folder_within, native_path, same_folder,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::read::{detail, stageable};
 use super::registry::{GitView, Opened, RepoEntry};
-use super::state::Class;
+use super::state::{Class, Op};
 use super::views::{RepoDetail, RepoLevel};
 use super::{blocking, git_error, invalid, project_of, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -105,39 +109,62 @@ pub struct CommitDone {
     pub detail: RepoDetail,
 }
 
-/// Whose trust covers the repository's hooks, and that project.
-fn trust_scope(rt: &Runtime, entry: &RepoEntry) -> Result<(TrustScope, Project), CommandError> {
-    let mut outside = None;
-    for id in entry.projects() {
-        let Ok(project) = project_of(rt, &id) else { continue };
-        if entry.worktree().is_some() {
-            return Ok((TrustScope::Worktree, project));
-        }
-        let folder = normalize_cwd(&project.path).unwrap_or_else(|_| project.path.clone());
-        if path_within(&entry.path, &folder) || path_within(&folder, &entry.path) {
-            return Ok((TrustScope::Project, project));
-        }
-        outside = Some(project);
+/// A project (or its worktree) whose trust counts.
+type Cover = (Project, Option<Worktree>);
+
+/// How far a project's folder is from a checkout: the same, the nearest one around it, then the
+/// nearest one in it. `None` when neither holds the other.
+fn distance(checkout: &Path, folder: &Path) -> Option<(u8, usize)> {
+    let parts = |p: &Path| p.components().count();
+    let apart = parts(checkout).abs_diff(parts(folder));
+    if same_folder(checkout, folder) {
+        Some((0, 0))
+    } else if folder_within(checkout, folder) {
+        Some((1, apart))
+    } else {
+        folder_within(folder, checkout).then_some((2, apart))
     }
-    outside
-        .map(|project| (TrustScope::Outside, project))
-        .ok_or_else(|| CommandError::not_found("no project lists this repository"))
 }
 
+/// Whose trust covers the repository's hooks: a Monolith worktree's own, else that of any project
+/// around or in the checkout (several may share it), the closest first.
+fn covering(rt: &Runtime, entry: &RepoEntry) -> Result<(TrustScope, Vec<Cover>), CommandError> {
+    if let Some(id) = entry.worktree() {
+        let row = rt.db()?.get_worktree(&id)?.ok_or_else(|| CommandError::not_found(format!("no worktree {id}")))?;
+        return Ok((TrustScope::Worktree, vec![(project_of(rt, &row.project_id)?, Some(row))]));
+    }
+    let projects: Vec<Project> = entry.projects().iter().filter_map(|id| project_of(rt, id).ok()).collect();
+    if projects.is_empty() {
+        return Err(CommandError::not_found("no project lists this repository"));
+    }
+    let mut near: Vec<((u8, usize), Project)> = projects
+        .into_iter()
+        .filter_map(|p| {
+            let folder = normalize_cwd(&p.path).unwrap_or_else(|_| p.path.clone());
+            Some((distance(&entry.path, &folder)?, p))
+        })
+        .collect();
+    near.sort_by_key(|(distance, _)| *distance);
+    let scope = if near.is_empty() { TrustScope::Outside } else { TrustScope::Project };
+    Ok((scope, near.into_iter().map(|(_, project)| (project, None)).collect()))
+}
+
+/// What covers the checkout is trusted; why not otherwise.
 fn require_trust(rt: &Runtime, entry: &RepoEntry) -> Result<(), CommandError> {
-    let (scope, project) = trust_scope(rt, entry)?;
-    match scope {
-        TrustScope::Project => crate::trust::require_trusted(rt, &project).map(|_| ()),
-        TrustScope::Worktree => {
-            let id = entry.worktree().ok_or_else(|| CommandError::invalid("no worktree"))?;
-            let w = rt.db()?.get_worktree(&id)?.ok_or_else(|| CommandError::not_found(format!("no worktree {id}")))?;
-            crate::trust::require_trusted_in(rt, &project, Some(&w)).map(|_| ())
+    let (_, covering) = covering(rt, entry)?;
+    let mut refused = None;
+    for (project, worktree) in covering {
+        match crate::trust::require_trusted_in(rt, &project, worktree.as_ref()) {
+            Ok(_) => return Ok(()),
+            Err(e) => refused = refused.or(Some(e)),
         }
-        TrustScope::Outside => Err(CommandError::refused(
+    }
+    Err(refused.unwrap_or_else(|| {
+        CommandError::refused(
             "hooksUntrusted",
             "this folder is outside the project, so Monolith cannot run its git hooks; use your own terminal",
-        )),
-    }
+        )
+    }))
 }
 
 pub(super) fn plan(rt: &Runtime, view: &GitView, repo: &str) -> Result<HookPlan, CommandError> {
@@ -157,11 +184,11 @@ pub(super) fn plan(rt: &Runtime, view: &GitView, repo: &str) -> Result<HookPlan,
                 .collect(),
         })
         .collect();
-    let (scope, _) = trust_scope(rt, &o.entry)?;
+    let (scope, _) = covering(rt, &o.entry)?;
     Ok(HookPlan {
         hooks_dir: dir.display().to_string(),
         trust_scope: scope,
-        trusted: scope != TrustScope::Outside && require_trust(rt, &o.entry).is_ok(),
+        trusted: require_trust(rt, &o.entry).is_ok(),
         worktree_id: o.entry.worktree(),
         writes,
     })
@@ -187,15 +214,16 @@ fn gate(rt: &Runtime, o: &Opened, op: WriteOp, confirmed: &[String]) -> Result<H
     Ok(HookConsent::after_trust_and_click())
 }
 
-/// One write: opened, held, consented to, run as an operation; then the fresh state.
-fn write<T>(
+/// One write: opened, held, checked, consented to, run as an operation with what the check found;
+/// then the fresh state.
+fn write<C, T>(
     rt: &Runtime,
     view: &GitView,
     repo: &str,
     op: WriteOp,
     hooks: &[String],
-    check: impl FnOnce(&Opened) -> Result<(), CommandError>,
-    run: impl FnOnce(&Opened, &HookConsent, &WriteRun<'_>) -> Result<T, GitError>,
+    check: impl FnOnce(&Opened) -> Result<C, CommandError>,
+    run: impl FnOnce(&Opened, C, &HookConsent, &WriteRun<'_>) -> Result<T, GitError>,
 ) -> Result<(T, RepoDetail), CommandError> {
     let o = view.open(rt, repo)?;
     let classes: &[Class] = match op {
@@ -203,19 +231,56 @@ fn write<T>(
         WriteOp::Switch | WriteOp::BranchCreate => &[Class::Index, Class::Refs],
     };
     let busy = rt.git.begin(&o.checkout.roots, classes)?;
-    check(&o)?;
+    let checked = check(&o)?;
     let consent = gate(rt, &o, op, hooks)?;
     let use_ = match op {
         WriteOp::Commit | WriteOp::Amend => ProcessUse::Commit,
         WriteOp::Stage | WriteOp::Unstage | WriteOp::Switch | WriteOp::BranchCreate => ProcessUse::Write,
     };
-    let done = rt.git.write(op.code(), repo, (&o.git, &o.checkout.roots), use_, |r| run(&o, &consent, r));
+    let named = Op { name: op.code(), repo, roots: &o.checkout.roots, own_locks: op.own_locks() };
+    let done = rt.git.write(&o.git, &named, use_, |r| run(&o, checked, &consent, r));
     drop(busy);
     let out = done?;
     rt.git.upkeep_later(&o.git, &o.checkout.roots);
     // A write may have changed what the checkout is.
     let o = view.open(rt, repo)?;
     Ok((out, detail(rt, view, &o, RepoLevel::Full)?))
+}
+
+/// The files to stage, and those that are gone because a folder took their name.
+#[derive(Default)]
+struct Staging {
+    files: Vec<String>,
+    gone: Vec<String>,
+}
+
+/// A folder would take everything in it along, also what is never staged: its name stands for a
+/// file only where the status lists it (a tracked file that is gone, or a link git takes for
+/// itself).
+fn staging(o: &Opened, paths: &[String]) -> Result<Staging, CommandError> {
+    let file = |p: &String| o.dir().join(native_path(p));
+    let folders: HashSet<&String> = paths.iter().filter(|p| file(p).is_dir() && !discover::has_git(&file(p))).collect();
+    if folders.is_empty() {
+        return Ok(Staging { files: paths.to_vec(), gone: Vec::new() });
+    }
+    let status = o.git.status(o.dir()).map_err(git_error)?;
+    let mut out = Staging::default();
+    for p in paths {
+        if !folders.contains(p) {
+            out.files.push(p.clone());
+            continue;
+        }
+        let change = status.changed.iter().find(|c| c.path == *p);
+        let link = kind_of(&file(p)).is_ok_and(|kind| kind == EntryKind::DirLink);
+        if link && (change.is_some() || status.untracked.contains(p)) {
+            out.files.push(p.clone());
+        } else if !link && change.is_some_and(|c| c.code.ends_with(['D', 'T'])) {
+            out.gone.push(p.clone());
+        } else {
+            return Err(invalid("not a file of the repository"));
+        }
+    }
+    Ok(out)
 }
 
 pub(super) fn stage(
@@ -236,14 +301,15 @@ pub(super) fn stage(
     }
     let check = |o: &Opened| {
         stageable(view, o.dir(), paths)?;
-        // A folder would take everything in it along, also what is never staged.
-        let folder = |p: &String| {
-            let file = o.dir().join(native_path(p));
-            file.is_dir() && !discover::has_git(&file)
-        };
-        if paths.iter().any(folder) { Err(invalid("not a file of the repository")) } else { Ok(()) }
+        staging(o, paths)
     };
-    write(rt, view, repo, WriteOp::Stage, hooks, check, |o, c, r| o.git.stage(o.dir(), paths, c, r)).map(|(_, d)| d)
+    let run = |o: &Opened, staging: Staging, c: &HookConsent, r: &WriteRun<'_>| {
+        if !staging.gone.is_empty() {
+            o.git.stage_removed(o.dir(), &staging.gone, c, r)?;
+        }
+        if staging.files.is_empty() { Ok(()) } else { o.git.stage(o.dir(), &staging.files, c, r) }
+    };
+    write(rt, view, repo, WriteOp::Stage, hooks, check, run).map(|(_, d)| d)
 }
 
 pub(super) fn unstage(
@@ -256,7 +322,7 @@ pub(super) fn unstage(
     if paths.is_empty() || paths.iter().any(|p| !plain_path(p)) {
         return Err(invalid("not a file of the repository"));
     }
-    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.unstage(o.dir(), paths, c, r);
+    let run = |o: &Opened, (), c: &HookConsent, r: &WriteRun<'_>| o.git.unstage(o.dir(), paths, c, r);
     write(rt, view, repo, WriteOp::Unstage, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 
@@ -282,7 +348,7 @@ pub(super) fn commit(
         }
         Ok(())
     };
-    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.commit(o.dir(), message, amend, c, r);
+    let run = |o: &Opened, (), c: &HookConsent, r: &WriteRun<'_>| o.git.commit(o.dir(), message, amend, c, r);
     let (commit, detail) = write(rt, view, repo, op, hooks, check, run)?;
     Ok(CommitDone { commit, detail })
 }
@@ -294,7 +360,7 @@ pub(super) fn switch(
     branch: &str,
     hooks: &[String],
 ) -> Result<RepoDetail, CommandError> {
-    let run = |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.switch_branch(o.dir(), branch, c, r);
+    let run = |o: &Opened, (), c: &HookConsent, r: &WriteRun<'_>| o.git.switch_branch(o.dir(), branch, c, r);
     write(rt, view, repo, WriteOp::Switch, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 
@@ -307,7 +373,7 @@ pub(super) fn branch_create(
     hooks: &[String],
 ) -> Result<RepoDetail, CommandError> {
     let run =
-        |o: &Opened, c: &HookConsent, r: &WriteRun<'_>| o.git.create_branch(o.dir(), name, start, and_switch, c, r);
+        |o: &Opened, (), c: &HookConsent, r: &WriteRun<'_>| o.git.create_branch(o.dir(), name, start, and_switch, c, r);
     write(rt, view, repo, WriteOp::BranchCreate, hooks, |_| Ok(()), run).map(|(_, d)| d)
 }
 

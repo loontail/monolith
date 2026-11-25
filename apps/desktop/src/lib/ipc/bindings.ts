@@ -3308,8 +3308,11 @@ export type GitEvent_Deserialize =
 { kind: "repos"; list: RepoList_Deserialize } | { kind: "changed"; repo: string; what: RepoChange[] } | 
 /**  A fetch in the background ended. */
 { kind: "fetched"; repo: string } | 
-/**  The checkout is not watched: read it now and then. */
-{ kind: "watchLost"; repo: string };
+/**
+ *  The checkout is not watched: read it now and then. Without one it is the project's folder:
+ *  repositories that come and go in it are not heard of.
+ */
+{ kind: "watchLost"; repo?: string | null };
 
 /**  What a watch sends. */
 export type GitEvent_Serialize = 
@@ -3317,8 +3320,11 @@ export type GitEvent_Serialize =
 { kind: "repos"; list: RepoList_Serialize } | { kind: "changed"; repo: string; what: RepoChange[] } | 
 /**  A fetch in the background ended. */
 { kind: "fetched"; repo: string } | 
-/**  The checkout is not watched: read it now and then. */
-{ kind: "watchLost"; repo: string };
+/**
+ *  The checkout is not watched: read it now and then. Without one it is the project's folder:
+ *  repositories that come and go in it are not heard of.
+ */
+{ kind: "watchLost"; repo: string | null };
 
 /**  A failed operation. */
 export type GitFailure = GitFailure_Serialize | GitFailure_Deserialize;
@@ -6657,6 +6663,7 @@ export type RepoDetail_Deserialize = {
 	redoOff?: UndoOff | null,
 	/**  HEAD is on a remote. */
 	pushedHead: boolean,
+	/**  HEAD's message, unless there is none or it is too long to be edited here. */
 	headMessage?: string | null,
 	/**  The message git prepared, or the user's template. */
 	pendingMessage?: string | null,
@@ -6687,6 +6694,7 @@ export type RepoDetail_Serialize = {
 	redoOff: UndoOff | null,
 	/**  HEAD is on a remote. */
 	pushedHead: boolean,
+	/**  HEAD's message, unless there is none or it is too long to be edited here. */
 	headMessage: string | null,
 	/**  The message git prepared, or the user's template. */
 	pendingMessage: string | null,

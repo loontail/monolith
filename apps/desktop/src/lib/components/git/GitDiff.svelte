@@ -6,6 +6,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { untrack } from 'svelte';
   import { gitApi, type DiffSource, type FileDiff } from '$lib/git/api';
+  import { readAgain } from '$lib/git/compat';
   import { diffCounts, diffNotes, diffRows } from '$lib/git/diff';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -25,8 +26,11 @@
     if (!s) return;
     let gone = false;
     result = { key: k, diff: null, error: null };
-    void gitApi
-      .gitDiff(repoId, s, null)
+    const id = repoId;
+    void readAgain(
+      () => gitApi.gitDiff(id, s, null),
+      () => gone,
+    )
       .then((r) => {
         if (gone) return;
         result =

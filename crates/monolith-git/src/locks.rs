@@ -1,5 +1,11 @@
 //! Git's lock files: what a killed run left behind, and how long one stands
 //! (docs/design/redesign/git.md 6.2).
+//!
+//! A lock does not say whose it is, and git closes the file long before it lets go of it: while the
+//! editor or a hook of `git commit -a` runs, its `index.lock` can be deleted, and with it what the
+//! commit is made of. So locks are removed only for an operation that holds them itself until it is
+//! done (not a commit, whose hooks run without), and only while no other git runs anywhere
+//! ([`crate::launch::Launcher::others_run`]). What stays is the user's to remove.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -34,9 +40,17 @@ fn locks_below(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Removes the locks a killed git left in a checkout: only those written after `since` (when
-/// the run started), and only after nothing of the run lives any more. A lock another process
-/// still holds open cannot be deleted and stays. Returns what was removed.
+/// Removes a lock that was written after `since`, unless a process holds it open.
+pub(crate) fn remove(lock: &Path, since: SystemTime) -> bool {
+    // The write time, not the creation time: Windows hands a new file the creation time of one of
+    // the same name that went shortly before.
+    let written = std::fs::symlink_metadata(lock).and_then(|m| m.modified());
+    written.is_ok_and(|t| t >= since) && std::fs::remove_file(lock).is_ok()
+}
+
+/// Removes the locks a killed git left in a checkout: only those written after `since` (when the
+/// run started), only after nothing of the run lives any more, and only when the caller knows that
+/// they are its own. Returns what was removed.
 pub fn sweep(roots: &RepoRoots, since: SystemTime) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> =
         ["index.lock", "HEAD.lock", "config.worktree.lock"].iter().map(|n| roots.git_dir.join(n)).collect();
@@ -45,15 +59,7 @@ pub fn sweep(roots: &RepoRoots, since: SystemTime) -> Vec<PathBuf> {
     locks_below(&roots.git_dir.join("refs"), &mut candidates);
     candidates.sort();
     candidates.dedup();
-    candidates
-        .into_iter()
-        .filter(|lock| {
-            // The write time, not the creation time: Windows hands a new file the creation time
-            // of one of the same name that went shortly before.
-            let written = std::fs::symlink_metadata(lock).and_then(|m| m.modified());
-            written.is_ok_and(|t| t >= since) && std::fs::remove_file(lock).is_ok()
-        })
-        .collect()
+    candidates.into_iter().filter(|lock| remove(lock, since)).collect()
 }
 
 /// How long `index.lock` has stood untouched, when there is one.

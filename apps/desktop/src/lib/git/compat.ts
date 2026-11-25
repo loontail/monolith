@@ -128,6 +128,18 @@ export interface CommitDetails {
   filesTruncated: boolean;
 }
 
+/**
+ * A read of something that stays open while its view is hidden: the core ends what it reads with
+ * the last view that looks, so it is asked once more.
+ */
+export async function readAgain<T>(
+  read: () => Promise<GitResult<T>>,
+  gone: () => boolean,
+): Promise<GitResult<T>> {
+  const r = await read();
+  return r.status === 'error' && r.error.code === 'cancelled' && !gone() ? read() : r;
+}
+
 /** Repositories read at once. */
 const AT_ONCE = 4;
 /** The longest the look through a folder is waited for. */
@@ -143,11 +155,20 @@ const CONFLICT: Record<ConflictKind, string> = {
   addedByThem: 'UA',
 };
 
-/** A checkout's changes as one entry per file, by path. */
+/**
+ * A checkout's changes as one entry per file, by path; an untracked file is one of its own (it may
+ * be staged as deleted too).
+ */
 function statusFiles(entries: readonly ChangeEntry[]): StatusFile[] {
-  const files: Record<string, { from: string | null; x: string; y: string; code: string | null }> = {};
+  // A map: the names are the repository's, and `__proto__` is a file like any other.
+  const files = new Map<
+    string,
+    { path: string; from: string | null; x: string; y: string; code: string | null }
+  >();
   for (const c of entries) {
-    const f = (files[c.path] ??= { from: null, x: '.', y: '.', code: null });
+    const key = `${c.untracked ? '?' : ' '}${c.path}`;
+    const f = files.get(key) ?? { path: c.path, from: null, x: '.', y: '.', code: null };
+    files.set(key, f);
     if (c.conflict) f.code = CONFLICT[c.conflict];
     else if (c.untracked) f.code = '??';
     else if (c.group === 'staged') {
@@ -158,7 +179,7 @@ function statusFiles(entries: readonly ChangeEntry[]): StatusFile[] {
       f.from ??= c.from ?? null;
     }
   }
-  return Object.entries(files).map(([path, f]) => ({ path, from: f.from, code: f.code ?? `${f.x}${f.y}` }));
+  return [...files.values()].map((f) => ({ path: f.path, from: f.from, code: f.code ?? `${f.x}${f.y}` }));
 }
 
 /** Nothing but work inside a submodule: that repository's own row shows it. */
