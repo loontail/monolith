@@ -15,9 +15,12 @@
 //! Nothing here is reachable from a bridge endpoint or an agent.
 
 pub mod folders;
+mod journal;
 mod launcher;
 pub mod legacy;
+mod local;
 pub mod ops;
+pub(crate) mod programs;
 pub mod read;
 pub mod registry;
 pub mod state;

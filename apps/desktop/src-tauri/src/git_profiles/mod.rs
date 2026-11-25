@@ -389,6 +389,11 @@ impl GitIdentities {
         }
     }
 
+    /// What Monolith has in a checkout's settings itself.
+    pub(crate) fn written(&self, c: &Checkout) -> Written {
+        written_in(self.row(&path_key(&c.roots.common_dir)).as_ref(), c)
+    }
+
     /// Who commits and pushes in a checkout.
     pub(crate) fn who(&self, git: &Git, c: &Checkout) -> Who {
         let acts = self.known();

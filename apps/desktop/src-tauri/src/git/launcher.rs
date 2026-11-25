@@ -122,7 +122,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use monolith_git::{CancelToken, Git, HookConsent, ProcessIdentity, WriteRun};
+    use monolith_git::commit::NewCommit;
+    use monolith_git::{CancelToken, Git, ProcessIdentity, WriteRun};
 
     use crate::git::tests::{isolated_env, plain_repo};
 
@@ -134,8 +135,8 @@ mod tests {
         let repo = tmp.path().join("repo");
         plain_repo(&git, tmp.path(), &repo);
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.stage(&repo, &["x.txt".into()], &HookConsent::none_present(), &run).unwrap();
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        git.stage(&repo, &["x.txt".into()], &WriteRun::new(&who, &cancel)).unwrap();
         Some((tmp, git, repo))
     }
 
@@ -165,13 +166,14 @@ mod tests {
     fn what_a_hook_left_running_outlives_a_normal_end() {
         let Some((tmp, git, repo)) = fixture() else { return };
         let done = tmp.path().join("done.txt");
-        hook(&repo, "pre-commit", &format!("(sleep 2; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
+        hook(&repo, "pre-commit", &format!("(sleep 4; echo late > '{}') > /dev/null 2>&1 &\nexit 0", slashed(&done)));
         let started = Instant::now();
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.commit(&repo, "with a background child", false, &consent, &run).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
-        assert!(appears(&done, Duration::from_secs(10)), "the child was ended with the commit");
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        let new = NewCommit { message: "with a background child", amend: false, skip_hooks: false };
+        git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
+        // The commit did not wait for the child, however busy the machine is.
+        assert!(!done.exists() && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert!(appears(&done, Duration::from_secs(15)), "the child was ended with the commit");
     }
 
     #[test]
@@ -179,9 +181,9 @@ mod tests {
         let Some((_tmp, git, repo)) = fixture() else { return };
         hook(&repo, "pre-commit", "(sleep 20) &\nexit 0");
         let started = Instant::now();
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
-        git.commit(&repo, "with a child on the pipes", false, &consent, &run).unwrap();
+        let (who, cancel) = (ProcessIdentity::none(), CancelToken::new());
+        let new = NewCommit { message: "with a child on the pipes", amend: false, skip_hooks: false };
+        git.commit(&repo, &new, &WriteRun::new(&who, &cancel)).unwrap();
         assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     }
 
@@ -198,9 +200,9 @@ mod tests {
             assert!(appears(&seen, Duration::from_secs(20)));
             other.cancel();
         });
-        let consent = HookConsent::after_trust_and_click();
-        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &token };
-        let err = git.commit(&repo, "never made", false, &consent, &run).unwrap_err();
+        let who = ProcessIdentity::none();
+        let new = NewCommit { message: "never made", amend: false, skip_hooks: false };
+        let err = git.commit(&repo, &new, &WriteRun::new(&who, &token)).unwrap_err();
         stopper.join().unwrap();
         assert_eq!(err.code(), "cancelled");
         assert!(!appears(&done, Duration::from_secs(5)), "a child of the hook went on after the cancel");

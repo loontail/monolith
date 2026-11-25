@@ -377,9 +377,10 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
+    use crate::commit::NewCommit;
     use crate::invocation::Kind;
     use crate::keys::tests::{act, host};
-    use crate::run::{CancelToken, HookConsent, WriteRun};
+    use crate::run::{CancelToken, WriteRun};
     use crate::testing::{git, git_ok, init_repo, with_env};
     use crate::tools::slashed;
     use monolith_core::{HostKind, SignInMethod, Signing, SigningFormat, SigningKey, SshAuth, SshKeyRef};
@@ -439,10 +440,10 @@ mod tests {
         fn commit(&self, identity: &ProcessIdentity) -> Result<String, crate::GitError> {
             std::fs::write(self.repo.join("n.txt"), format!("{:?}", std::time::Instant::now())).unwrap();
             let cancel = CancelToken::new();
-            let run = WriteRun { identity, cancel: &cancel };
-            let consent = HookConsent::none_present();
-            self.git.stage(&self.repo, &["n.txt".to_string()], &consent, &run)?;
-            self.git.commit(&self.repo, "x", false, &consent, &run)?;
+            let run = WriteRun::new(identity, &cancel);
+            self.git.stage(&self.repo, &["n.txt".to_string()], &run)?;
+            let new = NewCommit { message: "x", amend: false, skip_hooks: false };
+            self.git.commit(&self.repo, &new, &run)?;
             Ok(git_ok(&self.git, &self.repo, &["log", "-1", "--format=%an|%ae|%cn|%ce|%G?"]))
         }
     }
