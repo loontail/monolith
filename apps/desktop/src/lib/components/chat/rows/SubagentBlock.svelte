@@ -16,7 +16,7 @@
   import Square from '@lucide/svelte/icons/square';
   import { untrack } from 'svelte';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
-  import { formatElapsed, taskFacts } from '$lib/activity/model';
+  import { callTokens, formatElapsed, taskFacts } from '$lib/activity/model';
   import { agentFacts } from '$lib/chat/cards';
   import { formatTokens } from '$lib/chat/format';
   import { chatRows, type SubagentItem } from '$lib/chat/timeline.svelte';
@@ -60,7 +60,12 @@
     return () => clearInterval(timer);
   });
   let facts = $derived(
-    task ? taskFacts(task, now, { usage: owner?.parts.activity.agentUsage.get(item.key) }) : null,
+    task
+      ? taskFacts(task, now, {
+          usage: owner?.parts.activity.agentUsage.get(item.key),
+          total: callTokens(item),
+        })
+      : null,
   );
   let done = $derived.by(() => {
     const f = agentFacts(item.result?.structured);

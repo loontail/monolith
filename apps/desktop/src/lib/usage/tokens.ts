@@ -73,19 +73,19 @@ export function agentResponse(
 const some = (n: number | null | undefined): number | null => (typeof n === 'number' && n > 0 ? n : null);
 
 /**
- * An agent's tokens, or null while nothing is known. While it runs, the larger of the CLI's
- * count (`taskProgress`, which a reload loses) and what its responses add up to; once it
- * ended, the CLI's final count, else its call's `totalTokens`, else its responses.
+ * An agent's tokens, or null while nothing is known. Once it ended, the CLI's final count, else
+ * its call's `totalTokens`; while it runs, and when its end said neither, the larger of the
+ * CLI's last count (`taskProgress`, which a reload loses) and what its responses add up to.
  */
 export function agentTokens(facts: {
-  running: boolean;
-  /** The CLI's `total_tokens` (`taskProgress`, `taskEnded`). */
-  reported: number | null | undefined;
+  /** The CLI's `total_tokens` at its end (`taskEnded`); none while it runs. */
+  final?: number | null;
   /** A foreground call's `structured.totalTokens`. */
   total?: number | null;
-  usage: AgentUsage | null | undefined;
+  /** The CLI's `total_tokens` so far (`taskProgress`). */
+  progress?: number | null;
+  usage?: AgentUsage | null;
 }): number | null {
   const responses = facts.usage ? facts.usage.context + facts.usage.output : 0;
-  if (facts.running) return some(Math.max(facts.reported ?? 0, responses));
-  return some(facts.reported) ?? some(facts.total) ?? some(responses);
+  return some(facts.final) ?? some(facts.total) ?? some(Math.max(facts.progress ?? 0, responses));
 }

@@ -5,6 +5,7 @@
 // start and end pairs, brief §8.5). Pure functions over what the stores hold; the views
 // tick the clock. Nothing here writes anything.
 
+import { agentFacts } from '$lib/chat/cards';
 import type { LiveTask, ScheduledJob, TaskKind } from '$lib/chat/events';
 import type { ChatItem, SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
@@ -29,6 +30,11 @@ export function callTimeout(call: ChatItem | undefined): number | null {
   // A number, or its digits.
   const ms = typeof raw === 'string' ? Number(raw) : raw;
   return typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/** What a foreground Agent call's result counted (`structured.totalTokens`). */
+export function callTokens(call: ChatItem | undefined): number | null {
+  return call?.kind === 'subagent' ? (agentFacts(call.result?.structured)?.tokens ?? null) : null;
 }
 
 /** When a background command that started then stops on its own. */
@@ -273,26 +279,27 @@ export interface TaskFacts {
 
 /**
  * The facts of a task: `usage` is what its responses used (`SessionActivity.usageOf`, which a
- * reload keeps), `timeoutMs` its call's (`callTimeout`).
+ * reload keeps), `total` and `timeoutMs` its call's (`callTokens`, `callTimeout`). A task that
+ * ended without a count of its own shows what was known of it, not only its last progress.
  */
 export function taskFacts(
   task: BackgroundTask,
   now: number,
-  known: { usage?: AgentUsage; timeoutMs?: number | null } = {},
+  known: { usage?: AgentUsage; total?: number | null; timeoutMs?: number | null } = {},
 ): TaskFacts {
   const usage = task.usage;
-  const elapsedMs =
-    task.status === 'running'
-      ? Math.max(usage?.durationMs ?? 0, now - task.startedAt)
-      : (usage?.durationMs ?? Math.max(0, (task.endedAt ?? task.startedAt) - task.startedAt));
+  const final = task.final ? usage : null;
+  const until = task.status === 'running' ? now : (task.endedAt ?? task.startedAt);
   return {
     tools: usage && usage.toolUses > 0 ? usage.toolUses : null,
     tokens: agentTokens({
-      running: task.status === 'running',
-      reported: usage?.tokens ?? null,
+      final: final?.tokens,
+      // The call counted its first run only, when the agent was resumed in the background.
+      total: task.background ? null : known.total,
+      progress: usage?.tokens,
       usage: known.usage,
     }),
-    elapsedMs: Math.max(0, elapsedMs),
+    elapsedMs: final?.durationMs || Math.max(usage?.durationMs ?? 0, until - task.startedAt, 0),
     stopsAt:
       task.status === 'running' && task.kind === 'shell' && task.background
         ? commandStopsAt(task.startedAt, known.timeoutMs ?? null)

@@ -20,6 +20,7 @@ import {
   BACKGROUND_LIMIT_MAX_MS,
   BACKGROUND_LIMIT_MS,
   callTimeout,
+  callTokens,
   commandStopsAt,
   taskFacts,
 } from './model';
@@ -320,7 +321,7 @@ describe('the block of an agent in the chat', () => {
       expect(block(item)).not.toContain('## Found it');
     };
     answered();
-    // Its process ends; it is resumed: the task starts over, the block keeps its answer.
+    // It is resumed: the task starts over, the block keeps its answer, also when its process ends.
     emit(ev('taskStarted', { taskId: 'a1', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }));
     expect(session.parts.activity.tasks.get('a1')).toMatchObject({ report: false, summary: null });
     answered();
@@ -380,10 +381,116 @@ describe('the tokens of an agent', () => {
     expect(tokens(session)).toBe(49_000);
   });
 
+  it('do not fall back to its last progress when its end carries no count', async () => {
+    const work = [...launch(), response('m1')];
+    const later = response('m2', { usage: usage(2, 4_000, 8, 20_600) });
+    const ends: SessionEvent[] = [
+      // A Stop: the real CLI's notification of a stopped task has no usage (b3-background).
+      ev('taskEnded', { taskId: 'a1', status: 'stopped', summary: 'Agent was stopped', usage: null }),
+      ev('processExited', { exitCode: 0 }),
+      ev('backgroundTasksChanged', { tasks: [], ambient: 0 }),
+    ];
+    for (const end of ends) {
+      const { session, emit } = await chat();
+      emit(...work, progress(20_606), later);
+      expect(tokens(session)).toBe(24_618);
+      emit(end);
+      expect(session.parts.activity.tasks.get('a1')?.status).not.toBe('running');
+      expect(tokens(session)).toBe(24_618);
+      // A reload knows the same.
+      const after = await chat();
+      after.emit(...work, later, end);
+      expect(tokens(after.session)).toBe(24_618);
+    }
+    // Progress that says more stays, while it is known.
+    const { session, emit } = await chat();
+    emit(...work, progress(31_000), ends[0] as SessionEvent);
+    expect(tokens(session)).toBe(31_000);
+    // Its final count, also when it is less; a second end without one does not lose it.
+    emit(ev('taskStarted', { taskId: 'a1', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }));
+    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', usage: { tokens: 24_900 } }));
+    emit(ev('taskEnded', { taskId: 'a1', status: 'stopped' }));
+    expect(tokens(session)).toBe(24_900);
+  });
+
+  it('and its time run to its end, not to its last progress', async () => {
+    const { session, emit } = await chat();
+    emit(...launch(), progress(900));
+    const task = () => session.parts.activity.tasks.get('a1') as BackgroundTask;
+    const { startedAt } = task();
+    expect(taskFacts(task(), startedAt + 5_000).elapsedMs).toBe(5_000);
+    emit(ev('taskEnded', { taskId: 'a1', status: 'stopped' }, { ts: startedAt + 61_000 }));
+    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(61_000);
+    // The CLI's own time, when its end has one.
+    const done = (usage: Record<string, Value>) =>
+      ev('taskEnded', { taskId: 'a1', status: 'completed', usage }, { ts: startedAt + 61_000 });
+    emit(done({ tokens: 1, toolUses: 1, durationMs: 58_000 }));
+    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(58_000);
+    emit(done({ tokens: 1 }));
+    expect(taskFacts(task(), startedAt + 900_000).elapsedMs).toBe(61_000);
+  });
+
+  it('of a foreground agent are its call’s, when its task has no count', async () => {
+    const result = (totalTokens: number) =>
+      ev('toolCallFinished', {
+        toolUseId: 'call2',
+        result: { text: 'Found it.', truncated: false, bytes: 9 },
+        structured: { v: 1, kind: 'agent', tool: 'Agent', status: 'completed', agentId: 'a2', totalTokens },
+      });
+    const foreground = [
+      ev('processStarted', { pid: 1 }),
+      ev('userPrompt', { text: 'trace it' }),
+      ev('toolCallStarted', {
+        toolUseId: 'call2',
+        name: 'Agent',
+        kind: 'task',
+        input: { description: 'Look' },
+      }),
+      ev('taskStarted', {
+        taskId: 'a2',
+        runId: 'r1',
+        toolUseId: 'call2',
+        rootToolUseId: 'call2',
+        kind: 'agent',
+        description: 'Look',
+        background: false,
+      }),
+      response('m1', { agentId: 'a2', toolUseId: 'call2' }),
+    ];
+    const { session, emit } = await chat();
+    const activity = session.parts.activity;
+    const task = () => activity.tasks.get('a2') as BackgroundTask;
+    const count = () =>
+      taskFacts(task(), task().startedAt, {
+        usage: activity.usageOf(task()),
+        total: callTokens(session.timeline.get('call2')),
+      }).tokens;
+    emit(...foreground);
+    expect([callTokens(session.timeline.get('call2')), callTokens(undefined), count()]).toEqual([
+      null,
+      null,
+      20_608,
+    ]);
+    emit(
+      result(21_400),
+      ev('taskEnded', { taskId: 'a2', toolUseId: 'call2', status: 'completed', usage: null }),
+    );
+    expect(count()).toBe(21_400);
+    expect(shown(session)).toContain('21k tokens');
+    // Resumed in the background it goes on: that count was its first run's.
+    emit(
+      ev('taskStarted', { taskId: 'a2', runId: 'r2', toolUseId: 'msg', kind: 'agent', background: true }),
+      response('m2', { agentId: 'a2', toolUseId: 'msg', usage: usage(2, 9_000, 8, 20_600) }),
+      ev('taskEnded', { taskId: 'a2', status: 'stopped', usage: null }),
+    );
+    expect(count()).toBe(29_618);
+  });
+
   it('go on when it is resumed, under whatever call that was', async () => {
     const { session, emit } = await chat();
     emit(...launch(), response('m1'));
-    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', summary: 'Done' }));
+    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', usage: { tokens: 20_700, toolUses: 1 } }));
+    expect(tokens(session)).toBe(20_700);
     emit(
       ev('taskStarted', {
         taskId: 'a1',
@@ -394,7 +501,7 @@ describe('the tokens of an agent', () => {
         background: true,
       }),
     );
-    expect(tokens(session)).toBe(20_608);
+    expect(tokens(session)).toBe(20_700);
     emit(response('m2', { toolUseId: 'call2', usage: usage(2, 4_000, 8, 20_600) }));
     expect(tokens(session)).toBe(24_602 + 16);
     emit(response('m2', { toolUseId: 'call2', usage: usage(2, 4_000, 30, 20_600) }));

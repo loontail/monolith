@@ -84,6 +84,7 @@ const task = (over: Partial<BackgroundTask> & { taskId: string }): BackgroundTas
   error: null,
   retry: null,
   usage: null,
+  final: false,
   lastTool: null,
   startedAt: 1000,
   endedAt: null,

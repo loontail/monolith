@@ -164,6 +164,7 @@ export function liveRows(live: readonly LiveTask[], known: ReadonlyMap<string, B
       error: null,
       retry: null,
       usage: null,
+      final: false,
       lastTool: null,
       // Not known: listed after the known ones, and no elapsed time is shown for it.
       startedAt: Number.MAX_SAFE_INTEGER,

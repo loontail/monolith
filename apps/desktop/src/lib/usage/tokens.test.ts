@@ -119,16 +119,24 @@ describe('an agent (agentUsage)', () => {
     expect([a.context, a.output, a.model]).toEqual([20_994, 40, 'claude-sonnet-5-5']);
   });
 
-  it('while it runs: the larger of the count of the CLI and its responses; ended: the first that exists', () => {
+  it('while it runs: the larger of the CLI’s progress and its responses', () => {
     const a = agentResponse(undefined, 'm1', null, usage(2, 20_590, 7));
-    const running = (reported: number | null, known = true) =>
-      agentTokens({ running: true, reported, usage: known ? a : undefined });
+    const running = (progress: number | null, known = true) =>
+      agentTokens({ progress, usage: known ? a : undefined });
     expect([running(null), running(9_000), running(30_000)]).toEqual([20_599, 20_599, 30_000]);
-    expect([running(null, false), running(0, false)]).toEqual([null, null]);
-    const ended = (reported: number | null, total: number | null, known = true) =>
-      agentTokens({ running: false, reported, total, usage: known ? a : null });
-    expect([ended(20_600, 1), ended(null, 20_700), ended(0, null)]).toEqual([20_600, 20_700, 20_599]);
-    expect(ended(null, null, false)).toBeNull();
+    expect([running(null, false), running(0, false), running(700, false)]).toEqual([null, null, 700]);
+  });
+
+  it('ended: the CLI’s final count, else its call’s, else the larger of its progress and responses', () => {
+    const a = agentResponse(undefined, 'm1', null, usage(2, 20_590, 7));
+    const ended = (final: number | null, total: number | null, progress: number | null, known = true) =>
+      agentTokens({ final, total, progress, usage: known ? a : null });
+    // The first that exists, also when it is less.
+    expect([ended(20_100, 1, 30_000), ended(null, 20_700, 30_000)]).toEqual([20_100, 20_700]);
+    expect([ended(0, 0, 20_606), ended(null, null, 9_000), ended(null, null, null)]).toEqual([
+      20_606, 20_599, 20_599,
+    ]);
+    expect([ended(null, null, 700, false), ended(null, null, null, false)]).toEqual([700, null]);
   });
 });
 

@@ -100,7 +100,10 @@ export interface BackgroundTask {
   error: string | null;
   /** It waits out an API error (an attempt of how many), until it goes on. */
   retry: { attempt: number | null; maxRetries: number | null } | null;
+  /** What the CLI counted: its last progress (which a reload loses), then its end's count. */
   usage: TaskUsage | null;
+  /** The count is its end's (an end may carry none). */
+  final: boolean;
   lastTool: string | null;
   startedAt: number;
   endedAt: number | null;
@@ -260,6 +263,7 @@ const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): Bac
   error: null,
   retry: null,
   usage: null,
+  final: false,
   lastTool: null,
   startedAt: ts,
   endedAt: null,
@@ -388,6 +392,7 @@ export class ActivityStore implements SessionPart {
           report: false,
           error: null,
           retry: null,
+          final: false,
           endedAt: null,
         });
         break;
@@ -441,6 +446,7 @@ export class ActivityStore implements SessionPart {
           report: event.report && event.summary !== '',
           retry: null,
           usage: event.usage ?? known.usage,
+          final: known.final || event.usage !== null,
           endedAt: event.ts,
         });
         activity.stopping = activity.stopping.filter((t) => t !== known.taskId);

@@ -12,7 +12,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Locate from '@lucide/svelte/icons/locate';
   import Square from '@lucide/svelte/icons/square';
-  import { callTimeout, formatElapsed, hasOutput, taskFacts } from '$lib/activity/model';
+  import { callTimeout, callTokens, formatElapsed, hasOutput, taskFacts } from '$lib/activity/model';
   import { workflowPlan } from '$lib/activity/workflow';
   import { formatClock, formatTokens } from '$lib/chat/format';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -54,7 +54,13 @@
     task.title || (call?.kind === 'subagent' ? call.description : '') || t('activity.untitled'),
   );
   let name = $derived([t(KIND_LABEL[task.kind]), type, title].filter(Boolean).join(' · '));
-  let facts = $derived(taskFacts(task, now, { usage: activity.usageOf(task), timeoutMs: callTimeout(call) }));
+  let facts = $derived(
+    taskFacts(task, now, {
+      usage: activity.usageOf(task),
+      total: callTokens(call),
+      timeoutMs: callTimeout(call),
+    }),
+  );
   // What its end said: why it failed, else the CLI's line. An agent's answer shows in its block.
   let note = $derived(task.status === 'failed' && task.error ? task.error : task.report ? '' : task.summary);
   let stopping = $derived(activity.stopping.includes(task.taskId));
