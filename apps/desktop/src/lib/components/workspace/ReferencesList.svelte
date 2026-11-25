@@ -29,7 +29,8 @@
   });
 
   const nameOf = (target: TabTarget) => target.path.split('/').pop() || target.base;
-  const folderOf = (target: TabTarget) => target.path.split('/').slice(0, -1).join('\\');
+  /** As the file's header says it. */
+  const folderOf = (target: TabTarget) => target.path.split('/').slice(0, -1).join('/');
 
   function go(item: ReferenceItem): void {
     openFile(item.target, null, {
