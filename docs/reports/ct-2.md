@@ -1,6 +1,6 @@
 # CT-2 Hook events kept (backend half)
 
-Branch `task/ct-2`, `task/pt-1` and main (DS-1, AI-4) merged in. Spec: [context-tools.md](../design/redesign/context-tools.md) 6.1 and the CT-2 package of section 8, backend half; plan R12, R20, R23. The Log, the hook rows and the mark are CT-1's.
+Branch `task/ct-2`, main (AI-1, AI-4, DS-1, PT-1) merged in. Spec: [context-tools.md](../design/redesign/context-tools.md) 6.1 and the CT-2 package of section 8, backend half; plan R12, R20, R23. The Log, the hook rows and the mark are CT-1's.
 
 ## What is built
 
@@ -28,6 +28,7 @@ Branch `task/ct-2`, `task/pt-1` and main (DS-1, AI-4) merged in. Spec: [context-
 ## Checks
 
 - `check.ps1 -Fast`: 8/8. `cargo test` of core, store, adapter, fake-claude, runtime-tests and desktop: 1,025 passed, none failed. `pnpm -C apps/desktop test`: passed.
+- Two tests of the fakes failed once each on the loaded machine and were made deterministic: the terminal helper reads the output to its end before it reports the exit, and the sign-in timeout test waits for the CLI's start to be logged.
 - `runtime-tests/structured_hooks.rs`: a chat's events go into a database file, whose bytes and Monolith's trace log hold nothing a hook printed; 200 quick runs are kept or counted; 1,200 failures all arrive; the bridge's frames are dropped and kept again with a handler in the project, the account and a plugin. The desktop test stores 1,200 runs and finds the newest 1,000.
 - Live with fake-claude (ports 1620, 9312; data root deleted after): browser sign-in, trust, `hookrun`, `hookflood`, `hookfails`, an elicitation declined over the hook, the page reloaded and the chat opened again. The transcript and the status bar do not change, the database holds at most 1,099 runs, no `hookProblem`, no `Elicitation` run and none of the printed text; neither do the log files.
 
