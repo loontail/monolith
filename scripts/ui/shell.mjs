@@ -403,7 +403,7 @@ export const scenes = {
     await pause(page, 700);
     same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
   }),
-  // Git on the first press, with nothing of it read.
+  // Git on the first press, with nothing of it read, and again after Git could not read it.
   'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
