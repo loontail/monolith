@@ -441,6 +441,11 @@ export interface MenuItemProps {
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
   busy?: boolean;
+  /**
+   * What the row stands for is at work elsewhere ("Signing in"): a 12 px spinner before its second
+   * line. Unlike `busy` the row stays usable: it leads there.
+   */
+  working?: boolean;
   onselect: (event: Event) => void;
 }
 

@@ -147,6 +147,18 @@ describe('a menu that picks', () => {
     expect($('#pick').textContent).toContain('work');
   });
 
+  it('a row whose thing is at work elsewhere shows a spinner and still leads there', async () => {
+    show(Menus, { log });
+    await click('#pick');
+    const side = row('Claude Side');
+    expect(side.querySelectorAll('.spinner')).toHaveLength(1);
+    expect(side.getAttribute('aria-busy')).toBeNull();
+    expect(row('Claude Work').querySelectorAll('.spinner')).toHaveLength(0);
+    await click(side);
+    expect(seen).toEqual(['side']);
+    expect(all('[role="menu"]')).toEqual([]);
+  });
+
   it('shows what is on its way and what failed, and reads it again without closing', async () => {
     show(Menus, { log });
     await click('#pick');
