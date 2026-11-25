@@ -232,8 +232,8 @@ fn read_stderr(file: File, tail: Arc<Mutex<Tail>>) {
 }
 
 /// T10: the chat started under another identity pin of its profile than the one it has
-/// now (the stored fingerprints only; nothing new is read). A chat stored before the
-/// fingerprint existed has none and is not refused.
+/// now (the stored fingerprints only; nothing new is read). A chat of a profile without a
+/// pin has none and is not refused.
 fn identity_changed(start: &StartSession) -> bool {
     match (&start.session.started_identity, &start.profile.identity_pin) {
         (Some(started), Some(pin)) => crate::identity::pin_fingerprint(pin) != *started,
@@ -1150,7 +1150,7 @@ async fn run(
     shared: Arc<ChatShared>,
     proc: Arc<Proc>,
     mut lines: mpsc::Receiver<Line>,
-    bridge: Arc<SessionQueue>,
+    mut bridge: SessionMessages,
     mut code_rx: oneshot::Receiver<Option<u32>>,
     runtime_dir: PathBuf,
     launch: LaunchGuard,

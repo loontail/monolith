@@ -5236,7 +5236,7 @@ export type ProjectId = string;
 /**  One project as the UI sees it. */
 export type ProjectItem = {
 	id: ProjectId,
-	/**  The display name; never empty (an unnamed project shows its folder name). */
+	/**  The display name; never empty. */
 	name: string,
 	/**  The canonical folder path. */
 	path: string,
@@ -6373,14 +6373,14 @@ export type Session_Deserialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity?: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
 };
@@ -6400,14 +6400,14 @@ export type Session_Serialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
 };
@@ -7436,10 +7436,10 @@ export type Worktree_Deserialize = {
 	 *  The project folder relative to `main_checkout` (empty at the top level): chats run
 	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
 	 */
-	subdir?: string,
+	subdir: string,
 	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
 	ports?: PortRange | null,
-	createdAt?: Timestamp,
+	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt?: Timestamp | null,
 };

@@ -359,7 +359,7 @@ impl ChatShared {
                 }
             }
             BridgeMessage::Decision { request, .. } => {
-                // No other decision hook is registered for chats; never answered here.
+                // The bridge has no route for another event; never answered here.
                 if let Some(h) = self.adapter.hub() {
                     let _ = h.answer(&request, monolith_bridge::DecisionResponse::HandBack);
                 }
@@ -378,8 +378,8 @@ impl ChatShared {
                 drop(st);
                 self.publish(out);
             }
-            // The stream carries the rest; hook observations are not mapped for chats.
-            _ => {}
+            // The hub keeps rejections as faults.
+            BridgeMessage::Rejected { .. } => {}
         }
     }
 }

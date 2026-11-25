@@ -247,8 +247,7 @@ pub(crate) async fn open_or_reopen(
         let id = session_id.clone();
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
             let db = rt.db()?;
-            let mut session =
-                db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            let session = db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
             let profile = get_profile(&rt, &session.profile_id)?;
             let project = db
                 .get_project(&session.project_id)?
@@ -256,10 +255,6 @@ pub(crate) async fn open_or_reopen(
             // A chat in a removed worktree can only be read (W2-11).
             let worktree =
                 session.worktree_id.as_ref().map(|w| crate::worktrees::usable(&rt, &project, w)).transpose()?;
-            // T10: a chat the startup pass could not fill in starts its record now.
-            if super::identity::fill_in(&mut session, &profile) {
-                db.upsert_session(&session)?;
-            }
             // The folder's trust, and the session mods' when the user trusted them (SDK-30).
             let trusted = crate::trust::trusted_for(&rt, &project, &session);
             Ok((session, profile, project, worktree, trusted))

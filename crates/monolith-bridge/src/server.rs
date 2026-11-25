@@ -6,7 +6,7 @@
 //! 2. exactly one `Host`, equal to `127.0.0.1:<port>` or `localhost:<port>`;
 //! 3. no `Origin` header at all, not even `null` (the IDE bridge had CVE-2025-52882 for
 //!    missing Origin checks, brief 9.7), and no `Upgrade`;
-//! 4. a known route;
+//! 4. the route of a registered decision hook (`/hooks/{event}`);
 //! 5. `Authorization: Bearer <token>` matched in constant time against every registered
 //!    session's token. The matching token names the session; ids in the body are never used
 //!    for attribution.
@@ -19,16 +19,14 @@
 //! whole body within `body_timeout`, else 503 or 408; a body that is not JSON gets 400. A
 //! session unregistered while its request was in flight gets 404.
 //!
-//! Same-user rule (brief 3.11): everything that arrives is observation and is passed on as
-//! a `BridgeMessage`. The only answer with content is the body `Bridge::answer` hands to
-//! an open decision hook. Observation hooks are answered at once with an empty 200, so none
-//! ever waits on Monolith.
+//! Same-user rule (brief 3.11): what arrives is passed on as a `BridgeMessage` and decides
+//! nothing. The only answer with content is the body `Bridge::answer` hands to an open
+//! decision hook.
 //!
-//! Locking: the session table's lock is taken before the queue's (messages of a session
-//! are queued under the table lock, so a registration change is ordered with them), never
-//! the other way round. An open decision is removed from the table exactly once, under
-//! the lock, and whoever removes it puts the outcome in its channel before releasing the
-//! lock; that is what makes `DecisionClosed` exactly-once (see `DecisionGuard`).
+//! Locking: a decision is queued under the session table's lock, so a registration change is
+//! ordered with it. An open decision is removed from the table exactly once, under the lock,
+//! and whoever removes it puts the outcome in its channel before releasing the lock; that is
+//! what makes `DecisionClosed` exactly-once (see `DecisionGuard`).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,10 +41,10 @@ use hyper::http::request::Parts;
 use hyper::{Method, Request, Response, StatusCode};
 use monolith_core::{RequestId, SessionId};
 use serde_json::Value;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
 
 use crate::limiter::{Admit, RejectLimiter};
-use crate::queue::{Push, Queue};
 use crate::token::{self, Token};
 use crate::{BridgeConfig, BridgeError, BridgeMessage, DecisionResponse, Result, SessionCredentials};
 
@@ -54,15 +52,9 @@ const JSON: &str = "application/json";
 
 pub(crate) type HttpResponse = Response<Full<Bytes>>;
 
-/// True for names accepted as a path segment: ASCII letters only, 1 to 64 characters
-/// (hook event names such as `Elicitation`).
-fn is_event_name(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphabetic())
-}
-
-/// The event of `/hooks/{event}`, the only route.
-fn hook_event(path: &str) -> Option<&str> {
-    path.strip_prefix("/hooks/").filter(|e| is_event_name(e))
+/// The event of `/hooks/{event}`, the only route, for the events that are held.
+fn hook_event<'a>(config: &BridgeConfig, path: &'a str) -> Option<&'a str> {
+    path.strip_prefix("/hooks/").filter(|event| config.is_decision_event(event))
 }
 
 /// Exact media type check: JSON, which may carry `charset=utf-8` (whether the CLI appends a
@@ -235,7 +227,7 @@ fn check_answer(body: &Value, event: &str) -> std::result::Result<(), &'static s
 pub(crate) struct Shared {
     pub(crate) port: u16,
     config: BridgeConfig,
-    queue: Arc<Queue>,
+    messages: UnboundedSender<BridgeMessage>,
     table: Mutex<Table>,
     /// The `Rejected` rate limit for everything without a current session.
     limiter: Mutex<RejectLimiter>,
@@ -247,18 +239,12 @@ pub(crate) struct Shared {
     host_name: String,
 }
 
-impl Drop for Shared {
-    fn drop(&mut self) {
-        self.queue.close_senders();
-    }
-}
-
 impl Shared {
-    pub(crate) fn new(port: u16, config: BridgeConfig, queue: Arc<Queue>) -> Shared {
+    pub(crate) fn new(port: u16, config: BridgeConfig, messages: UnboundedSender<BridgeMessage>) -> Shared {
         Shared {
             port,
             config,
-            queue,
+            messages,
             table: Mutex::new(Table::default()),
             limiter: Mutex::new(RejectLimiter::new(Instant::now())),
             rejected: AtomicU64::new(0),
@@ -351,10 +337,6 @@ impl Shared {
         self.rejected.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn dropped_total(&self) -> u64 {
-        self.queue.dropped_total()
-    }
-
     /// Reports a rejected request, rate-limited per bucket: the session's own after
     /// authentication (while it is current), the shared one otherwise. Only the reason
     /// and the session id are reported or logged. Rejections of authenticated requests
@@ -381,10 +363,7 @@ impl Shared {
         let session = auth.map(|a| a.session.clone());
         if suppressed > 0 {
             tracing::warn!(suppressed, "bridge rejections suppressed by the rate limit");
-            self.queue.push_observation(
-                BridgeMessage::Rejected { reason: format!("suppressed:{suppressed}"), session: bucket },
-                0,
-            );
+            self.send(BridgeMessage::Rejected { reason: format!("suppressed:{suppressed}"), session: bucket });
         }
         match &session {
             Some(s) if r.status != StatusCode::NOT_FOUND => {
@@ -392,7 +371,12 @@ impl Shared {
             }
             _ => tracing::debug!(reason = r.reason, "bridge request rejected"),
         }
-        self.queue.push_observation(BridgeMessage::Rejected { reason: r.reason.to_string(), session }, 0);
+        self.send(BridgeMessage::Rejected { reason: r.reason.to_string(), session });
+    }
+
+    /// Queues a message for the app; false when nobody reads them any more.
+    fn send(&self, message: BridgeMessage) -> bool {
+        self.messages.send(message).is_ok()
     }
 
     /// The session whose token equals `presented`. Every registration is compared, each in
@@ -411,25 +395,10 @@ impl Shared {
         found
     }
 
-    /// Queues an observation message of `auth`'s session, checking under the table lock
-    /// that the registration is still current: a message of an old registration is never
-    /// queued after `unregister` or a new `register` (they take the same lock).
-    fn emit(&self, auth: &Auth, message: BridgeMessage, weight: usize) -> std::result::Result<(), Reject> {
-        let t = self.table();
-        if !t.is_current(auth) {
-            return Err(Reject::hidden("revoked"));
-        }
-        let pushed = self.queue.push_observation(message, weight);
-        drop(t);
-        if pushed == Push::Dropped {
-            tracing::debug!(session = %auth.session, "bridge message dropped: the receiver is behind");
-        }
-        Ok(())
-    }
-
     /// Opens a decision: checks the registration and the session's decision cap, queues
-    /// `Decision` and records the entry, all under the table lock, so `Decision` always
-    /// precedes its `DecisionClosed` and never follows a revocation.
+    /// `Decision` and records the entry, all under the table lock (`unregister` and `register`
+    /// take the same one), so `Decision` always precedes its `DecisionClosed` and never follows
+    /// a revocation.
     fn hold(&self, auth: &Auth, request: &RequestId, event: String, body: Value, tx: oneshot::Sender<Outcome>) -> Hold {
         let mut t = self.table();
         if t.closed {
@@ -448,7 +417,7 @@ impl Shared {
             event: event.clone(),
             body,
         };
-        if !self.queue.push_decision(message) {
+        if !self.send(message) {
             return Hold::HandBack;
         }
         t.pending.insert(request.clone(), Pending { session: auth.session.clone(), event, tx });
@@ -513,7 +482,7 @@ fn admit(sh: &Shared, parts: &Parts) -> std::result::Result<(String, Auth), Reje
         return Err(Reject::hidden("upgrade"));
     }
     // 4. Route.
-    let event = hook_event(parts.uri.path()).ok_or(Reject::hidden("path"))?;
+    let event = hook_event(&sh.config, parts.uri.path()).ok_or(Reject::hidden("path"))?;
     // 5. Token: names the session.
     let presented = bearer(&parts.headers).map_err(Reject::hidden)?;
     let auth = sh.authenticate(presented).ok_or(Reject::hidden("wrong-token"))?;
@@ -549,19 +518,13 @@ async fn serve(
         () = sh.closed() => return Err(Reject::hidden("revoked")),
         read = read_body(auth, body, cap, initial, deadline) => read?,
     };
-    // Cheap early check; `emit` and `hold` check again under the lock.
+    // Cheap early check; `hold` checks again under the lock.
     if !sh.table().is_current(auth) {
         return Err(Reject::hidden("revoked"));
     }
-    let weight = bytes.len();
     let body = parse_json(&bytes)?;
     drop(bytes);
-    if sh.config.is_decision_event(&event) {
-        return Ok(decision(sh, auth, event, body, slot).await);
-    }
-    sh.emit(auth, BridgeMessage::Hook { session: auth.session.clone(), event, body }, weight)?;
-    drop(slot);
-    Ok(empty(StatusCode::OK))
+    Ok(decision(sh, auth, event, body, slot).await)
 }
 
 /// Takes one of the session's body slots and reads the whole body, chunked or not,
@@ -683,10 +646,8 @@ impl DecisionGuard {
 
     fn closed(&self) {
         tracing::debug!(session = %self.session, "decision hook closed without an answer");
-        self.shared.queue.push_decision(BridgeMessage::DecisionClosed {
-            session: self.session.clone(),
-            request: self.request.clone(),
-        });
+        self.shared
+            .send(BridgeMessage::DecisionClosed { session: self.session.clone(), request: self.request.clone() });
     }
 }
 
@@ -709,20 +670,30 @@ impl Drop for DecisionGuard {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::queue;
 
     #[test]
     fn routes() {
-        assert_eq!(hook_event("/hooks/PreToolUse"), Some("PreToolUse"));
-        assert_eq!(hook_event("/hooks/Pre-ToolUse"), None);
-        assert_eq!(hook_event("/hooks/"), None);
-        assert_eq!(hook_event("/hooks/a/b"), None);
-        assert_eq!(hook_event("/hooks/.."), None);
-        assert_eq!(hook_event(&format!("/hooks/{}", "a".repeat(65))), None);
-        // The hook route is the only one.
-        for path in ["/", "/hooks", "/relay/statusline", "/mod/batch", "/v1/metrics", "/v1/logs"] {
-            assert_eq!(hook_event(path), None, "{path}");
+        let config = BridgeConfig { decision_events: vec!["Elicitation".into()], ..BridgeConfig::default() };
+        assert_eq!(hook_event(&config, "/hooks/Elicitation"), Some("Elicitation"));
+        // The route of a registered hook is the only one.
+        for path in [
+            "/",
+            "/hooks",
+            "/hooks/",
+            "/hooks/elicitation",
+            "/hooks/Elicitation/",
+            "/hooks/Elicitation/x",
+            "/hooks/../hooks/Elicitation",
+            "/hooks/PreToolUse",
+            "/hooks/PermissionRequest",
+            "/relay/statusline",
+            "/mod/batch",
+            "/v1/metrics",
+        ] {
+            assert_eq!(hook_event(&config, path), None, "{path}");
         }
+        let none = BridgeConfig { decision_events: vec![], ..config };
+        assert_eq!(hook_event(&none, "/hooks/Elicitation"), None);
     }
 
     #[test]
@@ -765,27 +736,29 @@ mod tests {
         assert!(check_answer(&serde_json::json!({ "hookSpecificOutput": {} }), "Elicitation").is_err());
     }
 
-    /// The emit-time check: a message of an old registration is never queued, even when
+    /// The check when a decision is queued: one of an old registration never is, even when
     /// the request authenticated (and passed the early check) before the change.
     #[test]
-    fn stale_registrations_never_emit() {
-        let (q, mut rx) = queue::channel(16, usize::MAX);
-        let sh = Shared::new(1, BridgeConfig::default(), q);
+    fn stale_registrations_never_hold() {
+        let (messages, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let sh = Shared::new(1, BridgeConfig::default(), messages);
         let session = SessionId::new("s");
         let creds = sh.register(&session).unwrap();
         let old = sh.authenticate(creds.hook_token.expose().as_bytes()).unwrap();
-        let message = || BridgeMessage::Hook { session: session.clone(), event: "Stop".into(), body: Value::Null };
-        assert_eq!(sh.emit(&old, message(), 0), Ok(()));
+        let hold = |id: &str| {
+            let (tx, outcome) = oneshot::channel();
+            (sh.hold(&old, &RequestId::new(id), "Elicitation".into(), Value::Null, tx), outcome)
+        };
+        let (first, mut outcome) = hold("r1");
+        assert!(matches!(first, Hold::Held));
         sh.register(&session).unwrap();
-        assert_eq!(sh.emit(&old, message(), 0), Err(Reject::hidden("revoked")));
-        let (tx, _rx) = oneshot::channel();
-        assert!(matches!(
-            sh.hold(&old, &RequestId::new("r"), "PermissionRequest".into(), Value::Null, tx),
-            Hold::Stale
-        ));
+        assert!(matches!(outcome.try_recv(), Ok(Outcome::Revoked)));
+        assert!(matches!(hold("r2").0, Hold::Stale));
         sh.unregister(&session);
-        assert_eq!(sh.emit(&old, message(), 0), Err(Reject::hidden("revoked")));
-        assert_eq!(rx.try_recv(), Some(message()));
-        assert_eq!(rx.try_recv(), None);
+        assert!(matches!(hold("r3").0, Hold::Stale));
+        assert!(
+            matches!(rx.try_recv(), Ok(BridgeMessage::Decision { request, .. }) if request == RequestId::new("r1"))
+        );
+        assert!(rx.try_recv().is_err());
     }
 }

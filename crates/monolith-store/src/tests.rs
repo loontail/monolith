@@ -390,19 +390,6 @@ fn project_crud_and_path_lookup() -> TestResult {
 }
 
 #[test]
-fn projects_stored_before_names_existed_read_with_an_empty_name() -> TestResult {
-    let store = Store::open_in_memory()?;
-    store.lock().execute(
-        "INSERT INTO projects (id, path, path_key, data) VALUES ('old', 'C:\\old', 'c:/old', ?1)",
-        [r#"{"id":"old","path":"C:\\old","repo":null}"#],
-    )?;
-    let old = store.get_project(&ProjectId::new("old"))?.ok_or("missing")?;
-    assert_eq!(old.name, "");
-    assert_eq!(old.path, PathBuf::from(r"C:\old"));
-    Ok(())
-}
-
-#[test]
 fn deleting_a_project_needs_its_sessions_gone_and_keeps_the_folder() -> TestResult {
     let tmp = tempfile::tempdir()?;
     let folder = tmp.path().join("repo");

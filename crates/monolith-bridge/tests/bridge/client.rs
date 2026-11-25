@@ -6,14 +6,16 @@
 use std::io;
 use std::time::Duration;
 
-use monolith_bridge::{Bridge, BridgeConfig, BridgeMessage, BridgeReceiver, SessionCredentials};
-use monolith_core::SessionId;
+use monolith_bridge::{Bridge, BridgeConfig, BridgeMessage, BridgeReceiver, DecisionResponse, SessionCredentials};
+use monolith_core::{RequestId, SessionId};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 pub const JSON_CT: (&str, &str) = ("Content-Type", "application/json");
-pub const PROTOBUF_CT: (&str, &str) = ("Content-Type", "application/x-protobuf");
+/// The only event the default configuration holds, and its route.
+pub const EVENT: &str = "Elicitation";
+pub const PATH: &str = "/hooks/Elicitation";
 
 /// How long a test waits for a message or a response before it fails.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -202,10 +204,25 @@ impl Harness {
         send_raw(self.port, request).await.expect("a response")
     }
 
-    /// An authenticated JSON POST with the session's hook token.
-    pub async fn post_json(&self, path: &str, body: &Value) -> Response {
-        let auth = self.hook_auth();
-        self.send(&post(path, &self.host(), &[("Authorization", &auth), JSON_CT], body.to_string().as_bytes())).await
+    /// Sends `request` and hands its decision back as soon as it is held: the response, and
+    /// the session and body of the decision.
+    pub async fn hand_back(&mut self, request: &[u8]) -> (Response, SessionId, Value) {
+        let (port, request) = (self.port, request.to_vec());
+        let sent = tokio::spawn(async move { send_raw(port, &request).await.expect("a response") });
+        let (session, id, body) = self.held().await;
+        self.bridge.answer(&id, DecisionResponse::HandBack).expect("answered");
+        (sent.await.expect("sent"), session, body)
+    }
+
+    /// The next message, which must be a held decision.
+    pub async fn held(&mut self) -> (SessionId, RequestId, Value) {
+        match self.next().await {
+            BridgeMessage::Decision { session, request, event, body } => {
+                assert_eq!(event, EVENT);
+                (session, request, body)
+            }
+            other => panic!("expected Decision, got {other:?}"),
+        }
     }
 
     /// The next message; fails the test after `WAIT`.
@@ -222,7 +239,7 @@ impl Harness {
 
     /// Every message already queued.
     pub fn drain(&mut self) -> Vec<BridgeMessage> {
-        std::iter::from_fn(|| self.rx.try_recv()).collect()
+        std::iter::from_fn(|| self.rx.try_recv().ok()).collect()
     }
 
     /// An authenticated JSON POST request for `path` with the session's hook token.
@@ -270,12 +287,24 @@ impl Harness {
     /// is accepted and idle when this returns.
     pub async fn idle_connection(&mut self) -> TcpStream {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).await.expect("connects");
-        let req = self.hook_request_keep_alive("/hooks/Stop", &hook_body("Stop", serde_json::json!({})));
-        stream.write_all(&req).await.expect("written");
-        assert!(read_one(&mut stream).await.expect("a response").is_empty_status(200));
-        assert!(matches!(self.next().await, BridgeMessage::Hook { .. }));
+        stream.write_all(&self.hook_request_keep_alive(PATH, &elicitation(0))).await.expect("written");
+        self.answered(&mut stream).await;
         stream
     }
+
+    /// Hands back the decision of the request that was written to `stream` and reads its
+    /// response.
+    pub async fn answered(&mut self, stream: &mut TcpStream) -> Value {
+        let (_, request, body) = self.held().await;
+        self.bridge.answer(&request, DecisionResponse::HandBack).expect("answered");
+        assert!(read_one(stream).await.expect("a response").is_empty_status(200));
+        body
+    }
+}
+
+/// The body of a decision hook, told apart by `n`.
+pub fn elicitation(n: u64) -> Value {
+    hook_body(EVENT, serde_json::json!({ "mcp_server_name": "x", "message": "m", "mode": "form", "n": n }))
 }
 
 /// A hook body of the shape the CLI sends.

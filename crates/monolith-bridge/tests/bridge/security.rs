@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use monolith_bridge::{BridgeConfig, BridgeMessage};
 use monolith_core::SessionId;
-use serde_json::json;
 
-use crate::client::{Harness, JSON_CT, PROTOBUF_CT, Response, hook_body, post, send_raw};
+use crate::client::{Harness, JSON_CT, PATH, Response, elicitation, post, send_raw};
 
 /// What a case may use to build its request.
 struct Ctx {
@@ -18,8 +17,8 @@ struct Ctx {
     hook: String,
 }
 
-fn pre_tool_use() -> Vec<u8> {
-    hook_body("PreToolUse", json!({ "tool_name": "Read", "tool_input": {} })).to_string().into_bytes()
+fn body() -> Vec<u8> {
+    elicitation(1).to_string().into_bytes()
 }
 
 fn assert_no_cors(r: &Response, name: &str) {
@@ -48,56 +47,36 @@ async fn reject(name: &str, build: impl Fn(&Ctx) -> Vec<u8>, status: u16, reason
     case(name, BridgeConfig::default(), build, status, reason).await;
 }
 
-/// Runs one request that must pass and produce exactly one `Hook` message.
+/// Runs one request that must pass: its decision is held, and handed back here.
 async fn accept(name: &str, build: impl Fn(&Ctx) -> Vec<u8>) {
     let mut h = Harness::start().await;
     let ctx = Ctx { port: h.port, host: h.host(), hook: h.hook_auth() };
-    let r = h.send(&build(&ctx)).await;
+    let (r, session, got) = h.hand_back(&build(&ctx)).await;
     assert!(r.is_empty_status(200), "{name}: got {} with {} body bytes", r.status, r.body.len());
     assert_no_cors(&r, name);
-    match h.next().await {
-        BridgeMessage::Hook { session, event, .. } => {
-            assert_eq!(session, h.session, "{name}");
-            assert_eq!(event, "PreToolUse", "{name}");
-        }
-        other => panic!("{name}: expected Hook, got {other:?}"),
-    }
+    assert_eq!((session, got), (h.session.clone(), elicitation(1)), "{name}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn authentication_failures_are_404() {
-    reject("no token", |c| post("/hooks/PreToolUse", &c.host, &[JSON_CT], &pre_tool_use()), 404, "no-auth").await;
+    reject("no token", |c| post(PATH, &c.host, &[JSON_CT], &body()), 404, "no-auth").await;
     reject(
         "wrong token",
-        |c| {
-            post(
-                "/hooks/PreToolUse",
-                &c.host,
-                &[("Authorization", &format!("Bearer {}", "0".repeat(64))), JSON_CT],
-                &pre_tool_use(),
-            )
-        },
+        |c| post(PATH, &c.host, &[("Authorization", &format!("Bearer {}", "0".repeat(64))), JSON_CT], &body()),
         404,
         "wrong-token",
     )
     .await;
     reject(
         "token prefix",
-        |c| {
-            post(
-                "/hooks/PreToolUse",
-                &c.host,
-                &[("Authorization", &c.hook[..c.hook.len() - 1]), JSON_CT],
-                &pre_tool_use(),
-            )
-        },
+        |c| post(PATH, &c.host, &[("Authorization", &c.hook[..c.hook.len() - 1]), JSON_CT], &body()),
         404,
         "wrong-token",
     )
     .await;
     reject(
         "empty bearer (uninterpolated variable)",
-        |c| post("/hooks/PreToolUse", &c.host, &[("Authorization", "Bearer "), JSON_CT], &pre_tool_use()),
+        |c| post(PATH, &c.host, &[("Authorization", "Bearer "), JSON_CT], &body()),
         404,
         "empty-bearer",
     )
@@ -106,7 +85,7 @@ async fn authentication_failures_are_404() {
         "non-bearer scheme",
         |c| {
             let basic = c.hook.replacen("Bearer", "Basic", 1);
-            post("/hooks/PreToolUse", &c.host, &[("Authorization", &basic), JSON_CT], &pre_tool_use())
+            post(PATH, &c.host, &[("Authorization", &basic), JSON_CT], &body())
         },
         404,
         "not-bearer",
@@ -114,14 +93,7 @@ async fn authentication_failures_are_404() {
     .await;
     reject(
         "two Authorization headers",
-        |c| {
-            post(
-                "/hooks/PreToolUse",
-                &c.host,
-                &[("Authorization", &c.hook), ("Authorization", &c.hook), JSON_CT],
-                &pre_tool_use(),
-            )
-        },
+        |c| post(PATH, &c.host, &[("Authorization", &c.hook), ("Authorization", &c.hook), JSON_CT], &body()),
         404,
         "multiple-auth",
     )
@@ -133,7 +105,7 @@ async fn host_origin_and_upgrade_are_404() {
     let req = |host: &str, c: &Ctx, extra: &[(&str, &str)]| {
         let mut headers = vec![("Authorization", c.hook.as_str()), JSON_CT];
         headers.extend_from_slice(extra);
-        post("/hooks/PreToolUse", host, &headers, &pre_tool_use())
+        post(PATH, host, &headers, &body())
     };
     reject("wrong Host", |c| req(&format!("evil.example:{}", c.port), c, &[]), 404, "host").await;
     reject("Host without a port", |c| req("127.0.0.1", c, &[]), 404, "host").await;
@@ -144,7 +116,7 @@ async fn host_origin_and_upgrade_are_404() {
     reject(
         "two Host headers",
         |c| {
-            let mut r = format!("POST /hooks/PreToolUse HTTP/1.1\r\nHost: {0}\r\nHost: {0}\r\n", c.host).into_bytes();
+            let mut r = format!("POST /hooks/Elicitation HTTP/1.1\r\nHost: {0}\r\nHost: {0}\r\n", c.host).into_bytes();
             r.extend_from_slice(
                 format!("Authorization: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}", c.hook)
                     .as_bytes(),
@@ -159,7 +131,7 @@ async fn host_origin_and_upgrade_are_404() {
         "no Host",
         |c| {
             format!(
-                "POST /hooks/PreToolUse HTTP/1.1\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+                "POST /hooks/Elicitation HTTP/1.1\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
                 c.hook
             )
             .into_bytes()
@@ -193,7 +165,7 @@ async fn methods_paths_and_targets_are_404() {
         "GET on a route (valid token)",
         |c| {
             format!(
-                "GET /hooks/PreToolUse HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nConnection: close\r\n\r\n",
+                "GET /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nConnection: close\r\n\r\n",
                 c.host, c.hook
             )
             .into_bytes()
@@ -213,7 +185,7 @@ async fn methods_paths_and_targets_are_404() {
         "CORS preflight",
         |c| {
             format!(
-                "OPTIONS /hooks/PreToolUse HTTP/1.1\r\nHost: {}\r\nOrigin: http://evil.example\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n",
+                "OPTIONS /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\nOrigin: http://evil.example\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n",
                 c.host
             )
             .into_bytes()
@@ -226,7 +198,7 @@ async fn methods_paths_and_targets_are_404() {
         "PUT with a valid token",
         |c| {
             format!(
-                "PUT /hooks/PreToolUse HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+                "PUT /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
                 c.host, c.hook
             )
             .into_bytes()
@@ -239,20 +211,26 @@ async fn methods_paths_and_targets_are_404() {
     reject("unknown path (valid token)", |c| authed("/admin", c), 404, "path").await;
     reject("root path", |c| authed("/", c), 404, "path").await;
     reject("empty event", |c| authed("/hooks/", c), 404, "path").await;
-    reject("event with a dash", |c| authed("/hooks/Pre-ToolUse", c), 404, "path").await;
-    reject("dot segments", |c| authed("/hooks/../hooks/Stop", c), 404, "path").await;
-    reject("percent-encoded event", |c| authed("/hooks/Pre%54oolUse", c), 404, "path").await;
-    reject("trailing slash", |c| authed("/hooks/Stop/", c), 404, "path").await;
-    // The hook route is the only one: no relay, mod or OTLP endpoint.
+    reject("another event", |c| authed("/hooks/PreToolUse", c), 404, "path").await;
+    reject("another case", |c| authed("/hooks/elicitation", c), 404, "path").await;
+    reject("dot segments", |c| authed("/hooks/../hooks/Elicitation", c), 404, "path").await;
+    reject("percent-encoded event", |c| authed("/hooks/%45licitation", c), 404, "path").await;
+    reject("trailing slash", |c| authed("/hooks/Elicitation/", c), 404, "path").await;
+    // The route of a registered hook is the only one: no relay, mod or OTLP endpoint.
     for path in ["/relay/statusline", "/mod/batch", "/v1/metrics", "/v1/logs", "/v1/traces"] {
         reject(path, |c| authed(path, c), 404, "path").await;
     }
-    reject("query string", |c| authed("/hooks/PreToolUse?x=1", c), 404, "query").await;
-    reject("empty query string", |c| authed("/hooks/PreToolUse?", c), 404, "query").await;
+    reject("query string", |c| authed("/hooks/Elicitation?x=1", c), 404, "query").await;
+    reject("empty query string", |c| authed("/hooks/Elicitation?", c), 404, "query").await;
     reject(
         "absolute-form target",
         |c| {
-            post(&format!("http://{}/hooks/PreToolUse", c.host), &c.host, &[("Authorization", &c.hook), JSON_CT], b"{}")
+            post(
+                &format!("http://{}/hooks/Elicitation", c.host),
+                &c.host,
+                &[("Authorization", &c.hook), JSON_CT],
+                b"{}",
+            )
         },
         404,
         "absolute-target",
@@ -265,7 +243,7 @@ async fn content_type_and_encoding_are_415() {
     let with = |c: &Ctx, headers: &[(&str, &str)]| {
         let mut all = vec![("Authorization", c.hook.as_str())];
         all.extend_from_slice(headers);
-        post("/hooks/PreToolUse", &c.host, &all, &pre_tool_use())
+        post(PATH, &c.host, &all, &body())
     };
     reject("wrong Content-Type", |c| with(c, &[("Content-Type", "text/plain")]), 415, "content-type").await;
     reject("missing Content-Type", |c| with(c, &[]), 415, "content-type").await;
@@ -277,9 +255,8 @@ async fn content_type_and_encoding_are_415() {
     )
     .await;
     reject("two Content-Type headers", |c| with(c, &[JSON_CT, JSON_CT]), 415, "content-type").await;
-    reject("protobuf on a hook route", |c| with(c, &[PROTOBUF_CT]), 415, "content-type").await;
-    reject("gzip on a hook route", |c| with(c, &[JSON_CT, ("Content-Encoding", "gzip")]), 415, "content-encoding")
-        .await;
+    reject("protobuf", |c| with(c, &[("Content-Type", "application/x-protobuf")]), 415, "content-type").await;
+    reject("gzip", |c| with(c, &[JSON_CT, ("Content-Encoding", "gzip")]), 415, "content-encoding").await;
     reject(
         "two Content-Encoding headers",
         |c| with(c, &[JSON_CT, ("Content-Encoding", "identity"), ("Content-Encoding", "identity")]),
@@ -295,7 +272,7 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
         "declared body over the cap",
         |c| {
             format!(
-                "POST /hooks/PostToolBatch HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{{}}",
+                "POST /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{{}}",
                 c.host,
                 c.hook,
                 BridgeConfig::default().max_hook_body + 1
@@ -321,7 +298,7 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
     case(
         "chunked body over the cap",
         small.clone(),
-        |c| chunked("/hooks/PostToolBatch", &c.hook, "application/json", &c.host, &[600, 600]),
+        |c| chunked(PATH, &c.hook, "application/json", &c.host, &[600, 600]),
         413,
         "too-large",
     )
@@ -329,25 +306,19 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
     case(
         "declared body over a small cap",
         small,
-        |c| post("/hooks/PostToolBatch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
+        |c| post(PATH, &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
         413,
         "too-large",
     )
     .await;
     reject(
         "body that is not JSON",
-        |c| post("/hooks/Stop", &c.host, &[("Authorization", &c.hook), JSON_CT], b"{not json"),
+        |c| post(PATH, &c.host, &[("Authorization", &c.hook), JSON_CT], b"{not json"),
         400,
         "bad-json",
     )
     .await;
-    reject(
-        "empty body",
-        |c| post("/hooks/Stop", &c.host, &[("Authorization", &c.hook), JSON_CT], b""),
-        400,
-        "bad-json",
-    )
-    .await;
+    reject("empty body", |c| post(PATH, &c.host, &[("Authorization", &c.hook), JSON_CT], b""), 400, "bad-json").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -355,7 +326,7 @@ async fn accepted_variants() {
     let with = |host: &str, c: &Ctx, headers: &[(&str, &str)]| {
         let mut all = vec![("Authorization", c.hook.as_str())];
         all.extend_from_slice(headers);
-        post("/hooks/PreToolUse", host, &all, &pre_tool_use())
+        post(PATH, host, &all, &body())
     };
     accept("plain", |c| with(&c.host, c, &[JSON_CT])).await;
     accept("Host localhost:<port>", |c| with(&format!("localhost:{}", c.port), c, &[JSON_CT])).await;
@@ -363,14 +334,14 @@ async fn accepted_variants() {
     accept("charset=utf-8", |c| with(&c.host, c, &[("Content-Type", "application/json; charset=utf-8")])).await;
     accept("lower-case bearer scheme", |c| {
         let lower = c.hook.replacen("Bearer", "bearer", 1);
-        post("/hooks/PreToolUse", &c.host, &[("Authorization", &lower), JSON_CT], &pre_tool_use())
+        post(PATH, &c.host, &[("Authorization", &lower), JSON_CT], &body())
     })
     .await;
     accept("Content-Encoding identity", |c| with(&c.host, c, &[JSON_CT, ("Content-Encoding", "identity")])).await;
     accept("chunked body under the cap", |c| {
-        let body = pre_tool_use();
+        let body = body();
         let mut r = format!(
-            "POST /hooks/PreToolUse HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+            "POST /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
             c.host, c.hook
         )
         .into_bytes();
@@ -389,23 +360,21 @@ async fn accepted_variants() {
 #[tokio::test(flavor = "multi_thread")]
 async fn revoked_and_replaced_tokens_are_404() {
     let mut h = Harness::start().await;
-    let body = hook_body("Stop", json!({}));
-    assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
-    assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
+    let body = elicitation(1);
+    assert!(h.hand_back(&h.hook_request(PATH, &body)).await.0.is_empty_status(200));
 
     // Registering the same session again replaces its token.
     let old = h.hook_auth();
     h.creds = h.bridge.register_session(&h.session).expect("registers again");
     assert_ne!(old, h.hook_auth());
-    let r = h.send(&post("/hooks/Stop", &h.host(), &[("Authorization", &old), JSON_CT], b"{}")).await;
+    let r = h.send(&post(PATH, &h.host(), &[("Authorization", &old), JSON_CT], b"{}")).await;
     assert!(r.is_empty_status(404));
     assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
-    assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
-    assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
+    assert!(h.hand_back(&h.hook_request(PATH, &body)).await.0.is_empty_status(200));
 
     // Unregistering revokes it.
     h.bridge.unregister_session(&h.session);
-    let r = h.post_json("/hooks/Stop", &body).await;
+    let r = h.send(&h.hook_request(PATH, &body)).await;
     assert!(r.is_empty_status(404));
     assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
 
@@ -415,13 +384,13 @@ async fn revoked_and_replaced_tokens_are_404() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn shutdown_closes_the_port() {
-    let h = Harness::start().await;
+    let mut h = Harness::start().await;
     let port = h.port;
-    assert!(h.post_json("/hooks/Stop", &hook_body("Stop", json!({}))).await.is_empty_status(200));
+    assert!(h.hand_back(&h.hook_request(PATH, &elicitation(1))).await.0.is_empty_status(200));
     let started = std::time::Instant::now();
     h.bridge.shutdown().await;
     assert!(started.elapsed() < Duration::from_secs(3));
-    assert!(send_raw(port, &post("/hooks/Stop", &format!("127.0.0.1:{port}"), &[], b"{}")).await.is_err());
+    assert!(send_raw(port, &post(PATH, &format!("127.0.0.1:{port}"), &[], b"{}")).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -449,9 +418,7 @@ async fn tokens_are_fresh_and_never_in_messages() {
     // A body that quotes a token is passed on as-is (it is the sender's own data), but
     // nothing the bridge adds carries one: the Rejected reasons below never do.
     for t in &tokens {
-        let r = h
-            .send(&post("/hooks/Stop", &h.host(), &[("Authorization", &format!("Bearer {t}x")), JSON_CT], b"{}"))
-            .await;
+        let r = h.send(&post(PATH, &h.host(), &[("Authorization", &format!("Bearer {t}x")), JSON_CT], b"{}")).await;
         assert!(r.is_empty_status(404));
     }
     let messages = h.drain();

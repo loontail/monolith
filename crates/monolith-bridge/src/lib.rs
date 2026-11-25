@@ -1,20 +1,22 @@
 //! monolith-bridge: Monolith's loopback endpoints for the vendor CLI (brief 9.3, A.1-A.6).
 //!
 //! CONTRACT (owned by the lead; implemented in Phase 2 from spikes/bridge-probe):
-//! - One HTTP/1.1 server per app on 127.0.0.1:0, with one route: POST /hooks/{event} (the
-//!   HTTP hooks of the generated plugin).
+//! - One HTTP/1.1 server per app on 127.0.0.1:0, with one route: POST /hooks/{event}, for
+//!   the decision hooks the generated plugin registers (`BridgeConfig::decision_events`) and
+//!   no other event.
 //! - Every request: exact Host `127.0.0.1:<port>` or `localhost:<port>`; any Origin header
 //!   is rejected; bearer token compared in constant time; exact Content-Type; body-size
 //!   caps; anything unauthenticated gets 404; no GET data routes; no CORS.
 //! - Tokens: 256-bit from the OS CSPRNG, one hook token per session, regenerated each
 //!   launch, rejected after `unregister_session`. They exist only in memory and in the child
 //!   environment; `SecretToken` never prints its value.
-//! - Same-user rule (hard constraint 11): everything arriving here is observation. The
-//!   only thing that leaves is the HTTP response to an open decision hook
-//!   (`PermissionRequest`, `Elicitation`), produced by `answer` after a user click; the
-//!   default answer on timeout or shutdown is an empty 2xx (hand back to the CLI).
-//! - Messages reach the app through a bounded queue ([`BridgeReceiver`]); observations are
-//!   dropped (and reported as `Dropped`) when the app falls behind, decisions never are.
+//! - Same-user rule (hard constraint 11): nothing arriving here decides, prompts or changes
+//!   anything. The only thing that leaves is the HTTP response to an open decision hook,
+//!   produced by `answer` after a user click; the default answer on timeout or shutdown is an
+//!   empty 2xx (hand back to the CLI).
+//! - Messages reach the app in order ([`BridgeReceiver`]) and are never dropped. What can
+//!   queue up is bounded where it comes from: decisions by `max_session_decisions`,
+//!   rejections by their rate limit.
 //!
 //! IMPLEMENTATION NOTES
 //! - Connections (`listener.rs`): at most `max_connections` at once (the next ones wait in
@@ -37,15 +39,15 @@
 //!   absolute-target, method, host, origin, upgrade, path, no-auth, multiple-auth,
 //!   not-bearer, empty-bearer, wrong-token, revoked, content-type, content-encoding,
 //!   too-large, body-read, body-timeout, busy, bad-json, too-many-decisions.
-//! - Body cap: `max_hook_body` (32 MiB: decision hooks carry whole tool inputs and a 413
-//!   silently loses the event).
+//! - Body cap: `max_hook_body` (4 MiB: a server's message and its form; a 413 silently loses
+//!   the event).
 //! - Attribution is by token only. A request whose session is unregistered (or registered
 //!   again) before its message is queued gets 404 and only `Rejected { reason: "revoked" }`:
 //!   the registration is checked again under the session table's lock when the message is
 //!   queued, so no message of an old registration follows `unregister_session` or a new
 //!   `register_session`.
-//! - Decision hooks (`BridgeConfig::decision_events`, default `PermissionRequest` and
-//!   `Elicitation`) are held: `Decision` is emitted with a fresh `RequestId`;
+//! - A decision hook (`BridgeConfig::decision_events`, default `Elicitation`) is held:
+//!   `Decision` is emitted with a fresh `RequestId`;
 //!   `answer(Body)` returns that JSON with `Content-Type: application/json` after checking
 //!   that it is an object whose `hookSpecificOutput.hookEventName` names the held event
 //!   (else `InvalidAnswer`, and the request stays held); `answer(HandBack)` an empty 200.
@@ -54,8 +56,8 @@
 //!   is still there) and exactly one `DecisionClosed`; a decision the app answered never
 //!   gets one. At most `max_session_decisions` are held per session; one more is answered
 //!   with an empty 200 at once and reported as `Rejected { reason: "too-many-decisions" }`.
-//!   If the message receiver is gone, decisions are handed back at once. Every other hook
-//!   gets an empty 200 at once and `Hook`.
+//!   If the message receiver is gone, decisions are handed back at once. Any other event is
+//!   an unknown path: 404 (reason `path`) before authentication, its body unread.
 //! - Nothing here logs a body, a header value or a token; tracing events carry counts,
 //!   session ids and reason codes only. hyper's own (unstable) tracing is refused at
 //!   compile time, and tests/bridge/logging.rs fails on any event from another crate.
@@ -69,7 +71,6 @@ compile_error!("monolith-bridge must not be built with hyper_unstable_tracing: h
 
 mod limiter;
 mod listener;
-mod queue;
 mod server;
 mod token;
 
@@ -79,7 +80,9 @@ use std::time::Duration;
 
 use monolith_core::{RequestId, SessionId};
 
-pub use queue::BridgeReceiver;
+/// The receiving end of the bridge's messages. It ends when the bridge and every request
+/// handler are gone and everything queued was read.
+pub type BridgeReceiver = tokio::sync::mpsc::UnboundedReceiver<BridgeMessage>;
 
 /// Environment variable that carries the session's token into the child (brief 9.3).
 pub const ENV_BRIDGE_TOKEN: &str = "MONOLITH_BRIDGE_TOKEN";
@@ -137,7 +140,7 @@ pub struct BridgeConfig {
     /// stay below the generated hooks' per-handler timeout (600 s, the CLI's default).
     pub decision_timeout: Duration,
     /// Hook event names that are held open for `answer` (exact, case-sensitive match).
-    /// Every other `/hooks/{event}` is answered at once.
+    /// Every other `/hooks/{event}` is an unknown path.
     pub decision_events: Vec<String>,
     /// Decisions held at once per session; one more is handed back at once.
     pub max_session_decisions: usize,
@@ -154,11 +157,6 @@ pub struct BridgeConfig {
     pub body_timeout: Duration,
     /// How long `shutdown` lets requests already being handled finish.
     pub shutdown_grace: Duration,
-    /// Observation messages queued for the receiver at most.
-    pub message_capacity: usize,
-    /// Total request bytes (plus 512 per message) of the queued observation messages at
-    /// most.
-    pub message_bytes: usize,
 }
 
 impl BridgeConfig {
@@ -171,17 +169,15 @@ impl BridgeConfig {
 impl Default for BridgeConfig {
     fn default() -> Self {
         BridgeConfig {
-            max_hook_body: 32 << 20,
+            max_hook_body: 4 << 20,
             decision_timeout: Duration::from_secs(590),
-            decision_events: vec!["PermissionRequest".to_string(), "Elicitation".to_string()],
+            decision_events: vec!["Elicitation".to_string()],
             max_session_decisions: 16,
             max_session_bodies: 8,
             max_connections: 256,
             header_read_timeout: Duration::from_secs(5),
             body_timeout: Duration::from_secs(30),
             shutdown_grace: Duration::from_secs(2),
-            message_capacity: 1024,
-            message_bytes: 128 << 20,
         }
     }
 }
@@ -189,19 +185,14 @@ impl Default for BridgeConfig {
 /// What arrived, attributed to a session by its token (never by ids in the body).
 #[derive(Clone, Debug, PartialEq)]
 pub enum BridgeMessage {
-    /// A hook event that needs no answer (answered 2xx with an empty body at once).
-    Hook { session: SessionId, event: String, body: serde_json::Value },
-    /// A decision hook held open until `answer` or the timeout. Never dropped.
+    /// A decision hook held open until `answer` or the timeout.
     Decision { session: SessionId, request: RequestId, event: String, body: serde_json::Value },
     /// A decision hook ended without an answer from the app (timeout, disconnect,
-    /// unregister, re-register, shutdown). Exactly one per such decision; never dropped.
+    /// unregister, re-register, shutdown). Exactly one per such decision.
     DecisionClosed { session: SessionId, request: RequestId },
     /// Rejected requests are counted, never logged with their bodies. `session` is the
     /// token's session for rejections after authentication, `None` before it.
     Rejected { reason: String, session: Option<SessionId> },
-    /// `count` observation messages were dropped at this point of the stream because the
-    /// receiver fell behind (`message_capacity`, `message_bytes`).
-    Dropped { count: u64 },
 }
 
 /// The answer to an open decision hook; built only from a user click (brief 8.4, A.2).
@@ -226,8 +217,8 @@ impl Bridge {
             .await
             .map_err(|e| BridgeError::Bind(e.to_string()))?;
         let port = listener.local_addr().map_err(|e| BridgeError::Bind(e.to_string()))?.port();
-        let (queue, receiver) = queue::channel(config.message_capacity, config.message_bytes);
-        let shared = Arc::new(server::Shared::new(port, config, queue));
+        let (messages, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let shared = Arc::new(server::Shared::new(port, config, messages));
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let task = tokio::spawn(listener::serve(listener, shared.clone(), stopped));
         tracing::debug!(port, "bridge listening on 127.0.0.1");
@@ -258,11 +249,6 @@ impl Bridge {
     /// rate limit suppressed.
     pub fn rejected_total(&self) -> u64 {
         self.shared.rejected_total()
-    }
-
-    /// Every observation message dropped since start because the receiver fell behind.
-    pub fn dropped_total(&self) -> u64 {
-        self.shared.dropped_total()
     }
 
     /// Revokes every session, hands back open decisions, closes the listener, lets

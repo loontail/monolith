@@ -49,18 +49,12 @@ fn mods_key(id: &SessionId) -> String {
     format!("session.trust.mods.{id}")
 }
 
-/// Records written before W2-08 have no scheme: the gate's first canonical form.
-fn legacy_scheme() -> u32 {
-    1
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TrustRecord {
     fingerprint: String,
     accepted_at: Timestamp,
     /// The [`trust::SCHEME`] the fingerprint was computed with.
-    #[serde(default = "legacy_scheme")]
     scheme: u32,
 }
 
@@ -444,9 +438,10 @@ mod tests {
         let folder = tmp.path().join("proj");
         std::fs::create_dir_all(folder.join(".git")).unwrap();
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
-        // A record as the first gate wrote it: no scheme, another fingerprint.
-        let old = serde_json::json!({ "fingerprint": "sha256:old", "acceptedAt": 1 });
-        rt.store.setting_set(&key(&project.id), &old).unwrap();
+        // A record of another canonical form: an earlier scheme, another fingerprint.
+        let old =
+            TrustRecord { fingerprint: "sha256:old".into(), accepted_at: Timestamp(1), scheme: trust::SCHEME - 1 };
+        rt.store.setting_set(&key(&project.id), &serde_json::to_value(&old).unwrap()).unwrap();
         let s = status(&rt, &project, None, None, inspect(&project, None).unwrap());
         assert!(!s.trusted && s.gate_updated);
         // Trusted again: the record carries the current scheme and the note is gone.

@@ -966,7 +966,7 @@ pub(crate) struct Prepared {
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
     pub cli_hold: CliHold,
-    pub bridge_rx: Arc<crate::hub::SessionQueue>,
+    pub bridge_rx: crate::hub::SessionMessages,
     pub runtime_dir: PathBuf,
     pub generated: plugin::GeneratedSession,
     pub child_env: ChildEnv,
