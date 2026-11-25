@@ -1,6 +1,6 @@
 # AS-1: Settings window, General, Appearance, Keyboard, About (report)
 
-Date: 2026-11-25. Branch `task/as-1` on `main` (577c6470, with DS-2 and AI-4), with `task/sh-1` and `task/ds-3` (8da19137) merged; these two are not on main yet. Spec: [accounts-settings.md](../design/redesign/accounts-settings.md) 2.1-2.4, 2.9, 5.1, 5.3, 6.1, 6.10; agents-inbox.md 2.5-2.7; plan R13, R20, R21. How to add to it: [settings.md](../design/settings.md).
+Date: 2026-11-25. Branch `task/as-1` on `main` (81b39d60, with DS-2, AI-4 and CT-2), with `task/sh-1` and `task/ds-3` (8da19137) merged; these two are not on main yet. Spec: [accounts-settings.md](../design/redesign/accounts-settings.md) 2.1-2.4, 2.9, 5.1, 5.3, 6.1, 6.10; agents-inbox.md 2.5-2.7; plan R13, R20, R21. How to add to it: [settings.md](../design/settings.md).
 
 ## What is built
 
@@ -18,12 +18,12 @@ Date: 2026-11-25. Branch `task/as-1` on `main` (577c6470, with DS-2 and AI-4), w
 | What | Result |
 |---|---|
 | `ref:set slook skeys sdata` in both themes beside the pictures | the same but for the deviations below |
-| `settings-*` scenes (states in both themes, every section at 900 x 560 without sideways scroll, keys, Esc order, outside click, focus back, rebinding, link dialog, licences), `quit*`, the `ref:` and `ref-light:` four | 62 of 62, after the last merge |
-| `account-*`, `library-open`, `library-options`, `design:select` in both themes | pass after the last merge; `design:gallery` fails there (follow-up 1) |
-| the other `library-*`, `mcp-*`, `policy*`, `design:*` | passed before the last merge, not run again |
+| `settings-*` scenes (states in both themes, every section at 900 x 560 without sideways scroll, keys, Esc order, outside click, focus back, rebinding, link dialog, licences), `quit*`, the `ref:` and `ref-light:` four | 62 of 62 after the merge with DS-2; nine of them again after the last merges (CT-2, SH-1) |
+| `account-*`, `library-open`, `library-options`, `design:select` in both themes | pass after the merge with DS-2; `design:gallery` fails there (follow-up 1) |
+| the other `library-*`, `mcp-*`, `policy*`, `design:*` | passed before it, not run again |
 | `settings.dom.test.ts` (every row of the index is on its page; no update request without a click), `rows.dom.test.ts`, store, problems, keymap, startMode tests | pass |
 | `pnpm -C apps/desktop test` | 1960 vitest tests, 92 of the viewers |
-| `cargo test -p monolith-desktop -p monolith-adapter-claude -p runtime-tests` | 832 passed, 0 failed |
+| `cargo test -p monolith-desktop -p monolith-adapter-claude -p runtime-tests` | 859 passed, 0 failed, after the last merges |
 | `check.ps1 -Fast`; `node --test scripts/*.test.mjs` | 8 passed, 0 failed, 0 skipped; 78 passed |
 | Dev app with fake-claude (1580, 9308), before the last merges | five switches and Permissions of General, theme, size, font and a chord survive a restart of the process; the new chord acts, the old one does not; programs found (claude, git) and missing (gh, glab); licences open read-only; `app_update_check` refused under CDP |
 | Production build, `check-dev-mocks.mjs`, before the last merges | no dev mock in it |
