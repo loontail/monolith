@@ -41,6 +41,8 @@ export class GitUi {
   message = $state<string | null>(null);
   /** How Pull brings the commits together (Settings, General). */
   pull = $state<'merge' | 'rebase' | null>(null);
+  /** Diffs of the Git tab show the two sides beside each other (kept in `GitStorage`). */
+  split = $state(false);
 
   /** The New branch popover at a control; a second press closes it. */
   toggleNewBranch(request: NewBranch): void {

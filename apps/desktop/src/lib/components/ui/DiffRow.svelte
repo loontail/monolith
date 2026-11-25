@@ -53,12 +53,14 @@
   <div class={ROOT[row.kind]} data-diff={row.kind} aria-current={selected ? 'true' : undefined}>
     {#if selected}<span class="absolute inset-y-0 left-0 w-[3px] bg-fg" aria-hidden="true"></span>{/if}
     {#if 'old' in row}
-      {#if gutter === 'both'}
-        <span class={GUTTER[row.kind]} aria-hidden="true">{row.old ?? ''}</span>
-        <span class={GUTTER[row.kind]} aria-hidden="true">{row.new ?? ''}</span>
+      {#if gutter === 'both' || gutter === 'old'}
+        <span class={GUTTER[row.kind]} aria-hidden="true" data-diff-number="old">{row.old ?? ''}</span>
+      {/if}
+      {#if gutter === 'both' || gutter === 'new'}
+        <span class={GUTTER[row.kind]} aria-hidden="true" data-diff-number="new">{row.new ?? ''}</span>
       {/if}
       {#if row.kind !== 'context'}
-        <span class={SIGN[gutter]}>
+        <span class={SIGN[gutter === 'none' ? 'none' : 'both']}>
           <span aria-hidden="true">{row.kind === 'add' ? '+' : '−'}</span><span class="sr-only">
             {row.kind === 'add' ? t('ui.status.added') : t('ui.status.removed')}
           </span>
