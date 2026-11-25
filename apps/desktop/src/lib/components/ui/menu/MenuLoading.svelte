@@ -12,9 +12,9 @@
 
 <div
   role="menuitem"
-  tabindex="-1"
   aria-disabled="true"
-  class="flex min-h-9 items-center gap-3 px-2.5 text-muted outline-none"
+  data-disabled
+  class="flex min-h-9 items-center gap-3 px-2.5 text-muted"
 >
   <Spinner />
   <span class="truncate">{text ?? t('ui.loading')}</span>

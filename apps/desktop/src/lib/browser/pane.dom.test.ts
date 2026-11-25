@@ -6,13 +6,13 @@ import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/
 import Layers from '$lib/components/ui/fixtures/Layers.svelte';
 import type { Rect } from './model';
 import { PaneController } from './pane.svelte';
-import { ipcBrowser, notConnectedBrowser, useBrowserPort } from './port';
+import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneRect } from './port';
 
 const SLOT: Rect = { x: 300, y: 100, width: 800, height: 600 };
 const OVER: Rect = { x: 900, y: 60, width: 344, height: 335 };
 const CARD: Rect = { x: 820, y: 620, width: 280, height: 60 };
 
-let places: (Rect | null)[] = [];
+let places: (PaneRect | null)[] = [];
 let captures = 0;
 let pane: PaneController;
 let slot: HTMLElement;
