@@ -848,8 +848,13 @@ fn close_tab(shared: &Arc<Shared>, id: TabId, reason: CloseReason) {
     unsafe {
         let _ = tab.controller.Close();
     }
+    let identity = tab.info.identity.clone();
     // The window goes after its controller.
     drop(tab);
+    if identity.in_private() && !ui(|u| u.tabs.values().any(|t| t.info.identity == identity)) {
+        // Its session ends with its last page, and so does what its sites were told.
+        shared.config.sites.clear(&identity);
+    }
     lock(&shared.tabs).remove(&id);
     shared.emit(EngineEvent::Closed { tab: id, reason });
 }

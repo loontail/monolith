@@ -1112,15 +1112,39 @@ fn private_ends_with_its_last_tab() {
     let known = |tab: TabId| live.eval(tab, "document.cookie + '|' + localStorage.getItem('k')");
     let first = open(Identity::Private);
     live.eval(first, "(document.cookie = 'p=1; path=/; max-age=86400', localStorage.setItem('k', 'v'), 1)");
+    // What the user told its sites is of this session, too.
+    let geo = "navigator.geolocation.getCurrentPosition(() => {}, (e) => { window.geo = e.code }, { timeout: 4000 })";
+    live.start_script(first, geo);
+    live.answer(&live.asked(first), Answer::Remember { allow: false });
+    live.wait("refused", || (live.eval(first, "window.geo") == json!(1)).then_some(()));
+    let mine = profile("ab12cd34");
+    let origin = crate::approvals::SiteOrigin::of(&Url::parse(&url).unwrap()).unwrap();
+    let rule = crate::sites::SiteRule { origin, feature: SiteFeature::Camera, allow: false };
+    live.sites.remember(&click(), &mine, rule.clone());
     let second = open(Identity::Private);
     assert_eq!(known(second), "p=1|v");
-    assert_eq!(known(open(profile("ab12cd34"))), "|null");
+    let theirs = open(mine.clone());
+    assert_eq!(known(theirs), "|null");
     live.engine.close_tab(first).unwrap();
-    assert_eq!(known(open(Identity::Private)), "p=1|v", "one is still open");
+    let third = open(Identity::Private);
+    assert_eq!(known(third), "p=1|v", "one is still open");
+    live.eval(third, &format!("({geo}, 1)"));
+    live.wait("refused at once", || (live.eval(third, "window.geo") == json!(1)).then_some(()));
+    assert_eq!(live.sites.list(&Identity::Private).len(), 1);
     for tab in live.engine.tabs().unwrap().iter().filter(|t| t.identity == Identity::Private) {
         live.engine.close_tab(tab.id).unwrap();
     }
-    assert_eq!(known(open(Identity::Private)), "|null");
+    assert!(live.sites.list(&Identity::Private).is_empty(), "gone with the last one");
+    let again = open(Identity::Private);
+    assert_eq!(known(again), "|null");
+    live.start_script(again, geo);
+    live.asked(again);
+    // Gone in any way, a browser that ends included; a profile's answers stay.
+    live.sites.remember(&click(), &Identity::Private, rule.clone());
+    live.engine.stop_identity(&Identity::Private, Duration::ZERO).unwrap();
+    assert!(live.sites.list(&Identity::Private).is_empty());
+    live.engine.close_tab(theirs).unwrap();
+    assert_eq!(live.sites.list(&mine), [rule]);
     live.stop();
 }
 
