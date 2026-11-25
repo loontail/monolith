@@ -51,7 +51,7 @@
   <span class="relative block h-full">
     {@render picture('dark')}
     <span
-      class="absolute inset-0 surface-ground [clip-path:polygon(74.3%_0,100%_0,100%_100%,55.8%_100%)]"
+      class="absolute inset-0 surface-ground [clip-path:polygon(74%_0,100%_0,100%_100%,55.1%_100%)]"
       data-theme="light"
     ></span>
   </span>

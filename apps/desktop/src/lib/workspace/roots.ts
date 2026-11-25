@@ -9,10 +9,15 @@ import { workspace } from './index';
 /** Picked files by their path (this run only). */
 const picked = new Map<string, RootInfo>();
 
+/** The root of a picked file, while this run lasts. */
+export function pickedRoot(target: TabTarget): RootInfo | null {
+  return target.path === '' ? (picked.get(target.base.toLowerCase()) ?? null) : null;
+}
+
 /** The root that holds `target`, or null when it is no longer one of its scope's roots. */
 export async function rootOf(target: TabTarget): Promise<RootInfo | null> {
-  const pick = picked.get(target.base.toLowerCase());
-  if (pick && target.path === '') return pick;
+  const pick = pickedRoot(target);
+  if (pick) return pick;
   try {
     const roots = await workspace.wsRoots(target.scope);
     if (roots.status !== 'ok') return null;

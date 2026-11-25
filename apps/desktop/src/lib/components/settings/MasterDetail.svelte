@@ -114,7 +114,7 @@
     role="tablist"
     aria-orientation="vertical"
     aria-label={label}
-    class="grid"
+    class="mb-px grid gap-px"
     {onkeydown}
   >
     {#if loading && items.length === 0}
