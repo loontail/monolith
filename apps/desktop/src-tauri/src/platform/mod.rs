@@ -6,9 +6,10 @@ mod windows;
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
-    registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
+    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place,
+    small_icon_size, to_front,
 };
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
@@ -48,6 +49,11 @@ mod fallback {
 
     pub fn is_protected(dir: &Path) -> io::Result<bool> {
         Ok(std::fs::metadata(dir)?.permissions().mode() & 0o077 == 0)
+    }
+
+    /// A regular file that is no link.
+    pub fn is_plain_file(path: &Path) -> bool {
+        std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
     }
 
     pub fn local_app_data() -> Option<PathBuf> {
@@ -136,7 +142,8 @@ mod fallback {
 
 #[cfg(not(windows))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_protected, local_app_data,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
-    registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front,
+    Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
+    local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place,
+    small_icon_size, to_front,
 };

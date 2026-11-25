@@ -1154,6 +1154,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-git-tools"
+version = "0.1.0"
+dependencies = [
+ "monolith-core",
+ "monolith-git",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "fake-lsp"
 version = "0.1.0"
 dependencies = [
@@ -2765,6 +2776,7 @@ dependencies = [
  "ignore",
  "monolith-core",
  "notify",
+ "serde",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",

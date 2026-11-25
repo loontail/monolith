@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One catalog entry in Settings › Language servers: name, version, languages, licence (with
+  // One catalog entry in Settings › Editor and terminal: name, version, languages, licence (with
   // the notice when it is off brief §12.4's list), source, size, status and its buttons. Every
   // button passes its click event on: the store refuses anything that is not the user's.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';

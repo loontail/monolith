@@ -7,7 +7,6 @@ import type { InputCounts } from '$lib/ipc/bindings';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { Result } from '$lib/runtime/types';
 import { clampTerminal, LayoutStore, TERMINAL_HEIGHT } from '$lib/stores/layout.svelte';
-import { parseShell } from '$lib/stores/settings.svelte';
 import { InputGate, isProtocolReply } from './input';
 import { placeName, shownTitle, tabName } from './names';
 import { osc52Text } from './osc52';
@@ -561,8 +560,6 @@ describe('the panel’s height and the default shell', () => {
     expect(clampTerminal(Number.NaN, 900)).toBe(TERMINAL_HEIGHT.default);
     // A window too low for both still shows the panel.
     expect(clampTerminal(300, 100)).toBe(TERMINAL_HEIGHT.min);
-    expect(parseShell('gitBash')).toBe('gitBash');
-    expect(parseShell('bash')).toBeNull();
     expect(SHELL_KINDS).toHaveLength(5);
   });
 });

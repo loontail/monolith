@@ -153,8 +153,8 @@ pub struct ProjectDefault {
     pub profile_id: ProfileId,
 }
 
-/// The account choices the user set: what `resolveAccount` reads besides the draft's pick,
-/// the chats and `ui.defaultProfile`.
+/// The account choices the user set: what `resolveAccount` reads besides the draft's pick
+/// and the chats.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountSettings {
@@ -404,7 +404,7 @@ pub async fn account_settings_get(rt: State<'_, Arc<Runtime>>) -> Result<Account
 }
 
 /// "Use <account> for every new chat in <project>" (`profileId`), or no project default
-/// (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+/// (`null`). Only the user's click calls it.
 #[tauri::command]
 #[specta::specta]
 pub async fn project_set_default_profile(
@@ -418,7 +418,7 @@ pub async fn project_set_default_profile(
         .map_err(CommandError::join)?
 }
 
-/// Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+/// Replaces the folder rules (Settings › AI accounts › Folder rules). Refused with `badPattern`,
 /// `duplicatePattern` or `profileRemoved`; nothing is saved then.
 #[tauri::command]
 #[specta::specta]
@@ -562,14 +562,13 @@ mod tests {
     }
 
     #[test]
-    fn a_project_default_is_one_account_and_never_the_global_default() {
+    fn a_project_default_is_one_account() {
         let (_tmp, rt) = runtime();
         profile(&rt, "work1234", None);
         profile(&rt, "gone0000", None);
         remove(&rt, "gone0000");
         project(&rt, "p1");
         project(&rt, "p2");
-        rt.store.setting_set("ui.defaultProfile", &serde_json::json!("gone0000")).unwrap();
 
         let s = set_project_default(&rt, &ProjectId::new("p1"), Some(&ProfileId::new("work1234"))).unwrap();
         assert_eq!(
@@ -584,11 +583,6 @@ mod tests {
         assert!(set_project_default(&rt, &ProjectId::new("nope"), None).is_err());
         let s = set_project_default(&rt, &ProjectId::new("p1"), None).unwrap();
         assert!(s.project_defaults.is_empty());
-        assert_eq!(
-            rt.store.setting_get("ui.defaultProfile").unwrap(),
-            Some(serde_json::json!("gone0000")),
-            "the global default is untouched"
-        );
 
         // A project Monolith forgot drops out of the list.
         set_project_default(&rt, &ProjectId::new("p2"), Some(&ProfileId::new("work1234"))).unwrap();

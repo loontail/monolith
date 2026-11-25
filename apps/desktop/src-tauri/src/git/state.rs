@@ -9,14 +9,15 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use monolith_adapter_claude::session::now;
+use monolith_git::undo::Head;
 use monolith_git::{
-    CancelToken, FolderRules, Git, GitError, IdentityRefusal, NoIdentities, ProcessIdentities, ProcessIdentity,
-    ProcessUse, RepoRoots, WriteRun, locks, text,
+    CancelToken, FolderRules, Git, GitError, IdentityRefusal, Listener, NoIdentities, ProcessIdentities,
+    ProcessIdentity, ProcessUse, RepoRoots, WriteRun, locks, text,
 };
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
 
 use super::launcher::launcher;
-use super::views::OpId;
+use super::views::{GitOp, OpAnswer, OpId, OpNeed};
 use super::{git_error, lock};
 use crate::runtime::{CommandError, Runtime};
 use crate::store::StoreHandle;
@@ -41,19 +42,78 @@ const OUTPUTS: usize = 50;
 /// the views read first.
 const UPKEEP_EVERY: Duration = Duration::from_secs(60 * 60);
 const UPKEEP_AFTER: Duration = Duration::from_secs(5);
+/// How long a question waits for its answer.
+const NEED_LIFE: Duration = Duration::from_secs(10 * 60);
+
+/// A question an operation asked; only its answer is taken.
+#[derive(Clone)]
+pub struct OpenNeed {
+    pub op: GitOp,
+    pub need: OpNeed,
+    /// What the user answered to the questions the operation asked before this one: the next run
+    /// takes them along with the new answer (which parent of a merge stays, and then whether the
+    /// changes in the way come along).
+    pub answers: Vec<OpAnswer>,
+    at: Instant,
+}
+
+/// The same operation: Remove of a worktree carries the checks the user ticked in its dialog,
+/// which the question listed only.
+fn same_operation(asked: &GitOp, answered: &GitOp) -> bool {
+    match (asked, answered) {
+        (GitOp::WorktreeRemove { path: a, .. }, GitOp::WorktreeRemove { path: b, .. }) => a == b,
+        _ => asked == answered,
+    }
+}
+
+/// A merge, rebase, pick or revert this app began, that stopped and waits: what it began at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Begun {
+    pub kind: &'static str,
+    pub before: Head,
+    pub label: String,
+}
+
 /// Hooks the housekeeping may run. Nobody accepted them, so it stays off where one is, and where
 /// the repository's settings name a program for it.
 const UPKEEP_HOOKS: &[&str] = &["pre-auto-gc", "reference-transaction"];
+
+/// What is held right now.
+#[derive(Default)]
+pub struct Held(Mutex<HashSet<(Class, String)>>);
+
+impl Held {
+    /// Takes `classes` in the checkout, all or none.
+    pub fn take(self: &Arc<Self>, roots: &RepoRoots, classes: &[Class]) -> Option<Busy> {
+        let keys: Vec<(Class, String)> = classes
+            .iter()
+            .map(|class| match class {
+                Class::Index | Class::Net => (*class, path_key(&roots.git_dir)),
+                Class::Refs | Class::Config => (*class, path_key(&roots.common_dir)),
+            })
+            .collect();
+        let mut held = lock(&self.0);
+        if keys.iter().any(|key| held.contains(key)) {
+            return None;
+        }
+        held.extend(keys.iter().cloned());
+        Some(Busy { held: Arc::clone(self), keys })
+    }
+}
 
 /// The user's git and what runs with it.
 pub struct GitState {
     git: Mutex<Option<Arc<Git>>>,
     /// Who the app's own git acts as.
     identities: RwLock<Arc<dyn ProcessIdentities>>,
-    busy: Mutex<HashSet<(Class, String)>>,
+    held: Arc<Held>,
     ops: Ops,
     /// When the housekeeping of a repository last began.
     kept_up: Mutex<HashMap<String, Instant>>,
+    /// The questions that wait, by repository.
+    needs: Mutex<HashMap<String, OpenNeed>>,
+    /// What stopped and waits, by checkout.
+    begun: Mutex<HashMap<String, Begun>>,
 }
 
 impl Default for GitState {
@@ -62,9 +122,11 @@ impl Default for GitState {
         GitState {
             git: Mutex::default(),
             identities: RwLock::new(Arc::new(NoIdentities)),
-            busy: Mutex::default(),
+            held: Arc::default(),
             ops: Ops::default(),
             kept_up: Mutex::default(),
+            needs: Mutex::default(),
+            begun: Mutex::default(),
         }
     }
 }
@@ -81,16 +143,16 @@ pub struct Op<'a> {
 }
 
 /// Lets the classes go when dropped.
-pub struct Busy<'a> {
-    state: &'a GitState,
+pub struct Busy {
+    held: Arc<Held>,
     keys: Vec<(Class, String)>,
 }
 
-impl Drop for Busy<'_> {
+impl Drop for Busy {
     fn drop(&mut self) {
-        let mut busy = lock(&self.state.busy);
+        let mut held = lock(&self.held.0);
         for key in &self.keys {
-            busy.remove(key);
+            held.remove(key);
         }
     }
 }
@@ -104,6 +166,7 @@ fn rules(store: &StoreHandle) -> FolderRules {
     FolderRules {
         safe: folders.iter().filter_map(|f| f.safe.clone().map(|value| (f.path.clone(), value))).collect(),
         long_paths: folders.iter().filter(|f| f.options.long_paths).map(|f| f.path.clone()).collect(),
+        programs: folders.iter().filter_map(|f| f.programs.clone().map(|p| (f.path.clone(), p))).collect(),
     }
 }
 
@@ -114,11 +177,13 @@ impl GitState {
         if let Some(git) = known.as_ref() {
             return Ok(Arc::clone(git));
         }
-        let env = rt.adapter.base_env().map_err(|e| GitError::Spawn(e.to_string()))?;
+        let mut env = rt.adapter.base_env().map_err(|e| GitError::Spawn(e.to_string()))?;
+        rt.git_identities.prepare_env(&mut env);
         let git = Arc::new(Git::discover_with(env, launcher())?);
         git.set_folder_rules(rules(&rt.store));
         tracing::info!(exe = %git.exe().display(), version = %git.version(), "git found");
         *known = Some(Arc::clone(&git));
+        rt.git_identities.git_found(&git);
         Ok(git)
     }
 
@@ -132,17 +197,25 @@ impl GitState {
         *lock(&self.git) = Some(Arc::new(git));
     }
 
-    #[cfg(test)]
+    /// Who the app's own git acts as.
     pub fn set_identities(&self, identities: Arc<dyn ProcessIdentities>) {
         *self.identities.write().unwrap_or_else(PoisonError::into_inner) = identities;
     }
 
+    /// What operations hold, for those who write beside them.
+    pub fn held(&self) -> Arc<Held> {
+        Arc::clone(&self.held)
+    }
+
     /// Who git acts as in a repository, or why a run must not start.
-    fn identity(&self, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, CommandError> {
+    pub fn identity(&self, git: &Git, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, CommandError> {
         let identities = Arc::clone(&self.identities.read().unwrap_or_else(PoisonError::into_inner));
-        identities.process(roots, use_).map_err(|refusal| match refusal {
-            IdentityRefusal::NoIdentity => CommandError::refused("noIdentity", "choose a Git profile first"),
-            IdentityRefusal::HostNotConnected { .. } => CommandError::refused("hostNotConnected", refusal.to_string()),
+        identities.process(git, roots, use_).map_err(|refusal| {
+            let words = match &refusal {
+                IdentityRefusal::NoIdentity => "choose a Git profile first".to_string(),
+                refusal => refusal.to_string(),
+            };
+            CommandError::refused(refusal.code(), words)
         })
     }
 
@@ -154,24 +227,39 @@ impl GitState {
     }
 
     /// Takes `classes` in the checkout, all or none.
-    pub fn begin(&self, roots: &RepoRoots, classes: &[Class]) -> Result<Busy<'_>, CommandError> {
-        let keys: Vec<(Class, String)> = classes
-            .iter()
-            .map(|class| match class {
-                Class::Index | Class::Net => (*class, path_key(&roots.git_dir)),
-                Class::Refs | Class::Config => (*class, path_key(&roots.common_dir)),
-            })
-            .collect();
-        let mut busy = lock(&self.busy);
-        if keys.iter().any(|key| busy.contains(key)) {
-            return Err(CommandError::refused("gitBusy", "another git action is still running in this repository"));
-        }
-        busy.extend(keys.iter().cloned());
-        Ok(Busy { state: self, keys })
+    pub fn begin(&self, roots: &RepoRoots, classes: &[Class]) -> Result<Busy, CommandError> {
+        self.held
+            .take(roots, classes)
+            .ok_or_else(|| CommandError::refused("gitBusy", "another git action is still running in this repository"))
     }
 
     pub fn ops(&self) -> &Ops {
         &self.ops
+    }
+
+    /// Keeps the question an operation asked in a repository, after the `answers` it was given to
+    /// its questions before; an older one there is void.
+    pub fn ask(&self, repo: &str, op: &GitOp, need: &OpNeed, answers: &[OpAnswer]) {
+        let open = OpenNeed { op: op.clone(), need: need.clone(), answers: answers.to_vec(), at: Instant::now() };
+        lock(&self.needs).insert(repo.to_string(), open);
+    }
+
+    /// The question the same operation asked in the repository a short while ago; it is answered
+    /// with this.
+    pub fn answered(&self, repo: &str, op: &GitOp) -> Option<OpenNeed> {
+        let mut needs = lock(&self.needs);
+        let open = needs.remove(repo)?;
+        (same_operation(&open.op, op) && open.at.elapsed() < NEED_LIFE).then_some(open)
+    }
+
+    /// Something stopped in a checkout and waits.
+    pub fn begin_wait(&self, roots: &RepoRoots, begun: Begun) {
+        lock(&self.begun).insert(path_key(&roots.git_dir), begun);
+    }
+
+    /// What stopped there, and is over now (or was given up).
+    pub fn end_wait(&self, roots: &RepoRoots) -> Option<Begun> {
+        lock(&self.begun).remove(&path_key(&roots.git_dir))
     }
 
     /// Runs one write as an operation of this run, as whom the repository's identity says: it
@@ -180,9 +268,10 @@ impl GitState {
         &self,
         git: &Git,
         op: &Op<'_>,
+        use_: ProcessUse,
         run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, CommandError> {
-        let identity = self.identity(op.roots, ProcessUse::Write)?;
+        let identity = self.identity(git, op.roots, use_)?;
         self.write_as(git, op, &identity, run)
     }
 
@@ -194,12 +283,26 @@ impl GitState {
         identity: &ProcessIdentity,
         run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
     ) -> Result<T, CommandError> {
+        let running = self.ops.start();
+        self.step(git, op, &running, identity, None, run).map_err(git_error)
+    }
+
+    /// One step of an operation that runs: logged, and what a killed run locked is free again.
+    /// What a failed step printed is kept for the operation.
+    pub fn step<T>(
+        &self,
+        git: &Git,
+        op: &Op<'_>,
+        running: &RunningOp<'_>,
+        identity: &ProcessIdentity,
+        listener: Option<&dyn Listener>,
+        run: impl FnOnce(&WriteRun<'_>) -> Result<T, GitError>,
+    ) -> Result<T, GitError> {
         let Op { name, repo, roots, own_locks } = *op;
-        let op = self.ops.start();
         // File times have coarse steps on some file systems.
         let since = SystemTime::now() - Duration::from_millis(50);
         let started = Instant::now();
-        let out = run(&WriteRun { identity, cancel: &op.token });
+        let out = run(&WriteRun { identity, cancel: &running.token, listener });
         let code = out.as_ref().err().map_or("ok", GitError::code);
         tracing::info!(op = name, repo, code, ms = started.elapsed().as_millis() as u64, "git operation");
         if let Err(e) = &out {
@@ -210,12 +313,12 @@ impl GitState {
                 let removed = if alone { locks::sweep(roots, since) } else { Vec::new() };
                 tracing::info!(op = name, repo, alone, locks = removed.len(), "git operation was stopped");
             }
-            op.keep(&match e {
+            running.keep(&match e {
                 GitError::Failed { stderr, .. } => stderr.clone(),
                 e => e.to_string(),
             });
         }
-        out.map_err(git_error)
+        out
     }
 
     /// Git's housekeeping for a repository something was written in, in the background.
@@ -250,7 +353,7 @@ impl GitState {
 /// Runs git's housekeeping, unless a program of the repository would run with it. True when it
 /// ran.
 fn upkeep(git: &Git, dir: &Path) -> Result<bool, GitError> {
-    if !git.hooks_present(dir, UPKEEP_HOOKS)?.1.is_empty() || git.checkout(dir)?.config.names_upkeep_program() {
+    if !git.hooks(dir, UPKEEP_HOOKS)?.present.is_empty() || git.checkout(dir)?.config.names_upkeep_program() {
         return Ok(false);
     }
     git.upkeep(dir).map(|()| true)
@@ -297,6 +400,11 @@ pub struct RunningOp<'a> {
 }
 
 impl RunningOp<'_> {
+    /// Something was kept for the Output dialog.
+    pub fn has_output(&self) -> bool {
+        self.ops.output(self.id).is_some()
+    }
+
     /// Keeps what git printed, for the Output dialog.
     pub fn keep(&self, output: &str) {
         let text = text::kept(&text::redact(&text::clean(output)), MAX_OUTPUT);
@@ -372,7 +480,7 @@ mod tests {
         assert!(state.begin(&main, &[Class::Config]).is_err());
         drop((index, other, refs, config));
         assert!(state.begin(&linked, &[Class::Index, Class::Net, Class::Refs]).is_ok());
-        assert!(lock(&state.busy).is_empty());
+        assert!(lock(&state.held.0).is_empty());
     }
 
     #[test]
@@ -492,7 +600,7 @@ mod tests {
         let op = |own_locks: bool| Op { name: "test", repo: "r", roots: &roots, own_locks };
         let stopped = |git: &Git, own_locks: bool, gone: bool| {
             let err = state
-                .write(git, &op(own_locks), |run| {
+                .write(git, &op(own_locks), ProcessUse::Write, |run| {
                     std::fs::write(&mine, "").unwrap();
                     run.cancel.cancel();
                     Err::<(), _>(GitError::Cancelled { command: "commit".into(), gone })
@@ -514,7 +622,7 @@ mod tests {
         drop(held);
         // A failure that is none of a stop touches no lock.
         let failed = GitError::Failed { command: "add".into(), code: "1".into(), stderr: "fatal: no".into() };
-        assert!(state.write(&git, &op(true), |_| Err::<(), _>(failed)).is_err());
+        assert!(state.write(&git, &op(true), ProcessUse::Write, |_| Err::<(), _>(failed)).is_err());
         assert!(mine.exists());
         assert_eq!(state.ops().output(6).as_deref(), Some("fatal: no"));
     }

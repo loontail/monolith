@@ -4,8 +4,8 @@
   // is something to lose; a chat that merely waits for the next message is not listed. Nothing is
   // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also
   // while the files are being saved, so a save that hangs holds nobody.
-  import { Button } from '$lib/components/ui/button/index.js';
-  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { Button, CardList, Dialog, ItemRow, type MarkState } from '$lib/components/ui';
+  import { Clock, File } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { quitFlow } from '$lib/quit';
   import { quitReason, unsavedState, type QuitReason as Reason, type UnsavedState } from '$lib/quit/model';
@@ -29,7 +29,6 @@
   let asking = $derived(quitFlow.phase === 'asking');
   let ending = $derived(quitFlow.phase === 'stopping');
   let unsaved = $derived(quitFlow.unsaved);
-  let cancel: HTMLElement | null = $state(null);
   let confirmLabel = $derived.by(() => {
     if (quitFlow.phase === 'saving') return t('quit.saving');
     if (ending) return t('quit.stopping');
@@ -50,89 +49,89 @@
         : null,
     );
   }
+
+  /** The marks chats have everywhere; what only waits for its time has a clock. */
+  const MARK: Readonly<Partial<Record<Reason['kind'], MarkState>>> = {
+    needsYou: 'needsYou',
+    works: 'working',
+    task: 'working',
+    background: 'working',
+    watcher: 'working',
+  };
 </script>
 
-<Dialog.Root
+<Dialog
   open={prompt !== null}
-  onOpenChange={(open) => {
-    if (!open) void quitFlow.cancel();
-  }}
+  title={t('quit.title')}
+  initialFocus="safe"
+  busy={ending}
+  onclose={() => void quitFlow.cancel()}
+  data-quit
+  data-measure="dialog"
 >
-  <Dialog.Content
-    class="max-w-[520px] sm:max-w-[520px]"
-    showCloseButton={false}
-    escapeKeydownBehavior={ending ? 'ignore' : 'close'}
-    interactOutsideBehavior={ending ? 'ignore' : 'close'}
-    onOpenAutoFocus={(event) => {
-      event.preventDefault();
-      cancel?.focus();
-    }}
-    data-quit
-  >
-    <Dialog.Header>
-      <Dialog.Title>{t('quit.title')}</Dialog.Title>
-      <Dialog.Description class="sr-only">{t('quit.body')}</Dialog.Description>
-    </Dialog.Header>
-    {#if prompt}
-      <ul
-        class="flex max-h-[280px] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line"
-      >
+  {#if prompt}
+    <div class="max-h-[280px] shrink-0 overflow-y-auto rounded-md" data-quit-list>
+      <CardList>
         {#each prompt.sessions as s (s.sessionId)}
-          <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-chat={s.sessionId}>
-            <span class="min-w-0 flex-1 truncate">{s.title || t('quit.newChat')}</span>
-            <span class="max-w-[55%] shrink-0 truncate text-muted">
-              <QuitReason why={reason(s)} />
-            </span>
-          </li>
+          {@const why = reason(s)}
+          <ItemRow
+            size="one"
+            {...MARK[why.kind] ? { mark: MARK[why.kind] } : { icon: Clock }}
+            title={s.title || t('quit.newChat')}
+            data-quit-chat={s.sessionId}
+            data-measure="quit-row"
+          >
+            {#snippet trailing()}
+              <span class="max-w-[260px] min-w-0 shrink-0 truncate text-muted"><QuitReason {why} /></span>
+            {/snippet}
+          </ItemRow>
         {/each}
         {#each unsaved as doc (doc.key)}
           {@const state = unsavedState(doc)}
-          <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-file={doc.name} title={doc.path}>
-            <span class="min-w-0 flex-1 truncate"><bdi><VisibleText text={doc.name} /></bdi></span>
-            <span
-              class={quitFlow.notSaved ? 'shrink-0 text-error' : 'shrink-0 text-muted'}
-              data-quit-state={state}
-            >
-              {t(quitFlow.notSaved && state === 'unsaved' ? 'quit.file.failed' : FILE_STATE[state])}
-            </span>
-          </li>
+          <ItemRow size="one" icon={File} data-quit-file={doc.name} data-measure="quit-row">
+            {#snippet title()}<bdi title={doc.path}><VisibleText text={doc.name} /></bdi>{/snippet}
+            {#snippet trailing()}
+              <span
+                class={['shrink-0', quitFlow.notSaved ? 'text-error' : 'text-muted']}
+                data-quit-state={state}
+              >
+                {t(quitFlow.notSaved && state === 'unsaved' ? 'quit.file.failed' : FILE_STATE[state])}
+              </span>
+            {/snippet}
+          </ItemRow>
         {/each}
-      </ul>
-    {/if}
-    {#if quitFlow.error}
-      <p class="text-label text-error" role="alert">
-        {t('quit.failed', { reason: quitFlow.error })}
-      </p>
-    {/if}
-    <Dialog.Footer>
-      {#if unsaved.length > 0}
-        <Button
-          variant="ghost"
-          class="mr-auto"
-          disabled={!asking}
-          onclick={() => void quitFlow.discard()}
-          data-quit-discard
-        >
-          {t('quit.dontSave')}
-        </Button>
-      {/if}
-      <Button
-        bind:ref={cancel}
-        variant="ghost"
-        disabled={ending}
-        onclick={() => void quitFlow.cancel()}
-        data-quit-cancel
-      >
-        {t('common.cancel')}
+      </CardList>
+    </div>
+  {/if}
+  {#if quitFlow.error}
+    <p class="text-label text-error" role="alert">
+      {t('quit.failed', { reason: quitFlow.error })}
+    </p>
+  {/if}
+  {#snippet aside()}
+    {#if unsaved.length > 0}
+      <Button variant="ghost" disabled={!asking} onclick={() => void quitFlow.discard()} data-quit-discard>
+        {t('quit.dontSave')}
       </Button>
-      <Button
-        variant={unsaved.length > 0 ? 'default' : 'destructive'}
-        disabled={!asking}
-        onclick={() => void quitFlow.confirm()}
-        data-quit-confirm
-      >
-        {confirmLabel}
-      </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    <Button
+      variant="ghost"
+      disabled={ending}
+      onclick={() => void quitFlow.cancel()}
+      data-safe
+      data-quit-cancel
+    >
+      {t('common.cancel')}
+    </Button>
+    <Button
+      variant={unsaved.length > 0 ? 'primary' : 'danger'}
+      disabled={!asking}
+      onclick={() => void quitFlow.confirm()}
+      data-quit-confirm
+    >
+      {confirmLabel}
+    </Button>
+  {/snippet}
+</Dialog>

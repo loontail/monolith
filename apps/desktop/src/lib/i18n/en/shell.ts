@@ -132,7 +132,7 @@ export const shell = area(['shell.'], {
 
   // Git, until its area draws the tab (GT-2).
   'shell.git.loading': 'Looking for a repository…',
-  'shell.git.failed': 'Git could not read the project: {reason}',
+  'shell.git.failed': 'Git could not read the project.',
   'shell.git.none': 'No repository in this folder',
   'shell.git.again': 'Try again',
   'shell.git.repositories': 'Repository',

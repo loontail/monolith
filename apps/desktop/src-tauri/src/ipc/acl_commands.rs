@@ -12,6 +12,7 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- App shell (ipc/app.rs) ----
     "app_info",
     "settings_get",
+    "settings_get_all",
     "settings_set",
     "list_profiles",
     "list_sessions",
@@ -24,7 +25,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_reveal",
     // ---- Folders and dialogs (ipc/folders.rs) ----
     "open_logs_folder",
+    "open_data_folder",
+    "open_licenses",
     "pick_folder",
+    // ---- Programs and updates (programs.rs, updates.rs) ----
+    "programs_status",
+    "app_update_check",
     // ---- Runtime (runtime.rs) ----
     "cli_status",
     "runtime_status",
@@ -36,7 +42,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "profile_adopt_default_detect",
     "profile_adopt_default",
     "profile_update",
-    "profile_set_feature",
     "profile_logout",
     "profile_remove",
     // ---- Terminals (terminals.rs) ----
@@ -253,6 +258,16 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Git profiles (git_profiles/) ----
+    "git_profiles_list",
+    "git_identity",
+    "git_project_identities",
+    "git_profile_remove_plan",
+    "git_profile_create",
+    "git_profile_update",
+    "git_profile_retry",
+    "git_profile_remove",
+    "git_identity_set",
     // ---- Viewer frames (viewproto.rs; W4-01) ----
     "viewer_status",
     // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -265,7 +280,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_place",
     "browser_focus",
     "browser_set_chords",
+    "browser_set_theme",
+    "browser_check",
     "browser_answer",
+    "browser_find",
+    "browser_zoom",
     "browser_capture",
     "browser_suspend",
     "browser_dev_tools",
@@ -273,8 +292,14 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_download_show",
     "browser_local_web",
     "browser_set_settings",
-    "browser_set_prefs",
+    "browser_profile_create",
+    "browser_profile_update",
+    "browser_profile_reorder",
+    "browser_profile_remove",
+    "browser_project_profiles",
+    "browser_set_project_profile",
     "browser_sites",
     "browser_site_forget",
     "browser_clear_data",
+    "browser_local_servers",
 ];

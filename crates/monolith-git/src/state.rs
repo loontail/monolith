@@ -204,7 +204,10 @@ impl Git {
             t.lines().rev().find_map(|l| l.split_once(" (start): checkout ").map(|(_, n)| n.trim().to_string()))
         });
         match started {
-            Some(name) if !name.is_empty() && !is_commit_id(&name) => Ok(name),
+            Some(name) if !name.is_empty() && !is_commit_id(&name) => {
+                let short = ["refs/heads/", "refs/remotes/", "refs/tags/"].iter().find_map(|k| name.strip_prefix(k));
+                Ok(short.unwrap_or(&name).to_string())
+            }
             _ => self.name_of(roots, onto),
         }
     }
@@ -306,6 +309,11 @@ impl Git {
     /// The newest line of HEAD's reflog.
     pub fn last_reflog(&self, roots: &RepoRoots) -> Result<Option<ReflogLine>, GitError> {
         Ok(self.reflog(roots, REFLOG_TAIL, 2)?.into_iter().next())
+    }
+
+    /// The last lines of HEAD's reflog, newest first.
+    pub(crate) fn head_reflog(&self, roots: &RepoRoots) -> Result<Vec<ReflogLine>, GitError> {
+        self.reflog(roots, REFLOG_TAIL, 20)
     }
 
     /// The lines of HEAD's reflog, newest first: those in its last `bytes`, or `entries` of them

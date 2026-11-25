@@ -212,7 +212,7 @@ struct Parser {
 }
 
 /// A name in the first line of a patch: in quotes when it holds a quote or a backslash.
-fn quoted(prefix: &str, name: &str) -> String {
+pub(crate) fn quoted(prefix: &str, name: &str) -> String {
     if !name.contains(['"', '\\']) {
         return format!("{prefix}{name}");
     }
@@ -671,13 +671,8 @@ impl Git {
         }
     }
 
-    /// HEAD names a commit.
-    pub(crate) fn born(&self, dir: &Path) -> Result<bool, GitError> {
-        Ok(self.run(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], Kind::Read)?.success())
-    }
-
     /// The `n`th parent of a commit.
-    pub(crate) fn parent(&self, dir: &Path, id: &str, n: u32) -> Result<Option<String>, GitError> {
+    pub fn parent(&self, dir: &Path, id: &str, n: u32) -> Result<Option<String>, GitError> {
         let spec = format!("{id}^{n}^{{commit}}");
         let out = self.run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", &spec], Kind::Read)?;
         Ok(out.success().then(|| out.text()).filter(|p| is_commit_id(p)))

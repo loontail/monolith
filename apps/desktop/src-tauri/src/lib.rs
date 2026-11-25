@@ -15,6 +15,7 @@ mod extensions;
 mod external;
 mod fsproto;
 mod git;
+mod git_profiles;
 mod instance;
 mod ipc;
 mod library;
@@ -32,6 +33,7 @@ mod paths;
 mod platform;
 mod policy;
 mod profiles;
+mod programs;
 mod projects;
 mod quit;
 mod registry;
@@ -44,6 +46,7 @@ mod terminals;
 mod termio;
 mod tray;
 mod trust;
+mod updates;
 mod viewproto;
 mod webview_env;
 mod window;
@@ -54,6 +57,7 @@ mod worktrees;
 use std::sync::Arc;
 
 use anyhow::Context;
+use monolith_core::ToolEnv as _;
 
 use crate::ipc::{AppState, AppWarning, WarningCode};
 use crate::store::{StoreHandle, StoreMode};
@@ -155,7 +159,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     lsp.startup();
     // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
-    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store), Arc::new(browser::NoProfiles)));
+    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
     browser.startup();
     let state = AppState { paths, store, warnings };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
@@ -163,6 +167,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {
         bundled_conpty: bundled_conpty(),
         base_env: Box::new(|| monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
+        tool_env: {
+            let identities = Arc::clone(&runtime.git_identities);
+            Box::new(move |cwd| identities.for_folder(cwd).set)
+        },
         cdp_blocked: runtime.check_cdp().is_err(),
     }));
     let exit_shells = Arc::clone(&shells);
@@ -174,6 +182,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
 
     // Git (git/): the repositories registered this run, as the workspace guard allows.
     let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
+    let profiles = (Arc::clone(&runtime), Arc::clone(&git_view));
 
     // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
     let viewers = Arc::new(viewproto::ViewerHost::default());
@@ -190,6 +199,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&lsp))
         // MCP registries (W4-07): off until the user turns one on; a request is a click.
         .manage(Arc::new(registry::Registries::default()))
+        // "Check for updates": only where the build has a feed, only on a click.
+        .manage(Arc::new(updates::Updates::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
@@ -201,6 +212,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .on_menu_event(tray::on_menu)
         .setup(move |app| {
             specta.mount_events(app);
+            git_profiles::tell(app.handle(), &profiles.0, &profiles.1);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");
