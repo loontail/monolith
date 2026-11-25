@@ -2,7 +2,7 @@
   // Settings › General, "Window" (ADR 0027): "Open when Windows starts", which shows what Windows
   // has (its own switch can keep the entry from starting), and "Keep working in the tray". Both
   // apply at once. Read again when the user comes back from Windows' settings.
-  import { Button } from '$lib/components/ui/button/index.js';
+  import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { win, windowOptions } from '$lib/stores';
   import SwitchRow from './SwitchRow.svelte';
@@ -28,7 +28,7 @@
       <Button
         variant="ghost"
         size="sm"
-        class="-ml-1 h-6"
+        class="-ml-1"
         onclick={() => void windowOptions.openSettings('startupApps')}
       >
         {t('lifetime.openWindowsSettings')}
@@ -45,7 +45,8 @@
         id="open-with-windows"
         label={t('lifetime.autostart')}
         on={view?.on ?? false}
-        disabled={view === null || windowOptions.autostartBusy}
+        disabled={view === null}
+        busy={windowOptions.autostartBusy}
         onset={(on) => void windowOptions.setAutostart(on)}
         note={blocked || windowOptions.autostartError !== null ? autostartNote : undefined}
       />

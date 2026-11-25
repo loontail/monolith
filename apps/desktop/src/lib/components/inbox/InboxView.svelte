@@ -1,10 +1,9 @@
 <script lang="ts">
   // The Inbox until AI-3 draws it: the chats that need the user, the longest wait first. A row
   // only opens its chat and card (brief 8.4: nothing is answered here).
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { waitingCard } from '$lib/attention/inbox';
-  import { Button } from '$lib/components/ui/button/index.js';
   import { cardHeadline, cardKind, permissionPayload, toolSummary } from '$lib/cards/model';
+  import { Button, Pressable, Spinner, StateMark } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app, sessions, ui, waitingChats } from '$lib/stores';
@@ -44,7 +43,7 @@
       <ul class="overflow-hidden rounded-md border border-line surface-card">
         {#if !app.chatsRead && (app.loading || !app.loaded)}
           <li class="flex h-10 items-center gap-2 px-3.5 text-base text-muted" role="status">
-            <LoaderCircle class="size-4 animate-spin" />{t('inbox.loading')}
+            <Spinner size={16} />{t('inbox.loading')}
           </li>
         {:else if !app.chatsRead}
           <li class="flex items-center gap-3 px-3.5 py-2 text-base text-muted" role="alert">
@@ -54,13 +53,13 @@
         {:else}
           {#each waiting as chat (chat.session.id)}
             <li class="not-first:border-t not-first:border-line">
-              <Button
-                variant="ghost"
-                class="h-auto w-full justify-start gap-3 rounded-none px-3.5 py-2 text-left font-normal focus-inset"
+              <Pressable
+                inset
+                class="flex w-full items-center gap-3 px-3.5 py-2 text-left hover:bg-hover"
                 data-inbox-row={chat.session.id}
                 onclick={() => open(chat)}
               >
-                <span class="size-2 shrink-0 rounded-full dot-attention" aria-hidden="true"></span>
+                <StateMark state="needsYou" label="" class="-mx-1" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-base text-fg">{headline(chat)}</span>
                   <span class="block truncate text-row text-muted">
@@ -68,7 +67,7 @@
                   </span>
                 </span>
                 <ProfileAvatar label={chat.profileLabel} color={chat.profileColor} size={20} />
-              </Button>
+              </Pressable>
             </li>
           {:else}
             <li class="flex h-10 items-center px-3.5 text-base text-muted">{t('inbox.empty')}</li>
