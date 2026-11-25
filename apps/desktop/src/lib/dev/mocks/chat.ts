@@ -398,7 +398,9 @@ export const chat: MockArea = {
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
-    'attach-failed': "m1's events cannot be read at first (CU-20: the tail offers Reload)",
+    'attach-failed':
+      "m1's events (with ref: the working chat's) cannot be read at first (CU-20: the tail offers Reload)",
+    'attach-slow': "with ref: the working chat's stored events never finish coming (it reads them)",
   },
   seed: (world) => {
     const f = world.flags;
@@ -591,10 +593,14 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s) return ok(false);
         const failed = failures.get(world) ?? 0;
-        if (world.flags.has('attach-failed') && sessionId === 'm1' && failed < 2) {
+        const first = world.flags.has('ref') ? 'working' : 'm1';
+        if (world.flags.has('attach-failed') && sessionId === first && failed < 2) {
           failures.set(world, failed + 1);
           return fail('storage', 'database is locked', 'storage');
         }
+        // The stored events are being read, and the read does not end.
+        if (world.flags.has('attach-slow') && world.flags.has('ref') && sessionId === 'working')
+          return new Promise(() => {});
         const replay = s.events.filter((e) => e.seq > afterSeq);
         onEvents(replay);
         // The end of the replay, as the runtime marks it (chat-structured.md 4).
