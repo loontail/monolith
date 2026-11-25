@@ -67,9 +67,9 @@
             <div
               bind:this={menu}
               tabindex="-1"
-              class="w-[216px] shrink-0 overflow-y-auto border-r border-line surface-side px-2.5 py-[18px] outline-none"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto border-r border-line surface-side px-2.5 py-[18px] outline-none"
             >
-              <div class="px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
+              <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
               {@render nav()}
             </div>
             <div class="flex min-w-0 flex-1 flex-col">

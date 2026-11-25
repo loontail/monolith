@@ -4,6 +4,7 @@
   import { mergeProps, Tabs } from 'bits-ui';
   import { cn } from '$lib/utils';
   import Pressable from './Pressable.svelte';
+  import { tabKeys } from './tab-keys';
   import type { TabsProps } from './types';
 
   let {
@@ -17,6 +18,7 @@
   }: TabsProps<V> = $props();
 
   function set(next: string): void {
+    if (next === value) return;
     if (onchange) onchange(next as V);
     else value = next as V;
   }
@@ -36,9 +38,8 @@
         {#each items as item (item.value)}
           <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
             {#snippet child({ props: tab })}
-              <!-- The focus alone chooses a tab, but not one that has a reason against it. -->
               <Pressable
-                {...item.why ? { ...tab, onfocus: undefined } : tab}
+                {...tabKeys(tab, set)}
                 inset
                 why={item.why}
                 aria-controls={controls}

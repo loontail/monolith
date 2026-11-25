@@ -5,6 +5,7 @@
   import { cn } from '$lib/utils';
   import Pressable from './Pressable.svelte';
   import RadioItem from './RadioItem.svelte';
+  import { tabKeys } from './tab-keys';
   import type { ChipsProps, Choice } from './types';
 
   let {
@@ -19,6 +20,7 @@
   }: ChipsProps<V> = $props();
 
   function set(next: string): void {
+    if (next === value) return;
     if (onchange) onchange(next as V);
     else value = next as V;
   }
@@ -47,9 +49,8 @@
           {#each items as item (item.value)}
             <Tabs.Trigger value={item.value} disabled={item.disabled === true && !item.why}>
               {#snippet child({ props: tab })}
-                <!-- The focus alone chooses a tab, but not one that has a reason against it. -->
                 <Pressable
-                  {...item.why ? { ...tab, onfocus: undefined } : tab}
+                  {...tabKeys(tab, set)}
                   why={item.why}
                   aria-controls={controls}
                   class={look(item)}

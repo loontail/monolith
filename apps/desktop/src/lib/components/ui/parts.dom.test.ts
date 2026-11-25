@@ -58,6 +58,14 @@ describe('tabs', () => {
     await click(all('[role="tab"]')[1] as HTMLElement);
     expect(seen).toEqual(['usage']);
     expect(picked()).toEqual(['true', 'false', 'false']);
+    // Focus that a closed dialog hands back asks for nothing; the keys do, once.
+    all('[role="tab"]')[0]?.focus();
+    all('[role="tab"]')[1]?.focus();
+    expect(seen).toEqual(['usage']);
+    all('[role="tab"]')[0]?.focus();
+    await press('ArrowRight');
+    expect(seen).toEqual(['usage', 'usage']);
+    expect(focused()).toBe('Usage');
   });
 });
 
