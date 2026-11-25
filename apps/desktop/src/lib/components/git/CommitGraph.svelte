@@ -7,6 +7,7 @@
   // While a filter is on, only matches are listed and the lines are left out (they would
   // connect commits that are not shown). Reads only; a click selects.
   import Cloud from '@lucide/svelte/icons/cloud';
+  import Folder from '@lucide/svelte/icons/folder';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Tag from '@lucide/svelte/icons/tag';
   import type { GitRef } from '$lib/git/api';
@@ -107,13 +108,35 @@
   }
 
   const lane = (color: number) => `var(--lane-${color})`;
+
+  /** What a ref is drawn as; a branch that another worktree has checked out has a look of its own. */
+  type Pill = 'head' | 'local' | 'worktree' | 'remote' | 'tag';
+  function pillOf(r: GitRef): Pill {
+    if (r.head) return 'head';
+    if (r.kind !== 'branch') return r.kind;
+    return r.worktree ? 'worktree' : 'local';
+  }
+  const PILL: Readonly<Record<Pill, string>> = {
+    head: 'border-transparent bg-ref-head text-on-ref',
+    local: 'border-transparent bg-ref-local text-on-ref',
+    worktree: 'border-transparent bg-ref-worktree text-on-ref',
+    remote: 'border-line-strong text-muted',
+    tag: 'border-line-strong text-muted',
+  };
+  const PILL_ICON: Readonly<Record<Pill, typeof Tag>> = {
+    head: GitBranch,
+    local: GitBranch,
+    worktree: Folder,
+    remote: Cloud,
+    tag: Tag,
+  };
 </script>
 
 <div
   bind:this={box}
   bind:clientHeight={height}
   bind:clientWidth={width}
-  class="git-graph min-h-0 flex-1 overflow-y-auto outline-none"
+  class="git-graph min-h-0 flex-1 overflow-y-auto focus-inset"
   role="listbox"
   tabindex="0"
   aria-label={t('git.graph.label')}
@@ -174,39 +197,42 @@
           </svg>
           {#if c}
             {@const list = refs.get(c.id) ?? []}
-            <span class="flex min-w-0 flex-1 items-center gap-1.5">
-              {#each list.slice(0, 3) as r (r.name)}
-                <span
-                  class={cn(
-                    'flex h-4 max-w-[160px] shrink-0 items-center gap-0.5 rounded-xs border px-1 text-caption leading-none',
-                    r.head
-                      ? 'border-transparent bg-ref-head text-on-ref'
-                      : r.kind === 'branch'
-                        ? 'border-transparent bg-ref-local text-on-ref'
-                        : 'border-line-strong text-muted',
-                  )}
-                  title={r.name}
-                  data-git-ref={r.short}
-                >
-                  {#if r.kind === 'tag'}<Tag class="size-2.5 shrink-0" />{:else if r.kind === 'remote'}<Cloud
-                      class="size-2.5 shrink-0"
-                    />{:else}<GitBranch class="size-2.5 shrink-0" />{/if}
-                  <span class="truncate">{r.short}</span>
-                </span>
-              {/each}
-              {#if list.length > 3}
-                <span
-                  class="shrink-0 text-caption text-faint"
-                  title={list
-                    .slice(3)
-                    .map((r) => r.short)
-                    .join(', ')}
-                >
-                  +{list.length - 3}
+            <!-- The subject gives way to the pills but for its first words, then the pills do: nothing
+                 runs over the author. -->
+            <span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+              {#if list.length > 0}
+                <span class="flex max-w-[calc(100%-72px)] shrink-0 items-center gap-1.5">
+                  {#each list.slice(0, 3) as r (r.name)}
+                    {@const kind = pillOf(r)}
+                    {@const Icon = PILL_ICON[kind]}
+                    <span
+                      class={cn(
+                        'flex h-4 max-w-[160px] min-w-8 items-center gap-0.5 rounded-xs border px-1 text-caption leading-none',
+                        PILL[kind],
+                      )}
+                      title={kind === 'worktree' ? `${r.name} · ${r.worktree ?? ''}` : r.name}
+                      data-git-ref={r.short}
+                      data-git-pill={kind}
+                    >
+                      <Icon class="size-2.5 shrink-0" />
+                      <span class="truncate leading-4">{r.short}</span>
+                    </span>
+                  {/each}
+                  {#if list.length > 3}
+                    <span
+                      class="shrink-0 text-caption text-faint"
+                      title={list
+                        .slice(3)
+                        .map((r) => r.short)
+                        .join(', ')}
+                    >
+                      +{list.length - 3}
+                    </span>
+                  {/if}
                 </span>
               {/if}
               <span
-                class={cn('min-w-0 truncate', c.parents.length > 1 ? 'text-muted' : 'text-nav')}
+                class={cn('min-w-0 flex-1 truncate', c.parents.length > 1 ? 'text-muted' : 'text-nav')}
                 title={c.subject}
               >
                 {c.subject}

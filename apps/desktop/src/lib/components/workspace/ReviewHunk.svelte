@@ -162,7 +162,7 @@
         {#if editing === r}
           <div class="flex flex-col gap-1.5 bg-hover px-3 py-2 font-sans">
             <textarea
-              class="h-14 w-full max-w-[640px] resize-y rounded-sm border border-line-strong surface-card px-2 py-1 text-label text-fg"
+              class="h-14 w-full max-w-[640px] resize-y rounded-sm border border-line-strong surface-card px-2 py-1 text-label text-fg outline-none focus:border-fg"
               placeholder={t('review.comment.placeholder')}
               aria-label={t('review.comment')}
               data-review-comment-text

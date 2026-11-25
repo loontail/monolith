@@ -43,10 +43,7 @@
           <span class="text-faint">·</span>
           <span class="text-faint">{group.managed ? t('policy.managed') : t('policy.own')}</span>
         </p>
-        <p
-          class="truncate font-mono text-caption leading-4 text-faint select-text"
-          title={group.source.location}
-        >
+        <p class="font-mono text-caption leading-4 [overflow-wrap:anywhere] text-faint select-text">
           {group.source.location}
         </p>
         <ul class="mt-1 flex flex-col gap-1">
@@ -78,10 +75,7 @@
               <CircleAlert class="mt-0.5 size-3 shrink-0 text-attention" />
               <span class="min-w-0 text-caption leading-4 text-muted">
                 {t(SOURCE_TEXT[note.source.kind])}, {t(PROBLEM_TEXT[note.problem])}
-                <span
-                  class="block truncate font-mono text-caption text-faint select-text"
-                  title={note.source.location}
-                >
+                <span class="block font-mono text-caption [overflow-wrap:anywhere] text-faint select-text">
                   {note.source.location}
                 </span>
               </span>

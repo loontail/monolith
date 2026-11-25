@@ -102,7 +102,7 @@
       {#if collapsed}
         <button
           type="button"
-          class="flex w-full items-center px-3 py-2 text-left text-caption text-muted hover:bg-hover hover:text-fg"
+          class="flex w-full items-center px-3 py-2 text-left text-caption text-muted focus-inset hover:bg-hover hover:text-fg"
           onclick={() => (opened = { ...opened, [i]: true })}
           data-diff-open
         >

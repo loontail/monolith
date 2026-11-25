@@ -52,7 +52,7 @@
     {#each THEMES as theme (theme)}
       <label
         class={cn(
-          'group cursor-default rounded-md border border-line p-1.5 transition-colors hover:border-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+          'group cursor-default rounded-md border border-line p-1.5 transition-colors hover:border-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary',
           settings.theme === theme && 'border-fg hover:border-fg',
         )}
       >

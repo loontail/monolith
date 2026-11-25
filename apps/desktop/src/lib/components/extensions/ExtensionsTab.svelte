@@ -406,7 +406,7 @@
                   </span>{/if}
                 {#if skillSwitchable(s.name, marks)}
                   <select
-                    class="h-6 shrink-0 rounded-sm border border-line surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
+                    class="h-6 shrink-0 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
                     aria-label={t('extensions.skill.state', { name: s.name })}
                     value={state}
                     disabled={busy(`skill:${s.name}`)}
@@ -502,7 +502,7 @@
         </span>
         {#if styles.length > 0}
           <select
-            class="h-6 max-w-40 shrink-0 rounded-sm border border-line surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
+            class="h-6 max-w-40 shrink-0 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
             aria-label={t('extensions.outputStyle.pick')}
             value={choices.outputStyle ?? ''}
             disabled={busy('outputStyle')}

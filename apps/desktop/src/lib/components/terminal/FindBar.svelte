@@ -50,7 +50,7 @@
 </script>
 
 <div
-  class="absolute top-2 right-3 z-sticky flex items-center gap-1 rounded-md border border-line surface-card p-1 pl-2"
+  class="absolute top-2 right-3 z-sticky flex items-center gap-1 rounded-md border border-line-strong surface-card p-1 pl-2 focus-within:border-fg"
 >
   <input
     bind:this={input}
