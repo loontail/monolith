@@ -1,0 +1,224 @@
+// Pick lists (design-system.md 2.10): the field has the keys, and nothing closes because nothing
+// matches.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { $, all, cleanup, click, focused, press, settle, show } from './dom';
+import Picking from './fixtures/Picking.svelte';
+
+let seen: string[] = [];
+const log = (what: string) => void seen.push(what);
+const NAMES = ['session.rs', 'resize.rs', 'off.rs', 'lib.rs'];
+
+beforeEach(() => void (seen = []));
+afterEach(cleanup);
+
+const on = () => $('[data-pick-row][aria-selected="true"]').dataset.value;
+const highlighted = () => all('[data-pick-row][aria-selected="true"]').map((r) => r.dataset.value);
+
+async function type(text: string): Promise<void> {
+  const field =
+    document.querySelector<HTMLInputElement>('#field') ?? ($('[role="combobox"]') as HTMLInputElement);
+  field.value = text;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+
+describe('a pick list with its own field', () => {
+  beforeEach(async () => {
+    show(Picking, { log, names: NAMES });
+    await click('#trigger');
+  });
+
+  it('has the focus in the field, and the first row is highlighted', () => {
+    expect(document.activeElement?.getAttribute('role')).toBe('combobox');
+    expect(on()).toBe('session.rs');
+    const field = document.activeElement as HTMLElement;
+    expect(document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.dataset.value).toBe(
+      'session.rs',
+    );
+    expect(document.getElementById(field.getAttribute('aria-controls') ?? '')?.getAttribute('role')).toBe(
+      'listbox',
+    );
+  });
+
+  it('moves with the arrows over what can be picked, around the ends, and picks with Enter', async () => {
+    await press('ArrowDown');
+    expect(on()).toBe('resize.rs');
+    await press('ArrowDown');
+    expect(on()).toBe('lib.rs');
+    await press('ArrowDown');
+    expect(on()).toBe('ui.add');
+    await press('ArrowDown');
+    expect(on()).toBe('session.rs');
+    await press('ArrowUp');
+    expect(on()).toBe('ui.add');
+    await press('Home');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(seen).toEqual(['pick resize.rs']);
+  });
+
+  it('takes no row with the Enter that opened it, while that is held', async () => {
+    const held = await press('Enter', { repeat: true });
+    expect([held.defaultPrevented, seen]).toEqual([true, []]);
+    await press('ArrowDown', { repeat: true });
+    expect(on()).toBe('resize.rs');
+    await press('Enter');
+    expect(seen).toEqual(['pick resize.rs']);
+  });
+
+  it('goes back to the first row when the text changes, and marks what matches', async () => {
+    await press('ArrowDown');
+    await type('ib');
+    expect(on()).toBe('lib.rs');
+    expect($('[data-value="lib.rs"] .font-semibold').textContent).toBe('ib');
+  });
+
+  it('says that nothing matches, stays, keeps Esc, and Enter makes a new one', async () => {
+    let heard = 0;
+    const chat = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !(e.target as Element).closest('[data-own-esc]')) heard++;
+    };
+    window.addEventListener('keydown', chat);
+    await type('nothing like it');
+    expect(all('[data-overlay="popover"]')).toHaveLength(1);
+    expect($('[data-overlay="popover"]').textContent).toContain('Nothing matches');
+    expect(on()).toBe('ui.add');
+    // The row that Enter runs is a row of a list that the field points at.
+    const field = $('[role="combobox"]');
+    const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
+    expect(list?.getAttribute('role')).toBe('listbox');
+    expect(list?.querySelector('[role="option"]')?.id).toBe(field.getAttribute('aria-activedescendant'));
+    await press('Enter');
+    expect(seen).toEqual(['new']);
+    await press('Escape');
+    expect(all('[data-overlay="popover"]')).toEqual([]);
+    expect(heard).toBe(0);
+    window.removeEventListener('keydown', chat);
+  });
+
+  it('highlights under the pointer, but not what cannot be picked', async () => {
+    $('[data-value="lib.rs"]').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await settle();
+    expect(on()).toBe('lib.rs');
+    $('[data-value="off.rs"]').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await settle();
+    expect(on()).toBe('lib.rs');
+    await click('[data-value="off.rs"]');
+    expect(seen).toEqual([]);
+  });
+
+  it('keeps the focus in the field when a row is pressed', async () => {
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    $('[data-value="lib.rs"]').dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+  });
+
+  it('leaves the keys of the text to the field', async () => {
+    for (const more of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }]) {
+      const e = await press('ArrowDown', more);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect((await press('ArrowDown', { isComposing: true })).defaultPrevented).toBe(false);
+    expect((await press('ArrowLeft')).defaultPrevented).toBe(false);
+    expect(on()).toBe('session.rs');
+  });
+});
+
+describe('a pick list whose rows come later', () => {
+  it('says so instead of that nothing matches', async () => {
+    show(Picking, { log, names: [], loading: true });
+    await click('#trigger');
+    expect($('[data-overlay="popover"]').textContent).toContain('Loading…');
+    expect($('[data-overlay="popover"]').textContent).not.toContain('Nothing matches');
+  });
+});
+
+describe('a pick list whose rows become others in their place', () => {
+  const swap = async () => {
+    $('#later').click();
+    await settle();
+  };
+
+  it('highlights the first of them, and Enter takes it', async () => {
+    show(Picking, { log, names: ['one', 'two'], later: ['uno', 'dos'] });
+    await click('#trigger');
+    expect(highlighted()).toEqual(['one']);
+    await swap();
+    expect(highlighted()).toEqual(['uno']);
+    await press('Enter');
+    expect(seen).toEqual(['pick uno']);
+  });
+
+  it('leaves a row that cannot be picked any more', async () => {
+    show(Picking, { log, names: ['one', 'two'], later: ['off', 'two'], off: 'off' });
+    await click('#trigger');
+    await swap();
+    expect(highlighted()).toEqual(['two']);
+  });
+});
+
+describe('a pick list whose field stands outside', () => {
+  const list = () => $('[role="listbox"]');
+  /** What opens it takes no focus: a letter in the field, the caret in a word. */
+  const open = async () => {
+    $('#field').focus();
+    $('#toggle').click();
+    await settle();
+  };
+
+  it('leaves the focus to it, from its first letter to a pick', async () => {
+    show(Picking, { log, names: NAMES, outside: true });
+    await open();
+    expect(focused()).toBe('field');
+    expect(list().hasAttribute('tabindex')).toBe(false);
+    expect(list().hasAttribute('aria-activedescendant')).toBe(false);
+    expect($('#field').getAttribute('aria-controls')).toBe(list().id);
+    await type('lib');
+    await press('Enter');
+    expect(seen).toEqual(['pick lib.rs']);
+    expect(focused()).toBe('field');
+    await press('Escape');
+    expect(all('[data-overlay="popover"]')).toEqual([]);
+    expect(focused()).toBe('field');
+  });
+
+  it('is driven by it, and takes the keys from it only while it is open', async () => {
+    show(Picking, { log, names: NAMES, outside: true, tab: true });
+    $('#field').focus();
+    await press('ArrowDown');
+    expect(seen).toEqual(['key ArrowDown']);
+    await open();
+    expect(focused()).toBe('field');
+    expect($('#field').getAttribute('aria-expanded')).toBe('true');
+    await press('ArrowDown');
+    expect(on()).toBe('resize.rs');
+    await press('Tab');
+    expect(seen).toEqual(['key ArrowDown', 'pick resize.rs']);
+  });
+
+  it('without a first highlight leaves Enter, Home and End to the field until an arrow asks', async () => {
+    show(Picking, { log, names: NAMES, outside: true, highlight: 'none' });
+    await open();
+    expect(focused()).toBe('field');
+    expect(highlighted()).toEqual([]);
+    for (const key of ['Enter', 'Home', 'End']) await press(key);
+    expect(seen).toEqual(['key Enter', 'key Home', 'key End']);
+    $('[data-value="lib.rs"]').dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await settle();
+    expect(highlighted()).toEqual([]);
+    await press('ArrowDown');
+    expect(highlighted()).toEqual(['session.rs']);
+    await press('Enter');
+    expect(seen.at(-1)).toBe('pick session.rs');
+    await type('lib');
+    expect(highlighted()).toEqual([]);
+  });
+
+  it('gives an arrow back when there is nothing to move to', async () => {
+    show(Picking, { log, names: [], outside: true });
+    await open();
+    await press('ArrowDown');
+    expect(seen).toEqual(['key ArrowDown']);
+  });
+});
