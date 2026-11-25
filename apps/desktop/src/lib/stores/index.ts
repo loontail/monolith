@@ -25,6 +25,7 @@ import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
+import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -71,6 +72,14 @@ export function waitingChats(): SessionListItem[] {
 }
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+export const problems = new ProblemsStore(() => ({
+  warnings: app.warnings,
+  runtime: cli.runtime?.warnings ?? [],
+  unreachable: app.unreachable,
+  saveError: settings.saveError?.message ?? null,
+  debugBuild: app.info?.debug === true,
+}));
 /** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
 export const windowOptions = new WindowOptionsStore(runtime, settings);
 /**

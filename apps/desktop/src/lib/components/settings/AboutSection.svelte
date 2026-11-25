@@ -1,12 +1,16 @@
 <script lang="ts">
-  // Settings › About: version, build, data folder, the non-affiliation notice and licences.
+  // Settings › About: version, build, data folder, the problems of the app that are not in the strip
+  // over the content (shell.md 2.16), the non-affiliation notice and licences.
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import { Notice } from '$lib/components/ui';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
-  import { app, notices } from '$lib/stores';
+  import { app, notices, problems } from '$lib/stores';
   import ExternalLink from '../ExternalLink.svelte';
   import Mark from '../Mark.svelte';
+  import ProblemAction from '../shell/ProblemAction.svelte';
 
   const t = i18n.t;
 
@@ -51,6 +55,22 @@
       {app.info.storage === 'database' ? t('about.storage.database') : t('about.storage.memory')}
     </dd>
   </dl>
+{/if}
+{#if problems.about.length > 0}
+  <section class="mb-6 grid max-w-[560px] gap-2" aria-labelledby="about-problems" data-about-problems>
+    <h3 id="about-problems" class="font-semibold text-fg">{t('about.problems')}</h3>
+    {#each problems.about as problem (problem.id)}
+      {#snippet act()}<ProblemAction action={problem.action} size="sm" variant="ghost" />{/snippet}
+      <Notice
+        icon={TriangleAlert}
+        tone="attention"
+        actions={problem.action ? act : undefined}
+        data-problem={problem.id}
+      >
+        <span class="select-text">{t(problem.key, problem.params)}</span>
+      </Notice>
+    {/each}
+  </section>
 {/if}
 <p
   class="mb-5 max-w-[560px] rounded-md border border-line bg-hover px-4 py-3 text-label leading-5 text-nav select-text"
