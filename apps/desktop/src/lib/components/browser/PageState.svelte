@@ -1,96 +1,142 @@
 <script lang="ts">
-  // What the slot shows while there is no page (W4-08b): a new tab, starting, and every way a
-  // page can be gone. The engine's own error page is off, so these are Monolith's words. No state
-  // here offers another account (C5): the actions are reload, open again and try again, on the
-  // user's click.
+  // What the slot shows without a page (docs/design/redesign/browser.md 2.8): the browser starting, and
+  // every way a page can be gone or kept out. The engine's own error page is off, so these are
+  // Monolith's words. No state offers another profile or account (C5): the actions are reload, open
+  // again, try again and the system browser, each the user's click. A blank tab shows nothing.
   import { errorKey, hostOf, LOAD_ERROR } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { Button } from '$lib/components/ui/button/index.js';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { browser } from '$lib/stores';
+  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { browser, links } from '$lib/stores';
+  import { identityName } from './identity';
 
   let { page }: { page: Page } = $props();
   const t = i18n.t;
 
-  let info = $derived(page.info);
-  let host = $derived(hostOf(page.address));
-
-  interface View {
-    id: string;
-    text: MessageKey;
-    detail?: string;
-    action?: { label: MessageKey; run: () => void };
+  interface Action {
+    label: string;
+    onclick: () => void;
   }
+  type View =
+    | { id: string; kind: 'starting' }
+    | { id: string; kind: 'error'; title: string; text?: string; reasons?: string[]; action?: Action };
 
-  const reload = () => void browser.history(page.id, 'reload');
-  const again = () => browser.reopen(page.id);
+  let info = $derived(page.info);
+  /** Where the page is, as its state names it: the site, else a file's name, else the address. */
+  let host = $derived(hostOf(page.address) || (page.target?.path.split('/').at(-1) ?? '') || page.address);
+
+  const reload = (): Action => ({
+    label: t('browser.page.reload'),
+    onclick: () => void browser.history(page.id, 'reload'),
+  });
+  const again = (label: string): Action => ({ label, onclick: () => browser.reopen(page.id) });
+  /** Something to open again: a file, or an address. */
+  let reopens = $derived(page.target !== null || page.last !== null);
 
   let view = $derived.by((): View | null => {
-    if (browser.status && !browser.available) return { id: 'unsupported', text: 'browser.error.unsupported' };
-    if (page.busy || page.pending !== null) return { id: 'starting', text: 'browser.state.starting' };
-    if (page.error) {
-      const guard = page.error.code === 'browserGuard';
+    if (browser.status && !browser.available)
+      return { id: 'unsupported', kind: 'error', title: t('browser.error.unsupported') };
+    if (page.busy || page.pending !== null) return { id: 'starting', kind: 'starting' };
+    const error = page.error;
+    if (error) {
+      const code = error.code ?? 'failed';
+      if (code === 'browserGuard') {
+        const reasons = browser.status?.refusals.length
+          ? browser.status.refusals
+          : error.message.split(/;\s*/u).filter(Boolean);
+        const action = reopens ? again(t('browser.page.tryAgain')) : undefined;
+        return { id: code, kind: 'error', title: t('browser.page.guard'), reasons, action };
+      }
+      if (code === 'blockedVendor') {
+        const to = page.last;
+        return {
+          id: code,
+          kind: 'error',
+          title: t('browser.page.vendor', { host }),
+          text: t('browser.page.vendorBody'),
+          action: to ? { label: t('browser.page.system'), onclick: () => links.request(to) } : undefined,
+        };
+      }
+      // An address that is refused is refused again, and a file that is gone stays gone.
+      if (code.startsWith('blocked') || code === 'fileGone' || code === 'browserUnsupported')
+        return { id: code, kind: 'error', title: t(errorKey(code)) };
+      if (code === 'tabLimit')
+        return {
+          id: code,
+          kind: 'error',
+          title: t(errorKey(code)),
+          text: t('browser.page.tabLimitBody'),
+          action: again(t('browser.page.tryAgain')),
+        };
       return {
-        id: page.error.code ?? 'failed',
-        text: errorKey(page.error.code),
-        // The start guard's reasons, every one (nothing is worked around).
-        detail: guard ? page.error.message : undefined,
-        action: page.target || page.last ? { label: 'browser.state.tryAgain', run: again } : undefined,
+        id: code,
+        kind: 'error',
+        title: t(errorKey(code)),
+        action: reopens ? again(t('browser.page.tryAgain')) : undefined,
       };
     }
     if (page.ended)
       return {
         id: 'ended',
-        text: page.ended === 'browserEnded' ? 'browser.state.ended' : 'browser.state.closed',
-        action: page.target || page.last ? { label: 'browser.state.again', run: again } : undefined,
+        kind: 'error',
+        title:
+          page.ended === 'browserEnded'
+            ? t('browser.page.ended', { name: identityName(page.identity) })
+            : t('browser.page.closed'),
+        action: reopens ? again(t('browser.page.again')) : undefined,
       };
     if (info?.crashed)
-      return {
-        id: 'crashed',
-        text: 'browser.state.crashed',
-        action: { label: 'browser.state.reload', run: reload },
-      };
+      return { id: 'crashed', kind: 'error', title: t('browser.page.crashed'), action: reload() };
     if (info?.error)
       return {
         id: `load-${info.error}`,
-        text: LOAD_ERROR[info.error],
-        detail: host,
-        action: { label: 'browser.state.reload', run: reload },
+        kind: 'error',
+        title: t(LOAD_ERROR[info.error], { host }),
+        action: reload(),
+      };
+    if (page.tab === null && browser.statusFailed)
+      return {
+        id: 'unread',
+        kind: 'error',
+        title: t('browser.page.unread'),
+        action: { label: t('browser.page.tryAgain'), onclick: () => void browser.refresh() },
       };
     return null;
   });
+
+  /** The spinner shows when starting takes a while (300 ms), never as a flash. */
+  let late = $state(false);
+  let starting = $derived(view?.kind === 'starting');
+  $effect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => (late = true), 300);
+    return () => {
+      clearTimeout(timer);
+      late = false;
+    };
+  });
 </script>
 
-<div class="grid h-full place-items-center overflow-y-auto p-8" data-browser-state={view?.id ?? 'start'}>
-  {#if view}
-    <div class="flex max-w-md flex-col items-center gap-2.5 text-center">
-      {#if view.id === 'starting'}
-        <span
-          class="size-4 animate-spin rounded-full border-2 border-faint border-t-transparent"
-          aria-hidden="true"
-        ></span>
-      {/if}
-      <p class="text-base leading-5 text-muted" role="status">{t(view.text)}</p>
-      {#if view.detail}
-        <p
-          class="max-h-32 overflow-y-auto font-mono text-caption leading-5 break-words text-faint select-text"
-        >
-          {view.detail}
-        </p>
-      {/if}
-      {#if view.action}
-        <Button size="sm" variant="outline" onclick={view.action.run} data-browser-again>
-          {t(view.action.label)}
-        </Button>
-      {/if}
-    </div>
-  {:else}
-    <div class="flex max-w-md flex-col items-center gap-1.5 text-center">
-      <p class="text-base font-medium text-fg">{t('browser.start.title')}</p>
-      <p class="text-label leading-5 text-muted">{t('browser.start.body')}</p>
-      {#if browser.status?.managed.blockExternal}
-        <p class="text-caption text-attention">{t('browser.state.managed')}</p>
-      {/if}
-    </div>
+{#if view}
+  <!-- Its middle is above the slot's: 60 px of the state's own and 60 here. -->
+  <div class="flex h-full flex-col pb-[60px]" data-browser-state={view.id}>
+    {#if view.kind === 'starting'}
+      {#if late}<LoadingState scale="page" text={t('browser.page.starting')} />{/if}
+    {:else}
+      <ErrorState
+        scale="page"
+        title={view.title}
+        text={view.reasons ? reasons : view.text}
+        actions={view.action ? [{ ...view.action }] : []}
+      />
+    {/if}
+  </div>
+{/if}
+
+{#snippet reasons()}
+  {#if view?.kind === 'error' && view.reasons}
+    <span class="grid gap-1 font-mono text-label select-text" data-browser-reasons>
+      {#each view.reasons as reason (reason)}<span>{reason}</span>{/each}
+    </span>
   {/if}
-</div>
+{/snippet}

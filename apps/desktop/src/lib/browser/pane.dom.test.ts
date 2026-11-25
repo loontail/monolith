@@ -1,45 +1,60 @@
-// The pane under what floats over the app (design-system.md 5.7): every overlay of components/ui
-// freezes it, a notice only takes its part, a tooltip nothing.
+// The pane under what floats over the app (browser.md 2.0, design-system.md 5.7): a menu, a popover and
+// a notice are holes in a live page, a dialog and the settings window freeze it, a tooltip is nothing.
+// Without holes every menu and popover freezes it too, and a notice takes its rows. Nothing but the
+// registry is read: a chat that streams beside the page costs the pane nothing.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import Layers from '$lib/components/ui/fixtures/Layers.svelte';
+import { overlays } from '$lib/overlays.svelte';
 import type { Rect } from './model';
-import { PaneController } from './pane.svelte';
-import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneRect } from './port';
+import { FREEZE_CAP_MS, MAX_HOLES, PaneController } from './pane.svelte';
+import { ipcBrowser, notConnectedBrowser, useBrowserPort, type PaneHole, type PaneRect } from './port';
 
 const SLOT: Rect = { x: 300, y: 100, width: 800, height: 600 };
 const OVER: Rect = { x: 900, y: 60, width: 344, height: 335 };
 const CARD: Rect = { x: 820, y: 620, width: 280, height: 60 };
 
-let places: (PaneRect | null)[] = [];
+let places: { rect: PaneRect | null; active: number | null; holes: readonly PaneHole[] }[] = [];
+let shown: (number | null)[] = [];
 let captures = 0;
+/** The next capture waits for this, when it is set. */
+let capturing: Promise<void> | null = null;
+let cutouts = true;
 let pane: PaneController;
 let slot: HTMLElement;
 
 beforeEach(async () => {
   places = [];
+  shown = [];
   captures = 0;
+  capturing = null;
+  cutouts = true;
   // Nothing has a place in happy-dom.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const at = this === slot ? SLOT : this.dataset.overlay === 'notice' ? CARD : OVER;
     return new DOMRect(at.x, at.y, at.width, at.height);
   });
+  // Pictures decode at once, at a size.
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(800);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(600);
   useBrowserPort({
     ...notConnectedBrowser,
     available: true,
-    place: (rect) => {
-      places.push(rect);
+    place: (rect, active, holes) => {
+      places.push({ rect, active, holes });
       return Promise.resolve({ status: 'ok', data: null });
     },
-    capture: () => {
+    capture: async () => {
       captures++;
-      return Promise.resolve({ status: 'ok', data: 'data:image/png;base64,AA' });
+      if (capturing) await capturing;
+      return { status: 'ok', data: 'data:image/png;base64,AA' };
     },
   });
   show(Layers, { log: () => undefined });
   slot = document.body.appendChild(document.createElement('div'));
-  pane = new PaneController(() => undefined);
+  pane = new PaneController({ shown: (tab) => shown.push(tab), cutouts: () => cutouts });
   pane.attach(slot, 7);
   await settle();
 });
@@ -53,49 +68,150 @@ afterEach(async () => {
 
 const last = () => places.at(-1);
 
-describe('the pane', () => {
-  it('is live where nothing floats', () => {
+/** An element that registers itself as the primitives do. */
+function floating(kind: 'notice' | 'tooltip' | 'menu', radius = 8): () => void {
+  const el = document.body.appendChild(document.createElement('div'));
+  el.dataset.overlay = kind;
+  const remove = overlays.add(el, { kind, radius });
+  return () => {
+    remove();
+    el.remove();
+  };
+}
+
+describe('the pane over a live page', () => {
+  it('is live where nothing floats, and says so to the menus', () => {
     expect(pane.covered).toBe(false);
-    expect(last()).toEqual(SLOT);
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    expect(document.documentElement.hasAttribute('data-pane-live')).toBe(true);
   });
 
   it.each([
     ['menu', '#menu-trigger'],
     ['popover', '#popover-trigger'],
+  ])('leaves a hole for a %s and stays live', async (kind, trigger) => {
+    await click(trigger);
+    expect($(`[data-overlay="${kind}"]`)).toBeTruthy();
+    expect(pane.covered).toBe(false);
+    expect(captures).toBe(0);
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...OVER, radius: 12 }] });
+    expect(document.documentElement.hasAttribute('data-pane-live')).toBe(true);
+    await press('Escape');
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+  });
+
+  it.each([
     ['dialog', '#open-dialog'],
     ['sheet', '#open-settings'],
-  ])('freezes under a %s and is live again after it', async (kind, trigger) => {
+  ])('freezes under a %s, and the covered tab counts as shown', async (kind, trigger) => {
     await click(trigger);
-    // No role names it as well: the mark of the registry alone is enough.
-    for (const el of all('[role="menu"], [role="dialog"]'))
-      if (!el.dataset.overlay) el.removeAttribute('role');
-    await settle();
     expect($(`[data-overlay="${kind}"]`)).toBeTruthy();
     expect(pane.covered).toBe(true);
     expect(pane.frozen).toContain('data:image');
+    expect(pane.frozenSize).toEqual({ width: SLOT.width, height: SLOT.height });
     expect(captures).toBe(1);
-    expect(last()).toBeNull();
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    // Hidden, but on screen for the user: never suspended (§9 row 1).
+    expect(shown.at(-1)).toBe(7);
+    expect(document.documentElement.hasAttribute('data-pane-live')).toBe(false);
     await press('Escape');
     await settle();
     expect(pane.covered).toBe(false);
-    expect(last()).toEqual(SLOT);
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
   });
 
-  it('freezes under a context menu', async () => {
-    $('#context-trigger').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    await settle();
+  it('hides the window after 150 ms without a picture: never a dialog under the page', async () => {
+    let arrive = () => {};
+    capturing = new Promise((done) => (arrive = done));
+    await click('#open-dialog');
     expect(pane.covered).toBe(true);
-    expect(last()).toBeNull();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    await new Promise((done) => setTimeout(done, FREEZE_CAP_MS + 30));
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    expect(pane.frozen).toBeNull();
+    // The picture that comes late still stands in.
+    arrive();
+    await settle();
+    expect(pane.frozen).toContain('data:image');
   });
 
-  it('gives a notice its part and stays live, and knows no tooltip', async () => {
-    for (const kind of ['notice', 'tooltip']) {
-      const el = document.body.appendChild(document.createElement('div'));
-      el.dataset.overlay = kind;
-    }
+  it('gives a notice a hole and knows no tooltip', async () => {
+    const notice = floating('notice');
+    const tooltip = floating('tooltip');
     await settle();
     expect(pane.covered).toBe(false);
     expect(captures).toBe(0);
-    expect(last()).toEqual({ ...SLOT, height: CARD.y - SLOT.y });
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...CARD, radius: 8 }] });
+    notice();
+    tooltip();
+  });
+
+  it('cuts at most eight holes', async () => {
+    const gone = Array.from({ length: MAX_HOLES + 3 }, () => floating('menu'));
+    await settle();
+    expect(last()?.holes).toHaveLength(MAX_HOLES);
+    for (const remove of gone) remove();
+  });
+
+  it('reads nothing but the registry', async () => {
+    // A menu drawn by hand, and a whole chat streaming beside the page: the pane does not see them.
+    const own = document.body.appendChild(document.createElement('div'));
+    own.setAttribute('role', 'menu');
+    for (let i = 0; i < 50; i++) document.body.appendChild(document.createElement('p')).textContent = 'row';
+    await settle();
+    const before = places.length;
+    expect(pane.covered).toBe(false);
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    for (let i = 0; i < 50; i++) document.body.appendChild(document.createElement('p'));
+    await settle();
+    expect(places.length).toBe(before);
+  });
+
+  it('closes menus and popovers when the page takes the focus, and leaves dialogs', async () => {
+    await click('#menu-trigger');
+    expect(all('[data-overlay="menu"]')).toHaveLength(1);
+    window.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(all('[data-overlay="menu"]')).toHaveLength(0);
+    await click('#open-dialog');
+    window.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(all('[data-overlay="dialog"]')).toHaveLength(1);
+  });
+});
+
+describe('the pane of an engine without holes', () => {
+  beforeEach(async () => {
+    cutouts = false;
+    pane.update();
+    await settle();
+  });
+
+  it('freezes under a menu, and casts the menus their shadow', async () => {
+    expect(document.documentElement.hasAttribute('data-pane-live')).toBe(false);
+    await click('#menu-trigger');
+    expect(pane.covered).toBe(true);
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    await press('Escape');
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+  });
+
+  it('gives a notice its rows and stays live', async () => {
+    const notice = floating('notice');
+    await settle();
+    expect(pane.covered).toBe(false);
+    expect(captures).toBe(0);
+    expect(last()).toEqual({ rect: { ...SLOT, height: CARD.y - SLOT.y }, active: 7, holes: [] });
+    notice();
+  });
+
+  it('takes a new picture when asked while it is covered', async () => {
+    await click('#open-dialog');
+    expect(captures).toBe(1);
+    await pane.refresh();
+    expect(captures).toBe(2);
+    expect(pane.frozen).toContain('data:image');
   });
 });

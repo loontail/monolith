@@ -11,6 +11,7 @@ import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
+import { overlays } from '$lib/overlays.svelte';
 import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
@@ -125,7 +126,7 @@ export const browser = new BrowserStore({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
-  project: () => layout.key || null,
+  project: () => layout.projectId,
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools, find's next, zoom) leave the focus in it.
@@ -147,11 +148,15 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = { open: (url) => void browser.open(url) };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
 /** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
 export const library = new LibraryStore({
   port: libraryPort,

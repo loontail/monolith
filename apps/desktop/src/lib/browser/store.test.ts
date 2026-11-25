@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TabRef } from '$lib/layout/strip';
 import { LayoutStore } from '$lib/stores/layout.svelte';
@@ -258,18 +258,20 @@ function another(known: Known = core) {
   const links: string[] = [];
   const keys: KeyboardEventInit[] = [];
   const notices: (string | null)[] = [];
+  const focused = { count: 0 };
   const store = new BrowserStore({
     layout,
     rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
-    project: () => known.inView?.() ?? (layout.key || null),
+    project: () => known.inView?.() ?? layout.projectId,
     key: (init) => void keys.push(init),
     focusLeft: () => {},
+    pageFocused: () => void focused.count++,
   });
   layout.onRemoved = (tabs) => store.removed(tabs);
   const tabs = () => layout.tabs.filter((t) => t.kind === 'browser');
-  return { layout, store, links, keys, notices, stored, tabs };
+  return { layout, store, links, keys, notices, stored, tabs, focused };
 }
 
 const file: TabRef['target'] = {
@@ -1490,10 +1492,13 @@ describe('searching', () => {
     expect(store.question(over)).toBe('rust');
     store.dropQuestion(over.id);
     expect(over).toMatchObject({ search: null, draft: 'other words' });
+    // Entered again over the page's own address, the words wait in the address field.
+    over.draft = null;
     await store.go(over.id, 'rust');
+    expect(over.draft).toBe('rust');
     await store.searchWith(over.id, 'google');
     expect(e.calls.at(-1)).toBe(`navigate ${over.tab} rust`);
-    expect(over.draft).toBe('other words');
+    expect(over.draft).toBe('rust');
     e.emit({ kind: 'tab', tab: info(over.tab ?? 0, { url: 'https://www.google.com/search?q=rust' }) });
     expect(over.draft, 'the page moved').toBeNull();
     // The question is put away: so are the words of a blank tab.
@@ -1905,6 +1910,141 @@ describe('the keyboard focus of a page', () => {
   });
 });
 
+describe("the pane's face (BR-3)", () => {
+  it('closes menus and popovers when a page takes the keys', async () => {
+    const e = engine();
+    const { store, focused } = make();
+    store.newTab('a.example');
+    await turns(20);
+    e.emit({ kind: 'focused', tab: 1 });
+    expect(focused.count).toBe(1);
+    e.emit({ kind: 'blurred', tab: 1 });
+    expect(focused.count).toBe(1);
+  });
+
+  it('gives the page the keys once it is there, when it was gone to from the address', async () => {
+    const focus: (number | null)[] = [];
+    const e = engine({ focus: async (tab) => (focus.push(tab), { status: 'ok', data: null }) });
+    const { store } = make();
+    const id = store.newTab();
+    await store.go(id, 'a.example', { focus: true });
+    const page = store.page(id) as Page;
+    // Not on screen yet: nothing takes the keys.
+    await turns(20);
+    expect(focus).toEqual([]);
+    store.shown(page.tab);
+    await store.go(id, 'b.example', { focus: true });
+    expect(focus).toEqual([page.tab]);
+    expect(e.calls.at(-1)).toBe(`navigate ${page.tab} b.example`);
+    // Without the ask, the keys stay where they are.
+    await store.go(id, 'c.example');
+    expect(focus).toHaveLength(1);
+  });
+
+  it('reads what a profile allowed a site, again after a rule is forgotten', async () => {
+    const rules = [
+      { origin: 'https://meet.example', feature: 'camera' as const, allow: true },
+      { origin: 'https://maps.example', feature: 'location' as const, allow: false },
+    ];
+    const read: string[] = [];
+    engine({
+      sites: async (identity) => {
+        read.push(identityKey(identity));
+        return { status: 'ok', data: [...rules] };
+      },
+      forgetSite: async (_identity, origin, feature) => {
+        rules.splice(
+          rules.findIndex((r) => r.origin === origin && r.feature === feature),
+          1,
+        );
+        return { status: 'ok', data: null };
+      },
+    });
+    const { store } = make();
+    expect(store.rules(work)).toBeUndefined();
+    await store.loadRules(work);
+    expect(store.rules(work)).toHaveLength(2);
+    await store.forgetSite(work, rules[0] as (typeof rules)[number]);
+    expect(store.rules(work)).toEqual([rules[0]]);
+    expect(read).toEqual(['profile:work', 'profile:work']);
+    // One that cannot be read says so.
+    engine({ sites: async () => failed('browserFailed') });
+    await store.loadRules(home);
+    expect(store.rules(home)).toBeNull();
+  });
+
+  it('shows three downloads at most, the newest first', async () => {
+    const e = engine();
+    const { store } = make();
+    await store.ensure();
+    for (const id of [1, 2, 3, 4])
+      e.emit({
+        kind: 'download',
+        download: { id, tab: 1, fileName: `${id}.zip`, received: 1, total: 2, state: 'running' },
+      });
+    expect(store.shownDownloads.map((d) => d.id)).toEqual([4, 3, 2]);
+    store.dismissDownload(4);
+    expect(store.shownDownloads.map((d) => d.id)).toEqual([3, 2, 1]);
+  });
+
+  it('sends the words of the address field to the engine picked for them', async () => {
+    const e = engine();
+    const { store } = make();
+    await store.ensure();
+    const id = store.newTab();
+    const page = store.page(id) as Page;
+    page.draft = 'svelte runes';
+    await store.searchWith(id, 'duckduckgo', 'svelte runes');
+    expect(e.settings().search).toBe('duckduckgo');
+    expect(e.calls).toEqual(['open private svelte runes']);
+    // Put away (Esc) while the choice was stored: nothing goes.
+    const other = store.newTab();
+    store.page(other)?.field.typed();
+    await store.searchWith(other, 'google', 'two words');
+    expect(e.calls).toHaveLength(1);
+  });
+
+  it('says when the browser does not answer, and reads again', async () => {
+    let fail = true;
+    engine({
+      status: async () =>
+        fail
+          ? failed('browserFailed')
+          : {
+              status: 'ok',
+              data: {
+                capabilities: { ...CAPABILITIES },
+                refusals: [],
+                profiles: [],
+                tabs: [],
+                prompts: [],
+                downloads: [],
+                downloadsFolder: null,
+                settings: { smartScreen: false, componentUpdates: true, search: 'ask' },
+                stale: false,
+                managed: { blockExternal: false, externalToolsOff: false },
+                managedUnknown: false,
+              },
+            },
+    });
+    const { store } = make();
+    await store.ensure();
+    expect(store.statusFailed).toBe(true);
+    fail = false;
+    await store.refresh();
+    expect(store.statusFailed).toBe(false);
+  });
+
+  it('notes the address a page was refused, for the way to the system browser', async () => {
+    engine({ navigate: async () => failed('blockedVendor') });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await turns(20);
+    await store.go(id, 'https://vendor.example/');
+    expect(store.page(id)?.note).toMatchObject({ code: 'blockedVendor', address: 'https://vendor.example/' });
+  });
+});
+
 describe('the pane offers no account on an error (C5) and no engine by name (ADR 0019)', () => {
   const read = (name: string) =>
     readFileSync(new URL(`../components/browser/${name}`, import.meta.url), 'utf8').replace(
@@ -1912,14 +2052,13 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
       '',
     );
 
-  it('the error view and the strips know no account actions', () => {
-    const state = read('PageState.svelte');
-    for (const word of ['setIdentity', 'IdentityChip', 'accounts', 'identities'])
-      expect(state, word).not.toContain(word);
-    const strips = read('BrowserStrips.svelte');
-    for (const word of ['setIdentity', 'identities', 'addAccount']) expect(strips, word).not.toContain(word);
+  it('the page states, the strips and the bar know no account actions', () => {
+    // Nothing in a state, a question or a note offers another identity or account.
+    for (const name of ['PageState.svelte', 'AskStrip.svelte', 'NoteStrip.svelte', 'DownloadStrip.svelte'])
+      for (const word of ['setIdentity', 'IdentityMenu', 'accounts', 'identities', 'addAccount'])
+        expect(read(name), `${name} ${word}`).not.toContain(word);
     // What can be picked is the browser profiles and Private, never an account.
-    for (const name of ['IdentityChip.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
+    for (const name of ['IdentityMenu.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
       for (const word of ['accounts', 'addAccount'])
         expect(read(name), `${name} ${word}`).not.toContain(word);
   });
@@ -1936,20 +2075,11 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
   });
 
   it('no component reaches past the port', () => {
-    for (const name of [
-      'BrowserBar',
-      'BrowserStrips',
-      'BrowserTabView',
-      'PageState',
-      'IdentityChip',
-      'IdentityMark',
-      'LocalWebChip',
-      'BrowserSettings',
-      'BrowserProfiles',
-      'SiteAnswers',
-    ]) {
-      const text = read(`${name}.svelte`);
-      expect(text, name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);
-    }
+    const names = readdirSync(new URL('../components/browser/', import.meta.url)).filter((n) =>
+      n.endsWith('.svelte'),
+    );
+    expect(names.length).toBeGreaterThan(15);
+    for (const name of names)
+      expect(read(name), name).not.toMatch(/webview2|@tauri-apps|commands\.|browserPort/iu);
   });
 });

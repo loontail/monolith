@@ -4,19 +4,18 @@ import { en } from '$lib/i18n/en';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import {
   addBlocked,
-  addressParts,
   canBeNamed,
   chordEvent,
   colorScheme,
+  displayAddress,
   downloadShare,
   editable,
-  ENGINES,
   errorKey,
   FEATURE_LABEL,
+  fileParts,
   hostOf,
   identityKey,
   inputKind,
-  isCovered,
   isLocalIdentity,
   LOAD_ERROR,
   MAX_BLOCKED,
@@ -26,7 +25,11 @@ import {
   REASON_LABEL,
   REFUSED_LABEL,
   siteOf,
+  siteState,
+  sizeDone,
+  sizeText,
   staysInPage,
+  touches,
   wantedHosts,
   ZOOM_STEPS,
   zoomStep,
@@ -59,22 +62,45 @@ describe('addresses (W4-08b)', () => {
       expect(hostOf(none), none).toBe('');
   });
 
-  it('splits the shown address so the site stands out', () => {
-    expect(addressParts('https://example.org/a?b#c')).toEqual({
-      before: '',
+  it('shows the site apart from the rest, and http:// only where it means something (2.2)', () => {
+    expect(displayAddress('https://example.org/a?b#c')).toEqual({
+      scheme: '',
       host: 'example.org',
-      after: '/a?b#c',
+      rest: '/a?b#c',
     });
-    expect(addressParts('http://localhost:3000/')).toEqual({
-      before: 'http://',
-      host: 'localhost:3000',
-      after: '',
+    // This computer needs no scheme; another site without encryption keeps its http://.
+    expect(displayAddress('http://localhost:5173/sessions')).toEqual({
+      scheme: '',
+      host: 'localhost:5173',
+      rest: '/sessions',
+    });
+    expect(displayAddress('http://tracker.example.org/')).toEqual({
+      scheme: 'http://',
+      host: 'tracker.example.org',
+      rest: '',
     });
     // The host is the real one, not the first that looks like it.
-    expect(addressParts('https://evil.example/https://bank.example').host).toBe('evil.example');
-    expect(addressParts('nonsense')).toEqual({ before: '', host: '', after: 'nonsense' });
+    expect(displayAddress('https://evil.example/https://bank.example').host).toBe('evil.example');
+    expect(displayAddress('nonsense')).toEqual({ scheme: '', host: '', rest: 'nonsense' });
     expect(editable('about:blank')).toBe('');
     expect(editable('https://x.example/')).toBe('https://x.example/');
+  });
+
+  it('shows a file of the project by its folder and its name', () => {
+    expect(fileParts('docs/report.html')).toEqual({ dir: 'docs/', name: 'report.html' });
+    expect(fileParts('docs\\previews\\page.html')).toEqual({ dir: 'docs/previews/', name: 'page.html' });
+    expect(fileParts('index.html')).toEqual({ dir: '', name: 'index.html' });
+  });
+
+  it('marks the page that is there, and nothing that is only on its way', () => {
+    const at = (url: string | null, more: Partial<{ local: boolean; certificate: boolean }> = {}) =>
+      siteState({ url, local: false, certificate: false, ...more });
+    expect(at('https://example.org/')).toBe('https');
+    expect(at('http://example.org/')).toBe('http');
+    expect(at('http://localhost:3000/')).toBe('loopback');
+    expect(at('https://example.org/', { certificate: true })).toBe('certificate');
+    expect(at('https://0123.monolith.test/x', { local: true })).toBe('file');
+    for (const none of [null, 'about:blank', 'nonsense']) expect(at(none), String(none)).toBe('none');
   });
 });
 
@@ -271,7 +297,7 @@ describe('placing (airspace)', () => {
 
   it('makes room for what stays over the pane', () => {
     expect(paneRect(slot, [])).toEqual(slot);
-    // The floating context panel takes a column, a notice takes rows.
+    // A tall one takes a column, a notice takes rows.
     const panel = { x: 900, y: 52, width: 300, height: 640 };
     expect(paneRect(slot, [panel])).toEqual({ ...slot, width: 636 });
     const notice = { x: 780, y: 600, width: 360, height: 60 };
@@ -289,12 +315,12 @@ describe('placing (airspace)', () => {
     expect(paneRect({ ...slot, height: 20 }, [])).toBeNull();
   });
 
-  it('freezes only under what touches it', () => {
-    expect(isCovered(slot, [{ x: 0, y: 0, width: 1400, height: 900 }])).toBe(true);
-    expect(isCovered(slot, [{ x: 1000, y: 70, width: 200, height: 20 }])).toBe(true);
-    expect(isCovered(slot, [{ x: 1000, y: 40, width: 200, height: 36 }])).toBe(false);
-    expect(isCovered(slot, [{ x: 10, y: 100, width: 200, height: 300 }])).toBe(false);
-    expect(isCovered(slot, [{ x: 400, y: 200, width: 0, height: 0 }])).toBe(false);
+  it('knows what touches it', () => {
+    expect(touches(slot, { x: 0, y: 0, width: 1400, height: 900 })).toBe(true);
+    expect(touches(slot, { x: 1000, y: 70, width: 200, height: 20 })).toBe(true);
+    expect(touches(slot, { x: 1000, y: 40, width: 200, height: 36 })).toBe(false);
+    expect(touches(slot, { x: 10, y: 100, width: 200, height: 300 })).toBe(false);
+    expect(touches(slot, { x: 400, y: 200, width: 0, height: 0 })).toBe(false);
   });
 });
 
@@ -340,8 +366,13 @@ describe('downloads, identities, search', () => {
     expect(isLocalIdentity(PRIVATE) || isLocalIdentity({ kind: 'profile', id: 'a' })).toBe(false);
   });
 
-  it('offers three search engines by name; no address of one is here', () => {
-    expect(ENGINES.map((e) => e.id)).toEqual(['duckduckgo', 'google', 'bing']);
-    expect(JSON.stringify(ENGINES)).not.toMatch(/https?:|%s/u);
+  it('says sizes as the strips do', () => {
+    expect(sizeText(512)).toBe('512 B');
+    expect(sizeText(88 * 1024)).toBe('88 KB');
+    expect(sizeText(2.4 * 1024 * 1024)).toBe('2.4 MB');
+    expect(sizeText(18 * 1024 * 1024)).toBe('18 MB');
+    expect(sizeDone(1.2 * 1024 * 1024, 2.4 * 1024 * 1024)).toBe('1.2');
+    expect(sizeDone(44 * 1024, 88 * 1024)).toBe('44');
+    expect(sizeDone(100, 512)).toBe('100');
   });
 });

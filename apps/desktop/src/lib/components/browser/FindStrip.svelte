@@ -2,7 +2,6 @@
   // Find in page (docs/design/redesign/browser.md 2.7): a strip under the bar, so it never lies over
   // the page. The engine searches; nothing is put into the page.
   import { untrack } from 'svelte';
-  import { browserPort } from '$lib/browser/port';
   import type { Find, Page } from '$lib/browser/store.svelte';
   import { IconButton, Input } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, Search, X } from '$lib/components/ui/icons';
@@ -21,14 +20,14 @@
   });
 
   async function take(field: HTMLInputElement): Promise<void> {
-    if (browser.focusedTab !== null) await browserPort().focus(null);
+    await browser.takeFocus();
     field.focus();
     field.select();
   }
 
   function close(): void {
     browser.closeFind(page.id);
-    if (page.tab !== null) void browserPort().focus(page.tab);
+    void browser.focusPage(page);
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -44,14 +43,15 @@
   class="flex h-[46px] shrink-0 items-center gap-3 border-b border-line surface-card pr-3 pl-[18px]"
   role="search"
   data-browser-find
+  data-measure="browser-find"
 >
   <Search size={15} class="shrink-0 text-muted" />
   <Input
     bind:ref={input}
     value={find.text}
     bare
-    placeholder={t('browser.find.title')}
-    aria-label={t('browser.find.title')}
+    placeholder={t('browser.find.placeholder')}
+    aria-label={t('browser.find.placeholder')}
     class="flex-1"
     oninput={(e) => browser.find(page.id, e.currentTarget.value)}
     {onkeydown}
