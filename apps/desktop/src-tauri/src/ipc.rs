@@ -248,6 +248,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
+            // AS-3: Continue in another account, Undo, the hand-off and the organization gate
+            // (sessions/continue_in.rs, sessions/handoff.rs).
+            crate::sessions::continue_in::session_continue_preview,
+            crate::sessions::continue_in::session_continue,
+            crate::sessions::continue_in::session_continue_undo,
+            crate::sessions::continue_in::account_continue_set,
+            crate::sessions::handoff::session_handoff_draft,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----

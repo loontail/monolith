@@ -288,7 +288,7 @@ impl Runtime {
         }
 
         let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
-        Arc::new(Runtime {
+        let rt = Arc::new(Runtime {
             store,
             adapter,
             sessions: SessionRegistry::default(),
@@ -305,7 +305,10 @@ impl Runtime {
             usage_reads: Default::default(),
             links: Default::default(),
             account_events: Default::default(),
-        })
+        });
+        // Moves to another account the last run left half done (accounts-settings.md 6.6.4).
+        crate::sessions::continue_in::recover(&rt);
+        rt
     }
 
     /// A runtime over `paths` and `store` with no bridge and no CLI (unit tests).
@@ -726,6 +729,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         db.upsert_session(&session).unwrap();
         // A second chat sat idle at its prompt: the exit ends its process, no turn.

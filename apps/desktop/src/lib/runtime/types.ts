@@ -8,6 +8,7 @@ import type {
   TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
+  ContinuePreview_Serialize,
   Event_Serialize,
   InstallCandidate_Serialize,
   InteractionAnswer_Serialize,
@@ -45,6 +46,11 @@ export type {
   BusySession,
   BypassResult,
   CommandErrorKind,
+  ContinueBlock,
+  ContinueKind,
+  ContinueResult,
+  ContinueWarning,
+  HandOffDraft,
   EventKind,
   EventSource,
   ForkKind,
@@ -104,6 +110,8 @@ export type TerminalEvent = TerminalEvent_Serialize;
 export type SessionEvent = Event_Serialize;
 /** One page of a parent's events above a branch's divider (W3-12). */
 export type LineagePage = LineagePage_Serialize;
+/** What "Continue in <account>" would do and say (accounts-settings.md 2.11, 6.6). */
+export type ContinuePreview = ContinuePreview_Serialize;
 export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;

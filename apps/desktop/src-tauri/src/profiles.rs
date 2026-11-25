@@ -101,6 +101,9 @@ pub struct ProfileView {
     pub relogin_replaces_system_login: bool,
     /// The plan the CLI last named (accounts.rs).
     pub plan: Option<AccountPlan>,
+    /// An organization's account: the accounts its chats may continue in (the user's switches,
+    /// accounts-settings.md A5); empty for any other account, whose chats continue anywhere.
+    pub continue_to: Vec<ProfileId>,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -147,6 +150,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
         relogin_replaces_system_login: profile.id.is_default(),
         plan: crate::accounts::load_meta(rt, &profile.id).plan,
+        continue_to: crate::sessions::continue_in::continue_to(rt, &profile.id),
         profile,
     }
 }

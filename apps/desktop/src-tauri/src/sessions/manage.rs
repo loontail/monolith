@@ -75,6 +75,8 @@ pub async fn session_delete(rt: State<'_, Arc<Runtime>>, session_id: SessionId) 
     let id = session_id.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
         let db = rt2.db()?;
+        // What its moves copied into other accounts' folders goes with it (6.6.4).
+        super::continue_in::forget_chat(&rt2, &id);
         crate::attachments::delete_chat(&rt2.adapter.config().paths, db, &profile, &id)?;
         if let Err(e) = rt2.store.setting_delete(&options_key(&id)) {
             tracing::warn!(error = %e, "cannot delete a chat's options");
@@ -215,6 +217,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         db.upsert_session(&session).unwrap();
         session

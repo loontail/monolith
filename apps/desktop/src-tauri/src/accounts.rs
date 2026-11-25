@@ -212,6 +212,7 @@ pub(crate) fn forget_account(rt: &Runtime, id: &ProfileId) -> Result<(), Command
         }
     }
     rt.store.setting_delete(&meta_key(id))?;
+    crate::sessions::continue_in::forget_rules(rt, id)?;
     crate::sessions::forget_account(rt, id)
 }
 
@@ -516,6 +517,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         };
         rt.db().unwrap().upsert_session(&session).unwrap();
         let none = terminal_command(&rt, &id).unwrap();
@@ -527,6 +529,7 @@ mod tests {
             vendor_session_id: conversation.into(),
             transcript_path: None,
             started_at: Timestamp(2),
+            profile_id: None,
         });
         rt.db().unwrap().upsert_session(&session).unwrap();
         let cmd = terminal_command(&rt, &id).unwrap();
@@ -548,6 +551,7 @@ mod tests {
             vendor_session_id: "x; rm -rf /".into(),
             transcript_path: None,
             started_at: Timestamp(3),
+            profile_id: None,
         });
         rt.db().unwrap().upsert_session(&session).unwrap();
         assert!(terminal_command(&rt, &id).unwrap().commands.is_empty());

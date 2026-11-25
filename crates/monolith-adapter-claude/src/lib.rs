@@ -44,6 +44,8 @@
 //!   opt-in, where policy allows; ADR 0011).
 //! - [`attachments`]: images of chats (user attachments, tool-result images) stored by
 //!   content hash with thumbnails, caps and the eviction order.
+//! - [`stage`]: the copy of one conversation into another account's folder, for a chat that
+//!   continues there (accounts-settings.md 6.6.2), and its undo.
 //!
 //! Nothing here reads credential or account files or talks to the network (hard
 //! constraints 2 and 12). Every write to a chat's stdin comes from a user action (hard
@@ -78,6 +80,7 @@ pub mod reports;
 pub mod runner;
 pub mod session;
 pub mod signin;
+pub mod stage;
 pub mod stream;
 pub mod structured;
 pub mod trust;

@@ -355,6 +355,7 @@ mod tests {
             archived: false,
             started_identity: None,
             fork: None,
+            moves: Vec::new(),
         })
         .unwrap();
         let paths = Paths { root: tmp.path().join("home") };

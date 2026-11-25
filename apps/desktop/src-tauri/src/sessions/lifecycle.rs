@@ -135,7 +135,10 @@ pub(super) fn start_request(
 /// `worktreeBusy` for a worktree that cannot take chats, and with the adapter's codes
 /// when the bridge is down, the CLI is below the gate, the profile is not signed in, the
 /// identity check fails or a limit is reached. Events arrive on `on_events` in batches;
-/// each stored event carries its `seq`.
+/// each stored event carries its `seq`. `handoff_from`: the chat whose summary this one starts
+/// with (accounts-settings.md 6.7; its own project and worktree, under the organization gate
+/// `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
+/// `handedOff` divider.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_start(
@@ -144,6 +147,7 @@ pub async fn session_start(
     profile_id: ProfileId,
     options: ChatOptions,
     worktree_id: Option<WorktreeId>,
+    handoff_from: Option<SessionId>,
     on_events: Channel<Vec<Event>>,
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
@@ -157,7 +161,7 @@ pub async fn session_start(
     check_launchable_profile(&rt, &profile_id)?;
     let (profile, project, worktree, session, trusted) = {
         let rt = Arc::clone(&rt);
-        let (profile_id, project_id) = (profile_id.clone(), project_id.clone());
+        let (profile_id, project_id, handoff_from) = (profile_id.clone(), project_id.clone(), handoff_from.clone());
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
             let db = rt.db()?;
             let profile = get_profile(&rt, &profile_id)?;
@@ -165,6 +169,9 @@ pub async fn session_start(
                 .get_project(&project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {project_id}")))?;
             let worktree = worktree_id.as_ref().map(|id| crate::worktrees::usable(&rt, &project, id)).transpose()?;
+            let fork = handoff_from
+                .map(|source| super::handoff::origin_of(&rt, &source, &profile, &project.id, worktree_id.as_ref()))
+                .transpose()?;
             // The trust gate before anything is stored (the launch checks it again); a
             // worktree asks for its own.
             let trusted = crate::trust::require_trusted_in(&rt, &project, worktree.as_ref())?;
@@ -179,16 +186,18 @@ pub async fn session_start(
                     vendor_session_id: new_vendor_session_id(),
                     transcript_path: None,
                     started_at: ts,
+                    profile_id: Some(profile.id.clone()),
                 }],
                 title: String::new(),
                 status: SessionStatus::Starting,
-                parent_session_id: None,
+                parent_session_id: fork.as_ref().map(|f| f.parent.clone()),
                 created_at: ts,
                 archived: false,
                 // T10: the identity this chat starts under (the launch checks the sign-in
                 // against the same pin).
                 started_identity: super::identity::current(&profile),
-                fork: None,
+                fork,
+                moves: Vec::new(),
             };
             db.upsert_session(&session)?;
             Ok((profile, project, worktree, session, trusted))
@@ -197,6 +206,7 @@ pub async fn session_start(
         .map_err(CommandError::join)??
     };
     let id = session.id.clone();
+    let target = profile.clone();
     // A new chat never starts with the bypass opt-in (D2: never a default).
     let opened =
         rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
@@ -234,6 +244,9 @@ pub async fn session_start(
     save_options(&rt, &id, &options);
     // The project remembers the account its last chat started under.
     crate::accounts::remember_project(&rt, &project_id, &profile_id);
+    if let Some(source) = &handoff_from {
+        super::handoff::record_handed_off(&rt, source, &id, &target);
+    }
     Ok(SessionStarted { session_id: id })
 }
 
@@ -298,6 +311,7 @@ pub async fn session_send(
         return Err(CommandError::invalid(format!("the text is longer than {} KiB", MAX_SEND_BYTES >> 10)));
     }
     let live = open_or_reopen(&rt, &session_id).await?;
+    let by = UserAction::clicked("session_send");
     // A send that has to start the CLI is a launch (ops.rs); one into a running process is not.
     let _op = if live.chat.is_running() {
         None
@@ -305,14 +319,19 @@ pub async fn session_send(
         rt.check_cdp()?;
         let profile = live.chat.profile_id().clone();
         check_launchable_profile(&rt, &profile)?;
-        // W3-12: a branch that still forks its parent needs the parent quiet.
+        let op = rt.profile_ops.begin(&profile, ProfileOp::Launch)?;
+        // W3-12: a branch that still forks its parent needs the parent quiet. A chat that moved
+        // to this account has its conversation's copy here (6.6.3), copied again when it went.
         {
             let (rt, id) = (Arc::clone(&rt), session_id.clone());
-            tauri::async_runtime::spawn_blocking(move || super::branch::check_pending_fork(&rt, &id))
-                .await
-                .map_err(CommandError::join)??;
+            tauri::async_runtime::spawn_blocking(move || {
+                super::branch::check_pending_fork(&rt, &id)?;
+                super::continue_in::ensure_staged(&rt, &UserAction::clicked("session_send"), &id)
+            })
+            .await
+            .map_err(CommandError::join)??;
         }
-        Some(rt.profile_ops.begin(&profile, ProfileOp::Launch)?)
+        Some(op)
     };
     let msg = ChatMessage {
         text: message.text,
@@ -328,7 +347,6 @@ pub async fn session_send(
     // At the profile cap (the send had to start the CLI; nothing was written), the oldest
     // idle chat of the same account makes room inside this click and the send runs once
     // more (automatic eviction, BT-10, L19).
-    let by = UserAction::clicked("session_send");
     let mut sent = live.chat.send_message(msg.clone()).await;
     if is_cap(&sent)
         && let Some(victim) = eviction_candidate(&rt, &profile, &session_id)

@@ -392,12 +392,21 @@ impl ChatShared {
                     "Claude Code did not branch this chat's conversation; it stays readable, branch the original again",
                 ));
             }
+            // A move the CLI did not take (accounts-settings.md 6.6.5): nothing runs until it is
+            // undone.
+            if st.start.session.moves.last().is_some_and(|m| m.state == MoveState::Failed) {
+                return Err(policy(
+                    "continueFailed",
+                    "Claude Code did not continue this chat's conversation here; undo the move to go on",
+                ));
+            }
             (st.vendor.clone(), st.start.profile.clone())
         };
         // BT-07: `--resume` only when the conversation has a transcript; otherwise the same
         // id again with `--session-id` (a process that ended before its first message left
-        // none, and neither does a `/clear` before the next message). A branch whose own
-        // conversation has none yet forks its parent's again (W3-12).
+        // none, and neither does a `/clear` before the next message). A chat whose own
+        // conversation has none yet forks what it continues: a pending move's copy in this
+        // account (6.6.3), or a branch's parent (W3-12).
         let adapter = Arc::clone(&self.adapter);
         let resume = tokio::task::spawn_blocking(move || {
             let dir = adapter.account_config_dir(&profile)?;
@@ -407,7 +416,14 @@ impl ChatShared {
         .unwrap_or(None);
         let fork = match &resume {
             Some(_) => None,
-            None => lock(&self.state).start.session.pending_fork().map(|f| f.parent_vendor_session.clone()),
+            None => {
+                let st = lock(&self.state);
+                let s = &st.start.session;
+                match s.pending_move() {
+                    Some(m) => m.source_vendor_session.clone(),
+                    None => s.pending_fork().map(|f| f.parent_vendor_session.clone()),
+                }
+            }
         };
         let (req, trusted, ultracode, choices) = {
             let mut st = lock(&self.state);
@@ -548,6 +564,8 @@ impl ChatShared {
             tool_env,
             ..
         } = prepared;
+        // The fork continues a moved chat's conversation, not a branch's parent.
+        let moved = fork.is_some() && req.start.session.pending_move().is_some();
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
         let child = tokio::task::spawn_blocking(move || PipeChild::spawn(&config))
             .await
@@ -601,7 +619,7 @@ impl ChatShared {
             tool_env,
             tool_env_changed: AtomicBool::new(false),
             choices: Mutex::new(choices.clone()),
-            fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
+            fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone(), moved }),
             fork_checked: AtomicBool::new(false),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
@@ -656,8 +674,9 @@ impl ChatShared {
                 "elicitationHook": hook_route,
                 // W3-02b: how many extension choices this launch wrote.
                 "extensionChoices": choices.count(),
-                // W3-12: a branch's first launch forks the parent's conversation into its own.
-                "fork": fork.as_ref().map(|source| json!({ "source": source })),
+                // A fork launch: a branch's parent (W3-12), or a moved chat's conversation in
+                // this account's copy (`move`, accounts-settings.md 6.6.3).
+                "fork": fork.as_ref().map(|source| json!({ "source": source, "move": moved })),
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -748,9 +767,9 @@ impl ChatShared {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
         }
-        // W3-12: what a process the init guard stopped still printed belongs to the parent's
-        // conversation, not to this chat.
-        if proc.refused_by.get() == Some(&"forkFailed") {
+        // W3-12, 6.6.5: what a process the init guard stopped still printed belongs to the
+        // source's conversation, not to this chat.
+        if matches!(proc.refused_by.get(), Some(&"forkFailed" | &"continueFailed")) {
             return;
         }
         let ts = now();

@@ -47,6 +47,7 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
             vendor_session_id: format!("vendor-{id}"),
             transcript_path: Some(PathBuf::from(format!(r"D:\monolith-test\{id}.jsonl"))),
             started_at: Timestamp(created),
+            profile_id: None,
         }],
         title: format!("Session {id}"),
         status: SessionStatus::Idle,
@@ -55,6 +56,7 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         archived: false,
         started_identity: None,
         fork: None,
+        moves: Vec::new(),
     }
 }
 
@@ -475,6 +477,7 @@ fn session_crud_and_updates() -> TestResult {
         vendor_session_id: "vendor-s1-b".to_string(),
         transcript_path: None,
         started_at: Timestamp(1500),
+        profile_id: None,
     });
     s1.worktree_id = Some("wt-1".into());
     s1.started_identity = Some("0a1b2c3d4e5f60718293a4b5".into());
@@ -495,6 +498,64 @@ fn session_references_are_checked_and_the_profile_is_fixed() -> TestResult {
     assert!(matches!(store.upsert_session(&session("s9", "alpha", "ghost", 1)), Err(StoreError::NotFound(_))));
     assert!(matches!(store.upsert_session(&session("s1", "beta", "p1", 1000)), Err(StoreError::Invalid(_))));
     assert_eq!(store.get_session(&sid("s1"))?.unwrap().profile_id.as_str(), "alpha");
+    Ok(())
+}
+
+/// accounts-settings.md 6.6.1: only `move_session` changes a chat's account, in one transaction
+/// with its event, and only from the account the caller expects.
+#[test]
+fn a_move_writes_the_account_and_its_event_together() -> TestResult {
+    let store = seeded()?;
+    let mut s1 = store.get_session(&sid("s1"))?.unwrap();
+    let moved = |to: &str| monolith_core::Moving {
+        to: ProfileId::new(to),
+        from_name: "Alpha".into(),
+        to_name: "Beta".into(),
+        source: Some("vendor-s1".into()),
+        vendor_session: "vendor-s1-in-beta".into(),
+        identity: None,
+        at: Timestamp(2000),
+    };
+    s1.move_account(moved("beta"));
+    let mut e =
+        Event::new(sid("s1"), Timestamp(2000), EventKind::Other("accountMoved".into()), EventSource::App, json!({}));
+    let seq = store.move_session(&mut s1, &ProfileId::new("alpha"), &mut e)?;
+    assert_eq!(e.seq, seq);
+    let back = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(back.profile_id.as_str(), "beta");
+    assert_eq!(back.moves[0].seq, seq, "the move knows its event");
+    assert_eq!(store.events_after(&sid("s1"), seq - 1, 10)?.len(), 1);
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE id = 's1' AND profile_id = 'beta'"), 1);
+    // `upsert_session` still keeps the account.
+    let mut other = back.clone();
+    other.profile_id = ProfileId::new("alpha");
+    assert!(matches!(store.upsert_session(&other), Err(StoreError::Invalid(_))));
+
+    // The wrong account expected, a gone target, another session's event: nothing is written.
+    let last = store.last_seq(&sid("s1"))?;
+    let mut again = back.clone();
+    again.undo_move();
+    let mut e2 = Event::new(
+        sid("s1"),
+        Timestamp(2100),
+        EventKind::Other("accountMoveUndone".into()),
+        EventSource::App,
+        json!({}),
+    );
+    assert!(matches!(store.move_session(&mut again, &ProfileId::new("alpha"), &mut e2), Err(StoreError::Invalid(_))));
+    let mut ghost = back.clone();
+    ghost.profile_id = ProfileId::new("ghost");
+    assert!(matches!(store.move_session(&mut ghost, &ProfileId::new("beta"), &mut e2), Err(StoreError::NotFound(_))));
+    let mut foreign = Event::new(sid("s2"), Timestamp(2100), EventKind::Other("x".into()), EventSource::App, json!({}));
+    assert!(store.move_session(&mut again, &ProfileId::new("beta"), &mut foreign).is_err());
+    assert_eq!(store.last_seq(&sid("s1"))?, last);
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().profile_id.as_str(), "beta");
+    // Undo: back to the account it came from, with its own event.
+    let seq2 = store.move_session(&mut again, &ProfileId::new("beta"), &mut e2)?;
+    assert!(seq2 > seq);
+    let back = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(back.profile_id.as_str(), "alpha");
+    assert!(back.moves.is_empty());
     Ok(())
 }
 

@@ -37,10 +37,11 @@ pub(crate) fn fork_verdict(init: Option<&str>, fork: &ForkLaunch) -> ForkVerdict
 }
 
 impl ChatShared {
-    /// The init guard (W3-12): the first init (or reset) of a fork launch that names a
-    /// conversation. True when the CLI kept the parent's id: nothing of that init is adopted
-    /// (its events lose their `vendorSessionId`, so no store records the parent's id for this
-    /// chat), the chat's fork is marked failed, and the caller stops the process.
+    /// The init guard (W3-12; accounts-settings.md 6.6.5): the first init (or reset) of a fork
+    /// launch that names a conversation. True when the CLI kept the source's id: nothing of that
+    /// init is adopted (its events lose their `vendorSessionId`, so no store records the source's
+    /// id for this chat), the branch's fork or the chat's move is marked failed, and the caller
+    /// stops the process. A move the CLI took is done from here on.
     pub(super) fn fork_kept_source(
         &self,
         proc: &Proc,
@@ -57,8 +58,14 @@ impl ChatShared {
             return false;
         }
         proc.fork_checked.store(true, Ordering::Release);
-        tracing::info!(session = %self.id, ?verdict, "fork launch: the init guard");
-        if verdict != ForkVerdict::KeptSource {
+        tracing::info!(session = %self.id, ?verdict, moved = fork.moved, "fork launch: the init guard");
+        let failed = verdict == ForkVerdict::KeptSource;
+        if fork.moved
+            && let Some(m) = st.start.session.moves.last_mut().filter(|m| m.state == MoveState::Pending)
+        {
+            m.state = if failed { MoveState::Failed } else { MoveState::Done };
+        }
+        if !failed {
             return false;
         }
         let init = |k: &EventKind| matches!(k, EventKind::VendorSessionStarted | EventKind::SessionInfo);
@@ -68,36 +75,53 @@ impl ChatShared {
                 p.insert("forkFailed".into(), Value::Bool(true));
             }
         }
-        if let Some(f) = st.start.session.fork.as_mut() {
+        if !fork.moved
+            && let Some(f) = st.start.session.fork.as_mut()
+        {
             f.failed = true;
         }
         true
     }
 
-    /// The CLI did not fork (W3-12): the process is stopped through the job at once (its
-    /// init kept the parent's conversation), with `turnFailed` `forkFailed`; nothing more is
-    /// written. The chat stays readable; its launches are refused from now on.
+    /// The CLI did not fork (W3-12; accounts-settings.md 6.6.5): the process is stopped through
+    /// the job at once (its init kept the source's conversation), with `turnFailed` `forkFailed`
+    /// for a branch and `continueFailed` for a moved chat; nothing more is written. The chat
+    /// stays readable; its launches are refused from now on (a moved chat's until its move is
+    /// undone).
     // shape: with 2.1.330 the init comes after the first user message (protocol.md §1 item 1),
-    // so that message may already be in the parent's transcript; V2 checks whether anything
-    // before it names the conversation.
+    // so that message may already be in the source's transcript copy; V2 checks whether
+    // anything before it names the conversation.
     pub(super) async fn refuse_fork(&self, proc: &Arc<Proc>) {
         if proc.refused.swap(true, Ordering::AcqRel) {
             return;
         }
-        let _ = proc.refused_by.set("forkFailed");
-        tracing::warn!(session = %self.id, "the CLI did not fork the conversation; stopping the chat");
-        let message = "Claude Code did not start a new conversation for this branch; Monolith stopped it so the original's conversation does not go on here.";
+        let moved = proc.fork.as_ref().is_some_and(|f| f.moved);
+        let (code, message) = if moved {
+            (
+                "continueFailed",
+                "Claude Code did not take this chat's conversation in this account; Monolith stopped it before it went on. Undo the move to go on where it was.",
+            )
+        } else {
+            (
+                "forkFailed",
+                "Claude Code did not start a new conversation for this branch; Monolith stopped it so the original's conversation does not go on here.",
+            )
+        };
+        let _ = proc.refused_by.set(code);
+        tracing::warn!(session = %self.id, code, "the CLI did not fork the conversation; stopping the chat");
+        let mut failed = json!({ "subtype": code, "cause": "start", "message": message });
+        if moved {
+            // The account the move went to: the line names it, and its summary is offered there.
+            let st = lock(&self.state);
+            failed["account"] = json!({ "id": st.start.profile.id, "name": st.start.profile.label });
+        }
         let mut out = vec![
-            app_event(&self.id, EventKind::Warning, json!({ "code": "forkFailed", "message": message })),
-            app_event(
-                &self.id,
-                EventKind::TurnFailed,
-                json!({ "subtype": "forkFailed", "cause": "start", "message": message }),
-            ),
+            app_event(&self.id, EventKind::Warning, json!({ "code": code, "message": message })),
+            app_event(&self.id, EventKind::TurnFailed, failed),
         ];
         {
             let mut st = lock(&self.state);
-            self.set_error(&mut st, "forkFailed", &mut out);
+            self.set_error(&mut st, code, &mut out);
         }
         self.publish(out);
         proc.stop_requested.store(true, Ordering::Release);
@@ -119,9 +143,7 @@ impl ChatShared {
                     }
                 }
             }
-            let assigned = id.is_some()
-                && st.start.session.vendor_sessions.first().and_then(|v| vendor::session_id(&v.vendor_session_id))
-                    == id;
+            let assigned = id.is_some() && st.start.session.assigned_vendor().and_then(vendor::session_id) == id;
             e.payload["assigned"] = Value::Bool(assigned);
         }
         let Some(id) = id else { return };
@@ -131,10 +153,12 @@ impl ChatShared {
         if st.start.session.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id)).as_deref()
             != Some(id.as_str())
         {
+            let profile = st.start.profile.id.clone();
             st.start.session.vendor_sessions.push(VendorSessionRef {
                 vendor_session_id: id,
                 transcript_path: None,
                 started_at: ts,
+                profile_id: Some(profile),
             });
         }
     }
@@ -370,6 +394,7 @@ mod tests {
         let fork = ForkLaunch {
             source: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
             own: "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0".into(),
+            moved: false,
         };
         assert_eq!(fork_verdict(Some("9e8d7c6b-5a49-4382-a716-1504f3e2d1c0"), &fork), ForkVerdict::Assigned);
         assert_eq!(fork_verdict(Some("9E8D7C6B-5A49-4382-A716-1504F3E2D1C0"), &fork), ForkVerdict::Assigned);

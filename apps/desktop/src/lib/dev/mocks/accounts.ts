@@ -69,6 +69,7 @@ export function mockView(
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
     plan: null,
+    continueTo: [],
     ...extra,
   };
 }

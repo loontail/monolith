@@ -165,6 +165,7 @@ mod tests {
                 archived: false,
                 started_identity: None,
                 fork: None,
+                moves: Vec::new(),
             },
             profile: Profile {
                 id: ProfileId::new("ab12cd34"),

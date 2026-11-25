@@ -231,6 +231,14 @@ impl Store {
     pub fn setting_set(&self, key: &str, value: &serde_json::Value) -> Result<()> {
         write_setting(&self.lock(), key, value)
     }
+    /// The keys that start with `prefix` (records a run left, read at the next start).
+    pub fn setting_keys_with_prefix(&self, prefix: &str) -> Result<Vec<String>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare_cached("SELECT key FROM settings WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
+        let keys = stmt.query_map([prefix], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(keys)
+    }
     /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
     pub fn setting_delete(&self, key: &str) -> Result<()> {
         self.lock().execute("DELETE FROM settings WHERE key = ?1", [key])?;
@@ -437,8 +445,7 @@ impl Store {
 
     // Sessions
     /// Inserts or replaces a session. Its profile and project must exist (`NotFound`), and
-    /// an existing session keeps its profile: one chat = one profile (brief 5.5), a move to
-    /// another account is a new (forked) session.
+    /// an existing session keeps its profile: only [`Store::move_session`] changes it.
     pub fn upsert_session(&self, session: &Session) -> Result<()> {
         self.write(|conn| {
             let profile_exists: Option<i64> = conn
@@ -464,6 +471,41 @@ impl Store {
             }
             write_session(conn, session)
         })
+    }
+    /// A chat goes on in another account, or back (docs/design/redesign/accounts-settings.md
+    /// 6.6.1): in one transaction the stored row must still be `expected`'s and the new account
+    /// must exist (`NotFound`), `event` is appended (its seq written back, and given to a move
+    /// that waits for it) and the row is written with its new account. Returns the event's seq.
+    pub fn move_session(&self, session: &mut Session, expected: &ProfileId, event: &mut Event) -> Result<u64> {
+        if event.session_id != session.id {
+            return Err(StoreError::Invalid("the event belongs to another session".into()));
+        }
+        let seq = self.write(|conn| {
+            let current: Option<String> = conn
+                .query_row("SELECT profile_id FROM sessions WHERE id = ?1", [session.id.as_str()], |row| row.get(0))
+                .optional()?;
+            match current {
+                None => return Err(StoreError::NotFound(format!("session {}", session.id))),
+                Some(p) if p != expected.as_str() => {
+                    return Err(StoreError::Invalid(format!("session {} is not in {expected} any more", session.id)));
+                }
+                Some(_) => {}
+            }
+            let target: Option<i64> = conn
+                .query_row("SELECT 1 FROM profiles WHERE id = ?1", [session.profile_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if target.is_none() {
+                return Err(StoreError::NotFound(format!("profile {}", session.profile_id)));
+            }
+            let seq = insert_event(conn, event)?;
+            if let Some(m) = session.moves.last_mut().filter(|m| m.seq == 0) {
+                m.seq = seq;
+            }
+            write_session(conn, session)?;
+            Ok(seq)
+        })?;
+        event.seq = seq;
+        Ok(seq)
     }
     pub fn get_session(&self, id: &SessionId) -> Result<Option<Session>> {
         read_session(&self.lock(), id)
