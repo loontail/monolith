@@ -67,7 +67,7 @@
       </span>
       {#if r.status.ahead > 0}
         <span
-          class="flex shrink-0 items-center text-attention"
+          class="flex shrink-0 items-center text-ok"
           title={t('git.ahead', { count: r.status.ahead })}
         >
           <ArrowUp class="size-3" />{r.status.ahead}
