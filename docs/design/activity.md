@@ -122,14 +122,14 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
   - Nothing is sent and nothing is written to the CLI (C4). The user sends it, edits it or deletes it.
   - The row says "The message is in the box. Send it to ask Claude."
 - **Checklist.** `taskListChanged` keeps each item's `id` (the task tools') and its `source` (`tasks` or `todo`). Where it shows:
-  - the checklist line above the composer (CH-1): what is done now and how far the list is, opened to its items; it shows while the list moved in the turn that runs or the one before it.
+  - the checklist line above the composer (CH-1): what is done now and how far the list is, opened to its items; it shows while the list moved in the turn that runs or the one before it, and never while the setting below is off.
 - **The checklist.** It is the setting `chat.checklist` ("Checklist" in Settings › General), one switch for every account, on by default; `settings::hand_to_chats` gives it to the adapter at the app's start and whenever it changes.
   - Each structured launch reads it (`ClaudeAdapter::set_checklist`), so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
   - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one.
   - `processStarted.checklist` says whether the process started with the tools.
-- **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-line`, `activity-checklist-off`, `settings-checklist`.
-- **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.
+- **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-line`, `activity-checklist-off` (no line with the setting off).
+- **Tests:** `lib/activity/workflows.test.ts` (also: the line stays away with the setting off); `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `settings.rs` `chats_take_thinking_summaries_and_the_checklist_from_the_settings`.
 
 ## Across chats
 

@@ -64,9 +64,9 @@ export const scenes = {
 
   // W3-01c (docs/design/activity.md "Workflows, schedules and the checklist"): the Workflow
   // card (name, planned phases, the usage caution, Ultracode on); the Activity tab with a
-  // running workflow and its phases, the cron and the wakeup with "Ask to cancel", and the
-  // checklist with ids; "Ask to cancel" filling the composer (nothing is sent); the activity
-  // line's checklist chip expanded; the hint while the account's switch is off; the switches.
+  // running workflow and its phases, the cron and the wakeup with "Ask to cancel"; "Ask to cancel"
+  // filling the composer (nothing is sent); the checklist line above the composer, opened; with the
+  // setting Checklist off, no line.
   'workflow-card': mock('demo,wf,wf-card,open:m1', (page) => pause(page, 4200)),
   'activity-workflow': mock('demo,wf,open:m1,panel:agents', (page) => pause(page, 2600)),
   'activity-ask-to-cancel': mock('demo,wf,open:m1,panel:agents', async (page) => {

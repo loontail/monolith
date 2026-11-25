@@ -1,10 +1,11 @@
 <script lang="ts">
   // The chat's checklist as one line above the composer: what is done now and how far it is. Opened it
   // shows the items. It stands there while something is open and the list moved in the turn that runs
-  // or the one before it.
+  // or the one before it; never while the setting Checklist (Settings › General) is off.
   import { CardList, Pressable, ProgressBar, StateMark } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronUp, List } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { settings } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
 
@@ -38,7 +39,7 @@
     if (fresh && !all) seen = true;
     else if (!fresh) seen = false;
   });
-  let shown = $derived(fresh && (!all || (seen && !late)));
+  let shown = $derived(settings.get('chat.checklist') && fresh && (!all || (seen && !late)));
 </script>
 
 {#if shown && now}
