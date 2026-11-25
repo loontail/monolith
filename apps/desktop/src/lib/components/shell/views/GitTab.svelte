@@ -8,6 +8,7 @@
   import { orderRepos } from '$lib/git/model';
   import { pickedRepo, pickRepo, repoTarget } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { app } from '$lib/stores';
   import RepoTab from '../../git/RepoTab.svelte';
   import RefusedFolder from '../../workspace/RefusedFolder.svelte';
   import type { TabViewProps } from '../registry';
@@ -25,8 +26,9 @@
 
   let found = $derived(git.state(projectId));
   let list = $derived(found?.list ?? null);
+  let folder = $derived(app.projects.find((p) => p.id === projectId)?.path ?? null);
   let repos = $derived.by(() => {
-    const order = orderRepos(list?.repos ?? [], list?.folder ?? null);
+    const order = orderRepos(list?.repos ?? [], folder);
     return [...order.open, ...order.clean].map((entry) => entry.repo);
   });
   let picked = $derived(
@@ -85,7 +87,7 @@
 {:else if list}
   <div class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
     <p class="max-w-120 text-base text-muted">
-      {list.problemDetail ?? list.problem ?? t('shell.git.none')}
+      {list.problem ?? t('shell.git.none')}
     </p>
     {#each list.refusedRepos as entry (entry.path)}
       <RefusedFolder reason={entry.reason} repository={entry.rel || entry.path} />

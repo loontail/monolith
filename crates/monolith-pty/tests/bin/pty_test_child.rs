@@ -9,6 +9,7 @@
 //!   reports, then `DONE`; exits 0.
 //! - `env NAME...`: prints `ENV NAME=<value>` or `ENV NAME unset` for each name; exits 0.
 //! - `grandchild`: starts `sleep` detached (no console), prints `GRANDCHILD <pid>`, sleeps.
+//! - `leave`: as `grandchild`, but exits 0 at once and leaves `sleep` running.
 //! - `sleep`: sleeps forever.
 //! - `flood <lines>`: writes `<lines>` lines of 100 bytes (`%08d ` + 89 `x` + CRLF), one
 //!   write each, then `FLOOD-END`; exits 0.
@@ -57,7 +58,8 @@ mod win {
             "size" => size(),
             "osc" => osc(),
             "env" => env(&args[1..]),
-            "grandchild" => grandchild(),
+            "grandchild" => grandchild(true),
+            "leave" => grandchild(false),
             "sleep" => sleep_forever(),
             "flood" => flood(arg(1).parse().unwrap_or(0)),
             "count" => count(arg(1).parse().unwrap_or(0)),
@@ -217,7 +219,7 @@ mod win {
         0
     }
 
-    fn grandchild() -> i32 {
+    fn grandchild(stay: bool) -> i32 {
         let Ok(me) = std::env::current_exe() else { return 70 };
         let spawned = Command::new(me)
             .arg("sleep")
@@ -229,7 +231,7 @@ mod win {
         match spawned {
             Ok(child) => {
                 say(&format!("GRANDCHILD {}", child.id()));
-                sleep_forever()
+                if stay { sleep_forever() } else { 0 }
             }
             Err(e) => {
                 say(&format!("GRANDCHILD failed: {e}"));

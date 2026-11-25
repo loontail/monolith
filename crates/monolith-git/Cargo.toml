@@ -6,7 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "The user's git.exe for Monolith: worktrees, the Git view's reads and click-only writes, repository discovery"
+description = "The user's git.exe for Monolith: the runner, the Git views' reads, watching, worktrees, repository discovery"
+
+[features]
+default = ["watch"]
+# Watching checkouts (notify).
+watch = ["dep:notify"]
 
 [dependencies]
 monolith-core.workspace = true
@@ -15,6 +20,7 @@ tracing.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
 ignore.workspace = true
+notify = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

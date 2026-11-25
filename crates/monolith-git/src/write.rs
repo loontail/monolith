@@ -1,6 +1,6 @@
 //! The Git view's writes (W4-04), each on the user's click (hard constraint 4): stage,
-//! unstage, commit (and amend), switch branch, create a branch. Monolith never fetches,
-//! pulls or pushes (hard constraint 12).
+//! unstage, commit (and amend), switch branch, create a branch. Each can be cancelled; none
+//! reaches a remote.
 //!
 //! Each write names the hooks git may run for it ([`WriteOp::hooks`]). A write runs only
 //! with a [`HookConsent`]: either the caller found none of those hooks, or the folder has
@@ -11,8 +11,11 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::history::{is_commit_id, plain_path};
-use crate::run::{Git, GitError, HookConsent, Kind};
+use crate::checkout::Probe;
+use crate::checks::{is_commit_id, plain_path};
+use crate::invocation::Kind;
+use crate::locks;
+use crate::run::{Git, GitError, HookConsent, WriteRun};
 use crate::{HookFile, native_path};
 
 /// A write the Git view offers.
@@ -62,6 +65,12 @@ impl WriteOp {
         }
     }
 
+    /// It holds the locks it takes until it is done, so those a stopped one leaves are its own. A
+    /// commit of the index lets go of it before its hooks run.
+    pub fn own_locks(self) -> bool {
+        !matches!(self, WriteOp::Commit | WriteOp::Amend)
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             WriteOp::Stage => "stage",
@@ -74,11 +83,6 @@ impl WriteOp {
     }
 }
 
-/// `git.exe` refused because another git process holds the index (`index.lock`).
-pub fn is_busy(e: &GitError) -> bool {
-    matches!(e, GitError::Failed { stderr, .. } if stderr.contains("index.lock"))
-}
-
 fn os(args: &[&str]) -> Vec<OsString> {
     args.iter().map(OsString::from).collect()
 }
@@ -88,6 +92,11 @@ impl Git {
     /// resolved; on Windows git also runs `<name>.exe`).
     pub fn hooks_present(&self, dir: &Path, names: &[&str]) -> Result<(std::path::PathBuf, Vec<HookFile>), GitError> {
         let hooks = self.git_path(dir, "hooks")?;
+        if let Probe::Checkout(c) = self.probe(dir)?
+            && c.config.names_far_file("core.hookspath", &c.roots.top_level, self.home().as_deref())
+        {
+            return Err(GitError::Invalid("the repository's hooks are on another computer".into()));
+        }
         let mut found = Vec::new();
         for name in names {
             let mut candidates = vec![hooks.join(name)];
@@ -114,25 +123,52 @@ impl Git {
             return Ok(false);
         }
         let out = self.run(dir, &["check-ref-format", "--branch", name], Kind::Read)?;
-        Ok(out.success && String::from_utf8_lossy(&out.stdout).trim() == name)
+        Ok(out.success() && String::from_utf8_lossy(&out.stdout).trim() == name)
     }
 
     /// Stages files (`add -A`: a deleted file is staged as deleted).
-    pub fn stage(&self, dir: &Path, paths: &[String], _consent: &HookConsent) -> Result<(), GitError> {
+    pub fn stage(
+        &self,
+        dir: &Path,
+        paths: &[String],
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
         check_paths(paths)?;
         for chunk in paths.chunks(256) {
             let mut args = os(&["--literal-pathspecs", "add", "-A", "--"]);
             args.extend(chunk.iter().map(OsString::from));
-            self.write(dir, &args)?;
+            locks::retry(|| self.write(dir, &args, None, run))?;
         }
         Ok(())
     }
 
+    /// Stages the removal of files whose names are folders now (`add` would take what is in the
+    /// folders).
+    pub fn stage_removed(
+        &self,
+        dir: &Path,
+        paths: &[String],
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
+        check_paths(paths)?;
+        let input: Vec<u8> = paths.iter().flat_map(|p| p.bytes().chain(std::iter::once(0))).collect();
+        let args = ["update-index", "--force-remove", "-z", "--stdin"];
+        locks::retry(|| self.write(dir, &args, Some(&input), run))
+    }
+
     /// Unstages files: the index takes HEAD's version back (`restore --staged`), or, before
     /// the first commit, forgets them (`rm --cached`). The work tree is never touched.
-    pub fn unstage(&self, dir: &Path, paths: &[String], _consent: &HookConsent) -> Result<(), GitError> {
+    pub fn unstage(
+        &self,
+        dir: &Path,
+        paths: &[String],
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
         check_paths(paths)?;
-        let unborn = !self.run(dir, &["rev-parse", "--verify", "--quiet", "HEAD"], Kind::Read)?.success;
+        let unborn = !self.run(dir, &["rev-parse", "--verify", "--quiet", "HEAD"], Kind::Read)?.success();
         for chunk in paths.chunks(256) {
             let mut args = if unborn {
                 os(&["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"])
@@ -140,45 +176,49 @@ impl Git {
                 os(&["--literal-pathspecs", "restore", "--staged", "--"])
             };
             args.extend(chunk.iter().map(OsString::from));
-            self.write(dir, &args)?;
+            locks::retry(|| self.write(dir, &args, None, run))?;
         }
         Ok(())
     }
 
     /// Commits the index with `message` (or amends HEAD with it) and returns the new HEAD.
-    /// The message goes through a temporary file, never the command line.
-    pub fn commit(&self, dir: &Path, message: &str, amend: bool, _consent: &HookConsent) -> Result<String, GitError> {
+    /// The message goes through stdin: never the command line, never a file.
+    pub fn commit(
+        &self,
+        dir: &Path,
+        message: &str,
+        amend: bool,
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<String, GitError> {
         if message.trim().is_empty() {
             return Err(GitError::Invalid("a commit needs a message".into()));
         }
         if message.len() > 1 << 20 || message.contains('\0') {
             return Err(GitError::Invalid("the commit message is too long or not text".into()));
         }
-        let mut bytes = [0u8; 8];
-        getrandom::fill(&mut bytes).map_err(|e| GitError::Invalid(e.to_string()))?;
-        let name: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let file = std::env::temp_dir().join(format!("monolith-commit-{name}.txt"));
-        std::fs::write(&file, message)?;
-        let mut args: Vec<OsString> = os(&["commit", "--quiet"]);
+        let mut args = os(&["-c", "i18n.commitEncoding=UTF-8", "commit", "--quiet", "--cleanup=whitespace"]);
         if amend {
             args.push("--amend".into());
         }
-        let mut file_arg = OsString::from("--file=");
-        file_arg.push(file.as_os_str());
-        args.push(file_arg);
-        let result = self.write(dir, &args);
-        let _ = std::fs::remove_file(&file);
-        result?;
+        args.extend(os(&["-F", "-"]));
+        locks::retry(|| self.write(dir, &args, Some(message.as_bytes()), run))?;
         let head = self.read(dir, &["rev-parse", "HEAD"])?;
         Ok(String::from_utf8_lossy(&head).trim().to_string())
     }
 
     /// Switches to a local branch (`switch --no-guess`: never makes one from a remote).
-    pub fn switch_branch(&self, dir: &Path, branch: &str, _consent: &HookConsent) -> Result<(), GitError> {
+    pub fn switch_branch(
+        &self,
+        dir: &Path,
+        branch: &str,
+        _consent: &HookConsent,
+        run: &WriteRun<'_>,
+    ) -> Result<(), GitError> {
         if !self.branch_exists(dir, branch)? || branch.starts_with('-') {
             return Err(GitError::Invalid(format!("no local branch {branch:?}")));
         }
-        self.write(dir, &os(&["switch", "--no-guess", "--quiet", branch]))
+        locks::retry(|| self.write(dir, &["switch", "--no-guess", "--quiet", branch], None, run))
     }
 
     /// Creates branch `name` at `start` (a commit id), and switches to it when asked.
@@ -190,6 +230,7 @@ impl Git {
         start: &str,
         switch: bool,
         _consent: &HookConsent,
+        run: &WriteRun<'_>,
     ) -> Result<(), GitError> {
         if !self.valid_branch_name(dir, name)? {
             return Err(GitError::Invalid(format!("not a valid branch name: {name:?}")));
@@ -205,7 +246,7 @@ impl Git {
         } else {
             os(&["branch", "--no-track", name, start])
         };
-        self.write(dir, &args)
+        locks::retry(|| self.write(dir, &args, None, run))
     }
 
     /// The folder git keeps a worktree's or the main checkout's index in (`--absolute-git-dir`).
@@ -230,8 +271,9 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use crate::history::LogScope;
-    use crate::testing::{git, git_ok, init_repo};
+    use crate::identity::ProcessIdentity;
+    use crate::run::CancelToken;
+    use crate::testing::{git, git_ok, go, init_repo};
 
     fn none() -> HookConsent {
         HookConsent::none_present()
@@ -246,35 +288,35 @@ mod tests {
         std::fs::write(repo.join("new file.txt"), "n\n").unwrap();
         std::fs::remove_file(repo.join("README.md")).unwrap();
 
-        git.stage(&repo, &["new file.txt".into(), "README.md".into()], &none()).unwrap();
-        let (_, s) = git.status_with_branch(&repo).unwrap();
+        git.stage(&repo, &["new file.txt".into(), "README.md".into()], &none(), &go().run()).unwrap();
+        let s = git.status(&repo).unwrap();
         let code = |p: &str| s.changed.iter().find(|c| c.path == p).map(|c| c.code.clone());
         assert_eq!(code("new file.txt").as_deref(), Some("A."));
         assert_eq!(code("README.md").as_deref(), Some("D."), "a deleted file stages as deleted");
         assert_eq!(code("src/lib.rs").as_deref(), Some(".M"), "only what was asked");
 
-        git.unstage(&repo, &["README.md".into()], &none()).unwrap();
-        let (_, s) = git.status_with_branch(&repo).unwrap();
+        git.unstage(&repo, &["README.md".into()], &none(), &go().run()).unwrap();
+        let s = git.status(&repo).unwrap();
         assert_eq!(s.changed.iter().find(|c| c.path == "README.md").unwrap().code, ".D");
         assert!(!repo.join("README.md").exists(), "unstaging never touches the work tree");
 
-        let head = git.commit(&repo, "add a file\n\nwith a body", false, &none()).unwrap();
-        let (log, _) = git.log(&repo, LogScope::Head, 5).unwrap();
-        assert_eq!(log[0].id, head);
-        assert_eq!(log[0].subject, "add a file");
-        assert_eq!(git.commit_details(&repo, &head).unwrap().files.len(), 1);
-        let (_, s) = git.status_with_branch(&repo).unwrap();
+        let head = git.commit(&repo, "add a file\n\nwith a body", false, &none(), &go().run()).unwrap();
+        assert_eq!(git_ok(&git, &repo, &["rev-parse", "HEAD"]), head);
+        let commit = git.commit_read(&repo, &head).unwrap();
+        assert_eq!((commit.subject.as_str(), commit.body.as_str()), ("add a file", "with a body"));
+        assert_eq!(commit.files.len(), 1);
+        let s = git.status(&repo).unwrap();
         assert!(s.changed.iter().all(|c| c.code.starts_with('.')), "nothing staged is left: {s:?}");
 
         // Amend keeps the parent and replaces the message.
-        let amended = git.commit(&repo, "add one file", true, &none()).unwrap();
-        let (log, _) = git.log(&repo, LogScope::Head, 5).unwrap();
-        assert_eq!((log[0].id.as_str(), log[0].subject.as_str()), (amended.as_str(), "add one file"));
-        assert_eq!(log.len(), 2);
+        let amended = git.commit(&repo, "add one file", true, &none(), &go().run()).unwrap();
+        let commit = git.commit_read(&repo, &amended).unwrap();
+        assert_eq!((commit.subject.as_str(), commit.parents.len()), ("add one file", 1));
+        assert_eq!(git_ok(&git, &repo, &["rev-list", "--count", "HEAD"]), "2");
 
-        assert!(git.commit(&repo, "  \n", false, &none()).is_err(), "an empty message is refused");
-        assert!(git.stage(&repo, &["../outside".into()], &none()).is_err());
-        assert!(git.stage(&repo, &[], &none()).is_err());
+        assert!(git.commit(&repo, "  \n", false, &none(), &go().run()).is_err(), "an empty message is refused");
+        assert!(git.stage(&repo, &["../outside".into()], &none(), &go().run()).is_err());
+        assert!(git.stage(&repo, &[], &none(), &go().run()).is_err());
     }
 
     #[test]
@@ -285,9 +327,9 @@ mod tests {
         std::fs::create_dir_all(&repo).unwrap();
         git_ok(&git, &repo, &["init", "-q", "-b", "main"]);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
-        git.stage(&repo, &["a.txt".into()], &none()).unwrap();
-        git.unstage(&repo, &["a.txt".into()], &none()).unwrap();
-        let (_, s) = git.status_with_branch(&repo).unwrap();
+        git.stage(&repo, &["a.txt".into()], &none(), &go().run()).unwrap();
+        git.unstage(&repo, &["a.txt".into()], &none(), &go().run()).unwrap();
+        let s = git.status(&repo).unwrap();
         assert_eq!(s.untracked, ["a.txt"]);
         assert!(repo.join("a.txt").is_file());
     }
@@ -303,20 +345,20 @@ mod tests {
         }
         assert!(git.valid_branch_name(&repo, "feature/x-1").unwrap());
 
-        git.create_branch(&repo, "feature/x", &head, false, &none()).unwrap();
+        git.create_branch(&repo, "feature/x", &head, false, &none(), &go().run()).unwrap();
         assert!(git.branch_exists(&repo, "feature/x").unwrap());
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("main"), "not switched");
-        assert!(git.create_branch(&repo, "feature/x", &head, false, &none()).is_err(), "exists");
-        assert!(git.create_branch(&repo, "y", "main", false, &none()).is_err(), "a commit id only");
+        assert!(git.create_branch(&repo, "feature/x", &head, false, &none(), &go().run()).is_err(), "exists");
+        assert!(git.create_branch(&repo, "y", "main", false, &none(), &go().run()).is_err(), "a commit id only");
 
-        git.create_branch(&repo, "topic", &head, true, &none()).unwrap();
+        git.create_branch(&repo, "topic", &head, true, &none(), &go().run()).unwrap();
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("topic"));
-        git.switch_branch(&repo, "feature/x", &none()).unwrap();
+        git.switch_branch(&repo, "feature/x", &none(), &go().run()).unwrap();
         assert_eq!(git.current_branch(&repo).unwrap().as_deref(), Some("feature/x"));
-        assert!(git.switch_branch(&repo, "nope", &none()).is_err());
-        assert!(git.switch_branch(&repo, "--orphan", &none()).is_err());
-        let refs = git.refs(&repo).unwrap();
-        assert!(refs.iter().filter(|r| r.kind == crate::porcelain::RefKind::Branch).all(|r| r.upstream.is_none()));
+        assert!(git.switch_branch(&repo, "nope", &none(), &go().run()).is_err());
+        assert!(git.switch_branch(&repo, "--orphan", &none(), &go().run()).is_err());
+        let refs = git.refs_read(&git.checkout(&repo).unwrap()).unwrap();
+        assert!(refs.locals.iter().all(|b| b.upstream.is_none()));
     }
 
     #[test]
@@ -336,9 +378,57 @@ mod tests {
         assert_eq!(found.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["pre-commit"]);
         assert!(git.hooks_present(&repo, WriteOp::Switch.hooks()).unwrap().1.is_empty());
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
-        git.stage(&repo, &["x.txt".into()], &none()).unwrap();
-        git.commit(&repo, "with a hook", false, &HookConsent::after_trust_and_click()).unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
+        git.commit(&repo, "with a hook", false, &HookConsent::after_trust_and_click(), &go().run()).unwrap();
         assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "pre-commit", "the user's hook ran once");
+    }
+
+    #[test]
+    fn a_cancelled_write_leaves_the_branch_as_it_was() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let head = git.commit_of(&repo, "HEAD").unwrap();
+        std::fs::write(repo.join("x.txt"), "x\n").unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
+        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+        std::fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nsleep 30\n").unwrap();
+        let token = CancelToken::new();
+        let other = token.clone();
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            other.cancel();
+        });
+        let started = std::time::Instant::now();
+        let consent = HookConsent::after_trust_and_click();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &token };
+        let err = git.commit(&repo, "never made", false, &consent, &run).unwrap_err();
+        stopper.join().unwrap();
+        assert_eq!(err.code(), "cancelled");
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+        assert_eq!(git.commit_of(&repo, "HEAD").unwrap(), head);
+    }
+
+    #[test]
+    fn a_commit_is_made_by_whom_its_run_says() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        git_ok(&git, &repo, &["config", "user.name", "Of the repository"]);
+        std::fs::write(repo.join("x.txt"), "x\n").unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
+        let who = |role: &str| {
+            [(format!("GIT_{role}_NAME"), "Sam".to_string()), (format!("GIT_{role}_EMAIL"), "sam@x.invalid".into())]
+        };
+        let identity = ProcessIdentity {
+            env: who("AUTHOR").into_iter().chain(who("COMMITTER")).collect(),
+            ..ProcessIdentity::none()
+        };
+        let run = WriteRun { identity: &identity, cancel: &CancelToken::new() };
+        let id = git.commit(&repo, "as Sam", false, &none(), &run).unwrap();
+        let commit = git.commit_read(&repo, &id).unwrap();
+        assert_eq!((commit.author.as_str(), commit.email.as_str()), ("Sam", "sam@x.invalid"));
+        assert_eq!(commit.committer, "Sam");
     }
 
     #[test]
@@ -349,9 +439,9 @@ mod tests {
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
         let lock = git.git_dir(&repo).unwrap().join("index.lock");
         std::fs::write(&lock, "").unwrap();
-        let err = git.stage(&repo, &["x.txt".into()], &none()).unwrap_err();
-        assert!(is_busy(&err), "{err}");
+        let err = git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap_err();
+        assert!(locks::is_locked(&err), "{err}");
         std::fs::remove_file(&lock).unwrap();
-        git.stage(&repo, &["x.txt".into()], &none()).unwrap();
+        git.stage(&repo, &["x.txt".into()], &none(), &go().run()).unwrap();
     }
 }

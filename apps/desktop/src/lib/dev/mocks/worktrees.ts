@@ -151,6 +151,8 @@ function check(world: MockWorld, w: Worktree): RemovalCheck {
   if (chats.length > 0) checks.push(item('chats', 'warns', chats.length));
   const blocks = checks.some((c) => c.state === 'blocks');
   return {
+    path: w.path,
+    branch: w.branch,
     worktree: w,
     checks,
     canRemove: !blocks,
@@ -195,18 +197,18 @@ export const worktrees: MockArea = {
         await wait(150);
         return ok(plan(world, projectId));
       },
-      create: async (projectId, base, name) => {
+      create: async (projectId, base, branch) => {
         await wait(400);
         if (!world.trusted.has(projectId))
           return fail('trustRequired', 'The project folder is not trusted yet; git would run its hooks.');
         const s = state(world);
-        if (s.worktrees.some((w) => w.branch === `monolith/${name}` && !w.removedAt))
-          return fail('worktreeExists', `monolith/${name} exists already.`);
+        if (s.worktrees.some((w) => w.branch === branch && !w.removedAt))
+          return fail('worktreeExists', `${branch} exists already.`);
         const w: Worktree = {
           ...seeded(world),
           id: `wt-mock${world.nextId() + 1}`,
-          path: `${HOME}\\${name}`,
-          branch: `monolith/${name}`,
+          path: `${HOME}\\${branch.replace('monolith/', '')}`,
+          branch,
           base,
           ports: { start: 41000 + s.worktrees.length * 10, count: 10 },
           createdAt: Date.now(),
