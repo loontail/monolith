@@ -1,13 +1,15 @@
 <script lang="ts">
-  // Why a file is not shown (W5-05), and what to do instead, on a click: its default app (the
-  // core refuses executables and scripts), Explorer, or its bytes.
+  // Why a file is not shown (W5-05; files-editor.md 2.11): a centred block with one action, its
+  // default app (never for programs and scripts, which the core refuses), or else its bytes. Explorer
+  // and the other apps are in the file popover.
+  import { EmptyState, ErrorState } from '$lib/components/ui';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import { openWith } from '$lib/workspace/external';
   import { isExecutable } from '$lib/workspace/preview';
   import { problemKey } from '$lib/workspace/previewData';
-  import type { ViewerProps } from './types';
   import HexViewer from './HexViewer.svelte';
+  import type { ViewerProps } from './types';
 
   let {
     code = null,
@@ -15,43 +17,33 @@
     ...props
   }: ViewerProps & { code?: string | null; message?: string | null } = $props();
   const t = i18n.t;
+
+  /** What the file is, not what went wrong. */
+  const CALM = new Set(['tooLarge', 'encrypted', 'unsupported']);
+
   let bytes = $state(false);
   let name = $derived(props.target.path.split('/').pop() || props.target.base);
   let words = $derived(message ?? t(problemKey(code), { size: formatBytes(props.stat.size) }));
+  let actions = $derived(
+    isExecutable(name)
+      ? [{ label: t('preview.external.bytes'), onclick: () => (bytes = true) }]
+      : [
+          {
+            label: t('paths.menu.defaultApp'),
+            onclick: () => void openWith(props.root, props.target.path, 'default'),
+          },
+        ],
+  );
 </script>
 
 {#if bytes}
   <HexViewer {...props} />
 {:else}
-  <div class="grid h-full place-items-center p-8" data-preview-problem={code ?? 'other'}>
-    <div class="flex max-w-md flex-col items-center gap-3 text-center">
-      <p class="text-base break-all text-fg">{name}</p>
-      <p class="text-base text-muted" role="status">{words}</p>
-      <div class="flex flex-wrap justify-center gap-2 pt-1">
-        {#if !isExecutable(name)}
-          <button
-            type="button"
-            class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"
-            onclick={() => void openWith(props.root, props.target.path, 'default')}
-          >
-            {t('paths.menu.defaultApp')}
-          </button>
-        {/if}
-        <button
-          type="button"
-          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
-          onclick={() => void openWith(props.root, props.target.path, 'explorer')}
-        >
-          {t('paths.menu.explorer')}
-        </button>
-        <button
-          type="button"
-          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
-          onclick={() => (bytes = true)}
-        >
-          {t('preview.external.bytes')}
-        </button>
-      </div>
-    </div>
+  <div class="flex h-full min-h-0 flex-col" data-preview-problem={code ?? 'other'}>
+    {#if code !== null && CALM.has(code)}
+      <EmptyState scale="page" title={name} text={words} {actions} />
+    {:else}
+      <ErrorState scale="page" title={name} text={words} {actions} />
+    {/if}
   </div>
 {/if}

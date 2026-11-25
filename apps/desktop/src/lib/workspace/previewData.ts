@@ -109,24 +109,80 @@ export function scrollRows(total: number, rowHeight: number, scrollTop: number, 
 
 // --- Archives ------------------------------------------------------------------------------
 
-export interface ArchiveRow {
-  entry: ArchiveEntry;
-  /** The folder part, with its `/`. */
-  folder: string;
+/** A folder or a file of an archive's tree; folders are made from the files' paths. */
+export interface ArchiveNode {
+  /** The path in the archive, without a trailing `/`; "" for the top. */
+  path: string;
   name: string;
+  /** Null for a folder. */
+  entry: ArchiveEntry | null;
+  children: ArchiveNode[];
 }
 
-/** The files of a listing (folders that hold none are left out), by path, filtered by name. */
-export function archiveRows(entries: readonly ArchiveEntry[], filter: string): ArchiveRow[] {
+/** The files of a listing as a tree, folders first, each level by name. */
+export function archiveTree(entries: readonly ArchiveEntry[]): ArchiveNode {
+  const top: ArchiveNode = { path: '', name: '', entry: null, children: [] };
+  const folders = new Map<string, ArchiveNode>([['', top]]);
+  const folder = (path: string): ArchiveNode => {
+    const have = folders.get(path);
+    if (have) return have;
+    const cut = path.lastIndexOf('/');
+    const node: ArchiveNode = { path, name: path.slice(cut + 1), entry: null, children: [] };
+    folders.set(path, node);
+    folder(cut < 0 ? '' : path.slice(0, cut)).children.push(node);
+    return node;
+  };
+  for (const entry of entries) {
+    const path = entry.path.replace(/\/+$/u, '');
+    if (!path) continue;
+    if (entry.isDir) {
+      folder(path);
+      continue;
+    }
+    const cut = path.lastIndexOf('/');
+    folder(cut < 0 ? '' : path.slice(0, cut)).children.push({
+      path,
+      name: path.slice(cut + 1) || path,
+      entry,
+      children: [],
+    });
+  }
+  const order = (a: ArchiveNode, b: ArchiveNode) =>
+    Number(a.entry !== null) - Number(b.entry !== null) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  const sort = (node: ArchiveNode) => {
+    node.children.sort(order);
+    for (const child of node.children) if (child.entry === null) sort(child);
+  };
+  sort(top);
+  return top;
+}
+
+export interface ArchiveRow {
+  node: ArchiveNode;
+  depth: number;
+  open: boolean;
+}
+
+/**
+ * The rows the tree shows: the open folders' children, or with a filter the files whose path holds
+ * it (any case) and the folders on the way to them, all open.
+ */
+export function archiveRows(tree: ArchiveNode, open: ReadonlySet<string>, filter: string): ArchiveRow[] {
   const needle = filter.trim().toLowerCase();
   const out: ArchiveRow[] = [];
-  for (const entry of entries) {
-    if (entry.isDir) continue;
-    if (needle && !entry.path.toLowerCase().includes(needle)) continue;
-    const cut = entry.path.lastIndexOf('/') + 1;
-    out.push({ entry, folder: entry.path.slice(0, cut), name: entry.path.slice(cut) || entry.path });
-  }
-  return out.sort((a, b) => (a.entry.path < b.entry.path ? -1 : a.entry.path > b.entry.path ? 1 : 0));
+  /** Whether the node has a file that matches, below it or itself. */
+  const matches = (node: ArchiveNode): boolean =>
+    node.entry !== null ? node.path.toLowerCase().includes(needle) : node.children.some(matches);
+  const walk = (node: ArchiveNode, depth: number) => {
+    for (const child of node.children) {
+      if (needle && !matches(child)) continue;
+      const unfolded = child.entry === null && (needle !== '' || open.has(child.path));
+      out.push({ node: child, depth, open: unfolded });
+      if (unfolded) walk(child, depth + 1);
+    }
+  };
+  walk(tree, 0);
+  return out;
 }
 
 /** Sixteen bytes a row, as text. */

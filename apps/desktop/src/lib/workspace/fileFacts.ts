@@ -8,6 +8,12 @@ import type { EolKind } from './eol';
 import type { Indentation } from './indent';
 import type { CursorInfo } from './store.svelte';
 
+/** One row of the file popover that a preview's viewer knows: "Dimensions" "1920 × 1080". */
+export interface ViewerFact {
+  key: MessageKey;
+  value: string;
+}
+
 /** The folder a file is in, as its header names it: relative to its root. */
 export function folderOf(target: TabTarget, root: Pick<RootInfo, 'kind' | 'name'> | null): string {
   // A picked file is its own root: the whole folder.

@@ -2,7 +2,7 @@
 // workers (tests, a worker that failed) the same job runs on the page.
 
 import { handle, type JsonState } from './json.worker';
-import type { ChildPage, JsonPath, JsonRequest, JsonResponse, ParseResult } from './jsonTree';
+import type { ChildPage, JsonPath, JsonRequest, JsonResponse, ParseResult, TreeView } from './jsonTree';
 
 type Body<R> = R extends JsonRequest ? Omit<R, 'id'> : never;
 
@@ -51,6 +51,18 @@ export class JsonClient {
   async children(path: JsonPath, start: number, count: number): Promise<ChildPage> {
     const r = await this.#ask({ op: 'children', path, start, count });
     return r.op === 'children' ? r.page : { items: [], total: 0 };
+  }
+
+  /** Every node's first page of children, as far as `EXPAND_CAP` reaches. */
+  async expandAll(): Promise<TreeView> {
+    const r = await this.#ask({ op: 'expandAll' });
+    return r.op === 'tree' ? r.view : { kids: {}, count: 0, cut: false };
+  }
+
+  /** The nodes that hold `query`, and the way to them. */
+  async filter(query: string): Promise<TreeView> {
+    const r = await this.#ask({ op: 'filter', query });
+    return r.op === 'tree' ? r.view : { kids: {}, count: 0, cut: false };
   }
 
   close(): void {

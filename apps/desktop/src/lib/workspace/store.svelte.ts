@@ -17,6 +17,7 @@ import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
 import type { FindValue } from './editor/find';
 import type { EolKind } from './eol';
 import { DEFAULT_INDENT, type Indentation } from './indent';
+import type { ViewerFact } from './fileFacts';
 import type { OutlineItem } from './outline';
 import { pickedRoot } from './roots';
 
@@ -68,6 +69,8 @@ export class FileDoc implements AutosaveTarget {
   stat = $state.raw<FsStat | null>(null);
   /** Counts the file's changes on disk: a preview on screen reads again. */
   touched = $state(0);
+  /** What the preview's viewer knows of the file, for the popover (files-editor.md 2.11). */
+  facts = $state.raw<readonly ViewerFact[]>([]);
   /** Unsaved edits. */
   isDirty = $state(false);
   saving = $state(false);

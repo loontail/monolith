@@ -1,11 +1,12 @@
 <script lang="ts">
-  // Jupyter notebooks, read-only (W5-05; ide-program §2.7): parsed in Rust, Markdown cells through
-  // the chat's safe renderer with formulas, code cells highlighted, and the outputs the notebook
-  // kept. Nothing runs: there is no kernel, and JavaScript and widget outputs are only named. An
-  // HTML output shows below the notebook, in W4-01's frame without scripts, on a click.
-  import X from '@lucide/svelte/icons/x';
-  import { onMount } from 'svelte';
-  import { formatBytes } from '$lib/chat/composer';
+  // Jupyter notebooks, read-only (W5-05; files-editor.md 2.11): parsed in Rust, Markdown cells
+  // through the chat's safe renderer with formulas, code cells highlighted, and the outputs the
+  // notebook kept. Nothing runs: there is no kernel, and JavaScript and widget outputs are only
+  // named. An HTML output shows below the notebook, in W4-01's frame without scripts, on a click.
+  // Cells and language go to the file popover. A new version on disk is read again in place.
+  import { onDestroy } from 'svelte';
+  import { Button, EmptyState, IconButton, LoadingState } from '$lib/components/ui';
+  import { X } from '$lib/components/ui/icons';
   import CodeFence from '$lib/components/markdown/CodeFence.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -17,14 +18,15 @@
   import { appTheme } from '$lib/viewers/frames.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
   import { joinInRoot, parentOf } from '$lib/workspace/links';
-  import ViewerFrame from './ViewerFrame.svelte';
+  import { noteKey } from '$lib/workspace/previewData';
   import NotebookOutputs from './NotebookOutputs.svelte';
-  import PreviewNotes from './PreviewNotes.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
+  import ViewerFrame from './ViewerFrame.svelte';
+  import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat } = $derived(props);
+  let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
   /** Cells in the page at first, and per step. */
   const STEP = 100;
@@ -39,15 +41,38 @@
   let next = 1;
 
   void viewerStatus().then((s) => (frames = s.available));
-  onMount(() => {
+
+  $effect(() => {
+    const { id } = root;
+    const { path } = target;
+    void stat.version.tag;
+    let alive = true;
     void workspace
-      .previewNotebook(root.id, target.path)
+      .previewNotebook(id, path)
       .then((r) => {
-        if (r.status === 'ok') nb = r.data as NotebookPreview;
-        else problem = r.error.code ?? 'other';
+        if (!alive) return;
+        if (r.status === 'ok') {
+          nb = r.data as NotebookPreview;
+          problem = null;
+        } else problem = r.error.code ?? 'other';
       })
-      .catch(() => (problem = 'other'));
-    return () => frame.destroy();
+      .catch(() => {
+        if (alive) problem = 'other';
+      });
+    return () => {
+      alive = false;
+    };
+  });
+
+  onDestroy(() => frame.destroy());
+
+  $effect(() => {
+    if (!nb) return onfacts?.([]);
+    const language = nb.kernel ?? nb.language;
+    onfacts?.([
+      { key: 'viewer.fact.cells', value: String(nb.cells.length) },
+      ...(language ? [{ key: 'viewer.fact.language' as const, value: language }] : []),
+    ]);
   });
 
   // Pictures in Markdown cells: files of the notebook's own root. Remote ones stay text.
@@ -104,12 +129,12 @@
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-notebook-viewer={nb ? 'ok' : 'loading'}>
-    <div class="min-h-0 flex-1 overflow-auto">
-      {#if !nb}
-        <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
-      {:else if nb.cells.length === 0}
-        <p class="p-6 text-base text-muted" role="status">{t('preview.notebook.empty')}</p>
-      {:else}
+    {#if !nb}
+      <LoadingState scale="page" />
+    {:else if nb.cells.length === 0}
+      <EmptyState scale="page" text={t('preview.notebook.empty')} />
+    {:else}
+      <div class="min-h-0 flex-1 overflow-auto">
         <div class="mx-auto max-w-[920px] px-6 py-5">
           {#each nb.cells.slice(0, limit) as cell, i (i)}
             <div class="mb-4 flex gap-3" data-notebook-cell={cell.kind}>
@@ -120,7 +145,7 @@
               </span>
               <div class="min-w-0 flex-1">
                 {#if cell.kind === 'markdown'}
-                  <div class="text-base leading-[1.7]">
+                  <div class="text-base leading-relaxed">
                     <Markdown text={cell.source} />
                     {#each cell.attachments as image (image.name)}
                       <img
@@ -145,34 +170,31 @@
             </div>
           {/each}
           {#if limit < nb.cells.length}
-            <button
-              bind:this={more}
-              type="button"
-              class="my-4 text-label text-muted hover:text-fg"
-              onclick={() => (limit += STEP)}
-            >
-              {t('preview.notebook.more')}
-            </button>
+            <span bind:this={more} class="my-4 block">
+              <Button size="sm" variant="ghost" onclick={() => (limit += STEP)}>
+                {t('preview.notebook.more')}
+              </Button>
+            </span>
           {/if}
         </div>
-      {/if}
-    </div>
+      </div>
+    {/if}
     {#if html && frames}
       <div class="flex h-[45%] min-h-32 shrink-0 flex-col border-t border-line" data-notebook-html-pane>
-        <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-caption text-faint">
+        <div
+          class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-1 pl-4 text-label text-muted"
+        >
           <span class="flex-1 truncate">
             {html.count === null
               ? t('preview.notebook.htmlTitleNoCount')
               : t('preview.notebook.htmlTitle', { n: html.count })}
           </span>
-          <button
-            type="button"
-            class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
-            aria-label={t('preview.notebook.htmlClose')}
+          <IconButton
+            size="sm"
+            icon={X}
+            label={t('preview.notebook.htmlClose')}
             onclick={() => (html = null)}
-          >
-            <X class="size-3.5" />
-          </button>
+          />
         </div>
         <div class="min-h-0 flex-1 bg-paper">
           <ViewerFrame
@@ -184,25 +206,13 @@
         </div>
       </div>
     {/if}
-    <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
-    >
-      {#if nb}
-        <span>
-          {t(nb.cells.length === 1 ? 'preview.notebook.cell' : 'preview.notebook.cells', {
-            count: nb.cells.length,
-          })}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>{t('preview.notebook.notRun')}</span>
-        <PreviewNotes notes={nb.notes} />
-        <span class="flex-1"></span>
-        <span class="truncate">{nb.kernel ?? nb.language}</span>
-        <span aria-hidden="true">·</span>
-      {:else}
-        <span class="flex-1"></span>
-      {/if}
-      <span>{formatBytes(stat.size)}</span>
-    </footer>
+    {#if nb}
+      <ViewerNote
+        notes={[
+          { id: 'notRun', text: t('preview.notebook.notRun') },
+          ...nb.notes.map((n) => ({ id: n.code, text: t(noteKey(n), { count: n.count }) })),
+        ]}
+      />
+    {/if}
   </div>
 {/if}

@@ -4,7 +4,7 @@ import { ansiInk, ansiLine, ansiStart, color256 } from './ansi';
 import { asciiOf, hex, inspect, offsetWidth, pageOf, PAGE_BYTES, rowOf, utf8At } from './hex';
 import { handle } from './json.worker';
 import { childrenOf, lineColumn, parseJson, stripJsonc, summarize } from './jsonTree';
-import { columnWidths, delimiterName } from './table';
+import { columnWidths } from './table';
 
 describe('hex view (W3-06b)', () => {
   it('rows of 16 bytes with offsets and ASCII', () => {
@@ -177,6 +177,5 @@ describe('CSV grid layout', () => {
     expect(widths[0]).toBeGreaterThanOrEqual(56);
     expect(widths[1]).toBeLessThanOrEqual(360);
     expect(columnWidths(null, [['a', 'b', 'c']])).toHaveLength(3);
-    expect(delimiterName('\t')).toBe('tab');
   });
 });

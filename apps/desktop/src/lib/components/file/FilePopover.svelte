@@ -499,8 +499,12 @@
           {/if}
         </CardList>
       {:else if doc.stat}
+        <!-- What the viewer knows of the file; rows without a value are absent. -->
         <CardList>
           <KeyValueRow name={t('file.pop.type')} value={kindText(doc.stat.kind)} />
+          {#each doc.facts as fact (fact.key)}
+            <KeyValueRow name={t(fact.key)} value={fact.value} data-fact={fact.key} />
+          {/each}
           <KeyValueRow name={t('file.pop.size')} value={formatBytes(doc.stat.size)} />
         </CardList>
       {/if}

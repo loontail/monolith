@@ -1,29 +1,36 @@
 <script lang="ts">
-  // Images and SVG (W3-06b; ide-program §2.4): Chromium's own <img> over `monolith-fs`, so
-  // an SVG is a picture and its scripts never run (no inline SVG, no <object>; the protocol's
-  // sandbox CSP besides). Fit, 1:1, zoom with the wheel around the pointer, pan by dragging,
-  // a checkerboard behind transparency; EXIF orientation is the browser's default. Pictures
-  // Chromium does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as
-  // PNG from the core, at most 4096 pixels a side.
-  import Grid2x2 from '@lucide/svelte/icons/grid-2x2';
-  import Minus from '@lucide/svelte/icons/minus';
-  import Plus from '@lucide/svelte/icons/plus';
-  import { formatBytes } from '$lib/chat/composer';
+  // Images and SVG (W3-06b; files-editor.md 2.11): Chromium's own <img> over `monolith-fs`, so an
+  // SVG is a picture and its scripts never run (no inline SVG, no <object>; the protocol's sandbox
+  // CSP besides). Fit, zoom with the bar or the wheel around the pointer, pan by dragging, a
+  // checkerboard behind transparency; EXIF orientation is the browser's default. Pictures Chromium
+  // does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as PNG from the
+  // core, at most 4096 pixels a side. A new version on disk shows at the same zoom.
+  import { IconButton } from '$lib/components/ui';
+  import { Grid2x2, Maximize2, Minus, Plus } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { fileUrl, pictureUrl } from '$lib/workspace';
+  import BarGap from './BarGap.svelte';
+  import BarValue from './BarValue.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
+  import ViewerBar from './ViewerBar.svelte';
 
   const t = i18n.t;
 
   const MIN = 0.02;
   const MAX = 32;
+  const STEP = 1.25;
 
   let props: ViewerProps = $props();
-  let { root, target, stat, viewer } = $derived(props);
+  let { root, target, stat, viewer, onfacts } = $derived(props);
 
-  let src = $derived(viewer === 'picture' ? pictureUrl(root, target.path) : fileUrl(root, target.path));
+  // The version in the file's address: a changed file is not the browser's cached one.
+  let src = $derived.by(() => {
+    const url = viewer === 'picture' ? pictureUrl(root, target.path) : fileUrl(root, target.path);
+    if (!url?.startsWith('http')) return url;
+    return `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(stat.version.tag)}`;
+  });
   let natural = $state<{ w: number; h: number } | null>(null);
   let failed = $state(false);
   let box = $state({ w: 0, h: 0 });
@@ -40,6 +47,16 @@
   let size = $derived(natural ? { w: natural.w * scale, h: natural.h * scale } : { w: 0, h: 0 });
   let left = $derived((box.w - size.w) / 2 + (fit ? 0 : pan.x));
   let top = $derived((box.h - size.h) / 2 + (fit ? 0 : pan.y));
+
+  // A new version gets its own chance.
+  $effect(() => {
+    void src;
+    failed = false;
+  });
+
+  $effect(() => {
+    onfacts?.(natural ? [{ key: 'viewer.fact.dimensions', value: `${natural.w} × ${natural.h}` }] : []);
+  });
 
   function onload(e: Event): void {
     const img = e.currentTarget as HTMLImageElement;
@@ -93,11 +110,13 @@
   }
 </script>
 
-<div class="flex h-full min-h-0 flex-col" data-image-viewer={viewer}>
+{#if !src || failed}
+  <PreviewProblem {...props} message={t('preview.image.failed')} />
+{:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      'relative min-h-0 flex-1 overflow-hidden surface-card select-none',
+      'relative h-full min-h-0 overflow-hidden surface-card select-none',
       !fit && (dragging ? 'cursor-grabbing' : 'cursor-grab'),
     )}
     bind:clientWidth={box.w}
@@ -108,82 +127,49 @@
     onpointerup={() => (dragging = null)}
     onpointercancel={() => (dragging = null)}
     ondblclick={() => (fit ? actual() : fitView())}
+    data-image-viewer={viewer}
   >
-    {#if !src || failed}
-      <PreviewProblem {...props} message={t('preview.image.failed')} />
-    {:else}
-      <div
-        class={cn('absolute', checker && 'preview-checker')}
-        style:left="{left}px"
-        style:top="{top}px"
-        style:width="{size.w}px"
-        style:height="{size.h}px"
-      >
-        <img
-          {src}
-          alt={target.path}
-          draggable="false"
-          class="block size-full"
-          style:image-rendering={scale >= 3 ? 'pixelated' : 'auto'}
-          data-preview-image={viewer}
-          {onload}
-          onerror={() => (failed = true)}
-        />
-      </div>
-    {/if}
+    <div
+      class={cn('absolute', checker && 'preview-checker')}
+      style:left="{left}px"
+      style:top="{top}px"
+      style:width="{size.w}px"
+      style:height="{size.h}px"
+    >
+      <img
+        {src}
+        alt={target.path}
+        draggable="false"
+        class="block size-full"
+        style:image-rendering={scale >= 3 ? 'pixelated' : 'auto'}
+        data-preview-image={viewer}
+        {onload}
+        onerror={() => (failed = true)}
+      />
+    </div>
+    <ViewerBar label={t('viewer.bar.image')}>
+      <IconButton
+        size="sm"
+        icon={Minus}
+        label={t('preview.image.zoomOut')}
+        onclick={() => setZoom(scale / STEP)}
+      />
+      <BarValue label={t('viewer.bar.zoom')}>{Math.round(scale * 100)}%</BarValue>
+      <IconButton
+        size="sm"
+        icon={Plus}
+        label={t('preview.image.zoomIn')}
+        onclick={() => setZoom(scale * STEP)}
+      />
+      <BarGap />
+      <IconButton size="sm" icon={Maximize2} label={t('preview.image.fit')} active={fit} onclick={fitView} />
+      <IconButton
+        size="sm"
+        icon={Grid2x2}
+        label={t('preview.image.checker')}
+        active={checker}
+        onclick={() => (checker = !checker)}
+      />
+    </ViewerBar>
   </div>
-  <footer
-    class="flex h-7 shrink-0 items-center gap-1 border-t border-line px-3 text-caption text-faint tabular-nums"
-  >
-    <button
-      type="button"
-      class={cn('rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg', fit && 'text-fg')}
-      aria-pressed={fit}
-      onclick={fitView}
-    >
-      {t('preview.image.fit')}
-    </button>
-    <button
-      type="button"
-      class={cn('rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg', !fit && zoom === 1 && 'text-fg')}
-      onclick={actual}
-    >
-      1:1
-    </button>
-    <button
-      type="button"
-      class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
-      aria-label={t('preview.image.zoomOut')}
-      onclick={() => setZoom(scale / 1.25)}
-    >
-      <Minus class="size-3" />
-    </button>
-    <span class="w-11 text-center" data-zoom>{Math.round(scale * 100)}%</span>
-    <button
-      type="button"
-      class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
-      aria-label={t('preview.image.zoomIn')}
-      onclick={() => setZoom(scale * 1.25)}
-    >
-      <Plus class="size-3" />
-    </button>
-    <button
-      type="button"
-      class={cn(
-        'ml-1 grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg',
-        checker && 'text-fg',
-      )}
-      aria-label={t('preview.image.checker')}
-      title={t('preview.image.checker')}
-      aria-pressed={checker}
-      onclick={() => (checker = !checker)}
-    >
-      <Grid2x2 class="size-3" />
-    </button>
-    <span class="flex-1"></span>
-    {#if natural}<span data-image-size>{natural.w} × {natural.h}</span><span>·</span>{/if}
-    <span>{formatBytes(stat.size)}</span>
-    <span>·</span>
-    <span>{stat.mime || viewer}</span>
-  </footer>
-</div>
+{/if}

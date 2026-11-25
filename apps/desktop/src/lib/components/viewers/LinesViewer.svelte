@@ -1,37 +1,47 @@
 <script lang="ts">
-  // Large texts and logs (W3-06b; ide §6, ide-program §2.3): the core indexes the lines
-  // (`fs_line_index`, a 1 GB log in well under a second) and hands out 500 at a time
-  // (`fs_read_lines`); only the lines in view are in the page. ANSI colours are drawn,
-  // every other escape sequence is dropped. "Follow" keeps the end in view and reads again
-  // when the file grows (the root's watcher, while the tab shows). JSON Lines read here too.
-  import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
-  import { Channel } from '@tauri-apps/api/core';
+  // Large texts and logs (W3-06b; files-editor.md 2.11): the core indexes the lines (`fs_line_index`,
+  // a 1 GB log in well under a second) and hands out 500 at a time (`fs_read_lines`); only the lines
+  // in view are in the page. ANSI colours are drawn, every other escape sequence is dropped. The bar:
+  // Follow keeps the end in view, a line to go to, Wrap breaks long lines (their height is reckoned
+  // from their length, so a wrapped log of millions of lines still scrolls). A new version on disk
+  // (the open-files store's watcher) is indexed again, at the same place or at the end with Follow.
+  // JSON Lines read here too.
   import { untrack } from 'svelte';
-  import { formatBytes } from '$lib/chat/composer';
+  import { ErrorState, IconButton, Input } from '$lib/components/ui';
+  import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { FsChangeBatch } from '$lib/ipc/bindings';
   import { look } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { ansiInk, ansiLine, ansiStart, type AnsiRun } from '$lib/workspace/ansi';
   import { extensionOf } from '$lib/workspace/preview';
+  import BarGap from './BarGap.svelte';
   import type { ViewerProps } from './types';
+  import ViewerBar from './ViewerBar.svelte';
 
-  let { root, target, stat, visible, line = null }: ViewerProps = $props();
+  let { root, target, stat, line = null, onfacts }: ViewerProps = $props();
   const t = i18n.t;
 
   const ROW = 20;
   const CHUNK = 500;
+  /** Room under the last line for the bar. */
+  const ROOM = 72;
 
   let total = $state(0);
-  let bytes = $state(untrack(() => stat.size));
   let encoding = $state('');
   let failed = $state<string | null>(null);
   let chunks = $state.raw<Record<number, AnsiRun[][]>>({});
   let scrollTop = $state(0);
   let height = $state(400);
+  let width = $state(800);
   let follow = $state(untrack(() => extensionOf(target.path) === 'log'));
+  let wrap = $state(false);
+  /** The line a link or the bar asked for, marked. */
+  let marked = $state<number | null>(untrack(() => line));
+  let goTo = $state('');
   let scroller = $state<HTMLElement | undefined>();
+  /** One character of the code font, px. */
+  let charWidth = $state(7.5);
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- which chunks were asked for, not state
   let asked = new Set<number>();
 
@@ -42,8 +52,8 @@
         failed = r.error.code === 'binary' ? t('layout.viewer.binary') : t('layout.viewer.failed');
         return false;
       }
+      failed = null;
       total = r.data.lines;
-      bytes = r.data.bytes;
       encoding = r.data.encoding;
       return true;
     } catch {
@@ -68,132 +78,217 @@
     }
   }
 
-  function toEnd(): void {
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  // ---- Where each line stands ----
+
+  /** The number column's width for `n` lines. */
+  function gutterOf(n: number): number {
+    return Math.max(48, String(n).length * 8 + 24);
   }
 
-  $effect(() => {
-    void index().then((ok) => {
-      if (!ok) return;
-      if (line && line > 0 && scroller) scroller.scrollTop = Math.max(0, (line - 1) * ROW - height / 3);
-      else if (follow) queueMicrotask(toEnd);
-    });
-  });
-
-  // While the tab shows and Follow is on: the root's changes to this file read the end again.
-  $effect(() => {
-    if (!visible || !follow) return;
-    let watch: number | null = null;
-    let gone = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let channel: Channel<FsChangeBatch>;
-    try {
-      channel = new Channel<FsChangeBatch>();
-    } catch {
-      // No core to watch with (the dev mocks): Follow keeps the end in view only.
-      return;
-    }
-    channel.onmessage = (batch) => {
-      const mine = batch.rescan || batch.changes.some((c) => c.path === target.path);
-      if (!mine || timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        const last = Math.floor(Math.max(0, total - 1) / CHUNK);
-        void index().then(() => {
-          // The last chunk (and any new one) reads again.
-          asked = new Set([...asked].filter((n) => n < last));
-          void chunk(last).then(() => queueMicrotask(toEnd));
-        });
-      }, 250);
-    };
-    void workspace
-      .wsWatch(root.id, channel)
-      .then((r) => {
-        if (r.status === 'ok') {
-          if (gone) void workspace.wsUnwatch(r.data);
-          else watch = r.data;
+  /** Characters a line of the text area holds while wrapping. */
+  let columns = $derived(Math.max(8, Math.floor((width - gutterOf(total) - 32) / charWidth)));
+  /** Rows of each loaded chunk's lines (1 each without Wrap), and the chunks' tops. */
+  let layout = $derived.by(() => {
+    const count = Math.ceil(total / CHUNK);
+    const rows: Record<number, Int32Array> = {};
+    const tops = new Float64Array(count + 1);
+    for (let c = 0; c < count; c++) {
+      const size = Math.min(CHUNK, total - c * CHUNK);
+      const lines = wrap ? chunks[c] : undefined;
+      let sum = size;
+      if (lines) {
+        const own = new Int32Array(size);
+        sum = 0;
+        for (let i = 0; i < size; i++) {
+          const length = (lines[i] ?? []).reduce((n, run) => n + run.text.length, 0);
+          own[i] = Math.max(1, Math.ceil(length / columns));
+          sum += own[i] ?? 1;
         }
-      })
-      .catch(() => {});
-    return () => {
-      gone = true;
-      if (timer) clearTimeout(timer);
-      if (watch !== null) void workspace.wsUnwatch(watch);
-    };
+        rows[c] = own;
+      }
+      tops[c + 1] = (tops[c] ?? 0) + sum * ROW;
+    }
+    return { rows, tops, height: tops[count] ?? 0 };
   });
 
-  let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 20));
-  let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + 20));
+  /** The top of line `i` (0-based), px. */
+  function topOf(i: number): number {
+    const c = Math.floor(i / CHUNK);
+    let y = layout.tops[c] ?? 0;
+    const own = layout.rows[c];
+    for (let k = c * CHUNK; k < i; k++) y += (own?.[k - c * CHUNK] ?? 1) * ROW;
+    return y;
+  }
+
+  /** The line at `y` px. */
+  function lineAt(y: number): number {
+    const tops = layout.tops;
+    let lo = 0;
+    let hi = Math.max(0, tops.length - 2);
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((tops[mid] ?? 0) <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    const own = layout.rows[lo];
+    let at = tops[lo] ?? 0;
+    const end = Math.min(total, (lo + 1) * CHUNK);
+    for (let i = lo * CHUNK; i < end; i++) {
+      const h = (own?.[i - lo * CHUNK] ?? 1) * ROW;
+      if (at + h > y) return i;
+      at += h;
+    }
+    return Math.max(0, end - 1);
+  }
+
+  let from = $derived(Math.max(0, lineAt(scrollTop) - 20));
+  let to = $derived(Math.min(total, lineAt(scrollTop + height) + 20));
   $effect(() => {
     for (let c = Math.floor(from / CHUNK); c <= Math.floor(Math.max(from, to - 1) / CHUNK); c++)
       void chunk(c);
   });
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k));
-  let gutter = $derived(Math.max(48, String(total).length * 8 + 24));
+  let gutter = $derived(gutterOf(total));
+
+  // ---- Moving ----
+
+  function toEnd(): void {
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  function reveal(n: number): void {
+    if (!scroller || n < 1) return;
+    marked = n;
+    scroller.scrollTop = Math.max(0, topOf(Math.min(total, n) - 1) - height / 3);
+  }
+
+  function jump(): void {
+    const n = Number.parseInt(goTo, 10);
+    if (Number.isFinite(n) && n >= 1) {
+      follow = false;
+      reveal(n);
+    }
+  }
 
   function onscroll(e: Event & { currentTarget: HTMLElement }): void {
     const el = e.currentTarget;
     scrollTop = el.scrollTop;
     // Scrolling up from the end stops following.
-    if (follow && el.scrollTop + el.clientHeight < el.scrollHeight - ROW * 2) follow = false;
+    if (follow && el.scrollTop + el.clientHeight < el.scrollHeight - ROOM - ROW * 2) follow = false;
   }
+
+  // The first index, and again for each version on disk: what was read goes, the place stays.
+  let first = true;
+  $effect(() => {
+    void stat.version.tag;
+    untrack(() => {
+      asked = new Set();
+      void index().then((ok) => {
+        if (!ok) return;
+        // The lines on screen read again; the others when they come into view.
+        for (let c = Math.floor(from / CHUNK); c <= Math.floor(Math.max(from, to - 1) / CHUNK); c++)
+          void chunk(c);
+        if (first && line && line > 0) queueMicrotask(() => reveal(line));
+        else if (follow) queueMicrotask(toEnd);
+        first = false;
+      });
+    });
+  });
+
+  // The code font's width, for Wrap: measured in the scroller's own font.
+  $effect(() => {
+    void look.codeFont;
+    void look.textSize;
+    if (!scroller) return;
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return;
+    ctx.font = getComputedStyle(scroller).font;
+    charWidth = ctx.measureText('x'.repeat(100)).width / 100 || 7.5;
+  });
+
+  $effect(() => {
+    onfacts?.(
+      total > 0
+        ? [
+            { key: 'viewer.fact.lines', value: total.toLocaleString() },
+            ...(encoding ? [{ key: 'viewer.fact.encoding' as const, value: encoding }] : []),
+          ]
+        : [],
+    );
+  });
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-lines-viewer>
   {#if failed}
-    <p class="p-6 text-base text-muted" role="status">{failed}</p>
+    <ErrorState scale="page" text={failed} />
   {:else}
-    <div
-      bind:this={scroller}
-      bind:clientHeight={height}
-      class="relative min-h-0 flex-1 overflow-auto font-mono text-code select-text"
-      {onscroll}
-    >
-      <div class="relative min-w-full" style:height="{total * ROW}px">
-        {#each shown as i (i)}
-          {@const runs = chunks[Math.floor(i / CHUNK)]?.[i % CHUNK]}
-          <div
-            class={cn('absolute left-0 flex w-max min-w-full', line === i + 1 && 'bg-selected')}
-            style:top="{i * ROW}px"
-            style:height="{ROW}px"
-            data-line={i + 1}
-          >
-            <span
-              class="sticky left-0 shrink-0 surface-ground pr-4 text-right leading-5 text-faint tabular-nums select-none"
-              style:width="{gutter}px"
+    <div class="relative min-h-0 flex-1">
+      <div
+        bind:this={scroller}
+        bind:clientHeight={height}
+        bind:clientWidth={width}
+        class="absolute inset-0 overflow-auto font-mono text-code select-text"
+        {onscroll}
+      >
+        <div class={cn('relative', wrap ? 'w-full' : 'min-w-full')} style:height="{layout.height + ROOM}px">
+          {#each shown as i (i)}
+            {@const runs = chunks[Math.floor(i / CHUNK)]?.[i % CHUNK]}
+            {@const rows = layout.rows[Math.floor(i / CHUNK)]?.[i % CHUNK] ?? 1}
+            <div
+              class={cn(
+                'absolute left-0 flex',
+                wrap ? 'w-full' : 'w-max min-w-full',
+                marked === i + 1 && 'bg-selected',
+              )}
+              style:top="{topOf(i)}px"
+              style:height="{rows * ROW}px"
+              data-line={i + 1}
             >
-              {i + 1}
-            </span>
-            <!-- prettier-ignore -->
-            <span class="pr-6 leading-5 whitespace-pre text-fg">{#if runs}{#each runs as run, j (j)}{@const ink = ansiInk(run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} style:font-weight={run.bold ? '600' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
-          </div>
-        {/each}
+              <span
+                class="sticky left-0 shrink-0 surface-ground pr-4 text-right text-faint tabular-nums select-none"
+                style:width="{gutter}px"
+              >
+                {i + 1}
+              </span>
+              <!-- prettier-ignore -->
+              <span class={cn('min-w-0 pr-6 text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'whitespace-pre')}>{#if runs}{#each runs as run, j (j)}{@const ink = ansiInk(run, look.theme)}<span style:color={ink.color} style:background-color={ink.background} style:font-weight={run.bold ? '600' : undefined} style:font-style={run.italic ? 'italic' : undefined} style:text-decoration={run.underline ? 'underline' : undefined}>{run.text}</span>{/each}{/if}</span>
+            </div>
+          {/each}
+        </div>
       </div>
+      <ViewerBar label={t('viewer.bar.lines')}>
+        <IconButton
+          size="sm"
+          icon={ArrowDownToLine}
+          label={t('preview.lines.follow')}
+          active={follow}
+          onclick={() => {
+            follow = !follow;
+            if (follow) toEnd();
+          }}
+          data-follow={follow}
+        />
+        <IconButton
+          size="sm"
+          icon={TextWrap}
+          label={t('viewer.bar.wrap')}
+          active={wrap}
+          onclick={() => (wrap = !wrap)}
+        />
+        <BarGap />
+        <Input
+          size="xs"
+          class="w-28"
+          inputmode="numeric"
+          bind:value={goTo}
+          placeholder={t('viewer.bar.goToLine')}
+          aria-label={t('viewer.bar.goToLine')}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') jump();
+          }}
+          data-go-to-line
+        />
+      </ViewerBar>
     </div>
   {/if}
-  <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
-  >
-    <button
-      type="button"
-      class={cn(
-        'flex items-center gap-1 rounded-xs px-1.5 py-0.5 hover:bg-hover hover:text-fg',
-        follow && 'text-fg',
-      )}
-      aria-pressed={follow}
-      title={t('preview.lines.followHint')}
-      data-follow={follow}
-      onclick={() => {
-        follow = !follow;
-        if (follow) toEnd();
-      }}
-    >
-      <ArrowDownToLine class="size-3" />{t('preview.lines.follow')}
-    </button>
-    <span class="flex-1"></span>
-    <span>{t(total === 1 ? 'preview.lines.one' : 'preview.lines.count', { count: total })}</span>
-    <span>·</span>
-    <span>{formatBytes(bytes)}</span>
-    {#if encoding}<span>·</span><span>{encoding}</span>{/if}
-  </footer>
 </div>

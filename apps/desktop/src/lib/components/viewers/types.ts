@@ -1,10 +1,15 @@
-// What every preview viewer gets (W3-06b): the root and the file, what `fs_stat` said, and
-// whether its tab is on screen (a hidden viewer pauses: no reads, no watching).
+// What every preview viewer gets (W3-06b; files-editor.md 2.11): the root and the file, what
+// `fs_stat` said (a new version when the file changed on disk: the viewer reads it again and keeps
+// its place where it can), whether its tab is on screen (a hidden viewer pauses: no reads, no
+// watching), and where its facts go: the file popover lists them, the viewer shows none itself.
 
 import type { Component } from 'svelte';
 import type { FsStat, RootInfo } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
+import type { ViewerFact } from '$lib/workspace/fileFacts';
 import type { ViewerKind } from '$lib/workspace/preview';
+
+export type { ViewerFact };
 
 export interface ViewerProps {
   root: RootInfo;
@@ -14,6 +19,8 @@ export interface ViewerProps {
   visible: boolean;
   /** The line a link asked for (the line viewer scrolls to it). */
   line?: number | null;
+  /** What the viewer knows of the file, for the popover; called again when it learns more. */
+  onfacts?: (facts: readonly ViewerFact[]) => void;
 }
 
 export type ViewerModule = { default: Component<ViewerProps> };

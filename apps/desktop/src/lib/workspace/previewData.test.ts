@@ -4,6 +4,7 @@ import type { ArchiveEntry, PreviewNoteCode } from '$lib/ipc/bindings';
 import { hasSource, hasTree, viewerOf } from './preview';
 import {
   archiveRows,
+  archiveTree,
   characters,
   covers,
   hexDump,
@@ -175,17 +176,41 @@ describe('archives', () => {
       ...extra,
     }) as ArchiveEntry;
 
-  it('files by path, folders left out, filtered by name', () => {
-    const rows = archiveRows(
-      [entry('src/', { isDir: true }), entry('src/b.rs'), entry('a.txt'), entry('../up')],
-      '',
-    );
-    expect(rows.map((r) => [r.folder, r.name])).toEqual([
-      ['../', 'up'],
-      ['', 'a.txt'],
-      ['src/', 'b.rs'],
+  it('a tree of folders and files, folders first, open as asked', () => {
+    const tree = archiveTree([
+      entry('src/', { isDir: true }),
+      entry('src/b.rs'),
+      entry('src/deep/c.rs'),
+      entry('a.txt'),
+      entry('../up'),
+      entry('empty/', { isDir: true }),
     ]);
-    expect(archiveRows([entry('src/B.rs'), entry('a.txt')], ' b.R ').map((r) => r.name)).toEqual(['B.rs']);
+    const seen = (rows: ReturnType<typeof archiveRows>) =>
+      rows.map((r) => `${'  '.repeat(r.depth)}${r.node.name}`);
+    expect(seen(archiveRows(tree, new Set(), ''))).toEqual(['..', 'empty', 'src', 'a.txt']);
+    expect(seen(archiveRows(tree, new Set(['src', 'src/deep', '..']), ''))).toEqual([
+      '..',
+      '  up',
+      'empty',
+      'src',
+      '  deep',
+      '    c.rs',
+      '  b.rs',
+      'a.txt',
+    ]);
+    expect(archiveRows(tree, new Set(), '').find((r) => r.node.name === 'a.txt')?.node.entry?.path).toBe(
+      'a.txt',
+    );
+  });
+
+  it('a filter keeps the files whose path holds it, and opens the way to them', () => {
+    const tree = archiveTree([entry('src/B.rs'), entry('src/x.ts'), entry('a.txt'), entry('lib/b2.rs')]);
+    const rows = archiveRows(tree, new Set(), ' b.R ');
+    expect(rows.map((r) => [r.node.path, r.depth, r.open])).toEqual([
+      ['src', 0, true],
+      ['src/B.rs', 1, false],
+    ]);
+    expect(archiveRows(tree, new Set(), 'nothing')).toEqual([]);
   });
 
   it('bytes in rows of sixteen', () => {

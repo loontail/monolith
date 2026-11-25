@@ -1,13 +1,14 @@
 <script lang="ts">
-  // Static HTML (W4-01; ide-program §2.2): the page shows in a viewer frame, inside a nested
-  // frame sandboxed without scripts, forms, popups or navigation (ADR 0022). Scripts, event
-  // handlers, frames, plugins, refreshes and remote addresses are removed first, and the
-  // policy blocks every connection, so the page runs nothing and loads nothing from the
-  // network. Its relative images, style sheets and fonts come from the same root: the frame
-  // names them, and this side reads them through the guard. "Open in browser" (with scripts)
-  // is the browser pane's, W4-08b.
+  // Static HTML (W4-01; files-editor.md 2.11, 2.12): where the browser pane is not available, an
+  // HTML file's Preview shows here, in a viewer frame, inside a nested frame sandboxed without
+  // scripts, forms, popups or navigation (ADR 0022). Scripts, event handlers, frames, plugins,
+  // refreshes and remote addresses are removed first, and the policy blocks every connection, so the
+  // page runs nothing and loads nothing from the network. Its relative images, style sheets and fonts
+  // come from the same root: the frame names them, and this side reads them through the guard. What
+  // was removed and not loaded goes to the file popover; that scripts and remote content are off is
+  // the note. A new version on disk is shown again.
   import { onDestroy } from 'svelte';
-  import { formatBytes } from '$lib/chat/composer';
+  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -22,10 +23,12 @@
     type FromFrame,
   } from '$lib/viewers/protocol';
   import { openWith } from '$lib/workspace/external';
-  import ViewerFrame from './ViewerFrame.svelte';
+  import { openFile } from '$lib/workspace/open';
   import type { ViewerProps } from './types';
+  import ViewerFrame from './ViewerFrame.svelte';
+  import ViewerNote from './ViewerNote.svelte';
 
-  let { root, target, stat }: ViewerProps = $props();
+  let { root, target, stat, onfacts }: ViewerProps = $props();
   const t = i18n.t;
 
   let owner = $derived(targetId('file', target));
@@ -88,26 +91,32 @@
   }
 
   onDestroy(() => frame.destroy());
+
+  $effect(() => {
+    if (!info) return onfacts?.([]);
+    onfacts?.([
+      { key: 'viewer.fact.scripts', value: t('frame.html.removed', { count: info.removed }) },
+      {
+        key: 'viewer.fact.remote',
+        value:
+          info.blocked === 1 ? t('frame.html.blockedOne') : t('frame.html.blocked', { count: info.blocked }),
+      },
+    ]);
+  });
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-html-viewer={status}>
   {#if available && !available.available}
-    <div class="grid flex-1 place-items-center p-8" data-viewer-unavailable={available.reason}>
-      <div class="flex max-w-md flex-col items-center gap-3 text-center">
-        <p class="text-base text-muted">
-          {available.reason === 'notBuilt'
-            ? t('frame.unavailable.notBuilt')
-            : t('frame.unavailable.noHandler')}
-        </p>
-        <button
-          type="button"
-          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"
-          onclick={() => void openWith(root, target.path, 'default')}
-        >
-          {t('paths.menu.defaultApp')}
-        </button>
-      </div>
-    </div>
+    <EmptyState
+      scale="page"
+      text={available.reason === 'notBuilt'
+        ? t('frame.unavailable.notBuilt')
+        : t('frame.unavailable.noHandler')}
+      actions={[
+        { label: t('paths.menu.defaultApp'), onclick: () => void openWith(root, target.path, 'default') },
+      ]}
+      data-viewer-unavailable={available.reason}
+    />
   {:else}
     <div class="relative min-h-0 flex-1 bg-paper">
       {#if available}
@@ -118,40 +127,27 @@
           onlease={(l) => frame.attach(l)}
         />
       {/if}
-      {#if status === 'loading' || status === 'failed'}
-        <div
-          class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
-          role="status"
-        >
-          <p class="text-base text-muted">
-            {status === 'loading'
-              ? t('frame.loading')
-              : error === 'tooLarge'
-                ? t('frame.html.tooLarge')
-                : t(`frame.error.${error ?? 'render'}`)}
-          </p>
+      {#if status === 'loading'}
+        <div class="absolute inset-0 z-sticky flex surface-card">
+          <LoadingState scale="page" text={t('frame.loading')} />
+        </div>
+      {:else if status === 'failed'}
+        <div class="absolute inset-0 z-sticky flex surface-card">
+          <ErrorState
+            scale="page"
+            text={error === 'tooLarge' ? t('frame.html.tooLarge') : t(`frame.error.${error ?? 'render'}`)}
+            actions={error === 'tooLarge'
+              ? [
+                  {
+                    label: t('viewer.do.asText'),
+                    onclick: () => openFile(target, null, { mode: 'edit', keep: true }),
+                  },
+                ]
+              : []}
+          />
         </div>
       {/if}
     </div>
-    <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
-      data-html-info
-    >
-      <span>{t('frame.html.note')}</span>
-      {#if info && info.blocked > 0}
-        <span>·</span>
-        <span class="text-attention" data-html-blocked={info.blocked}>
-          {info.blocked === 1 ? t('frame.html.blockedOne') : t('frame.html.blocked', { count: info.blocked })}
-        </span>
-      {/if}
-      {#if info && info.removed > 0}
-        <span>·</span>
-        <span data-html-removed={info.removed}>{t('frame.html.removed', { count: info.removed })}</span>
-      {/if}
-      <span class="flex-1"></span>
-      <span>{formatBytes(stat.size)}</span>
-      <span>·</span>
-      <span>HTML</span>
-    </footer>
+    <ViewerNote notes={[{ id: 'static', text: t('frame.html.note') }]} />
   {/if}
 </div>

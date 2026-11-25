@@ -1,34 +1,50 @@
 <script lang="ts">
-  // CSV and TSV as a grid (W3-06b; ide-program §2.3): the core sniffs the delimiter and
-  // the header and pages the rows (`fs_table_page`, 1000 rows a read); only the rows in
-  // view are in the page, so a file of millions of rows scrolls like a small one. Cells are
-  // text; a cell or a row cut at the core's caps is marked in the footer.
-  import { i18n } from '$lib/i18n/index.svelte';
+  // CSV and TSV as a grid (W3-06b; files-editor.md 2.11): the core sniffs the delimiter and the
+  // header and pages the rows (`fs_table_page`, 1000 rows a read); only the rows in view are in the
+  // page, so a file of millions of rows scrolls like a small one. Cells are text. Rows, columns,
+  // delimiter and encoding go to the file popover; cells cut at the core's caps are a note. A new
+  // version on disk is read again at the same scroll.
+  import { untrack } from 'svelte';
+  import { ErrorState, LoadingState } from '$lib/components/ui';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TablePage } from '$lib/ipc/bindings';
   import { workspace } from '$lib/workspace';
-  import { columnWidths, delimiterName, PAGE_ROWS, ROW_HEIGHT } from '$lib/workspace/table';
+  import { columnWidths, PAGE_ROWS } from '$lib/workspace/table';
+  import DataGrid from './DataGrid.svelte';
   import type { ViewerProps } from './types';
+  import ViewerNote from './ViewerNote.svelte';
 
-  let { root, target }: ViewerProps = $props();
+  let { root, target, stat, onfacts }: ViewerProps = $props();
   const t = i18n.t;
 
+  const DELIMITERS: Readonly<Record<string, MessageKey>> = {
+    '\t': 'viewer.delimiter.tab',
+    ',': 'viewer.delimiter.comma',
+    ';': 'viewer.delimiter.semicolon',
+    '|': 'viewer.delimiter.pipe',
+  };
+
   let first = $state.raw<TablePage | null>(null);
-  let failed = $state<string | null>(null);
+  let failed = $state(false);
   /** Pages by number (0-based, PAGE_ROWS rows each). */
   let pages = $state.raw<Record<number, string[][]>>({});
   let truncated = $state(false);
-  let scrollTop = $state(0);
-  let height = $state(400);
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- which pages were asked for, not state
-  const asked = new Set<number>();
+  let asked = new Set<number>();
+  /** Answers of an older version say nothing. */
+  let version = '';
+  /** The rows on screen. */
+  let range: [number, number] = [0, 0];
 
   async function page(n: number): Promise<void> {
     if (asked.has(n)) return;
     asked.add(n);
+    const mine = version;
     try {
       const r = await workspace.fsTablePage(root.id, target.path, n * PAGE_ROWS, PAGE_ROWS);
+      if (mine !== version) return;
       if (r.status !== 'ok') {
-        if (n === 0) failed = t('layout.viewer.failed');
+        if (n === 0) failed = true;
         return;
       }
       if (n === 0) first = r.data as TablePage;
@@ -39,110 +55,55 @@
     }
   }
 
+  // The first page and the rows on screen, again for each version; what is shown stays until the
+  // new rows come.
   $effect(() => {
-    void page(0);
+    version = stat.version.tag;
+    untrack(() => {
+      asked = new Set();
+      failed = false;
+      truncated = false;
+      void page(0);
+      want(...range);
+    });
   });
 
   let total = $derived(first ? Number(first.totalRows) : 0);
   let widths = $derived(first ? columnWidths(first.header ?? null, first.rows) : []);
-  let columns = $derived(widths.length);
-  let header = $derived(
-    first?.header ?? Array.from({ length: columns }, (_, i) => t('preview.table.column', { n: i + 1 })),
+  let columns = $derived(
+    (
+      first?.header ??
+      Array.from({ length: widths.length }, (_, i) => t('preview.table.column', { n: i + 1 }))
+    ).map((name) => ({ name })),
   );
-  let gutter = $derived(Math.max(48, String(total).length * 8 + 20));
-  let from = $derived(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - 10));
-  let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW_HEIGHT) + 10));
 
-  // The pages the rows in view need.
   $effect(() => {
-    if (!first) return;
-    for (let p = Math.floor(from / PAGE_ROWS); p <= Math.floor(Math.max(from, to - 1) / PAGE_ROWS); p++)
-      void page(p);
+    if (!first) return onfacts?.([]);
+    const delimiter = DELIMITERS[first.delimiter];
+    onfacts?.([
+      { key: 'viewer.fact.rows', value: total.toLocaleString() },
+      { key: 'viewer.fact.columns', value: String(widths.length) },
+      { key: 'viewer.fact.delimiter', value: delimiter ? t(delimiter) : first.delimiter },
+      { key: 'viewer.fact.encoding', value: first.encoding },
+    ]);
   });
 
-  function rowAt(i: number): string[] | null {
-    return pages[Math.floor(i / PAGE_ROWS)]?.[i % PAGE_ROWS] ?? null;
+  function want(from: number, to: number): void {
+    range = [from, to];
+    for (let p = Math.floor(from / PAGE_ROWS); p <= Math.floor(Math.max(from, to - 1) / PAGE_ROWS); p++)
+      void page(p);
   }
-  let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k));
-  let fullWidth = $derived(gutter + widths.reduce((a, b) => a + b, 0));
+
+  const row = (i: number) => pages[Math.floor(i / PAGE_ROWS)]?.[i % PAGE_ROWS] ?? null;
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-table-viewer>
-  {#if failed}
-    <p class="p-6 text-base text-muted" role="status">{failed}</p>
+  {#if failed && !first}
+    <ErrorState scale="page" text={t('layout.viewer.failed')} />
   {:else if !first}
-    <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
+    <LoadingState scale="page" />
   {:else}
-    <div
-      class="relative min-h-0 flex-1 overflow-auto font-mono text-caption"
-      bind:clientHeight={height}
-      onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-      role="grid"
-      aria-rowcount={total + 1}
-      aria-colcount={columns}
-    >
-      <div
-        class="sticky top-0 z-sticky flex border-b border-line surface-card"
-        style:width="{fullWidth}px"
-        role="row"
-      >
-        <span class="sticky left-0 shrink-0 surface-card" style:width="{gutter}px"></span>
-        {#each header as name, c (c)}
-          <span
-            class="truncate border-l border-line px-2 font-sans text-caption leading-[26px] font-medium text-fg"
-            style:width="{widths[c] ?? 80}px"
-            title={name}
-            role="columnheader"
-          >
-            {name}
-          </span>
-        {/each}
-      </div>
-      <div class="relative" style:height="{total * ROW_HEIGHT}px" style:width="{fullWidth}px">
-        {#each shown as i (i)}
-          {@const row = rowAt(i)}
-          <div
-            class="absolute left-0 flex border-b border-line/60 hover:bg-hover"
-            style:top="{i * ROW_HEIGHT}px"
-            style:height="{ROW_HEIGHT}px"
-            role="row"
-            aria-rowindex={i + 2}
-          >
-            <span
-              class="sticky left-0 shrink-0 surface-ground pr-2 text-right leading-[26px] text-faint tabular-nums"
-              style:width="{gutter}px"
-            >
-              {i + 1}
-            </span>
-            {#if row}
-              {#each widths as w, c (c)}
-                <span
-                  class="truncate border-l border-line/60 px-2 leading-[26px] text-nav select-text"
-                  style:width="{w}px"
-                  title={row[c] && row[c].length > 30 ? row[c] : undefined}
-                  role="gridcell"
-                >
-                  {row[c] ?? ''}
-                </span>
-              {/each}
-            {/if}
-          </div>
-        {/each}
-      </div>
-    </div>
+    <DataGrid {columns} {widths} {total} {row} {want} />
+    <ViewerNote notes={truncated ? [{ id: 'cut', text: t('preview.table.cut') }] : []} />
   {/if}
-  <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
-  >
-    {#if first}
-      <span>{t(total === 1 ? 'preview.table.row' : 'preview.table.rows', { count: total })}</span>
-      <span>·</span>
-      <span>{t('preview.table.columns', { count: columns })}</span>
-      {#if truncated}<span>·</span><span class="text-attention">{t('preview.table.cut')}</span>{/if}
-      <span class="flex-1"></span>
-      <span>{t('preview.table.delimiter', { name: delimiterName(first.delimiter) })}</span>
-      <span>·</span>
-      <span>{first.encoding}</span>
-    {/if}
-  </footer>
 </div>

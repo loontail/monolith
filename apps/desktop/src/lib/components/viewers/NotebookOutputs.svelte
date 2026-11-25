@@ -4,6 +4,7 @@
   // renderer. HTML opens in a frame without scripts, on a click. JavaScript and widgets are
   // named and never run.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
+  import { Button } from '$lib/components/ui';
   import type { NotebookOutput } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { look } from '$lib/theme.svelte';
@@ -79,17 +80,14 @@
       {/if}
       {#if output.html}
         {@const html = output.html}
-        <button
-          type="button"
-          class="mt-1 rounded-sm border border-line px-2 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
-          data-notebook-html
-          onclick={() => onhtml(html)}
-        >
-          {t('preview.notebook.html')}
-        </button>
+        <span class="mt-1 block">
+          <Button size="sm" variant="outline" onclick={() => onhtml(html)} data-notebook-html>
+            {t('preview.notebook.html')}
+          </Button>
+        </span>
       {/if}
       {#if output.blocked.length > 0}
-        <p class="mt-1 text-caption text-attention" data-notebook-blocked>
+        <p class="mt-1 text-label text-attention" data-notebook-blocked>
           {t('preview.notebook.blocked', { types: output.blocked.join(', ') })}
         </p>
       {/if}

@@ -11,7 +11,9 @@ import type { DocBlock, NotebookOutput, RootInfo } from '$lib/ipc/bindings';
 import DataGrid from '$lib/components/viewers/DataGrid.svelte';
 import DocBlocks from '$lib/components/viewers/DocBlocks.svelte';
 import NotebookOutputs from '$lib/components/viewers/NotebookOutputs.svelte';
-import PreviewNotes from '$lib/components/viewers/PreviewNotes.svelte';
+import ViewerNote from '$lib/components/viewers/ViewerNote.svelte';
+import { i18n } from '$lib/i18n/index.svelte';
+import { noteKey } from '$lib/workspace/previewData';
 
 const root = { id: 'r', fileBase: '', thumbBase: '' } as unknown as RootInfo;
 const run = (text: string, extra: object = {}) => ({
@@ -42,13 +44,13 @@ describe('documents', () => {
     expect(body).toContain('3.');
   });
 
-  it('a link is a button that shows its address, never an anchor', () => {
+  it('a link is a button whose tooltip is its address, never an anchor', () => {
     const blocks = [
       { t: 'paragraph', align: 'start', runs: [run('site', { href: 'https://example.com/a' })] },
     ] as DocBlock[];
     const { body } = render(DocBlocks, { props: { blocks, root, path: 'a.docx' } });
     expect(body).not.toMatch(/<a\b|href=/u);
-    expect(body).toMatch(/<button[^>]*title="https:\/\/example\.com\/a"/u);
+    expect(body).toMatch(/<button[^>]*data-tip="https:\/\/example\.com\/a"/u);
   });
 
   it('tables keep their spans', () => {
@@ -136,9 +138,14 @@ describe('tables', () => {
     expect(body).toContain('null');
   });
 
-  it('notes name what was left out', () => {
-    const { body } = render(PreviewNotes, { props: { notes: [{ code: 'remoteBlocked', count: 2 }] } });
-    expect(body).toContain('Remote pictures not loaded: 2');
+  it('notes name what was left out, on the viewer’s one line', () => {
+    const note = { code: 'remoteBlocked', count: 2 } as const;
+    const text = i18n.t(noteKey(note), { count: note.count });
+    expect(text).toBe('Remote pictures not loaded: 2');
+    const { body } = render(ViewerNote, { props: { notes: [{ id: note.code, text }] } });
+    expect(body).toContain('data-preview-note="remoteBlocked"');
+    expect(body).toContain(text);
+    expect(render(ViewerNote, { props: { notes: [] } }).body).not.toContain('data-viewer-note');
   });
 });
 
@@ -160,11 +167,18 @@ describe('sources', () => {
       .map(([f]) => f);
 
   it('LibreOffice starts in one place, from a click', () => {
-    expect(using('officeConvert')).toEqual(['./components/viewers/OfficePages.svelte']);
-    const s = code(files['./components/viewers/OfficePages.svelte'] ?? '');
-    // `convert` is called by the button and by nothing else.
-    expect(s.match(/\bconvert\(/gu)).toHaveLength(2);
-    expect(s).toContain('onclick={() => void convert()}');
+    expect(using('officeConvert')).toEqual(['./components/viewers/officePages.svelte.ts']);
+    // `convert` is called by the Show pages buttons and by nothing else.
+    expect(using('.convert(')).toEqual([
+      './components/viewers/DocumentViewer.svelte',
+      './components/viewers/OfficeViewer.svelte',
+    ]);
+    expect(code(files['./components/viewers/DocumentViewer.svelte'] ?? '')).toContain(
+      'onclick={() => void office.convert()}',
+    );
+    expect(code(files['./components/viewers/OfficeViewer.svelte'] ?? '')).toContain(
+      'onclick: () => void office.convert()',
+    );
   });
 
   it('no W5-05 command takes a query: the UI cannot send SQL', () => {

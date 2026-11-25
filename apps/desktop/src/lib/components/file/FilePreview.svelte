@@ -2,8 +2,9 @@
   // A file in the viewer its kind wants (files-editor.md 2.11): pictures and SVG (as <img>, never
   // inline), video and audio, Markdown, trees, tables, documents, books, archives, fonts and bytes
   // parsed in Rust, and PDF, static HTML and 3D models in viewer frames. The file is asked for each
-  // time the tab comes on screen and whenever it changes on disk while it is there. Every viewer is a
-  // chunk of its own.
+  // time the tab comes on screen and whenever it changes on disk while it is there; a new version
+  // reaches the viewer, which shows it again and keeps its place where it can. Every viewer is a
+  // chunk of its own; what it knows of the file goes to the file popover.
   import { untrack } from 'svelte';
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -39,7 +40,10 @@
       if (turn !== asked) return;
       const item = r.status === 'ok' ? r.data[0] : null;
       if (item?.stat && !item.stat.isDir) {
-        doc.stat = item.stat;
+        // The same version is no reason to read the file again.
+        const was = doc.stat;
+        if (!was || was.version.tag !== item.stat.version.tag || was.size !== item.stat.size)
+          doc.stat = item.stat;
         status = 'ok';
         return;
       }
@@ -65,6 +69,12 @@
     const { stat, name } = doc;
     // Text that turned out to be bytes has no other preview.
     return viewerOf(name, stat) ?? (hasTree(name, stat.size) ? 'tree' : 'hex');
+  });
+
+  // Another viewer knows other things.
+  $effect(() => {
+    void viewer;
+    untrack(() => (doc.facts = []));
   });
 
   let module = $state.raw<{ kind: ViewerKind; module: ViewerModule } | null>(null);
@@ -107,8 +117,8 @@
     />
   {:else if module && viewer === module.kind && doc.root && doc.stat && tab.target}
     {@const Viewer = module.module.default}
-    {#key `${doc.stat.version.tag}|${viewer}`}
-      <div class="min-h-0 flex-1">
+    {#key viewer}
+      <div class="relative min-h-0 flex-1">
         <Viewer
           root={doc.root}
           target={tab.target}
@@ -116,6 +126,7 @@
           {viewer}
           {visible}
           line={tab.reveal?.line ?? null}
+          onfacts={(facts) => (doc.facts = facts)}
         />
       </div>
     {/key}

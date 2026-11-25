@@ -1,12 +1,13 @@
 <script lang="ts">
-  // EPUB (W5-05; ide-program §2.6): the core lists the book and rebuilds a chapter as HTML
-  // without anything active or remote; the chapter then shows in W4-01's static HTML frame
-  // (its sanitizer, a nested `sandbox=""` frame and its CSP). The book's own pictures, style
-  // sheets and fonts come from the book, through the core, by the chapter's relative names.
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { onMount } from 'svelte';
-  import { formatBytes } from '$lib/chat/composer';
+  // EPUB (W5-05; files-editor.md 2.11): the core lists the book and rebuilds a chapter as HTML without
+  // anything active or remote; the chapter then shows in W4-01's static HTML frame (its sanitizer, a
+  // nested `sandbox=""` frame and its CSP). The book's own pictures, style sheets and fonts come from
+  // the book, through the core, by the chapter's relative names. The bar: Contents (a 220 px column
+  // of the chapters), previous and next. Author and chapter go to the file popover. A new version on
+  // disk opens again at the same chapter.
+  import { onDestroy } from 'svelte';
+  import { EmptyState, ErrorState, IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -16,44 +17,63 @@
   import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
   import { NAME_MAX, RESOURCE_COUNT_MAX, TRANSFER_MAX, type FromFrame } from '$lib/viewers/protocol';
   import { workspace } from '$lib/workspace';
+  import { openWith } from '$lib/workspace/external';
+  import { noteKey, unframe } from '$lib/workspace/previewData';
   import { previewTabs } from '$lib/workspace/previewTabs';
-  import { unframe } from '$lib/workspace/previewData';
-  import ViewerFrame from './ViewerFrame.svelte';
-  import PreviewNotes from './PreviewNotes.svelte';
+  import BarGap from './BarGap.svelte';
+  import BarValue from './BarValue.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
+  import ViewerBar from './ViewerBar.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
+  import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat } = $derived(props);
+  let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
 
   let owner = $derived(targetId('file', target));
   let book = $state.raw<EpubPreview | null>(null);
   let problem = $state<string | null>(null);
   let chapter = $state(0);
+  let contents = $state(true);
   let available = $state<ViewerStatus | null>(null);
   let lease = $state.raw<Lease | null>(null);
   /** Resources asked for and bytes sent, per document. */
   let asked = { doc: 0, count: 0, bytes: 0 };
 
   void viewerStatus().then((s) => (available = s));
-  onMount(() => {
+
+  $effect(() => {
     const { id } = root;
     const { path } = target;
+    void stat.version.tag;
+    let alive = true;
     void workspace
       .previewEpub(id, path)
       .then((r) => {
+        if (!alive) return;
         if (r.status !== 'ok') {
           problem = r.error.code ?? 'other';
           return;
         }
+        problem = null;
         book = r.data as EpubPreview;
-        chapter = Math.min(previewTabs.get<number>(owner, 'chapter') ?? 0, book.chapters.length - 1);
+        chapter = Math.min(
+          previewTabs.get<number>(owner, 'chapter') ?? 0,
+          Math.max(0, book.chapters.length - 1),
+        );
         previewTabs.onClose(owner, 'book', () => void workspace.previewRelease(id, path).catch(() => {}));
       })
-      .catch(() => (problem = 'other'));
-    return () => frame.destroy();
+      .catch(() => {
+        if (alive) problem = 'other';
+      });
+    return () => {
+      alive = false;
+    };
   });
+
+  onDestroy(() => frame.destroy());
 
   const frame = new FrameDocument({
     key: () => `${root.id}|${target.path}|${stat.version.tag}|${chapter}`,
@@ -78,6 +98,17 @@
     },
   });
   let status = $derived(frame.status);
+
+  $effect(() => {
+    if (!book) return onfacts?.([]);
+    const title = book.chapters[chapter]?.title ?? t('preview.epub.chapter', { n: chapter + 1 });
+    onfacts?.([
+      ...(book.authors.length > 0
+        ? [{ key: 'viewer.fact.author' as const, value: book.authors.join(', ') }]
+        : []),
+      { key: 'viewer.fact.chapter', value: title },
+    ]);
+  });
 
   /** A picture, style sheet or font of the book, within this chapter's budget. */
   async function resource(doc: number, req: number, ref: string): Promise<void> {
@@ -116,34 +147,49 @@
     // The frame holds another chapter: it opens this one.
     if (lease) frame.attach(lease);
   }
+
+  let notes = $derived([
+    { id: 'off', text: t('preview.epub.note') },
+    ...(book?.notes ?? []).map((n) => ({ id: n.code, text: t(noteKey(n), { count: n.count }) })),
+  ]);
 </script>
 
 {#if problem}
   <PreviewProblem {...props} code={problem} />
+{:else if available && !available.available}
+  <EmptyState
+    scale="page"
+    text={available.reason === 'notBuilt'
+      ? t('frame.unavailable.notBuilt')
+      : t('frame.unavailable.noHandler')}
+    actions={[
+      { label: t('paths.menu.defaultApp'), onclick: () => void openWith(root, target.path, 'default') },
+    ]}
+  />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer={book ? status : 'loading'}>
-    <div class="flex min-h-0 flex-1">
-      <nav
-        class="w-60 shrink-0 overflow-auto border-r border-line py-2"
-        aria-label={t('preview.epub.contents')}
-      >
-        {#each book?.chapters ?? [] as item, i (i)}
-          <button
-            type="button"
-            class={cn(
-              'block w-full truncate px-3 py-1 text-left text-label focus-inset hover:bg-hover',
-              i === chapter ? 'bg-hover text-fg' : 'text-muted',
-            )}
-            style:padding-left="{12 + item.depth * 14}px"
-            title={item.title ?? item.part}
-            aria-current={i === chapter ? 'page' : undefined}
-            data-epub-chapter={i}
-            onclick={() => go(i)}
-          >
-            {item.title ?? t('preview.epub.chapter', { n: i + 1 })}
-          </button>
-        {/each}
-      </nav>
+    <div class="relative flex min-h-0 flex-1">
+      {#if contents && book}
+        <nav
+          class="w-[220px] shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
+          aria-label={t('preview.epub.contents')}
+        >
+          {#each book.chapters as item, i (i)}
+            <Pressable
+              class={cn(
+                'flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset',
+                i === chapter ? 'bg-selected text-fg' : 'text-nav over:bg-hover',
+              )}
+              style="padding-left: {8 + item.depth * 15}px"
+              aria-current={i === chapter ? 'page' : undefined}
+              data-epub-chapter={i}
+              onclick={() => go(i)}
+            >
+              <span class="truncate">{item.title ?? t('preview.epub.chapter', { n: i + 1 })}</span>
+            </Pressable>
+          {/each}
+        </nav>
+      {/if}
       <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}
           <ViewerFrame
@@ -156,64 +202,44 @@
             }}
           />
         {/if}
-        {#if available && !available.available}
-          <div class="absolute inset-0 surface-ground">
-            <PreviewProblem
-              {...props}
-              message={available.reason === 'notBuilt'
-                ? t('frame.unavailable.notBuilt')
-                : t('frame.unavailable.noHandler')}
-            />
+        {#if !book || status === 'loading'}
+          <div class="absolute inset-0 z-sticky flex surface-card">
+            <LoadingState scale="page" text={t('frame.loading')} />
           </div>
-        {:else if !book || status === 'loading' || status === 'failed'}
-          <div
-            class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
-            role="status"
-          >
-            <p class="text-base text-muted">
-              {status === 'failed' ? t(`frame.error.${frame.error ?? 'render'}`) : t('frame.loading')}
-            </p>
+        {:else if status === 'failed'}
+          <div class="absolute inset-0 z-sticky flex surface-card">
+            <ErrorState scale="page" text={t(`frame.error.${frame.error ?? 'render'}`)} />
           </div>
         {/if}
       </div>
-    </div>
-    <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
-    >
-      <button
-        type="button"
-        class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
-        aria-label={t('preview.epub.previous')}
-        disabled={chapter === 0}
-        onclick={() => go(chapter - 1)}
-      >
-        <ChevronLeft class="size-3.5" />
-      </button>
-      <button
-        type="button"
-        class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
-        aria-label={t('preview.epub.next')}
-        disabled={!book || chapter >= book.chapters.length - 1}
-        onclick={() => go(chapter + 1)}
-      >
-        <ChevronRight class="size-3.5" />
-      </button>
       {#if book}
-        <span>{t('preview.epub.position', { n: chapter + 1, total: book.chapters.length })}</span>
-        <span aria-hidden="true">·</span>
-        <span>{t('preview.epub.note')}</span>
-        <PreviewNotes notes={book.notes} />
-        <span class="flex-1"></span>
-        <span class="truncate">
-          {book.title ?? ''}{#if book.authors.length > 0}&nbsp;· {book.authors.join(', ')}{/if}
-        </span>
-        <span aria-hidden="true">·</span>
-      {:else}
-        <span class="flex-1"></span>
+        <ViewerBar label={t('viewer.bar.book')}>
+          <IconButton
+            size="sm"
+            icon={ListTree}
+            label={t('preview.epub.contents')}
+            active={contents}
+            onclick={() => (contents = !contents)}
+          />
+          <BarGap />
+          <IconButton
+            size="sm"
+            icon={ChevronLeft}
+            label={t('preview.epub.previous')}
+            disabled={chapter === 0}
+            onclick={() => go(chapter - 1)}
+          />
+          <BarValue>{t('preview.epub.position', { n: chapter + 1, total: book.chapters.length })}</BarValue>
+          <IconButton
+            size="sm"
+            icon={ChevronRight}
+            label={t('preview.epub.next')}
+            disabled={chapter >= book.chapters.length - 1}
+            onclick={() => go(chapter + 1)}
+          />
+        </ViewerBar>
       {/if}
-      <span>{formatBytes(stat.size)}</span>
-      <span aria-hidden="true">·</span>
-      <span>EPUB</span>
-    </footer>
+    </div>
+    <ViewerNote {notes} />
   </div>
 {/if}

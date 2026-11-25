@@ -1,26 +1,22 @@
 <script lang="ts">
-  // A 3D model (W5-04; ide-program §2.8): glTF, GLB, OBJ with its MTL, STL, PLY, FBX and 3MF,
-  // drawn by three.js in a viewer frame's worker, which has no IPC and no network (ADR 0022).
-  // This side reads the file through the guard and transfers the bytes; above 64 MiB the frame
-  // gets a capability URL for this one file. The buffers, materials and textures beside the
-  // model are read here too, on the frame's request, inside the same root only.
+  // A 3D model (W5-04; files-editor.md 2.11): glTF, GLB, OBJ with its MTL, STL, PLY, FBX and 3MF,
+  // drawn by three.js in a viewer frame's worker, which has no IPC and no network (ADR 0022). This
+  // side reads the file through the guard and transfers the bytes; above 64 MiB the frame gets a
+  // capability URL for this one file. The buffers, materials and textures beside the model are read
+  // here too, on the frame's request, inside the same root only.
   //
-  // Above 200 MB it asks first, above 1 GB it refuses; the frame has its own caps on what is
-  // inside. It shows only the numbers and states the frame reports: the names of textures
-  // that were not used are listed by the frame itself.
-  import Axis3d from '@lucide/svelte/icons/axis-3d';
-  import Box from '@lucide/svelte/icons/box';
-  import Grid3x3 from '@lucide/svelte/icons/grid-3x3';
-  import Minus from '@lucide/svelte/icons/minus';
-  import Plus from '@lucide/svelte/icons/plus';
-  import Scan from '@lucide/svelte/icons/scan';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  // Above 200 MB it asks first, above 1 GB it refuses; the frame has its own caps on what is inside.
+  // It shows only the numbers and states the frame reports: the names of textures that were not used
+  // are listed by the frame itself. The bar: reset, zoom, wireframe, grid, axes, up axis, background,
+  // units; the model's size, triangles, points and units go to the file popover. A new version on
+  // disk is drawn again.
   import { onDestroy } from 'svelte';
+  import { Button, EmptyState, ErrorState, IconButton, LoadingState, Menu } from '$lib/components/ui';
+  import { Axis3d, Box, Grid3x3, Minus, PaintBucket, Plus, Ruler, Scan } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
-  import { cn } from '$lib/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { readResource, readWhole, viewerStatus } from '$lib/viewers/files';
   import { appTheme, type Lease } from '$lib/viewers/frames.svelte';
@@ -36,19 +32,19 @@
     type FromFrame,
     type ModelBackground,
   } from '$lib/viewers/protocol';
-  import { modelLoadLimit, textHead } from '$lib/viewers/model';
+  import { modelLoadLimit } from '$lib/viewers/model';
   import { formatLength, formatSize, shortNumber, UNITS, type Unit } from '$lib/viewers/units';
   import { workspace } from '$lib/workspace';
   import { openWith } from '$lib/workspace/external';
-  import { openFile } from '$lib/workspace/open';
-  import { hasSource } from '$lib/workspace/preview';
-  import ViewerFrame from './ViewerFrame.svelte';
-  import HexViewer from './HexViewer.svelte';
+  import BarGap from './BarGap.svelte';
   import { allowLarge, isAllowed, keepUnit, keptUnit } from './modelState';
   import type { ViewerProps } from './types';
+  import ViewerBar from './ViewerBar.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
+  import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat } = $derived(props);
+  let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
 
   let owner = $derived(targetId('file', target));
@@ -67,8 +63,6 @@
   });
   // svelte-ignore state_referenced_locally
   let unit = $state<Unit>(keptUnit(key));
-  let textual = $state(false);
-  let bytes = $state(false);
   let confirmed = $state(false);
   let large = $derived(stat.size > MODEL_WARN);
   let refused = $derived(stat.size > MODEL_MAX);
@@ -99,7 +93,6 @@
       if (stat.size <= TRANSFER_MAX) {
         const r = await readWhole(root, target.path, stat.size, TRANSFER_MAX);
         if (!r.ok) return r;
-        textual = textHead(new Uint8Array(r.data));
         return { ok: true, message: { ...base, data: r.data, url: null }, transfer: [r.data] };
       }
       const r = await workspace.fsCapabilityUrl(root.id, target.path);
@@ -192,264 +185,219 @@
 
   let off = $derived(status !== 'shown');
   onDestroy(() => frame.destroy());
+
+  $effect(() => {
+    if (!facts) return onfacts?.([]);
+    const known = facts.metersPerUnit !== null;
+    onfacts?.([
+      { key: 'viewer.fact.modelSize', value: formatSize(facts.size, facts.metersPerUnit, unit) },
+      ...(facts.triangles > 0
+        ? [{ key: 'viewer.fact.triangles' as const, value: facts.triangles.toLocaleString('en') }]
+        : []),
+      ...(facts.points > 0
+        ? [{ key: 'viewer.fact.points' as const, value: facts.points.toLocaleString('en') }]
+        : []),
+      { key: 'viewer.fact.units', value: known ? unitText(unit) : t('model3d.unitsUnknown') },
+      { key: 'viewer.fact.format', value: facts.format.toUpperCase() },
+    ]);
+  });
+
+  const unitText = (u: Unit) => (u === 'file' ? t('model3d.unitsFile') : u);
+  const BACKGROUNDS: readonly ModelBackground[] = ['theme', 'light', 'dark'];
+  const BACKGROUND_WORDS = {
+    theme: 'model3d.backgroundTheme',
+    light: 'model3d.backgroundLight',
+    dark: 'model3d.backgroundDark',
+  } as const;
+
+  /** The one thing to do where the model is not drawn: its own app. */
+  let away = $derived({
+    label: t('paths.menu.defaultApp'),
+    onclick: () => void openWith(root, target.path, 'default'),
+  });
+
+  let notes = $derived.by(() => {
+    const out: { id: string; text: string }[] = [];
+    if (!facts) return out;
+    if (view.grid && facts.grid > 0)
+      out.push({
+        id: 'grid',
+        text: t('model3d.gridStep', { step: formatLength(facts.grid, facts.metersPerUnit, unit) }),
+      });
+    if (facts.dropped > 0)
+      out.push({ id: 'dropped', text: t('model3d.dropped', { count: facts.dropped.toLocaleString('en') }) });
+    if (facts.noted > 0)
+      out.push({
+        id: 'noted',
+        text: facts.noted === 1 ? t('model3d.notedOne') : t('model3d.noted', { count: facts.noted }),
+      });
+    return out;
+  });
 </script>
 
-{#snippet elsewhere(message: string)}
-  <div class="flex max-w-md flex-col items-center gap-3 text-center" role="status" data-model-message>
-    <p class="text-base text-muted">{message}</p>
-    <div class="flex flex-wrap justify-center gap-2">
-      {#if large && !refused && !allowed}
-        <button
-          type="button"
-          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"
-          onclick={showAnyway}
-          data-model-show-anyway
-        >
-          {t('model3d.showAnyway')}
-        </button>
+<div class="flex h-full min-h-0 flex-col" data-model-viewer={allowed ? status : refused ? 'refused' : 'ask'}>
+  {#if available && !available.available}
+    <EmptyState
+      scale="page"
+      text={available.reason === 'notBuilt'
+        ? t('frame.unavailable.notBuilt')
+        : t('frame.unavailable.noHandler')}
+      actions={[away]}
+      data-viewer-unavailable={available.reason}
+    />
+  {:else if refused}
+    <EmptyState
+      scale="page"
+      text={t('model3d.refused', { size: `${(stat.size / 2 ** 30).toFixed(2)} GB` })}
+      actions={[away]}
+      data-model-message
+    />
+  {:else if !allowed}
+    <EmptyState
+      scale="page"
+      text={t('model3d.large', { size: formatBytes(stat.size) })}
+      actions={[{ label: t('model3d.showAnyway'), onclick: showAnyway }, away]}
+      data-model-message
+    />
+  {:else}
+    <div class="relative min-h-0 flex-1 surface-card">
+      {#if available}
+        <ViewerFrame page="model" {owner} onmessage={(m) => frame.message(m)} {onlease} />
       {/if}
-      <button
-        type="button"
-        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
-        onclick={() => void openWith(root, target.path, 'default')}
-        data-model-open-with
-      >
-        {t('paths.menu.defaultApp')}
-      </button>
-      <button
-        type="button"
-        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
-        onclick={() => void openWith(root, target.path, 'explorer')}
-      >
-        {t('paths.menu.explorer')}
-      </button>
-      <button
-        type="button"
-        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
-        onclick={() => (bytes = true)}
-      >
-        {t('preview.external.bytes')}
-      </button>
+      {#if status === 'loading'}
+        <div class="absolute inset-0 z-sticky flex surface-card">
+          <LoadingState scale="page" text={t('frame.loading')} />
+        </div>
+      {:else if status === 'failed'}
+        <div class="absolute inset-0 z-sticky flex surface-card" data-model-error={error ?? 'render'}>
+          <ErrorState scale="page" text={errorText(error)} actions={[away]} />
+        </div>
+      {/if}
+      {#if available && status === 'shown'}
+        <ViewerBar label={t('model3d.title')}>
+          <IconButton
+            size="sm"
+            icon={Scan}
+            label={t('model3d.reset')}
+            disabled={off}
+            onclick={() => send({ name: 'fit' })}
+            data-model-reset
+          />
+          <IconButton
+            size="sm"
+            icon={Minus}
+            label={t('model3d.zoomOut')}
+            disabled={off}
+            onclick={() => send({ name: 'zoom', to: 'out' })}
+          />
+          <IconButton
+            size="sm"
+            icon={Plus}
+            label={t('model3d.zoomIn')}
+            disabled={off}
+            onclick={() => send({ name: 'zoom', to: 'in' })}
+          />
+          <BarGap />
+          <IconButton
+            size="sm"
+            icon={Box}
+            label={t('model3d.wireframe')}
+            active={view.wireframe}
+            disabled={off}
+            onclick={() => send({ name: 'wireframe', on: !view.wireframe })}
+            data-model-toggle="wireframe"
+          />
+          <IconButton
+            size="sm"
+            icon={Grid3x3}
+            label={t('model3d.grid')}
+            active={view.grid}
+            disabled={off}
+            onclick={() => send({ name: 'grid', on: !view.grid })}
+            data-model-toggle="grid"
+          />
+          <IconButton
+            size="sm"
+            icon={Axis3d}
+            label={t('model3d.axes')}
+            active={view.axes}
+            disabled={off}
+            onclick={() => send({ name: 'axes', on: !view.axes })}
+            data-model-toggle="axes"
+          />
+          <BarGap />
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t('model3d.up')}
+            disabled={off}
+            onclick={() => send({ name: 'up', axis: view.up === 'y' ? 'z' : 'y' })}
+            data-model-up={view.up}
+          >
+            {view.up === 'z' ? t('model3d.upZ') : t('model3d.upY')}
+          </Button>
+          <Menu.Root kind="pick">
+            <Menu.Trigger>
+              {#snippet child({ props: trigger })}
+                <IconButton
+                  {...trigger}
+                  size="sm"
+                  icon={PaintBucket}
+                  label={t('model3d.background')}
+                  disabled={off}
+                  data-model-background
+                />
+              {/snippet}
+            </Menu.Trigger>
+            <Menu.Content side="top" label={t('model3d.background')}>
+              <Menu.Picks
+                value={view.background}
+                onchange={(to) => send({ name: 'background', to: to as ModelBackground })}
+              >
+                {#each BACKGROUNDS as b (b)}
+                  <Menu.Pick value={b}>{t(BACKGROUND_WORDS[b])}</Menu.Pick>
+                {/each}
+              </Menu.Picks>
+            </Menu.Content>
+          </Menu.Root>
+          <Menu.Root kind="pick">
+            <Menu.Trigger>
+              {#snippet child({ props: trigger })}
+                <Button
+                  {...trigger}
+                  size="sm"
+                  variant="ghost"
+                  icon={Ruler}
+                  aria-label={t('model3d.units')}
+                  disabled={!facts}
+                  data-model-units
+                >
+                  {unitText(unit)}
+                </Button>
+              {/snippet}
+            </Menu.Trigger>
+            <Menu.Content side="top" label={t('model3d.units')}>
+              <Menu.Picks
+                value={unit}
+                onchange={(u) => {
+                  unit = u as Unit;
+                  keepUnit(key, unit);
+                }}
+              >
+                {#each UNITS as u (u)}
+                  <Menu.Pick value={u}>{unitText(u)}</Menu.Pick>
+                {/each}
+              </Menu.Picks>
+            </Menu.Content>
+          </Menu.Root>
+        </ViewerBar>
+      {/if}
     </div>
-  </div>
-{/snippet}
-
-{#snippet toggle(label: string, on: boolean, Icon: typeof Box, command: Command, id: string)}
-  <button
-    type="button"
-    class={cn(
-      'grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40',
-      on && !off && 'bg-hover text-fg',
-    )}
-    aria-label={label}
-    title={label}
-    aria-pressed={on}
-    disabled={off}
-    onclick={() => send(command)}
-    data-model-toggle={id}
-  >
-    <Icon class="size-3.5" />
-  </button>
-{/snippet}
-
-{#if bytes}
-  <HexViewer {...props} />
-{:else}
-  <div
-    class="flex h-full min-h-0 flex-col"
-    data-model-viewer={allowed ? status : refused ? 'refused' : 'ask'}
-  >
-    {#if available && !available.available}
-      <div class="grid flex-1 place-items-center p-8" data-viewer-unavailable={available.reason}>
-        {@render elsewhere(
-          available.reason === 'notBuilt'
-            ? t('frame.unavailable.notBuilt')
-            : t('frame.unavailable.noHandler'),
-        )}
-      </div>
-    {:else if refused}
-      <div class="grid flex-1 place-items-center p-8">
-        {@render elsewhere(t('model3d.refused', { size: `${(stat.size / 2 ** 30).toFixed(2)} GB` }))}
-      </div>
-    {:else if !allowed}
-      <div class="grid flex-1 place-items-center p-8">
-        {@render elsewhere(t('model3d.large', { size: formatBytes(stat.size) }))}
-      </div>
-    {:else}
-      <div
-        class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-2 text-caption text-muted tabular-nums"
-        role="toolbar"
-        aria-label={t('model3d.title')}
-      >
-        <button
-          type="button"
-          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
-          aria-label={t('model3d.reset')}
-          title={t('model3d.reset')}
-          disabled={off}
-          onclick={() => send({ name: 'fit' })}
-          data-model-reset
-        >
-          <Scan class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
-          aria-label={t('model3d.zoomOut')}
-          title={t('model3d.zoomOut')}
-          disabled={off}
-          onclick={() => send({ name: 'zoom', to: 'out' })}
-        >
-          <Minus class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
-          aria-label={t('model3d.zoomIn')}
-          title={t('model3d.zoomIn')}
-          disabled={off}
-          onclick={() => send({ name: 'zoom', to: 'in' })}
-        >
-          <Plus class="size-3.5" />
-        </button>
-        <span class="mx-1 h-4 w-px bg-line"></span>
-        {@render toggle(
-          t('model3d.wireframe'),
-          view.wireframe,
-          Box,
-          { name: 'wireframe', on: !view.wireframe },
-          'wireframe',
-        )}
-        {@render toggle(t('model3d.grid'), view.grid, Grid3x3, { name: 'grid', on: !view.grid }, 'grid')}
-        {@render toggle(t('model3d.axes'), view.axes, Axis3d, { name: 'axes', on: !view.axes }, 'axes')}
-        <span class="mx-1 h-4 w-px bg-line"></span>
-        <select
-          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
-          aria-label={t('model3d.up')}
-          title={t('model3d.up')}
-          disabled={off}
-          value={view.up}
-          onchange={(e) => send({ name: 'up', axis: e.currentTarget.value === 'z' ? 'z' : 'y' })}
-          data-model-up
-        >
-          <option value="y">{t('model3d.upY')}</option>
-          <option value="z">{t('model3d.upZ')}</option>
-        </select>
-        <select
-          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
-          aria-label={t('model3d.background')}
-          title={t('model3d.background')}
-          disabled={off}
-          value={view.background}
-          onchange={(e) => {
-            const to = e.currentTarget.value;
-            send({ name: 'background', to: to === 'light' || to === 'dark' ? to : 'theme' });
-          }}
-          data-model-background
-        >
-          <option value="theme">{t('model3d.backgroundTheme')}</option>
-          <option value="light">{t('model3d.backgroundLight')}</option>
-          <option value="dark">{t('model3d.backgroundDark')}</option>
-        </select>
-        <select
-          class="h-6 rounded-xs border border-line-strong surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
-          aria-label={t('model3d.units')}
-          title={facts && facts.metersPerUnit === null ? t('model3d.unitsUnknown') : t('model3d.units')}
-          disabled={!facts}
-          bind:value={unit}
-          onchange={() => keepUnit(key, unit)}
-          data-model-units
-        >
-          {#each UNITS as u (u)}
-            <option value={u}>{u === 'file' ? t('model3d.unitsFile') : u}</option>
-          {/each}
-        </select>
-        <span class="flex-1"></span>
-        {#if facts && facts.noted > 0}
-          <button
-            type="button"
-            class={cn(
-              'flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption text-attention hover:bg-hover',
-              view.notes && 'bg-hover',
-            )}
-            aria-pressed={view.notes}
-            onclick={() => send({ name: 'notes', show: !view.notes })}
-            data-model-notes={facts.noted}
-          >
-            <TriangleAlert class="size-3.5" />
-            {facts.noted === 1 ? t('model3d.notedOne') : t('model3d.noted', { count: facts.noted })}
-          </button>
-        {/if}
-      </div>
-      <div class="relative min-h-0 flex-1 surface-card">
-        {#if available}
-          <ViewerFrame page="model" {owner} onmessage={(m) => frame.message(m)} {onlease} />
-        {/if}
-        {#if status === 'loading'}
-          <div
-            class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
-            role="status"
-          >
-            <p class="text-base text-muted">{t('frame.loading')}</p>
-          </div>
-        {:else if status === 'failed'}
-          <div
-            class="absolute inset-0 z-sticky grid place-items-center surface-card p-8"
-            data-model-error={error ?? 'render'}
-          >
-            {@render elsewhere(errorText(error))}
-          </div>
-        {/if}
-      </div>
-      <footer
-        class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
-        data-model-facts
-      >
-        {#if facts}
-          {#if facts.triangles > 0}
-            <span data-model-triangles={facts.triangles}>
-              {t('model3d.triangles', { count: facts.triangles.toLocaleString('en') })}
-            </span>
-            <span>·</span>
-          {/if}
-          {#if facts.points > 0}
-            <span>{t('model3d.points', { count: facts.points.toLocaleString('en') })}</span><span>·</span>
-          {/if}
-          <span>{t('model3d.vertices', { count: facts.vertices.toLocaleString('en') })}</span>
-          <span>·</span>
-          <span data-model-size title={t('model3d.size')}>
-            {formatSize(facts.size, facts.metersPerUnit, unit)}
-          </span>
-          {#if view.grid && facts.grid > 0}
-            <span>·</span>
-            <span>
-              {t('model3d.gridStep', { step: formatLength(facts.grid, facts.metersPerUnit, unit) })}
-            </span>
-          {/if}
-          {#if facts.dropped > 0}
-            <span>·</span>
-            <span class="text-attention" data-model-dropped={facts.dropped}>
-              {t('model3d.dropped', { count: facts.dropped.toLocaleString('en') })}
-            </span>
-          {/if}
-        {/if}
-        <span class="flex-1"></span>
-        {#if textual && !hasSource('model', name)}
-          <button
-            type="button"
-            class="rounded-xs px-1 hover:bg-hover hover:text-fg"
-            onclick={() => openFile(target, stat, { mode: 'edit', keep: true })}
-          >
-            {t('files.openAsText')}
-          </button>
-          <span>·</span>
-        {/if}
-        <span>{formatBytes(stat.size)}</span>
-        {#if facts}
-          <span>·</span>
-          <span data-model-format>{facts.format.toUpperCase()}</span>
-        {/if}
-      </footer>
-    {/if}
-  </div>
-{/if}
+    <ViewerNote
+      {notes}
+      action={facts && facts.noted > 0
+        ? { label: t('model3d.listNoted'), onclick: () => send({ name: 'notes', show: !view.notes }) }
+        : null}
+    />
+  {/if}
+</div>

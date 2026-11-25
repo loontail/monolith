@@ -1,19 +1,23 @@
 <script lang="ts">
-  // Fonts (W5-05; ide-program §2.10): the facts come from Rust (names, licence, axes, character
-  // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes
-  // come through `monolith-fs`. The font is used inside this view only.
-  import { onMount } from 'svelte';
-  import { formatBytes } from '$lib/chat/composer';
+  // Fonts (W5-05; files-editor.md 2.11): the facts come from Rust (names, licence, axes, character
+  // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes come
+  // through `monolith-fs`. The font is used inside this view only. The bar: the sample text, its size
+  // and the characters. Family, style, version and glyphs go to the file popover. A new version on
+  // disk is loaded again.
+  import { Button, ErrorState, IconButton, Input, LoadingState, Menu, Slider } from '$lib/components/ui';
+  import { Grid2x2 } from '$lib/components/ui/icons';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
-  import { characters, covers } from '$lib/workspace/previewData';
-  import PreviewNotes from './PreviewNotes.svelte';
+  import { characters, covers, noteKey } from '$lib/workspace/previewData';
+  import BarGap from './BarGap.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
+  import ViewerBar from './ViewerBar.svelte';
+  import ViewerNote from './ViewerNote.svelte';
 
   let props: ViewerProps = $props();
-  let { root, target, stat } = $derived(props);
+  let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
   const SIZES = [14, 20, 28, 40, 64];
   const STEP = 480;
@@ -23,6 +27,9 @@
   let loaded = $state<'loading' | 'ok' | 'refused'>('loading');
   let face = $derived(font?.faces[0] ?? null);
   let sample = $state('');
+  /** One size, or every one of SIZES ('all'). */
+  let size = $state('all');
+  let showChars = $state(true);
   let limit = $state(STEP);
   let values = $state<Record<string, number>>({});
   /** A family name of this view's own: nothing else in the page uses it. */
@@ -35,6 +42,7 @@
       .map(([tag, v]) => `"${tag}" ${v}`)
       .join(', ') || undefined,
   );
+  let sizes = $derived(size === 'all' ? SIZES : [Number(size)]);
 
   interface Axis {
     tag: string;
@@ -50,37 +58,52 @@
     ),
   );
 
-  async function facing(): Promise<void> {
-    try {
-      const r = await workspace.previewFont(root.id, target.path);
-      if (r.status !== 'ok') {
-        problem = r.error.code ?? 'other';
-        return;
-      }
-      font = r.data as FontPreview;
-      const first = font.faces[0];
-      if (!first) return;
-      sample = covers(first.ranges, 'АБВабв')
-        ? t('preview.font.sampleCyrillic')
-        : covers(first.ranges, 'ABCabc')
-          ? t('preview.font.sample')
-          : characters(first.ranges, 24).join('');
-      values = Object.fromEntries(axes.map((a) => [a.tag, a.value]));
-    } catch {
-      problem = 'other';
-    }
-  }
+  // The facts, again for each version.
+  $effect(() => {
+    const { id } = root;
+    const { path } = target;
+    void stat.version.tag;
+    let alive = true;
+    void workspace
+      .previewFont(id, path)
+      .then((r) => {
+        if (!alive) return;
+        if (r.status !== 'ok') {
+          problem = r.error.code ?? 'other';
+          return;
+        }
+        problem = null;
+        const had = font !== null;
+        font = r.data as FontPreview;
+        const first = font.faces[0];
+        if (!first || had) return;
+        sample = covers(first.ranges, 'АБВабв')
+          ? t('preview.font.sampleCyrillic')
+          : covers(first.ranges, 'ABCabc')
+            ? t('preview.font.sample')
+            : characters(first.ranges, 24).join('');
+        values = Object.fromEntries(axes.map((a) => [a.tag, a.value]));
+      })
+      .catch(() => {
+        if (alive) problem = 'other';
+      });
+    return () => {
+      alive = false;
+    };
+  });
 
-  onMount(() => {
-    void facing();
+  // The glyphs, again for each version (the address carries it, so the loader reads the file anew).
+  $effect(() => {
     const url = fileUrl(root, target.path);
+    const tag = stat.version.tag;
     if (!url) {
       loaded = 'refused';
       return;
     }
     let added: FontFace | null = null;
     let alive = true;
-    const ff = new FontFace(family, `url("${url}")`, { weight: '1 1000' });
+    const source = url.startsWith('http') ? `${url}?v=${encodeURIComponent(tag)}` : url;
+    const ff = new FontFace(family, `url("${source}")`, { weight: '1 1000' });
     ff.load()
       .then((f) => {
         if (!alive) return;
@@ -97,10 +120,25 @@
     };
   });
 
-  let facts = $derived.by(() => {
+  $effect(() => {
+    if (!face) return onfacts?.([]);
+    const style = [
+      t('preview.font.weight', { n: face.weight }),
+      ...(face.italic ? [t('preview.font.italic')] : []),
+      ...(face.monospaced ? [t('preview.font.monospaced')] : []),
+      ...(face.axes.length > 0 ? [t('preview.font.variable')] : []),
+    ].join(', ');
+    onfacts?.([
+      ...(face.family ? [{ key: 'viewer.fact.family' as const, value: face.family }] : []),
+      { key: 'viewer.fact.style', value: style },
+      ...(face.version ? [{ key: 'viewer.fact.version' as const, value: face.version }] : []),
+      { key: 'viewer.fact.glyphs', value: face.glyphs.toLocaleString() },
+    ]);
+  });
+
+  let details = $derived.by(() => {
     if (!face) return [];
     const rows: [string, string | null | undefined][] = [
-      [t('preview.font.version'), face.version],
       [t('preview.font.designer'), face.designer],
       [t('preview.font.manufacturer'), face.manufacturer],
       [t('preview.font.copyright'), face.copyright],
@@ -112,120 +150,138 @@
     ];
     return rows.filter((r): r is [string, string] => !!r[1]);
   });
+
+  const codePoint = (ch: string) =>
+    `U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 </script>
 
 {#if problem}
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-font-viewer={font ? loaded : 'loading'}>
-    <div class="min-h-0 flex-1 overflow-auto">
-      {#if !font || !face}
-        <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
-      {:else}
-        <div class="mx-auto max-w-[920px] px-8 py-6">
-          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 class="text-page text-fg">
-              {face.fullName ?? face.family ?? target.path.split('/').pop()}
-            </h2>
-            <p class="text-label text-faint">
-              {t('preview.font.weight', { n: face.weight })}
-              {#if face.italic}· {t('preview.font.italic')}{/if}
-              {#if face.monospaced}· {t('preview.font.monospaced')}{/if}
-              {#if face.axes.length > 0}· {t('preview.font.variable')}{/if}
-            </p>
-          </div>
-          {#if loaded === 'refused'}
-            <p class="mt-3 text-base text-attention" role="status">{t('preview.font.refused')}</p>
-          {:else if loaded === 'loading'}
-            <p class="mt-3 text-base text-faint">{t('preview.font.loading')}</p>
-          {:else}
-            <input
-              type="text"
-              class="mt-4 h-8 w-full rounded-sm border border-line-strong bg-transparent px-2.5 text-base text-fg outline-none focus:border-fg"
-              aria-label={t('preview.font.sampleLabel')}
-              maxlength="200"
-              bind:value={sample}
-            />
-            {#each axes.filter((a) => a.tag in values) as axis (axis.tag)}
-              <label class="mt-2 flex items-center gap-3 text-caption text-faint">
-                <span class="w-12 font-mono">{axis.tag}</span>
-                <input
-                  type="range"
-                  class="flex-1"
-                  min={axis.min}
-                  max={axis.max}
-                  step={(axis.max - axis.min) / 100 || 1}
-                  bind:value={values[axis.tag]}
-                />
-                <span class="w-12 text-right tabular-nums">{Math.round(values[axis.tag])}</span>
-              </label>
-            {/each}
-            <div class="mt-4 space-y-3 overflow-hidden" data-font-sample>
-              {#each SIZES as size (size)}
-                <div class="flex items-baseline gap-4">
-                  <span class="w-8 shrink-0 text-right text-caption text-faint tabular-nums">{size}</span>
-                  <span
-                    class="truncate text-fg"
-                    style:font-family={`"${family}"`}
-                    style:font-size="{size}px"
-                    style:font-weight="400"
-                    style:font-variation-settings={variation}
-                    style:line-height="1.35"
-                  >
-                    {sample}
-                  </span>
+    {#if !font || !face}
+      <LoadingState scale="page" />
+    {:else}
+      <div class="relative min-h-0 flex-1">
+        <div class="absolute inset-0 overflow-auto">
+          <div class="mx-auto max-w-[920px] px-8 pt-6 pb-[72px]">
+            <h2 class="text-page text-fg">{face.fullName ?? face.family ?? target.path.split('/').pop()}</h2>
+            {#if loaded === 'refused'}
+              <ErrorState text={t('preview.font.refused')} />
+            {:else if loaded === 'loading'}
+              <LoadingState text={t('preview.font.loading')} />
+            {:else}
+              {#each axes.filter((a) => a.tag in values) as axis (axis.tag)}
+                <div class="mt-3 flex items-center gap-3 text-label text-muted">
+                  <span class="w-12 font-mono">{axis.tag}</span>
+                  <Slider
+                    class="flex-1"
+                    label={axis.tag}
+                    min={axis.min}
+                    max={axis.max}
+                    step={(axis.max - axis.min) / 100 || 1}
+                    bind:value={values[axis.tag]}
+                  />
+                  <span class="w-12 text-right tabular-nums">{Math.round(values[axis.tag] ?? 0)}</span>
                 </div>
               {/each}
-            </div>
-            {#if chars.length > 0}
-              <h3 class="mt-7 mb-2 text-base font-medium text-muted">
-                {t('preview.font.characterMap')}
-              </h3>
-              <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-px" data-font-characters>
-                {#each chars as ch (ch)}
-                  <span
-                    class="grid h-11 place-items-center rounded-xs text-page text-nav hover:bg-hover"
-                    style:font-family={`"${family}"`}
-                    style:font-variation-settings={variation}
-                    title={`U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`}
-                  >
-                    {ch}
-                  </span>
+              <div class="mt-5 space-y-3 overflow-hidden" data-font-sample>
+                {#each sizes as px (px)}
+                  <div class="flex items-baseline gap-4">
+                    <span class="w-8 shrink-0 text-right text-label text-faint tabular-nums">{px}</span>
+                    <span
+                      class="truncate text-fg"
+                      style:font-family={`"${family}"`}
+                      style:font-size="{px}px"
+                      style:font-weight="400"
+                      style:font-variation-settings={variation}
+                      style:line-height="1.35"
+                    >
+                      {sample}
+                    </span>
+                  </div>
                 {/each}
               </div>
-              {#if chars.length >= limit}
-                <button
-                  type="button"
-                  class="mt-3 text-label text-muted hover:text-fg"
-                  onclick={() => (limit += STEP)}
-                >
-                  {t('preview.font.more')}
-                </button>
+              {#if showChars && chars.length > 0}
+                <h3 class="mt-7 mb-2 text-base font-semibold text-muted">{t('preview.font.characterMap')}</h3>
+                <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-px" data-font-characters>
+                  {#each chars as ch (ch)}
+                    <span
+                      class="grid h-11 place-items-center rounded-xs text-page text-nav over:bg-hover"
+                      style:font-family={`"${family}"`}
+                      style:font-variation-settings={variation}
+                      title={codePoint(ch)}
+                    >
+                      {ch}
+                    </span>
+                  {/each}
+                </div>
+                {#if chars.length >= limit}
+                  <span class="mt-3 block">
+                    <Button size="sm" variant="ghost" onclick={() => (limit += STEP)}>
+                      {t('preview.font.more')}
+                    </Button>
+                  </span>
+                {/if}
               {/if}
             {/if}
-          {/if}
-          <h3 class="mt-7 mb-2 text-base font-medium text-muted">{t('preview.font.details')}</h3>
-          <dl class="grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-base">
-            {#each facts as [name, value] (name)}
-              <dt class="text-faint">{name}</dt>
-              <dd class="break-words whitespace-pre-wrap text-nav select-text">{value}</dd>
-            {/each}
-          </dl>
+            {#if details.length > 0}
+              <h3 class="mt-7 mb-2 text-base font-semibold text-muted">{t('preview.font.details')}</h3>
+              <dl class="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-base">
+                {#each details as [name, value] (name)}
+                  <dt class="text-faint">{name}</dt>
+                  <dd class="wrap-anywhere whitespace-pre-wrap text-nav select-text">{value}</dd>
+                {/each}
+              </dl>
+            {/if}
+          </div>
         </div>
-      {/if}
-    </div>
-    <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
-    >
-      {#if font && face}
-        <span>{t('preview.font.glyphs', { count: face.glyphs.toLocaleString() })}</span>
-        <span aria-hidden="true">·</span>
-        <span>{t('preview.font.characters', { count: face.characters.toLocaleString() })}</span>
-        <PreviewNotes notes={font.notes} />
-      {/if}
-      <span class="flex-1"></span>
-      <span>{formatBytes(stat.size)}</span>
-      {#if font}<span aria-hidden="true">·</span><span>{font.format}</span>{/if}
-    </footer>
+        {#if loaded === 'ok'}
+          <ViewerBar label={t('viewer.bar.font')}>
+            <Input
+              size="xs"
+              class="w-64"
+              maxlength={200}
+              aria-label={t('preview.font.sampleLabel')}
+              bind:value={sample}
+            />
+            <Menu.Root kind="pick">
+              <Menu.Trigger>
+                {#snippet child({ props: trigger })}
+                  <Button
+                    {...trigger}
+                    size="sm"
+                    variant="ghost"
+                    aria-label={t('viewer.bar.size')}
+                    data-font-size
+                  >
+                    {size === 'all' ? t('viewer.bar.allSizes') : `${size} px`}
+                  </Button>
+                {/snippet}
+              </Menu.Trigger>
+              <Menu.Content side="top" label={t('viewer.bar.size')}>
+                <Menu.Picks value={size} onchange={(v) => (size = v)}>
+                  <Menu.Pick value="all">{t('viewer.bar.allSizes')}</Menu.Pick>
+                  {#each SIZES as px (px)}
+                    <Menu.Pick value={String(px)}>{px} px</Menu.Pick>
+                  {/each}
+                </Menu.Picks>
+              </Menu.Content>
+            </Menu.Root>
+            <BarGap />
+            <IconButton
+              size="sm"
+              icon={Grid2x2}
+              label={t('preview.font.characterMap')}
+              active={showChars}
+              onclick={() => (showChars = !showChars)}
+            />
+          </ViewerBar>
+        {/if}
+      </div>
+    {/if}
+    <ViewerNote
+      notes={(font?.notes ?? []).map((n) => ({ id: n.code, text: t(noteKey(n), { count: n.count }) }))}
+    />
   </div>
 {/if}

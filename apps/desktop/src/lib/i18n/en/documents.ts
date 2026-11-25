@@ -105,6 +105,7 @@ export const documents = area(
       'LibreOffice converts a copy to PDF, with macros and links off. The file itself is not touched.',
     'preview.office.working': 'LibreOffice is converting a copy…',
     'preview.office.back': 'Back to the outline',
+    'preview.office.pages': 'Pages drawn by LibreOffice from a copy',
     'preview.office.notInstalled': 'LibreOffice is not installed, so the pages cannot be shown here.',
     'preview.office.old': 'An older format. Its own app or LibreOffice can show it.',
     'preview.office.failed': 'LibreOffice could not convert this file.',
