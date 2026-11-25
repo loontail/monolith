@@ -1,4 +1,4 @@
-//! The attachment index (roadmap W2-09; migration `0003_w2-09_attachments.sql`): which
+//! The attachment index (roadmap W2-09; table `0003_w2-09_attachments.sql`): which
 //! images each chat carried and what of them is still on disk. The files themselves are
 //! written and removed by `monolith_adapter_claude::attachments`; this index drives the
 //! per-chat cap (the eviction order needs origin, age and sizes) and retention.

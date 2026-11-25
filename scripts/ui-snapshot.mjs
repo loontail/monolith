@@ -72,6 +72,38 @@ const openSettings = async (page, section) => {
   if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
   await pause(page);
 };
+/** AI-4: the rows "Window" and "Notify when" of Settings › General. */
+const showLifetimeRows = async (page) => {
+  await openSettings(page, 'General');
+  await page.locator('[data-settings-group="notify"]').scrollIntoViewIfNeeded();
+  await pause(page, 400);
+};
+/** AI-4: what the core sends for a quit (chats of the mock world with a reason each). */
+const askQuit = async (page, sessions) => {
+  await page.evaluate((given) => {
+    const of = (sessionId, title, ...busy) => ({ sessionId, title, busy });
+    window.__monolithDevLifetime.quit(
+      given ?? [
+        of('m1', 'Map the session runtime', 'turn'),
+        of('mr1', 'Keep the dev server up', 'background', 'schedule'),
+        of('m2', '', 'card'),
+        of('mx', 'Nightly audit', 'schedule'),
+      ],
+    );
+  }, sessions);
+  await page.locator('[data-quit]').waitFor({ timeout: 10_000 });
+  await pause(page, 400);
+};
+/** AI-4: a file with an edit that no save takes (flag `write-fails`). */
+const dirtyFile = async (page) => {
+  await pause(page, 600);
+  await openFiles(page);
+  await page.locator('[data-file-row="crates/monolith-pty/src/lib.rs"]').dblclick();
+  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-editor-pane] .cm-content').click();
+  await page.keyboard.type('// edited');
+  await pause(page, 1600);
+};
 /** Settings › Accounts › <account> › Extensions (W4-06). */
 const openLibrary = async (page, account = 'Work') => {
   await openSettings(page, 'Accounts');
@@ -1578,22 +1610,61 @@ const SCENARIOS = {
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 
   // Attention (W3-11, docs/design/attention.md): the status bar with the accounts' limits and
-  // sign-in expiry, running work, the policy badge and "CLI updated · re-verify"; an account's
-  // popover; the CLI note; Settings › Notifications.
-  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy,cli-updated', (page) => pause(page, 900)),
+  // sign-in expiry, running work, the policy badge and the CLI version; an account's popover.
+  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy', (page) => pause(page, 900)),
   'status-bar-account': mock('demo,open:m1,login-urgent', async (page) => {
     await pause(page, 700);
     await page.locator('footer [data-status-account="mockhome"]').click();
     await pause(page);
   }),
-  'status-bar-cli': mock('demo,open:m1,cli-updated', async (page) => {
-    await pause(page, 700);
-    await page.locator('footer [data-status-cli]').click();
-    await pause(page);
+
+  // AI-4 (ADR 0027, docs/design/attention.md): "Window" and "Notify when" in Settings with what
+  // Windows says, a limit's notice, the tray's Inbox, the palette's Quit, and the quit dialog with
+  // chats, with a file that cannot be saved, and with both.
+  'settings-window': mock('demo,autostart-on', (page) => showLifetimeRows(page)),
+  'settings-window-blocked': mock('demo,autostart-blocked,notify-off', (page) => showLifetimeRows(page)),
+  'settings-window-refused': mock('demo,autostart-refused,notify-unsupported', async (page) => {
+    await showLifetimeRows(page);
+    await page.locator('[data-setting="open-with-windows"] [role="switch"]').click();
+    await pause(page, 300);
   }),
-  'settings-notifications': mock('demo', async (page) => {
-    await openSettings(page, 'Notifications');
+  'settings-window-light': mock('demo,autostart-blocked,notify-off', async (page) => {
+    await setTheme(page, 'light');
+    await showLifetimeRows(page);
+  }),
+  'limit-notice': mock('demo,open:m1', async (page) => {
+    await page.waitForFunction(() => window.__monolithDevAttention?.state);
+    await pause(page, 700);
+    await page.evaluate(() => {
+      window.__monolithDevAttention.limitReset('Work');
+      window.__monolithDevAttention.limitReset('Work', 'Opus');
+    });
+    await pause(page, 300);
+  }),
+  'tray-inbox': mock('demo,open:m1,card-permission', async (page) => {
+    await page.waitForFunction(() => window.__monolithDevAttention?.state);
+    await pause(page, 900);
+    await page.evaluate(() => window.__monolithDevAttention.openInbox());
     await pause(page, 400);
+  }),
+  'palette-quit': mock('demo', async (page) => openPalette(page, 'quit')),
+  quit: mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await pause(page, 900);
+    await askQuit(page);
+  }),
+  'quit-light': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await setTheme(page, 'light');
+    await askQuit(page);
+  }),
+  'quit-files': mock('demo,open:m1,write-fails', async (page) => {
+    await dirtyFile(page);
+    await askQuit(page, []);
+  }),
+  'quit-both': mock('demo,act,run,attach:mr1,open:m1,write-fails', async (page) => {
+    await dirtyFile(page);
+    await askQuit(page);
+    await page.locator('[data-quit-confirm]').click();
+    await pause(page, 600);
   }),
 
   // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with

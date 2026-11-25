@@ -65,7 +65,17 @@ The session keeps the fingerprint of its generated runtime folder and re-checks 
 
 ## Exit
 
-Quitting (brief §6.6, finding 13): closing the main window or quitting while a session runs (starting, working, blocked or idle) is prevented, and one app event `quit-requested` (`QuitRequested { sessions: RunningSession[] }`, a typed tauri-specta event in `events.quitRequested`) goes to the UI. `app_quit(stopSessions)` answers it: `true` interrupts the chats whose turn runs (the user's choice in the dialog), closes every chat's stdin at once, waits up to 2.5 s in total (`structured::EXIT_GRACE`), ends what is left with the job objects and exits (BT-15); `false` cancels. Without an answer the window stays open. Any other exit (an error, the system shutting down) writes nothing to the chats: their stdin closes at once, then the job objects end what is left after the same grace. No tray yet.
+**Closing the window** (ADR 0027): with "Keep working in the tray" on and its icon really there, the window hides and everything goes on (`tray.rs`; what hides with it and how it comes back: [attention.md](attention.md) "Tray"). Otherwise closing is quitting.
+
+**Quitting** (brief §6.6, finding 13; ADR 0027; `quit.rs`): closing without the tray, Quit in the tray menu and "Quit Monolith" in the palette (`app_quit_request`) end in one app event, `quit-requested` (`QuitRequested { request, sessions: BusySession[] }`, typed, `events.quitRequested`), with the chats that would lose work. The UI answers with `app_quit(request, answer)`: `asking` (its dialog is open), `cancel`, or `quit` with the chats it asked about.
+
+- **Who is listed** (`busy_of`): a chat whose process may not be closed by `CloseFacts::may_close` (chat-structured.md §1), and one that is starting. `busy` says why, the strongest first: `card`, `turn` (also while starting), `background`, `watcher`, `schedule`, `cli` (it works, or an answer of it is on its way). A process that only waits for the next message is not listed, nor one that is ending already.
+- **The UI** (`lib/quit/`) first saves what saves itself (autosave, `files.flushForQuit`, at most 2 s). With no chat listed and nothing unsaved it answers `quit` at once: a quiet quit asks nothing and shows nothing (from the tray the window stays hidden). Otherwise `QuitDialog` lists the chats with their reason ("Works", "Needs you", the command, "Schedule 20:15") and the files no save holds, with why ("Not saved", "Changed on disk", "Deleted on disk", ...), and says `asking`. A command in it is an agent's own words and shows through `VisibleText`. The window comes forward before that, when the last `attention_state` or the list already says that there is something to ask. While the dialog is open no file saves itself (`files.holdAutosave`); a save that ends by itself and leaves nothing to ask lets the quit go on.
+- **The answer** `quit { stop }`: from then on nothing starts (`Runtime::set_ending`: launches, sign-ins, checks and sends are refused with `quitting`). A chat that works by now and is not in `stop` is asked about first: nothing ended, the result is `ask` with the next list. Else the chats whose turn runs are interrupted (the user's choice in the dialog), every chat's stdin closes at once, the job objects end what is left after 2.5 s in total (`structured::EXIT_GRACE`) and the app exits (BT-15, result `ends`); with nothing busy the window hides first. `cancel` and `asking` send nothing. "Save and quit" saves the listed files before it answers (a running save is waited for; 8 s in all); one that cannot be saved (a conflict is never decided here) keeps the app open, and "Don't save" ends it without them: nothing is written after it. Nothing is stopped or written before a click, and Cancel works also while files are being saved.
+- **The end** (`quit::leave`, also of an exit that is not the user's): nothing brings the window back, the tray icon goes, and the lock file says `ending`, so a second start waits for the end and takes the place (`instance.rs`).
+- **No word in 3 s** (the page does not react): the app exits only when nothing was busy or unsaved and nothing is now; otherwise the window is shown and a dialog of the system's own asks (`ask_outside`; the user's click there ends the app like any other exit, nothing is written to a chat). A later request, or anything the page says about it, ends the wait, so a window that the user hides while the dialog is open stays hidden.
+
+Any other exit (an error, the system shutting down) writes nothing to the chats: their stdin closes at once, then the job objects end what is left after the same grace. The tray icon and Monolith's notifications go when the app ends.
 
 ## Profiles and sign-in
 
@@ -117,11 +127,13 @@ All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `Co
 | `project_trust_accept` | `projectId`, `fingerprint` | `TrustStatus` | `trustChanged`, `projectApiKeyHelper` |
 | `interactions_open` | `sessionId?` | `InteractionRequest[]` | the Inbox when `null` |
 | `interaction_answer` | `requestId`, `answer: InteractionAnswer` | | `optionId: null` = deny with `message` |
-| `app_quit` | `stopSessions` | | the answer to `quit-requested` |
+| `app_quit_request` | | | "Quit Monolith" of the palette: as Quit in the tray menu |
+| `app_quit` | `request`, `answer: asking \| cancel \| quit { stop: SessionId[] }` | `QuitOutcome`: `noted`, `ends`, `ask { request, sessions }` | the answer to `quit-requested` |
 
-App event: `quit-requested` (`QuitRequested { sessions: RunningSession { sessionId, title, status }[] }`).
+App event: `quit-requested` (`QuitRequested { request, sessions: BusySession { sessionId, title, busy: ("card" \| "turn" \| "background" \| "watcher" \| "schedule" \| "cli")[] }[] }`).
 
 Existing commands stay: `list_profiles` (raw `Profile[]`) and `list_sessions` (sidebar rows from the store). Terminal output never uses JSON number arrays or `emit`; the timeline uses one channel per session.
+
 ## Native files
 
 `monolith.exe` needs `conpty.dll`, `x64\OpenConsole.exe` and `arm64\OpenConsole.exe` next to it (the terminals' pseudo console, ADR 0002). `scripts\prepare-native.ps1` (the `beforeDevCommand` of `pnpm dev`) takes the ConPTY files only from the cache that `scripts\fetch-conpty.ps1` verifies on every run (pins in `scripts\lib\ConptyPins.psm1`: SHA-256 and Microsoft Authenticode; the cache also holds the pinned `win-arm64\conpty.dll`) and copies them next to the dev build, hashing every copy again. The installer build (`pnpm build` = `tauri build --config src-tauri/tauri.bundle.conf.json`) stages them with `-Release -Bundle` as `bundle.resources` for the target (`TAURI_ENV_TARGET_TRIPLE`): an arm64 bundle gets the arm64 `conpty.dll`, and its PE machine is checked; any mismatch fails. The per-user installer installs to `%LOCALAPPDATA%\Programs\Monolith` (`windows\installer-hooks.nsh`), never into the data root. Plain `cargo run -p monolith-desktop` needs one `prepare-native.ps1` run first; without the files the app runs with the inbox ConPTY and says so.
@@ -132,13 +144,13 @@ The main webview turns WebView2's browser accelerator keys off (Ctrl+F, Ctrl+P, 
 
 ## Startup order
 
-The WebView2 environment (`webview_env.rs`); the single-instance lock `<MONOLITH_HOME>\instance.lock` (a second instance focuses the first one's window and exits before it touches anything; finding 3); folders and logging, the protected DACL, the stale-runtime sweep (`lib.rs`); then (`runtime.rs`) cards left open are expired, sessions stored as running are marked exited, the archive pass (TODO), the identity salt, the bridge. Sessions can start only after that.
+The WebView2 environment (`webview_env.rs`); the single-instance lock `<MONOLITH_HOME>\instance.lock` (a second instance asks the first one to show its window and exits before it touches anything, or, when the first one is ending, waits for the end and is the instance then; finding 3) and the event it asks with (`instance.rs`, ADR 0027); folders and logging, the protected DACL, the stale-runtime sweep (`lib.rs`); then (`runtime.rs`) cards left open are expired, sessions stored as running are marked exited, the archive pass (TODO), the identity salt, the bridge. Sessions can start only after that.
 
 ## Deferred and stubbed
 
 - The archive pass (brief §5.6, at startup, after each exit, every 15 minutes) is not implemented; startup logs it as a TODO.
 - The integrations-off switch (§9.8) and the merged `allowedHttpHookUrls` check (B2 CLN-52) are not wired.
-- Background sessions (S9): `breakaway_ok` is off and runtime folders are removed on exit even if a session moved to the background. No tray (brief §6.6 "minimize to the tray while working").
+- Background sessions (S9): `breakaway_ok` is off and runtime folders are removed on exit even if a session moved to the background.
 - The per-profile env allowlist editor is not done.
 - Store gaps: the sign-in state, expiry, the pending identity fingerprint and the removed mark live in the settings table (`profile.state.<id>`), the salt in `identity.salt`; there are no store columns yet. A removed profile with sessions keeps its row (pin cleared). "Delete profile data" (§5.4) is not implemented.
 - The single-instance lock covers one data root; two data roots (`MONOLITH_HOME`) are two instances by design.

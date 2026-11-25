@@ -22,7 +22,8 @@ export type RuntimeNamespace =
   | 'usage'
   | 'extensions'
   | 'permissions'
-  | 'attention';
+  | 'attention'
+  | 'lifetime';
 export type RuntimeParts = { [K in RuntimeNamespace]?: Partial<Runtime[K]> };
 
 export interface MockArea {
