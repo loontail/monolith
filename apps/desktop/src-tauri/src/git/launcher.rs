@@ -71,6 +71,7 @@ impl Launcher for JobLauncher {
         let mut config = PipeConfig::new(spec.program.clone(), args, env, spec.cwd.clone());
         config.below_normal = spec.background;
         config.job = !spec.background;
+        config.silent_breakaway = spec.breakaway;
         config.quiet = true;
         let child = PipeChild::spawn(&config).map_err(|e| io::Error::other(e.to_string()))?;
         let _own = Own::new(child.pid());
@@ -279,6 +280,7 @@ mod tests {
                 env: std::env::vars().collect(),
                 cwd: tmp.path().to_path_buf(),
                 background,
+                breakaway: false,
             };
             let proc = JobLauncher.spawn(&spec).unwrap();
             assert_eq!(proc.left_running(), if background { None } else { Some(true) });
@@ -294,6 +296,7 @@ mod tests {
             env: Vec::new(),
             cwd: PathBuf::from(r"C:\Windows"),
             background: false,
+            breakaway: false,
         };
         let err = JobLauncher.spawn(&spec).err().unwrap();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
