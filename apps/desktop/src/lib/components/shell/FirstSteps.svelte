@@ -13,7 +13,10 @@
 
   const t = i18n.t;
 
-  /** The vendor's page about installing and updating the program. */
+  /**
+   * The vendor's page about installing and updating the program (the core's `programs.rs` names the
+   * same). Monolith's browser refuses the AI vendors' hosts, so only the system browser is offered.
+   */
   const SETUP = 'https://code.claude.com/docs/en/setup';
   const PROGRAM = 'Claude Code';
 
@@ -27,14 +30,23 @@
     readonly action: { label: string; primary: boolean; busy?: boolean; run: () => void };
   }
 
-  /** What is wrong with the program; null while nothing is known to be. */
+  /**
+   * What is wrong with the program, read as Settings › About reads it (`programs.rs`): the install
+   * the launches would take, else the first one new enough that they could not start, else the first
+   * one with a version, which is too old. Null while nothing is known to be wrong.
+   */
   let program = $derived.by((): { text: string; old: boolean } | null => {
     const info = cli.info;
-    if (!info || info.meetsGate) return null;
-    const found = info.candidates.find((candidate) => candidate.version)?.version ?? info.version;
-    if (found) return { text: t('shell.first.old', { version: found, required: info.gate }), old: true };
-    if (info.candidates.length === 0) return { text: t('shell.first.program'), old: false };
-    return { text: t('shell.first.broken', { problem: info.problem ?? '' }), old: false };
+    if (!info || (info.meetsGate && info.selected !== null)) return null;
+    const { candidates } = info;
+    const found =
+      candidates.find((c) => c.meetsGate) ?? candidates.find((c) => c.version !== null) ?? candidates[0];
+    if (found && !found.meetsGate && found.version !== null)
+      return { text: t('shell.first.old', { version: found.version, required: info.gate }), old: true };
+    // "Not installed" says itself; any other reason, also a search that could not run, is said.
+    const reason = info.problemCode === 'noInstallation' ? null : info.problem;
+    if (!found && reason === null) return { text: t('shell.first.program'), old: false };
+    return { text: t('shell.first.broken', { problem: reason ?? info.problem ?? '' }), old: false };
   });
 
   let steps = $derived.by((): Step[] => [
@@ -46,7 +58,7 @@
       action: {
         label: program?.old ? t('settings.about.update') : t('settings.about.install'),
         primary: false,
-        run: () => links.request(SETUP),
+        run: () => links.request(SETUP, { pane: false }),
       },
     },
     {

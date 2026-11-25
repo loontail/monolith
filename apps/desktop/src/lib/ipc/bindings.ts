@@ -2046,6 +2046,11 @@ export type CliInfo_Deserialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem?: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode?: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Deserialize[],
 	/**  A debug-build executable override is active (fake-claude). */
@@ -2068,6 +2073,11 @@ export type CliInfo_Serialize = {
 	meetsGate: boolean,
 	/**  Why no install is usable. */
 	problem: string | null,
+	/**
+	 *  The code of `problem`: `noInstallation`, `belowGate`, another of the adapter's error codes, or
+	 *  `detectionFailed` when the search itself could not run.
+	 */
+	problemCode: string | null,
 	/**  Every install found, in detection order (path, version, source, gate result). */
 	candidates: InstallCandidate_Serialize[],
 	/**  A debug-build executable override is active (fake-claude). */

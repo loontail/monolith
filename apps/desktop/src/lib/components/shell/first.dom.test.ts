@@ -15,14 +15,24 @@ const CLI: CliInfo = {
   gate: '2.1.330',
   meetsGate: true,
   problem: null,
+  problemCode: null,
   candidates: [],
   overrideActive: false,
   thinkingDisplay: true,
   verifiedVersion: '2.1.331',
 };
-const MISSING: CliInfo = { ...CLI, selected: null, version: null, meetsGate: false, problem: 'none' };
+const MISSING: CliInfo = {
+  ...CLI,
+  selected: null,
+  version: null,
+  meetsGate: false,
+  problem: 'No claude.exe was found on PATH or in the default install folders.',
+  problemCode: 'noInstallation',
+};
 const OLD: CliInfo = {
   ...MISSING,
+  problem: 'The installed version is below the gate.',
+  problemCode: 'belowGate',
   candidates: [{ path: 'C:\\x\\claude.exe', version: '2.1.200', source: 'PATH', meetsGate: false }],
 };
 const view = (label: string, removed = false) =>
@@ -84,6 +94,37 @@ describe('the first steps', () => {
     expect(rows()).toEqual([['program', 'Claude Code 2.1.200, needs 2.1.330 How to update']]);
   });
 
+  it('say why a program that is new enough cannot be used, and a search that could not run', async () => {
+    accounts.views = [view('Work')];
+    app.projects = [project('p1', 'atlas')];
+    program({
+      ...OLD,
+      problem: 'could not read the version: it did not answer within 5 seconds',
+      problemCode: 'versionUnreadable',
+      candidates: [
+        { path: 'C:\\x\\claude.exe', version: '2.1.400', source: 'PATH', meetsGate: true },
+        { path: 'C:\\y\\claude.cmd', version: '2.0.14', source: 'npm (launcher)', meetsGate: false },
+      ],
+    });
+    show(FirstSteps, {});
+    await settle();
+    expect(rows()).toEqual([
+      [
+        'program',
+        'Claude Code cannot be used: could not read the version: it did not answer within 5 seconds How to install',
+      ],
+    ]);
+    program({
+      ...MISSING,
+      problem: 'detection failed: the task was cancelled',
+      problemCode: 'detectionFailed',
+    });
+    await settle();
+    expect(rows()).toEqual([
+      ['program', 'Claude Code cannot be used: detection failed: the task was cancelled How to install'],
+    ]);
+  });
+
   it('are not there while nothing is missing, or while it is not known yet', async () => {
     accounts.views = [view('Work')];
     app.projects = [project('p1', 'atlas')];
@@ -112,7 +153,8 @@ describe('the first steps', () => {
     show(FirstSteps, {});
     await settle();
     await click(button('program'));
-    expect(links.pending?.host).toBe('code.claude.com');
+    // Monolith's browser refuses the vendor's page: only the system browser is offered.
+    expect([links.pending?.host, links.pending?.pane]).toEqual(['code.claude.com', false]);
     await click(button('project'));
     expect(picked).toHaveBeenCalledTimes(1);
     await click(button('account'));
