@@ -99,6 +99,7 @@ describe('the base rules', () => {
 });
 
 describe('a selected row', () => {
+  // `over:` is the primitives' hover.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
     // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
     const lists = components.flatMap(({ path, text }) =>
@@ -112,28 +113,32 @@ describe('a selected row', () => {
           return { path, list: text.slice(from, at) };
         })
         .filter(
-          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('over:bg-hover'),
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
     const tinted = lists.filter(
       ({ list }) =>
-        !list.includes('hover:bg-selected') &&
-        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+        !list.includes('over:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*over:bg-hover/.test(list),
     );
     expect(tinted.map((t) => t.path)).toEqual([]);
   });
 });
 
 describe('a primary button', () => {
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button.
   it('answers the pointer wherever it is drawn', () => {
-    const buttons = components.flatMap(({ path, text }) =>
+    const drawn = components.filter(({ path }) => path !== 'lib/components/ui/Checkbox.svelte');
+    const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
     expect(buttons.length).toBeGreaterThan(10);
-    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    const still = buttons.filter(
+      ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
+    );
     expect(still.map((b) => b.path)).toEqual([]);
   });
 });
