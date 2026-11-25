@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Checks that a production build of the desktop UI carries none of the dev mocks
-// (apps/desktop/src/lib/dev, docs/design/ui-sessions.md "Dev mocks"). The mocks load only
-// behind `import.meta.env.DEV` plus a `?devMocks=` flag; Vite drops that branch from
-// production builds, and this script proves it on the built files.
+// (apps/desktop/src/lib/dev, docs/design/ui-sessions.md "Dev mocks") and not the gallery of
+// primitives (lib/dev/gallery). Both load only behind `import.meta.env.DEV` plus a flag in the
+// address (`?devMocks=`, `?gallery`); Vite drops that branch from production builds, and this
+// script proves it on the built files.
 //
 //   pnpm -C apps/desktop build && node scripts/check-dev-mocks.mjs [<build dir>]
 //
@@ -15,8 +16,16 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const buildDir = process.argv[2] ?? join(root, 'apps', 'desktop', 'build');
 
-/** Strings that exist only in the dev mocks and their fixtures. */
-export const MARKERS = ['installDevMocks', 'devMocks', 'fake-cli', 'mockwork', 'issue-tracker', 'dev mock'];
+/** Strings that exist only in the dev mocks, their fixtures and the gallery of primitives. */
+export const MARKERS = [
+  'installDevMocks',
+  'devMocks',
+  'fake-cli',
+  'mockwork',
+  'issue-tracker',
+  'dev mock',
+  'monolith design gallery',
+];
 
 function files(dir) {
   return readdirSync(dir).flatMap((name) => {

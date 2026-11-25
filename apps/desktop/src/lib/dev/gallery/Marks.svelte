@@ -1,0 +1,108 @@
+<script lang="ts">
+  // DEV ONLY: who is who, and what is going on, on every surface.
+  import {
+    AccountAvatar,
+    BrandMark,
+    CountBadge,
+    HostBadge,
+    ProfileRing,
+    RefPill,
+    StateMark,
+    StatusLetter,
+    type AccountAvatarProps,
+    type FileStatus,
+    type MarkState,
+    type ProfileRingProps,
+    type RefPillProps,
+  } from '$lib/components/ui';
+  import { ACCOUNT_COLORS, AUTHOR_RINGS, hostLetter, RING_COLORS, type HostKind } from '$lib/identity';
+  import { ACCOUNTS, RINGS } from './colors';
+  import Row from './Row.svelte';
+
+  const STATES: readonly MarkState[] = [
+    'working',
+    'needsYou',
+    'result',
+    'done',
+    'failed',
+    'stopped',
+    'available',
+    'off',
+    'none',
+  ];
+  const SURFACES = [
+    { name: 'ground', cls: 'surface-ground' },
+    { name: 'side', cls: 'surface-side' },
+    { name: 'card', cls: 'surface-card' },
+    { name: 'selected', cls: 'bg-selected' },
+  ];
+  const AVATARS: readonly NonNullable<AccountAvatarProps['size']>[] = [16, 18, 20, 22, 26, 28, 34, 44];
+  const RING_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [18, 20, 22, 24, 28, 44];
+  const HOSTS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azureDevops', 'ssh'];
+  const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
+  const REFS: readonly RefPillProps['kind'][] = ['head', 'local', 'worktree', 'remote', 'tag'];
+</script>
+
+<Row name="states">
+  {#each SURFACES as surface (surface.name)}
+    <span class="flex items-center gap-1.5 rounded-sm px-2 py-1.5 {surface.cls}">
+      {#each STATES as state (state)}
+        <StateMark {state} data-measure="mark-{state}" />
+      {/each}
+    </span>
+  {/each}
+</Row>
+<Row name="badge, large">
+  <StateMark state="working" size="badge" data-measure="mark-badge-working" />
+  <StateMark state="needsYou" size="badge" data-measure="mark-badge-dot" />
+  <StateMark state="working" size="lg" data-measure="mark-lg" />
+  <StateMark state="failed" label="Interrupted: Monolith closed during its turn" />
+</Row>
+
+<Row name="accounts">
+  {#each AVATARS as size, i (size)}
+    <AccountAvatar letter="P" color={ACCOUNT_COLORS[i] ?? ACCOUNTS[0]} {size} data-measure="avatar-{size}" />
+  {/each}
+  <AccountAvatar letter="W" color={ACCOUNTS[1]} label="Claude Work" />
+  <AccountAvatar letter="?" color="nonsense" label="A colour that is none" />
+</Row>
+<Row name="Git profiles">
+  {#each RING_SIZES as size, i (size)}
+    <ProfileRing initials="Pe" color={RING_COLORS[i] ?? RINGS[0]} {size} data-measure="ring-{size}" />
+  {/each}
+  <ProfileRing initials="OS" color={RINGS[2]} size={28} label="Open source" />
+  <ProfileRing initials="MW" color={RINGS[3]} size={18} label="Two wide letters" />
+</Row>
+<Row name="authors">
+  {#each AUTHOR_RINGS as color, i (color)}<ProfileRing
+      initials={['Ki', 'An', 'Jo', 'Mi', 'Lu', 'Te', 'Ro', 'Si'][i] ?? '?'}
+      {color}
+    />{/each}
+</Row>
+<Row name="hosts">
+  {#each HOSTS as kind (kind)}<HostBadge letter={hostLetter(kind)} data-measure="host-26" />{/each}
+  <HostBadge letter="G" size={32} label="GitHub" data-measure="host-32" />
+</Row>
+<Row name="Inbox count">
+  <CountBadge value={2} label="2 chats need you" data-measure="count" />
+  <CountBadge value={12} label="12 chats need you" />
+  <CountBadge value={120} label="120 chats need you" />
+  <CountBadge value={0} label="No chat needs you" />
+</Row>
+<Row name="refs">
+  {#each REFS as kind (kind)}<RefPill
+      {kind}
+      name={kind === 'tag' ? 'v0.4.0' : kind}
+      data-measure="ref"
+    />{/each}
+  <RefPill kind="local" name="task/a-branch-with-a-long-name" data-measure="ref-cut" />
+</Row>
+<Row name="Git letters">
+  {#each LETTERS as status (status)}
+    <StatusLetter {status} from={status === 'R' ? 'old.rs' : undefined} to="new.rs" data-measure="status" />
+  {/each}
+</Row>
+<Row name="product mark">
+  <BrandMark />
+  <BrandMark size={46} />
+</Row>
