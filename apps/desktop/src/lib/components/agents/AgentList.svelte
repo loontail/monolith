@@ -101,7 +101,7 @@
                 <KidRow
                   mark={MARK[row.node.state]}
                   title={agentTitle(row.node, t)}
-                  value={kTokens(row.node.tokens)}
+                  value={row.node.stopping ? t('agents.now.stopping') : kTokens(row.node.tokens)}
                   level={Math.min(row.level, DEEPEST)}
                   bars={row.bars.slice(0, DEEPEST - 1)}
                   last={row.last}
@@ -124,6 +124,7 @@
             <ItemRow
               mark="working"
               title={firstLine(node.command)}
+              detail={node.stopping ? t('agents.now.stopping') : undefined}
               selected={marked.has(node.key)}
               onclick={() => onopen(node.key)}
               data-agent-row={node.key}

@@ -273,7 +273,6 @@ describe('one agent', () => {
 describe('"Stop all"', () => {
   it('asks with the list first, writes nothing on Cancel, then stops every one, children first', async () => {
     const { id, item } = await panel();
-    await cleanup();
     show(AgentsStopAll, { context: { projectId: 'p1', chat: item, session: sessions.get(id) ?? null } });
     await settle();
     await click('[data-agents-stop-all]');
@@ -290,5 +289,9 @@ describe('"Stop all"', () => {
     await click('[data-stop-all-confirm]');
     expect(calls).toEqual(['stopTask:a2', 'stopTask:a1', 'stopTask:b1']);
     expect(document.querySelector('[data-stop-all]')).toBeNull();
+    // Each row reads "Stopping…" until its end; the schedule stays as it was.
+    for (const key of ['a1', 'a2', 'b1'])
+      expect(text(`[data-agent-row="${key}"]`), key).toContain('Stopping…');
+    expect(text('[data-agent-row="cron:x"]')).not.toContain('Stopping…');
   });
 });
