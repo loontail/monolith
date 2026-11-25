@@ -23,7 +23,6 @@ function appApi(projects: ProjectItem[] = []): AppApi {
         licenses: false,
       },
     }),
-    listProfiles: async () => ({ status: 'ok', data: [] }),
     listSessions: async () => ({ status: 'ok', data: [] }),
     projectsList: async () => ({ status: 'ok', data: projects }),
   };
@@ -45,7 +44,7 @@ describe('AppStore', () => {
     const fail = async () => {
       throw new TypeError('no IPC');
     };
-    const store = new AppStore({ appInfo: fail, listProfiles: fail, listSessions: fail, projectsList: fail });
+    const store = new AppStore({ appInfo: fail, listSessions: fail, projectsList: fail });
     await store.load();
     expect(store.unreachable).toBe(true);
     expect(store.loaded).toBe(true);
@@ -89,8 +88,8 @@ describe('AppStore', () => {
     const fail = async () => {
       throw new TypeError('no IPC');
     };
-    Object.assign(api, { projectsList: fail, listSessions: fail, listProfiles: fail });
-    for (const reload of ['reloadProjects', 'reloadSessions', 'reloadProfiles'] as const) {
+    Object.assign(api, { projectsList: fail, listSessions: fail });
+    for (const reload of ['reloadProjects', 'reloadSessions'] as const) {
       await store[reload]();
       expect(store.unreachable, reload).toBe(true);
     }

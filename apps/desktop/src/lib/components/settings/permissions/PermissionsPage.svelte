@@ -92,7 +92,7 @@
         <RowState
           label={t('settings.nav.aiAccounts')}
           busy={retrying}
-          failed={accounts.failed}
+          failed={accounts.failed.message}
           onretry={() => void readAccounts()}
         />
       </CardList>

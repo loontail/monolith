@@ -1,119 +1,78 @@
-# Accounts: the account of a chat and continuing in another account
+# Accounts: linking, limits, the chip and the menus
 
-Date: 2026-11-24. Status: W3-04 done (the chip, defaults and rules); W4-09 (continuing in another account) adds its part later.
+Date: 2026-11-25. Status: AS-2 of the redesign (`docs/design/redesign/accounts-settings.md` 2.5, 2.6, 2.10, 2.13, 2.14, 6.3-6.5). "Continue in" (AS-3) adds its part later.
 
-Owned by W3-04 (`docs/research/discovery-2026-11-22/roadmap.md` §4; it names this file) and W4-09 (roadmap §5). Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/accounts.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
+Contract of this area: events, IPC commands, settings keys, dev mocks (`apps/desktop/src/lib/dev/mocks/accounts.ts`, `usage.ts`) and the fake-claude knobs. The spec wins where this file is shorter.
 
-Rules (profiles.md §3.1, hard constraint 5):
-- A chat has one account for its whole life. Changing an open chat's account makes a linked copy (W4-09), always after a dialog.
-- Nothing chooses, sorts or highlights an account by usage, limits, errors or free slots. Limit, error, refusal, toast and Inbox UI never mention another account.
-- An account shows as initials, colour and label together, never colour alone.
+Rules (hard constraint 5, accounts-settings.md 5.6):
+- A chat has one account for its whole life.
+- Nothing chooses, sorts or highlights an account by usage, limits, errors or free slots. Limit, error, refusal, toast and Inbox UI never name another account or offer an account action (c5 tests R1-R5, `apps/desktop/src/lib/accounts/c5.test.ts`).
+- An account shows as letter, colour and label together, never colour alone.
 
-## Events
+## Linking (`apps/desktop/src-tauri/src/link.rs`)
 
-| Kind | Payload | Stored | Notes |
-|---|---|---|---|
-| `other: accountPlan` | `{ plan }` | stored | From the `initialize` response, once per process: `account.subscriptionType` as a plain word (`stream::account_plan`): the word itself, or the plan's display name that 2.1.331 sends (V1: "Claude" and one to three words), in lower case with `_` between the words; anything else is dropped. Nothing else of `account` is read; its e-mail and organization name never reach an event or a log line (runtime test `secrets.rs`). The desktop keeps the plan per profile (`profile.meta.<id>.plan`); the UI does not parse it. |
-| `processStarted` | adds `profileId` | stored | The account the process runs under. |
+An account is stored only after the CLI reported a usable sign-in. One link runs at a time.
 
-## Settings keys
+1. `profile_link_start(label, mode, cols, rows, onOutput, onEvents)`: the name is checked (`labelInvalid`: empty, over 40 characters or unprintable; `labelTaken`, case ignored, removed accounts aside), the colour is the first free one of `identity.ts`, the folder `profiles\<id>\` is made with the marker `link-pending.json` before anything else, and the CLI's own sign-in runs for it (browser or console, as `profile_login_start`).
+2. The sign-in ends: `auth status` decides. Signed in with a subscription and a pin: the row is written in one transaction (`Store::insert_profile`), the marker goes, `TerminalEvent::linked { profile }` and `account-changed` follow. Anything else is `TerminalEvent::linkEnded { code, message }` with `code` one of `notFinished`, `wrongKind`, `refused`, `failed`; nothing is stored.
+3. `profile_link_retry(linkId, …)`: the sign-in again in the same folder.
+4. `profile_link_cancel(linkId)`: the sign-in ends; a folder the CLI reports signed in is signed out, then the folder goes. Where that cannot be known, folder and marker stay and the next start finishes the job (`linkCleanupLater`).
+5. The first `profiles_list` after a start sweeps leftovers: a marked folder whose sign-in had worked becomes an account; any other goes.
+6. `profile_link_status()` returns the running link (`PendingLinkView { linkId, label, phase, terminalId, end, message }`) so a reloaded UI picks it up.
 
-Written only through the typed commands below, never through `settings_set`.
+Signing in again (`profile_login_start`) keeps the account; a signed-out account is never replaced or dropped. Sign out (`profile_logout(profileId, stopChats)`) and Remove (`profile_remove(profileId, stopChats)`) stop the account's running chats only when the dialog's answer says so.
+
+## Limits (`apps/desktop/src-tauri/src/sessions/usage.rs`, `limits.rs`)
 
 | Key | Value |
 |---|---|
-| `profile.meta.<profileId>` | `AccountMeta { plan, planAt, kind, zdr, hipaa }`. `plan` comes from `accountPlan` (checked again before it is stored). `kind` (`personal` / `organization`), `zdr` and `hipaa` come only from the user; a new plan never changes them. |
-| `accounts.rules` | `FolderRule[] { pattern, profileId, warn }`, in the user's order. |
-| `accounts.projectDefaults` | `ProjectDefault[] { projectId, profileId }`, one per project; a forgotten project's entry is dropped on read. |
-
-There is no global default: `ui.defaultProfile` and the footer's "New chats use ▸" went with the side bar's footer (SH-2). The C5 source scan checks that nothing reads or writes one.
-
-## IPC
-
-All in `apps/desktop/src-tauri/src/accounts.rs`, block "Accounts" of `collect_commands!` and `ipc/acl_commands.rs`. Errors are `CommandError`.
+| `profile.limits.<profileId>` | `PlanLimits { windows: PlanWindow[], usingExtra, extraAt }`, one row per window, from `rateLimitUpdated`, the plan-usage answer of a running chat, or a check. |
+| `profile.meta.<profileId>` | `AccountMeta { plan: AccountPlan, planAt }`; `AccountPlan { word, label, kind: personal \| organization \| unknown }` is the adapter's mapping of `subscriptionType` (pro, max, free personal; team, enterprise organization). |
+| `project.account.<projectId>` | The account the last chat of the project started under; written only by `session_start` (R4), dropped with the project. |
 
 | Command | Arguments → result | Notes |
 |---|---|---|
-| `account_settings_get` | `() → AccountSettings { rules, projectDefaults }` | A read. |
-| `project_set_default_profile` | `(projectId, profileId \| null) → AccountSettings` | "Use <account> for every new chat in <project>" (null clears it). Refused for an unknown project, an unknown account, or a removed one (`profileRemoved`). |
-| `account_rules_set` | `(rules: FolderRule[]) → AccountSettings` | Replaces all rules, at most 100. Each pattern is normalized (`normalize_pattern`); refused with `badPattern`, `duplicatePattern` (case ignored) or `profileRemoved`, and nothing is saved then. |
-| `profile_set_kind` | `(profileId, kind, zdr \| null, hipaa \| null) → ProfileView` | A personal account drops `zdr` and `hipaa`. Refused for a removed account. |
-| `session_terminal_command` | `(sessionId) → TerminalCommand { conversationId, configDir, commands: ShellCommand[], lockHeld, profileRemoved }` | A read. `commands` holds one line per shell (`powershell`, `cmd`, `posix`): `$env:CLAUDE_CONFIG_DIR = '<dir>'; claude --resume <id>`, `set "CLAUDE_CONFIG_DIR=<dir>" && …`, `CLAUDE_CONFIG_DIR='<dir>' …`. The adopted default login (no folder) gets plain `claude --resume <id>`. The cmd line is left out when the folder has `%`, `"`, `!` or `^`. Only a UUID conversation id is used. Empty without a conversation or for a removed account. `lockHeld`: Monolith's process holds the conversation (the chat id or the conversation id is locked). Nothing is run; there is no credential in the line. |
+| `profiles_limits` | `() → Record<ProfileId, PlanLimits>` | A read. |
+| `profiles_limits_refresh` | `(profileIds) → ()` | A view opened (menu, Settings): asks a running chat of each account, at most once a minute per account; no process is started. |
+| `profile_limits_check` | `(profileId) → PlanLimits` | The user's click: a running chat, else a short `usage_probe` process in the account's folder (10 s). |
+| `project_accounts` | `() → Record<ProjectId, ProfileId>` | A read of the keys above. |
+| `profile_rename` | `(profileId, label) → ProfileView` | The same name checks as linking. |
 
-`ProfileView` gains `account: AccountMeta`.
+Events: `limits-changed { profileId }` and `account-changed { profileId }`. `ProfileView` carries `plan` and `wrongKind`.
 
-Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\share\**`); `/` becomes `\`; a trailing `\` goes; the drive letter is upper-cased. `*` stands for any part of one folder name, and `**` for any number of folders, the folder itself included. Refused: empty, over 260 characters, relative, an empty / `.` / `..` name, control characters or `<>"|?:`, `**` inside a name, wildcards in the drive or share.
+The UI's state of an account's limits (`$lib/accounts/limits.ts` `limitState`): unknown without figures; ok; low above 80 % ("9% left"); reached when the CLI refuses or all is used, until the last refusing window resets ("Limit until 21:00", "Fri 09:00", "Dec 1"). A model's window, "other apps" and extra usage never make a word; while extra usage is in use nothing is reached. The same state feeds Settings, the chip, the menu and New chat.
 
-## The precedence (`resolveAccount`, `$lib/chats.ts`)
+## The account of a new chat (`$lib/accounts/resolve.ts`, A9)
 
-| # | Step | Reason line |
-|---|---|---|
-| 1 | The draft's pick in the home chip | "Picked for this chat" |
-| 2 | The project's own default | "Project default" |
-| 3 | The longest matching folder rule: most characters other than `*`; the first listed on a tie | "Folder rule D:\work\**" |
-| 4 | The account of the project's most recently active chat (not archived) | "Last used in this project" |
-| 5 | The first signed-in account in display order, else the first one left (`firstAccount`) | "First signed-in account" |
+1. The draft's pick, for its project only; it ends when the project changes or the chat starts.
+2. The project's memory (`project.account.<id>`).
+3. The account of the project's latest open chat that is still there.
+4. The account of the latest open chat anywhere.
+5. The first signed-in account, else the first one.
 
-- **Skipping:** at each step only a removed (or unknown) account is skipped, and the step falls to the next. A signed-out account stays chosen.
-- **Inputs:** views, pick, project, project defaults, rules and chats. There is no usage, limit, error or running input; the C5 test checks that the result is the same for any such state.
-- **The contradiction line:** a pick whose account differs from what steps 2-5 give, where that answer came from the project default or from a rule with `warn`.
+Only a removed account is skipped. Signed out, at a limit or busy, an account stays chosen; usage, limits, errors and running chats are no input (R5).
 
 ## UI
 
-- **Home chip** (`components/composer/HomeAccountChip.svelte`).
-  - The chip's name is "Account: <label>, <reason>".
-  - The menu lists the live accounts with plan and sign-in state; the chosen row shows the reason line.
-  - The menu also has "Use <account> for every new chat in “<project>”" (a checkbox that sets or clears the project default), "Folder rules…" (opens Settings › AI accounts) and "Add account…".
-  - A pick is stored in `HomeStore.accountPick` and ends with the draft's start.
-  - A signed-out choice shows its sign-in mark, and Send becomes "Sign in to <account>" (`PromptBox.sendAction`, click only; Enter does nothing then). It runs that account's sign-in and keeps the draft.
-  - A model the chosen account's catalog does not offer falls back to the default with a note (T13).
-- **Contradiction line** (`composer/AccountContradiction.svelte`): above the box, with [Use <expected>] and [Keep <picked>]. Keep hides it for that project and pick.
-- **Open chat's chip** (`composer/AccountChip.svelte`, composer chip slot). "This chat runs under" with plan and state, then "Its history lives in <account>'s folder." Below that:
-  - "Continue in another account…", disabled with "Coming soon" until W4-09;
-  - "Account settings…".
-- **Chat menu** (header slot): the same disabled "Continue in another account…", and "Continue in a terminal…". The second opens `accounts/TerminalDialog.svelte`, mounted in AppShell:
-  - shell tabs and the command line, shown before it is copied;
-  - a note that Monolith chats are not in `/resume`;
-  - the sticky-variable note for PowerShell and cmd;
-  - a note that terminal turns do not show here;
-  - while `lockHeld`, a warning with [Stop this chat].
-- **Side bar.** Every chat row ends with its account's avatar (`components/shell/ChatRow.svelte`; its letter is `accounts/names.ts`), which says its name. There is no account footer; accounts are in Settings.
-- **Settings › AI accounts.**
-  - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
-  - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).
-  - `accounts/FolderRules.svelte` is the rules editor: folder, account (removed ones marked), warn, remove, and Save with inline problems.
-- **Colours (T8):** the swatches are `lib/identity.ts` `ACCOUNT_COLORS` (design-system.md 2.3): white letters at 4.5:1, every chromatic one at least 20° from the needs-you, done and error hues of both themes (test). A stored colour shows as it is.
-- **`chatIdentityChanged`:** the refusal names the chat's own account: "This chat started under another sign-in of <account>". It still has no action.
+- **Settings › AI accounts** (`components/settings/accounts/AccountsPage.svelte`): master list in link order with "Link account"; detail with name (rename), plan, ⋯ menu (Rename, Sign out, Remove), Program card when the CLI is missing or old, Sign-in card, Limits card (bars, "Resets …", "Last seen …", Check), Organization rules (policy).
+- **Link dialog** (`LinkAccountDialog.svelte`): provider tile, Name, Sign in; then browser, console, checking, not finished, wrong kind, refused and failed states, each with its own action.
+- **Chat chip** (`AccountChip.svelte`, chat header): the chat's account; a note only for low, signed out or removed (a reached limit is said by the chat's own line, 2.13). Its menu lists the current account only.
+- **Draft chip** (`DraftAccountChip.svelte`, composer of New chat): the resolved account with "9% left", "Limit until 21:00" or "Signed out"; the menu lists every live account in link order, then "Link an AI account". A signed-out choice turns Send into "Sign in".
+- **Dialogs** (`AccountDialogs.svelte`): Sign out, Remove, signing in again over running chats, and over the login the terminal shares.
 
 ## Dev mocks
 
-Flags in `mocks/accounts.ts`:
-- `one-account`: Work only, and every chat is Work's.
-- `work-signedout`.
-- `account-rules`: `C:\src\monolith\**` to Work with warn, and `C:\src\**` to Personal.
-- `project-default`: loontail-launcher uses Personal.
+`mocks/accounts.ts`: `acc-none`, `acc-one`, `acc-signedout`, `acc-apikey`, `acc-changed`, `acc-expiring`, `acc-nodate`, `acc-noplan`, `acc-running`, `acc-same`, `acc-long`, `acc-loading`, `acc-failed`, `acc-refused`, `memory`; `link-wait`, `link-checking`, `link-notfinished`, `link-apikey`, `link-refused`, `link-fail` and `link-taken` drive the link dialog's states (the program's states are `cli-missing` and `cli-old` of `mocks/settings.ts`). `mocks/usage.ts`: `acc-limits-none`, `-old`, `-all`, `-loading`, `-failed`, `-checking`. The `ref` world gives Personal (Max), Work (Team, at its limit) and Client.
 
-The mock views carry plans (Work: Team and Organization; Personal: Max, kind unconfirmed). `sessions.terminalCommand` builds the same lines as the core, with `lockHeld` while the mock session runs.
-
-Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`.
+Scenes: `scripts/ui/accounts.mjs` (`ref:sai`, `ref:slink`, `ref:acc` and the `accounts-*`, `limits-*`, `link-*`, `chip-*`, `draft-*` states in both themes).
 
 ## fake-claude
 
-- `initialize.account` now also carries `"organization": "Example Org (fake)"` beside the e-mail.
-- `FAKE_CLAUDE_PLAN` (default `max`) sets the plan of `subscriptionType`, sent as its display name (`Claude Max`), as the real CLI does (V1).
+- `FAKE_CLAUDE_PLAN` (default `max`) sets `subscriptionType` as its display name.
+- `FAKE_CLAUDE_AUTH=folder` keeps the sign-in per config folder (`FAKE_CLAUDE_LOGIN_AS` the method a sign-in leaves), so links, cancels and sign-outs can be checked end to end (`crates/runtime-tests/tests/profiles.rs`, `apps/desktop/src-tauri/src/link/tests.rs`).
 
-## Deviations from profiles.md
+## Deviations
 
-- **Project default storage:** it lives in the settings table (`accounts.projectDefaults`), not in a new `Project.default_profile_id` field. Adding a field to the core `Project` would break every `Project { … }` literal in other work packages' tests at merge time.
-- **Typed keys:** there are no `accounts.movePolicy` or `accounts.order` yet (W4-09; display order by drag is not built). `profile.meta` has no `models` (the catalog stays at `profile.models.<id>`).
-- **Commands:** `account_rules_get` is `account_settings_get` and returns the project defaults too.
-- **Terminal command:** it is given for PowerShell, cmd and POSIX shells, not only in the brief's POSIX form. PowerShell is the default on Windows.
-- **Sign-in from the menu:** the chip's account rows have no inline [Sign in]. A signed-out pick signs in through Send ("Sign in to <account>").
-- **Project row:** it shows no default-account avatar yet, and the project ⋯ menu has no "Default account ▸". The chip's checkbox is the one control.
-- **Footer trigger:** it keeps W2-07b's single default account. The overview is in its menu.
-
-## Open questions
-
-- The real `subscriptionType` values per plan are unverified (V2); V1 saw the display form. `suggestedKind` reads the plan's first word: `free`/`pro`/`max` are personal, `team`/`enterprise` organization; anything else suggests nothing.
-- Should "Continue in a terminal" offer the CLI's absolute path (the one Monolith runs) instead of `claude` from PATH?
-- Avatars use the first letter only (14 px); two-letter initials remain in the chips and the footer.
+- Only the Claude tile is drawn in the link dialog (Codex is postponed).
+- The "Continue in" group of the chat menu is AS-3's.
+- There is no migration of earlier account data: kinds, folder rules, project defaults and the default for new chats are gone, and so is adopting the terminal's login.

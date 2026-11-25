@@ -6,8 +6,8 @@
 // survives opening a chat and coming back (CU-16). The first Fable pick of a draft asks
 // once (L18); a chat started from a confirmed draft counts as confirmed.
 //
-// The account chip's pick belongs to the draft too (W3-04, profiles.md T1): it chooses the
-// account of this one chat, never the global default, and it ends with the draft.
+// The account's pick belongs to the draft too (accounts-settings.md A9): it chooses the account of this
+// one chat in this one project, and ends when the project changes or the chat starts.
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
@@ -56,10 +56,8 @@ export class HomeStore {
   fableConfirmed = $state(false);
   /** A Fable pick that waits for the user's confirmation: its model value. */
   fableAsk = $state.raw<{ model: string | null } | null>(null);
-  /** The account chip's pick for this draft (null: `resolveAccount` decides). */
-  accountPick = $state<ProfileId | null>(null);
-  /** "Keep <account>" on the line that says the pick goes against the project's account. */
-  keptPick = $state<string | null>(null);
+  /** The account picked for this draft, in this project (null: `resolveAccount` decides). */
+  accountPick = $state.raw<{ id: ProfileId; projectId: ProjectId | null } | null>(null);
   /** The draft's model is not offered for the chosen account: it fell back to the default. */
   modelDropped = $state<{ account: string } | null>(null);
 
@@ -120,16 +118,20 @@ export class HomeStore {
     this.fableAsk = null;
   }
 
-  /** The account chip's pick: this draft's account only. */
-  pickAccount(id: ProfileId): void {
-    if (this.accountPick !== id) this.keptPick = null;
-    this.accountPick = id;
+  /** The account the user picked for the draft, in the project it stands in. */
+  pickAccount(id: ProfileId, projectId: ProjectId | null): void {
+    this.accountPick = { id, projectId };
     this.modelDropped = null;
   }
 
-  /** "Keep <account>": the line about the project's account goes away for this pick. */
-  keepPick(key: string): void {
-    this.keptPick = key;
+  /** The draft stands in this project now: a pick made in another one is over. */
+  inProject(projectId: ProjectId | null): void {
+    if (this.accountPick && this.accountPick.projectId !== projectId) this.accountPick = null;
+  }
+
+  /** The pick that holds in this project. */
+  pickFor(projectId: ProjectId | null): ProfileId | null {
+    return this.accountPick?.projectId === projectId ? (this.accountPick?.id ?? null) : null;
   }
 
   /**
@@ -174,7 +176,6 @@ export class HomeStore {
         this.setOptions({ permissionMode: null });
         // The pick was this draft's; the next draft resolves its account again.
         this.accountPick = null;
-        this.keptPick = null;
         this.modelDropped = null;
         onStarted?.(id);
       },
@@ -230,6 +231,8 @@ export class HomeStore {
       if (!session.state || session.state === 'exited') this.#ctx.setState(session, 'starting', null);
       await this.#ctx.send(session, request.text, request.attachments);
       await this.#ctx.hooks.reloadSessions();
+      // The project remembers the account now.
+      this.#ctx.hooks.started?.();
       request.onStarted?.(session.id);
       return session.id;
     } finally {

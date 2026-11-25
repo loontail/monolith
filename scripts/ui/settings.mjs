@@ -457,32 +457,7 @@ export const scenes = {
   }),
 
   // The pages of other areas, as they were, in the window.
-  "settings-accounts": mock("demo", (page) =>
-    openSettings(page, "AI accounts"),
-  ),
   "settings-projects": mock("demo", (page) => openSettings(page, "Projects")),
-  "settings-accounts-states": mock("accounts", (page) =>
-    openSettings(page, "AI accounts"),
-  ),
-  "settings-account-menu": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-  }),
-  "settings-account-signout": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-    await page.getByRole("menuitem", { name: /^Sign out/ }).click();
-    await pause(page);
-  }),
-  "settings-account-edit": mock("accounts", async (page) => {
-    await openSettings(page, "AI accounts");
-    await page.getByRole("button", { name: "Actions for Work" }).click();
-    await pause(page);
-    await page.getByRole("menuitem", { name: /^Rename/ }).click();
-    await pause(page);
-  }),
   "settings-tools": mock("demo,library", (page) => openSettings(page, "Tools")),
   "settings-editor": mock("demo,lsp", (page) =>
     openSettings(page, "Editor and terminal"),

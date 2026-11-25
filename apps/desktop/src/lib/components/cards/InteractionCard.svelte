@@ -203,8 +203,8 @@
   let picked = $state<Record<string, string>>({});
   let confirming = $state<string | null>(null);
   const scopeOf = (view: OptionView): string | null => picked[view.option.id] ?? view.scope?.raw ?? null;
-  // The default login's user settings are the user's own ~/.claude/settings.json.
-  let defaultLogin = $derived.by(() => {
+  // The shared login's user settings are the user's own ~/.claude/settings.json.
+  let sharedLogin = $derived.by(() => {
     const profile = app.chat(request.sessionId)?.session.profileId;
     return profile ? accounts.view(profile)?.isDefault === true : false;
   });
@@ -223,7 +223,7 @@
   }
 
   function scopeWhere(raw: string): string {
-    if (raw === 'userSettings' && defaultLogin) return t('card.scope.userSettings.whereDefault');
+    if (raw === 'userSettings' && sharedLogin) return t('card.scope.userSettings.whereDefault');
     const key = SCOPE_WHERE[raw];
     return key ? t(key) : raw;
   }

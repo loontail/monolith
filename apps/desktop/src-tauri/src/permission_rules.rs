@@ -294,8 +294,7 @@ mod tests {
     include!("ipc/acl_commands.rs");
 
     /// A rule is removed and put back by the Settings page alone: the app commands that name
-    /// permissions or rules are the mode change, this page's three and the accounts' folder rules,
-    /// which pick an account.
+    /// permissions or rules are the mode change and this page's three.
     #[test]
     fn only_the_settings_page_removes_rules() {
         let named: Vec<&str> =
@@ -306,8 +305,7 @@ mod tests {
                 "session_set_permission_mode",
                 "permission_rules_list",
                 "permission_rule_remove",
-                "permission_rule_restore",
-                "account_rules_set"
+                "permission_rule_restore"
             ]
         );
     }

@@ -290,6 +290,7 @@ pub async fn project_remove(
     tauri::async_runtime::spawn_blocking(move || {
         let folder = store.get_project(&id)?.map(|p| p.path);
         store.delete_project(&id)?;
+        crate::accounts::forget_project(&store, &id);
         git.forget_project(&id);
         if let Some(folder) = folder {
             rt.git_identities.forget_seen(&folder);
