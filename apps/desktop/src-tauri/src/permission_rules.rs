@@ -11,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use monolith_adapter_claude::rules::{self, ProjectFolder};
-use monolith_adapter_claude::settings_edit::{SettingsError, SettingsOp};
+use monolith_adapter_claude::settings_edit::{Applied, SettingsError, SettingsOp};
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{ProfileId, RuleBehavior, RuleRef, RulesView, SettingsPlace};
 use serde::Serialize;
@@ -23,6 +23,9 @@ use crate::settings_files::{self, Known, ToolsChanged, refused};
 
 /// The removals that can be taken back; the oldest goes when there are more.
 const MAX_UNDOS: usize = 500;
+
+/// A list's turn: no other change of it runs while this is held.
+type Turn = tokio::sync::OwnedMutexGuard<()>;
 
 /// The list of one file. The account's file is the account's own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -95,7 +98,7 @@ impl RuleUndos {
     }
 
     /// Waits until no other change of the list runs; the list is this one's until the guard goes.
-    async fn turn(&self, key: &ListKey) -> tokio::sync::OwnedMutexGuard<()> {
+    async fn turn(&self, key: &ListKey) -> Turn {
         let turn = {
             let mut turns = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             Arc::clone(turns.entry(key.clone()).or_default())
@@ -103,11 +106,51 @@ impl RuleUndos {
         turn.lock_owned().await
     }
 
+    /// The turn of a removal from the list of `place`.
+    async fn removal_turn(&self, profile: &ProfileId, place: &SettingsPlace, list: RuleBehavior) -> Turn {
+        self.turn(&ListKey::new(profile, place, list)).await
+    }
+
+    /// The turn of an Undo, then its file and the operation that puts the rule back at the place it
+    /// has now; `notFound` for a removal that is not known (any more).
+    async fn undo_turn(
+        &self,
+        profile: &ProfileId,
+        name: &str,
+    ) -> Result<(Turn, SettingsPlace, SettingsOp), CommandError> {
+        let unknown = || refused(SettingsError::NotFound);
+        let turn = self.turn(&self.list_of(profile, name).ok_or_else(unknown)?).await;
+        let (place, op) = self.find(profile, name).ok_or_else(unknown)?;
+        Ok((turn, place, op))
+    }
+
     /// The list a removal of the account was taken out of.
     fn list_of(&self, profile: &ProfileId, name: &str) -> Option<ListKey> {
         let number: u64 = name.strip_prefix("rule-")?.parse().ok()?;
         let all = self.lock();
         all.held.iter().find(|r| r.number == number && r.profile == *profile).map(|r| r.key.clone())
+    }
+
+    /// What a removal did, kept so that it can be taken back.
+    fn removed(
+        &self,
+        profile: &ProfileId,
+        place: &SettingsPlace,
+        index: usize,
+        done: Applied,
+    ) -> Result<RuleRemoved, CommandError> {
+        let undo = done.undo.and_then(|undo| self.keep(profile, place, index, undo));
+        Ok(RuleRemoved { etag: done.etag, undo: undo.ok_or_else(|| refused(SettingsError::Verify))? })
+    }
+
+    /// What an Undo did; it cannot be taken back twice.
+    fn restored(&self, name: &str, done: Applied) -> RuleRestored {
+        self.done(name);
+        let index = match done.undo {
+            Some(SettingsOp::RemoveRule { index, .. }) => u32::try_from(index).unwrap_or(u32::MAX),
+            _ => 0,
+        };
+        RuleRestored { before: done.was, etag: done.etag, index }
     }
 
     /// Keeps the removal of the rule that stood at `index`; its name.
@@ -203,27 +246,13 @@ pub async fn permission_rule_remove(
     own_setup_confirmed: bool,
 ) -> Result<RuleRemoved, CommandError> {
     let by = UserAction::clicked("permission_rule_remove");
-    let place = rule.file.clone();
-    let removed = remove(&rt, &by, &profile_id, rule, own_setup_confirmed).await?;
-    ToolsChanged::send(&app, &profile_id, &place);
-    Ok(removed)
-}
-
-/// The removal, and what takes it back.
-async fn remove(
-    rt: &Arc<Runtime>,
-    by: &UserAction,
-    profile_id: &ProfileId,
-    rule: RuleRef,
-    own_setup_confirmed: bool,
-) -> Result<RuleRemoved, CommandError> {
     let index = rule.index as usize;
-    let _turn = rt.rule_undos.turn(&ListKey::new(profile_id, &rule.file, rule.list)).await;
+    let _turn = rt.rule_undos.removal_turn(&profile_id, &rule.file, rule.list).await;
     let op = SettingsOp::RemoveRule { list: rule.list, index, raw: rule.raw };
     let known = Known::Etag(&rule.etag);
-    let done = settings_files::edit(rt, by, profile_id, &rule.file, known, op, own_setup_confirmed).await?;
-    let undo = done.undo.and_then(|undo| rt.rule_undos.keep(profile_id, &rule.file, index, undo));
-    Ok(RuleRemoved { etag: done.etag, undo: undo.ok_or_else(|| refused(SettingsError::Verify))? })
+    let done = settings_files::edit(&rt, &by, &profile_id, &rule.file, known, op, own_setup_confirmed).await?;
+    ToolsChanged::send(&app, &profile_id, &rule.file);
+    rt.rule_undos.removed(&profile_id, &rule.file, index, done)
 }
 
 /// What an Undo did.
@@ -251,29 +280,10 @@ pub async fn permission_rule_restore(
     own_setup_confirmed: bool,
 ) -> Result<RuleRestored, CommandError> {
     let by = UserAction::clicked("permission_rule_restore");
-    let (place, restored) = restore(&rt, &by, &profile_id, &undo, own_setup_confirmed).await?;
+    let (_turn, place, op) = rt.rule_undos.undo_turn(&profile_id, &undo).await?;
+    let done = settings_files::edit(&rt, &by, &profile_id, &place, Known::Now, op, own_setup_confirmed).await?;
     ToolsChanged::send(&app, &profile_id, &place);
-    Ok(restored)
-}
-
-/// The Undo, in its list's turn: its place is counted once the changes before it are done.
-async fn restore(
-    rt: &Arc<Runtime>,
-    by: &UserAction,
-    profile_id: &ProfileId,
-    undo: &str,
-    own_setup_confirmed: bool,
-) -> Result<(SettingsPlace, RuleRestored), CommandError> {
-    let unknown = || refused(SettingsError::NotFound);
-    let _turn = rt.rule_undos.turn(&rt.rule_undos.list_of(profile_id, undo).ok_or_else(unknown)?).await;
-    let (place, op) = rt.rule_undos.find(profile_id, undo).ok_or_else(unknown)?;
-    let done = settings_files::edit(rt, by, profile_id, &place, Known::Now, op, own_setup_confirmed).await?;
-    rt.rule_undos.done(undo);
-    let index = match done.undo {
-        Some(SettingsOp::RemoveRule { index, .. }) => u32::try_from(index).unwrap_or(u32::MAX),
-        _ => 0,
-    };
-    Ok((place, RuleRestored { before: done.was, etag: done.etag, index }))
+    Ok(rt.rule_undos.restored(&undo, done))
 }
 
 #[cfg(test)]
@@ -318,13 +328,22 @@ mod tests {
             self.remove_ref(rule).await
         }
 
+        /// What `permission_rule_remove` does, without the window.
         async fn remove_ref(&self, rule: RuleRef) -> Result<RuleRemoved, CommandError> {
-            remove(&self.rt, &UserAction::clicked("test"), &self.profile.id, rule, false).await
+            let (by, me) = (UserAction::clicked("test"), &self.profile.id);
+            let index = rule.index as usize;
+            let _turn = self.rt.rule_undos.removal_turn(me, &rule.file, rule.list).await;
+            let op = SettingsOp::RemoveRule { list: rule.list, index, raw: rule.raw };
+            let done = settings_files::edit(&self.rt, &by, me, &rule.file, Known::Etag(&rule.etag), op, false).await?;
+            self.rt.rule_undos.removed(me, &rule.file, index, done)
         }
 
+        /// What `permission_rule_restore` does, without the window.
         async fn restore(&self, undo: &str) -> Result<RuleRestored, CommandError> {
-            let by = UserAction::clicked("test");
-            Ok(restore(&self.rt, &by, &self.profile.id, undo, false).await?.1)
+            let (by, me) = (UserAction::clicked("test"), &self.profile.id);
+            let (_turn, place, op) = self.rt.rule_undos.undo_turn(me, undo).await?;
+            let done = settings_files::edit(&self.rt, &by, me, &place, Known::Now, op, false).await?;
+            Ok(self.rt.rule_undos.restored(undo, done))
         }
 
         fn raws(&self) -> Vec<String> {
