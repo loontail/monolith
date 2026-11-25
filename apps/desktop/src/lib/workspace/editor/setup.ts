@@ -232,7 +232,11 @@ export const appTheme = EditorView.theme({
   '.cm-placeholder': { color: 'var(--fg-faint)' },
   '.cm-changeBar': { width: '3px', marginLeft: '2px' },
   '.cm-changeBar .cm-gutterElement': { padding: '0' },
-  '.cm-changeBar .cm-changed': { height: '100%', backgroundColor: 'var(--attention-fill)' },
+  '.cm-changeBar .cm-changed': {
+    height: '100%',
+    backgroundColor: 'var(--attention-fill)',
+    boxShadow: 'inset 0 0 0 1px var(--edge-attention)',
+  },
   '.cm-flashLine': { backgroundColor: 'var(--editor-flash)', transition: 'background-color 0.7s' },
 });
 

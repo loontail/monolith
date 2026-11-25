@@ -126,6 +126,20 @@
   --fg: var(--paper-ink);
 }
 
+/* A mark drawn as a filled dot. Amber and green are under 3:1 on Fog's surfaces, so there they
+   have an inner edge that is not (2.4, C3); in Black the edge is transparent. */
+@utility dot-attention {
+  background-color: var(--attention-fill);
+  box-shadow: inset 0 0 0 1px var(--edge-attention);
+}
+@utility dot-ok {
+  background-color: var(--ok-fill);
+  box-shadow: inset 0 0 0 1px var(--edge-ok);
+}
+@utility dot-error {
+  background-color: var(--error-fill);
+}
+
 /* The tint of a control under the pointer or the press, over whatever ground it has. */
 @utility veil-hover {
   background-image: linear-gradient(var(--hover), var(--hover));

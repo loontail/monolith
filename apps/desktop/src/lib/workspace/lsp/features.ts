@@ -354,7 +354,10 @@ const theme = EditorView.theme({
     margin: '6px 0 0 4px',
   },
   '.cm-lint-marker-error': { backgroundColor: 'var(--error-fill)' },
-  '.cm-lint-marker-warning': { backgroundColor: 'var(--attention-fill)' },
+  '.cm-lint-marker-warning': {
+    backgroundColor: 'var(--attention-fill)',
+    boxShadow: 'inset 0 0 0 1px var(--edge-attention)',
+  },
   '.cm-lint-marker-info': { backgroundColor: 'var(--fg-faint)' },
   '.cm-lintRange-active': { backgroundColor: 'var(--editor-flash)' },
   '.cm-tooltip-lint': { padding: '2px 0', fontSize: SMALL, fontFamily: 'var(--font-sans)' },

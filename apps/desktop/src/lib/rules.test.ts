@@ -48,6 +48,15 @@ describe('colours', () => {
     expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
   });
 
+  it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
+    const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
+    // Bars with their percentage beside them, and the Inbox count, which is text on amber.
+    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'InboxButton'];
+    expect([...new Set(bare)].sort()).toEqual(
+      filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
+    );
+  });
+
   it('follow one switch, data-theme: there is no dark class', () => {
     expect(hits(sources, /(?<![\w-])dark:[a-z-]|:global\(\.dark\)|\.dark\s|class="dark"/g)).toEqual([]);
   });

@@ -244,7 +244,7 @@
               <Icon class="size-3 text-faint" />
             {/if}
             {#if browser.asked(page).length > 0}
-              <span class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-attention-fill" data-tab-asks
+              <span class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full dot-attention" data-tab-asks
               ></span>
             {:else if profile}
               <span

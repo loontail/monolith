@@ -22,8 +22,10 @@ describe('cn', () => {
     expect(cn('text-code leading-5 text-fg')).toBe('text-code leading-5 text-fg');
   });
 
-  it('treats a surface as a ground', () => {
+  it('treats a surface and a dot as a ground', () => {
     expect(cn('surface-card', 'bg-hover')).toBe('bg-hover');
+    expect(cn('rounded-full dot-ok', 'bg-faint')).toBe('rounded-full bg-faint');
+    expect(cn('bg-fg', 'dot-attention')).toBe('dot-attention');
     expect(cn('bg-selected', 'surface-side')).toBe('surface-side');
     expect(cn('surface-ground hover:bg-hover')).toBe('surface-ground hover:bg-hover');
   });
@@ -43,10 +45,12 @@ describe('the merge configuration', () => {
     expect([...known.shadow].sort()).toEqual(names('shadow').sort());
   });
 
-  it('knows every surface and layer', () => {
+  it('knows every surface, dot and layer', () => {
     const utilities = [...theme.matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
     const groups = twMergeExtension.extend.classGroups;
-    expect([...groups['bg-color']].sort()).toEqual(utilities.filter((u) => u.startsWith('surface-')).sort());
+    expect([...groups['bg-color']].sort()).toEqual(
+      utilities.filter((u) => /^(?:surface|dot)-/.test(u)).sort(),
+    );
     expect([...groups.z].sort()).toEqual(utilities.filter((u) => u.startsWith('z-')).sort());
   });
 
