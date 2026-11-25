@@ -113,6 +113,15 @@ describe('a tab', () => {
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
     expect(name.dataset.tabDirty).toBe('true');
+    // The dot stands where the close mark does, on a tab that is not active too: the name keeps
+    // the room of both.
+    const room = (el: HTMLElement) => el.classList.contains('pr-[29px]');
+    expect(room(name)).toBe(true);
+    layout.activate('chat');
+    await settle();
+    expect([room(name), room(tab(A))]).toEqual([true, false]);
+    layout.activate('file:untitled:1');
+    await settle();
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
     expect(ids()).toContain('file:untitled:1');
     expect(untitled.asking.map((t) => t.id)).toEqual(['file:untitled:1']);
