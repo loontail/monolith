@@ -257,12 +257,21 @@
         {:else}
           <Icon class="size-3 shrink-0 text-faint" />
         {/if}
-        <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{title}</span>
+        <span
+          class={cn(
+            'min-w-0 truncate',
+            tab.preview && 'pr-0.5 italic',
+            tab.kind === 'gitRepo' && 'shrink-[8]',
+          )}
+        >
+          {title}
+        </span>
         {#if tab.kind === 'diff'}
           <span class="shrink-0 text-caption text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {:else if tab.kind === 'gitRepo' && tab.target}
-          <!-- W4-04: "Git" with the repository's folder name as the faint hint. -->
-          <span class="max-w-[120px] min-w-0 shrink-[4] truncate text-caption text-faint">
+          <!-- W4-04: "Git" with the repository's folder name as the faint hint; in a narrow tab the
+               mark says Git and the name stays. -->
+          <span class="max-w-[120px] min-w-0 truncate text-caption text-faint">
             {tab.target.base.split(/[\\/]/u).pop()}
           </span>
         {/if}
