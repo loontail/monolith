@@ -150,8 +150,8 @@ impl GitIdentities {
         static VERSIONS: std::sync::OnceLock<std::sync::Mutex<Versions>> = std::sync::OnceLock::new();
         let known = VERSIONS.get_or_init(Default::default);
         let dir = self.paths.git();
-        let view = |path: &Option<PathBuf>, enough: &dyn Fn(Option<&str>) -> bool| {
-            let path = path.as_ref()?;
+        let view = |path: Option<&PathBuf>, enough: &dyn Fn(Option<&str>) -> bool| {
+            let path = path?;
             let changed = std::fs::metadata(path).and_then(|m| m.modified()).ok();
             let key = (path.clone(), changed);
             let kept = lock(known).get(&key).cloned();
@@ -171,12 +171,20 @@ impl GitIdentities {
                 version: Some(git.version().to_string()),
                 usable: true,
             }),
-            credential_manager: view(&found.credential_manager, &|v| v.is_some()),
-            github_cli: view(&found.gh, &|v| v.is_some_and(tools::gh_is_new_enough)),
-            gitlab_cli: view(&found.glab, &|v| v.is_some()),
+            credential_manager: match &found.credential_manager {
+                manager if self.may_ask_manager() => view(manager.as_ref(), &|v| v.is_some()),
+                // A debug build starts the real one for nothing at all.
+                manager => manager.as_ref().map(|p| GitToolView {
+                    path: p.display().to_string(),
+                    version: None,
+                    usable: false,
+                }),
+            },
+            github_cli: view(found.gh.as_ref(), &|v| v.is_some_and(tools::gh_is_new_enough)),
+            gitlab_cli: view(found.glab.as_ref(), &|v| v.is_some()),
             // They have no word for their version that both know.
             ssh: found.ssh.as_ref().map(|p| GitToolView { path: p.display().to_string(), version: None, usable: true }),
-            gpg: view(&found.gpg, &any),
+            gpg: view(found.gpg.as_ref(), &any),
         }
     }
 
@@ -437,8 +445,12 @@ pub async fn git_profile_remove(rt: State<'_, Arc<Runtime>>, id: GitProfileId) -
         held.git_identities.remove(git.as_deref(), &id)
     })
     .await?;
-    for live in rt.sessions.all() {
-        live.chat.follow_tool_env(&by).await;
-    }
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
     Ok(done)
 }

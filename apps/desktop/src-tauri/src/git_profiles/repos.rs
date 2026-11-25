@@ -166,9 +166,13 @@ pub async fn git_identity_set(
     let by = UserAction::clicked("git_identity_set");
     let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
     let done = blocking(move || held.git_identities.set(&held, &view, &repo, &choice)).await;
-    for live in rt.sessions.all() {
-        live.chat.follow_tool_env(&by).await;
-    }
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
     done
 }
 

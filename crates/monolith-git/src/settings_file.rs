@@ -69,6 +69,20 @@ impl SettingsError {
     }
 }
 
+/// What a copy that is edited is called.
+const DRAFT: &str = "settings-";
+
+/// Deletes the copies the end of the app left in `scratch`.
+pub fn sweep_drafts(scratch: &Path) {
+    let Ok(entries) = fs::read_dir(scratch) else { return };
+    for entry in entries.flatten() {
+        let plain = entry.file_type().is_ok_and(|t| t.is_file());
+        if plain && entry.file_name().to_string_lossy().starts_with(DRAFT) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// The entries of one settings file.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Entries(Vec<(String, Option<String>)>);
@@ -158,7 +172,7 @@ impl<'a> Draft<'a> {
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
         let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let file = scratch.join(format!("settings-{name}"));
+        let file = scratch.join(format!("{DRAFT}{name}"));
         let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&file)?;
         let draft = Draft { git, file, content };
         out.write_all(&draft.content)?;
@@ -682,6 +696,21 @@ mod tests {
         assert!(matches!(gone, Err(SettingsError::Gone)));
         assert_eq!(SettingsError::Changed.code(), "configLocked");
         assert_eq!(SettingsError::ReadOnly.code(), "configReadOnly");
+    }
+
+    #[test]
+    fn copies_the_end_of_the_app_left_go() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in ["settings-ab12", "settings-ab12.lock", "other"] {
+            fs::write(tmp.path().join(name), "").unwrap();
+        }
+        fs::create_dir(tmp.path().join("settings-folder")).unwrap();
+        sweep_drafts(tmp.path());
+        sweep_drafts(&tmp.path().join("no"));
+        let mut left: Vec<String> =
+            fs::read_dir(tmp.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["other", "settings-folder"]);
     }
 
     #[cfg(windows)]

@@ -133,19 +133,21 @@ fn check_id(id: &str) -> Result<(), CommandError> {
 // ---- Remotes ----
 
 fn remote_views(rt: &Runtime, git: &Git, checkout: &Checkout) -> Vec<RemoteView> {
-    remote_url::remotes(&checkout.config)
+    let remotes = remote_url::remotes(&checkout.config);
+    let urls: Vec<RemoteUrl> = remotes.iter().map(|r| RemoteUrl::parse(&r.fetch.url)).collect();
+    let hosts = rt.git_identities.hosts_of(git, checkout, &urls);
+    remotes
         .into_iter()
-        .map(|r| {
-            let fetch = RemoteUrl::parse(&r.fetch.url);
-            RemoteView {
-                address: RemoteUrl::parse(&r.url).shown(),
-                push_address: r.push_url.as_deref().map(|p| RemoteUrl::parse(p).shown()),
-                kind: fetch.kind(),
-                host_id: rt.git_identities.host_of(git, checkout, &fetch),
-                web: fetch.web(),
-                host: fetch.host,
-                name: r.name,
-            }
+        .zip(urls)
+        .zip(hosts)
+        .map(|((r, fetch), host_id)| RemoteView {
+            address: RemoteUrl::parse(&r.url).shown(),
+            push_address: r.push_url.as_deref().map(|p| RemoteUrl::parse(p).shown()),
+            kind: fetch.kind(),
+            host_id,
+            web: fetch.web(),
+            host: fetch.host,
+            name: r.name,
         })
         .collect()
 }

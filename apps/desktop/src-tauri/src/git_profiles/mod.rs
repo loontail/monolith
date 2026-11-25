@@ -34,6 +34,7 @@ use monolith_core::{
 };
 use monolith_git::identity::{Run, branch_of, push_host};
 use monolith_git::remote_url::{self, RemoteUrl};
+use monolith_git::settings_file::sweep_drafts;
 use monolith_git::{
     ActAs, Checkout, Config, FailureCode, Git, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse,
     RemoteHost, RepoRoots, Tools, discover, keys,
@@ -216,6 +217,7 @@ impl PushPlan {
 
 impl GitIdentities {
     pub fn new(paths: &Paths, store: Arc<StoreHandle>, held: Arc<Held>) -> GitIdentities {
+        sweep_drafts(&paths.git());
         GitIdentities {
             paths: paths.clone(),
             store,
@@ -403,11 +405,13 @@ impl GitIdentities {
         })
     }
 
-    /// The host of the repository's profile a remote's address is on.
-    pub fn host_of(&self, git: &Git, c: &Checkout, url: &RemoteUrl) -> Option<GitHostId> {
+    /// The hosts of the repository's profile that remotes' addresses are on.
+    pub fn hosts_of(&self, git: &Git, c: &Checkout, urls: &[RemoteUrl]) -> Vec<Option<GitHostId>> {
         let acts: Vec<ActAs> = self.who(git, c).act.into_iter().collect();
-        let host = RemoteHost::of(url, &self.resolve(git, &acts))?;
-        acts.first().and_then(|a| host.find(&a.hosts)).map(|h| h.id.clone())
+        let resolve = self.resolve(git, &acts);
+        let hosts = acts.first().map(|a| a.hosts.as_slice()).unwrap_or_default();
+        let of = |url: &RemoteUrl| RemoteHost::of(url, &resolve)?.find(hosts).map(|h| h.id.clone());
+        urls.iter().map(of).collect()
     }
 
     /// Remembers a listed repository whose e-mail is a profile's, so that a change of the profile

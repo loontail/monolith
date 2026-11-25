@@ -145,9 +145,13 @@ pub async fn git_init(
     let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
     let done = blocking(move || init(&held, &view, &project)).await;
     // A new repository has its Git profile at once.
-    for live in rt.sessions.all() {
-        live.chat.follow_tool_env(&by).await;
-    }
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
     done
 }
 

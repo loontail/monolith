@@ -368,9 +368,13 @@ pub async fn git_commit(
     let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
     let done = blocking(move || commit(&held, &view, &repo, &message, amend, &hooks)).await;
     // The first commit of a repository may give it the profile its e-mail is of.
-    for live in rt.sessions.all() {
-        live.chat.follow_tool_env(&by).await;
-    }
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
     done
 }
 

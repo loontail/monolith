@@ -256,12 +256,12 @@ pub fn keys_for(act: &ActAs, at: &Where<'_>) -> Vec<KeyValues> {
     let mut out: Vec<KeyValues> = Vec::new();
     // The user's own setup stays what it is where it says the same.
     let put = |out: &mut Vec<KeyValues>, key: String, value: String| {
-        let unset = match key.as_str() {
-            "commit.gpgsign" => Some("false"),
-            "gpg.format" => Some("openpgp"),
-            _ => None,
+        let same = match key.as_str() {
+            "commit.gpgsign" => base.bool(&key).unwrap_or(false) == (value == "true"),
+            "gpg.format" => base.get(&key).unwrap_or("openpgp") == value,
+            key => base.get(key) == Some(value.as_str()),
         };
-        if !(act.profile.machine && base.get(&key).or(unset) == Some(value.as_str())) {
+        if !(act.profile.machine && same) {
             out.push(KeyValues::one(key, value));
         }
     };

@@ -151,6 +151,7 @@ fn content_free(command: &str) -> bool {
             | "var"
             | "version"
             | "--version"
+            | "--exec-path"
             | "for-each-ref"
             | "show-ref"
             | "symbolic-ref"
@@ -189,7 +190,7 @@ fn subcommand<S: AsRef<OsStr>>(args: &[S]) -> String {
     while let Some(a) = args.next() {
         if a == "-c" || a == "-C" {
             args.next();
-        } else if a == "--version" || !a.starts_with('-') {
+        } else if a == "--version" || a == "--exec-path" || !a.starts_with('-') {
             return a.into_owned();
         }
     }

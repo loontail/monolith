@@ -365,22 +365,24 @@ impl GitIdentities {
     /// no address of their own, get the same. Returns their keys.
     pub(super) fn assign_below(&self, git: &Git, ws: &Workspace, c: &Checkout, act: &ActAs) -> Vec<String> {
         let top = path_key(&c.roots.common_dir);
-        let mut keys = Vec::new();
-        for sub in self.submodules(git, ws, &c.roots.top_level) {
+        let give = |sub: &Arc<Checkout>| -> Option<String> {
             let key = path_key(&sub.roots.common_dir);
             let row = self.row(&key).filter(|r| r.state.assigned());
             let inherited = row.as_ref().is_some_and(|r| r.data.source == AssignmentSource::Superproject(top.clone()));
-            let base = sub.config.without(&sub.roots, &written_in(row.as_ref(), &sub));
+            let base = sub.config.without(&sub.roots, &written_in(row.as_ref(), sub));
             let own = base.entries().iter().any(|e| e.scope.is_repository() && e.key == "user.email");
             if key == top || row.is_some() && !inherited || own {
-                continue;
+                return None;
             }
-            match self.assign(git, &sub, act, AssignmentSource::Superproject(top.clone())) {
-                Ok(row) => keys.push(row.key),
-                Err(e) => tracing::warn!(error = %e, "a submodule's Git profile could not be set"),
+            match self.assign(git, sub, act, AssignmentSource::Superproject(top.clone())) {
+                Ok(row) => Some(row.key),
+                Err(e) => {
+                    tracing::warn!(error = %e, "a submodule's Git profile could not be set");
+                    None
+                }
             }
-        }
-        keys
+        };
+        in_threads(&self.submodules(git, ws, &c.roots.top_level), give).into_iter().flatten().flatten().collect()
     }
 
     /// The same for "Git's own settings": what the submodules got from it goes too.
