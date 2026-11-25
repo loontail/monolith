@@ -2,8 +2,14 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TabRef } from '$lib/layout/tabs';
 import { LayoutStore } from '$lib/stores/layout.svelte';
-import type { EngineEvent, Identity, TabInfo } from './model';
-import { notConnectedBrowser, useBrowserPort, type BrowserPort, type BrowserSettings } from './port';
+import { identityKey, type EngineEvent, type Identity, type TabInfo } from './model';
+import {
+  browserPort,
+  notConnectedBrowser,
+  useBrowserPort,
+  type BrowserPort,
+  type BrowserSettings,
+} from './port';
 import { noProfiles, type BrowserProfile } from './profiles.svelte';
 import { BrowserStore, SUSPEND_AFTER, type Page } from './store.svelte';
 
@@ -42,6 +48,8 @@ function engine(over: Partial<BrowserPort> = {}) {
   const log = (name: string) => (calls.push(name), undefined);
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
   const kept = new Set<string>();
+  /** The profiles that hold sign-ins. */
+  const holds = new Set<string>();
   let legacy = [{ account: 'a1', label: 'Old account' }];
   const ok = <T>(data: T) => ({ status: 'ok' as const, data });
   const port: BrowserPort = {
@@ -56,7 +64,7 @@ function engine(over: Partial<BrowserPort> = {}) {
             identity: { kind: 'git' as const, id },
             inPrivate: false,
             keepData: kept.has(id),
-            hasData: false,
+            hasData: holds.has(id) && kept.has(id),
             running: false,
           })),
           { identity: incognito, inPrivate: true, keepData: false, hasData: false, running: false },
@@ -105,11 +113,16 @@ function engine(over: Partial<BrowserPort> = {}) {
       else kept.delete(id);
       return ok(null);
     },
-    clearData: async (identity) => (log(`clear ${identity.kind}`), ok(null)),
+    clearData: async (identity) => {
+      log(`clear ${identity.kind}`);
+      if (identity.kind === 'git') holds.delete(identity.id);
+      return ok(null);
+    },
     legacyMove: async (account, profile) => {
       log(`move ${account} ${profile}`);
       legacy = [];
       kept.add(profile);
+      holds.add(profile);
       return ok(null);
     },
     legacyDelete: async (account) => {
@@ -124,7 +137,7 @@ function engine(over: Partial<BrowserPort> = {}) {
     ...over,
   };
   useBrowserPort(port);
-  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept };
+  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept, holds };
 }
 
 const CAPABILITIES = {
@@ -621,12 +634,97 @@ describe('what each identity keeps', () => {
     expect(await a.store.moveLegacy('a1', 'work')).toBe(true);
     expect(a.store.status?.legacy).toEqual([]);
     expect(a.store.keeps(work)).toBe(true);
+    // Now that one holds something: nothing else moves there.
+    expect([a.store.holds(work), a.store.holds(home), a.store.holds(incognito)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
     const again = engine();
     const b = make({ profiles: [HOME, WORK] });
     await b.store.ensure();
     expect(await b.store.deleteLegacy('a1')).toBe(true);
     expect(b.store.status?.legacy).toEqual([]);
     expect([...e.calls, ...again.calls]).toEqual(['move a1 work', 'delete a1']);
+  });
+
+  it('can take old sign-ins while it holds nothing, kept or not', async () => {
+    const e = engine();
+    const { store } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    await store.setKeep(work, true);
+    expect([store.keeps(work), store.holds(work)]).toEqual([true, false]);
+    e.holds.add('home').add('work');
+    await store.refreshIdentities();
+    // What is not kept goes anyway.
+    expect([store.holds(work), store.holds(home)]).toEqual([true, false]);
+    await store.clearData(work);
+    expect([store.keeps(work), store.holds(work)]).toEqual([true, false]);
+  });
+
+  it('changes one at a time: a second move waits for nothing and does nothing', async () => {
+    const waiting: (() => void)[] = [];
+    const calls: string[] = [];
+    const hold = (call: string) => {
+      calls.push(call);
+      return new Promise<{ status: 'ok'; data: null }>((done) =>
+        waiting.push(() => done({ status: 'ok', data: null })),
+      );
+    };
+    const e = engine({
+      legacyMove: (account, profile) => hold(`move ${account} ${profile}`),
+      legacyDelete: (account) => hold(`delete ${account}`),
+      clearData: (identity) => hold(`clear ${identityKey(identity)}`),
+      setPrefs: (identity) => hold(`keep ${identityKey(identity)}`),
+    });
+    const { store } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    const finish = async () => {
+      waiting.splice(0).forEach((done) => done());
+      await tick();
+    };
+    const moved = store.moveLegacy('a1', 'work');
+    expect(store.legacyWork).toEqual({ account: 'a1', to: 'work' });
+    expect([store.changing(work), store.changing(home)]).toEqual([true, false]);
+    // The same again, another profile, another account, and what would touch the same profile.
+    expect(await store.moveLegacy('a1', 'work')).toBe(false);
+    expect(await store.moveLegacy('a1', 'home')).toBe(false);
+    expect(await store.deleteLegacy('a2')).toBe(false);
+    expect(await store.clearData(work)).toBe(false);
+    expect(await store.setKeep(work, false)).toBe(false);
+    expect(calls).toEqual(['move a1 work']);
+    // Another profile is not waited for.
+    const cleared = store.clearData(home);
+    expect(calls.at(-1)).toBe('clear git:home');
+    expect([store.changing(home), store.changing(incognito)]).toEqual([true, false]);
+    await finish();
+    expect([await moved, await cleared]).toEqual([true, true]);
+    expect([store.legacyWork, store.changing(work), store.changing(home)]).toEqual([null, false, false]);
+    // Not onto what is being cleared; and a deletion is one of them.
+    const clearing = store.clearData(work);
+    expect(await store.moveLegacy('a1', 'work')).toBe(false);
+    const deleted = store.deleteLegacy('a1');
+    expect(store.legacyWork).toEqual({ account: 'a1', to: null });
+    expect(await store.moveLegacy('a1', 'home')).toBe(false);
+    await finish();
+    expect([await clearing, await deleted]).toEqual([true, true]);
+    expect(calls).toEqual(['move a1 work', 'clear git:home', 'clear git:work', 'delete a1']);
+    expect(e.calls).toEqual([]);
+  });
+
+  it('can be changed again after a failure', async () => {
+    const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
+    engine({
+      legacyMove: async () => ({ status: 'error', error }),
+      clearData: async () => ({ status: 'error', error }),
+    });
+    const { store, notices } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    expect(await store.moveLegacy('a1', 'work')).toBe(false);
+    expect(await store.clearData(work)).toBe(false);
+    expect([store.legacyWork, store.changing(work)]).toEqual([null, false]);
+    expect(notices).toEqual(['browserFolderInUse', 'browserFolderInUse']);
+    expect(store.status?.legacy).toHaveLength(1);
   });
 
   it('is said when it cannot be changed', async () => {
@@ -659,6 +757,68 @@ describe('what each identity keeps', () => {
     expect(store.status).toMatchObject({ stale: true, settings: { smartScreen: true } });
     await store.setSettings({ smartScreen: false });
     expect(store.status?.stale).toBe(false);
+  });
+
+  it('is shown as it was asked for last, whatever answer comes last', async () => {
+    engine();
+    const base = browserPort();
+    const answers: (() => void)[] = [];
+    const { store } = make({ profiles: [HOME, WORK] });
+    await store.ensure();
+    useBrowserPort({
+      ...base,
+      status: async () => {
+        const now = await base.status();
+        await new Promise<void>((done) => answers.push(done));
+        return now;
+      },
+    });
+    // Read before the change, and answered after the one that was read since.
+    const early = store.refreshIdentities();
+    await tick();
+    const change = store.setKeep(work, true);
+    await tick();
+    answers[1]?.();
+    expect(await change).toBe(true);
+    expect(store.keeps(work)).toBe(true);
+    answers[0]?.();
+    await early;
+    expect(store.keeps(work)).toBe(true);
+  });
+
+  it('settings change one after the other: none undoes another', async () => {
+    const stored: BrowserSettings[] = [];
+    const waiting: (() => void)[] = [];
+    let fails = false;
+    engine();
+    const base = browserPort();
+    useBrowserPort({
+      ...base,
+      setSettings: async (value) => {
+        stored.push(value);
+        await new Promise<void>((done) => waiting.push(done));
+        const error = { kind: 'storage' as const, code: null, message: 'x' };
+        return fails ? { status: 'error', error } : base.setSettings(value);
+      },
+    });
+    const { store } = make();
+    await store.ensure();
+    const both = [store.setSettings({ smartScreen: true }), store.setSettings({ componentUpdates: false })];
+    await tick();
+    expect(stored).toHaveLength(1);
+    waiting.shift()?.();
+    await tick();
+    expect(stored[1]).toEqual({ smartScreen: true, componentUpdates: false, search: 'ask' });
+    // One that fails holds up nothing, and is not part of the next.
+    fails = true;
+    waiting.shift()?.();
+    expect(await Promise.all(both)).toEqual([true, false]);
+    fails = false;
+    const last = store.setSettings({ search: 'bing' });
+    await tick();
+    waiting.shift()?.();
+    expect(await last).toBe(true);
+    expect(stored[2]).toMatchObject({ componentUpdates: true, search: 'bing' });
   });
 });
 
@@ -950,6 +1110,19 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
     for (const name of ['IdentityChip.svelte', 'IdentityMark.svelte', 'BrowserBar.svelte'])
       for (const word of ['accounts', 'addAccount'])
         expect(read(name), `${name} ${word}`).not.toContain(word);
+  });
+
+  /** A closed select changes with every arrow key: nothing that cannot be undone may hang on one. */
+  it('no key alone moves or deletes anything in Settings', () => {
+    const settings = read('BrowserSettings.svelte');
+    expect(settings.match(/<select/gu)).toHaveLength(1);
+    for (const run of ['moveLegacy', 'deleteLegacy', 'clearData']) {
+      // Each is called in one place, when its question is answered with yes.
+      expect(settings.match(new RegExp(`browser\\.${run}\\(`, 'gu')), run).toHaveLength(1);
+      expect(settings, run).toContain(`run: () => browser.${run}(`);
+    }
+    expect(settings.match(/\.run\(\)/gu)).toHaveLength(1);
+    expect(settings).toContain('<AlertDialog.Action onclick={() => void confirmed()}');
   });
 
   it('no component reaches past the port', () => {

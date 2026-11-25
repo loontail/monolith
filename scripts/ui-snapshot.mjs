@@ -2901,7 +2901,7 @@ const SCENARIOS = {
     await page.locator('[data-browser-sites="git:g2"]').click();
     await pause(page, 400);
   }),
-  // Kept sign-ins of an earlier version, then the question before they are deleted
+  // Kept sign-ins of an earlier version, and the question before they are deleted
   // (writes browser-legacy-1-rows.png).
   'browser-legacy': mock('demo,open:m1,browser-legacy', async (page) => {
     await pause(page, 600);
@@ -2912,6 +2912,25 @@ const SCENARIOS = {
     await page.screenshot({ path: join(outDir, 'browser-legacy-1-rows.png') });
     await page.locator('[data-browser-legacy-delete="gone"]').click();
     await pause(page, 400);
+  }),
+  // The way to a Git profile: the menu, the question, and the move under way, with the profile's
+  // own controls off (writes browser-legacy-move-1-menu.png and -2-question.png).
+  'browser-legacy-move': mock('demo,open:m1,browser,browser-legacy,browser-slow', async (page) => {
+    await pause(page, 5200);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    const move = page.locator('[data-browser-legacy-move="mockwork"]');
+    await move.scrollIntoViewIfNeeded();
+    // A key on the control opens it and moves nothing.
+    await move.focus();
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'browser-legacy-move-1-menu.png') });
+    await page.locator('[data-browser-legacy-target="git:g2"]').click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'browser-legacy-move-2-question.png') });
+    await page.locator('[data-browser-confirm]').click();
+    await pause(page, 500);
   }),
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page) => {

@@ -10,7 +10,7 @@
 // - Answers, choices and "Load from the web" are made from clicks in this window; nothing here
 //   answers by itself (C4), and no error offers another identity or account (C5).
 
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { BlockReason, CloseReason, Identity } from '$lib/ipc/bindings';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/tabs';
 import type { OpenOptions } from '$lib/layout/tabs';
@@ -104,6 +104,13 @@ export interface BrowserDeps {
 
 type Remembered = Pick<Page, 'identity' | 'last' | 'target'>;
 
+/** What an earlier version kept for an AI account is on its way to a Git profile, or is deleted. */
+export interface LegacyWork {
+  account: string;
+  /** The profile; none: it is deleted. */
+  to: string | null;
+}
+
 /** A hidden tab is paused after this long. */
 export const SUSPEND_AFTER = 60_000;
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
@@ -123,12 +130,21 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
+  /** The one move or deletion of old sign-ins that is under way. */
+  legacyWork = $state.raw<LegacyWork | null>(null);
+  /** Identities whose data is being cleared. */
+  readonly #clearing = new SvelteSet<string>();
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
+  /** The last change of the settings: the next one waits for it. */
+  #settled: Promise<unknown> = Promise.resolve();
   /** The pages whose words an engine is being picked for. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   readonly #picking = new Set<string>();
+  /** The status was asked for this often, and which of the answers is shown. */
+  #statusAsked = 0;
+  #statusShown = 0;
   /** The identity used last in this run. */
   #last: Identity | null = null;
   /** Opens under way: their tab's events may come before their answer. */
@@ -172,11 +188,20 @@ export class BrowserStore {
   }
 
   async refresh(): Promise<void> {
+    const status = await this.#readStatus();
+    if (!status) return;
+    this.status = status;
+    this.prompts = status.prompts;
+    this.downloads = status.downloads;
+  }
+
+  /** What is so now; nothing when it cannot be read, or an answer to a later call came first. */
+  async #readStatus(): Promise<BrowserStatus | null> {
+    const turn = ++this.#statusAsked;
     const r = await browserPort().status();
-    if (isError(r)) return;
-    this.status = r.data;
-    this.prompts = r.data.prompts;
-    this.downloads = r.data.downloads;
+    if (isError(r) || turn < this.#statusShown) return null;
+    this.#statusShown = turn;
+    return r.data;
   }
 
   /** The engine can show pages here (the capability, not a promise that it will start). */
@@ -629,21 +654,51 @@ export class BrowserStore {
     return this.status?.identities.some((v) => v.keepData && identityKey(v.identity) === key) ?? false;
   }
 
+  /** Whether an identity stays signed in and holds something: nothing is moved over that. */
+  holds(identity: Identity): boolean {
+    const key = identityKey(identity);
+    return this.status?.identities.some((v) => v.hasData && identityKey(v.identity) === key) ?? false;
+  }
+
+  /** The identity's data is being cleared. */
+  clearing(identity: Identity): boolean {
+    return this.#clearing.has(identityKey(identity));
+  }
+
+  /** It is being cleared, or replaced by old sign-ins: until that is done it is left alone. */
+  changing(identity: Identity): boolean {
+    return this.clearing(identity) || (identity.kind === 'git' && this.legacyWork?.to === identity.id);
+  }
+
   async setKeep(identity: Identity, keepData: boolean): Promise<boolean> {
+    if (this.changing(identity)) return false;
     return this.#choose(browserPort().setPrefs(identity, { keepData }));
   }
 
-  /** What an earlier version kept for an AI account goes to a Git profile, or away. */
+  /** What an earlier version kept for an AI account goes to a Git profile, or away: one at a time. */
   async moveLegacy(account: string, profile: string): Promise<boolean> {
-    return this.#choose(browserPort().legacyMove(account, profile));
+    return this.#legacy({ account, to: profile }, () => browserPort().legacyMove(account, profile));
   }
 
   async deleteLegacy(account: string): Promise<boolean> {
-    return this.#choose(browserPort().legacyDelete(account));
+    return this.#legacy({ account, to: null }, () => browserPort().legacyDelete(account));
+  }
+
+  async #legacy(work: LegacyWork, call: () => Promise<BrowserResult<null>>): Promise<boolean> {
+    if (this.legacyWork || (work.to && this.changing({ kind: 'git', id: work.to }))) return false;
+    this.legacyWork = work;
+    const done = await this.#choose(call());
+    this.legacyWork = null;
+    return done;
   }
 
   async clearData(identity: Identity): Promise<boolean> {
-    return this.#choose(browserPort().clearData(identity));
+    if (this.changing(identity)) return false;
+    const key = identityKey(identity);
+    this.#clearing.add(key);
+    const done = await this.#choose(browserPort().clearData(identity));
+    this.#clearing.delete(key);
+    return done;
   }
 
   /** A choice about an identity: a failure is said, and what is now is read again. */
@@ -656,23 +711,28 @@ export class BrowserStore {
 
   /** The identities' choices and what depends on them (the rest of the status stays). */
   async refreshIdentities(): Promise<void> {
-    const r = await browserPort().status();
-    if (isError(r)) return;
-    const { identities, legacy, settings, stale, refusals } = r.data;
-    this.status = this.status ? { ...this.status, identities, legacy, settings, stale, refusals } : r.data;
+    const status = await this.#readStatus();
+    if (!status) return;
+    const { identities, legacy, settings, stale, refusals } = status;
+    this.status = this.status ? { ...this.status, identities, legacy, settings, stale, refusals } : status;
   }
 
+  /** One change after the other: each starts from what the last one stored. */
   async setSettings(patch: Partial<BrowserSettings>): Promise<boolean> {
-    const before = this.settings;
-    const status = this.status;
-    if (!before || !status) return false;
-    const settings = { ...before, ...patch };
+    const stored = this.#settled.then(() => this.#storeSettings(patch));
+    this.#settled = stored.catch(() => false);
+    return stored;
+  }
+
+  async #storeSettings(patch: Partial<BrowserSettings>): Promise<boolean> {
+    if (!this.status) return false;
+    const settings = { ...this.status.settings, ...patch };
     const r = await browserPort().setSettings(settings);
     if (isError(r)) {
       this.#deps.notify('info', r.error.code, r.error.message);
       return false;
     }
-    this.status = { ...status, settings };
+    this.status = { ...this.status, settings };
     if (settings.search !== 'ask') this.#engineKnown();
     // Whether open pages keep what they started with.
     await this.refreshIdentities();

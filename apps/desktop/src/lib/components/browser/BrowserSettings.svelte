@@ -2,11 +2,14 @@
   // Settings › Browser (W4-08b; D4): search, what goes to third parties, the identities ("Stay
   // signed in", what each site was given, clear), and what earlier versions kept for AI accounts.
   // Every change is a click; opening this starts nothing and asks nobody.
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { ENGINES, FEATURE_LABEL, identityKey, type LegacyIdentity } from '$lib/browser/model';
   import { browserPort, type BrowserSettings, type SiteRule } from '$lib/browser/port';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
-  import { Button } from '$lib/components/ui/button/index.js';
+  import { Button, buttonVariants } from '$lib/components/ui/button/index.js';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { Identity } from '$lib/ipc/bindings';
   import { browser } from '$lib/stores';
@@ -58,7 +61,7 @@
 
   // The sites of one identity, read when it is unfolded.
   let open = $state<string | null>(null);
-  let sites = $state.raw<SiteRule[]>([]);
+  let sites = $state.raw<SiteRule[] | null>(null);
   async function unfold(identity: Identity): Promise<void> {
     const key = identityKey(identity);
     if (open === key) {
@@ -66,6 +69,7 @@
       return;
     }
     open = key;
+    sites = null;
     await readSites(identity);
   }
   async function readSites(identity: Identity): Promise<void> {
@@ -77,47 +81,76 @@
     await readSites(identity);
   }
 
-  // What an earlier version kept for an AI account goes to a profile that keeps nothing itself.
-  let targets = $derived(identities.filter((i) => i.kind === 'git' && !browser.keeps(i)));
+  // What an earlier version kept for an AI account goes to a profile that holds nothing itself. One
+  // move or deletion at a time; until it is done its row, its profile and the other rows wait.
+  let profiles = $derived(identities.filter((i) => i.kind === 'git'));
+  let targets = $derived(profiles.filter((i) => !browser.holds(i) && !browser.changing(i)));
+  let work = $derived(browser.legacyWork);
+  let noTarget = $derived<MessageKey | null>(
+    profiles.length === 0
+      ? 'browser.legacy.noProfile'
+      : profiles.every((i) => browser.holds(i))
+        ? 'browser.legacy.noTarget'
+        : null,
+  );
   const legacyName = (old: LegacyIdentity) => old.label ?? t('browser.legacy.removed');
 
-  /** What a click deletes, once it is confirmed. */
+  /** What a click deletes or replaces, once it is confirmed. */
   interface Confirm {
     title: string;
-    body: MessageKey;
+    body: string;
     yes: MessageKey;
     run: () => Promise<boolean>;
   }
   let confirm = $state.raw<Confirm | null>(null);
   function clear(identity: Identity): void {
-    const title = t('browser.clear.title', { name: identityName(identity) });
-    const run = () => browser.clearData(identity);
-    confirm = { title, body: 'browser.clear.body', yes: 'browser.clear.yes', run };
+    confirm = {
+      title: t('browser.clear.title', { name: identityName(identity) }),
+      body: t('browser.clear.body'),
+      yes: 'browser.clear.yes',
+      run: () => browser.clearData(identity),
+    };
   }
   function drop(old: LegacyIdentity): void {
-    const title = old.label
-      ? t('browser.legacy.title', { name: old.label })
-      : t('browser.legacy.titleRemoved');
-    const run = () => browser.deleteLegacy(old.account);
-    confirm = { title, body: 'browser.legacy.body', yes: 'browser.legacy.yes', run };
+    confirm = {
+      title: old.label ? t('browser.legacy.title', { name: old.label }) : t('browser.legacy.titleRemoved'),
+      body: t('browser.legacy.body'),
+      yes: 'browser.legacy.yes',
+      run: () => browser.deleteLegacy(old.account),
+    };
   }
+  function move(old: LegacyIdentity, to: Identity): void {
+    if (to.kind !== 'git') return;
+    const profile = identityName(to);
+    confirm = {
+      title: old.label
+        ? t('browser.legacy.moveTitle', { name: old.label, profile })
+        : t('browser.legacy.moveTitleRemoved', { profile }),
+      body: t('browser.legacy.moveBody', { profile }),
+      yes: 'browser.legacy.moveYes',
+      run: () => browser.moveLegacy(old.account, to.id),
+    };
+  }
+  const legacyTarget = (id: string) => identityName({ kind: 'git', id });
   async function confirmed(): Promise<void> {
     const c = confirm;
     confirm = null;
     if (!c) return;
+    // What is unfolded may be deleted or replaced: it is read again when it is unfolded.
     open = null;
     await c.run();
   }
 </script>
 
-{#snippet toggle(id: string, on: boolean, run: () => void)}
+{#snippet toggle(id: string, on: boolean, run: () => void, disabled = false)}
   <button
     type="button"
     role="switch"
     aria-checked={on}
     aria-labelledby="browser-{id}-label"
+    {disabled}
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40',
       on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
     )}
     onclick={run}
@@ -179,7 +212,12 @@
       {#each identities as identity, i (identityKey(identity))}
         {@const key = identityKey(identity)}
         {@const keeps = browser.keeps(identity)}
-        <div class={cn('px-4 py-2.5', i > 0 && 'border-t border-border')} data-browser-identity-row={key}>
+        {@const changing = browser.changing(identity)}
+        <div
+          class={cn('px-4 py-2.5', i > 0 && 'border-t border-border')}
+          aria-busy={changing}
+          data-browser-identity-row={key}
+        >
           <div class="flex items-center gap-2.5">
             <IdentityMark {identity} size={18} />
             <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
@@ -194,14 +232,15 @@
               <span id="browser-keep-{key}-label" class="text-[12px] text-muted-foreground">
                 {t('browser.identities.keep')}
               </span>
-              {@render toggle(`keep-${key}`, keeps, () => void browser.setKeep(identity, !keeps))}
+              {@render toggle(`keep-${key}`, keeps, () => void browser.setKeep(identity, !keeps), changing)}
             {/if}
           </div>
           <div class="mt-1.5 flex items-center gap-1">
             <button
               type="button"
-              class="flex items-center gap-1 rounded-md px-1 py-0.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="flex items-center gap-1 rounded-md px-1 py-0.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
               aria-expanded={open === key}
+              disabled={changing}
               onclick={() => void unfold(identity)}
               data-browser-sites={key}
             >
@@ -209,11 +248,18 @@
               {t('browser.identities.sites')}
             </button>
             <span class="flex-1"></span>
-            <Button size="sm" variant="ghost" onclick={() => clear(identity)} data-browser-clear={key}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={changing}
+              onclick={() => clear(identity)}
+              data-browser-clear={key}
+            >
+              {#if browser.clearing(identity)}<LoaderCircle class="size-3.5 animate-spin" />{/if}
               {t('browser.identities.clear')}
             </Button>
           </div>
-          {#if open === key}
+          {#if open === key && sites}
             <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-[12px]" data-browser-site-list>
               {#each sites as rule (`${rule.origin}|${rule.feature}`)}
                 <li class="flex items-center gap-2">
@@ -238,39 +284,66 @@
 
     {#if legacy.length > 0}
       <h3 class="mt-3 text-[13px] font-medium text-foreground">{t('browser.legacy')}</h3>
-      <p class="-mt-2 text-[12.5px] leading-5 text-muted-foreground">{t('browser.legacy.note')}</p>
+      <p class="-mt-2 text-[12.5px] leading-5 text-muted-foreground" data-browser-legacy-note>
+        {t('browser.legacy.note')}
+        {#if noTarget}{t(noTarget)}{/if}
+      </p>
       <div class="overflow-hidden rounded-xl border border-border">
         {#each legacy as old, i (old.account)}
+          {@const mine = work?.account === old.account ? work : null}
           <div
-            class={cn('flex items-center gap-2.5 px-4 py-2.5', i > 0 && 'border-t border-border')}
+            class={cn('flex min-h-12 items-center gap-2.5 px-4 py-2.5', i > 0 && 'border-t border-border')}
+            aria-busy={mine !== null}
             data-browser-legacy={old.account}
           >
             <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">{legacyName(old)}</span>
-            <select
-              class="h-7 shrink-0 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none focus:border-ring disabled:opacity-50"
-              aria-label={t('browser.legacy.moveNamed', { name: legacyName(old) })}
-              disabled={targets.length === 0}
-              title={targets.length === 0 ? t('browser.legacy.noTarget') : undefined}
-              value=""
-              onchange={(e) => {
-                const profile = e.currentTarget.value;
-                e.currentTarget.value = '';
-                if (profile) void browser.moveLegacy(old.account, profile);
-              }}
-            >
-              <option value="">{t('browser.legacy.move')}</option>
-              {#each targets as target (identityKey(target))}
-                {#if target.kind === 'git'}<option value={target.id}>{identityName(target)}</option>{/if}
-              {/each}
-            </select>
-            <Button
-              size="sm"
-              variant="ghost"
-              onclick={() => drop(old)}
-              data-browser-legacy-delete={old.account}
-            >
-              {t('browser.legacy.delete')}
-            </Button>
+            {#if mine}
+              <span
+                class="flex h-7 shrink-0 items-center gap-2 text-[12.5px] text-muted-foreground"
+                role="status"
+                data-browser-legacy-busy
+              >
+                <LoaderCircle class="size-3.5 animate-spin" />
+                {mine.to
+                  ? t('browser.legacy.moving', { profile: legacyTarget(mine.to) })
+                  : t('browser.legacy.deleting')}
+              </span>
+            {:else}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger
+                  class={cn(
+                    buttonVariants({ variant: 'outline', size: 'sm' }),
+                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  )}
+                  aria-label={t('browser.legacy.moveNamed', { name: legacyName(old) })}
+                  disabled={work !== null || targets.length === 0}
+                  data-browser-legacy-move={old.account}
+                >
+                  {t('browser.legacy.move')}
+                  <ChevronDown class="size-3 text-faint" />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align="end">
+                  {#each targets as target (identityKey(target))}
+                    <DropdownMenu.Item
+                      onSelect={() => move(old, target)}
+                      data-browser-legacy-target={identityKey(target)}
+                    >
+                      <IdentityMark identity={target} size={18} />
+                      <span class="min-w-0 flex-1 truncate">{identityName(target)}</span>
+                    </DropdownMenu.Item>
+                  {/each}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={work !== null}
+                onclick={() => drop(old)}
+                data-browser-legacy-delete={old.account}
+              >
+                {t('browser.legacy.delete')}
+              </Button>
+            {/if}
           </div>
         {/each}
       </div>
@@ -288,7 +361,7 @@
     {#if confirm}
       <AlertDialog.Header>
         <AlertDialog.Title>{confirm.title}</AlertDialog.Title>
-        <AlertDialog.Description>{t(confirm.body)}</AlertDialog.Description>
+        <AlertDialog.Description>{confirm.body}</AlertDialog.Description>
       </AlertDialog.Header>
       <AlertDialog.Footer>
         <AlertDialog.Cancel>{t('browser.cancel')}</AlertDialog.Cancel>
