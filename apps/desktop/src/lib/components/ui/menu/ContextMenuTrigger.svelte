@@ -4,7 +4,9 @@
   import { ContextMenu } from 'bits-ui';
   import type { MenuTriggerProps } from '../types';
 
-  let { child: draw, disabled = false }: MenuTriggerProps = $props();
+  const uid = $props.id();
+
+  let { id, child: draw, disabled = false }: MenuTriggerProps = $props();
 
   /** Whether the focus stops at the element is the caller's, and `disabled` is no attribute of a div. */
   function own(props: Record<string, unknown>): Record<string, unknown> {
@@ -15,6 +17,6 @@
   }
 </script>
 
-<ContextMenu.Trigger {disabled}>
+<ContextMenu.Trigger id={id ?? uid} {disabled}>
   {#snippet child({ props })}{@render draw({ props: own(props) })}{/snippet}
 </ContextMenu.Trigger>

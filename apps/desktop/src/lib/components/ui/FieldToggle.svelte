@@ -1,5 +1,6 @@
 <script lang="ts">
   // A switch inside a `SearchField`: match case (Aa), whole words (ab), regular expression (.*).
+  import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
@@ -27,8 +28,7 @@
   aria-label={label}
   aria-keyshortcuts={ariaKeys(keys)}
   {...tipProps({ text: label, keys })}
-  {...rest}
-  onclick={toggle}
+  {...mergeProps(rest, { onclick: toggle })}
   class={cn(
     'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-sm border border-transparent font-mono text-code leading-none transition-colors select-none',
     pressed

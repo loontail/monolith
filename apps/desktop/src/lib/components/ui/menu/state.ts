@@ -5,15 +5,37 @@ import { getContext, setContext } from 'svelte';
 
 /** What a part is, for the rule of `kind`. */
 export type MenuPart =
-  'Label' | 'Picks' | 'Pick' | 'Divider' | 'Add' | 'Loading' | 'Failed' | 'Item' | 'Toggle' | 'Stepper';
+  | 'Label'
+  | 'Picks'
+  | 'Pick'
+  | 'Divider'
+  | 'Add'
+  | 'Empty'
+  | 'Loading'
+  | 'Failed'
+  | 'Item'
+  | 'Toggle'
+  | 'Stepper';
 
-const IN_PICK: readonly MenuPart[] = ['Label', 'Picks', 'Pick', 'Divider', 'Add', 'Loading', 'Failed'];
+const IN_PICK: readonly MenuPart[] = [
+  'Label',
+  'Picks',
+  'Pick',
+  'Divider',
+  'Add',
+  'Empty',
+  'Loading',
+  'Failed',
+];
 
 export interface MenuState {
   readonly kind: 'pick' | 'action';
   /** `context`: the menu of a right click, one size for every area. */
   readonly look: 'menu' | 'context';
+  readonly open: boolean;
   close(): void;
+  /** What opened it; a right click has none. */
+  trigger: HTMLElement | null;
   /** The label that stands before the next group: it names the group. */
   label: string | undefined;
 }
@@ -34,9 +56,9 @@ export function menuOf(part: MenuPart): MenuState {
   return menu;
 }
 
-/** The menu whose content this is. */
-export function contentMenu(): MenuState {
+/** The menu that this opens, or whose panel it is. */
+export function menuAround(part: 'Trigger' | 'Content'): MenuState {
   const menu = getContext<MenuState | undefined>(KEY);
-  if (!menu) throw new Error('Menu.Content stands outside Menu.Root.');
+  if (!menu) throw new Error(`Menu.${part} stands outside Menu.Root.`);
   return menu;
 }

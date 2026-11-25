@@ -3,6 +3,7 @@
 import { errorKey } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
+import { browserProfiles } from '$lib/browser/profiles.svelte';
 import { BrowserStore } from '$lib/browser/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
@@ -26,6 +27,7 @@ import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
+import { WindowOptionsStore } from './windowOptions.svelte';
 import { WorktreesStore } from './worktrees.svelte';
 
 export const app = new AppStore(api);
@@ -47,20 +49,31 @@ export const sessions = new SessionsStore(runtime, {
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
+export const windowOptions = new WindowOptionsStore(runtime, settings);
 /**
- * Notifications, the taskbar count and what a notification click opens (W3-11): it reads
- * every chat's live events after the session store's own readers. A click only opens.
+ * Notifications, the taskbar count, the tray icon and what a notification click opens (W3-11,
+ * AI-4): it reads every chat's live events after the session store's own readers. A click only
+ * opens.
  */
 export const attention = new AttentionStore({
   rt: runtime,
-  focused: () => win.focused && win.visible,
   enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
   agentsRunning: (id) => sessions.activity.agentsRunning(id),
   openChat: (id) => {
     const chat = app.chat(id);
     if (chat) ui.openChat(id, chat.session.projectId);
+    return chat !== undefined;
   },
   showCard: (requestId) => sessions.requestFocus(requestId),
+  openInbox: () => ui.openInbox(),
+  limitNotice: ({ label, window }) =>
+    notices.push(
+      'info',
+      window === null
+        ? i18n.t('notify.limitReset', { account: label })
+        : i18n.t('notify.limitResetModel', { account: label, model: window }),
+    ),
   expiryReported: (id, at) => {
     const profile = app.chat(id)?.session.profileId;
     const view = profile ? accounts.view(profile) : undefined;
@@ -93,10 +106,11 @@ export const browser = new BrowserStore({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
-  account: () => {
-    const chat = ui.chatId ? app.chat(ui.chatId) : undefined;
-    return chat?.session.profileId ?? null;
-  },
+  project: () => layout.key || null,
+  loadProfiles: () => browserProfiles().ensure(),
+  profiles: () => browserProfiles().list(),
+  profileOfProject: (projectId) => browserProfiles().ofProject(projectId),
+  profileOfHost: (host) => browserProfiles().ofHost(host),
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
     // page's own ones (reload, back, forward, tools) leave the focus in it.
@@ -118,7 +132,7 @@ export const browser = new BrowserStore({
   },
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
-links.pane = { open: (url) => void browser.newTab(url) };
+links.pane = { open: (url) => void browser.open(url) };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController((tab) => browser.shown(tab));
 /** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */

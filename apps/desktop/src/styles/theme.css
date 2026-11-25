@@ -347,6 +347,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --fg-muted: CanvasText;
     --fg-faint: CanvasText;
     --primary: CanvasText;
+    --primary-hover: Highlight;
     --on-primary: Canvas;
   }
   :focus-visible {

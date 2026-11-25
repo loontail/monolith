@@ -84,6 +84,38 @@ const openSettings = async (page, section) => {
   if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
   await pause(page);
 };
+/** AI-4: the rows "Window" and "Notify when" of Settings › General. */
+const showLifetimeRows = async (page) => {
+  await openSettings(page, 'General');
+  await page.locator('[data-settings-group="notify"]').scrollIntoViewIfNeeded();
+  await pause(page, 400);
+};
+/** AI-4: what the core sends for a quit (chats of the mock world with a reason each). */
+const askQuit = async (page, sessions) => {
+  await page.evaluate((given) => {
+    const of = (sessionId, title, ...busy) => ({ sessionId, title, busy });
+    window.__monolithDevLifetime.quit(
+      given ?? [
+        of('m1', 'Map the session runtime', 'turn'),
+        of('mr1', 'Keep the dev server up', 'background', 'schedule'),
+        of('m2', '', 'card'),
+        of('mx', 'Nightly audit', 'schedule'),
+      ],
+    );
+  }, sessions);
+  await page.locator('[data-quit]').waitFor({ timeout: 10_000 });
+  await pause(page, 400);
+};
+/** AI-4: a file with an edit that no save takes (flag `write-fails`). */
+const dirtyFile = async (page) => {
+  await pause(page, 600);
+  await openFiles(page);
+  await page.locator('[data-file-row="crates/monolith-pty/src/lib.rs"]').dblclick();
+  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+  await page.locator('[data-editor-pane] .cm-content').click();
+  await page.keyboard.type('// edited');
+  await pause(page, 1600);
+};
 /** Settings › Accounts › <account> › Extensions (W4-06). */
 const openLibrary = async (page, account = 'Work') => {
   await openSettings(page, 'Accounts');
@@ -1032,9 +1064,6 @@ const SCENARIOS = {
     await page.locator('[data-chat-row-wrap="m7"]').hover();
     await pause(page, 900);
   }),
-  'branch-terminal': mock('demo,open:m6', async (page) => {
-    await pause(page, 900);
-  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -1593,22 +1622,61 @@ const SCENARIOS = {
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 
   // Attention (W3-11, docs/design/attention.md): the status bar with the accounts' limits and
-  // sign-in expiry, running work, the policy badge and "CLI updated · re-verify"; an account's
-  // popover; the CLI note; Settings › Notifications.
-  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy,cli-updated', (page) => pause(page, 900)),
+  // sign-in expiry, running work, the policy badge and the CLI version; an account's popover.
+  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy', (page) => pause(page, 900)),
   'status-bar-account': mock('demo,open:m1,login-urgent', async (page) => {
     await pause(page, 700);
     await page.locator('footer [data-status-account="mockhome"]').click();
     await pause(page);
   }),
-  'status-bar-cli': mock('demo,open:m1,cli-updated', async (page) => {
-    await pause(page, 700);
-    await page.locator('footer [data-status-cli]').click();
-    await pause(page);
+
+  // AI-4 (ADR 0027, docs/design/attention.md): "Window" and "Notify when" in Settings with what
+  // Windows says, a limit's notice, the tray's Inbox, the palette's Quit, and the quit dialog with
+  // chats, with a file that cannot be saved, and with both.
+  'settings-window': mock('demo,autostart-on', (page) => showLifetimeRows(page)),
+  'settings-window-blocked': mock('demo,autostart-blocked,notify-off', (page) => showLifetimeRows(page)),
+  'settings-window-refused': mock('demo,autostart-refused,notify-unsupported', async (page) => {
+    await showLifetimeRows(page);
+    await page.locator('[data-setting="open-with-windows"] [role="switch"]').click();
+    await pause(page, 300);
   }),
-  'settings-notifications': mock('demo', async (page) => {
-    await openSettings(page, 'Notifications');
+  'settings-window-light': mock('demo,autostart-blocked,notify-off', async (page) => {
+    await setTheme(page, 'fog');
+    await showLifetimeRows(page);
+  }),
+  'limit-notice': mock('demo,open:m1', async (page) => {
+    await page.waitForFunction(() => window.__monolithDevAttention?.state);
+    await pause(page, 700);
+    await page.evaluate(() => {
+      window.__monolithDevAttention.limitReset('Work');
+      window.__monolithDevAttention.limitReset('Work', 'Opus');
+    });
+    await pause(page, 300);
+  }),
+  'tray-inbox': mock('demo,open:m1,card-permission', async (page) => {
+    await page.waitForFunction(() => window.__monolithDevAttention?.state);
+    await pause(page, 900);
+    await page.evaluate(() => window.__monolithDevAttention.openInbox());
     await pause(page, 400);
+  }),
+  'palette-quit': mock('demo', async (page) => openPalette(page, 'quit')),
+  quit: mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await pause(page, 900);
+    await askQuit(page);
+  }),
+  'quit-light': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await setTheme(page, 'fog');
+    await askQuit(page);
+  }),
+  'quit-files': mock('demo,open:m1,write-fails', async (page) => {
+    await dirtyFile(page);
+    await askQuit(page, []);
+  }),
+  'quit-both': mock('demo,act,run,attach:mr1,open:m1,write-fails', async (page) => {
+    await dirtyFile(page);
+    await askQuit(page);
+    await page.locator('[data-quit-confirm]').click();
+    await pause(page, 600);
   }),
 
   // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
@@ -2047,7 +2115,7 @@ const SCENARIOS = {
   }),
 
   // Live scenarios: the real core and the structured transport with fake-claude
-  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
+  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native files"), on a
   // throwaway data root. They change that data root; run them in the order listed.
   // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
   // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
@@ -2854,11 +2922,42 @@ const SCENARIOS = {
     await page.keyboard.press('Control+Shift+KeyB');
     await pause(page, 900);
   }),
-  'browser-first-use': mock('demo,open:m1,browser-first', (page) => pause(page, 1600)),
+  // Words that are no address: nothing is sent before an engine is picked. Over a page the bar
+  // keeps the page's own address (writes browser-search-1-page.png).
+  'browser-search': mock('demo,open:m1,browser,browser-search', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: 'Issue tracker' }).click();
+    await pause(page, 500);
+    await page.locator('[data-browser-address]').fill('accounts.example.com secure sign-in');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'browser-search-1-page.png') });
+    await page.getByRole('tab', { name: 'New tab' }).click();
+    await pause(page, 500);
+  }),
+  // What was typed stays while the Git profiles are read.
+  'browser-pending': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('localhost:3000/issues');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+  }),
+  // A site that does not answer: the address stays, and can be copied.
+  'browser-silent': mock('demo,open:m1,browser-silent', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('https://slow.example.org/report');
+    await page.keyboard.press('Enter');
+    await pause(page, 900);
+    await page.locator('[data-browser-menu]').click();
+    await pause(page, 300);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
-  'browser-keep': mock('demo,open:m1,browser-keep', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
   // An HTML file: offline with the popover open (the page is frozen under it).
@@ -2877,6 +2976,8 @@ const SCENARIOS = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
+  // Without a Git profile there is nothing to choose.
+  'browser-private': mock('demo,open:m1,browser,browser-none', (page) => pause(page, 1600)),
   'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
     await page.locator('[data-browser-menu]').click();
@@ -2884,12 +2985,24 @@ const SCENARIOS = {
     await page.getByRole('menuitem', { name: 'Open in system browser…' }).click();
     await pause(page, 600);
   }),
-  'browser-settings': mock('demo,open:m1', async (page) => {
+  'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
     await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator('[data-browser-sites="account:mockwork"]').click();
+    await page.locator('[data-browser-sites="git:g2"]').click();
     await pause(page, 400);
+  }),
+  // The question before a profile's data is cleared, and the row while it is
+  // (writes browser-clear-1-question.png).
+  'browser-clear': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 5200);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-browser-clear="git:g2"]').click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'browser-clear-1-question.png') });
+    await page.locator('[data-browser-confirm]').click();
+    await pause(page, 500);
   }),
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
   'browser-file-entry': mock('demo,open:m1', async (page) => {

@@ -65,6 +65,8 @@ Everything that closes a chat's process without the user's Stop uses it:
 - **"Stop idle chats of <account>"** (W2-03, the click).
 - **Automatic eviction (BT-10, L19).** Inside the user's own `session_start` or `session_send` whose launch meets the profile cap (`profileBusy`), the oldest chat of that account that passes `may_close` (never the chat that needs the room, never another account's, C5) is closed (`ChatSession::evict`: stdin closes, nothing is written, its `chatEvicted` note goes out), the call waits up to `stop_grace` for it to end, and the launch or send runs once more. Without such a chat, or when it did not end, the refusal is W2-03's (`profileCap` or `profileBusy`).
 
+The quit reads the same facts (`quit.rs` `busy_of`, ADR 0027): a process that passes ends without a question, every other chat is listed with its reasons, and nothing of it ends before the user's click.
+
 **`backgroundWork` (BT-14).** A send or launch that finds the chat's process with its input closed but still running (the CLI finishing background work) waits 2 s (`BACKGROUND_WORK_WAIT`) and then refuses with `backgroundWork` ("Claude Code is finishing background work in this chat; stop it to continue") instead of a 20 s wait and `conversationOpen`. The job ends such a process after `stop_grace` (8 s, F19). A process that already ended is still waited for (its cleanup is bounded).
 
 ## IPC
@@ -128,7 +130,7 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
 - **"Show Claude's checklist" (D7 (3), L17).** It is a per-profile switch, off by default, stored as `profile.features.<id>` (`ProfileFeatures { checklist }`, `ProfileView.features`). The user sets it with the switches in Settings › Accounts.
   - IPC: `profile_set_feature(profileId, feature: "checklist", on) -> ProfileView` (ACL list; `profileRemoved` for a removed profile). At start the desktop hands every profile's switches to the adapter (`ClaudeAdapter::set_checklist`), and each structured launch reads them, so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
-  - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one. PTY sessions never get it.
+  - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one.
   - `processStarted.checklist` says whether the process started with the tools.
 - **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-chip`, `activity-checklist-off`, `settings-checklist`.
 - **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.

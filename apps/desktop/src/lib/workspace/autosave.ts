@@ -4,6 +4,8 @@
 // started and has not finished, or an open permission card for that path): it checks
 // again every half second and saves once the write is over. A save is version-checked, so
 // when the agent did change the file the save returns a conflict instead of overwriting it.
+// While a quit asks about unsaved files it is held: the user's answer decides about them, and
+// nothing that waited (an agent's write is over, the window lost the focus) saves before it.
 // The switch to turn autosave off ships with W4-02's drafts.
 
 /** Why a buffer may not autosave now. */
@@ -43,6 +45,8 @@ export class Autosave {
   readonly #pending = new Map<string, unknown>();
   /** Off only in tests and, from W4-02, by the user's switch. */
   enabled = true;
+  /** A quit asks ([`hold`]). */
+  #held = false;
 
   constructor(
     timers: AutosaveTimers = {
@@ -75,13 +79,24 @@ export class Autosave {
     this.#pending.delete(key);
   }
 
+  /** Forgets every timer and saves nothing until `release`. */
+  hold(): void {
+    this.#held = true;
+    for (const key of [...this.#pending.keys()]) this.cancel(key);
+  }
+
+  /** Saves again what is edited from now on (the store says what was edited before). */
+  release(): void {
+    this.#held = false;
+  }
+
   /** A timer is set for `key` (tests). */
   pending(key: string): boolean {
     return this.#pending.has(key);
   }
 
   #schedule(target: AutosaveTarget, ms: number): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.#held) return;
     this.cancel(target.key);
     this.#pending.set(
       target.key,
@@ -91,7 +106,7 @@ export class Autosave {
 
   async #run(target: AutosaveTarget): Promise<void> {
     this.#pending.delete(target.key);
-    if (!this.enabled || !target.dirty()) return;
+    if (!this.enabled || this.#held || !target.dirty()) return;
     const block = target.blocker();
     if (block === null) {
       await target.save();

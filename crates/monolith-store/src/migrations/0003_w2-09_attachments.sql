@@ -1,4 +1,4 @@
--- 0002 (W2-09; the lead renumbers at merge): the attachment index.
+-- 0003 (W2-09): the attachment index.
 --
 -- One row per image a chat carried (the user's attachments, tool-result images), keyed by
 -- the SHA-256 of the original bytes. The files live under

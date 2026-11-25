@@ -1,5 +1,6 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
+  import { toKey } from '../choice';
   import type { MenuPickProps } from '../types';
   import MenuRow from './MenuRow.svelte';
   import MenuRowFrame from './MenuRowFrame.svelte';
@@ -24,7 +25,7 @@
   }
 </script>
 
-<DropdownMenu.RadioItem {value} disabled={disabled && !why} onSelect={select}>
+<DropdownMenu.RadioItem value={toKey(value)} disabled={disabled && !why} onSelect={select}>
   {#snippet child({ props, checked })}
     <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {busy}>
       <MenuRow {...content} {detail} {leading} {busy} {checked} />

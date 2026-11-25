@@ -1,5 +1,5 @@
 {
-  "max": 232,
+  "max": 230,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -166,7 +166,6 @@
     "src/lib/components/settings/ChatsSection.svelte",
     "src/lib/components/settings/CliSection.svelte",
     "src/lib/components/settings/GeneralSection.svelte",
-    "src/lib/components/settings/NotificationsSection.svelte",
     "src/lib/components/settings/ProjectsSection.svelte",
     "src/lib/components/settings/TerminalSection.svelte",
     "src/lib/components/settings/languages/FeaturesPanel.svelte",
@@ -177,7 +176,6 @@
     "src/lib/components/sidebar/WorkingCount.svelte",
     "src/lib/components/statusbar/AccountDetails.svelte",
     "src/lib/components/statusbar/AccountsItem.svelte",
-    "src/lib/components/statusbar/CliItem.svelte",
     "src/lib/components/statusbar/RunningItem.svelte",
     "src/lib/components/statusbar/StatusButton.svelte",
     "src/lib/components/terminal/FindBar.svelte",

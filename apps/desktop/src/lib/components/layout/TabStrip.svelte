@@ -10,6 +10,7 @@
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import FileCode from '@lucide/svelte/icons/file-code';
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import GitGraph from '@lucide/svelte/icons/git-graph';
@@ -18,13 +19,13 @@
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { identityColor } from '$lib/identity';
   import { i18n } from '$lib/i18n/index.svelte';
   import { closable, type TabKind, type TabRef } from '$lib/layout/tabs';
-  import { accounts, app, browser, layout, sessions, ui } from '$lib/stores';
+  import { app, browser, layout, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
+  import { identityName } from '../browser/identity';
   import ChatTab from './ChatTab.svelte';
 
   const t = i18n.t;
@@ -89,10 +90,10 @@
 
   /** A browser tab's own title, or its file's name (W4-08b). */
   const browserTitle = (tab: TabRef) => tab.title || browser.title(tab.id) || t('browser.newTab');
-  /** The account a browser tab browses as: its colour marks the icon. */
-  const browsesAs = (tab: TabRef) => {
-    const identity = browser.page(tab.id)?.identity;
-    return identity?.kind === 'account' ? accounts.view(identity.id)?.profile : undefined;
+  /** A file of a project, a page that keeps nothing, or a page. */
+  const browserIcon = (tab: TabRef) => {
+    if (tab.target) return FileCode;
+    return browser.page(tab.id)?.identity.kind === 'private' ? EyeOff : Globe;
   };
 
   function titleOf(tab: TabRef): string {
@@ -184,11 +185,10 @@
         onactivate={() => select(tab)}
       />
     {:else}
-      {@const Icon = ICONS[tab.kind]}
+      {@const Icon = tab.kind === 'browser' ? browserIcon(tab) : ICONS[tab.kind]}
       {@const dirty = files.isDirty(tab.id)}
       {@const by = editedOf(tab)}
       {@const page = tab.kind === 'browser' ? browser.page(tab.id) : undefined}
-      {@const profile = page ? browsesAs(tab) : undefined}
       {@const title = tab.kind === 'browser' ? browserTitle(tab) : tab.title}
       <div
         role="tab"
@@ -197,7 +197,7 @@
         title={tab.target
           ? `${tab.target.path || tab.target.base}${tab.preview ? ` · ${t('layout.tab.preview')}` : ''}`
           : page
-            ? `${title} · ${profile?.label ?? t('browser.identity.clean')}`
+            ? `${title} · ${identityName(page.identity)}`
             : title}
         class={cn(
           'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted focus-inset hover:bg-hover hover:text-nav',
@@ -236,21 +236,11 @@
             <Bot class="size-3 text-muted" />
           </span>
         {:else if page}
-          <!-- The site's icon, the account's colour, and a dot while the page asks something. -->
+          <!-- A dot while the page asks something. -->
           <span class="relative size-3 shrink-0" data-tab-browser={page.tab === null ? 'idle' : 'open'}>
-            {#if page.icon}
-              <img src={page.icon} alt="" class="size-3 rounded-xs" draggable="false" />
-            {:else}
-              <Icon class="size-3 text-faint" />
-            {/if}
+            <Icon class="size-3 text-faint" />
             {#if browser.asked(page).length > 0}
               <span class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full dot-attention" data-tab-asks
-              ></span>
-            {:else if profile}
-              <span
-                class="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-ground"
-                style:background={identityColor(profile.color)}
-                data-tab-identity={profile.id}
               ></span>
             {/if}
           </span>

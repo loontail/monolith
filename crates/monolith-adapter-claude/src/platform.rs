@@ -1,6 +1,6 @@
 //! Windows helpers: the protected DACL of Monolith's data folders (brief §9.4), the
 //! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting (ported from
-//! spikes/pty-probe/src/conpty.rs), and 8.3 short paths for the statusline command.
+//! spikes/pty-probe/src/conpty.rs).
 //!
 //! The DACL rule (ported from scripts/lib/MonolithDev.psm1 Initialize-ProtectedDirectory):
 //! exactly two allow entries, the current user's SID and SYSTEM, each with full control,
@@ -8,7 +8,7 @@
 //! parent). Files created below such a folder inherit both entries.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// SYSTEM's SID.
 pub const SYSTEM_SID: &str = "S-1-5-18";
@@ -87,12 +87,6 @@ pub fn current_user_sid() -> io::Result<String> {
     imp::current_user_sid()
 }
 
-/// The 8.3 short form of an existing path (used when the statusline relay path contains
-/// spaces, brief A.5). Returns the input when no short name exists.
-pub fn short_path(path: &Path) -> io::Result<PathBuf> {
-    imp::short_path(path)
-}
-
 /// Quotes one argument for CommandLineToArgvW / the MSVC runtime.
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
@@ -154,7 +148,7 @@ mod imp {
     use std::ffi::c_void;
     use std::io;
     use std::os::windows::ffi::OsStrExt;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HLOCAL, LocalFree};
     use windows::Win32::Security::Authorization::{
@@ -167,7 +161,6 @@ mod imp {
         PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER,
         TokenUser,
     };
-    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows::core::{BOOL, PCWSTR, PWSTR};
 
@@ -343,28 +336,12 @@ mod imp {
         }
         Ok(())
     }
-
-    pub fn short_path(path: &Path) -> io::Result<PathBuf> {
-        let name = wide(path);
-        // SAFETY: a size query; `name` is NUL-terminated.
-        let needed = unsafe { GetShortPathNameW(PCWSTR(name.as_ptr()), None) };
-        if needed == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let mut buf = vec![0u16; needed as usize];
-        // SAFETY: `buf` has room for `needed` units.
-        let written = unsafe { GetShortPathNameW(PCWSTR(name.as_ptr()), Some(&mut buf)) };
-        if written == 0 || written as usize >= buf.len() {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(PathBuf::from(String::from_utf16_lossy(&buf[..written as usize])))
-    }
 }
 
 #[cfg(not(windows))]
 mod imp {
     use std::io;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use super::DaclInfo;
 
@@ -380,9 +357,6 @@ mod imp {
     }
     pub fn protect_directory(_: &Path) -> io::Result<()> {
         Err(unsupported())
-    }
-    pub fn short_path(path: &Path) -> io::Result<PathBuf> {
-        Ok(path.to_path_buf())
     }
 }
 
@@ -460,16 +434,5 @@ mod tests {
         assert!(!child_entries.iter().any(|e| e.sid != user && e.sid != SYSTEM_SID));
         // The temp folder itself is not protected.
         assert!(!is_protected_directory(tmp.path()).unwrap());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn short_path_of_an_existing_folder() {
-        let tmp = tempfile::tempdir().unwrap();
-        let spaced = tmp.path().join("with space");
-        std::fs::create_dir(&spaced).unwrap();
-        let short = short_path(&spaced).unwrap();
-        // 8.3 names may be disabled on the volume; then the long name comes back.
-        assert!(short.exists());
     }
 }

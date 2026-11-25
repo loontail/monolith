@@ -9,7 +9,7 @@
 //! start with that reason.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use monolith_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
@@ -26,10 +26,6 @@ use crate::sessions::SessionRegistry;
 use crate::store::StoreHandle;
 use crate::terminals::TerminalRegistry;
 
-/// The relay that ships next to `monolith.exe` (bundle `externalBin`; `pnpm dev` and
-/// `cargo build` put the workspace build there). At startup it is copied to
-/// `<MONOLITH_HOME>\bin\` ([`install_relay`]) and sessions use that copy.
-pub const RELAY_FILE: &str = "monolith-relay.exe";
 /// Settings key of the per-installation salt of the identity pins' e-mail hashes.
 const SALT_KEY: &str = "identity.salt";
 /// Debug builds only: run sessions with this executable (fake-claude) instead of the
@@ -115,7 +111,7 @@ impl CommandError {
         let kind = match &e {
             CoreError::Invalid(_) => CommandErrorKind::InvalidValue,
             CoreError::NotFound(_) => CommandErrorKind::NotFound,
-            CoreError::Policy(_) | CoreError::Unsupported(_) => CommandErrorKind::Refused,
+            CoreError::Policy(_) => CommandErrorKind::Refused,
             CoreError::Vendor(_) => CommandErrorKind::Cli,
             CoreError::Io(_) => CommandErrorKind::Platform,
         };
@@ -123,7 +119,6 @@ impl CommandError {
             CoreError::Invalid(t)
             | CoreError::NotFound(t)
             | CoreError::Policy(t)
-            | CoreError::Unsupported(t)
             | CoreError::Vendor(t)
             | CoreError::Io(t) => t.clone(),
         };
@@ -153,10 +148,9 @@ impl From<AdapterError> for CommandError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeWarning {
-    /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-    /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-    /// "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-    /// "identityUnavailable".
+    /// "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+    /// "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+    /// "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -168,17 +162,18 @@ pub struct Runtime {
     pub sessions: SessionRegistry,
     pub terminals: TerminalRegistry,
     pub warnings: Mutex<Vec<RuntimeWarning>>,
-    pub relay: PathBuf,
     /// Launches, checks, sign-in, logout and removal per profile (ops.rs).
     pub profile_ops: Arc<ProfileOps>,
     /// Debug builds: the main webview accepts CDP (`MONOLITH_DEV_CDP=1`).
     pub cdp: bool,
-    /// The user confirmed quitting with running sessions (quit.rs).
-    pub quit_confirmed: AtomicBool,
+    /// The app is ending ([`Runtime::set_ending`]).
+    ending: AtomicBool,
     /// The policy views the UI watches (policy.rs).
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and the worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
+    /// When an account's limit resets (limits.rs).
+    pub limits: Arc<crate::limits::LimitWatch>,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -190,22 +185,6 @@ impl Runtime {
     /// Builds the runtime (blocking: starts the bridge on the async runtime).
     pub fn start(paths: &Paths, store: Arc<StoreHandle>, cdp: bool) -> Arc<Runtime> {
         let mut warnings = Vec::new();
-        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
-        let shipped = exe_dir.join(RELAY_FILE);
-        let relay = if !shipped.is_file() {
-            warn(&mut warnings, "relayMissing", Some(shipped.display().to_string()));
-            shipped
-        } else {
-            match install_relay(&shipped, &paths.bin()) {
-                Ok(installed) => installed,
-                Err(e) => {
-                    // Sessions still work with the shipped copy; a path with spaces may
-                    // then turn the statusline off.
-                    warn(&mut warnings, "relayNotInstalled", Some(e.to_string()));
-                    shipped
-                }
-            }
-        };
         let conpty = ConptyPreference::beside_current_exe();
         if let ConptyPreference::Bundled(dll) = &conpty
             && !bundled_files_present(dll)
@@ -241,7 +220,7 @@ impl Runtime {
             });
         }
 
-        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), relay.clone(), String::new());
+        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), String::new());
         config.identity_salt = salt;
         config.conpty = conpty;
         // The machine's managed-policy sources, read-only (policy.rs; brief §A.10).
@@ -280,7 +259,7 @@ impl Runtime {
         #[cfg(debug_assertions)]
         if std::env::var(DEV_ELICITATION_HOOK).is_ok_and(|v| v.trim() == "0") {
             warn(&mut warnings, "devElicitationHookOff", None);
-            config.session.chat_elicitation_hook = false;
+            config.elicitation_hook = false;
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
@@ -305,31 +284,31 @@ impl Runtime {
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(warnings),
-            relay,
             profile_ops: Arc::default(),
             cdp,
-            quit_confirmed: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
+            limits: Arc::default(),
         })
     }
 
     /// A runtime over `paths` and `store` with no bridge and no CLI (unit tests).
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
-        let config = AdapterConfig::new(paths.clone(), "0.0.0-test", paths.bin().join(RELAY_FILE), "ab".repeat(32));
+        let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
         Arc::new(Runtime {
             store,
             adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(Vec::new()),
-            relay: paths.bin().join(RELAY_FILE),
             profile_ops: Arc::default(),
             cdp: false,
-            quit_confirmed: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
+            limits: Arc::default(),
         })
     }
 
@@ -344,6 +323,23 @@ impl Runtime {
             ));
         }
         Ok(())
+    }
+
+    /// The app is ending: the user's quit goes on, or the event loop exits (quit.rs). Nothing starts
+    /// then, and nothing brings the window back (tray.rs).
+    pub fn is_ending(&self) -> bool {
+        self.ending.load(Ordering::Acquire)
+    }
+
+    /// Starts the end, or takes it back when more has to be asked first.
+    pub fn set_ending(&self, ending: bool) {
+        self.ending.store(ending, Ordering::Release);
+        self.profile_ops.close(ending);
+    }
+
+    /// For what reaches a running chat (a launch is refused by `profile_ops`).
+    pub fn check_not_ending(&self) -> Result<(), CommandError> {
+        if self.is_ending() { Err(crate::ops::quitting()) } else { Ok(()) }
     }
 
     pub fn db(&self) -> Result<&Store, CommandError> {
@@ -407,61 +403,8 @@ fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(Stri
         .collect()
 }
 
-fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 64 << 10];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(hasher.finalize().into())
-}
-
-/// Copies the shipped relay to `<bin>\monolith-relay.exe` (brief §7: the statusline
-/// command has path rules, A.5, and `<MONOLITH_HOME>\bin` has no spaces in the usual
-/// case). An existing copy is kept only when its SHA-256 equals the shipped file's;
-/// otherwise it is replaced (written next to it, checked, then renamed over it).
-pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
-    let want = sha256_file(shipped)?;
-    std::fs::create_dir_all(bin)?;
-    let target = bin.join(RELAY_FILE);
-    let is_plain_file = std::fs::symlink_metadata(&target).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink());
-    if is_plain_file && sha256_file(&target).ok() == Some(want) {
-        return Ok(target);
-    }
-    let tmp = bin.join(format!("{RELAY_FILE}.{}.tmp", std::process::id()));
-    let result = (|| {
-        std::fs::copy(shipped, &tmp)?;
-        if sha256_file(&tmp)? != want {
-            return Err(std::io::Error::other("the copied relay does not match the shipped one"));
-        }
-        if std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
-            std::fs::remove_file(&target)?;
-        }
-        std::fs::rename(&tmp, &target)?;
-        if sha256_file(&target)? != want {
-            return Err(std::io::Error::other("the installed relay does not match the shipped one"));
-        }
-        Ok(target.clone())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    if result.is_ok() {
-        tracing::info!(relay = %target.display(), "relay installed");
-    }
-    result
-}
-
 /// Startup pass over the store: expire cards left open, mark sessions that were running
-/// as exited, record a started identity for chats stored before it existed (T10), and
-/// record the first two in their event logs (`interactionClosed` `sessionEnded`,
+/// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
 /// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
 /// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
 /// pass (brief §5.6) is not implemented yet (TODO, documented).
@@ -523,8 +466,6 @@ fn startup_pass(db: &Store) {
         }
         Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
     }
-    // T10: chats stored before their started identity existed take their profile's pin.
-    crate::sessions::identity::backfill(db);
     tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
 }
 
@@ -585,8 +526,7 @@ pub struct CliInfo {
     /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
     /// this Claude Code version".
     pub thinking_display: bool,
-    /// The Claude Code version Monolith was verified with: another `version` shows the
-    /// status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+    /// The Claude Code version this build was verified with.
     pub verified_version: String,
 }
 
@@ -616,12 +556,11 @@ pub struct RuntimeStatus {
     /// Requests the bridge refused since start (reason codes are in the log).
     pub bridge_rejected: u64,
     pub bundled_conpty: bool,
-    pub relay_present: bool,
     pub running_sessions: u32,
     pub warnings: Vec<RuntimeWarning>,
 }
 
-/// Bridge, native helpers, running sessions and runtime warnings.
+/// Bridge, pseudo console, running sessions and runtime warnings.
 #[tauri::command]
 #[specta::specta]
 pub async fn runtime_status(rt: State<'_, Arc<Runtime>>) -> Result<RuntimeStatus, CommandError> {
@@ -634,7 +573,6 @@ pub async fn runtime_status(rt: State<'_, Arc<Runtime>>) -> Result<RuntimeStatus
         bridge_port: hub.map(|h| h.port()),
         bridge_rejected: hub.map_or(0, |h| h.rejected_total()),
         bundled_conpty: bundled,
-        relay_present: rt.relay.is_file(),
         running_sessions: u32::try_from(rt.sessions.running()).unwrap_or(u32::MAX),
         warnings: rt.warnings.lock().map(|w| w.clone()).unwrap_or_default(),
     })
@@ -724,33 +662,6 @@ mod tests {
         assert!(err.contains("cannot save"), "{err}");
     }
 
-    /// Review finding 6: the relay runs from `<MONOLITH_HOME>\bin`; a copy that differs
-    /// from the shipped file is replaced, an equal one kept.
-    #[test]
-    fn the_relay_is_installed_into_bin_and_verified_by_hash() {
-        let tmp = tempfile::tempdir().unwrap();
-        let shipped = tmp.path().join("app dir with spaces").join(RELAY_FILE);
-        std::fs::create_dir_all(shipped.parent().unwrap()).unwrap();
-        std::fs::write(&shipped, b"MZ relay v1").unwrap();
-        let bin = tmp.path().join("home").join("bin");
-        let installed = install_relay(&shipped, &bin).unwrap();
-        assert_eq!(installed, bin.join(RELAY_FILE));
-        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
-        let stamp = std::fs::metadata(&installed).unwrap().modified().unwrap();
-        // Same bytes: kept as it is.
-        assert_eq!(install_relay(&shipped, &bin).unwrap(), installed);
-        assert_eq!(std::fs::metadata(&installed).unwrap().modified().unwrap(), stamp);
-        // A tampered or older copy is replaced.
-        std::fs::write(&installed, b"MZ tampered").unwrap();
-        install_relay(&shipped, &bin).unwrap();
-        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
-        std::fs::write(&shipped, b"MZ relay v2").unwrap();
-        install_relay(&shipped, &bin).unwrap();
-        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v2");
-        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1, "no temporary file left");
-        assert!(install_relay(&tmp.path().join("missing.exe"), &bin).is_err());
-    }
-
     #[test]
     fn the_startup_pass_expires_cards_and_stale_sessions() {
         use monolith_core::*;
@@ -763,7 +674,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         db.upsert_profile(&profile).unwrap();
@@ -775,7 +685,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::Pty,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Working,

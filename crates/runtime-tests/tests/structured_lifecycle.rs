@@ -56,7 +56,6 @@ async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let started = rec.wait_kind(EventKind::ProcessStarted).await;
-    assert_eq!(started.payload["transport"], "streamJson");
     assert_eq!(started.payload["resumed"], false);
     // Before the first message only the initialize response exists (no init yet).
     let commands = rec.wait("commands", |e| is_other(e, "commandsChanged")).await;

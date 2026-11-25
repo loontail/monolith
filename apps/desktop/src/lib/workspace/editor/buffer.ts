@@ -37,7 +37,7 @@ import { DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
 import { languageFor, loadLanguage } from './languages';
 import { planReload } from '../reload';
 import type { OutlineItem } from '../outline';
-import type { BufferHandle, FileDoc, FilesStore, SaveOutcome } from '../store.svelte';
+import type { BufferHandle, FileDoc, FilesStore, SaveOptions, SaveOutcome } from '../store.svelte';
 import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';
 import { outlineOf } from './outline';
 import { BUFFER_SERVICES } from './services';
@@ -274,16 +274,23 @@ export class Buffer implements BufferHandle {
 
   // ---- Saving ----
 
-  async save(options: { overwriteReadOnly?: boolean; explicit?: boolean } = {}): Promise<SaveOutcome> {
+  async save(options: SaveOptions = {}): Promise<SaveOutcome> {
     const doc = this.doc;
     if (this.#disposed || !doc.root || !this.#canWrite(this.disk.meta)) return 'skipped';
     if (doc.saving) {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // A save the user asked for (not autosave): format on save, where it is on (W4-10).
-    if (options.explicit) for (const service of BUFFER_SERVICES) await service.beforeSave?.(this);
-    if (this.#disposed || doc.saving) return 'skipped';
+    // A save the user asked for (not autosave): format on save, where it is on (W4-10). What fails
+    // there costs the formatting, never the save.
+    if (options.explicit)
+      for (const service of BUFFER_SERVICES)
+        try {
+          await service.beforeSave?.(this);
+        } catch (e) {
+          console.warn(`before a save: ${service.id} failed`, e);
+        }
+    if (this.#disposed || doc.saving || options.wanted?.() === false) return 'skipped';
     const state = this.state;
     const text = serialize(state);
     const savedDoc = state.doc;

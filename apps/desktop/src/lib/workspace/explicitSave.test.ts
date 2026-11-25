@@ -7,14 +7,17 @@ import type { TabRef } from '$lib/layout/tabs';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { Buffer } from './editor/buffer';
 
-const asked = vi.hoisted(() => ({ count: 0 }));
+const asked = vi.hoisted(() => ({ count: 0, fails: false }));
 vi.mock('./editor/services', () => ({
   BUFFER_SERVICES: [
     {
       id: 'probe',
       attach: () => undefined,
       detach: () => undefined,
-      beforeSave: async () => void asked.count++,
+      beforeSave: async () => {
+        asked.count++;
+        if (asked.fails) throw new Error('a language server sent nonsense');
+      },
     },
   ],
 }));
@@ -47,7 +50,10 @@ async function open() {
   return { store, doc, buffer };
 }
 
-beforeEach(() => void (asked.count = 0));
+beforeEach(() => {
+  asked.count = 0;
+  asked.fails = false;
+});
 
 describe('saves and the buffer services', () => {
   it('autosave never asks them', async () => {
@@ -64,5 +70,25 @@ describe('saves and the buffer services', () => {
     buffer.apply({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
     await store.saveAll();
     expect(asked.count).toBe(2);
+  });
+
+  it('a service that fails costs its change, never the save', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    asked.fails = true;
+    const { store, doc, buffer } = await open();
+    expect(await buffer.save({ explicit: true })).toBe('saved');
+    expect(doc.isDirty).toBe(false);
+    buffer.apply({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
+    expect(await store.saveForQuit([doc])).toEqual([]);
+    expect(asked.count).toBe(2);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('a save that is not wanted any more after the services writes nothing', async () => {
+    const { doc, buffer } = await open();
+    expect(await buffer.save({ explicit: true, wanted: () => false })).toBe('skipped');
+    expect(asked.count).toBe(1);
+    expect(doc.isDirty).toBe(true);
   });
 });

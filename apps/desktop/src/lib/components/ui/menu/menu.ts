@@ -1,6 +1,7 @@
 export { default as Add } from './MenuAdd.svelte';
 export { default as Content } from './MenuContent.svelte';
 export { default as Divider } from './MenuDivider.svelte';
+export { default as Empty } from './MenuEmpty.svelte';
 export { default as Failed } from './MenuFailed.svelte';
 export { default as Item } from './MenuItem.svelte';
 export { default as Label } from './MenuLabel.svelte';

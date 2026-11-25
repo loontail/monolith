@@ -9,6 +9,7 @@
 
 mod accounts;
 mod attachments;
+mod autostart;
 mod browser;
 mod extensions;
 mod external;
@@ -17,6 +18,7 @@ mod git;
 mod instance;
 mod ipc;
 mod library;
+mod limits;
 mod links;
 mod logging;
 mod lsp_manager;
@@ -39,6 +41,7 @@ mod shells;
 mod store;
 mod terminals;
 mod termio;
+mod tray;
 mod trust;
 mod viewproto;
 mod webview_env;
@@ -75,16 +78,21 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // One instance per data root, before any sweep (instance.rs).
     let instance = match instance::acquire(&paths.root).context("cannot take the single-instance lock")? {
         instance::Acquired::First(lock) => lock,
-        instance::Acquired::Running { pid } => {
-            let focused = pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE));
-            eprintln!(
-                "monolith: already running for {}; {}",
-                paths.root.display(),
-                if focused { "brought its window to the front" } else { "its window was not found" }
-            );
-            return Ok(0);
+        instance::Acquired::Running(first) => {
+            match instance::second_start(&paths.root, first, window::MAIN_TITLE)
+                .context("cannot take the single-instance lock")?
+            {
+                instance::SecondStart::TookOver(lock) => lock,
+                instance::SecondStart::Left(what) => {
+                    eprintln!("monolith: already running for {}; {what}", paths.root.display());
+                    return Ok(0);
+                }
+            }
         }
     };
+    let instance = Arc::new(instance);
+    // Before anything else takes time: a second start while this one loads is heard (instance.rs).
+    let show_event = instance::ShowEvent::create(&paths.root);
     paths::create_all(&paths)?;
     let (log_guard, log_problem) = logging::init(&paths.logs());
     let mut warnings = Vec::new();
@@ -145,7 +153,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     lsp.startup();
     // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
-    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
+    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store), Arc::new(browser::NoProfiles)));
     browser.startup();
     let state = AppState { paths, store, warnings };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
@@ -169,6 +177,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let viewers = Arc::new(viewproto::ViewerHost::default());
     let viewer_host = Arc::clone(&viewers);
 
+    let limit_watch = Arc::clone(&runtime);
     let app = protocols(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(viewers)
@@ -181,28 +190,41 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::new(registry::Registries::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
+        .manage(tray::TrayState::default())
+        .manage(quit::Pending::default())
+        .manage(Arc::clone(&instance))
         .manage(git_view)
         .invoke_handler(specta.invoke_handler())
+        .on_menu_event(tray::on_menu)
         .setup(move |app| {
             specta.mount_events(app);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");
                 app.handle().exit(1);
+                return Ok(());
             }
+            let handle = app.handle().clone();
+            if let Err(e) = show_event.and_then(|event| event.listen(move || tray::show_on_request(&handle))) {
+                tracing::warn!(error = %e, "a second start cannot show this window");
+            }
+            tray::follow_setting(app.handle(), &limit_watch);
+            limits::start(app.handle(), &limit_watch);
             Ok(())
         })
         .build(context())
         .context("cannot build the Tauri app")?;
     let code = app.run_return(move |app, event| match event {
-        // Closing the window or quitting while sessions run asks the user first (quit.rs).
+        // The window never closes by itself: it goes to the tray (tray.rs), or the quit flow asks
+        // and ends the app (quit.rs). So nothing here stops an exit: one without the user's quit
+        // (the window is gone, the system shuts down) has nobody left to ask.
         tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                if quit::intercept(app, &runtime) {
-                    api.prevent_close();
+                api.prevent_close();
+                if tray::keeps(app, &runtime) {
+                    tray::hide_main(app, &runtime);
                 } else {
-                    // The pane's tabs close before the window they live in.
-                    browser.shutdown();
+                    quit::request(app);
                 }
             }
             // The pane's own windows follow the main window.
@@ -210,10 +232,11 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             tauri::WindowEvent::Resized(_) => browser.window_resized(app),
             _ => {}
         },
-        tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
-            api.prevent_exit();
-        }
         tauri::RunEvent::Exit => {
+            // Also an exit that is not the user's quit: the window goes and never comes back from
+            // here, and another start waits for the end.
+            quit::leave(app, &runtime);
+            quit::hide(app);
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
             exit_office.close();

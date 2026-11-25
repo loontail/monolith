@@ -147,11 +147,19 @@ function sortedSpans(spans: { from: number; to: number; insert: string }[]): boo
   return true;
 }
 
+const isPosition = (p: Position | undefined): boolean =>
+  !!p && Number.isInteger(p.line) && p.line >= 0 && Number.isInteger(p.character);
+
+/** A text edit as the protocol has it: whatever a server sent in its place is not one. */
+const isTextEdit = (e: TextEdit | null | undefined): boolean =>
+  !!e && typeof e.newText === 'string' && isPosition(e.range?.start) && isPosition(e.range?.end);
+
 /** The buffer changes of `edits` (null for a malformed list). */
 export function bufferChanges(
   doc: Text,
   edits: readonly TextEdit[],
 ): { from: number; to: number; insert: string }[] | null {
+  if (!Array.isArray(edits) || !edits.every(isTextEdit)) return null;
   const spans = edits.map((e) => ({
     from: docOffset(doc, e.range.start),
     to: docOffset(doc, e.range.end),

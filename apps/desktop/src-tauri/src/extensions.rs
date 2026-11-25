@@ -574,10 +574,6 @@ pub(crate) async fn start_sign_in(
                                     let _ = tx.send(code);
                                 }
                             }
-                            monolith_pty::PtyEvent::Title(_)
-                            | monolith_pty::PtyEvent::Bell
-                            | monolith_pty::PtyEvent::Status(_)
-                            | monolith_pty::PtyEvent::StatusProbe => {}
                         })
                     };
                     let adapter = Arc::clone(&rt.adapter);
@@ -620,7 +616,6 @@ mod tests {
             home_dir: home.map(std::path::PathBuf::from),
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: Default::default(),
             created_at: monolith_core::Timestamp(1),
         }
     }

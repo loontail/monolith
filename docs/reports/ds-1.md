@@ -1,6 +1,6 @@
 # DS-1: design tokens, Black and Fog, one type scale (report)
 
-Date: 2026-11-25. Branch `task/ds-1`, from `main` 48c382d, `main` a3dcec1 merged (AI-1 in it). Spec: [redesign/design-system.md](../design/redesign/design-system.md) 2.2-2.8, 5.1-5.5, 5.9, 5.12, 6. Decision: [ADR 0025](../adr/0025-design-tokens-and-themes.md).
+Date: 2026-11-25. Branch `task/ds-1`, from `main` 48c382d, `main` 1d5b1e6 merged (AI-1 and AI-4 in it). Spec: [redesign/design-system.md](../design/redesign/design-system.md) 2.2-2.8, 5.1-5.5, 5.9, 5.12, 6. Decision: [ADR 0025](../adr/0025-design-tokens-and-themes.md).
 
 ## What is built
 
@@ -21,6 +21,7 @@ Date: 2026-11-25. Branch `task/ds-1`, from `main` 48c382d, `main` a3dcec1 merged
 | Dev-mock scenes (342) in Black and in Fog with `--contrast --focus`, headless Edge, after the review's fixes | nothing under 12 px; no text under 4.5:1; every control's focus is seen. Two misfires of the checks and one cut ring (a path in a card's head) were fixed and looked at again. 22 scenes name controls that no longer exist and are skipped on `main` too |
 | Fog Large: trust, sign-in, policy, hex scenes | no cut name, path, number or button; Black Large and Fog Small of all scenes before the review's fixes |
 | Each finding again, measured in both themes | editor selection, completion list, find panel; terminal find, inverse, dim; dots; selected rows; placeholders; primary hover; native controls; spinner 1.1 s; Svelte transitions 0 ms under reduced motion, 120 ms else; visible scroll bars; ref pills (head, local, worktree) clear of the author's ring |
+| AI-4 after the merge: its rows, quit dialog, notice, Inbox from the tray and palette (12 scenes) in Black and in Fog, `--contrast --focus` | converted by the codemod, its scenes name the theme Fog; nothing under 12 px or 4.5:1; only the palette's one field has no focus mark, as in `palette` |
 | Geometry, Small and Large against Normal (104 elements) | heights change only where text makes them (inline code, a card's head) |
 | The running app (fake-claude), switched live (Black, Fog, System both ways; again after the fixes: chat, terminal, editor with everything selected, Git tab) | chat, editor with find, terminal with output and find, Git tab and diff, log, JSON, Markdown, PDF, model and static HTML pages follow theme, size and font; System follows an emulated colour scheme both ways |
 | Black in the running app | indentation guides, lint gutter (diagnostics set by hand) and compare gutters readable |

@@ -9,9 +9,12 @@ mod common;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use common::chat::*;
 use common::*;
+use monolith_adapter_claude::ClaudeAdapter;
+use monolith_adapter_claude::adapter::error_code;
 use monolith_adapter_claude::signin::SignInVerdict;
-use monolith_core::{EventKind, ProfileId, SessionHandle, Timestamp};
+use monolith_core::{Profile, ProfileId, Timestamp};
 use monolith_pty::PtyEvent;
 
 fn collect(
@@ -34,6 +37,12 @@ fn collect(
     }
     assert!(until(out, &events), "timed out; output: {}", String::from_utf8_lossy(out));
     events
+}
+
+/// The code a trusted chat of `adapter` refuses to launch with.
+async fn launch_code(h: &Harness, adapter: &std::sync::Arc<ClaudeAdapter>, profile: &Profile) -> String {
+    let (chat, _rec) = h.open_chat(adapter, profile, None, Some(h.trusted()));
+    error_code(&chat.launch().await.unwrap_err()).unwrap_or_default().to_string()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -86,7 +95,6 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     term.pty.write(b"\x03").unwrap();
     let events = collect(&rx, &mut out, |_, e| e.iter().any(|x| matches!(x, PtyEvent::Exited(_))));
     assert!(events.contains(&PtyEvent::Exited(Some(1))), "{events:?}");
-    // The sign-in terminal's output is not parsed: no title, bell or status events.
     assert!(events.iter().all(|e| matches!(e, PtyEvent::Exited(_))), "only the exit is reported: {events:?}");
     assert!(h.adapter.remove_login_runtime(&profile.id));
     assert!(!h.adapter.login_runtime_dir(&profile.id).exists());
@@ -128,21 +136,18 @@ async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir()
     assert!(profile.home_dir.is_none());
     assert_eq!(profile.label, "Existing login");
 
-    let (s, mut rec) = h.launch(&profile).await.unwrap();
-    ready(&mut rec).await;
-    let tui = h.log_events("start").into_iter().rev().find(|l| l["argv"][0] != "auth" && l["argv"][0] != "--version");
-    let tui = tui.unwrap();
-    let names: Vec<String> = serde_json::from_value(tui["env_names"].clone()).unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let start = h.chat_starts().pop().unwrap();
+    let names: Vec<String> = serde_json::from_value(start["env_names"].clone()).unwrap();
     assert!(
         !names.iter().any(|n| n.eq_ignore_ascii_case("CLAUDE_CONFIG_DIR")),
         "spawned with CLAUDE_CONFIG_DIR removed"
     );
     assert_eq!(
-        tui["env"]["CLAUDE_CODE_TMPDIR"].as_str().map(str::to_lowercase),
+        start["env"]["CLAUDE_CODE_TMPDIR"].as_str().map(str::to_lowercase),
         Some(h.paths.profile_tmp_dir(&ProfileId::new("default")).display().to_string().to_lowercase())
     );
-    s.stop().await.unwrap();
-    rec.wait_kind(EventKind::ProcessExited).await;
+    stop_and_check(&h, &chat, &mut rec).await;
 
     // Forgetting the default profile deletes only Monolith's own folder for it.
     assert!(h.adapter.remove_profile_files(&profile).unwrap());
@@ -211,17 +216,15 @@ async fn other_profiles_are_denied_to_a_session() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let other = h.adapter.new_profile("Other", "#abc", Timestamp(1)).unwrap();
-    let (s, mut rec) = h.launch(&profile).await.unwrap();
-    ready(&mut rec).await;
-    let settings = std::fs::read_to_string(h.paths.session_runtime(s.session_id()).join("settings.json")).unwrap();
-    let v: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let start = h.chat_starts().pop().unwrap();
+    let v = launch_settings(&start);
     let deny: Vec<String> = serde_json::from_value(v["permissions"]["deny"].clone()).unwrap();
     assert!(deny.iter().any(|r| r.contains(&format!("/profiles/{}/**", other.id))), "{deny:?}");
     assert!(!deny.iter().any(|r| r.contains(&format!("/profiles/{}/**", profile.id))));
-    let argv: Vec<String> = serde_json::from_value(h.log_events("start").last().unwrap()["argv"].clone()).unwrap();
+    let argv: Vec<String> = serde_json::from_value(start["argv"].clone()).unwrap();
     assert!(argv.iter().any(|a| a == "--disallowedTools"), "{argv:?}");
-    s.stop().await.unwrap();
-    rec.wait_kind(EventKind::ProcessExited).await;
+    stop_and_check(&h, &chat, &mut rec).await;
 }
 
 /// Review finding 5: once the default login is adopted, every other profile's session is
@@ -231,42 +234,36 @@ async fn other_profiles_are_denied_to_a_session() {
 async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    let rules_of = |s: &monolith_adapter_claude::ClaudeSession| -> Vec<String> {
-        let text = std::fs::read_to_string(h.paths.session_runtime(s.session_id()).join("settings.json")).unwrap();
-        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        serde_json::from_value(v["permissions"]["deny"].clone()).unwrap()
+    let rules_of = |start: &serde_json::Value| -> Vec<String> {
+        serde_json::from_value(launch_settings(start)["permissions"]["deny"].clone()).unwrap()
     };
+    let last_start = || h.chat_starts().pop().unwrap();
     let home = monolith_adapter_claude::plugin::permission_path(&h.home).unwrap();
 
     // Not adopted yet: nothing about ~\.claude.
-    let (s, mut rec) = h.launch(&profile).await.unwrap();
-    ready(&mut rec).await;
-    assert!(!rules_of(&s).iter().any(|r| r.contains(&format!("{home}/.claude"))));
-    s.stop().await.unwrap();
-    rec.wait_kind(EventKind::ProcessExited).await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    assert!(!rules_of(&last_start()).iter().any(|r| r.contains(&format!("{home}/.claude"))));
+    stop_and_check(&h, &chat, &mut rec).await;
 
     let found = h.adapter.detect_default_login().await.unwrap();
     let default = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
-    let (s, mut rec) = h.launch(&profile).await.unwrap();
-    ready(&mut rec).await;
-    let rules = rules_of(&s);
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let start = last_start();
+    let rules = rules_of(&start);
     for r in
         [format!("Read({home}/.claude/**)"), format!("Edit({home}/.claude/**)"), format!("Read({home}/.claude.json)")]
     {
         assert!(rules.contains(&r), "{r} missing from {rules:?}");
     }
-    let argv: Vec<String> = serde_json::from_value(h.log_events("start").last().unwrap()["argv"].clone()).unwrap();
+    let argv: Vec<String> = serde_json::from_value(start["argv"].clone()).unwrap();
     assert!(argv.contains(&format!("Read({home}/.claude/**)")), "also on --disallowedTools");
-    s.stop().await.unwrap();
-    rec.wait_kind(EventKind::ProcessExited).await;
+    stop_and_check(&h, &chat, &mut rec).await;
 
-    let (s, mut rec) = h.launch(&default).await.unwrap();
-    ready(&mut rec).await;
-    let rules = rules_of(&s);
+    let (chat, mut rec) = h.started_chat(&default).await;
+    let rules = rules_of(&last_start());
     assert!(rules.iter().any(|r| r.contains(&format!("/profiles/{}/**", profile.id))), "{rules:?}");
     assert!(!rules.iter().any(|r| r.ends_with("/.claude/**)")), "its own folder stays reachable");
-    s.stop().await.unwrap();
-    rec.wait_kind(EventKind::ProcessExited).await;
+    stop_and_check(&h, &chat, &mut rec).await;
 }
 
 /// Review finding 7: without the identity salt nothing is pinned or launched (no
@@ -279,8 +276,7 @@ async fn without_the_identity_salt_identity_operations_are_refused() {
     let err = unsalted.check_sign_in(&profile).await.unwrap_err();
     assert_eq!(err.code(), "identityUnavailable", "{err}");
     assert_eq!(unsalted.detect_default_login().await.unwrap_err().code(), "identityUnavailable");
-    let err = h.launch_with(&unsalted, &profile, h.session(&profile), None).await.unwrap_err();
-    assert_eq!(err.code(), "identityUnavailable");
+    assert_eq!(launch_code(&h, &unsalted, &profile).await, "identityUnavailable");
     assert!(!unsalted.logout(&profile).await.unwrap().signed_out, "logout runs without the salt");
 }
 
@@ -301,8 +297,7 @@ async fn an_auth_status_timeout_keeps_the_cli_lock_until_the_cli_exits() {
     assert_eq!(err.code(), "authStillRunning", "{err}");
     let err = slow.check_sign_in(&profile).await.unwrap_err();
     assert_eq!(err.code(), "authStillRunning");
-    let err = h.launch_with(&slow, &profile, h.session(&profile), None).await.unwrap_err();
-    assert_eq!(err.code(), "authStillRunning");
+    assert_eq!(launch_code(&h, &slow, &profile).await, "authStillRunning");
     assert_eq!(slow.locks().running(&profile.id), 0, "the refused launch holds nothing");
     let err = slow.logout(&profile).await.unwrap_err();
     assert_eq!(err.code(), "authStillRunning");

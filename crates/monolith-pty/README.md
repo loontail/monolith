@@ -1,15 +1,15 @@
 # monolith-pty
 
 The ConPTY host of Monolith (ADR 0002, `docs/research/s1-conpty-2026-11-22.md`). It starts a
-program in a pseudo console, filters its output in Rust before the terminal emulator sees it
-(OSC 0/1/2 titles, BEL, OSC 7501 status reports and the OSC 7501 capability probe), coalesces
-output into frames and reports the exit. The public API is the contract in `src/lib.rs`.
+program in a pseudo console, coalesces its output into frames and reports the exit. Nothing of
+the output is parsed: the terminal panel and the sign-in terminals show it as it is. The public
+API is the contract in `src/lib.rs`.
 
 ## Bundled ConPTY at runtime
 
 Monolith ships the ConPTY from the NuGet package `Microsoft.Windows.Console.ConPTY`
-1.25.261109001 (MIT, Microsoft-signed), because only the bundled `OpenConsole.exe` passes the
-OSC 7501 reply through to the child (S1). The files sit next to `monolith.exe`:
+1.25.261109001 (MIT, Microsoft-signed), because the bundled `OpenConsole.exe` is current and
+passes every sequence through (S1). The files sit next to `monolith.exe`:
 
 ```
 <install dir>\monolith.exe
@@ -29,8 +29,8 @@ The caller passes `ConptySource::Bundled(<install dir>\conpty.dll)`;
   otherwise. Without this check `conpty.dll` would fall back to the inbox `conhost.exe`
   silently.
 
-`ConptySource::Inbox` (kernel32 + conhost.exe) is a fallback only: it drops the OSC 7501 reply
-and answers DA1, DSR and OSC 10/11 itself. `PtySession::console_host()` names the ConPTY and
+`ConptySource::Inbox` (kernel32 + conhost.exe) is a fallback only: it answers DA1, DSR and OSC
+10/11 itself. `PtySession::console_host()` names the ConPTY and
 console host a session uses, for logs and Settings.
 
 Signature checks of the shipped files belong to the build and packaging step (T13):
@@ -54,28 +54,13 @@ every run; the tests below verify the same files the same way.
   `breakaway_ok` children created with `CREATE_BREAKAWAY_FROM_JOB` leave it. The console host
   is not in the job; it exits when the pseudo console closes. Dropping the session closes the
   console, then terminates and closes the job.
-- **Threads.** Four per session. A reader thread reads the output pipe, filters each chunk at
-  once and queues the probe reply right there; a writer thread owns the input pipe and
-  performs every write in order (`write` waits for its own job, replies do not wait); a frames
+- **Threads.** Four per session. A reader thread reads the output pipe; a writer thread owns
+  the input pipe and performs every write in order (`write` waits for its own job); a frames
   thread owns the sink; an exit thread waits on the process, closes the pseudo console
   (ConPTY keeps the output pipe open until then) and reports the exit code. The reader never
   waits for the sink or the input pipe; it pauses only when more than 64 MiB (or
   4 x `max_frame_bytes`) of output are queued, which applies backpressure to the child, and
   never while the session closes.
-- **OSC 7501.** The probe `ESC ] 7501 ; ? ST` (ST = `ESC \` or BEL) is always removed from the
-  output and reported as `PtyEvent::StatusProbe`. With `answer_osc7501` the fixed reply
-  `OSC7501_PROBE_REPLY` (`ESC ] 7501 ; ? : states=idle,working,done,blocked,error :
-  kinds=permission,question,auth ESC \`) is queued as one write before any byte after the
-  probe is forwarded, so the emulator's DA1 answer (written through the same queue) cannot
-  overtake it; at most a burst of 8 replies, then 8 per second. Reports are parsed by the rev 0.4 grammar (syntax only; see
-  `src/osc7501.rs`) and forwarded unchanged; the consumer applies the semantic rules.
-- **Parser limits.** It works across arbitrary chunk boundaries, holds at most one OSC of
-  4 KiB payload (larger ones pass through unparsed), treats BEL inside DCS/SOS/PM/APC as
-  data, and does not interpret 8-bit C1 bytes (the stream is UTF-8). Titles are lossy UTF-8
-  without control characters.
-- **Unparsed output.** With `parse_output: false` (the sign-in terminal, whose output is
-  never parsed, brief §3.2) the bytes pass through untouched and only `Output` and `Exited`
-  are reported: no titles, bells, reports or probes.
 - **Replay.** `replay::QueryFilter` / `replay::strip_queries` remove terminal queries (DA1,
   DA2, DA3, DSR/CPR, DECRQM, kitty keyboard flags, XTVERSION, window reports, OSC queries
   with a `?` parameter, DECRQSS, XTGETTCAP, DECID; 7-bit and UTF-8 C1 forms) from output that
@@ -85,9 +70,7 @@ every run; the tests below verify the same files the same way.
   `feed_until_ground`. Live output is never filtered.
 - **Frames.** Output is delivered in `Output` frames at least `frame_interval` apart (the
   first output after an idle period goes at once), or as soon as `max_frame_bytes` are pending;
-  no `Output` is larger than `max_frame_bytes`. Each frame is the output followed by the
-  events that arrived with it; titles collapse to the latest per frame, `Bell` and
-  `StatusProbe` to one each.
+  no `Output` is larger than `max_frame_bytes`.
 - **Exit.** `Exited` is the last event, sent exactly once, after all output (or 5 s after
   the exit if the output never ends); the sink is dropped afterwards. After the exit or
   `close()`, `write` and `resize` return `PtyError::Closed`. `close()` is idempotent. Neither
@@ -109,8 +92,8 @@ block, command-line quoting) live in `src/win.rs`.
 
 ## Tests
 
-`cargo test -p monolith-pty` runs unit tests (parser at every chunk split, report grammar,
-frame timing, config validation, Win32 helpers), `tests/session.rs`, which runs real
+`cargo test -p monolith-pty` runs unit tests (the replay filter at every chunk split, frame
+timing, config validation, Win32 helpers), `tests/session.rs`, which runs real
 pseudo consoles with the test child, and `tests/process.rs`, which runs the test child on
 pipes (`pipes`, `env` and `grandchild` modes).
 
@@ -129,9 +112,8 @@ pipes (`pipes`, `env` and `grandchild` modes).
   already exists is verified, not downloaded again; files missing from it are filled in. Offline, the bundled tests print a `SKIP` line and
   pass; set `MONOLITH_REQUIRE_BUNDLED_CONPTY=1` (CI) to make that a failure. A hash or
   signature mismatch always fails.
-- **Both sources.** Every session behaviour runs as `<test>::inbox` and `<test>::bundled`.
-  The OSC 7501 round trip is asserted on the bundled source only (the inbox ConPTY drops the
-  reply, S1).
+- **Both sources.** Every session behaviour runs as `<test>::inbox` and `<test>::bundled`. That
+  sequences no terminal knows pass through is asserted on the bundled source only (S1).
 
 When the package version changes: update the version and every pinned hash in
 `scripts/lib/ConptyPins.psm1`, re-run these tests and the S1 checks (ADR 0002), and update

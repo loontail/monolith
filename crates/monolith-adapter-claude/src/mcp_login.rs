@@ -19,7 +19,7 @@
 
 use std::path::{Path, PathBuf};
 
-use monolith_core::{CommandSpec, LoginFlow, Profile};
+use monolith_core::{CommandSpec, Profile};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, normalize_cwd};
 use crate::signin::LoginProcess;
@@ -73,11 +73,7 @@ impl ClaudeAdapter {
         check_server_name(server)?;
         let cli = self.resolve_cli_blocking()?;
         let base = self.base_env()?;
-        let LoginFlow::Terminal(spec) =
-            profiles::login_flow(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?
-        else {
-            return Err(AdapterError::Invalid("no terminal login".into()));
-        };
+        let spec = profiles::login_spec(&self.config.paths, profile, &cli.exe, &base, &self.config.monolith_version)?;
         let cwd = match folder {
             McpLoginFolder::Profile => {
                 spec.cwd.clone().ok_or_else(|| AdapterError::Invalid("the sign-in needs a working folder".into()))?

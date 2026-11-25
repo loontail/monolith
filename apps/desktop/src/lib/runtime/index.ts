@@ -94,7 +94,22 @@ export const notConnected: Runtime = {
     restart: refuse,
   },
   permissions: { rules: refuse },
-  attention: { notify: refuse, badge: refuse, onActivated: () => () => {} },
+  attention: {
+    notify: refuse,
+    state: refuse,
+    status: refuse,
+    openSettings: refuse,
+    onActivated: () => () => {},
+    onLimitReset: () => () => {},
+    onOpenInbox: () => () => {},
+  },
+  lifetime: {
+    autostart: refuse,
+    setAutostart: refuse,
+    onQuitRequested: () => () => {},
+    answerQuit: refuse,
+    requestQuit: refuse,
+  },
 };
 
 let current: Runtime = ipcRuntime;
