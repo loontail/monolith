@@ -1,7 +1,6 @@
 <script lang="ts">
   // The outcome of an action the user just took, bottom right: for a few seconds, an error until
-  // it is closed. Cards that wait for an answer (NOTICE_CARDS: the language-server prompt) sit
-  // above them.
+  // it is closed.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Info from '@lucide/svelte/icons/info';
   import X from '@lucide/svelte/icons/x';
@@ -12,7 +11,6 @@
   import { overlay } from '$lib/overlays.svelte';
   import { notices } from '$lib/stores';
   import { NOTICE_MS, whileShown, type Notice } from '$lib/stores/notices.svelte';
-  import { NOTICE_CARDS } from './notices/slots';
 
   const t = i18n.t;
 
@@ -27,9 +25,6 @@
   data-notices
   {@attach overlay('notice', 8)}
 >
-  {#each NOTICE_CARDS as card (card.id)}
-    <card.component />
-  {/each}
   {#each notices.items as notice (notice.id)}
     <div
       use:autoDismiss={notice}

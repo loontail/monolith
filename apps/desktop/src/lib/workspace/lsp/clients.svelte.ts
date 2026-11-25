@@ -1,23 +1,24 @@
 // The editor's language servers (W4-10): which server serves an open file, the L16 first-start
 // confirmation, and the servers' lifecycle.
 //
-// When a buffer's language is known (editor/buffer.ts, BUFFER_SERVICES):
-//   1. W4-12's first-open prompt is asked (it downloads only on its own click);
-//   2. the folder is the project's, or the worktree's (the chat folder), never an added
+// When a buffer's language is known (editor/buffer.ts, BUFFER_SERVICES) and the language is on
+// (Settings, Editor and terminal; one without a server is not):
+//   1. the folder is the project's, or the worktree's (the chat folder), never an added
 //      folder, an attachment or a picked file;
-//   3. `lsp_launch_preview` says what would start and whether the folder is trusted and the
+//   2. `lsp_launch_preview` says what would start and whether the folder is trusted and the
 //      launch confirmed. Untrusted: nothing starts. Not confirmed: the editor shows the
 //      confirmation card, and only its Start click (`lsp_confirm_start`) starts the server.
 //      Confirmed: it starts (one server per launch and folder, shared by its languages);
-//   4. the buffer gets the server's extensions (features.ts) and opens on the server.
-// A file of a language whose switch is off (Settings › Editor and terminal) gets none of this.
+//   3. the buffer gets the server's extensions (features.ts) and opens on the server.
+// A language that is switched off ends the servers no other language uses; one whose server was
+// updated starts anew, with the files of every language on that server.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { EditorView } from '@codemirror/view';
 import { getIndentUnit, indentUnit } from '@codemirror/language';
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
-import { app, links, lsp, lspPrompts, notices, worktrees } from '$lib/stores';
+import { app, links, lsp, notices, settings, worktrees } from '$lib/stores';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import type { Buffer } from '$lib/workspace/editor/buffer';
 import { EDIT_MAX_BYTES } from '$lib/workspace/editor/setup';
@@ -29,6 +30,7 @@ import { clientExtensions, type FeatureHost, lspSlot, serves } from './features'
 import { servedLanguage, type ServedLanguage } from './languages';
 import { hostPort, type LaunchPreview, type LspFolder } from './port';
 import { problems } from './problems.svelte';
+import type { LanguageHealth } from './rows';
 import type { ApplyWorkspaceEditResult, CodeAction, TextEdit, WorkspaceEdit } from './protocol';
 import { LspServer } from './server.svelte';
 import { languageSettings } from './settings.svelte';
@@ -38,7 +40,7 @@ import { fileUri, joinWin, uriKey, uriPath, within } from './uri';
 /** What a folder's language server is doing for the editor. */
 export type FolderState =
   | { kind: 'checking' }
-  /** Nothing chosen or installed (the first-open prompt and Settings offer one). */
+  /** Nothing installed, or switched off (Settings). */
   | { kind: 'notConfigured'; message: string }
   /** The folder has no Monolith trust: no server starts (C10). */
   | { kind: 'untrusted'; preview: LaunchPreview }
@@ -64,7 +66,7 @@ interface Attached {
   on: boolean;
 }
 
-const notConfiguredCodes = new Set(['notConfigured', 'notInstalled', 'unknownLanguage', 'runtimeMissing']);
+const notConfiguredCodes = new Set(['switchedOff', 'notInstalled', 'unknownLanguage', 'runtimeMissing']);
 
 /** The language's server folder for a file tab: the project's, or the worktree's. */
 export async function folderOf(scope: WsScope, root: RootInfo): Promise<LspFolder | null> {
@@ -130,7 +132,7 @@ export class LspClients {
   readonly #attached = new Map<Buffer, Attached>();
 
   constructor() {
-    languageSettings.listen((language) => void this.#languageChanged(language));
+    languageSettings.listen((languages) => void this.#languagesChanged(languages));
     lsp.listen(() => void this.retry());
   }
 
@@ -145,11 +147,11 @@ export class LspClients {
     const attached: Attached = { served, entry: null, uri, on: false };
     this.#attached.set(buffer, attached);
     await languageSettings.load();
-    if (!languageSettings.enabled(served.language)) return;
+    // Its tab closed meanwhile, or its language was switched and it is looked at again.
+    const gone = () => this.#attached.get(buffer) !== attached;
+    if (gone() || !languageSettings.enabled(served.language)) return;
     const folder = await folderOf(doc.target.scope, doc.root);
-    if (!folder || !this.#attached.has(buffer)) return;
-    // W4-12's one-time install prompt: only where a server could run.
-    void lspPrompts.fileOpened(served.language);
+    if (!folder || gone()) return;
     const key = `${served.language}|${folder.projectId}|${folder.worktreeId ?? ''}`;
     let entry = this.#entries.get(key);
     if (!entry) {
@@ -285,13 +287,14 @@ export class LspClients {
   }
 
   #forget(server: LspServer): void {
-    this.#servers.delete(server.key);
+    // A newer server of the same launch may hold the key already.
+    if (this.#servers.get(server.key) === server) this.#servers.delete(server.key);
     for (const [key, state] of this.states)
       if (state.kind === 'server' && state.server === server) this.states.delete(key);
     for (const [key, entry] of this.#entries) if (entry.buffers.size === 0) this.#entries.delete(key);
   }
 
-  /** Looks again at folders that had no server (after an install, a choice or a trust). */
+  /** Looks again at folders that had no server (after an install or a trust). */
   async retry(entryKey?: string): Promise<void> {
     for (const entry of this.#entries.values()) {
       if (entryKey && entry.key !== entryKey) continue;
@@ -326,27 +329,120 @@ export class LspClients {
     lspUi.output = { name: state.server.name, text: await state.server.output() };
   }
 
-  async #languageChanged(language: string): Promise<void> {
-    const on = languageSettings.enabled(language);
-    for (const [buffer, a] of [...this.#attached]) {
-      if (a.served.language !== language) continue;
-      if (on && !a.entry) {
+  /** Languages were switched, or their server is another one now (all of one change at once). */
+  async #languagesChanged(languages: readonly string[]): Promise<void> {
+    const off = languages.filter((l) => !languageSettings.enabled(l));
+    const on = languages.filter((l) => languageSettings.enabled(l));
+    const work = off.length > 0 ? [this.#switchedOff(off)] : [];
+    if (on.length > 0) {
+      work.push(this.#again(this.#entriesOf((e) => on.includes(e.served.language))));
+      // Their files without a server (and one whose attach is still reading the languages).
+      for (const [buffer, a] of [...this.#attached]) {
+        if (a.entry || !on.includes(a.served.language)) continue;
         this.#attached.delete(buffer);
-        await this.attach(buffer);
-      } else if (!on && a.entry) {
-        this.#configure(buffer, null);
-        this.detach(buffer);
-        this.#attached.set(buffer, { ...a, entry: null, on: false });
+        work.push(this.attach(buffer));
       }
     }
+    await Promise.all(work);
+  }
+
+  /** Their files lose their servers; a server another language still uses keeps running. */
+  async #switchedOff(languages: readonly string[]): Promise<void> {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const left = new Set<LspServer>();
+    for (const [buffer, a] of [...this.#attached]) {
+      if (!a.entry || !languages.includes(a.served.language)) continue;
+      const state = this.states.get(a.entry);
+      if (state?.kind === 'server') left.add(state.server);
+      this.#configure(buffer, null);
+      this.detach(buffer);
+      this.#attached.set(buffer, { ...a, entry: null, on: false });
+    }
+    // Their entries go with their files: none is left pointing at a server it does not use.
+    for (const entry of this.#entriesOf(
+      (e) => languages.includes(e.served.language) && e.buffers.size === 0,
+    )) {
+      const state = this.states.get(entry.key);
+      if (state?.kind === 'server') left.add(state.server);
+      this.states.delete(entry.key);
+      this.#entries.delete(entry.key);
+    }
+    await Promise.all([...left].map((server) => server.stopUnused(() => this.#forget(server))));
+  }
+
+  #entriesOf(which: (entry: Entry) => boolean): Entry[] {
+    return [...this.#entries.values()].filter(which);
+  }
+
+  /**
+   * What runs for these entries ends, and their folders are looked at again, with every other
+   * entry on a server that ends (a language that shares its launch). An entry without files is
+   * dropped: a server it shares with open files keeps running, one only it had ends.
+   */
+  async #again(entries: readonly Entry[]): Promise<void> {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const servers = new Set<LspServer>();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const again = new Set<Entry>();
+    for (const entry of entries) {
+      const state = this.states.get(entry.key);
+      if (entry.buffers.size > 0) {
+        again.add(entry);
+        if (state?.kind === 'server') servers.add(state.server);
+        continue;
+      }
+      if (state?.kind === 'server' && state.server.workspace.files.length === 0) servers.add(state.server);
+      this.states.delete(entry.key);
+      this.#entries.delete(entry.key);
+    }
+    for (const entry of this.#entries.values()) {
+      const state = this.states.get(entry.key);
+      if (entry.buffers.size > 0 && state?.kind === 'server' && servers.has(state.server)) again.add(entry);
+    }
+    for (const server of servers) {
+      await server.stop();
+      this.#forget(server);
+    }
+    await Promise.all(
+      [...again].map((entry) => {
+        this.#entries.set(entry.key, entry);
+        return this.#evaluate(entry);
+      }),
+    );
+  }
+
+  /** The user trusted a project's folders, or took that back. */
+  async trustChanged(projectId: string): Promise<void> {
+    await this.#again(this.#entriesOf((e) => e.folder.projectId === projectId));
+  }
+
+  // ---- What Settings says about a language ----
+
+  /** How its servers are that should run and do not. */
+  health(language: string): LanguageHealth | null {
+    for (const [key, state] of this.states) {
+      if (!key.startsWith(`${language}|`)) continue;
+      if (state.kind === 'error' && state.code === 'tampered') return { kind: 'tampered' };
+      if (state.kind !== 'server') continue;
+      const { status, crashes, error } = state.server;
+      if (status === 'crashed') return { kind: 'crashed', crashes };
+      if (status === 'failed') return { kind: 'failed', reason: error ?? '' };
+    }
+    return null;
+  }
+
+  /** "Try again" (a click): its servers start anew. */
+  async restartLanguage(language: string, event: { isTrusted: boolean }): Promise<void> {
+    for (const key of [...this.states.keys()])
+      if (key.startsWith(`${language}|`)) await this.restart(key, event);
   }
 
   // ---- Format on save ----
 
-  /** Before a save the user asked for: the server formats the file (when switched on). */
+  /** Before a save that formats: the server formats the file (Settings, Format on save). */
   async beforeSave(buffer: Buffer): Promise<void> {
     const a = this.#attached.get(buffer);
-    if (!a?.entry || !languageSettings.formatOnSave(a.served.language) || !buffer.doc.writable) return;
+    if (!a?.entry || !settings.get('editor.formatOnSave') || !buffer.doc.writable) return;
     const state = this.states.get(a.entry);
     if (state?.kind !== 'server' || !state.server.running) return;
     const server = state.server;

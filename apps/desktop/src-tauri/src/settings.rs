@@ -58,10 +58,12 @@ setting_keys! {
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     TerminalDefaultShell = "terminal.defaultShell",
-    /// The editor's per-language code-intelligence settings (W4-10, Settings › Language
-    /// servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
-    /// missing from the object is enabled, without format on save.
-    EditorLanguages = "editor.languages",
+    /// "Save automatically": `true` (the default) or `false`.
+    EditorAutosave = "editor.autosave",
+    /// "Format on save": `false` (the default) or `true`; a language's server formats a file when
+    /// the user saves it and when the focus leaves it. The switches of the languages themselves are
+    /// the language-server manager's (lsp_manager.rs).
+    EditorFormatOnSave = "editor.formatOnSave",
     /// "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
     /// notification when a card opens while the window is not focused, and the number of chats
     /// that wait on the taskbar button.
@@ -140,12 +142,14 @@ impl SettingKey {
     /// What an unset (or unreadable) switch reads as; `None` for the other keys.
     pub fn default_flag(self) -> Option<bool> {
         match self {
-            SettingKey::ChatChecklist | SettingKey::NotificationsNeedsYou | SettingKey::NotificationsLimitResets => {
-                Some(true)
-            }
-            SettingKey::ChatThinkingSummaries | SettingKey::GitBackgroundFetch | SettingKey::NotificationsFinished => {
-                Some(false)
-            }
+            SettingKey::ChatChecklist
+            | SettingKey::EditorAutosave
+            | SettingKey::NotificationsNeedsYou
+            | SettingKey::NotificationsLimitResets => Some(true),
+            SettingKey::ChatThinkingSummaries
+            | SettingKey::GitBackgroundFetch
+            | SettingKey::EditorFormatOnSave
+            | SettingKey::NotificationsFinished => Some(false),
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiTextSize
@@ -154,8 +158,7 @@ impl SettingKey {
             | SettingKey::ChatDefaultPermission
             | SettingKey::ChatArchiveAfterDays
             | SettingKey::GitPull
-            | SettingKey::TerminalDefaultShell
-            | SettingKey::EditorLanguages => None,
+            | SettingKey::TerminalDefaultShell => None,
         }
     }
 
@@ -175,6 +178,8 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
             | SettingKey::GitBackgroundFetch
+            | SettingKey::EditorAutosave
+            | SettingKey::EditorFormatOnSave
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
@@ -190,7 +195,6 @@ impl SettingKey {
                     Err("expected \"auto\" or a shell kind".to_string())
                 }
             }
-            SettingKey::EditorLanguages => validate_languages(value),
         }
     }
 }
@@ -248,31 +252,6 @@ fn is_chord(text: &str) -> bool {
                 || key.strip_prefix('F').is_some_and(f_key)
         }
     }
-}
-
-/// `{ "<language>": { "enabled"?: bool, "formatOnSave"?: bool } }`, at most 64 languages
-/// with catalog-style ids.
-fn validate_languages(value: &Value) -> Result<(), String> {
-    let map = value.as_object().ok_or("expected an object of languages")?;
-    if map.len() > 64 {
-        return Err("too many languages".to_string());
-    }
-    for (id, prefs) in map {
-        let valid_id = !id.is_empty()
-            && id.len() <= 32
-            && id.starts_with(|c: char| c.is_ascii_lowercase())
-            && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-_".contains(c));
-        if !valid_id {
-            return Err(format!("not a language id: {id:?}"));
-        }
-        let prefs = prefs.as_object().ok_or("expected { enabled, formatOnSave }")?;
-        for (k, v) in prefs {
-            if !matches!(k.as_str(), "enabled" | "formatOnSave") || !v.is_boolean() {
-                return Err(format!("{id}: unexpected {k:?}"));
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -445,27 +424,6 @@ mod tests {
     }
 
     #[test]
-    fn editor_languages_take_only_known_booleans() {
-        let key = SettingKey::EditorLanguages;
-        assert_eq!(serde_json::to_string(&key).unwrap(), "\"editor.languages\"");
-        assert_eq!(key.as_str(), "editor.languages");
-        let good = serde_json::json!({ "rust": { "enabled": true, "formatOnSave": true }, "c++": {}, "python": { "enabled": false } });
-        assert!(key.validate(&good).is_ok());
-        for bad in [
-            serde_json::json!([]),
-            serde_json::json!({ "Rust": {} }),
-            serde_json::json!({ "../x": {} }),
-            serde_json::json!({ "rust": { "enabled": "yes" } }),
-            serde_json::json!({ "rust": { "program": "x.exe" } }),
-            serde_json::json!({ "rust": true }),
-        ] {
-            assert!(key.validate(&bad).is_err(), "{bad}");
-        }
-        let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
-        assert!(key.validate(&Value::Object(many)).is_err());
-    }
-
-    #[test]
     fn git_settings_take_their_words_only() {
         let pull = SettingKey::GitPull;
         assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
@@ -486,8 +444,10 @@ mod tests {
     }
 
     #[test]
-    fn notification_and_window_switches_are_whitelisted() {
+    fn switches_are_whitelisted_with_their_defaults() {
         for (key, name, default) in [
+            (SettingKey::EditorAutosave, "editor.autosave", true),
+            (SettingKey::EditorFormatOnSave, "editor.formatOnSave", false),
             (SettingKey::NotificationsNeedsYou, "notifications.needsYou", true),
             (SettingKey::NotificationsFinished, "notifications.finished", false),
             (SettingKey::NotificationsLimitResets, "notifications.limitResets", true),
