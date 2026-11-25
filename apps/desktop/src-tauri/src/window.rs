@@ -135,8 +135,9 @@ fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHand
 
 /// WebView2 says when a process of the main webview ends. The page's own (a crash, out of memory):
 /// the page is loaded again and attaches to the chats and shells that go on without it. The
-/// browser's: the window has no page any more and cannot get one, so the user is asked whether the
-/// app ends (quit.rs). The others (graphics, network, a viewer's frame) WebView2 starts again.
+/// browser's, or a page that ends again and again: the window has no page any more, so the user is
+/// asked whether the app ends (quit.rs). The others (graphics, network, a viewer's frame) WebView2
+/// starts again.
 #[cfg(windows)]
 mod page_process {
     use std::time::Instant;
@@ -161,6 +162,7 @@ mod page_process {
                     super::page_gone(&app);
                     let Some(core) = core.filter(|_| reloads.may(Instant::now())) else {
                         tracing::error!("the page's process ends again and again; the page stays away");
+                        crate::quit::window_lost(&app);
                         return Ok(());
                     };
                     tracing::error!("the page's process ended; the page is loaded again");
