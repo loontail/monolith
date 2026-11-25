@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
-import { SETTINGS_SECTIONS, isSection } from '$lib/settings/sections';
+import { SETTINGS_SECTIONS, isSection, type SettingsSection } from '$lib/settings/sections';
 import { entryOf, SETTINGS, SETTINGS_ICONS } from './sections';
 
 describe('the sections of Settings', () => {
@@ -35,14 +35,14 @@ describe('the sections of Settings', () => {
   });
 
   it('are listed once they have a page, in four groups, each with a name, an icon and a view', async () => {
-    // Git profiles comes with its area's page (GP-3).
-    expect(SETTINGS.map((s) => s.id)).toEqual(SETTINGS_SECTIONS.filter((id) => id !== 'gitProfiles'));
-    expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 2, 2, 2, 3, 3, 3]);
+    expect(SETTINGS.map((s) => s.id)).toEqual(SETTINGS_SECTIONS);
+    expect(SETTINGS.map((s) => s.group)).toEqual([0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3]);
     expect(SETTINGS.map((s) => en[s.label])).toEqual([
       'General',
       'Appearance',
       'Keyboard',
       'AI accounts',
+      'Git profiles',
       'Projects',
       'Tools',
       'Permissions',
@@ -58,6 +58,7 @@ describe('the sections of Settings', () => {
 
   it('show the first one in place of one that is not listed', () => {
     expect(entryOf('about').id).toBe('about');
-    expect(entryOf('gitProfiles').id).toBe('general');
+    expect(entryOf('gitProfiles').id).toBe('gitProfiles');
+    expect(entryOf('nowhere' as SettingsSection).id).toBe('general');
   });
 });

@@ -644,6 +644,8 @@ export interface SettingRowProps extends Plain {
   label: string;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** Its two lines close together, as a host of a Git profile has them. */
+  tight?: boolean;
   icon?: IconComponent;
   leading?: Snippet;
   value?: string;

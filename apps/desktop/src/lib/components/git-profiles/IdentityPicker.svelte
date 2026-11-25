@@ -1,0 +1,103 @@
+<script lang="ts">
+  // Who a commit is made as (docs/design/redesign/git-profiles.md 2.3, 2.4): a chip in the foot of
+  // the commit card with the profile of the repository in view, and a menu over it to pick another.
+  // A pick is written into the repository's own settings by the core; it shows at once and goes
+  // back when it could not be written.
+  import { Button, Menu } from '$lib/components/ui';
+  import { gitProfiles } from '$lib/git-profiles';
+  import { chipFace, drifted, menuRows } from '$lib/git-profiles/model';
+  import type { RepoState } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import GitProfileMark from './GitProfileMark.svelte';
+  import ProfileMenu from './ProfileMenu.svelte';
+
+  let { repo }: { repo: RepoState } = $props();
+  const t = i18n.t;
+
+  void gitProfiles.ensure();
+
+  let open = $state(false);
+  let identity = $derived(gitProfiles.identityOf(repo));
+  let face = $derived(chipFace(identity, gitProfiles.profiles));
+  let writing = $derived(gitProfiles.writing.has(repo.id));
+  let menu = $derived(
+    menuRows(identity, gitProfiles.profiles, {
+      changed: t('gitProfiles.picker.changed'),
+      notWritten: t('gitProfiles.picker.notWritten'),
+      signIn: (host) => t('gitProfiles.picker.signIn', { host }),
+    }),
+  );
+  let label = $derived(
+    face.kind === 'profile'
+      ? face.profile.label
+      : face.kind === 'own'
+        ? face.label
+        : t('gitProfiles.picker.choose'),
+  );
+
+  // A failure's "Choose" opens it.
+  $effect(() => {
+    if (gitProfiles.pickerFor !== repo.id) return;
+    gitProfiles.pickerFor = null;
+    open = true;
+  });
+
+  function pick(value: string): void {
+    open = false;
+    void gitProfiles.setIdentity(repo, value === 'own' ? { kind: 'own' } : { kind: 'profile', id: value });
+  }
+
+  function add(): void {
+    open = false;
+    if (face.kind === 'own' && identity) gitProfiles.openNew({ name: identity.name, email: identity.email });
+    else gitProfiles.openNew();
+    gitProfiles.openSettings(null, 'newGitProfile');
+  }
+</script>
+
+<Menu.Root kind="pick" bind:open>
+  <Menu.Trigger disabled={repo.running.length > 0}>
+    {#snippet child({ props })}
+      <Button
+        {...props}
+        variant="ghost"
+        size="sm"
+        chevron
+        class="max-w-[170px]"
+        disabled={repo.running.length > 0}
+        aria-label={face.kind === 'none' ? label : t('gitProfiles.picker.label', { label })}
+        data-identity-picker={face.kind}
+        data-measure="identity-chip"
+      >
+        {#snippet leading()}
+          <GitProfileMark
+            letters={face.kind === 'profile'
+              ? face.profile.initials
+              : face.kind === 'own'
+                ? face.letters
+                : ''}
+            color={face.kind === 'profile' ? face.profile.color : null}
+            size={20}
+            dot={drifted(identity)}
+            dim={writing}
+          />
+        {/snippet}
+        <span class={['truncate', face.kind === 'none' && 'text-attention']}>{label}</span>
+      </Button>
+    {/snippet}
+  </Menu.Trigger>
+  <Menu.Content width={322} side="top" align="start" offset={11} label={t('gitProfiles.picker.head')}>
+    {#if gitProfiles.failed && gitProfiles.profiles.length === 0}
+      <Menu.Failed text={t('gitProfiles.notRead')} onretry={() => void gitProfiles.reload()} />
+    {:else}
+      <ProfileMenu
+        form="rich"
+        rows={menu.rows}
+        current={menu.current}
+        onpick={pick}
+        head={t('gitProfiles.picker.head')}
+        add={{ label: t('gitProfiles.picker.add'), run: add }}
+      />
+    {/if}
+  </Menu.Content>
+</Menu.Root>

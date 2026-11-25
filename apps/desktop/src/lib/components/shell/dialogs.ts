@@ -10,6 +10,7 @@ import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import GitDialogs from '../git/dialogs/GitDialogs.svelte';
+import ConnectHostDialog from '../git-profiles/ConnectHostDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
@@ -30,6 +31,7 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'untitled', component: UntitledDialog },
   { id: 'add-account', component: AddAccountDialog },
+  { id: 'connect-host', component: ConnectHostDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },
   { id: 'git', component: GitDialogs },

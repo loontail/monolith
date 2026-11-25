@@ -29,5 +29,5 @@ export interface SettingsFocus {
   account?: string;
   project?: ProjectId;
   gitProfile?: string;
-  dialog?: 'linkAccount';
+  dialog?: 'linkAccount' | 'newGitProfile' | 'connectHost';
 }

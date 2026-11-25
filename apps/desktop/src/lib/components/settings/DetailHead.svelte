@@ -15,6 +15,7 @@
     rename,
     renaming = $bindable(false),
     menu,
+    menuLabel,
   }: {
     media: Snippet;
     title: string;
@@ -32,6 +33,8 @@
     renaming?: boolean;
     /** Its rows. */
     menu?: Snippet;
+    /** The name of the menu's button, where "More" says too little. */
+    menuLabel?: string;
   } = $props();
 
   const t = i18n.t;
@@ -132,7 +135,7 @@
     <Menu.Root kind="action">
       <Menu.Trigger>
         {#snippet child({ props })}
-          <IconButton {...props} label={t('ui.more')} icon={Ellipsis} iconSize={16} />
+          <IconButton {...props} label={menuLabel ?? t('ui.more')} icon={Ellipsis} iconSize={16} />
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="end">{@render menu()}</Menu.Content>
