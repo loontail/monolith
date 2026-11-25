@@ -465,6 +465,18 @@ describe('an unsaved new file', () => {
     expect(c.saved.at(-1)?.text).toBe('more # Notes\r\n');
   });
 
+  it('that is closed and saved from the question closes as the file it became', async () => {
+    const { c, w, tab, doc, buffer } = await untitled('notes.md');
+    type(buffer, 'notes');
+    const closed: string[] = [];
+    w.store.closeNow = (ids) => closed.push(...ids);
+    expect(w.store.hold([tab])).toEqual([tab.id]);
+    await later(0);
+    await w.store.answer('save');
+    expect([c.disk.get('notes.md'), closed]).toEqual(['notes', [fileTab('notes.md').id]]);
+    expect(doc.key).toBe(fileTab('notes.md').id);
+  });
+
   it('keeps its text when the place is outside the project, or the dialog is cancelled', async () => {
     const { c, doc, buffer } = await untitled();
     type(buffer, 'notes');

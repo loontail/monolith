@@ -614,7 +614,8 @@ export class FilesStore {
       if (!tab) continue;
       if (doc.conflict) continue;
       const saved = await doc.buffer?.save({ explicit: true, byUser: true });
-      if (saved === 'saved' && !doc.isDirty) closable.push(tab.id);
+      // An unsaved new file's tab is its file's now, under the file's id.
+      if (saved === 'saved' && !doc.isDirty) closable.push(doc.key);
     }
     if (closable.length) this.closeNow?.(closable);
   }

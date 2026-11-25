@@ -12,6 +12,7 @@
 // Nothing of a draft goes anywhere but the core's folder: no log, no notice, no chat.
 
 import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import type { DraftInfo, DraftOf, ProjectId } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
 import { type TabRef, type TabTarget, targetId, untitledId } from '$lib/layout/strip';
@@ -41,8 +42,6 @@ interface Track {
   timer: ReturnType<typeof setTimeout> | null;
   /** `doc.edits` when its draft was written last; null: none holds its text. */
   written: number | null;
-  /** The last write failed (too large, full, the core did not answer). */
-  failed: boolean;
   /** Counts the drops: a write that ends after one is undone. */
   generation: number;
   /** One write or delete at a time, in order. */
@@ -90,6 +89,8 @@ export class Drafts implements DraftKeeper {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
   readonly #found = new Map<string, DraftInfo>();
   readonly #tracks = new WeakMap<FileDoc, Track>();
+  /** The docs whose last draft could not be written (too large, full, the core did not answer). */
+  readonly #failed = new SvelteSet<FileDoc>();
   #listed: Promise<void> | null = null;
   #stop: (() => void) | null = null;
 
@@ -165,7 +166,7 @@ export class Drafts implements DraftKeeper {
     doc.draft = { id, restored };
     const track = this.#track(doc);
     track.written = doc.edits;
-    track.failed = false;
+    this.#failed.delete(doc);
   }
 
   /** Hears the open files: each change of one that needs a draft writes it a moment later. */
@@ -194,7 +195,6 @@ export class Drafts implements DraftKeeper {
         seen: '',
         timer: null,
         written: null,
-        failed: false,
         generation: 0,
         chain: Promise.resolve(),
       };
@@ -258,7 +258,7 @@ export class Drafts implements DraftKeeper {
         // The draft went meanwhile (its age, a crash of the folder): a new one.
         if (r.status === 'error' && r.error.code === 'notFound' && doc.draft) r = await put(null);
         if (r.status !== 'ok') {
-          track.failed = true;
+          this.#failed.add(doc);
           return;
         }
         const id = r.data.id;
@@ -269,9 +269,9 @@ export class Drafts implements DraftKeeper {
         }
         doc.draft = { id, restored: doc.draft?.restored ?? false };
         track.written = edits;
-        track.failed = false;
+        this.#failed.delete(doc);
       } catch {
-        track.failed = true;
+        this.#failed.add(doc);
       }
     };
     track.chain = track.chain.then(run, run);
@@ -281,12 +281,12 @@ export class Drafts implements DraftKeeper {
   /** A draft holds the doc's text as it is now. */
   holds(doc: FileDoc): boolean {
     const track = this.#tracks.get(doc);
-    return track !== undefined && !track.failed && track.written === doc.edits && doc.draft !== null;
+    return track !== undefined && !this.#failed.has(doc) && track.written === doc.edits && doc.draft !== null;
   }
 
   /** None of the doc's drafts failed: a quit would keep its text. */
   canHold(doc: FileDoc): boolean {
-    return !(this.#tracks.get(doc)?.failed ?? false) && draftOf(doc) !== null;
+    return !this.#failed.has(doc) && draftOf(doc) !== null;
   }
 
   /** A quit: the drafts of `docs` are written now. */
@@ -308,7 +308,7 @@ export class Drafts implements DraftKeeper {
     track.timer = null;
     track.generation++;
     track.written = null;
-    track.failed = false;
+    this.#failed.delete(doc);
     const id = doc.draft?.id ?? null;
     doc.draft = null;
     this.#found.delete(doc.key);

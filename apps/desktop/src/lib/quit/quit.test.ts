@@ -133,6 +133,9 @@ describe('why a chat would lose work', () => {
     expect(unsavedState({ blocker: () => 'conflict', conflict: 'changed' })).toBe('conflict');
     expect(unsavedState({ blocker: () => 'conflict', conflict: 'deleted' })).toBe('deleted');
     expect(unsavedState({ blocker: () => 'readOnly', conflict: 'deleted' })).toBe('readOnly');
+    // What only a draft would have held (its draft failed): not saved, nothing more to say.
+    for (const block of ['off', 'guarded', 'untitled', 'restored'] as const)
+      expect(unsavedState({ blocker: () => block, conflict: null })).toBe('unsaved');
   });
 });
 
