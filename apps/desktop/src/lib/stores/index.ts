@@ -162,6 +162,9 @@ export const browser = new BrowserStore({
   pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
+// A page that has the keyboard is the user in this window: the title bar stays as it is, and the chat
+// beside it counts as seen.
+win.followEngine(() => browser.focusedTab !== null);
 links.pane = {
   open: (url) => {
     // The page would stand behind it.
