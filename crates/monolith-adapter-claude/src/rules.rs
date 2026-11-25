@@ -2,11 +2,14 @@
 //! docs/design/permissions.md): the organization's ([`policy::managed_rules`]), the account's own
 //! file and every project's two. No process is started and no chat is needed. A file that cannot be
 //! read is a [`FileProblem`], read the way the writer reads it ([`crate::settings_edit`]), so what is
-//! listed can be removed.
+//! listed can be removed. A project's folder that does not answer within [`PROJECTS_WAIT`] (a share
+//! whose server is gone) is one too (`unavailable`); it does not hold the others.
 //!
 //! Rules and paths are the user's: nothing here is logged but counts.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 use monolith_core::permissions::MAX_RULES;
 use monolith_core::{
@@ -77,10 +80,24 @@ impl Source<'_> {
     }
 }
 
-/// The rules of one file, or why it cannot be read.
-fn add_file(view: &mut RulesView, file: &SettingsFile, at: SettingsPlace, scope: ToolScope) {
+/// One file as it was read: its rules and its etag, or why it could not be.
+struct FileRead {
+    at: SettingsPlace,
+    scope: ToolScope,
+    place: String,
+    read: Result<(Vec<Rule>, String), SettingsError>,
+}
+
+/// Reads one file (blocking).
+fn read_file(file: &SettingsFile, at: SettingsPlace, scope: ToolScope) -> FileRead {
     let place = file.path().display().to_string();
-    match file.read().and_then(|text| Ok((rules_in(&text)?, text.etag))) {
+    let read = file.read().and_then(|text| Ok((rules_in(&text)?, text.etag)));
+    FileRead { at, scope, place, read }
+}
+
+/// The rules of one file, or why it cannot be read.
+fn add_file(view: &mut RulesView, FileRead { at, scope, place, read }: FileRead) {
+    match read {
         Ok((rules, etag)) => {
             let from = Source { file: at, scope, place: &place, etag: &etag };
             for rule in rules {
@@ -90,6 +107,75 @@ fn add_file(view: &mut RulesView, file: &SettingsFile, at: SettingsPlace, scope:
         Err(e) => {
             view.problems.push(FileProblem { file: at, scope, place, code: e.code().into(), line: e.line() });
         }
+    }
+}
+
+/// How long the projects' folders may take, together. A folder on a share whose server cannot be
+/// reached holds each look at it for the network's own time-out (about 21 s on Windows); it is
+/// named instead, and the rules of the others are listed meanwhile.
+pub const PROJECTS_WAIT: Duration = Duration::from_secs(3);
+
+/// What a project's folder holds.
+enum Folder {
+    /// It is not there: the project is not listed.
+    Gone,
+    /// Its shared file and its user's own.
+    Files([FileRead; 2]),
+}
+
+/// Looks at a project's folder and reads its two files (blocking; it may block for long).
+fn look(p: &ProjectFolder) -> Folder {
+    if !p.path.is_dir() {
+        return Folder::Gone;
+    }
+    let scope = |kind| ToolScope::project(kind, p.id.clone(), &p.name);
+    let shared = SettingsPlace::Project { project_id: p.id.clone() };
+    let local = SettingsPlace::Local { project_id: p.id.clone() };
+    Folder::Files([
+        read_file(&SettingsFile::shared(p.path.clone()), shared, scope(ToolScopeKind::Project)),
+        read_file(&SettingsFile::local(p.path.clone()), local, scope(ToolScopeKind::Local)),
+    ])
+}
+
+/// Every folder looked at on a thread of its own, in their order; `None` where none answered in
+/// `wait`. A look that is late ends on its own and holds nothing.
+fn look_all<F>(projects: &[ProjectFolder], wait: Duration, look: F) -> Vec<Option<Folder>>
+where
+    F: Fn(&ProjectFolder) -> Folder + Send + Sync + 'static,
+{
+    let look = Arc::new(look);
+    let (tx, rx) = mpsc::channel();
+    let mut out: Vec<Option<Folder>> = projects.iter().map(|_| None).collect();
+    let mut asked = 0;
+    for (i, p) in projects.iter().enumerate() {
+        let (tx, p, mine) = (tx.clone(), p.clone(), Arc::clone(&look));
+        let spawned = std::thread::Builder::new().name("rules-folder".into()).spawn(move || {
+            let _ = tx.send((i, mine(&p)));
+        });
+        match spawned {
+            Ok(_) => asked += 1,
+            Err(_) => out[i] = Some(look(&projects[i])),
+        }
+    }
+    drop(tx);
+    let until = Instant::now() + wait;
+    while asked > 0 {
+        let Some(left) = until.checked_duration_since(Instant::now()) else { break };
+        let Ok((i, folder)) = rx.recv_timeout(left) else { break };
+        out[i] = Some(folder);
+        asked -= 1;
+    }
+    out
+}
+
+/// A folder that did not answer in time, named by its shared file.
+fn unavailable(p: &ProjectFolder) -> FileProblem {
+    FileProblem {
+        file: SettingsPlace::Project { project_id: p.id.clone() },
+        scope: ToolScope::project(ToolScopeKind::Project, p.id.clone(), &p.name),
+        place: SettingsFile::shared(p.path.clone()).path().display().to_string(),
+        code: "unavailable".into(),
+        line: None,
     }
 }
 
@@ -110,8 +196,21 @@ fn add_note(view: &mut RulesView, index: usize, note: &PolicyNote) {
 }
 
 /// Every rule in order: the organization's, the account's, then each project's by its name, its
-/// shared file before the user's own (blocking).
+/// shared file before the user's own (blocking, at most [`PROJECTS_WAIT`] for the projects).
 pub fn list(config_dir: Option<&Path>, projects: &[ProjectFolder], config: &PolicyConfig) -> RulesView {
+    list_within(config_dir, projects, config, PROJECTS_WAIT, look)
+}
+
+fn list_within<F>(
+    config_dir: Option<&Path>,
+    projects: &[ProjectFolder],
+    config: &PolicyConfig,
+    wait: Duration,
+    look: F,
+) -> RulesView
+where
+    F: Fn(&ProjectFolder) -> Folder + Send + Sync + 'static,
+{
     let managed = policy::managed_rules(config);
     let mut view = RulesView { managed_only: managed.only, ..RulesView::default() };
     for (index, doc) in managed.docs.iter().enumerate() {
@@ -125,17 +224,26 @@ pub fn list(config_dir: Option<&Path>, projects: &[ProjectFolder], config: &Poli
         add_note(&mut view, managed.docs.len() + index, note);
     }
     if let Some(dir) = config_dir {
-        add_file(&mut view, &SettingsFile::account(dir.to_path_buf()), SettingsPlace::User, ToolScope::user());
+        let account = read_file(&SettingsFile::account(dir.to_path_buf()), SettingsPlace::User, ToolScope::user());
+        add_file(&mut view, account);
     }
-    let mut projects: Vec<&ProjectFolder> = projects.iter().filter(|p| p.path.is_dir()).collect();
+    let mut projects = projects.to_vec();
     projects.sort_by_cached_key(|p| (p.name.to_lowercase(), p.id.to_string()));
-    view.truncated |= projects.len() > MAX_PROJECTS;
-    for p in projects.into_iter().take(MAX_PROJECTS) {
-        let scope = |kind| ToolScope::project(kind, p.id.clone(), &p.name);
-        let shared = SettingsPlace::Project { project_id: p.id.clone() };
-        add_file(&mut view, &SettingsFile::shared(p.path.clone()), shared, scope(ToolScopeKind::Project));
-        let local = SettingsPlace::Local { project_id: p.id.clone() };
-        add_file(&mut view, &SettingsFile::local(p.path.clone()), local, scope(ToolScopeKind::Local));
+    let mut listed = 0;
+    for (p, folder) in projects.iter().zip(look_all(&projects, wait, look)) {
+        if matches!(folder, Some(Folder::Gone)) {
+            continue;
+        }
+        if listed == MAX_PROJECTS {
+            view.truncated = true;
+            break;
+        }
+        listed += 1;
+        match folder {
+            Some(Folder::Files(files)) => files.into_iter().for_each(|file| add_file(&mut view, file)),
+            Some(Folder::Gone) => {}
+            None => view.problems.push(unavailable(p)),
+        }
     }
     tracing::debug!(
         rules = view.rows.len(),
@@ -149,8 +257,6 @@ pub fn list(config_dir: Option<&Path>, projects: &[ProjectFolder], config: &Poli
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-    use std::sync::Arc;
 
     use super::*;
     use crate::policy::{NoRegistry, PolicyRegistry, RegistryHive, RegistryRead};
@@ -310,6 +416,34 @@ mod tests {
                 ("settingsTooLarge", None, "bolt")
             ]
         );
+    }
+
+    /// Review finding: a project on a share whose server is gone does not hold the others.
+    #[test]
+    fn a_folder_that_does_not_answer_is_named_and_the_others_are_listed() {
+        use RuleBehavior::{Allow, Deny};
+
+        let m = Machine::new(&["atlas", "share"]);
+        m.account(r#"{ "permissions": { "allow": ["WebFetch"] } }"#);
+        m.project(0, "settings.json", r#"{ "permissions": { "deny": ["Read(./.env)"] } }"#);
+        m.project(1, "settings.json", r#"{ "permissions": { "allow": ["Bash(x)"] } }"#);
+        let policy = PolicyConfig::new(Some(m.managed.clone()), Arc::new(NoRegistry));
+        let slow = |p: &ProjectFolder| {
+            if p.name == "share" {
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            look(p)
+        };
+        let started = Instant::now();
+        let view = list_within(Some(&m.config), &m.projects, &policy, Duration::from_millis(300), slow);
+        assert!(started.elapsed() < Duration::from_secs(2), "it did not wait for the share");
+        assert_eq!(shown(&view), [(Allow, "WebFetch", ""), (Deny, "Read(./.env)", "atlas")]);
+        let problems: Vec<(&str, &SettingsPlace, &str)> =
+            view.problems.iter().map(|p| (p.code.as_str(), &p.file, p.scope.label.as_str())).collect();
+        let share = SettingsPlace::Project { project_id: ProjectId::new("id-share") };
+        assert_eq!(problems, [("unavailable", &share, "share")]);
+        assert!(view.problems[0].place.ends_with("settings.json"));
+        assert!(!view.truncated);
     }
 
     #[test]

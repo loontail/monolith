@@ -3057,7 +3057,7 @@ export type FileProblem_Deserialize = {
 	place: string,
 	/**
 	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
-	 *  `settingsBusy` or `denied`.
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
 	 */
 	code: string,
 	/**  The line it stopped at, where that says something. */
@@ -3072,7 +3072,7 @@ export type FileProblem_Serialize = {
 	place: string,
 	/**
 	 *  `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
-	 *  `settingsBusy` or `denied`.
+	 *  `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
 	 */
 	code: string,
 	/**  The line it stopped at, where that says something. */

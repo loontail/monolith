@@ -65,7 +65,7 @@ pub struct FileProblem {
     /// The file, as the user reads it.
     pub place: String,
     /// `settingsInvalid`, `settingsDuplicate`, `settingsTooLarge`, `settingsLink`,
-    /// `settingsBusy` or `denied`.
+    /// `settingsBusy`, `denied`, or `unavailable` (a project's folder did not answer in time).
     pub code: String,
     /// The line it stopped at, where that says something.
     pub line: Option<u32>,
