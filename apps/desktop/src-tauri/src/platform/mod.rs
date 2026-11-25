@@ -9,6 +9,7 @@ pub use self::windows::{
     Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
     local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
     registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    wsl_distribution,
 };
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
@@ -102,6 +103,10 @@ mod fallback {
         unsupported("opening the system's settings")
     }
 
+    pub fn wsl_distribution() -> io::Result<Option<String>> {
+        unsupported("WSL")
+    }
+
     pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
         unsupported("starting with the system")
     }
@@ -140,4 +145,5 @@ pub use fallback::{
     Hive, ask_yes_no, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file, is_protected,
     local_app_data, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
     registry_binary, registry_string, registry_value_exists, set_registry_string, small_icon_size, to_front,
+    wsl_distribution,
 };

@@ -281,9 +281,8 @@ export class Buffer implements BufferHandle {
       this.#saveAgain = true;
       return 'skipped';
     }
-    // A save the user asked for (not autosave): format on save, where it is on (W4-10). What fails
-    // there costs the formatting, never the save.
-    if (options.explicit)
+    // Format on save, where it is on (W4-10). What fails there costs the formatting, never the save.
+    if (options.format)
       for (const service of BUFFER_SERVICES)
         try {
           await service.beforeSave?.(this);

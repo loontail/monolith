@@ -26,12 +26,14 @@
   import Webhook from '@lucide/svelte/icons/webhook';
   import Workflow from '@lucide/svelte/icons/workflow';
   import type { Component } from 'svelte';
+  import { Button as DsButton } from '$lib/components/ui';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import { ATTENTION_CHIPS, trustChips, trustSections } from '$lib/chat/trust';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TrustApplies, TrustItemKind } from '$lib/runtime/types';
   import { app, sessions } from '$lib/stores';
+  import type { TrustPrompt } from '$lib/stores/sessions.svelte';
 
   const t = i18n.t;
   let prompt = $derived(sessions.trust);
@@ -41,6 +43,8 @@
   // Asked again because the gate checks more now (the fingerprint scheme changed), not
   // because the folder changed: said once, until the folder is trusted again.
   let gateUpdated = $derived(prompt?.status?.gateUpdated === true);
+  // Opened from Settings to look at a folder that is trusted: it can be left.
+  let leave = $derived(prompt?.then === 'settings' && prompt.status?.trusted === true);
   let folder = $derived(prompt?.status?.folder ?? project?.path ?? project?.name ?? '');
 
   const heading: Record<TrustItemKind, MessageKey> = {
@@ -123,7 +127,7 @@
     providerOverride: 'trust.warning.providerOverride',
     credentials: 'trust.warning.credentials',
   };
-  const then: Record<'start' | 'send' | 'retry' | 'worktree' | 'branch', MessageKey> = {
+  const then: Partial<Record<TrustPrompt['then'], MessageKey>> = {
     start: 'trust.then.start',
     send: 'trust.then.send',
     retry: 'trust.then.retry',
@@ -150,11 +154,13 @@
           <AlertDialog.Title>
             {blocking
               ? t('trust.blockingTitle')
-              : gateUpdated
-                ? t('trust.gateUpdatedTitle')
-                : prompt.status?.changed
-                  ? t('trust.changedTitle')
-                  : t('trust.title')}
+              : leave
+                ? t('trust.trustedTitle')
+                : gateUpdated
+                  ? t('trust.gateUpdatedTitle')
+                  : prompt.status?.changed
+                    ? t('trust.changedTitle')
+                    : t('trust.title')}
           </AlertDialog.Title>
           <p class="mt-1 truncate font-mono text-caption text-muted select-text" title={folder}>
             {folder}
@@ -162,11 +168,13 @@
           <AlertDialog.Description class="mt-2">
             {blocking
               ? t('trust.blockingBody')
-              : gateUpdated
-                ? t('trust.gateUpdatedBody')
-                : prompt.status?.changed
-                  ? t('trust.changedBody')
-                  : t('trust.body')}
+              : leave
+                ? t('trust.trustedBody')
+                : gateUpdated
+                  ? t('trust.gateUpdatedBody')
+                  : prompt.status?.changed
+                    ? t('trust.changedBody')
+                    : t('trust.body')}
           </AlertDialog.Description>
         </div>
       </div>
@@ -194,7 +202,13 @@
                 <h3 class="text-label font-semibold text-muted">
                   {t(sectionTitle[section.applies])}
                 </h3>
-                <p class="mt-0.5 text-caption text-muted">{t(sectionHint[section.applies])}</p>
+                <p class="mt-0.5 text-caption text-muted">
+                  {t(
+                    leave && section.applies === 'now'
+                      ? 'trust.section.nowHintTrusted'
+                      : sectionHint[section.applies],
+                  )}
+                </p>
                 <div class="mt-2.5 flex flex-col gap-4">
                   {#each section.groups as group (group.kind)}
                     {@const Icon = icon[group.kind]}
@@ -293,7 +307,7 @@
       {/if}
       {#if prompt.error && prompt.status}
         <p class="mx-6 mt-4 text-label text-error select-text" role="alert">
-          {t('trust.error', { message: prompt.error.message })}
+          {t(leave ? 'trust.revokeError' : 'trust.error', { message: prompt.error.message })}
         </p>
       {/if}
 
@@ -301,8 +315,20 @@
         {#if blocking}
           <span class="flex-1"></span>
           <AlertDialog.Cancel>{t('common.close')}</AlertDialog.Cancel>
+        {:else if leave}
+          <span class="flex-1"></span>
+          <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+          <DsButton
+            variant="danger"
+            busy={prompt.busy}
+            data-trust-revoke
+            onclick={() => void sessions.revokeTrust()}
+          >
+            {t('trust.revoke')}
+          </DsButton>
         {:else}
-          <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{t(then[prompt.then])}</p>
+          {@const next = then[prompt.then]}
+          <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{next ? t(next) : ''}</p>
           <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
           <Button disabled={!prompt.status || prompt.busy} onclick={() => void sessions.acceptTrust()}>
             {#if prompt.busy && prompt.status}<LoaderCircle class="animate-spin" />{/if}
