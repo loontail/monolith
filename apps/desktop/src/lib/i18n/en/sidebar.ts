@@ -47,6 +47,5 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'chat.state.interrupted': 'Interrupted',
   'chat.state.interruptedHint': 'Interrupted: Monolith closed during its turn. Your next message resumes it.',
   'chat.state.result': 'New result',
-  'chat.state.resultHint': 'New result, not opened yet',
   'chat.state.idle': 'Idle',
 });

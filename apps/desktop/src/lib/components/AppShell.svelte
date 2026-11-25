@@ -7,7 +7,7 @@
   // the old one). After a reload the chats that still run are attached (reads only), and the
   // taskbar count follows the cards that wait (W3-11).
   import { onMount, untrack } from 'svelte';
-  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import { Tooltip } from '$lib/components/ui';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
   import { needsYouCount } from '$lib/attention/model';
@@ -210,7 +210,7 @@
 
 <svelte:window {onkeydown} />
 
-<Tooltip.Provider delayDuration={300}>
+<Tooltip.Provider>
   <div class="flex h-screen flex-col overflow-hidden surface-ground">
     <TitleBar />
     <div class="relative flex min-h-0 flex-1">

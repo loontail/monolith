@@ -1,0 +1,52 @@
+<script lang="ts">
+  // DEV ONLY: every primitive of the design system in every variant and state, Black and Fog side by
+  // side (docs/design/redesign/design-system.md 5.11). Opened with `?gallery` in debug builds;
+  // routes/+page.svelte drops it from production builds (scripts/check-dev-mocks.mjs proves it by
+  // the marker below). `?gallery=<flags>` sets the look of the page as the dev mocks' flags do:
+  // `theme:light` (what opens over the page), `text:small`, `text:large`.
+  //
+  // `data-measure` names what scripts/ui/sizes.mjs measures, `data-force` the states
+  // scripts/ui/design.mjs forces on an element (hover, active, focus-visible).
+  import { Tooltip } from '$lib/components/ui';
+  import { parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
+  import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
+  import { SECTIONS } from './sections';
+
+  const MARKER = 'monolith design gallery';
+
+  const flags = (new URLSearchParams(window.location.search).get('gallery') ?? '').split(',');
+  const flag = (name: string) => flags.find((f) => f.startsWith(`${name}:`))?.slice(name.length + 1) ?? null;
+
+  $effect(() => {
+    applyLook(
+      document.documentElement,
+      {
+        theme: parseTheme(flag('theme')) ?? DEFAULT_THEME,
+        textSize: parseTextSize(flag('text')) ?? DEFAULT_TEXT_SIZE,
+        codeFont: DEFAULT_CODE_FONT,
+      },
+      true,
+    );
+  });
+
+  const HALVES = [
+    { theme: 'dark', name: 'Black' },
+    { theme: 'light', name: 'Fog' },
+  ] as const;
+</script>
+
+<Tooltip.Provider>
+  <main class="grid h-screen grid-cols-2 overflow-y-auto" aria-label={MARKER} data-gallery>
+    {#each HALVES as half (half.theme)}
+      <div class="grid content-start gap-9 surface-ground px-8 pt-7 pb-12 text-fg" data-theme={half.theme}>
+        <h1 class="text-page">{half.name}</h1>
+        {#each SECTIONS as section (section.name)}
+          <section class="grid min-w-0 gap-4" aria-label="{half.name}: {section.name}">
+            <h2 class="border-b border-line pb-1.5 text-title">{section.name}</h2>
+            <section.component />
+          </section>
+        {/each}
+      </div>
+    {/each}
+  </main>
+</Tooltip.Provider>

@@ -1,13 +1,8 @@
 <script lang="ts">
-  // Key caps for a shortcut, e.g. Ctrl K.
-  import { Kbd } from '$lib/components/ui/kbd/index.js';
-  import { cn } from '$lib/utils';
+  // Key caps for a shortcut, e.g. Ctrl K, in the views from before the redesign: `Keys`.
+  import { Keys } from '$lib/components/ui';
 
   let { keys, class: className }: { keys: readonly string[]; class?: string } = $props();
 </script>
 
-<span class={cn('inline-flex items-center gap-0.5', className)} aria-label={keys.join('+')}>
-  {#each keys as key, index (index)}
-    <Kbd>{key}</Kbd>
-  {/each}
-</span>
+<Keys {keys} class={className} />

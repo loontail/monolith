@@ -1,0 +1,34 @@
+// How menus look (design-system.md 2.10, "Menus and popovers"), for every menu the app has: the
+// panel, its rows, the row at the end that adds something, the words over a group.
+
+import { tv } from '../tv';
+
+/** A panel over the page. Its place, motion and scrolling come from what opens it. */
+export const menuPanel =
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-lg border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]';
+
+/** A row. `tall` ones hold a mark of 24 px and more, or a second line. */
+export const menuRow = tv({
+  base: 'flex w-full min-h-9 items-center gap-3 rounded-sm px-2.5 py-1.5 text-left text-base text-fg focus-inset data-disabled:opacity-45 data-highlighted:bg-hover data-why:opacity-45 forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+  variants: {
+    tall: { true: 'py-2' },
+    danger: { true: 'text-error data-highlighted:bg-error/10' },
+    /** The last row: "Link an AI account". */
+    add: {
+      true: 'mt-1.5 min-h-10 rounded-none border-t border-line pt-[11px] pb-2 text-muted data-highlighted:text-fg',
+    },
+  },
+});
+
+/** The words over a group of rows: "Continue in". */
+export const menuLabel = 'px-2.5 pt-2 pb-1 text-label text-faint';
+
+/** The second line of a row, by what it says. */
+export const menuDetail = {
+  fg: 'text-fg',
+  muted: 'text-muted',
+  faint: 'text-faint',
+  attention: 'text-attention',
+  ok: 'text-ok',
+  error: 'text-error',
+} as const;

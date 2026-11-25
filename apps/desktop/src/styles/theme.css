@@ -101,6 +101,10 @@
     var(--tw-animation-fill-mode, none);
 }
 
+/* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
+@custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
+@custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
+
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 @utility surface-ground {
   background-color: var(--ground);
