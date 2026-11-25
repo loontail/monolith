@@ -1,0 +1,34 @@
+<script lang="ts">
+  import { DropdownMenu } from 'bits-ui';
+  import { toKey } from '../choice';
+  import type { MenuPickProps } from '../types';
+  import MenuRow from './MenuRow.svelte';
+  import MenuRowFrame from './MenuRowFrame.svelte';
+  import { menuOf } from './state';
+
+  let {
+    value,
+    disabled = false,
+    why,
+    busy = false,
+    detail,
+    leading,
+    onselect,
+    ...content
+  }: MenuPickProps = $props();
+
+  const menu = menuOf('Pick');
+
+  function select(e: Event) {
+    if (why || busy) e.preventDefault();
+    else onselect?.();
+  }
+</script>
+
+<DropdownMenu.RadioItem value={toKey(value)} disabled={disabled && !why} onSelect={select}>
+  {#snippet child({ props, checked })}
+    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {why} {busy}>
+      <MenuRow {...content} {detail} {leading} {busy} {checked} />
+    </MenuRowFrame>
+  {/snippet}
+</DropdownMenu.RadioItem>

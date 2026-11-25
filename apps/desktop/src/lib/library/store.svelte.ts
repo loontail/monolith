@@ -13,7 +13,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CommandError, ProfileId, ProjectId, Result } from '$lib/runtime/types';
-import { Gate } from '$lib/gate.svelte';
+import { Gate, READ_MS } from '$lib/gate.svelte';
 import { ActionFlow, clicked, OptionsFlow, type UserEvent } from './flows.svelte';
 import { McpLibrary } from './mcp.svelte';
 import { mcpPort, type McpPort } from './mcpPort';
@@ -98,7 +98,7 @@ export class LibraryStore {
   }
 
   #gate(): Gate {
-    return new Gate(this.#deps.now);
+    return new Gate(READ_MS, this.#deps.now);
   }
 
   get available(): boolean {

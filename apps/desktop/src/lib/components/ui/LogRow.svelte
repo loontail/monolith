@@ -1,0 +1,23 @@
+<script lang="ts">
+  // One line of a log: when, what kind, and what happened. Only what happened takes the tone.
+  import { cn } from '$lib/utils';
+  import { fullText } from './text';
+  import { toneText } from './tone';
+  import type { LogRowProps } from './types';
+
+  let { time, kind, text, tone = 'fg', class: className, ...rest }: LogRowProps = $props();
+</script>
+
+<div
+  class={cn(
+    'grid grid-cols-[58px_52px_minmax(0,1fr)] gap-2 px-[13px] py-[7px] text-label leading-[1.45]',
+    className,
+  )}
+  {...rest}
+>
+  <span class="text-muted tabular-nums">{time}</span>
+  <span class="truncate text-muted" use:fullText>{kind}</span>
+  <span class={cn('min-w-0 wrap-anywhere select-text', toneText[tone])}>
+    {#if typeof text === 'string'}{text}{:else}{@render text()}{/if}
+  </span>
+</div>
