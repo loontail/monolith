@@ -101,6 +101,10 @@ pub fn reading_a_preview() -> bool {
 /// Results of this crate.
 pub type FsResult<T> = Result<T, FsErrorCode>;
 
+/// What takes deleted files in place of the Recycle Bin.
+#[cfg(windows)]
+type Bin = Box<dyn Fn(&[String]) -> FsResult<()> + Send + Sync>;
+
 /// Entries one listing returns at most.
 pub const LIST_CAP: usize = 20_000;
 /// Paths one stat or resolve call takes at most.
@@ -187,6 +191,9 @@ pub struct Workspace {
     next_search: AtomicU64,
     /// The user's locale as a hint for the encoding guess.
     tld: Option<Vec<u8>>,
+    /// Takes deleted files in place of the Recycle Bin.
+    #[cfg(windows)]
+    bin: std::sync::OnceLock<Bin>,
 }
 
 impl Workspace {
@@ -209,6 +216,8 @@ impl Workspace {
             searches: Mutex::new(HashMap::new()),
             next_search: AtomicU64::new(0),
             tld,
+            #[cfg(windows)]
+            bin: std::sync::OnceLock::new(),
         }
     }
 

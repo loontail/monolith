@@ -1,19 +1,14 @@
-//! The W4-04 view's writes on the new engine, and what `git_op` answers until its operations are
-//! built.
+//! The W4-04 view's writes on the new engine and its programs gate.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use monolith_core::GitProfileId;
 use monolith_git::{IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse, RepoRoots};
 
 use super::*;
 use crate::git::legacy::{self, GitWrite, TrustScope};
-use crate::git::ops;
 use crate::git::state::Class;
-use crate::git::views::{
-    ChangeGroup, DiffSource, GitOp, IgnoreWhat, OpAnswer, Picks, ResetMode, ResolveHow, SwitchTarget,
-};
+use crate::git::views::ChangeGroup;
 
 fn staged(d: &RepoDetail) -> Vec<&str> {
     d.files.iter().filter(|c| c.group == ChangeGroup::Staged).map(|c| c.path.as_str()).collect()
@@ -29,11 +24,14 @@ impl Fixture {
         legacy::stage(&self.rt, &self.view, id, &paths, &[])
     }
 
+    /// A pre-commit hook, and what confirms it: the SHA-256 of what it holds.
     fn pre_commit(&self, script: &str) -> Vec<String> {
+        use sha2::Digest;
+        let text = format!("#!/bin/sh\n{script}\n");
         std::fs::create_dir_all(self.repo.join(".githooks")).unwrap();
-        std::fs::write(self.repo.join(".githooks").join("pre-commit"), format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::write(self.repo.join(".githooks").join("pre-commit"), &text).unwrap();
         self.git(&self.repo, &["config", "core.hooksPath", ".githooks"]);
-        vec!["pre-commit".to_string()]
+        vec![sha2::Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()]
     }
 }
 
@@ -78,10 +76,11 @@ fn stage_unstage_commit_branch_and_switch_on_clicks() {
 }
 
 #[test]
-fn hooks_run_only_after_the_folders_trust_and_a_confirm_that_names_them() {
+fn hooks_run_only_after_the_folders_trust_or_a_confirm_that_names_them() {
     let Some(f) = fixture() else { return };
     let log = f.tmp.path().join("hook.log");
-    let names = f.pre_commit(&format!("echo ran >> '{}'", log.display().to_string().replace('\\', "/")));
+    let to = log.display().to_string().replace('\\', "/");
+    let names = f.pre_commit(&format!("echo ran >> '{to}'"));
     let id = f.root_id();
 
     let plan = legacy::plan(&f.rt, &f.view, &id).unwrap();
@@ -89,6 +88,7 @@ fn hooks_run_only_after_the_folders_trust_and_a_confirm_that_names_them() {
     assert!(!plan.trusted);
     let commit_hooks = &plan.writes.iter().find(|w| w.write == GitWrite::Commit).unwrap().hooks;
     assert_eq!(commit_hooks.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["pre-commit"]);
+    assert_eq!(commit_hooks.iter().map(|h| h.sha.clone()).collect::<Vec<_>>(), names, "what confirms it");
     assert!(plan.writes.iter().find(|w| w.write == GitWrite::Stage).unwrap().hooks.is_empty());
 
     // Staging runs no hook here: no trust needed.
@@ -98,16 +98,29 @@ fn hooks_run_only_after_the_folders_trust_and_a_confirm_that_names_them() {
     let commit = |hooks: &[String]| legacy::commit(&f.rt, &f.view, &id, "msg", false, hooks);
     assert_eq!(code(commit(&names)).as_deref(), Some("trustRequired"));
     assert!(!log.exists(), "no hook ran");
+    // A trusted folder's hooks are accepted at first sight.
     f.trust();
-    assert!(legacy::plan(&f.rt, &f.view, &id).unwrap().trusted);
-    // Trusted, but the hooks were not confirmed by name.
+    let plan = legacy::plan(&f.rt, &f.view, &id).unwrap();
+    assert!(plan.trusted && plan.writes.iter().all(|w| w.hooks.is_empty()), "{plan:?}");
+    commit(&[]).unwrap();
+    assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "ran", "the user's hook ran once");
+    // Another hook is asked about, by what it holds, also in a trusted folder: a confirm of the
+    // one before, or of its name, is none of it.
+    let again = f.pre_commit(&format!("echo again >> '{to}'"));
+    f.write("y.txt", "y\n");
+    f.stage(&id, &["y.txt"]).unwrap();
     let err = commit(&[]).unwrap_err();
     assert_eq!(err.code.as_deref(), Some("hooksNotConfirmed"));
     assert!(err.message.contains("pre-commit"));
-    assert_eq!(code(commit(&["commit-msg".to_string()])).as_deref(), Some("hooksNotConfirmed"));
-    assert!(!log.exists(), "still no hook ran");
-    commit(&names).unwrap();
-    assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "ran", "the user's hook ran once");
+    assert_eq!(code(commit(&["pre-commit".to_string()])).as_deref(), Some("hooksNotConfirmed"));
+    assert_eq!(code(commit(&names)).as_deref(), Some("hooksNotConfirmed"));
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1, "it did not run");
+    commit(&again).unwrap();
+    assert!(std::fs::read_to_string(&log).unwrap().ends_with("again\n"));
+    // A program the repository's settings name is asked about in the Git view only.
+    f.git(&f.repo, &["config", "filter.x.clean", "cat"]);
+    f.write("z.txt", "z\n");
+    assert_eq!(code(f.stage(&id, &["z.txt"])).as_deref(), Some("programsNeeded"));
 }
 
 /// Two projects share the repository: the one whose folder it is, and one in a subfolder.
@@ -300,72 +313,4 @@ fn a_write_acts_as_the_repositorys_identity_and_a_refusal_starts_nothing() {
     let runs = f.runs.of(|| assert_eq!(code(f.stage(&id, &["y.txt"])).as_deref(), Some("noIdentity")));
     assert!(runs <= 1, "looking for hooks at most: {runs}");
     assert_eq!(unstaged(&f.detail(&id)), ["y.txt"]);
-}
-
-#[test]
-fn every_operation_answers_not_built_and_changes_nothing() {
-    let Some(f) = fixture() else { return };
-    let id = f.root_id();
-    f.write("x.txt", "x\n");
-    let before = snapshot(&f.repo.join(".git"));
-    let oid = || "a".repeat(40);
-    let name = || "x".to_string();
-    let source = || DiffSource::Unstaged { path: "src/lib.rs".into(), from: None };
-    let picks = || Picks { old: vec![1], new: vec![] };
-    let version = monolith_core::workspace::FileVersion { size: 0, mtime_ms: 0, tag: String::new(), sha256: None };
-    for op in [
-        GitOp::Stage { paths: vec!["x.txt".into()] },
-        GitOp::StageAll,
-        GitOp::UnstageAll,
-        GitOp::StageLines { source: source(), rev: "ab".into(), picks: picks() },
-        GitOp::DiscardAll,
-        GitOp::Ignore { what: IgnoreWhat::File { path: "x.txt".into() } },
-        GitOp::Commit { message: "m".into(), amend: false, skip_hooks: false },
-        GitOp::Fetch { remote: None },
-        GitOp::Pull,
-        GitOp::Push,
-        GitOp::Publish,
-        GitOp::Switch { to: SwitchTarget::Local { name: "main".into() } },
-        GitOp::BranchCreate { name: name(), start: None },
-        GitOp::TagCreate { name: name(), commit: oid(), message: None },
-        GitOp::RemoteAdd { name: name(), address: "https://h/o/r".into() },
-        GitOp::Merge { name: name() },
-        GitOp::Reset { commit: oid(), mode: ResetMode::Hard },
-        GitOp::Proceed,
-        GitOp::Abort,
-        GitOp::Resolve { path: "x.txt".into(), how: ResolveHow::Text { text: String::new(), version } },
-        GitOp::StashPush { message: None, paths: None, staged: false },
-        GitOp::WorktreeLock { path: r"C:\wt".into() },
-        GitOp::SubmoduleUpdate { paths: vec!["libs/a".into()] },
-        GitOp::RemoveLock,
-        GitOp::AllowLongPaths,
-        GitOp::Download { source: source() },
-        GitOp::Undo,
-        GitOp::Redo,
-    ] {
-        let answer = ops::run_op(&f.rt, &f.view, &id, &op, Some(&OpAnswer::Yes));
-        assert_eq!(code(answer).as_deref(), Some("notBuilt"), "{op:?}");
-    }
-    // What is refused is refused before that.
-    let bad = GitOp::Stage { paths: vec!["../x".into()] };
-    assert_eq!(code(ops::run_op(&f.rt, &f.view, &id, &bad, None)).as_deref(), Some("invalid"));
-    let unknown = ops::run_op(&f.rt, &f.view, "0123456789abcdef", &GitOp::StageAll, None);
-    assert_eq!(code(unknown).as_deref(), Some("repoUnknown"));
-    let wrong = OpAnswer::Force { expected: "HEAD".into() };
-    assert_eq!(code(ops::run_op(&f.rt, &f.view, &id, &GitOp::ForcePush, Some(&wrong))).as_deref(), Some("invalid"));
-    let roots = f.open(&id).unwrap().checkout.roots.clone();
-    let held = f.rt.git.begin(&roots, &[Class::Index]).unwrap();
-    assert_eq!(code(ops::run_op(&f.rt, &f.view, &id, &GitOp::StageAll, None)).as_deref(), Some("gitBusy"));
-    assert_eq!(code(ops::run_op(&f.rt, &f.view, &id, &GitOp::Push, None)).as_deref(), Some("notBuilt"));
-    drop(held);
-
-    let clone = |url: &str, profile: Option<&str>| {
-        let profile = profile.map(GitProfileId::new);
-        code(ops::clone(&f.rt, &f.project.id, url, profile.as_ref()))
-    };
-    assert_eq!(clone("https://h/o/r.git", None).as_deref(), Some("notBuilt"));
-    assert_eq!(clone("ext::sh -c evil", None).as_deref(), Some("invalid"));
-    assert_eq!(clone("https://h/o/r.git", Some("../x")).as_deref(), Some("invalid"));
-    assert_eq!(snapshot(&f.repo.join(".git")), before);
-    assert!(f.rt.git.ops().output(1).is_none());
 }
