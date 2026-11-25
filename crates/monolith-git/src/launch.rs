@@ -18,6 +18,9 @@ pub struct ProcSpec {
     pub cwd: PathBuf,
     /// Work nobody waits for: at below-normal priority, and it goes on when the app ends.
     pub background: bool,
+    /// What the process starts leaves its job unasked: a sign-in's browser outlives the
+    /// sign-in, and its Cancel.
+    pub breakaway: bool,
 }
 
 impl std::fmt::Debug for ProcSpec {
@@ -29,6 +32,7 @@ impl std::fmt::Debug for ProcSpec {
             .field("args", &self.args.len())
             .field("env_names", &names)
             .field("background", &self.background)
+            .field("breakaway", &self.breakaway)
             .finish_non_exhaustive()
     }
 }

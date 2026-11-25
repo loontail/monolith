@@ -983,16 +983,53 @@ export const commands = {
 	gitProjectIdentities: (project: ProjectId, options?: InvokeOptions) => typedError<ProjectRepo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_project_identities", { project }, options)),
 	/**  What removing a profile would change. */
 	gitProfileRemovePlan: (id: GitProfileId, options?: InvokeOptions) => typedError<RemovePlan, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove_plan", { id }, options)),
+	/**  The ways to sign in to a host that work on this computer. */
+	gitHostOptions: (profileId: GitProfileId, kind: HostKind, address: string, options?: InvokeOptions) => typedError<HostOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_options", { profileId, kind, address }, options)),
+	/**  Looks at a host's sign-in (opening its row): at most every five minutes. */
+	gitHostCheck: (hostId: GitHostId, options?: InvokeOptions) => typedError<GitHostView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_check", { hostId }, options)),
+	/**  What disconnecting a host would do to its sign-in: the words of the question before it. */
+	gitHostDisconnectPlan: (hostId: GitHostId, options?: InvokeOptions) => typedError<HostSignOut, CommandError_Serialize>(__TAURI_INVOKE("git_host_disconnect_plan", { hostId }, options)),
+	/**  The keys a profile can sign with. */
+	gitSigningKeys: (id: GitProfileId, options?: InvokeOptions) => typedError<SigningKeyView[], CommandError_Serialize>(__TAURI_INVOKE("git_signing_keys", { id }, options)),
+	/**  The SSH keys of this computer. */
+	gitSshKeys: (options?: InvokeOptions) => typedError<SshKeyView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("git_ssh_keys", undefined, options)),
+	/**  "Copy public key": the key's public half. */
+	gitSshPublicKey: (keyId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_ssh_public_key", { keyId }, options)),
 	/**  Makes a profile, on the user's click. */
 	gitProfileCreate: (label: string, authorName: string, authorEmail: string, options?: InvokeOptions) => typedError<GitProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_create", { label, authorName, authorEmail }, options)),
 	/**  Changes a profile, and what is written of it into its repositories, on the user's click. */
 	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
 	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
-	/**  Removes a profile and takes it out of its repositories, on the user's click. */
-	gitProfileRemove: (id: GitProfileId, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id }, options)),
+	/**
+	 *  Removes a profile and takes it out of its repositories, on the user's click; `sign_out`
+	 *  ends the sign-ins it keeps on its own.
+	 */
+	gitProfileRemove: (id: GitProfileId, signOut: boolean, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id, signOut }, options)),
 	/**  Gives a repository a profile, or git's own settings back, on the user's pick. */
 	gitIdentitySet: (repo: string, choice: IdentityChoice, options?: InvokeOptions) => typedError<IdentityChanged_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity_set", { repo, choice }, options)),
+	/**
+	 *  Connects a host to a profile, on the user's click: the sign-in runs, its events arrive on
+	 *  `on_event`, the answer is its id.
+	 */
+	gitHostConnect: (profileId: GitProfileId, request: ConnectRequest_Deserialize, onEvent: Channel<SignInEvent_Deserialize>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("git_host_connect", { profileId, request, onEvent }, options)),
+	/**  Signs a host in again ("Sign in again", "Check", "Replace token"), on the user's click. */
+	gitHostAgain: (hostId: GitHostId, request: AgainRequest_Deserialize, onEvent: Channel<SignInEvent_Deserialize>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("git_host_again", { hostId, request, onEvent }, options)),
+	/**
+	 *  The user's answer to a question of a sign-in (which account, trust a host key, use another
+	 *  account).
+	 */
+	gitHostFlowAnswer: (flowId: number, answer: SignInAnswer, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_host_flow_answer", { flowId, answer }, options)),
+	/**  Cancel of the Connect dialog: the sign-in ends. */
+	gitHostFlowCancel: (flowId: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_host_flow_cancel", { flowId }, options)),
+	/**  Changes a host row, on the user's click; its profile's repositories follow. */
+	gitHostUpdate: (hostId: GitHostId, patch: GitHostPatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_update", { hostId, patch }, options)),
+	/**  Signs a host out and forgets it, on the user's click. */
+	gitHostDisconnect: (hostId: GitHostId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_host_disconnect", { hostId }, options)),
+	/**  "Sign commits" and "Signing key", on the user's click: a key is proved before it is kept. */
+	gitSigningSet: (id: GitProfileId, on: boolean, keyId: string | null, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_signing_set", { id, on, keyId }, options)),
+	/**  "New SSH key", on the user's click. */
+	gitSshKeyCreate: (name: string, profileId: GitProfileId | null, options?: InvokeOptions) => typedError<SshKeyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_ssh_key_create", { name, profileId }, options)),
 	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
@@ -1206,6 +1243,54 @@ export type AccountSettings_Serialize = {
 	rules: FolderRule_Serialize[],
 	/**  One per project at most; projects Monolith no longer knows are left out. */
 	projectDefaults: ProjectDefault[],
+};
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest = AgainRequest_Serialize | AgainRequest_Deserialize;
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest_Deserialize = {
+	token?: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user?: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method?: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId?: string | null,
+	device?: boolean,
+};
+
+/**
+ *  "Sign in again" (with a new token: "Replace token"; another way: the host signs in with it,
+ *  and only then stops using the way before).
+ */
+export type AgainRequest_Serialize = {
+	token: string | null,
+	/**
+	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
+	 *  out: the one the host has.
+	 */
+	user: string | null,
+	/**
+	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
+	 *  requests: Access token).
+	 */
+	method: SignInMethod | null,
+	/**  That way is an SSH key: which, by its fingerprint. */
+	sshKeyId: string | null,
+	device: boolean,
 };
 
 /**  The user's answer. */
@@ -2197,6 +2282,60 @@ export type ConflictView_Serialize = {
 	encoding: SaveEncoding | null,
 	/**  Conflict markers are left in it. */
 	markers: boolean,
+};
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest = ConnectRequest_Serialize | ConnectRequest_Deserialize;
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest_Deserialize = {
+	kind: HostKind,
+	address: string,
+	method: SignInMethod,
+	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
+	account?: string | null,
+	token?: string | null,
+	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	user?: string | null,
+	/**  An SSH key, by its fingerprint. */
+	sshKeyId?: string | null,
+	/**  With a one-time code instead of the browser. */
+	device?: boolean,
+	/**
+	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
+	 *  reading it.
+	 */
+	repo?: string | null,
+};
+
+/**
+ *  What the dialog asks to connect. `token` is the only secret, and is never shown, copied or
+ *  kept (no `Clone`).
+ */
+export type ConnectRequest_Serialize = {
+	kind: HostKind,
+	address: string,
+	method: SignInMethod,
+	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
+	account: string | null,
+	token: string | null,
+	/**  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. */
+	user: string | null,
+	/**  An SSH key, by its fingerprint. */
+	sshKeyId: string | null,
+	/**  With a one-time code instead of the browser. */
+	device: boolean,
+	/**
+	 *  The repository whose "Sign in" opened the dialog: a host of unknown kind is checked by
+	 *  reading it.
+	 */
+	repo: string | null,
 };
 
 export type DataColumn = {
@@ -3525,6 +3664,29 @@ export type GitHost = GitHost_Serialize | GitHost_Deserialize;
 /**  One host a Git profile signs in to. */
 export type GitHostId = string;
 
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch = GitHostPatch_Serialize | GitHostPatch_Deserialize;
+
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch_Deserialize = {
+	method?: SignInMethod | null,
+	commitEmail?: string | null,
+	/**  An SSH key, by its fingerprint. */
+	keyId?: string | null,
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
+	account?: string | null,
+};
+
+/**  What the user changes of a host row. `commitEmail`: empty for the profile's own address. */
+export type GitHostPatch_Serialize = {
+	method: SignInMethod | null,
+	commitEmail: string | null,
+	/**  An SSH key, by its fingerprint. */
+	keyId: string | null,
+	/**  GitHub on the machine's sign-in: the account of the user's other tools this sign-in is. */
+	account: string | null,
+};
+
 /**  A host as the page lists it. */
 export type GitHostView = GitHostView_Serialize | GitHostView_Deserialize;
 
@@ -3532,12 +3694,22 @@ export type GitHostView = GitHostView_Serialize | GitHostView_Deserialize;
 export type GitHostView_Deserialize = {
 	/**  What it is called. */
 	name: string,
+	/**
+	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  for the account, its no-reply ones.
+	 */
+	commitEmails: string[],
 } & GitHost_Deserialize;
 
 /**  A host as the page lists it. */
 export type GitHostView_Serialize = {
 	/**  What it is called. */
 	name: string,
+	/**
+	 *  The addresses commits to it may carry besides the profile's (2.1.1): the host's own
+	 *  for the account, its no-reply ones.
+	 */
+	commitEmails: string[],
 } & GitHost_Serialize;
 
 /**  A host a profile signs in to. */
@@ -3558,6 +3730,11 @@ export type GitHost_Deserialize = {
 	credentialUser?: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail?: string | null,
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
+	accountEmail?: string | null,
 	ssh?: SshAuth_Deserialize | null,
 	api: ApiAccess,
 	state: HostState,
@@ -3583,6 +3760,11 @@ export type GitHost_Serialize = {
 	credentialUser: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail: string | null,
+	/**
+	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
+	 *  token, the account's e-mail the token is shown with (the host tells none).
+	 */
+	accountEmail: string | null,
 	ssh: SshAuth_Serialize | null,
 	api: ApiAccess,
 	state: HostState,
@@ -3925,6 +4107,51 @@ export type HostKind = "github" | "gitlab" | "bitbucket" |
 "ssh" | 
 /**  Any other host, reached over HTTPS. */
 "https";
+
+/**  What a host offers on this computer. */
+export type HostOptions = HostOptions_Serialize | HostOptions_Deserialize;
+
+/**  What a host offers on this computer. */
+export type HostOptions_Deserialize = {
+	/**  The address as it is kept. */
+	address: string,
+	/**  The ways to sign in that work here, the default first. */
+	methods: SignInMethod[],
+	defaultMethod?: SignInMethod | null,
+	/**  GitHub: the accounts the user's other tools are signed in with. */
+	accounts: string[],
+	/**  Where the host makes a token. */
+	tokenUrl?: string | null,
+	/**  Where the host takes a public SSH key. */
+	keysUrl?: string | null,
+};
+
+/**  What a host offers on this computer. */
+export type HostOptions_Serialize = {
+	/**  The address as it is kept. */
+	address: string,
+	/**  The ways to sign in that work here, the default first. */
+	methods: SignInMethod[],
+	defaultMethod: SignInMethod | null,
+	/**  GitHub: the accounts the user's other tools are signed in with. */
+	accounts: string[],
+	/**  Where the host makes a token. */
+	tokenUrl: string | null,
+	/**  Where the host takes a public SSH key. */
+	keysUrl: string | null,
+};
+
+/**  What disconnecting a host does to its sign-in (the Disconnect question's words, 2.1). */
+export type HostSignOut = 
+/**  The profile's own sign-in ends on this computer. */
+"signOut" | 
+/**
+ *  Monolith forgets it: the user's other Git tools, or another profile whose gh folder has
+ *  the same login, stay signed in.
+ */
+"forget" | 
+/**  An SSH key: Monolith forgets it, the key file stays. */
+"keyStays";
 
 /**  What the last look at a sign-in found. */
 export type HostState = "connected" | "signedOut" | "unreachable";
@@ -6788,6 +7015,11 @@ export type RemoveDone_Serialize = {
 export type RemovePlan = {
 	/**  The repositories that go back to their own settings. */
 	repos: RepoName[],
+	/**
+	 *  The addresses of the sign-ins the profile keeps on its own, which "Sign out of" ends
+	 *  (never the user's own ones).
+	 */
+	signOut: string[],
 };
 
 /**  One file of a replace: the version the search showed and the lines the user kept. */
@@ -7939,6 +8171,30 @@ export type ShownCommand_Serialize = {
 	truncated: boolean,
 };
 
+/**  The user's answer to a question of the dialog. */
+export type SignInAnswer = { kind: "account"; account: string } | { kind: "trustHostKey" } | { kind: "useActual" };
+
+/**  What the Connect dialog shows. */
+export type SignInEvent = SignInEvent_Serialize | SignInEvent_Deserialize;
+
+/**  What the Connect dialog shows. */
+export type SignInEvent_Deserialize = 
+/**  "Finish the sign-in in your browser". */
+{ kind: "browser" } | 
+/**  "Finish the sign-in in the window that opened". */
+{ kind: "window" } | { kind: "code"; code: string; url: string } | { kind: "chooseAccount"; accounts: string[] } | { kind: "hostKey"; algorithm: string; fingerprint: string; published: boolean } | { kind: "checking" } | { kind: "otherAccount"; expected: string; actual: string } | { kind: "done"; host: GitHostView_Deserialize } | 
+/**  Nothing is sent for a sign-in the user cancelled. */
+{ kind: "failed"; code: string; message: string };
+
+/**  What the Connect dialog shows. */
+export type SignInEvent_Serialize = 
+/**  "Finish the sign-in in your browser". */
+{ kind: "browser" } | 
+/**  "Finish the sign-in in the window that opened". */
+{ kind: "window" } | { kind: "code"; code: string; url: string } | { kind: "chooseAccount"; accounts: string[] } | { kind: "hostKey"; algorithm: string; fingerprint: string; published: boolean } | { kind: "checking" } | { kind: "otherAccount"; expected: string; actual: string } | { kind: "done"; host: GitHostView_Serialize } | 
+/**  Nothing is sent for a sign-in the user cancelled. */
+{ kind: "failed"; code: string; message: string };
+
 /**  How a profile signs in to a host. */
 export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token";
 
@@ -7971,6 +8227,21 @@ export type SigningKey = {
 	/**  The path of a public key, a public key, a fingerprint or an id. */
 	value: string,
 	label: string,
+};
+
+/**  A key a profile can sign with. */
+export type SigningKeyView = {
+	id: string,
+	format: SigningFormat,
+	label: string,
+	/**  "Ed25519, SHA256:abc…" or "name, expires 2027-03-01". */
+	detail: string,
+	/**  It is the key the user's own settings name. */
+	settings: boolean,
+	/**  The profile signs with it now. */
+	current: boolean,
+	/**  It would be picked without a question. */
+	obvious: boolean,
 };
 
 /**  Whether and how a profile signs its commits. */
@@ -8035,6 +8306,37 @@ export type SshKeyRef = {
 	/**  The private half, which is never opened here. */
 	path: string,
 	fingerprint: string,
+};
+
+/**  An SSH key of this computer. */
+export type SshKeyView = SshKeyView_Serialize | SshKeyView_Deserialize;
+
+/**  An SSH key of this computer. */
+export type SshKeyView_Deserialize = {
+	/**  Its fingerprint. */
+	id: string,
+	name: string,
+	/**  `Ed25519`, `RSA`, `ECDSA`. */
+	kind: string,
+	fingerprint: string,
+	comment: string,
+	/**  The private half's file, when it is one (never opened). */
+	path?: string | null,
+	inAgent: boolean,
+};
+
+/**  An SSH key of this computer. */
+export type SshKeyView_Serialize = {
+	/**  Its fingerprint. */
+	id: string,
+	name: string,
+	/**  `Ed25519`, `RSA`, `ECDSA`. */
+	kind: string,
+	fingerprint: string,
+	comment: string,
+	/**  The private half's file, when it is one (never opened). */
+	path: string | null,
+	inAgent: boolean,
 };
 
 export type StashRef = StashRef_Serialize | StashRef_Deserialize;
