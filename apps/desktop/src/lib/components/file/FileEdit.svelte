@@ -100,7 +100,7 @@
       {@const stat = long}
       {@const root = doc.root}
       {@const target = tab.target}
-      {#await import('../workspace/viewers/LinesViewer.svelte') then { default: Lines }}
+      {#await import('../viewers/LinesViewer.svelte') then { default: Lines }}
         <div class="min-h-0 flex-1">
           <Lines {root} {target} {stat} viewer="lines" {visible} line={tab.reveal?.line ?? null} />
         </div>

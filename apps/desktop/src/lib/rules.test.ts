@@ -288,9 +288,9 @@ describe('the focus', () => {
       'ui/ResizeHandle.svelte',
       'ui/Textarea.svelte',
       'ui/Window.svelte',
+      'viewers/PdfViewer.svelte',
       'workspace/FileTree.svelte',
       'workspace/SearchPanel.svelte',
-      'workspace/viewers/PdfViewer.svelte',
     ]);
     // The border of a focused field is the text colour, in any of the three forms.
     expect(

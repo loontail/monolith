@@ -17,7 +17,7 @@
   import { appTheme } from '$lib/viewers/frames.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
   import { joinInRoot, parentOf } from '$lib/workspace/links';
-  import ViewerFrame from '../ViewerFrame.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
   import NotebookOutputs from './NotebookOutputs.svelte';
   import PreviewNotes from './PreviewNotes.svelte';
   import PreviewProblem from './PreviewProblem.svelte';

@@ -18,7 +18,7 @@
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import { unframe } from '$lib/workspace/previewData';
-  import ViewerFrame from '../ViewerFrame.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
   import PreviewNotes from './PreviewNotes.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';

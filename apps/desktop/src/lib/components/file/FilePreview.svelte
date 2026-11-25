@@ -11,7 +11,7 @@
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
   import { hasTree, viewerOf, type ViewerKind } from '$lib/workspace/preview';
-  import { VIEWERS, type ViewerModule } from '../workspace/viewers/types';
+  import { VIEWERS, type ViewerModule } from '../viewers/types';
   import type { FileBodyProps } from './FileTab.svelte';
 
   let { tab, doc, visible }: FileBodyProps = $props();

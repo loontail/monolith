@@ -8,10 +8,10 @@ vi.mock('$lib/ipc/client', () => ({ api: {} }));
 
 import { render } from 'svelte/server';
 import type { DocBlock, NotebookOutput, RootInfo } from '$lib/ipc/bindings';
-import DataGrid from '$lib/components/workspace/viewers/DataGrid.svelte';
-import DocBlocks from '$lib/components/workspace/viewers/DocBlocks.svelte';
-import NotebookOutputs from '$lib/components/workspace/viewers/NotebookOutputs.svelte';
-import PreviewNotes from '$lib/components/workspace/viewers/PreviewNotes.svelte';
+import DataGrid from '$lib/components/viewers/DataGrid.svelte';
+import DocBlocks from '$lib/components/viewers/DocBlocks.svelte';
+import NotebookOutputs from '$lib/components/viewers/NotebookOutputs.svelte';
+import PreviewNotes from '$lib/components/viewers/PreviewNotes.svelte';
 
 const root = { id: 'r', fileBase: '', thumbBase: '' } as unknown as RootInfo;
 const run = (text: string, extra: object = {}) => ({
@@ -160,8 +160,8 @@ describe('sources', () => {
       .map(([f]) => f);
 
   it('LibreOffice starts in one place, from a click', () => {
-    expect(using('officeConvert')).toEqual(['./components/workspace/viewers/OfficePages.svelte']);
-    const s = code(files['./components/workspace/viewers/OfficePages.svelte'] ?? '');
+    expect(using('officeConvert')).toEqual(['./components/viewers/OfficePages.svelte']);
+    const s = code(files['./components/viewers/OfficePages.svelte'] ?? '');
     // `convert` is called by the button and by nothing else.
     expect(s.match(/\bconvert\(/gu)).toHaveLength(2);
     expect(s).toContain('onclick={() => void convert()}');

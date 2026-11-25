@@ -42,7 +42,7 @@
   import { openWith } from '$lib/workspace/external';
   import { openFile } from '$lib/workspace/open';
   import { hasSource } from '$lib/workspace/preview';
-  import ViewerFrame from '../ViewerFrame.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
   import HexViewer from './HexViewer.svelte';
   import { allowLarge, isAllowed, keepUnit, keptUnit } from './modelState';
   import type { ViewerProps } from './types';

@@ -32,7 +32,7 @@
   import { workspace } from '$lib/workspace';
   import { openWith } from '$lib/workspace/external';
   import { targetId } from '$lib/layout/strip';
-  import ViewerFrame from '../ViewerFrame.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
   import type { ViewerProps } from './types';
 
   let {

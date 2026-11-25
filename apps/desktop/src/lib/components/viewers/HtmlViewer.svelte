@@ -22,7 +22,7 @@
     type FromFrame,
   } from '$lib/viewers/protocol';
   import { openWith } from '$lib/workspace/external';
-  import ViewerFrame from '../ViewerFrame.svelte';
+  import ViewerFrame from './ViewerFrame.svelte';
   import type { ViewerProps } from './types';
 
   let { root, target, stat }: ViewerProps = $props();
