@@ -15,8 +15,11 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GRAY_BRUSH, GetStockObject, HBRUSH};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BLACK_BRUSH, ClientToScreen, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GRAY_BRUSH,
+    GetStockObject, HBRUSH, RGN_DIFF, SetWindowRgn,
+};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
@@ -208,6 +211,40 @@ pub fn move_container(x: i32, y: i32) {
 pub fn set_web_messages(id: u32, on: bool) -> Result<(), String> {
     let core = core_of(id).ok_or("no tab")?;
     unsafe { core.Settings().and_then(|s| s.SetIsWebMessageEnabled(on)) }.map_err(|e| e.to_string())
+}
+
+/// Takes rounded rectangles (container coordinates, physical px) out of the container's window;
+/// none: the whole window again. `true` when the region was set.
+pub fn set_holes(w: i32, h: i32, holes: &[(i32, i32, i32, i32, i32)]) -> bool {
+    let c = hwnd(container_hwnd());
+    unsafe {
+        if holes.is_empty() {
+            return SetWindowRgn(c, None, true) != 0;
+        }
+        let region = CreateRectRgn(0, 0, w, h);
+        for &(x, y, hw, hh, r) in holes {
+            let hole = CreateRoundRectRgn(x, y, x + hw + 1, y + hh + 1, 2 * r, 2 * r);
+            let _ = CombineRgn(Some(region), Some(region), Some(hole), RGN_DIFF);
+            let _ = DeleteObject(hole.into());
+        }
+        // On success the system owns the region.
+        let set = SetWindowRgn(c, Some(region), true) != 0;
+        if !set {
+            let _ = DeleteObject(region.into());
+        }
+        set
+    }
+}
+
+/// Whether the topmost window at a client point of the main window is the container or inside it.
+pub fn pane_at(x: i32, y: i32) -> bool {
+    unsafe {
+        let mut p = POINT { x, y };
+        let _ = ClientToScreen(hwnd(main_hwnd()), &mut p);
+        let at = WindowFromPoint(p);
+        let c = hwnd(container_hwnd());
+        at == c || IsChild(c, at).as_bool()
+    }
 }
 
 /// A topmost window of our own over the whole main window (occlusion check).

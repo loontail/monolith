@@ -17,7 +17,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use monolith_core::GitProfileId;
+use monolith_core::BrowserProfileId;
 use serde_json::{Value, json};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -43,6 +43,7 @@ use crate::local::{LocalFile, LocalFiles};
 use crate::policy::{BlockReason, ManagedBrowser, UrlPolicy};
 use crate::prompts::{Ask, DialogKind, DownloadState};
 use crate::sites::{SiteBook, SiteFeature};
+use crate::zoom::ZoomBook;
 
 /// One at a time: each starts browser processes.
 static ONE: Mutex<()> = Mutex::new(());
@@ -89,6 +90,12 @@ unsafe extern "system" fn ui_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     }
 }
 
+/// Where no screen is, and no window of another run of these tests: what is topmost there is asked.
+fn off_screen() -> (i32, i32) {
+    let pid = i32::try_from(std::process::id() / 4 % 240).unwrap_or(0);
+    (-10_000 - pid % 15 * 1400, -12_000 - pid / 15 * 1000)
+}
+
 struct UiThread {
     hwnd: isize,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -111,6 +118,7 @@ impl UiThread {
         let thread = std::thread::spawn(move || unsafe {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
             let module = GetModuleHandleW(None).unwrap();
+            let (x, y) = off_screen();
             let class = WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(ui_proc),
@@ -124,8 +132,8 @@ impl UiThread {
                 w!("MonolithBrowserLiveTest"),
                 w!("live test"),
                 WS_POPUP,
-                -30000,
-                -30000,
+                x,
+                y,
                 1300,
                 900,
                 None,
@@ -291,6 +299,7 @@ struct Live {
     events: Arc<Mutex<Vec<EngineEvent>>>,
     root: PathBuf,
     sites: SiteBook,
+    zooms: ZoomBook,
     ui: UiThread,
 }
 
@@ -304,7 +313,7 @@ impl Drop for Live {
 const CHORD: Chord = Chord { ctrl: false, shift: false, alt: false, key: 0x75 };
 
 fn profile(id: &str) -> Identity {
-    Identity::Git(GitProfileId::new(id))
+    Identity::Profile(BrowserProfileId::new(id))
 }
 
 /// Browser arguments for tests only: nothing but loopback leaves the process.
@@ -329,7 +338,7 @@ impl Live {
 
     fn start_with(root: &Path, policy: UrlPolicy, downloads: Option<PathBuf>) -> Live {
         let ui = UiThread::start();
-        let sites = SiteBook::default();
+        let (sites, zooms) = (SiteBook::default(), ZoomBook::default());
         let events: Arc<Mutex<Vec<EngineEvent>>> = Arc::default();
         let sink = Arc::clone(&events);
         let hwnd = ui.hwnd;
@@ -342,10 +351,11 @@ impl Live {
             language: "en-US".into(),
             chords: SharedChords::new([CHORD]),
             sites: sites.clone(),
+            zooms: zooms.clone(),
             downloads,
         });
         *lock(&engine.shared.test_args) = offline_args();
-        Live { engine, events, root: root.to_path_buf(), sites, ui }
+        Live { engine, events, root: root.to_path_buf(), sites, zooms, ui }
     }
 
     fn open(&self, identity: Identity, url: &str) -> TabInfo {
@@ -522,6 +532,9 @@ macro_rules! need_runtime {
     };
 }
 
+// After the macro it uses.
+mod functions;
+
 // ---- Pages -------------------------------------------------------------------------------
 
 const PROBE: &str = r#"<!doctype html><title>probe</title><body><p>probe</p>
@@ -609,14 +622,17 @@ fn no_page_reaches_the_app() {
             com::flag(|b| s.IsWebMessageEnabled(b)),
             com::flag(|b| s.AreHostObjectsAllowed(b)),
             com::flag(|b| s.AreDefaultScriptDialogsEnabled(b)),
-            com::flag(|b| s.AreDefaultContextMenusEnabled(b)),
             com::flag(|b| s.IsStatusBarEnabled(b)),
             com::flag(|b| s3.AreBrowserAcceleratorKeysEnabled(b)),
             com::flag(|b| s4.IsPasswordAutosaveEnabled(b)),
             com::flag(|b| s4.IsGeneralAutofillEnabled(b)),
         ]
     });
-    assert_eq!(settings, [false; 8]);
+    assert_eq!(settings, [false; 7]);
+    // The one thing that is on is looked through first (`the_context_menu_is_filtered`).
+    assert!(
+        live.with_core(tab, |core| unsafe { com::flag(|b| core.Settings().unwrap().AreDefaultContextMenusEnabled(b)) })
+    );
 
     // 3. Web messages are not delivered. Control: the same page delivers one with them on.
     let received = Arc::new(AtomicU32::new(0));
@@ -820,7 +836,8 @@ fn hostile_pages_are_refused() {
     );
     assert_ne!(got["note"], "granted", "{got}");
     assert_ne!(got["midi"], "allowed", "{got}");
-    live.wait_refused(mark, Refused::Permission, None);
+    live.wait_refused(mark, Refused::Notification, None);
+    live.wait_refused(mark, Refused::Midi, None);
     assert_eq!(live.engine.prompts().unwrap(), []);
 
     // Downloads (no folder is set here), external programs, sign-in prompts.
@@ -1542,14 +1559,15 @@ fn tabs_navigate_hide_and_stop() {
 
     // Placing shows one tab; hiding hides its window only, and it keeps rendering.
     let other = live.open(Identity::Private, &second).id;
+    live.wait_loaded(other, &second);
     assert!(!live.visible(tab) && !live.visible(other), "nothing shows before it is placed");
     let rect = PixelRect { x: 100, y: 50, width: 800, height: 600 };
-    live.engine.place(Some(rect), Some(tab)).unwrap();
+    live.engine.place(Some(rect), Some(tab), &[]).unwrap();
     assert!(live.visible(tab) && !live.visible(other));
-    live.engine.place(Some(rect), Some(other)).unwrap();
+    live.engine.place(Some(rect), Some(other), &[]).unwrap();
     assert!(!live.visible(tab) && live.visible(other));
-    assert_eq!(live.engine.place(Some(rect), Some(TabId(999))), Err(EngineError::NoTab));
-    live.engine.place(None, None).unwrap();
+    assert_eq!(live.engine.place(Some(rect), Some(TabId(999)), &[]), Err(EngineError::NoTab));
+    live.engine.place(None, None, &[]).unwrap();
     assert!(!live.visible(tab) && !live.visible(other));
     let size = live.eval(tab, "[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio].map(Math.round)");
     assert_eq!(size, json!([800, 600]));
@@ -1576,7 +1594,7 @@ fn tabs_navigate_hide_and_stop() {
     live.wait("resumed", || (live.eval(tab, "document.visibilityState") == json!("visible")).then_some(()));
 
     // A chord the host keeps does not reach the page; another key does.
-    live.engine.place(Some(rect), Some(other)).unwrap();
+    live.engine.place(Some(rect), Some(other), &[]).unwrap();
     live.eval(other, "(window.keys = [], addEventListener('keydown', (e) => keys.push(e.key)), 1)");
     live.engine.focus(other).unwrap();
     let press = |key: u16| {
@@ -2273,13 +2291,13 @@ fn choices_and_suspended_tabs() {
     let rect = PixelRect { x: 0, y: 0, width: 400, height: 300 };
     let is_suspended =
         || live.with_core(tab, |core| com::flag(|b| unsafe { core.cast::<ICoreWebView2_3>().unwrap().IsSuspended(b) }));
-    live.engine.place(Some(rect), Some(tab)).unwrap();
+    live.engine.place(Some(rect), Some(tab), &[]).unwrap();
     live.engine.suspend(tab, true).unwrap();
     assert!(!is_suspended(), "the tab on screen goes on");
-    live.engine.place(None, None).unwrap();
+    live.engine.place(None, None, &[]).unwrap();
     live.engine.suspend(tab, true).unwrap();
     live.wait("suspended", || is_suspended().then_some(()));
-    live.engine.place(Some(rect), Some(tab)).unwrap();
+    live.engine.place(Some(rect), Some(tab), &[]).unwrap();
     live.wait("resumed", || (!is_suspended()).then_some(()));
     let frames = || live.eval(tab, "window.frames_").as_u64().unwrap();
     let before = frames();

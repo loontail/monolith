@@ -70,7 +70,8 @@
       {/key}
     </div>
   {:else if found?.error}
-    <ErrorState scale="page" text={t('shell.git.failed', { reason: found.error.message })} actions={again} />
+    <!-- The sentence; what the core or Git said is its detail, unfolded on request. -->
+    <ErrorState scale="page" text={t('shell.git.failed')} details={found.error.message} actions={again} />
   {:else if list?.refused}
     <div class="p-4"><RefusedFolder reason={list.refused} /></div>
   {:else if list}

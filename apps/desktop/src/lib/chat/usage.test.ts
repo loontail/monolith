@@ -1,6 +1,6 @@
 // W3-05: context, usage and effective settings. How much context is left (one function for the
 // chat and the Context panel); the effort cap; plan windows per account, greyed after a reset;
-// the parsers of the new events; the cost estimate hidden by default; the `/context` and
+// the parsers of the new events; no cost in a turn's footer; the `/context` and
 // `/usage` answers as tables; C5 (limits inform). The Context panel's own: context/*.test.ts.
 
 import { render } from 'svelte/server';
@@ -10,7 +10,6 @@ import type { SessionEvent } from '$lib/runtime/types';
 import TurnFooter from '$lib/components/chat/rows/TurnFooter.svelte';
 import AssistantText from '$lib/components/chat/rows/AssistantText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
-import { settings } from '$lib/stores';
 import { chatEvent, type ChatEvent, type RateLimit } from './events';
 import { ChatTimeline, TextItem, TurnItem } from './timeline.svelte';
 import {
@@ -183,20 +182,12 @@ describe('turn footer', () => {
       'ok',
     );
 
-  it('shows tokens in, out and thinking; the cost is hidden by default', () => {
-    expect(settings.showCostEstimate).toBe(false);
+  it('shows tokens in, out and thinking, and no cost', () => {
     const html = render(TurnFooter, { props: { item: item() } }).body;
     expect(html).toContain('140 in · 300 out');
     expect(html).toContain('120 thinking');
     expect(html).not.toContain('$0.31');
     expect(html).not.toContain('data-turn-cost');
-  });
-
-  it('shows the cost with its label when the setting is on', () => {
-    settings.showCostEstimate = true;
-    const html = render(TurnFooter, { props: { item: item() } }).body;
-    settings.showCostEstimate = false;
-    expect(html).toContain('$0.31 API estimate');
   });
 });
 

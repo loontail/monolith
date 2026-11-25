@@ -157,6 +157,24 @@ impl Workspace {
         Ok(())
     }
 
+    /// Hands what would go to the Recycle Bin to `bin` instead, for the rest of the run: tests do
+    /// not fill the user's.
+    pub fn use_bin(&self, bin: impl Fn(&[String]) -> FsResult<()> + Send + Sync + 'static) {
+        let _ = self.bin.set(Box::new(bin));
+    }
+
+    /// The folders `rel` is in, made where they are missing.
+    pub fn create_parents(&self, id: &RootId, rel: &str) -> FsResult<()> {
+        let parts = guard::check_relative(rel)?;
+        for n in 1..parts.len() {
+            match self.create(id, &parts[..n].join("/"), true) {
+                Ok(()) | Err(FsErrorCode::Exists) => {}
+                Err(code) => return Err(code),
+            }
+        }
+        Ok(())
+    }
+
     /// Moves files and folders to the Recycle Bin in one shell operation, after checking
     /// every one of them; `owner` is the window the shell's own dialogs belong to (0: none).
     pub fn trash(&self, id: &RootId, rels: &[String], owner: isize) -> FsResult<()> {
@@ -182,6 +200,9 @@ impl Workspace {
             }
             targets.push(paths::display(&target));
             chains.push(chain);
+        }
+        if let Some(bin) = self.bin.get() {
+            return bin(&targets);
         }
         if !ww::recycle_bin_available(&root.verbatim) {
             return Err(FsErrorCode::Unavailable);

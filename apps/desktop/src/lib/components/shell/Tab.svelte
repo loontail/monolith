@@ -52,7 +52,8 @@
         'group/tab relative flex h-[30px] max-w-[230px] shrink items-center gap-2 rounded-sm px-[11px] whitespace-nowrap focus-inset select-none',
         tab.kind === 'chat' ? 'min-w-[120px]' : 'min-w-24',
         active ? 'bg-selected text-fg' : 'text-muted hover:text-fg',
-        active && closable && 'pr-[29px]',
+        // The close mark's room, and the unsaved dot's that stands in its place.
+        (active || dirty) && closable && 'pr-[29px]',
       )}
       data-measure="tab"
       data-tab-id={tab.id}

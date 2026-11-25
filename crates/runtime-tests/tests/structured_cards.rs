@@ -43,6 +43,10 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let answers = h.log_events("permission_answer");
     assert_eq!(answers[0]["behavior"], "allow");
     assert_eq!(answers[0]["has_updated_input"], true);
+    // The queued text is a turn of its own: it ends before the next card is looked for, or that
+    // card's turn would seem to end with it.
+    let queued = rec.mark();
+    rec.next_kind(queued, EventKind::TurnCompleted).await;
     chat_idle(&mut rec).await;
 
     // "Always" sends the offered suggestion back.

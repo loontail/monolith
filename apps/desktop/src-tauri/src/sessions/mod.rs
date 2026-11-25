@@ -168,7 +168,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         && let Some(plan) = e.payload["plan"].as_str()
     {
         // The plan the CLI reported for this account: a hint for the kind the user
-        // confirms in Settings › Accounts (W3-04). Nothing else of `account` arrives.
+        // confirms in Settings › AI accounts (W3-04). Nothing else of `account` arrives.
         crate::accounts::note_plan(rt, live.chat.profile_id(), plan, e.ts);
     }
     if e.kind == EventKind::Other("foldersChanged".into())
@@ -425,6 +425,7 @@ mod tests {
             ".handle.answer(",
             ".chat.close_idle(",
             ".chat.evict(",
+            ".chat.follow_tool_env(",
             ".chat.stop_task(",
             ".chat.background(",
             ".chat.task_output(",
@@ -448,6 +449,8 @@ mod tests {
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",
             "registries.search(",
+            // "Check for updates": the one request to a feed.
+            "updates.check(",
             "start_sign_in(&rt",
         ];
         let sources = production_sources();

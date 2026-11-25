@@ -1,5 +1,5 @@
 // W3-04 "Accept", the home composer's account chip over the dev mocks: the chip names the
-// chosen account and why; a pick is this draft's only and never writes the global default;
+// chosen account and why; a pick is this draft's only;
 // a signed-out account stays chosen and Send reads "Sign in to <account>"; a pick against a
 // "warn" folder rule shows the contradiction line.
 import { render } from 'svelte/server';
@@ -11,6 +11,7 @@ import Home from '$lib/components/Home.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
 import type { ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
+import { firstAccount } from '$lib/chats';
 import { accounts, app, sessions, settings } from '$lib/stores';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,17 +39,30 @@ describe('the home account chip (profiles.md 3.2)', () => {
     expect(html).not.toContain('data-account-contradiction');
   });
 
-  it('a pick is this draft’s only: it never writes the global default', async () => {
-    const before = settings.defaultProfile;
+  it('a pick is this draft’s only', async () => {
     sessions.home.pickAccount('mockhome');
     const html = show(Composer);
     expect(chipLabel(html)).toBe('Account: Personal, Picked for this chat');
-    expect(settings.defaultProfile).toBe(before);
     // The draft's start ends the pick; the next draft resolves again.
-    const request = sessions.home.draftRequest('mockp1', 'mockhome');
+    const request = sessions.home.draftRequest('mockp1', 'mockhome', 'default');
     request.onStarted?.('s-new');
     expect(sessions.home.accountPick).toBeNull();
-    expect(settings.defaultProfile).toBe(before);
+    expect(chipLabel(show(Composer))).toBe('Account: Work, Folder rule C:\\src\\monolith\\**');
+  });
+
+  it('starts in the mode of Settings, General, until the draft has its own', async () => {
+    const modeOf = (html: string) => /aria-label="Permission mode: ([^"]*)"/u.exec(html)?.[1];
+    expect(modeOf(show(Composer))).toBe('Manual');
+    await settings.set('chat.defaultPermission', 'plan');
+    expect(modeOf(show(Composer))).toBe('Plan');
+    sessions.home.setOptions({ permissionMode: 'acceptEdits' });
+    expect(modeOf(show(Composer))).toBe('Accept edits');
+    // The chat starts in what the composer shows; the next draft starts over.
+    const request = sessions.home.draftRequest('mockp1', 'mockhome', 'acceptEdits');
+    expect(request.options.permissionMode).toBe('acceptEdits');
+    request.onStarted?.('s-new');
+    expect(modeOf(show(Composer))).toBe('Plan');
+    await settings.set('chat.defaultPermission', 'default');
   });
 
   it('a pick against a "warn" rule shows the line, which changes nothing by itself', () => {
@@ -96,13 +110,11 @@ describe('honest accounts (profiles.md T2-T4)', () => {
     views = accounts.views;
   });
 
-  it('never lists a removed account or makes it the default', () => {
+  it('never lists a removed account or chooses it', () => {
     expect(app.profiles.some((p) => p.id === 'mockgone')).toBe(true);
     expect(accounts.live.map((v) => v.profile.id)).not.toContain('mockgone');
-    expect(accounts.defaultView('mockgone')?.profile.id).toBe('mockwork');
-    settings.defaultProfile = 'mockgone';
+    expect(firstAccount(accounts.list)?.profile.id).not.toBe('mockgone');
     expect(show(Composer)).not.toContain(views.find((v) => v.profile.id === 'mockgone')?.profile.label);
-    settings.defaultProfile = null;
   });
 
   it('reads an expired or signed-out account as "Sign in", from the live view', () => {

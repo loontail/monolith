@@ -177,7 +177,7 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 
 ## Library (W4-06)
 
-Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown here and changed in "MCP servers and registries (W4-07)".
+Settings › Tools: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown here and changed in "MCP servers and registries (W4-07)".
 
 ### What runs when
 

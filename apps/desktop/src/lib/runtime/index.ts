@@ -38,7 +38,6 @@ export const notConnected: Runtime = {
     setProjectDefault: refuse,
     setRules: refuse,
     setKind: refuse,
-    setFeature: refuse,
   },
   sessions: {
     start: refuse,

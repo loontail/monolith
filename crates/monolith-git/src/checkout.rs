@@ -33,6 +33,8 @@ pub struct Checkout {
     pub config: Config,
     /// What a read sets on the command line ([`Config::pins`]).
     pins: Vec<(String, String)>,
+    /// What a write sets: files the settings name on another computer are the user's own.
+    path_pins: Vec<(String, String)>,
     marks: Marks,
     /// Everything stayed as it was while git was asked: the answer may be used again.
     kept: bool,
@@ -268,6 +270,12 @@ impl Git {
         }
     }
 
+    /// The pairs a write in `dir` sets so that it opens no far file of the repository's settings.
+    /// It was looked at before an operation began; a write does not wait for another look.
+    pub(crate) fn path_pins(&self, dir: &Path) -> Vec<(String, String)> {
+        self.checkouts().get(dir).map(|c| c.path_pins.clone()).unwrap_or_default()
+    }
+
     fn ask(&self, dir: &Path) -> Result<Probe, GitError> {
         let home = self.home();
         let home = home.as_deref();
@@ -311,8 +319,9 @@ impl Git {
             if !kept && left > 0 {
                 continue;
             }
-            let pins = config.pins(top, home);
-            return Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, marks, kept })));
+            let pins = config.pins(&roots, home, &self.accepted_programs(&roots.common_dir));
+            let path_pins = config.path_pins(top, home);
+            return Ok(Probe::Checkout(Arc::new(Checkout { roots, config, pins, path_pins, marks, kept })));
         }
     }
 
@@ -370,6 +379,8 @@ impl Git {
             files.push((roots.git_dir.join(name), true));
         }
         files.push((roots.common_dir.join("config"), true));
+        // Without these git does not take the folder for a repository.
+        files.extend(["objects", "refs"].map(|name| (roots.common_dir.join(name), true)));
         // The user's own settings count from the moment they are there.
         files.extend(self.own_settings().into_iter().map(|p| (p, false)));
         let mut out = Marks::default();
@@ -763,7 +774,7 @@ mod tests {
         git.commit_read(&repo, &git_ok(&git, &repo, &["rev-parse", "HEAD"])).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_secs(15), "{:?}", started.elapsed());
         git_ok(&git, &repo, &["config", "core.hooksPath", "//192.0.2.82/share/hooks"]);
-        assert!(git.hooks_present(&repo, &["pre-commit"]).is_err());
+        assert!(git.hooks(&repo, &["pre-commit"]).is_err());
     }
 
     #[test]

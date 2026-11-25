@@ -1,16 +1,10 @@
-// Accounts (profiles) with their sign-in state, and the actions of Settings › Accounts
+// Accounts (profiles) with their sign-in state, and the actions of Settings › AI accounts
 // (docs/design/ui-sessions.md 1, brief 5.4). Accounts are identities, never capacity: no
 // action here is ever offered because of a limit or an error (hard constraint 5).
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
-import {
-  accountContradiction,
-  defaultProfile,
-  resolveAccount,
-  type AccountInputs,
-  type AccountReason,
-} from '$lib/chats';
+import { accountContradiction, resolveAccount, type AccountInputs, type AccountReason } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
@@ -22,7 +16,6 @@ import {
   type CliInfo,
   type CommandError,
   type FolderRule,
-  type ProfileFeature,
   type ProfileId,
   type ProfileView,
   type ProjectId,
@@ -53,6 +46,8 @@ export class AccountsStore {
   settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
   /** The chat whose "Continue in a terminal…" dialog is open. */
   terminalFor = $state<SessionId | null>(null);
+  /** Why the last read of the views failed; null once they were read. */
+  failed = $state<string | null>(null);
   /** The views were asked for once (`load`), whatever the answer. */
   #settled = $state(false);
   readonly flow: AddAccountFlow;
@@ -95,11 +90,6 @@ export class AccountsStore {
     return !this.#rt().available || this.#settled;
   }
 
-  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
-  defaultView(saved: string | null): ProfileView | null {
-    return defaultProfile(this.live, saved);
-  }
-
   view(id: ProfileId): ProfileView | undefined {
     return this.list.find((v) => v.profile.id === id);
   }
@@ -115,7 +105,6 @@ export class AccountsStore {
     pick: ProfileId | null,
     project: { id: ProjectId; path: string } | null,
     chats: readonly SessionListItem[],
-    saved: string | null,
   ): AccountInputs<ProfileView> {
     return {
       views: this.list,
@@ -124,7 +113,6 @@ export class AccountsStore {
       projectDefaults: this.settings.projectDefaults,
       rules: this.settings.rules,
       chats,
-      saved,
     };
   }
 
@@ -141,17 +129,24 @@ export class AccountsStore {
     if (!this.#rt().available) return;
     try {
       const [result] = await Promise.all([call(() => this.#rt().profiles.list()), this.loadSettings()]);
-      if (result.status === 'ok') this.views = result.data;
+      this.#take(result);
     } finally {
       this.#settled = true;
     }
   }
 
-  /** The views only (Settings › Accounts reads them again when it opens). */
+  /** The views only (Settings › AI accounts reads them again when it opens). */
   async loadViews(): Promise<void> {
     if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.list());
-    if (result.status === 'ok') this.views = result.data;
+    this.#take(await call(() => this.#rt().profiles.list()));
+  }
+
+  /** A read that failed keeps the views there were, and says why. */
+  #take(result: Result<ProfileView[]>): void {
+    if (result.status === 'ok') {
+      this.views = result.data;
+      this.failed = null;
+    } else this.failed = errorText(result.error);
   }
 
   async loadSettings(): Promise<void> {
@@ -190,21 +185,6 @@ export class AccountsStore {
     const result = await call(() => this.#rt().profiles.setKind(id, kind, zdr, hipaa));
     if (result.status === 'error') {
       this.#notices.push('error', this.#t('account.error.kind', { message: errorText(result.error) }));
-      return false;
-    }
-    const view = result.data;
-    this.views = this.views.map((v) => (v.profile.id === id ? view : v));
-    return true;
-  }
-
-  /**
-   * A switch the user set for an account ("Show Claude's checklist", W3-01c): from each of
-   * its chats' next start. False when it was refused (a notice says why).
-   */
-  async setFeature(id: ProfileId, feature: ProfileFeature, on: boolean): Promise<boolean> {
-    const result = await call(() => this.#rt().profiles.setFeature(id, feature, on));
-    if (result.status === 'error') {
-      this.#notices.push('error', this.#t('account.error.feature', { message: errorText(result.error) }));
       return false;
     }
     const view = result.data;
@@ -292,7 +272,7 @@ function errorText(error: CommandError): string {
 }
 
 /**
- * The installed CLI as `cli_status` reports it (Settings › Command line, the DEV tag), and
+ * The installed CLI as `cli_status` reports it (Settings › About, the DEV tag), and
  * the runtime's own state (`runtime_status`: its warnings join the title bar's).
  */
 export class CliStore {

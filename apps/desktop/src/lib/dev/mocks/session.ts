@@ -54,8 +54,13 @@ const SLASH = [
 
 const TOOLS = ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch', 'Workflow'];
 
+/** The MCP servers a started CLI reports, by name and state. */
+export type InitServers = { name: string; status: string }[];
+
+const SERVERS: InitServers = [{ name: 'issue-tracker', status: 'connected' }];
+
 /** What a started CLI reports first (the init event). */
-function initPayload(id: string, cwd: string): Record<string, Value> {
+function initPayload(id: string, cwd: string, servers: InitServers): Record<string, Value> {
   return {
     vendorSessionId: `vendor-${id}`,
     model: 'claude-opus-5-5',
@@ -63,7 +68,7 @@ function initPayload(id: string, cwd: string): Record<string, Value> {
     cwd,
     tools: TOOLS,
     slashCommands: SLASH,
-    mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
+    mcpServers: servers,
     apiKeySource: 'none',
   };
 }
@@ -94,7 +99,12 @@ const COMMANDS: Value = (
   ] as Record<string, Value>[]
 ).map((c) => ({ ...c, builtin: true, origin: 'builtin' }));
 
-export function initScript(id: string, catalog = true, cwd = PROJECTS[0]?.path ?? ''): Script {
+export function initScript(
+  id: string,
+  catalog = true,
+  cwd = PROJECTS[0]?.path ?? '',
+  servers: InitServers = SERVERS,
+): Script {
   const s = new Script(`${id}-init`)
     .add('processStarted', { pid: 4242 }, 0)
     .add('commandsChanged', { commands: COMMANDS }, 100);
@@ -105,7 +115,7 @@ export function initScript(id: string, catalog = true, cwd = PROJECTS[0]?.path ?
       { effort: 'medium', ultracode: false, sources: ['account', 'project', 'local'] },
       40,
     )
-    .add('vendorSessionStarted', initPayload(id, cwd), 200);
+    .add('vendorSessionStarted', initPayload(id, cwd, servers), 200);
 }
 
 /** What a CLI that starts now reports, live (a send that starts or resumes the chat). */

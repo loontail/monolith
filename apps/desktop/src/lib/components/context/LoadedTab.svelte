@@ -217,8 +217,8 @@
   let vendorId = $derived(cliSessionId(chat));
 
   function manage(): void {
-    // Settings, Tools comes with CT-4; until then the account's own settings hold its tools.
-    ui.openSettings('accounts', { account: chat.session.profileId });
+    // Settings, Tools on the chat's account.
+    ui.openSettings('tools', { account: chat.session.profileId });
   }
 </script>
 
