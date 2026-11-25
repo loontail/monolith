@@ -22,8 +22,8 @@
     query?: string;
     /** `background`: the list stays (Ctrl+Enter). */
     onpick: (target: TabTarget, line: number | null, background: boolean) => void;
-    /** "New file", with the name that is typed when no file has it; in the folder that is looked in. */
-    onnew?: (name: string, root: { id: string; base: string }) => void;
+    /** "New file", with the name that is typed when no file has it. */
+    onnew?: (name: string) => void;
     /** Left in an empty field. */
     onback: () => void;
   }
@@ -70,10 +70,7 @@
   }
 
   function create(): void {
-    const root = finder.root;
-    if (!root) return;
-    const named = asked.kind === 'files' && finder.rows.length === 0 ? asked.text : '';
-    onnew?.(named, { id: root.id, base: root.path });
+    onnew?.(asked.kind === 'files' && finder.rows.length === 0 ? asked.text : '');
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
@@ -134,10 +131,12 @@
             onselect={() => pick(row)}
           />
         {/each}
-        {#if finder.looking}<PickList.Loading text={t('shell.plus.looking')} />{/if}
+        {#if finder.looking && (text !== '' || finder.rows.length === 0)}<PickList.Loading
+            text={t('shell.plus.looking')}
+          />{/if}
       {/if}
       {#if text !== ''}<PickList.Empty text={nothing} />{/if}
-      {#if onnew && asked.kind === 'files' && finder.root}
+      {#if onnew && asked.kind === 'files'}
         <PickList.Add label={t('shell.plus.newFile')} onselect={create} />
       {/if}
     {/if}

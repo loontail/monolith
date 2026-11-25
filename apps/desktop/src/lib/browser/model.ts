@@ -254,8 +254,8 @@ const touches = (a: Rect, b: Rect) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
- * The pane's rectangle in its slot: whole, minus what stays over it (`cuts`: the floating
- * context panel on the right, notices at the bottom). Null when nothing sensible is left.
+ * The pane's rectangle in its slot: whole, minus what stays over it (`cuts`: notices at
+ * the bottom). Null when nothing sensible is left.
  */
 export function paneRect(slot: Rect, cuts: readonly Rect[]): Rect | null {
   let { width, height } = slot;

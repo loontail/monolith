@@ -1,6 +1,4 @@
-// English UI strings for the window's layout (W3-13 phase B, docs/design/ide-layout.md): the
-// title bar's tabs, the context panel's sections and the Files view, the file viewer and
-// the path links in a chat.
+// English UI strings of the Files view, the file viewer and the path links in a chat.
 
 import { area } from './area';
 

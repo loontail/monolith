@@ -92,7 +92,7 @@ export function accountState(view: Pick<ProfileView, 'signIn' | 'removed'>): Acc
 }
 
 /**
- * What an account row in the footer or the composer says (profiles.md T2-T3), from the live
+ * What an account row in the composer says (profiles.md T2-T3), from the live
  * view only: "Signed in", or "Sign in" for every other state (needs sign-in, signed out or
  * expired, a sign-in that cannot be used). Settings › Accounts names the exact state.
  */

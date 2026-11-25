@@ -60,13 +60,14 @@
     event.stopPropagation();
   }
 
-  // F2, while the chat is the tab on screen and no field has the focus.
+  // F2, while the chat is on screen and no field has the focus.
   function onkeydown(event: KeyboardEvent): void {
-    if (event.key !== 'F2' || event.defaultPrevented || !visible || layout.active.kind !== 'chat') return;
-    if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || modalOpen()) return;
-    const at = event.target;
-    if (at instanceof Element && at.closest('input, textarea, [contenteditable="true"], [data-own-esc]'))
-      return;
+    if (event.key !== 'F2' || event.defaultPrevented || !visible || modalOpen()) return;
+    if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    const at = event.target instanceof Element ? event.target : null;
+    if (at?.closest('input, textarea, [contenteditable="true"], [data-own-esc]')) return;
+    // Beside a page the keys are the column's that has the focus.
+    if (layout.active.kind !== 'chat' && !at?.closest('[data-center-view="chat"]')) return;
     event.preventDefault();
     void rename();
   }

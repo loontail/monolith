@@ -103,8 +103,6 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.terminal.loading': 'Reading the chat…',
   'account.terminal.error': 'The command could not be read: {message}',
 
-  // The footer overview (profiles.md 3.8): identities, never capacity.
-
   // Settings › Accounts › Folder rules (profiles.md 3.6).
   'account.rules.title': 'Folder rules',
   'account.rules.body':

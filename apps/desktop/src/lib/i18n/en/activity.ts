@@ -3,7 +3,6 @@
 // the "finishing background work" refusal's action. W3-01a: the activity line, the
 // Activity tab and its rows, the note after an interrupt, and the turns' origins. W3-01c:
 // workflow rows, the Scheduled section with "Ask to cancel", and Claude's checklist.
-// W3-01b: the counts on chat and project rows, the chat tab and the title bar's popover.
 
 import { area } from './area';
 

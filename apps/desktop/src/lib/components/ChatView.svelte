@@ -2,8 +2,8 @@
   // The chat (docs/design/chat-structured.md 5): the conversation in a centred column
   // (windowed for long chats) and the composer pinned at the bottom with the activity line
   // above it (W3-01a: what the turn does, background work; W3-01c: its checklist chip
-  // replaced the sticky todo list). Its title, state and menu live in its tab in the title
-  // bar, and the side panel in the window's context panel (W3-13 phase B). There is no
+  // replaced the sticky todo list). Its title and menu are in its header
+  // (chat/header/ChatHeader.svelte), its state on its tab. There is no
   // terminal. Every action here is a click or a key of the user; nothing is sent, resumed or
   // answered on its own. A branch (W3-12) shows its parents' history above dividers,
   // read-only and by reference, before its own messages.
