@@ -4,6 +4,7 @@
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
 import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+import { focusPanelButton } from './panel';
 
 /**
  * Git of the project in view; else the + menu at Git, where the user picks a project, or sees that
@@ -18,6 +19,26 @@ export function openGit(open: (projectId: string) => void = (id) => layout.openG
 /** Find a file of the project in view: the + menu at File, which asks for the project without one. */
 export function findFile(query = ''): void {
   ui.openPlus('file', layout.projectId, query);
+}
+
+/** The focus is in what `selector` matches. */
+const focusIn = (selector: string): boolean => globalThis.document?.activeElement?.closest(selector) != null;
+
+/** Hides or shows the side bar; the focus in it goes to the title bar's toggle, which stays. */
+export function toggleSideBar(): void {
+  if (layout.sideBar && focusIn('[data-side-bar]'))
+    document.querySelector<HTMLElement>('[data-side-toggle]')?.focus({ preventScroll: true });
+  layout.setSideBar(!layout.sideBar);
+}
+
+/**
+ * Closes or reopens the last panel. The focus in it, or on one of the four buttons (which change
+ * their place with it), goes to that panel's button where it stands now.
+ */
+function toggleRightSide(): void {
+  const follows = focusIn('[data-panel], [data-panel-button]');
+  layout.toggleLastPanel();
+  if (follows) void focusPanelButton(layout.lastPanel);
 }
 
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
@@ -49,8 +70,8 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
     if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
     else ui.openSearch('>', 'commands');
   },
-  leftSide: () => layout.setSideBar(!layout.sideBar),
-  rightSide: () => layout.toggleLastPanel(),
+  leftSide: toggleSideBar,
+  rightSide: toggleRightSide,
   terminal: () => layout.toggleTerminal(),
   git: () => openGit((id) => layout.toggleGit(id)),
   browser: () => layout.toggleBrowser(() => browser.newTab()),

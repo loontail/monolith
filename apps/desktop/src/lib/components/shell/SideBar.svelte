@@ -77,6 +77,7 @@
   aria-label={t('shell.side.label')}
   class="flex w-[272px] shrink-0 flex-col gap-px border-r border-line surface-side px-2 pt-1 pb-2"
   data-measure="side-bar"
+  data-side-bar
   {onkeydown}
 >
   <NavRow
