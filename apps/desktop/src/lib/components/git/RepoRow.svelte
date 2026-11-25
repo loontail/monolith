@@ -11,7 +11,7 @@
   import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
-  import type { Repo } from '$lib/git/api';
+  import type { Repo } from '$lib/git/compat';
   import { changeCount, type Change } from '$lib/git/model';
   import { openRepo } from '$lib/git/open';
   import { i18n } from '$lib/i18n/index.svelte';

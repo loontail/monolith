@@ -23,6 +23,7 @@ use monolith_workspace::Workspace;
 use serde::Serialize;
 use tauri::State;
 
+use crate::git::GitView;
 use crate::lsp_manager::LspState;
 use crate::projects::{self, FolderError, ProjectItem};
 use crate::runtime::{CommandError, Runtime};
@@ -320,11 +321,16 @@ pub async fn project_folder_remove(
 #[specta::specta]
 pub async fn project_relocate(
     rt: State<'_, Arc<Runtime>>,
+    git: State<'_, Arc<GitView>>,
     project_id: ProjectId,
     path: String,
 ) -> Result<ProjectItem, CommandError> {
     let rt = Arc::clone(&rt);
     let project = relocate(&rt, &project_id, &path).await?;
+    // The Git view looks through the new folder when it has looked through the old one.
+    if git.known(&project_id).is_some() {
+        crate::git::registry::rescan(&rt, &git, &project_id);
+    }
     blocking(move || Ok(ProjectItem::new(&project))).await
 }
 
@@ -356,10 +362,13 @@ pub async fn project_trust_revoke(
 pub async fn project_remove(
     rt: State<'_, Arc<Runtime>>,
     lsp: State<'_, Arc<LspState>>,
+    git: State<'_, Arc<GitView>>,
     project_id: ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
-    remove(&rt, &lsp, &project_id, delete_chats).await
+    remove(&rt, &lsp, &project_id, delete_chats).await?;
+    git.forget_project(&project_id);
+    Ok(())
 }
 
 #[cfg(test)]

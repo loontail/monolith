@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::path::Path;
 
 use monolith_core::{Paths, Profile, Project, ProjectId};
-use monolith_store::{SessionFilter, SessionRow, Store, StoreError};
+use monolith_store::{GitFolder, ProjectRepo, SessionFilter, SessionRow, Store, StoreError};
 use serde_json::Value;
 
 /// The switch: `true` opens the database in `<MONOLITH_HOME>\db` through monolith-store.
@@ -27,7 +27,19 @@ pub enum StoreMode {
 
 pub enum StoreHandle {
     Sqlite(Store),
-    Memory { settings: Mutex<BTreeMap<String, Value>>, projects: Mutex<Vec<Project>>, after_error: bool },
+    Memory {
+        settings: Mutex<BTreeMap<String, Value>>,
+        projects: Mutex<Vec<Project>>,
+        git: GitMemory,
+        after_error: bool,
+    },
+}
+
+/// What the fallback keeps about git folders.
+#[derive(Default)]
+pub struct GitMemory {
+    folders: Mutex<BTreeMap<String, GitFolder>>,
+    repos: Mutex<BTreeMap<ProjectId, Vec<ProjectRepo>>>,
 }
 
 impl StoreHandle {
@@ -45,7 +57,12 @@ impl StoreHandle {
     }
 
     pub fn memory(after_error: bool) -> StoreHandle {
-        StoreHandle::Memory { settings: Mutex::new(BTreeMap::new()), projects: Mutex::new(Vec::new()), after_error }
+        StoreHandle::Memory {
+            settings: Mutex::new(BTreeMap::new()),
+            projects: Mutex::new(Vec::new()),
+            git: GitMemory::default(),
+            after_error,
+        }
     }
 
     /// An in-memory SQLite store with the full schema (tests).
@@ -168,8 +185,62 @@ impl StoreHandle {
         match self {
             StoreHandle::Sqlite(store) => store.delete_project(id),
             // The fallback has no sessions, so nothing can refer to a project.
-            StoreHandle::Memory { projects, .. } => {
+            StoreHandle::Memory { projects, git, .. } => {
                 lock(projects).retain(|p| &p.id != id);
+                lock(&git.repos).remove(id);
+                Ok(())
+            }
+        }
+    }
+
+    /// Every git folder something is kept for.
+    pub fn git_folders(&self) -> Result<Vec<GitFolder>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.git_folders(),
+            StoreHandle::Memory { git, .. } => Ok(lock(&git.folders).values().cloned().collect()),
+        }
+    }
+
+    pub fn git_folder(&self, key: &str) -> Result<Option<GitFolder>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.git_folder(key),
+            StoreHandle::Memory { git, .. } => Ok(lock(&git.folders).get(key).cloned()),
+        }
+    }
+
+    pub fn put_git_folder(&self, folder: &GitFolder) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.put_git_folder(folder),
+            StoreHandle::Memory { git, .. } => {
+                lock(&git.folders).insert(folder.key.clone(), folder.clone());
+                Ok(())
+            }
+        }
+    }
+
+    pub fn delete_git_folder(&self, key: &str) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.delete_git_folder(key),
+            StoreHandle::Memory { git, .. } => {
+                lock(&git.folders).remove(key);
+                Ok(())
+            }
+        }
+    }
+
+    /// The repositories the last walk of a project found.
+    pub fn project_repos(&self, project: &ProjectId) -> Result<Vec<ProjectRepo>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.project_repos(project),
+            StoreHandle::Memory { git, .. } => Ok(lock(&git.repos).get(project).cloned().unwrap_or_default()),
+        }
+    }
+
+    pub fn set_project_repos(&self, project: &ProjectId, repos: &[ProjectRepo]) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.set_project_repos(project, repos),
+            StoreHandle::Memory { git, .. } => {
+                lock(&git.repos).insert(project.clone(), repos.to_vec());
                 Ok(())
             }
         }
@@ -235,6 +306,23 @@ mod tests {
         store.delete_project(&ProjectId::new("b")).unwrap();
         assert_eq!(store.get_project(&ProjectId::new("b")).unwrap(), None);
         assert_eq!(store.get_project(&ProjectId::new("a")).unwrap().map(|p| p.id), Some(ProjectId::new("a")));
+    }
+
+    #[test]
+    fn memory_fallback_keeps_git_folders_and_repositories_for_the_run() {
+        let store = StoreHandle::memory(true);
+        let f = GitFolder::new("k".into(), r"C:\a".into(), monolith_core::Timestamp(1));
+        store.put_git_folder(&f).unwrap();
+        assert_eq!(store.git_folder("k").unwrap(), Some(f.clone()));
+        assert_eq!(store.git_folders().unwrap(), vec![f]);
+        store.delete_git_folder("k").unwrap();
+        assert!(store.git_folders().unwrap().is_empty());
+        let id = ProjectId::new("p");
+        let repos = vec![ProjectRepo { path: r"C:\a".into(), kind: "root".into() }];
+        store.set_project_repos(&id, &repos).unwrap();
+        assert_eq!(store.project_repos(&id).unwrap(), repos);
+        store.delete_project(&id).unwrap();
+        assert!(store.project_repos(&id).unwrap().is_empty());
     }
 
     #[test]

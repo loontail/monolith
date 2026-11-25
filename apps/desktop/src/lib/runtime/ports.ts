@@ -360,17 +360,18 @@ export interface TrustPort {
 /**
  * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
  * `create`, `remove` and `openFolder` run only on the user's click (C4). Monolith never
- * fetches, commits or pushes.
+ * fetches, commits or pushes here.
  */
 export interface WorktreePort {
-  /** -> `worktree_plan(projectId)`: the branch, folder, hooks and copies a create would make. */
+  /** -> `worktree_plan(projectId, null)`: the branch, folder, hooks and copies a create would
+   * make, in the repository the project folder is in. */
   plan(projectId: ProjectId): Promise<Result<WorktreePlan>>;
   /**
-   * -> `worktree_create(projectId, base, name)`: refused with `trustRequired` until the
-   * project folder is trusted (git runs the repository's hooks), `worktreeExists` when the
-   * name is taken.
+   * -> `worktree_create(projectId, null, { new branch }, base)`: refused with `trustRequired`
+   * until the project folder is trusted (git runs the repository's hooks), `worktreeExists`
+   * when the branch is there already.
    */
-  create(projectId: ProjectId, base: string, name: string): Promise<Result<WorktreeCreated>>;
+  create(projectId: ProjectId, base: string, branch: string): Promise<Result<WorktreeCreated>>;
   /** -> `worktree_list(projectId | null)`: removed ones included. */
   list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;
   /** -> `worktree_removal_check(worktreeId)`: the BG-56 checks. */

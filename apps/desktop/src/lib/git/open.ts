@@ -6,7 +6,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { ProjectId } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
-import type { Repo } from './api';
+import type { Repo } from './compat';
 import { git } from './index';
 import type { GitFocus } from './store.svelte';
 

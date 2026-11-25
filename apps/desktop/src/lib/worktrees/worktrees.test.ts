@@ -81,8 +81,11 @@ const check = (id: string, state: RemovalItem['state'], count = 0, items: string
 });
 
 function removal(items: RemovalItem[]): RemovalCheck {
+  const worktree = worktreeOf();
   return {
-    worktree: worktreeOf(),
+    path: worktree.path,
+    branch: worktree.branch,
+    worktree,
     checks: items,
     canRemove: !items.some((c) => c.state === 'blocks'),
     needsConfirm: items.filter((c) => c.state === 'unknown').map((c) => c.id),
@@ -244,7 +247,7 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.create).not.toHaveBeenCalled();
     expect(d.start).not.toHaveBeenCalled();
     expect(await store.confirmCreate()).toBe(true);
-    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'cedar-3f2');
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'monolith/cedar-3f2');
     expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
     expect(store.create).toBeNull();
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');

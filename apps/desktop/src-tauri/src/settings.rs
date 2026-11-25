@@ -42,7 +42,7 @@ pub enum SettingKey {
     /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
     #[serde(rename = "chat.archiveAfterDays")]
     ChatArchiveAfterDays,
-    /// "Pull": "rebase" (the default) or "merge".
+    /// "Pull": "rebase" (the default) or "merge". A branch's own `branch.<name>.rebase` wins.
     #[serde(rename = "git.pull")]
     GitPull,
     /// "Fetch in the background": `false` (the default) or `true`.
@@ -478,6 +478,26 @@ mod tests {
         let table = file.split("export type BindableId =").nth(1).unwrap().split(';').next().unwrap();
         let ids: Vec<&str> = table.split('\'').skip(1).step_by(2).collect();
         assert_eq!(ids, BINDABLE);
+    }
+
+    #[test]
+    fn git_settings_take_their_words_only() {
+        let pull = SettingKey::GitPull;
+        assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
+        assert_eq!(pull.as_str(), "git.pull");
+        for good in ["rebase", "merge"] {
+            assert!(pull.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("ff-only"), Value::from(""), Value::Bool(true), Value::Null] {
+            assert!(pull.validate(&bad).is_err(), "{bad}");
+        }
+        let fetch = SettingKey::GitBackgroundFetch;
+        assert_eq!(serde_json::to_string(&fetch).unwrap(), "\"git.backgroundFetch\"");
+        assert_eq!(fetch.as_str(), "git.backgroundFetch");
+        assert!(fetch.validate(&Value::Bool(true)).is_ok());
+        for bad in [Value::from("on"), Value::from(1), Value::Null] {
+            assert!(fetch.validate(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
