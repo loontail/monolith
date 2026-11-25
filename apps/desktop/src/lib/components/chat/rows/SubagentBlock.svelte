@@ -16,7 +16,7 @@
   import Square from '@lucide/svelte/icons/square';
   import { untrack } from 'svelte';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
-  import { formatElapsed, taskFacts } from '$lib/activity/model';
+  import { callTokens, formatElapsed, taskFacts } from '$lib/activity/model';
   import { agentFacts } from '$lib/chat/cards';
   import { formatTokens } from '$lib/chat/format';
   import { chatRows, type SubagentItem } from '$lib/chat/timeline.svelte';
@@ -46,7 +46,9 @@
   function stop(): void {
     if (owner && task) void sessions.stopTask(owner.id, task.taskId);
   }
-  let report = $derived(item.result?.text.trim() ?? '');
+  // The call's result, or the answer a background agent's task ended with.
+  let report = $derived(item.result?.text.trim() || (item.report ? (item.summary ?? '') : ''));
+  let note = $derived(item.report ? '' : item.summary);
 
   // A background agent's tokens and time from its task (display only; the clock ticks
   // while it runs).
@@ -57,7 +59,14 @@
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
-  let facts = $derived(task ? taskFacts(task, now) : null);
+  let facts = $derived(
+    task
+      ? taskFacts(task, now, {
+          usage: owner?.parts.activity.agentUsage.get(item.key),
+          total: callTokens(item),
+        })
+      : null,
+  );
   let done = $derived.by(() => {
     const f = agentFacts(item.result?.structured);
     if (!f || f.status !== 'completed') return [];
@@ -171,8 +180,8 @@
       {#if done.length > 0}
         <p class="mt-1 px-0.5 text-caption text-faint tabular-nums" data-agent-facts>{done.join(' · ')}</p>
       {/if}
-      {#if item.summary}
-        <p class="mt-1.5 px-0.5 text-label leading-5 text-muted select-text">{item.summary}</p>
+      {#if note}
+        <p class="mt-1.5 px-0.5 text-label leading-5 text-muted select-text">{note}</p>
       {/if}
       {#if report}
         <div class="mt-2 rounded-md border border-line surface-card">

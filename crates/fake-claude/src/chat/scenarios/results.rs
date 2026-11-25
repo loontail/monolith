@@ -62,13 +62,26 @@ pub(super) fn read_image(png: &[u8], w: u32, h: u32) -> Value {
             "dimensions": { "originalWidth": w, "originalHeight": h, "displayWidth": w, "displayHeight": h } } })
 }
 
-// shape: TS:4110-4156 (`AgentOutput`, `status: "completed"`).
-pub(super) fn agent_completed(agent_id: &str, agent_type: &str, prompt: &str, report: &str, ms: u64) -> Value {
+// shape: TS:4110-4156 (`AgentOutput`, `status: "completed"`). `responses` are the API usages of
+// its responses: `totalTokens` is the last context and all output, which is each token once.
+pub(super) fn agent_completed(
+    agent_id: &str,
+    agent_type: &str,
+    model: &str,
+    prompt: &str,
+    report: &str,
+    ms: u64,
+    responses: &[Value],
+) -> Value {
+    let sum = |key: &str| responses.iter().filter_map(|u| u[key].as_u64()).sum::<u64>();
+    let (input, output) = (sum("input_tokens"), sum("output_tokens"));
+    let (written, read) = (sum("cache_creation_input_tokens"), sum("cache_read_input_tokens"));
     json!({
         "status": "completed", "agentId": agent_id, "agentType": agent_type,
         "content": [{ "type": "text", "text": report }],
-        "resolvedModel": "fake-model", "totalToolUseCount": 1, "totalDurationMs": ms, "totalTokens": 1250,
-        "usage": { "input_tokens": 1200, "output_tokens": 50, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 40,
+        "resolvedModel": model, "totalToolUseCount": 1, "totalDurationMs": ms, "totalTokens": input + written + output,
+        "usage": { "input_tokens": input, "output_tokens": output, "cache_creation_input_tokens": written,
+                   "cache_read_input_tokens": read,
                    "server_tool_use": null, "service_tier": "standard", "cache_creation": null,
                    "output_tokens_details": { "thinking_tokens": 0 } },
         "toolStats": { "readCount": 1, "searchCount": 0, "bashCount": 0, "editFileCount": 0, "linesAdded": 0,
@@ -299,6 +312,7 @@ pub(super) fn screenshot_png(w: u32, h: u32) -> Vec<u8> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::chat::turn::api_usage;
 
     #[test]
     fn base64_and_the_png_frame() {
@@ -323,8 +337,11 @@ mod tests {
         let i = read_image(&screenshot_png(20, 10), 20, 10);
         assert_eq!(i["file"]["type"], "image/png");
         assert_eq!(i["file"]["dimensions"]["originalWidth"], 20);
-        let a = agent_completed("a1", "Explore", "p", "found", 10);
+        let responses = [api_usage(1_100, 0, 30), api_usage(1_200, 1_100, 20)];
+        let a = agent_completed("a1", "Explore", "m", "p", "found", 10, &responses);
         assert_eq!((a["status"].as_str(), a["agentId"].as_str()), (Some("completed"), Some("a1")));
+        assert_eq!((a["resolvedModel"].as_str(), a["totalTokens"].as_u64()), (Some("m"), Some(1_250)));
+        assert_eq!(a["usage"]["cache_read_input_tokens"], 1_100);
         assert_eq!(todo_write(&json!([]))["newTodos"], json!([]));
         assert_eq!(task_create("1", "Read the code"), json!({ "task": { "id": "1", "subject": "Read the code" } }));
         let u = task_update("2", "pending", "in_progress");
