@@ -1,10 +1,11 @@
 //! The pinned catalog (`catalog/servers.toml`, embedded in the binary; ADR 0014).
 //!
-//! Every entry names its official source, the pinned version, one or more assets per platform
-//! with the expected SHA-256 (or npm `integrity`), the publisher's own checks, its licence, the
-//! languages it serves, the runtime it needs and how it starts. Every URL is written out in the
-//! catalog (nothing is derived from a host name in code), so a reviewer reads exactly what a
-//! click fetches, and tests point a whole entry at the local fixture server.
+//! Every entry names its official source, the pinned version, what it is installed from (one or
+//! more assets per platform with the expected SHA-256 or npm `integrity`, a reviewed npm lockfile,
+//! or a Go module), the publisher's own checks, its licence, the languages it serves, the runtime
+//! it needs and how it starts. A language has one server. Every URL is written out in the catalog
+//! or in its lockfiles (nothing is derived from a host name in code), so a reviewer reads exactly
+//! what a click fetches, and tests point a whole entry at the local fixture server.
 //!
 //! The catalog changes only through a reviewed commit (`scripts/update-lsp-catalog.mjs`
 //! proposes the changes). [`Catalog::validate`] is the load-time check; the tests over the real
@@ -24,6 +25,11 @@ pub const SCHEMA: u32 = 1;
 /// One npm lockfile install that ships with the catalog: `(entry id, package.json,
 /// package-lock.json)`. Kept next to the catalog under `catalog/npm/<id>/`.
 pub const NPM_LOCKFILES: &[(&str, &str, &str)] = &[
+    (
+        "svelte-language-server",
+        include_str!("../catalog/npm/svelte-language-server/package.json"),
+        include_str!("../catalog/npm/svelte-language-server/package-lock.json"),
+    ),
     (
         "vscode-langservers-extracted",
         include_str!("../catalog/npm/vscode-langservers-extracted/package.json"),
@@ -99,15 +105,18 @@ pub struct Server {
     pub launches: std::collections::BTreeMap<String, Launch>,
     #[serde(default)]
     pub detect: Detect,
-    /// Where "Check for updates" asks (none: only Monolith's catalog brings new versions).
+    /// Where `scripts/update-lsp-catalog.mjs` asks for a newer version. The app never asks: a new
+    /// version comes with its catalog.
     pub updates: Option<UpdateSource>,
     /// Shown under the entry (what it needs, what it lacks).
     pub note: Option<String>,
     /// Files fetched and checked by Monolith itself.
     #[serde(rename = "asset", default)]
     pub assets: Vec<Asset>,
-    /// An install through npm from the lockfile shipped with the catalog.
+    /// An install of the packages of the lockfile shipped with the catalog.
     pub npm: Option<NpmInstall>,
+    /// A build of a Go module by the user's own Go.
+    pub go: Option<GoInstall>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -121,6 +130,8 @@ pub enum SourceKind {
     Nodejs,
     /// download.eclipse.org.
     Eclipse,
+    /// The Go module proxy and its checksum database, asked by the user's own `go`.
+    Go,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -214,9 +225,9 @@ pub enum Check {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeNeed {
-    /// `node` (Monolith can download it) or `java` (installed only).
+    /// `node` (Monolith can download it), `java` or `go` (installed only).
     pub id: String,
-    /// The lowest version (`engines.node` for npm packages).
+    /// The lowest version (`engines.node` for npm packages, `go` of a module's `go.mod`).
     pub min: String,
 }
 
@@ -277,17 +288,81 @@ pub enum UpdateSource {
     NpmLatest { url: String },
     /// nodejs.org's `index.json`: the newest LTS.
     NodeIndex { url: String },
+    /// The module proxy's `@latest` record.
+    GoProxy { url: String },
+}
+
+impl UpdateSource {
+    fn url(&self) -> &str {
+        match self {
+            UpdateSource::GithubLatest { url, .. }
+            | UpdateSource::NpmLatest { url }
+            | UpdateSource::NodeIndex { url }
+            | UpdateSource::GoProxy { url } => url,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NpmInstall {
-    /// The package the lockfile installs (and the launch script lives in).
+    /// The package the lockfile is for (and the launch script lives in).
     pub package: String,
-    /// The registry `npm ci` may use.
+    /// Where every package of the lockfile comes from.
     pub registry: String,
-    /// The approximate download size (all tarballs), for the UI.
+    /// The download size (all tarballs), for the UI.
     pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoInstall {
+    /// The main package's path; installed at the entry's version (`<module>@v<version>`).
+    pub module: String,
+}
+
+/// One package of a lockfile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LockPackage {
+    /// Where it goes, relative to the install folder (`node_modules/a/node_modules/b`).
+    pub path: String,
+    pub url: String,
+    pub integrity: String,
+}
+
+/// The packages of a `package-lock.json` (version 3). Anything but plain packages with a sha512 is
+/// refused: a lockfile that ships has none.
+pub fn lock_packages(lock: &str) -> Result<Vec<LockPackage>, String> {
+    let lock: serde_json::Value = serde_json::from_str(lock).map_err(|e| e.to_string())?;
+    if lock["lockfileVersion"] != 3 {
+        return Err("the version is not 3".into());
+    }
+    let packages = lock["packages"].as_object().ok_or("it has no packages")?;
+    let mut out = Vec::new();
+    for (path, p) in packages.iter().filter(|(path, _)| !path.is_empty()) {
+        if let Some(what) = ["dev", "optional", "os", "cpu", "link", "inBundle"].iter().find(|k| p.get(**k).is_some()) {
+            return Err(format!("{path} is marked {what:?}"));
+        }
+        if !path.starts_with("node_modules/") || crate::extract::safe_relative(path).ok().as_deref() != Some(path) {
+            return Err(format!("{path:?} is not a package folder"));
+        }
+        let (Some(url), Some(integrity)) = (p["resolved"].as_str(), p["integrity"].as_str()) else {
+            return Err(format!("{path} has no URL or no integrity"));
+        };
+        if !integrity.starts_with("sha512-") {
+            return Err(format!("{path} has no sha512"));
+        }
+        out.push(LockPackage { path: path.clone(), url: url.into(), integrity: integrity.into() });
+    }
+    if out.is_empty() {
+        return Err("it has no packages".into());
+    }
+    Ok(out)
+}
+
+/// The lockfile that ships for an entry.
+pub fn lockfile(id: &str) -> Option<&'static str> {
+    NPM_LOCKFILES.iter().find(|(entry, _, _)| *entry == id).map(|(_, _, lock)| *lock)
 }
 
 /// What is wrong with a catalog.
@@ -348,6 +423,7 @@ pub fn official_hosts(kind: SourceKind) -> &'static [&'static str] {
         SourceKind::Npm => &["registry.npmjs.org"],
         SourceKind::Nodejs => &["nodejs.org"],
         SourceKind::Eclipse => &["download.eclipse.org"],
+        SourceKind::Go => &["proxy.golang.org", "sum.golang.org"],
     }
 }
 
@@ -384,10 +460,9 @@ impl Catalog {
         self.servers.iter().find(|s| s.id == id)
     }
 
-    /// The servers of `language`, in catalog order (the first is the default).
-    pub fn for_language<'a>(&'a self, language: &str) -> impl Iterator<Item = &'a Server> + 'a {
-        let language = language.to_string();
-        self.servers.iter().filter(move |s| s.kind == ServerKind::Server && s.languages.contains(&language))
+    /// The server of `language`.
+    pub fn for_language(&self, language: &str) -> Option<&Server> {
+        self.servers.iter().find(|s| s.kind == ServerKind::Server && s.languages.iter().any(|l| l == language))
     }
 
     /// Every language some server serves, sorted.
@@ -403,8 +478,14 @@ impl Catalog {
             return Err(CatalogError::Schema(self.schema));
         }
         let mut ids = BTreeSet::new();
+        let mut served = BTreeSet::new();
         for s in &self.servers {
             let id = s.id.as_str();
+            for language in &s.languages {
+                if !served.insert(language.as_str()) {
+                    return Err(entry(id, format!("{language} has a server already")));
+                }
+            }
             if !valid_id(id) {
                 return Err(entry(id, "the id must be [a-z0-9-]+"));
             }
@@ -437,11 +518,7 @@ impl Catalog {
                 }
             }
             if let Some(u) = &s.updates {
-                urls.push(match u {
-                    UpdateSource::GithubLatest { url, .. }
-                    | UpdateSource::NpmLatest { url }
-                    | UpdateSource::NodeIndex { url } => url,
-                });
+                urls.push(u.url());
             }
             if let Some(n) = &s.npm {
                 urls.push(&n.registry);
@@ -490,23 +567,31 @@ impl Catalog {
                     return Err(entry(id, format!("asset name {} is not a plain file name", a.name)));
                 }
             }
-            if let Some(u) = &s.updates {
-                let url = match u {
-                    UpdateSource::GithubLatest { url, .. }
-                    | UpdateSource::NpmLatest { url }
-                    | UpdateSource::NodeIndex { url } => url,
-                };
-                if !s.source.hosts.contains(&https_host(url).unwrap_or_default()) {
-                    return Err(entry(id, format!("{url} is not on the entry's hosts")));
-                }
+            if let Some(u) = &s.updates
+                && !s.source.hosts.contains(&https_host(u.url()).unwrap_or_default())
+            {
+                return Err(entry(id, format!("{} is not on the entry's hosts", u.url())));
             }
             if let Some(n) = &s.npm {
                 if !s.source.hosts.contains(&https_host(&n.registry).unwrap_or_default()) {
                     return Err(entry(id, "the npm registry is not on the entry's hosts"));
                 }
-                if !NPM_LOCKFILES.iter().any(|(e, _, _)| *e == id) {
+                let Some(lock) = lockfile(id) else {
                     return Err(entry(id, "no lockfile ships for this npm install"));
+                };
+                let packages = lock_packages(lock).map_err(|e| entry(id, format!("lockfile: {e}")))?;
+                let at = format!("node_modules/{}", n.package);
+                if !packages.iter().any(|p| p.path == at) {
+                    return Err(entry(id, format!("its lockfile does not install {}", n.package)));
                 }
+            }
+            if let Some(g) = &s.go
+                && (g.module.starts_with('-') || crate::extract::safe_relative(&g.module).as_deref() != Ok(&g.module))
+            {
+                return Err(entry(id, format!("{} is not a module path", g.module)));
+            }
+            if [!s.assets.is_empty(), s.npm.is_some(), s.go.is_some()].iter().filter(|x| **x).count() != 1 {
+                return Err(entry(id, "an entry is installed from assets, from a lockfile or from a Go module"));
             }
             match s.kind {
                 ServerKind::Server => {
@@ -537,7 +622,7 @@ impl Catalog {
                     let needs = match launch {
                         Launch::Node { .. } => Some("node"),
                         Launch::Java { .. } => Some("java"),
-                        Launch::Native { .. } => None,
+                        Launch::Native { .. } => s.go.as_ref().map(|_| "go"),
                     };
                     if needs != s.runtime.as_ref().map(|r| r.id.as_str()) {
                         return Err(entry(id, "the launch and the runtime disagree"));
@@ -548,9 +633,6 @@ impl Catalog {
                         return Err(entry(id, "a runtime has no launch and no languages"));
                     }
                 }
-            }
-            if s.assets.is_empty() && s.npm.is_none() {
-                return Err(entry(id, "nothing to install"));
             }
             if let Some(r) = &s.runtime
                 && r.id == "node"
@@ -571,10 +653,10 @@ impl Server {
 
     /// The entry has something to install on `platform`.
     pub fn available_on(&self, platform: Platform) -> bool {
-        self.npm.is_some() || !self.assets_for(platform).is_empty()
+        self.npm.is_some() || self.go.is_some() || !self.assets_for(platform).is_empty()
     }
 
-    /// The download size on `platform` (npm installs: the catalog's estimate).
+    /// The download size on `platform` (a Go module's is not known).
     pub fn download_size(&self, platform: Platform) -> u64 {
         self.assets_for(platform).iter().map(|a| a.size).sum::<u64>() + self.npm.as_ref().map_or(0, |n| n.size)
     }

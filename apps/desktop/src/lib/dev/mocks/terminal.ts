@@ -137,25 +137,29 @@ class MockShell {
   }
 }
 
-const SHELLS: ShellsView = {
+/** The shells of the pretend PC; `gone`: Git Bash, the one Settings names, was uninstalled. */
+const shellsView = (gone: boolean): ShellsView => ({
   shells: [
+    { kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
     {
       kind: 'windowsPowerShell',
       program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     },
     { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
-    { kind: 'gitBash', program: 'C:\\Program Files\\Git\\bin\\bash.exe' },
+    ...(gone ? [] : [{ kind: 'gitBash' as const, program: 'C:\\Program Files\\Git\\bin\\bash.exe' }]),
+    { kind: 'wsl', program: 'C:\\Windows\\System32\\wsl.exe', distribution: 'Ubuntu-24.04' },
   ],
-  default: 'windowsPowerShell',
-};
+  default: 'pwsh',
+});
 const NO_SHELLS: ShellsView = { shells: [], default: null };
 
 function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPort {
   const shells = new Map<string, MockShell>();
   let counter = 0;
+  const view = has('terminal-none') ? NO_SHELLS : shellsView(has('shell-gone'));
   return {
     available: true,
-    detect: async () => ok(has('terminal-none') ? NO_SHELLS : SHELLS),
+    detect: async () => ok(view),
     open: async (kind, cwd) => {
       if (has('terminal-slow')) return new Promise(() => {});
       if (has('terminal-refused'))
@@ -170,7 +174,7 @@ function mockShells(has: (flag: string) => boolean, ran: string | null): ShellPo
       counter += 1;
       const shell = new MockShell(
         `sh-${counter}`,
-        kind ?? 'windowsPowerShell',
+        kind ?? view.default ?? 'pwsh',
         cwd ?? `${HOME}\\src\\monolith`,
         counter === 1 ? ran : null,
         has('terminal-gone'),
@@ -196,6 +200,7 @@ export const terminal: MockArea = {
     'terminal-refused': 'with `terminal`: no shell may start',
     'terminal-none': 'with `terminal`: no shell is installed',
     'terminal-gone': 'with `terminal`: the folder a shell is asked for is gone',
+    'shell-gone': 'the shell that was chosen is not installed any more',
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;

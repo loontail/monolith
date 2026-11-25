@@ -443,43 +443,62 @@ fn registry_result(status: WIN32_ERROR) -> io::Result<()> {
     }
 }
 
+/// The data of a value of the wanted type; `None` without one (or with another type). `path` is a
+/// NUL-terminated string that outlives the call.
+fn registry_read(root: HKEY, path: PCWSTR, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
+    let name = HSTRING::from(name);
+    let mut size = 0u32;
+    loop {
+        let mut data = vec![0u8; size as usize];
+        let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
+        // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
+        let status = unsafe { RegGetValueW(root, path, &name, flags, None, out, Some(&mut size)) };
+        match status {
+            ERROR_SUCCESS if out.is_some() || size == 0 => {
+                data.truncate(size as usize);
+                return Ok(Some(data));
+            }
+            // The first call asked for the size; a value that grew meanwhile is read again.
+            ERROR_SUCCESS | ERROR_MORE_DATA => {}
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
+            error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
+        }
+    }
+}
+
+/// A string value (REG_SZ, or REG_EXPAND_SZ expanded).
+fn registry_text(root: HKEY, path: PCWSTR, name: &str) -> io::Result<Option<String>> {
+    Ok(registry_read(root, path, name, RRF_RT_REG_SZ)?.map(|data| {
+        let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
+        String::from_utf16_lossy(&units[..end])
+    }))
+}
+
+/// The Linux distribution WSL starts for this user, by its name; `None` without one. Read only.
+pub fn wsl_distribution() -> io::Result<Option<String>> {
+    const LXSS: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
+    let of_key = |key: &str, name: &str| {
+        let key = HSTRING::from(key);
+        registry_text(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), name)
+    };
+    match of_key(LXSS, "DefaultDistribution")? {
+        Some(id) if !id.contains('\\') => of_key(&format!(r"{LXSS}\{id}"), "DistributionName"),
+        _ => Ok(None),
+    }
+}
+
 /// The startup values under `root`: HKEY_CURRENT_USER, or a hive of the tests' own.
 #[derive(Clone, Copy)]
 struct StartupValues(HKEY);
 
 impl StartupValues {
-    /// The data of a value of the wanted type; `None` without one (or with another type).
-    fn read(self, key: StartupKey, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
-        let name = HSTRING::from(name);
-        let mut size = 0u32;
-        loop {
-            let mut data = vec![0u8; size as usize];
-            let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
-            // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
-            let status = unsafe { RegGetValueW(self.0, startup_path(key), &name, flags, None, out, Some(&mut size)) };
-            match status {
-                ERROR_SUCCESS if out.is_some() || size == 0 => {
-                    data.truncate(size as usize);
-                    return Ok(Some(data));
-                }
-                // The first call asked for the size; a value that grew meanwhile is read again.
-                ERROR_SUCCESS | ERROR_MORE_DATA => {}
-                ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
-                error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
-            }
-        }
-    }
-
     fn string(self, key: StartupKey, name: &str) -> io::Result<Option<String>> {
-        Ok(self.read(key, name, RRF_RT_REG_SZ)?.map(|data| {
-            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-            let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
-            String::from_utf16_lossy(&units[..end])
-        }))
+        registry_text(self.0, startup_path(key), name)
     }
 
     fn binary(self, key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
-        self.read(key, name, RRF_RT_REG_BINARY)
+        registry_read(self.0, startup_path(key), name, RRF_RT_REG_BINARY)
     }
 
     fn set_string(self, key: StartupKey, name: &str, value: &str) -> io::Result<()> {
@@ -650,6 +669,12 @@ mod tests {
             assert_eq!(registry_string(key, "Monolith test value that does not exist").unwrap(), None);
             assert_eq!(registry_binary(key, "Monolith test value that does not exist").unwrap(), None);
         }
+    }
+
+    /// Reads only, whatever this machine has.
+    #[test]
+    fn the_distribution_of_wsl_is_a_name() {
+        assert!(wsl_distribution().unwrap().is_none_or(|name| !name.trim().is_empty()));
     }
 
     /// A registry hive of this test's own: a file nobody else sees (`RegLoadAppKeyW`), gone with it.
