@@ -88,6 +88,14 @@ impl StoreHandle {
         }
     }
 
+    /// The database. What is kept in it alone (Git profiles) is not there without it.
+    pub fn database(&self) -> Result<&Store, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => Ok(store),
+            StoreHandle::Memory { .. } => Err(StoreError::Invalid("the database is not open".to_string())),
+        }
+    }
+
     pub fn setting_get(&self, key: &str) -> Result<Option<Value>, StoreError> {
         match self {
             StoreHandle::Sqlite(store) => store.setting_get(key),

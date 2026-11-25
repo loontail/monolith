@@ -229,7 +229,7 @@ async fn remove(
     id: &ProjectId,
     delete_chats: bool,
 ) -> Result<(), CommandError> {
-    let (found, places) = {
+    let (found, places, folder) = {
         let (rt, id) = (Arc::clone(rt), id.clone());
         blocking(move || {
             let project = project_of(&rt, &id)?;
@@ -237,7 +237,7 @@ async fn remove(
             if !delete_chats && !chats.is_empty() {
                 return Err(CommandError::refused("hasChats", "this project has chats"));
             }
-            Ok((chats, places(&rt, &project)?))
+            Ok((chats, places(&rt, &project)?, project.path))
         })
         .await?
     };
@@ -261,6 +261,8 @@ async fn remove(
         for key in rt.store.setting_keys("project.")?.into_iter().filter(|key| key.ends_with(&own)) {
             rt.store.setting_delete(&key)?;
         }
+        // The repositories only seen in its folder are no Git profile's any more (GP-1).
+        rt.git_identities.forget_seen(&folder);
         tracing::info!(project = %id, chats = found.len(), "project removed");
         Ok(())
     })

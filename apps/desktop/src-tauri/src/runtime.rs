@@ -172,6 +172,8 @@ pub struct Runtime {
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and what runs with it (git/state.rs).
     pub git: crate::git::GitState,
+    /// Who commits and pushes where (git_profiles/).
+    pub git_identities: Arc<crate::git_profiles::GitIdentities>,
     /// The worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
@@ -280,6 +282,7 @@ impl Runtime {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
 
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,
@@ -290,7 +293,8 @@ impl Runtime {
             cdp,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })
@@ -300,9 +304,11 @@ impl Runtime {
     #[cfg(test)]
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
+        let adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into())));
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
-            adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
+            adapter,
             sessions: SessionRegistry::default(),
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(Vec::new()),
@@ -310,7 +316,8 @@ impl Runtime {
             cdp: false,
             ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
-            git: crate::git::GitState::default(),
+            git,
+            git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
         })

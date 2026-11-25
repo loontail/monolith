@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_adapter_claude::session::now;
+use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{Project, ProjectId};
 use monolith_git::{Git, Probe, ProcessIdentity, RepoRoots, path_within, same_path};
 use monolith_store::{GitFolder, GitFolderOptions, path_key};
@@ -50,6 +51,7 @@ pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Re
     let op = Op { name: "init", repo: "", roots: &roots, own_locks: false };
     rt.git.write_as(&git, &op, &ProcessIdentity::none(), |run| git.init(&folder, run))?;
     drop(held);
+    rt.git_identities.new_repo(&git, id, &folder);
     registry::scan_now(rt, view, id)
 }
 
@@ -145,8 +147,18 @@ pub async fn git_init(
     view: State<'_, Arc<GitView>>,
     project: ProjectId,
 ) -> Result<RepoList, CommandError> {
-    let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || init(&rt, &view, &project)).await
+    let by = UserAction::clicked("git_init");
+    let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
+    let done = blocking(move || init(&held, &view, &project)).await;
+    // A new repository has its Git profile at once.
+    let chats = rt.sessions.all();
+    // A chat that is starting lets this wait.
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
+    done
 }
 
 /// Lets Monolith's git work in a folder of another Windows user, on the user's click. Only a
