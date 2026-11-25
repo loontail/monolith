@@ -97,8 +97,8 @@ impl BrowserState {
         if loaded.contains(identity) {
             return Ok(());
         }
-        // What the user cleared is not read again, whatever of it is still held.
-        if !self.clear_waits(identity).unwrap_or(false)
+        // What has to go is not read again, whatever of it is still held.
+        if !self.must_go(identity).unwrap_or(false)
             && let Some(text) = read_held(&file)?
         {
             self.sites.load(identity, &text);

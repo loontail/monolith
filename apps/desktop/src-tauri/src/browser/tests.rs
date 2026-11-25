@@ -33,6 +33,8 @@ struct Counting {
     limit: AtomicU32,
     /// Does not answer.
     hangs: AtomicBool,
+    /// Has ended: the app quits.
+    quits: AtomicBool,
     /// Happens while its processes end.
     at_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -126,15 +128,15 @@ impl BrowserEngine for Counting {
         lock(&self.choices).iter().any(|started| started.differs_while_running(choices))
     }
     fn stop_identity(&self, identity: &Identity, _grace: Duration) -> EngineResult<()> {
+        if self.quits.load(Ordering::SeqCst) {
+            return Err(EngineError::Stopped);
+        }
         if self.hangs.load(Ordering::SeqCst) {
             return Err(EngineError::Deadline);
         }
         lock(&self.tabs).retain(|t| &t.identity != identity);
         lock(&self.ended).push(identity.clone());
         Ok(())
-    }
-    fn started(&self) -> BTreeSet<Identity> {
-        lock(&self.started).clone()
     }
     fn shutdown(&self, grace_for: &dyn Fn(&Identity) -> Duration) {
         for i in lock(&self.started).iter() {
@@ -364,7 +366,8 @@ fn data_is_kept_only_when_the_user_said_so() {
     state.sweep_once();
     assert_eq!(all.iter().filter(left).count(), all.len());
 
-    // At exit: those that ran. Kept ones get time to write, the others end at once.
+    // At exit: every folder there is. Of those that ran, kept ones get time to write, the others
+    // end at once.
     let engine = Arc::new(Counting::default());
     let state = start().with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
     fill_all();
@@ -381,8 +384,46 @@ fn data_is_kept_only_when_the_user_said_so() {
     assert!(dir(&profile("kept1234")).join(COOKIES).exists());
     assert!(!dir(&profile("left1234")).join(COOKIES).exists() && !dir(&Identity::Private).join(COOKIES).exists());
     assert!(!dir(&profile("gone1234")).exists());
+    assert!(!dir(&Identity::LocalPages).join(COOKIES).exists(), "it was not opened in this run");
     // Quitting twice does no harm.
     state.shutdown();
+}
+
+/// The user stops keeping a profile that is not opened in this run: the exit deletes its data all
+/// the same, also when no page was opened at all. What is kept, or not known, stays.
+#[test]
+fn the_exit_looks_after_what_was_not_opened() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let click = BrowserClick::clicked("test");
+    let (work, home) = (profile("work1234"), profile("home1234"));
+    let dir = |i: &Identity| data::identity_dir(&paths.browser(), i).unwrap();
+    let signed_in = |i: &Identity| dir(i).join(COOKIES).exists();
+    for with_engine in [false, true] {
+        let (store, known) = (store(), profiles(&["work1234", "home1234"]));
+        let start = |known: Arc<dyn BrowserProfiles>| {
+            let state = BrowserState::with_guard(&paths, Arc::clone(&store), known, guard(&[], &[]));
+            if with_engine { state.with_engine(Arc::new(Counting::default())) } else { state }
+        };
+        let state = start(known.clone());
+        for identity in [&work, &home] {
+            fill(&dir(identity));
+            state.set_prefs(&click, identity, KEEP).unwrap();
+        }
+        state.sweep_once();
+        state.set_prefs(&click, &work, IdentityPrefs::default()).unwrap();
+        assert!(signed_in(&work) && signed_in(&home), "until the exit");
+        // Which profiles there are is not known now: nothing is deleted.
+        start(Arc::new(Profiles(Mutex::default()))).shutdown();
+        assert!(signed_in(&work) && signed_in(&home));
+        state.shutdown();
+        assert!(!signed_in(&work) && signed_in(&home));
+        assert!(dir(&work).join(COMPONENT).exists());
+        // Without a folder of the pane's there is nothing to do, and none is made.
+        std::fs::remove_dir_all(paths.browser()).unwrap();
+        state.shutdown();
+        assert!(!paths.browser().exists());
+    }
 }
 
 /// What is not known is left alone: without the database, and while the Git profiles cannot be
@@ -748,6 +789,207 @@ fn quitting_waits_for_nobody_and_decides_last() {
     *lock(&pane.engine.at_shutdown) = Some(Box::new(keep));
     pane.state.shutdown();
     assert!(pane.has_cookies());
+}
+
+/// The app quits, or is cut off, before "Clear data" has deleted anything: the user said it, so it
+/// is done by the exit or by the next start, also when they stay signed in.
+#[cfg(windows)]
+#[test]
+fn a_clear_that_is_cut_off_is_done() {
+    let kept = |tmp: &Path| {
+        let pane = Pane::new(tmp, Waits::default());
+        pane.state.set_prefs(&BrowserClick::clicked("test"), &pane.work(), KEEP).unwrap();
+        pane
+    };
+    let is_done = |pane: &Pane| !pane.has_cookies() && pane.state.prefs(&pane.work()) == KEEP;
+    // Its browser is being ended when the engine ends.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    pane.engine.quits.store(true, Ordering::SeqCst);
+    assert_eq!(pane.clear(), Err("browserStopped".into()));
+    assert!(pane.has_cookies() && pane.noted() && pane.sites().is_empty());
+    pane.state.shutdown();
+    assert!(is_done(&pane) && !pane.noted());
+    // As if the app had ended there instead.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    pane.engine.quits.store(true, Ordering::SeqCst);
+    assert_eq!(pane.clear(), Err("browserStopped".into()));
+    pane.again().sweep_once();
+    assert!(is_done(&pane));
+    // A second click, whose turn comes when the first has finished: what came since is cleared too.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    let quit_and_clear = || {
+        while lock(&pane.engine.ended).is_empty() {
+            std::thread::yield_now();
+        }
+        pane.engine.quits.store(true, Ordering::SeqCst);
+        pane.clear()
+    };
+    let done = pane.while_held(hold(&pane.dir().join(COOKIES)), || pane.clear(), quit_and_clear);
+    assert_eq!(done, (Ok(()), Err("browserStopped".into())));
+    assert!(!pane.has_cookies() && pane.noted());
+    // It still waits for a page that is being opened.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    let opening = pane.state.folders.together("git-work1234");
+    std::thread::scope(|scope| {
+        let clear = scope.spawn(|| pane.clear());
+        while !pane.state.folders.is_claimed("git-work1234") {
+            std::thread::yield_now();
+        }
+        assert!(pane.has_cookies() && pane.noted(), "as if the app had ended here");
+        pane.again().sweep_once();
+        assert!(is_done(&pane));
+        pane.fill();
+        drop(opening);
+        assert_eq!(clear.join().unwrap(), Ok(()));
+    });
+    assert!(is_done(&pane) && !pane.noted());
+
+    // Its browser does not answer: nothing is deleted under it, and it ends for good before a page
+    // opens on what is left.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    pane.engine.hangs.store(true, Ordering::SeqCst);
+    assert_eq!(pane.clear(), Err("browserTimeout".into()));
+    assert!(pane.has_cookies() && pane.noted());
+    let before = pane.opened();
+    assert_eq!(code(pane.open().map(drop)), Err("browserTimeout".into()));
+    assert!(pane.has_cookies() && pane.opened() == before);
+    pane.engine.hangs.store(false, Ordering::SeqCst);
+    pane.open().unwrap();
+    assert!(is_done(&pane) && !pane.noted());
+    assert_eq!(*lock(&pane.engine.ended), [pane.work()]);
+}
+
+/// Nothing can be written to the database (the disk is full, which is a reason to clear): the data
+/// goes all the same, and what is left of it goes before a page opens, or at the exit.
+#[cfg(windows)]
+#[test]
+fn clearing_needs_no_database() {
+    let click = BrowserClick::clicked("test");
+    let kept = |tmp: &Path| {
+        let pane = Pane::new(tmp, BRIEF);
+        pane.state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+        pane.store.set_writable(false).unwrap();
+        pane
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    assert_eq!(pane.clear(), Ok(()));
+    assert!(!pane.has_cookies() && !pane.noted());
+    // Nothing is left to do, so nothing more needs it.
+    pane.open().unwrap();
+    pane.fill();
+    pane.state.shutdown();
+    assert!(pane.has_cookies(), "signed in anew, and kept");
+    // Something is held: that nothing finishes it after this run is said.
+    let held = hold(&pane.dir().join(COOKIES));
+    assert_eq!(pane.clear(), Err("Storage".into()));
+    assert!(pane.has_cookies() && !pane.noted());
+    assert_eq!(code(pane.open().map(drop)), Err("browserNotCleared".into()));
+    drop(held);
+    pane.open().unwrap();
+    assert!(!pane.has_cookies());
+    // The same, until the exit.
+    pane.fill();
+    let held = hold(&pane.dir().join(COOKIES));
+    assert_eq!(pane.clear(), Err("Storage".into()));
+    drop(held);
+    pane.state.shutdown();
+    assert!(!pane.has_cookies());
+
+    // It was noted before, and that it is over cannot be: the clear is done, and no page opens
+    // whose data the exit would delete.
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = kept(tmp.path());
+    pane.store.set_writable(true).unwrap();
+    let held = hold(&pane.dir().join(COOKIES));
+    assert_eq!(pane.clear(), Err("browserNotCleared".into()));
+    drop(held);
+    pane.store.set_writable(false).unwrap();
+    assert_eq!(pane.clear(), Ok(()));
+    assert!(!pane.has_cookies() && pane.noted());
+    let before = pane.opened();
+    assert_eq!(code(pane.open().map(drop)), Err("Storage".into()));
+    assert_eq!(pane.opened(), before);
+    pane.store.set_writable(true).unwrap();
+    pane.open().unwrap();
+    assert!(!pane.noted());
+}
+
+/// What an earlier run left and the start could not delete, or did not know whether to: no page
+/// opens on it, and the choice to stay signed in does not save it.
+#[cfg(windows)]
+#[test]
+fn no_page_opens_on_what_an_earlier_run_left() {
+    let click = BrowserClick::clicked("test");
+    let tmp = tempfile::tempdir().unwrap();
+    let pane = Pane::new(tmp.path(), BRIEF);
+    let held = hold(&pane.dir().join(COOKIES));
+    pane.state.shutdown();
+    assert!(pane.has_cookies(), "held at the exit");
+    let next = || pane.again().with_waits(BRIEF);
+    let open = |state: &BrowserState| {
+        let engine = Arc::clone(&pane.engine) as Arc<dyn BrowserEngine>;
+        code(state.open(|| Ok(engine), pane.work(), blank()).map(drop))
+    };
+    let state = next();
+    let before = pane.opened();
+    assert_eq!(open(&state), Err("browserNotCleared".into()), "and at the start");
+    assert_eq!(pane.opened(), before);
+    // Kept from now on, not from then on.
+    state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+    assert_eq!(open(&state), Err("browserNotCleared".into()));
+    drop(held);
+    assert_eq!(open(&state), Ok(()));
+    assert!(!pane.has_cookies() && !pane.noted());
+    pane.fill();
+    assert_eq!(open(&state), Ok(()));
+    assert!(pane.has_cookies(), "signed in anew");
+    // Nor when the profile is first opened in a later run.
+    state.set_prefs(&click, &pane.work(), IdentityPrefs::default()).unwrap();
+    let held = hold(&pane.dir().join(COOKIES));
+    let state = next();
+    state.sweep_once();
+    state.set_prefs(&click, &pane.work(), KEEP).unwrap();
+    state.load_sites(&pane.work()).unwrap();
+    assert!(state.sites.list(&pane.work()).is_empty(), "nor are its answers read");
+    drop(held);
+    let state = next();
+    state.sweep_once();
+    assert!(!pane.has_cookies());
+    assert_eq!(open(&state), Ok(()));
+    assert!(!pane.noted());
+    // At the exit, when nothing was opened.
+    state.set_prefs(&click, &pane.work(), IdentityPrefs::default()).unwrap();
+    pane.fill();
+    let held = hold(&pane.dir().join(COOKIES));
+    let state = next();
+    state.sweep_once();
+    drop(held);
+    state.shutdown();
+    assert!(!pane.has_cookies());
+
+    // Which profiles there are was not known at the start: what is so now decides, once.
+    for keeps in [false, true] {
+        let prefs = IdentityPrefs { keep_data: keeps };
+        pane.state.set_prefs(&click, &pane.work(), prefs).unwrap();
+        pane.fill();
+        *lock(&pane.known.0) = None;
+        let state = next();
+        state.sweep_once();
+        assert!(pane.has_cookies());
+        assert_eq!(open(&state), Err("Storage".into()));
+        pane.known.set(&["work1234"]);
+        assert_eq!(open(&state), Ok(()));
+        assert_eq!(pane.has_cookies(), keeps);
+        pane.fill();
+        assert_eq!(open(&state), Ok(()));
+        assert!(pane.has_cookies(), "what came since is this run's");
+    }
 }
 
 /// "Clear data" that could not delete everything: what is left goes before the identity opens

@@ -989,7 +989,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     // Keep A: nothing goes. Not kept: everything goes.
     let now = SystemTime::now();
     let kept = data::sweep(&root, |_| data::Retention::Keep, now).unwrap();
-    assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, 0));
+    assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, Vec::new()));
     assert!(!files_with(&dir(&a), "live_marker").is_empty());
     assert!(data::wipe_within(&dir(&a), Duration::from_secs(5)));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
@@ -1047,7 +1047,7 @@ fn a_kept_profile_is_signed_in_after_a_restart() {
     live.engine.shutdown(&|_| Duration::from_secs(10));
     live.stop();
     let report = data::sweep(root, |_| data::Retention::Keep, SystemTime::now()).unwrap();
-    assert_eq!((report.kept, report.failed), (1, 0));
+    assert_eq!((report.kept, report.failed), (1, Vec::new()));
 
     let live = Live::start(root, UrlPolicy::default());
     for (identity, signed_in) in [(&other, false), (&kept, true), (&Identity::Private, false)] {
@@ -1321,7 +1321,7 @@ fn the_browser_ends_with_a_crashed_app() {
     let dir = data::identity_dir(tmp.path(), &a).unwrap();
     assert!(!files_with(&dir, "STORAGE-MARKER-4711").is_empty(), "control: the crash left data");
     let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, SystemTime::now()).unwrap();
-    assert_eq!((report.wiped, report.failed), (1, 0));
+    assert_eq!((report.wiped, report.failed), (1, Vec::new()));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(tmp.path(), marker), Vec::<String>::new(), "{marker}");
     }

@@ -63,14 +63,15 @@ pub enum Retention {
 }
 
 /// What a sweep did.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SweepReport {
     pub wiped: usize,
     pub removed: usize,
     pub kept: usize,
-    pub skipped: usize,
-    /// Identities with something left that could not be deleted.
-    pub failed: usize,
+    /// Left alone: what is right for them was not known.
+    pub skipped: Vec<Identity>,
+    /// Something that had to go is still there.
+    pub failed: Vec<Identity>,
 }
 
 /// The data folder of an identity.
@@ -235,26 +236,31 @@ pub fn prune_crash_reports(dir: &Path, now: SystemTime) {
     }
 }
 
+/// The identities that have a folder under `root`. Refused when `root` is a link.
+pub fn identities(root: &Path) -> io::Result<Vec<Identity>> {
+    refuse_link(root)?;
+    let entries = read_dir(root)?;
+    Ok(entries.iter().filter_map(|e| Identity::from_folder(e.file_name().to_str()?)).collect())
+}
+
 /// Every identity folder under `root` gets what `retention` says. Other entries stay.
 pub fn sweep(root: &Path, retention: impl Fn(&Identity) -> Retention, now: SystemTime) -> io::Result<SweepReport> {
     let mut report = SweepReport::default();
-    refuse_link(root)?;
-    for entry in read_dir(root)? {
-        let Some(identity) = entry.file_name().to_str().and_then(Identity::from_folder) else { continue };
-        let dir = entry.path();
+    for identity in identities(root)? {
+        let Some(dir) = identity_dir(root, &identity) else { continue };
         let what = if identity.in_private() { Retention::Wipe } else { retention(&identity) };
         match what {
             Retention::Keep => {
                 prune_crash_reports(&dir, now);
                 report.kept += 1;
             }
-            Retention::Unknown => report.skipped += 1,
+            Retention::Unknown => report.skipped.push(identity),
             Retention::Wipe => match wipe(&dir) {
                 Ok(0) => report.wiped += 1,
-                Ok(_) | Err(_) => report.failed += 1,
+                Ok(_) | Err(_) => report.failed.push(identity),
             },
             Retention::Remove if delete_within(&dir, Duration::ZERO) => report.removed += 1,
-            Retention::Remove => report.failed += 1,
+            Retention::Remove => report.failed.push(identity),
         }
     }
     Ok(report)
@@ -353,7 +359,8 @@ mod tests {
             _ => Retention::Wipe,
         };
         let report = sweep(root, retention, SystemTime::now()).unwrap();
-        assert_eq!(report, SweepReport { wiped: 3, removed: 1, kept: 1, skipped: 1, failed: 0 });
+        let skipped = vec![unknown.clone()];
+        assert_eq!(report, SweepReport { wiped: 3, removed: 1, kept: 1, skipped, failed: Vec::new() });
         let cookies = r"EBWebView/WV2Profile_git/Network/Cookies";
         for (identity, left) in [
             (&kept, true),
@@ -444,7 +451,7 @@ mod tests {
     }
 
     /// Something holds a file: the rest goes, nothing says that it is done, and it is once the file
-    /// is free. So for clearing a folder and for deleting it.
+    /// is free. So for clearing a folder and for deleting it. The sweep does not wait, and names it.
     #[cfg(windows)]
     #[test]
     fn a_held_file_is_waited_for() {
@@ -458,6 +465,9 @@ mod tests {
             let held = fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(cookies)).unwrap();
             assert!(!delete(&dir, Duration::from_millis(120)));
             assert!(dir.join(cookies).exists() && !dir.join("EBWebView/Local State").exists());
+            let what = if whole { Retention::Remove } else { Retention::Wipe };
+            let report = sweep(tmp.path(), |_| what, SystemTime::now()).unwrap();
+            assert_eq!(report, SweepReport { failed: vec![profile("ab12cd34")], ..SweepReport::default() });
             let freed = std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(150));
                 drop(held);

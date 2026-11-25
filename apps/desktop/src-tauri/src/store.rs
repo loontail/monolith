@@ -54,6 +54,15 @@ impl StoreHandle {
         Ok(StoreHandle::Sqlite(Store::open_in_memory()?))
     }
 
+    /// Whether the database can be written (tests: a full disk).
+    #[cfg(test)]
+    pub fn set_writable(&self, writable: bool) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.set_writable(writable),
+            StoreHandle::Memory { .. } => Ok(()),
+        }
+    }
+
     pub fn mode(&self) -> StoreMode {
         match self {
             StoreHandle::Sqlite(_) => StoreMode::Sqlite,

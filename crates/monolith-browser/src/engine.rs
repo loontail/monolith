@@ -501,9 +501,6 @@ pub trait BrowserEngine: Send + Sync {
     /// what is kept.
     fn stop_identity(&self, identity: &Identity, grace: Duration) -> EngineResult<()>;
 
-    /// The identities whose environment was started in this run.
-    fn started(&self) -> BTreeSet<Identity>;
-
     /// Ends everything, on any thread. `grace_for` says how long an identity's processes may
     /// take to write what is kept (zero: end them at once).
     fn shutdown(&self, grace_for: &dyn Fn(&Identity) -> Duration);
