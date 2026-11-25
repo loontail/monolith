@@ -1,6 +1,6 @@
 # BP-1: browser profiles of their own (report)
 
-Date: 2026-11-25. Branch `task/bp-1`, from `main` 315c1a8, `main` merged up to 41dbeb4 (SH-1, CT-2, GT-1a). Spec: [redesign/browser.md](../design/redesign/browser.md) 0.1 (wins), 2.4, 2.11, 2.13, 6.1-6.3; plan R27, R20. Replaces BR-1's identities by Git profile. Decision: ADR 0023, amended (no new ADR, R23).
+Date: 2026-11-25. Branch `task/bp-1`, from `main` 315c1a8, `main` merged up to 9fe8eed (SH-1, CT-2, GT-1a, DS-3). Spec: [redesign/browser.md](../design/redesign/browser.md) 0.1 (wins), 2.4, 2.11, 2.13, 6.1-6.3; plan R27, R20. Replaces BR-1's identities by Git profile. Decision: ADR 0023, amended (no new ADR, R23).
 
 ## Built
 
@@ -41,3 +41,10 @@ Date: 2026-11-25. Branch `task/bp-1`, from `main` 315c1a8, `main` merged up to 4
 - A second real window (the app has one): the event was seen by the same window and by two stores in a test.
 - Drag in the real app (the scene drags with the mouse in the mocks).
 - GP-4's project row, BR-3's menu face, BR-4's own section.
+
+## Integration
+
+- `main` 9fe8eed (DS-3) merged without conflicts; no Rust IPC type changed, so `bindings.ts` stays. The table file keeps `0007_browser_profiles.sql`: `main` ends at 0005 and GP-1 holds 0006 (`0006_git_profiles.sql`). No ADR number taken.
+- Full `check.ps1` after the merge: 12 passed, 0 failed (cargo-test 410 s).
+- Load flakes on the shared machine (CPU at 100 %), before the merge, none in the final run: `monolith-browser` live tests `stopping_an_identity_ends_what_is_being_opened` (files not free within 8 s), `the_browser_ends_with_a_crashed_app` (a browser process alive after 15 s, then the sweep's folder busy) and `tabs_navigate_hide_and_stop` (a browser process alive after 15 s), and the bridge's `traffic::many_sessions_at_once` (a message not in time). Each passed alone three times; the same family as DS-3's report lists. No test was changed.
+- Left for later: DS-3's `Menu` and `ConfirmDialog` have landed, so `BrowserProfiles.svelte` (still in `ui-debt.json`, deviation 3) can move to them; the identity menu's face stays BR-3's.
