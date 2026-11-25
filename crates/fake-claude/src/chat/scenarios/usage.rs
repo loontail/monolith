@@ -214,7 +214,10 @@ impl Chat {
             _ => return None,
         };
         let mut message = self.s.assistant_message(json!([{ "type": "text", "text": text }]), "end_turn", 0);
+        // The CLI's own text: no API call, no usage.
         message["model"] = json!("<synthetic>");
+        message["usage"] = json!({ "input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
+                                   "cache_read_input_tokens": 0 });
         let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid() });
         v[field] = value;
         self.echo(&mut v);

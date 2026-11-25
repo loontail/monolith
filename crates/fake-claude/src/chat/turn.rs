@@ -35,6 +35,7 @@ pub(super) struct ModelTotals {
     output: u64,
     thinking: u64,
     cache_read: u64,
+    cache_write: u64,
     cost: f64,
 }
 
@@ -43,6 +44,21 @@ pub(super) struct ModelTotals {
 /// against 187 and 1131 in the results).
 fn placeholder(output_tokens: u64) -> u64 {
     output_tokens.clamp(1, 8)
+}
+
+/// The API usage of a response: its request held `context` tokens, `cached` of them from the
+/// cache and all but two of the rest written to it.
+pub(super) fn api_usage(context: u64, cached: u64, output: u64) -> Value {
+    json!({ "input_tokens": 2, "cache_creation_input_tokens": context.saturating_sub(cached + 2),
+            "cache_read_input_tokens": cached, "output_tokens": output })
+}
+
+/// What a subagent's frames carry of a response's usage: the output count is the placeholder
+/// (V1, b3-background:39; the CLI streams no `message_delta` of a subagent).
+pub(super) fn framed(usage: &Value) -> Value {
+    let mut u = usage.clone();
+    u["output_tokens"] = json!(placeholder(usage["output_tokens"].as_u64().unwrap_or(0)));
+    u
 }
 
 /// A `tool_progress` heartbeat of a main-thread tool call (TS:5717-5744).
@@ -162,6 +178,31 @@ impl Chat {
         t.cost += cost;
     }
 
+    /// One message of a subagent on the chat's model, a response of its own in the totals.
+    pub(super) fn agent_message(&mut self, content: Value, stop_reason: &str, usage: &Value) -> Value {
+        let model = self.s.model.clone();
+        self.charge_agent(&model, usage);
+        let mut message = self.s.assistant_message(content, stop_reason, 0);
+        message["usage"] = framed(usage);
+        message
+    }
+
+    /// Adds a subagent's response to the process totals of its model (`modelUsage` counts all
+    /// calls); `usage` is the API's, with the real output count.
+    pub(super) fn charge_agent(&mut self, model: &str, usage: &Value) {
+        let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+        let (input, output) = (n("input_tokens"), n("output_tokens"));
+        let cache_write = n("cache_creation_input_tokens");
+        let cost = (input + cache_write) as f64 * INPUT_PRICE + output as f64 * OUTPUT_PRICE;
+        self.cost_total += cost;
+        let t = self.model_usage.entry(model.to_string()).or_default();
+        t.input += input;
+        t.output += output;
+        t.cache_read += n("cache_read_input_tokens");
+        t.cache_write += cache_write;
+        t.cost += cost;
+    }
+
     /// The input tokens of the process so far, all models (`/compact`'s `pre_tokens`).
     pub(super) fn input_total(&self) -> u64 {
         self.model_usage.values().map(|t| t.input).sum()
@@ -178,7 +219,7 @@ impl Chat {
                     "outputTokens": t.output,
                     "thinkingTokens": t.thinking,
                     "cacheReadInputTokens": t.cache_read,
-                    "cacheCreationInputTokens": 0,
+                    "cacheCreationInputTokens": t.cache_write,
                     "webSearchRequests": 0,
                     "costUSD": (t.cost * 1_000_000.0).round() / 1_000_000.0,
                     "contextWindow": CONTEXT_WINDOW,
@@ -646,6 +687,9 @@ impl Chat {
         log("conversation_reset", json!({ "new_conversation_id": reset_id, "next_session_id": next }));
         self.s.reset_with(next);
         self.conversation = CACHE_START;
+        // V1 (b1-main:170): the totals start over with the conversation.
+        self.model_usage.clear();
+        self.cost_total = 0.0;
         self.in_turn = false;
         let mut r = self.result(acc, "success", false, "", vec![], started, "completed");
         // V1: the local command's result names it.
@@ -764,7 +808,7 @@ fn split(text: &str, n: usize) -> Vec<String> {
 mod tests {
     use std::time::Duration;
 
-    use super::{heartbeat_frame, placeholder, rate_limit_frame};
+    use super::{api_usage, framed, heartbeat_frame, placeholder, rate_limit_frame};
 
     /// F9: a heartbeat names the main-thread tool and the elapsed seconds.
     #[test]
@@ -798,5 +842,12 @@ mod tests {
         assert_eq!(placeholder(0), 1);
         assert_eq!(placeholder(5), 5);
         assert_eq!(placeholder(1131), 8);
+        let usage = api_usage(1_200, 1_100, 180);
+        assert_eq!(
+            (&usage["cache_creation_input_tokens"], &usage["output_tokens"]),
+            (&serde_json::json!(98), &serde_json::json!(180))
+        );
+        assert_eq!(framed(&usage)["output_tokens"], 8);
+        assert_eq!(framed(&usage)["cache_read_input_tokens"], 1_100);
     }
 }
