@@ -124,27 +124,38 @@ export function listItem(
   };
 }
 
+/** What the core answers while its database is locked. */
+const locked = () => ({
+  status: 'error' as const,
+  error: { kind: 'storage' as const, message: 'The database is locked' },
+});
+
 export const sidebar: MockArea = {
-  flags: {},
+  flags: { 'lists-locked': 'the chats and projects cannot be read the first time' },
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')
       ? []
       : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
   },
-  api: (world) => ({
-    listSessions: async () =>
-      okData(
-        world.chats.map((c) =>
-          listItem(
-            c,
-            world.views,
-            world.now,
-            world.project(c.projectId)?.path,
-            world.sessions.get(c.id)?.cards.length ?? 0,
-          ),
-        ) as SessionListItem_Serialize[],
-      ),
-    projectsList: async () => okData(world.projects),
-  }),
+  api: (world) => {
+    const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    return {
+      listSessions: async () =>
+        refuses.delete('chats')
+          ? locked()
+          : okData(
+              world.chats.map((c) =>
+                listItem(
+                  c,
+                  world.views,
+                  world.now,
+                  world.project(c.projectId)?.path,
+                  world.sessions.get(c.id)?.cards.length ?? 0,
+                ),
+              ) as SessionListItem_Serialize[],
+            ),
+      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+    };
+  },
 };

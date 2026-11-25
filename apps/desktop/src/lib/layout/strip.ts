@@ -80,6 +80,8 @@ export const INBOX_TAB = 'inbox';
 
 export const MAX_TABS = 60;
 export const MAX_CLOSED = 20;
+/** Tabs read back from storage: far more than a strip can come to hold, so none is cut off. */
+const MAX_STORED = 500;
 
 /** The tabs beside which the right panel can show (shell.md 2.6). */
 const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'file', 'preview', 'doc', 'diff', 'review']);
@@ -209,12 +211,14 @@ export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip
   // The preview that gave way hands its place over.
   const swap = (x: string) => (x === replaced ? tab.id : x);
   const recent = [...new Set(s.recent.map(swap))];
+  // One that opens behind the active tab is the next most recent: it is not the first to give way.
+  if (!recent.includes(tab.id)) recent.splice(1, 0, tab.id);
   const next: Strip = {
     ...s,
     open,
     active: swap(s.active),
     back: s.back === null ? null : swap(s.back),
-    recent: recent.includes(tab.id) ? recent : [...recent, tab.id],
+    recent,
     closed: s.closed.filter((t) => t.id !== tab.id),
   };
   return options.background ? next : activate(next, tab.id);
@@ -222,19 +226,27 @@ export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip
 
 /**
  * The tab that has to give way in a strip that is too full: the least recent file or preview
- * that is clean and not on screen. Null: there is room, or only tabs that never close by
- * themselves are left (unsaved edits, Git, browser).
+ * that is not on screen and does not stay (unsaved edits, the tab just opened). Null: there is
+ * room, or only tabs that never close by themselves are left (those, Git, browser).
  */
-export function overflow(s: Strip, dirty: (id: string) => boolean): string | null {
+export function overflow(s: Strip, stays: (id: string) => boolean): string | null {
   if (s.open.length + 1 <= MAX_TABS) return null;
   const at = (id: string) => {
     const i = s.recent.indexOf(id);
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
   const candidates = s.open.filter(
-    (t) => (t.kind === 'file' || t.kind === 'preview') && t.id !== s.active && !dirty(t.id),
+    (t) => (t.kind === 'file' || t.kind === 'preview') && t.id !== s.active && !stays(t.id),
   );
   return candidates.sort((a, b) => at(b.id) - at(a.id))[0]?.id ?? null;
+}
+
+/** Closes what has to give way until the strip has room, or nothing more may go. */
+export function makeRoom(s: Strip, stays: (id: string) => boolean, options: CloseOptions = {}): Strip {
+  let next = s;
+  for (let id = overflow(next, stays); id !== null; id = overflow(next, stays))
+    next = closeTabs(next, [id], options);
+  return next;
 }
 
 /** Keeps a preview tab (its name stops being italic). */
@@ -243,11 +255,16 @@ export function keepTab(s: Strip, id: string): Strip {
   return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, preview: false } : t)) };
 }
 
+export interface CloseOptions {
+  /** They come back after everything that was closed before them. */
+  last?: boolean;
+}
+
 /**
  * Closes tabs. The active one hands over to its left neighbour; the temporary one to the tab
  * the user came from.
  */
-export function closeTabs(s: Strip, ids: readonly string[]): Strip {
+export function closeTabs(s: Strip, ids: readonly string[], options: CloseOptions = {}): Strip {
   const gone = new Set(ids.filter((id) => closable(s, id)));
   if (gone.size === 0) return s;
   const order = idsOf(s);
@@ -277,8 +294,13 @@ export function closeTabs(s: Strip, ids: readonly string[]): Strip {
       s.recent.filter((id) => !gone.has(id)),
       active,
     ),
-    closed: [...closed, ...s.closed].slice(0, MAX_CLOSED),
+    closed: (options.last ? [...s.closed, ...closed] : [...closed, ...s.closed]).slice(0, MAX_CLOSED),
   };
+}
+
+/** Drops the closed tabs that cannot come back. */
+export function forgetClosed(s: Strip, keep: (tab: TabRef) => boolean): Strip {
+  return s.closed.every(keep) ? s : { ...s, closed: s.closed.filter(keep) };
 }
 
 /** Close others: every closable tab except `id`, which is on screen afterwards. */
@@ -364,19 +386,15 @@ export function dropProject(s: Strip, projectId: ProjectId): Strip {
   const open = tabsOfProject(s, projectId).map((t) => t.id);
   const reopenable = s.closed.some((t) => t.projectId === projectId);
   if (open.length === 0 && !reopenable) return s;
-  const next = closeTabs(s, open);
-  return { ...next, closed: next.closed.filter((t) => t.projectId !== projectId) };
+  return forgetClosed(closeTabs(s, open), (t) => t.projectId !== projectId);
 }
 
 /** A chat is gone or archived: its documents close, and without it the strip starts with New chat. */
 export function dropChat(s: Strip, chatId: SessionId): Strip {
   const own = (t: TabRef) => t.chatId === chatId;
-  const next = closeTabs(
-    s,
-    s.open.filter(own).map((t) => t.id),
-  );
-  const closed = next.closed.some(own) ? next.closed.filter((t) => !own(t)) : next.closed;
-  if (next.chatId !== chatId) return closed === next.closed ? next : { ...next, closed };
+  const open = s.open.filter(own).map((t) => t.id);
+  const next = forgetClosed(closeTabs(s, open), (t) => !own(t));
+  if (next.chatId !== chatId) return next;
   const temp = next.temp === NEW_TAB ? null : next.temp;
   // The temporary New chat and the chat's tab become the one New chat in front.
   const swap = (x: string) => (x === CHAT_TAB ? NEW_TAB : x);
@@ -387,7 +405,22 @@ export function dropChat(s: Strip, chatId: SessionId): Strip {
     back: temp === null || next.back === null ? null : swap(next.back),
     active: swap(next.active),
     recent: [...new Set(next.recent.map(swap))],
-    closed,
+  };
+}
+
+/** The chats and the projects of the strip's tabs, the closed ones' too, that `known` is without. */
+export function strangers(s: Strip, known: Known): { chats: SessionId[]; projects: ProjectId[] } {
+  const without = <T>(all: readonly (T | null | undefined)[], list: Iterable<T>): T[] => {
+    const here = new Set(list);
+    return [...new Set(all)].filter((id): id is T & {} => id !== null && id !== undefined && !here.has(id));
+  };
+  const tabs = [...s.open, ...s.closed];
+  return {
+    chats: without([s.chatId, ...tabs.map((t) => t.chatId)], known.chats),
+    projects: without(
+      tabs.map((t) => t.projectId),
+      known.projects,
+    ),
   };
 }
 
@@ -473,7 +506,7 @@ function readTab(value: unknown): TabRef | null {
   }
 }
 
-/** What the app knows at start: live chats (not archived) and projects. */
+/** What the app knows: its chats (at the start without the archived ones) and projects. */
 export interface Known {
   chats: Iterable<SessionId>;
   projects: Iterable<ProjectId>;
@@ -481,7 +514,7 @@ export interface Known {
 
 /**
  * The strip read back from storage. Tabs of unknown projects, of chats that are gone or
- * archived, and web pages are left out.
+ * archived, and web pages are left out. A strip that was too full still is: `makeRoom`.
  */
 export function restore(raw: unknown, known: Known): Strip {
   const value = record(raw);
@@ -506,7 +539,7 @@ export function restore(raw: unknown, known: Known): Strip {
   };
   const chat = text(value.chatId);
   const chatId = chat !== null && chats.has(chat) ? chat : null;
-  const open = read(value.open, MAX_TABS - 1);
+  const open = read(value.open, MAX_STORED);
   const first = firstId({ chatId });
   const here = new Set([first, ...open.map((t) => t.id)]);
   const stored = text(value.active);

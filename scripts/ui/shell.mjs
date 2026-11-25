@@ -158,6 +158,30 @@ export const scenes = {
     await page.keyboard.press('Control+KeyJ');
     await expectFocusInCard(page, 'the last press');
   }),
+  // The chats and projects cannot be read at the start: "Try again" brings back them and the tabs.
+  'start-failed': mock('ref,open:done,tabs:git=atlas+file=atlas/README.md', async (page, { shot }) => {
+    await pause(page, 900);
+    const before = await tabIds(page);
+    const url = new URL(page.url());
+    url.searchParams.set('devMocks', 'ref,keep-layout,lists-locked');
+    await page.goto(url.href, { waitUntil: 'load' });
+    await page.locator('[data-side-failed]').waitFor({ timeout: 10_000 });
+    await pause(page, 900);
+    await shot('start-failed-home');
+    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await pause(page, 400);
+    await shot('start-failed-inbox');
+    await page.locator('[data-inbox]').getByRole('button', { name: 'Try again' }).click();
+    await page.locator('[data-chat-row="done"]').waitFor({ timeout: 10_000 });
+    await pause(page, 900);
+    if ((await page.locator('[data-inbox] [role="alert"], [data-side-failed]').count()) > 0)
+      throw new Error('what was read still shows as failed');
+    if ((await page.locator('[data-inbox-row]').count()) === 0)
+      throw new Error('the Inbox has no rows after the retry');
+    const after = (await tabIds(page)).filter((id) => id !== 'inbox');
+    if (before.join() !== after.join())
+      throw new Error(`the tabs after the retry: ${after.join(', ')}, not ${before.join(', ')}`);
+  }),
 
   // Nothing yet: no account, no project, no chat.
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
