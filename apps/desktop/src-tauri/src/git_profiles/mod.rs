@@ -150,13 +150,8 @@ impl Who {
 
 /// What Monolith has in a repository's settings.
 fn written_in(row: Option<&GitRepoRow>, c: &Checkout) -> Written {
-    match row.map(|r| &r.data) {
-        Some(data) => match &data.next {
-            Some(next) if c.config.holds(&c.roots, next) => next.clone(),
-            _ => data.written.clone(),
-        },
-        None => Written::default(),
-    }
+    let of = |r: &GitRepoRow| c.config.written_now(&c.roots, &r.data.written, r.data.next.as_ref()).clone();
+    row.map(of).unwrap_or_default()
 }
 
 /// Name and e-mail git itself would commit with: the user's block first, then the settings.
@@ -176,7 +171,7 @@ pub(crate) fn own_author(git: &Git, config: &Config) -> (String, String) {
 }
 
 /// The first profile an e-mail address is of.
-fn match_email<'a>(acts: &'a [ActAs], email: &str) -> Option<&'a ActAs> {
+pub(super) fn match_email<'a>(acts: &'a [ActAs], email: &str) -> Option<&'a ActAs> {
     let same = |a: &str| a.eq_ignore_ascii_case(email);
     acts.iter().find(|a| {
         same(&a.profile.author_email)
@@ -551,8 +546,10 @@ fn drifted(row: Option<&GitRepoRow>, c: &Checkout) -> (Option<IdentityDrift>, Op
     match row.state {
         AssignmentState::Seen => (None, None),
         AssignmentState::Pending => (Some(IdentityDrift::NotWritten), row.data.problem.clone()),
-        AssignmentState::Writing if row.data.next.as_ref().is_some_and(|n| c.config.holds(&c.roots, n)) => (None, None),
-        AssignmentState::Writing => (Some(IdentityDrift::NotWritten), None),
+        AssignmentState::Writing => match &row.data.next {
+            Some(next) if written_in(Some(row), c) == *next && c.config.holds(&c.roots, next) => (None, None),
+            _ => (Some(IdentityDrift::NotWritten), None),
+        },
         AssignmentState::Applied => match c.config.drift(&c.roots, &row.data.written) {
             Some(key) => (Some(IdentityDrift::Changed), Some(key)),
             None => (None, None),

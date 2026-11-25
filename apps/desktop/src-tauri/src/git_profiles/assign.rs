@@ -20,7 +20,7 @@ use monolith_store::{GitRepoRow, path_key};
 use monolith_workspace::Workspace;
 use serde::Serialize;
 
-use super::{GitIdentities, LAST, Touched, written_in};
+use super::{GitIdentities, LAST, Touched, match_email, own_author, written_in};
 use crate::git::in_threads;
 use crate::git::registry::{Access, access};
 use crate::git::state::{Busy, Class};
@@ -287,11 +287,22 @@ impl GitIdentities {
     }
 
     /// Writes a profile into its repositories again. Returns those it could not be written into.
-    pub(super) fn reapply(&self, git: &Git, ws: &Workspace, act: &ActAs, rows: &[GitRepoRow]) -> Vec<PendingRepo> {
+    /// `before`: the profile as it was, which a repository only seen with it has to match still.
+    pub(super) fn reapply(
+        &self,
+        git: &Git,
+        ws: &Workspace,
+        (before, act): (&ActAs, &ActAs),
+        rows: &[GitRepoRow],
+    ) -> Vec<PendingRepo> {
         let again = |row: &GitRepoRow| -> Option<PendingRepo> {
             let (name, path) = name_of(row);
             let pending = |code: &str| PendingRepo { name: name.clone(), path: path.clone(), code: code.to_string() };
             match self.open_row(git, ws, row) {
+                Ok(c) if row.state == AssignmentState::Seen && !matches(git, &c, before) => {
+                    self.forget(&row.key);
+                    None
+                }
                 Ok(c) => match self.assign(git, &c, act, source_again(row)) {
                     Ok(row) => row.data.problem.as_deref().map(pending),
                     Err(e) => Some(pending(e.code.as_deref().unwrap_or("failed"))),
@@ -447,6 +458,11 @@ impl GitIdentities {
             tracing::warn!(error = %e, "the last Git profile cannot be kept");
         }
     }
+}
+
+/// Git's own e-mail in a checkout is the profile's.
+fn matches(git: &Git, c: &Checkout, act: &ActAs) -> bool {
+    match_email(std::slice::from_ref(act), &own_author(git, &c.config).1).is_some()
 }
 
 /// Who a repository has its profile from, when a change of the profile reaches it.

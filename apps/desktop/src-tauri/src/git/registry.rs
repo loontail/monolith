@@ -447,7 +447,11 @@ impl GitView {
         let entries = self.checkouts_of(touched);
         let Ok(git) = rt.git.find(rt) else { return Vec::new() };
         let fresh = in_threads(&entries, |e| match git.probe(&e.path) {
-            Ok(Probe::Checkout(c)) => Some(rt.git_identities.identity(&git, &c, branch_of(&c.roots).as_deref())),
+            Ok(Probe::Checkout(c)) => {
+                let who = rt.git_identities.identity(&git, &c, branch_of(&c.roots).as_deref());
+                rt.git_identities.note_seen(&c, &who);
+                Some(who)
+            }
             _ => None,
         });
         let mut projects = lock(&self.projects);

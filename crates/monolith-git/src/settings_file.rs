@@ -308,10 +308,17 @@ fn read(common_dir: &Path) -> Result<(PathBuf, Option<Vec<u8>>), SettingsError> 
     }
 }
 
-/// Which of two states of a file that was being written when the app ended is there.
-fn now_written<'a>(now: &Entries, written: &'a Written, next: Option<&'a Written>) -> &'a Written {
+/// Which of two states a file is in that was being written when the app ended: the one more of it
+/// agrees with. `values`: what it has for a key.
+pub(crate) fn now_written<'a>(
+    values: &dyn Fn(&str) -> Vec<String>,
+    written: &'a Written,
+    next: Option<&'a Written>,
+) -> &'a Written {
+    let agrees =
+        |w: &Written| -> i64 { w.applied.iter().map(|k| if values(&k.key) == k.values { 1 } else { -1 }).sum() };
     match next {
-        Some(next) if next.applied.iter().all(|k| now.values(&k.key) == k.values) => next,
+        Some(next) if agrees(next) >= agrees(written) => next,
         _ => written,
     }
 }
@@ -332,7 +339,7 @@ impl Git {
         let content = seen.clone().unwrap_or_default();
         let mut draft = Draft::new(self, scratch, content.clone())?;
         let now = draft.entries()?;
-        let was = now_written(&now, written, next);
+        let was = now_written(&|key| now.values(key), written, next);
         let mut out = Written::default();
         let lines_of = |key: &str| was.lines.iter().find(|l| same_key(&l.key, key));
         // What Monolith wrote and does not want any more, the last first.
@@ -383,7 +390,7 @@ impl Git {
         let content = seen.clone().unwrap_or_default();
         let mut draft = Draft::new(self, scratch, content.clone())?;
         let now = draft.entries()?;
-        let was = now_written(&now, written, next);
+        let was = now_written(&|key| now.values(key), written, next);
         let previous_of = |key: &str| of(&was.previous, key).map(|p| p.values.clone()).unwrap_or_default();
         let (ours, others): (Vec<&KeyValues>, Vec<&KeyValues>) =
             was.applied.iter().partition(|k| now.values(&k.key) == k.values);
@@ -664,6 +671,33 @@ mod tests {
             b.git.plan_settings(&b.common, &b.scratch, &keys(&[("user.name", &["N"])]), &one, Some(&edit.written));
         let again = again.unwrap();
         assert!(String::from_utf8(again.result).unwrap().contains("old@example.com # x"));
+    }
+
+    #[test]
+    fn of_two_states_the_file_says_which_it_is_in() {
+        let state = |list: &[(&str, &[&str])]| Written { applied: keys(list), ..Written::default() };
+        let of = |now: &[(&str, &[&str])], written: &Written, next: &Written| {
+            let now = keys(now);
+            let values = |key: &str| of(&now, key).map(|k| k.values.clone()).unwrap_or_default();
+            now_written(&values, written, Some(next)) == next
+        };
+        let (none, a, ab, ac) = (
+            state(&[]),
+            state(&[("a.x", &["1"])]),
+            state(&[("a.x", &["1"]), ("b.x", &["2"])]),
+            state(&[("a.x", &["1"]), ("c.x", &["3"])]),
+        );
+        // Nothing wanted any more: the keys are still there, or gone.
+        assert!(!of(&[("a.x", &["1"]), ("b.x", &["2"])], &ab, &none));
+        assert!(of(&[], &ab, &none));
+        assert!(!of(&[("a.x", &["1"]), ("b.x", &["2"])], &ab, &a));
+        assert!(of(&[("a.x", &["1"])], &ab, &a));
+        assert!(!of(&[("a.x", &["1"])], &a, &ab));
+        assert!(of(&[("a.x", &["1"]), ("b.x", &["2"])], &a, &ab));
+        assert!(!of(&[("a.x", &["1"]), ("b.x", &["2"])], &ab, &ac));
+        assert!(of(&[("a.x", &["1"]), ("c.x", &["3"])], &ab, &ac));
+        assert!(!of(&[("a.x", &["0"])], &none, &ab), "the first write was not made");
+        assert!(of(&[("a.x", &["1"]), ("b.x", &["9"])], &none, &ab), "it was, and somebody changed one");
     }
 
     #[test]

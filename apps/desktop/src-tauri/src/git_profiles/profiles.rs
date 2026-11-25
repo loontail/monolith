@@ -298,9 +298,9 @@ impl GitIdentities {
             return self.saved(id, Vec::new());
         }
         let rows = self.store.database()?.git_repos_of(id)?;
-        let act = ActAs { profile, ..before };
+        let act = ActAs { profile, ..before.clone() };
         let pending = match git {
-            Some(git) => self.reapply(git, &view.ws, &act, &rows),
+            Some(git) => self.reapply(git, &view.ws, (&before, &act), &rows),
             None => self.all_pending(&rows),
         };
         tracing::info!(profile = %id, repos = rows.len(), pending = pending.len(), "a Git profile was changed");
@@ -329,7 +329,7 @@ impl GitIdentities {
         let rows = self.store.database()?.git_repos_of(id)?;
         let waiting: Vec<GitRepoRow> =
             rows.into_iter().filter(|r| r.state.assigned() && r.state != AssignmentState::Applied).collect();
-        let pending = self.reapply(git, &view.ws, &act, &waiting);
+        let pending = self.reapply(git, &view.ws, (&act, &act), &waiting);
         self.changed(true, Touched::Keys(waiting.into_iter().map(|r| r.key).collect()));
         self.saved(id, pending)
     }

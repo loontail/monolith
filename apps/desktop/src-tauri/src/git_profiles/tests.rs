@@ -243,10 +243,10 @@ fn worktrees_and_submodules_follow() {
     expected.sort();
     assert_eq!(also, expected);
     assert_eq!(f.who(&side).profile_id.as_ref(), Some(&work), "one row and one write for both worktrees");
-    assert_eq!(f.who(&side).source, IdentitySource::Assigned);
+    assert_eq!((f.who(&side).source, f.who(&side).drift), (IdentitySource::Assigned, None));
     assert_eq!(f.git(&linked, &["config", "user.email"]), "sam@work.example");
     let one = f.who(&named(&list, "one").id);
-    assert_eq!((one.source, one.profile_id.as_ref()), (IdentitySource::Inherited, Some(&work)));
+    assert_eq!((one.source, one.profile_id.as_ref(), one.drift), (IdentitySource::Inherited, Some(&work), None));
     assert_eq!(f.git(&sub("one"), &["config", "user.email"]), "sam@work.example");
     assert_eq!(f.git(&sub("two"), &["config", "user.email"]), "two@example.invalid");
     assert_eq!(f.who(&named(&list, "three").id).profile_id.as_ref(), Some(&other));
@@ -419,6 +419,15 @@ fn a_change_of_a_profile_reaches_its_repositories() {
         assert_eq!(f.git(dir, &["config", "user.email"]), "new@work.example");
     }
     assert_eq!(f.row_of(&matched).unwrap().state, AssignmentState::Applied);
+    // One that was seen and has another address by now is not the profile's to write into.
+    let elsewhere = f.nested("elsewhere");
+    f.git(&elsewhere, &["config", "user.email", "new@work.example"]);
+    f.list();
+    assert_eq!(f.row_of(&elsewhere).unwrap().state, AssignmentState::Seen);
+    f.git(&elsewhere, &["config", "user.email", "somebody@example.invalid"]);
+    f.update(&work, "newer@work.example");
+    assert_eq!(f.local(&elsewhere), ["user.email=somebody@example.invalid"]);
+    assert!(f.row_of(&elsewhere).is_none());
     // The label alone touches no repository.
     let before = f.config(&assigned);
     let git = f.rt.git.git(&f.rt).unwrap();

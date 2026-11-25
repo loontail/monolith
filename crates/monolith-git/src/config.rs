@@ -8,6 +8,7 @@ use monolith_core::{KeyValues, Written};
 
 use crate::invocation::Kind;
 use crate::run::{Git, GitError};
+use crate::settings_file::now_written;
 use crate::{RepoRoots, native_path, same_folder, same_path};
 
 /// Where an entry comes from.
@@ -176,6 +177,12 @@ impl Config {
             }
         }
         Config { entries }
+    }
+
+    /// What Monolith has in the repository's settings, when the app ended while it wrote `next`.
+    pub fn written_now<'a>(&self, roots: &RepoRoots, written: &'a Written, next: Option<&'a Written>) -> &'a Written {
+        let own = self.own_file(roots);
+        now_written(&|key| self.values_of(&own, key), written, next)
     }
 
     /// Every key of `written` has the values Monolith wrote.
