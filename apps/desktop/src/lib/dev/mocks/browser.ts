@@ -8,9 +8,8 @@
 // `browser-file` (an HTML file, offline), `browser-web` (with web access), `browser-error` (a page
 // that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
 // Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
-// profile), `browser-legacy` (kept sign-ins of an earlier version), `browser-stale` (open pages
-// keep an old setting), `browser-slow` (the Git profiles are read for a while, and what clears or
-// moves data takes its time), `browser-refuse` (no choice can be stored).
+// profile), `browser-stale` (open pages keep an old setting), `browser-slow` (the Git profiles are
+// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored).
 
 import {
   identityKey,
@@ -89,16 +88,8 @@ function mockPort(world: MockWorld): BrowserPort {
   const emit = (...events: EngineEvent[]) => later(30, () => listener?.(events, 0));
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
   const kept = new Set(['git:g1']);
-  /** The profiles that hold sign-ins now. */
-  const holds = new Set(['git:g1', 'git:g2']);
   const slow = () => new Promise<void>((done) => later(flags.has('browser-slow') ? 4000 : 0, done));
   const full = () => refuse('browserFailed', 'the choice cannot be stored');
-  let legacy = flags.has('browser-legacy')
-    ? [
-        { account: 'mockwork', label: 'Work' },
-        { account: 'gone', label: null },
-      ]
-    : [];
   const answers = new Map<string, { origin: string; feature: 'camera' | 'location'; allow: boolean }[]>([
     [
       identityKey(WORK),
@@ -294,10 +285,8 @@ function mockPort(world: MockWorld): BrowserPort {
           identity,
           inPrivate: identity.kind !== 'git',
           keepData: kept.has(identityKey(identity)),
-          hasData: kept.has(identityKey(identity)) && holds.has(identityKey(identity)),
           running: [...tabs.values()].some((x) => identityKey(x.identity) === identityKey(identity)),
         })),
-        legacy,
         tabs: [...tabs.values()],
         prompts: [],
         downloads: [],
@@ -416,24 +405,7 @@ function mockPort(world: MockWorld): BrowserPort {
       const key = identityKey(identity);
       end(key);
       await slow();
-      holds.delete(key);
       answers.delete(key);
-      return ok(null);
-    },
-    legacyMove: async (account, profile) => {
-      const key = `git:${profile}`;
-      if (kept.has(key) && holds.has(key)) return refuse('identityHasData', 'keeps sign-ins of its own');
-      end(key);
-      await slow();
-      legacy = legacy.filter((old) => old.account !== account);
-      kept.add(key);
-      holds.add(key);
-      answers.set(key, [{ origin: 'https://old.example.org', feature: 'camera', allow: true }]);
-      return ok(null);
-    },
-    legacyDelete: async (account) => {
-      await slow();
-      legacy = legacy.filter((old) => old.account !== account);
       return ok(null);
     },
     listen: (on) => {
@@ -460,9 +432,8 @@ export const browserMocks: MockArea = {
     'browser-dialog': "a page's own prompt",
     'browser-download': 'a download asks; one runs and one is done',
     'browser-none': 'no Git profile: only Private',
-    'browser-legacy': 'sign-ins an earlier version kept for AI accounts',
     'browser-stale': 'open pages keep a setting that was changed',
-    'browser-slow': 'the Git profiles are read for a while; clearing and moving take their time',
+    'browser-slow': 'the Git profiles are read for a while; clearing takes its time',
     'browser-refuse': 'no choice can be stored',
     'browser-file': 'an HTML file of the project, offline',
     'browser-web': 'an HTML file with web access',

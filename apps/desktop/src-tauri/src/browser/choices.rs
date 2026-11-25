@@ -15,7 +15,6 @@ use monolith_browser::data;
 use monolith_browser::sites::{FILE as SITES_FILE, MAX_FILE as MAX_SITES_FILE};
 use monolith_browser::{BrowserClick, EngineChoices, Identity, SearchEngine, SiteFeature, SiteOrigin, SiteRule};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tauri::State;
 
 use super::identities::PROFILE_GONE;
@@ -49,47 +48,20 @@ impl BrowserSettings {
     pub fn engine(&self) -> EngineChoices {
         EngineChoices { smart_screen: self.smart_screen, runtime_services: self.component_updates }
     }
-
-    /// Stored settings: an engine this version does not know asks, fields it does not know are
-    /// left out.
-    fn of_stored(mut stored: Value) -> BrowserSettings {
-        if let Some(search) = stored.get_mut("search") {
-            let engine: Option<SearchEngine> = serde_json::from_value(search.clone()).ok();
-            let engine = engine.unwrap_or_else(|| SearchEngine::of_template(search.as_str().unwrap_or_default()));
-            *search = serde_json::to_value(engine).unwrap_or_default();
-        }
-        serde_json::from_value(stored).unwrap_or_default()
-    }
-}
-
-/// Earlier versions stored the search as an address, or an empty one.
-fn is_old(stored: &Value) -> bool {
-    stored.get("search").and_then(Value::as_str).is_some_and(|s| s.is_empty() || s.contains("://"))
 }
 
 impl BrowserState {
     /// The pane's settings (a value that cannot be read is its default).
     pub fn settings(&self) -> BrowserSettings {
-        self.store.setting_get(SETTINGS_KEY).ok().flatten().map(BrowserSettings::of_stored).unwrap_or_default()
-    }
-
-    fn store_settings(&self, settings: &BrowserSettings) -> Result<(), CommandError> {
-        let value = serde_json::to_value(settings).map_err(|e| CommandError::invalid(e.to_string()))?;
-        Ok(self.store.setting_set(SETTINGS_KEY, &value)?)
-    }
-
-    /// Brings settings of an earlier version into this one's form.
-    pub(super) fn migrate_settings(&self) {
-        let stored = self.store.setting_get(SETTINGS_KEY).ok().flatten().filter(is_old);
-        if let Some(Err(e)) = stored.map(|s| self.store_settings(&BrowserSettings::of_stored(s))) {
-            tracing::warn!(error = %e, "browser: cannot store the settings in their new form");
-        }
+        let stored = self.store.setting_get(SETTINGS_KEY).ok().flatten();
+        stored.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
     }
 
     pub(super) fn set_settings(&self, _click: &BrowserClick, settings: &BrowserSettings) -> Result<(), CommandError> {
+        let value = serde_json::to_value(settings).map_err(|e| CommandError::invalid(e.to_string()))?;
         // One change after the other: the open pages end up with what is stored.
         let _turn = lock(&self.changing);
-        self.store_settings(settings)?;
+        self.store.setting_set(SETTINGS_KEY, &value)?;
         if let Some(engine) = self.running()
             && let Err(e) = engine.set_choices(settings.engine())
         {
@@ -104,8 +76,7 @@ impl BrowserState {
         (!identity.in_private()).then(|| data::identity_dir(&self.root, identity).map(|d| d.join(SITES_FILE)))?
     }
 
-    /// Reads what the identity's sites may use, once per run and after its data was cleared or
-    /// replaced.
+    /// Reads what the identity's sites may use, once per run and after its data was cleared.
     pub fn load_sites(&self, identity: &Identity) {
         let _used = self.folders.together(&identity.key());
         self.read_sites(identity);
@@ -117,6 +88,10 @@ impl BrowserState {
         // Held until it is read: nobody goes on without the answers.
         let mut loaded = lock(&self.sites_loaded);
         if !loaded.insert(identity.clone()) {
+            return;
+        }
+        // What the user cleared is not read again, whatever of it is still held.
+        if self.clear_waits(identity).unwrap_or(false) {
             return;
         }
         let plain = file.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_SITES_FILE);
@@ -139,7 +114,7 @@ impl BrowserState {
         if self.check(identity).is_err_and(|e| e.code.as_deref() == Some(PROFILE_GONE)) {
             return;
         }
-        // Its data was replaced meanwhile: those answers are not written over.
+        // Answers that were not read yet are not written over.
         self.read_sites(identity);
         // One writer at a time, so the last one wrote what is so now.
         let _turn = lock(&self.sites_loaded);

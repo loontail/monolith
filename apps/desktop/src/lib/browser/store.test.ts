@@ -48,9 +48,6 @@ function engine(over: Partial<BrowserPort> = {}) {
   const log = (name: string) => (calls.push(name), undefined);
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
   const kept = new Set<string>();
-  /** The profiles that hold sign-ins. */
-  const holds = new Set<string>();
-  let legacy = [{ account: 'a1', label: 'Old account' }];
   const ok = <T>(data: T) => ({ status: 'ok' as const, data });
   const port: BrowserPort = {
     ...notConnectedBrowser,
@@ -64,12 +61,10 @@ function engine(over: Partial<BrowserPort> = {}) {
             identity: { kind: 'git' as const, id },
             inPrivate: false,
             keepData: kept.has(id),
-            hasData: holds.has(id) && kept.has(id),
             running: false,
           })),
-          { identity: incognito, inPrivate: true, keepData: false, hasData: false, running: false },
+          { identity: incognito, inPrivate: true, keepData: false, running: false },
         ],
-        legacy,
         tabs: [],
         prompts: [],
         downloads: [],
@@ -114,20 +109,7 @@ function engine(over: Partial<BrowserPort> = {}) {
       return ok(null);
     },
     clearData: async (identity) => {
-      log(`clear ${identity.kind}`);
-      if (identity.kind === 'git') holds.delete(identity.id);
-      return ok(null);
-    },
-    legacyMove: async (account, profile) => {
-      log(`move ${account} ${profile}`);
-      legacy = [];
-      kept.add(profile);
-      holds.add(profile);
-      return ok(null);
-    },
-    legacyDelete: async (account) => {
-      log(`delete ${account}`);
-      legacy = [];
+      log(`clear ${identityKey(identity)}`);
       return ok(null);
     },
     listen: (on) => {
@@ -137,7 +119,7 @@ function engine(over: Partial<BrowserPort> = {}) {
     ...over,
   };
   useBrowserPort(port);
-  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept, holds };
+  return { calls, emit: (...events: EngineEvent[]) => emit(events), settings: () => settings, kept };
 }
 
 const CAPABILITIES = {
@@ -626,43 +608,7 @@ describe('what each identity keeps', () => {
     expect(e.calls).toEqual(['open work example.org']);
   });
 
-  it('of an earlier version moves or goes on a click, and is read again', async () => {
-    const e = engine();
-    const a = make({ profiles: [HOME, WORK] });
-    await a.store.ensure();
-    expect(a.store.status?.legacy).toEqual([{ account: 'a1', label: 'Old account' }]);
-    expect(await a.store.moveLegacy('a1', 'work')).toBe(true);
-    expect(a.store.status?.legacy).toEqual([]);
-    expect(a.store.keeps(work)).toBe(true);
-    // Now that one holds something: nothing else moves there.
-    expect([a.store.holds(work), a.store.holds(home), a.store.holds(incognito)]).toEqual([
-      true,
-      false,
-      false,
-    ]);
-    const again = engine();
-    const b = make({ profiles: [HOME, WORK] });
-    await b.store.ensure();
-    expect(await b.store.deleteLegacy('a1')).toBe(true);
-    expect(b.store.status?.legacy).toEqual([]);
-    expect([...e.calls, ...again.calls]).toEqual(['move a1 work', 'delete a1']);
-  });
-
-  it('can take old sign-ins while it holds nothing, kept or not', async () => {
-    const e = engine();
-    const { store } = make({ profiles: [HOME, WORK] });
-    await store.ensure();
-    await store.setKeep(work, true);
-    expect([store.keeps(work), store.holds(work)]).toEqual([true, false]);
-    e.holds.add('home').add('work');
-    await store.refreshIdentities();
-    // What is not kept goes anyway.
-    expect([store.holds(work), store.holds(home)]).toEqual([true, false]);
-    await store.clearData(work);
-    expect([store.keeps(work), store.holds(work)]).toEqual([true, false]);
-  });
-
-  it('changes one at a time: a second move waits for nothing and does nothing', async () => {
+  it('is left alone while it is being cleared, and the others are not waited for', async () => {
     const waiting: (() => void)[] = [];
     const calls: string[] = [];
     const hold = (call: string) => {
@@ -671,81 +617,36 @@ describe('what each identity keeps', () => {
         waiting.push(() => done({ status: 'ok', data: null })),
       );
     };
-    const e = engine({
-      legacyMove: (account, profile) => hold(`move ${account} ${profile}`),
-      legacyDelete: (account) => hold(`delete ${account}`),
+    engine({
       clearData: (identity) => hold(`clear ${identityKey(identity)}`),
       setPrefs: (identity) => hold(`keep ${identityKey(identity)}`),
     });
     const { store } = make({ profiles: [HOME, WORK] });
     await store.ensure();
-    const finish = async () => {
-      waiting.splice(0).forEach((done) => done());
-      await tick();
-    };
-    const moved = store.moveLegacy('a1', 'work');
-    expect(store.legacyWork).toEqual({ account: 'a1', to: 'work' });
-    expect([store.changing(work), store.changing(home)]).toEqual([true, false]);
-    // The same again, another profile, another account, and what would touch the same profile.
-    expect(await store.moveLegacy('a1', 'work')).toBe(false);
-    expect(await store.moveLegacy('a1', 'home')).toBe(false);
-    expect(await store.deleteLegacy('a2')).toBe(false);
+    const cleared = [store.clearData(work), store.clearData(incognito)];
+    expect([work, home, incognito].map((i) => store.clearing(i))).toEqual([true, false, true]);
+    // A second click, and the switch of the same row.
     expect(await store.clearData(work)).toBe(false);
-    expect(await store.setKeep(work, false)).toBe(false);
-    expect(calls).toEqual(['move a1 work']);
-    // Another profile is not waited for.
-    const cleared = store.clearData(home);
-    expect(calls.at(-1)).toBe('clear git:home');
-    expect([store.changing(home), store.changing(incognito)]).toEqual([true, false]);
-    await finish();
-    expect([await moved, await cleared]).toEqual([true, true]);
-    expect([store.legacyWork, store.changing(work), store.changing(home)]).toEqual([null, false, false]);
-    // Not onto what is being cleared; and a deletion is one of them.
-    const clearing = store.clearData(work);
-    expect(await store.moveLegacy('a1', 'work')).toBe(false);
-    const deleted = store.deleteLegacy('a1');
-    expect(store.legacyWork).toEqual({ account: 'a1', to: null });
-    expect(await store.moveLegacy('a1', 'home')).toBe(false);
-    await finish();
-    expect([await clearing, await deleted]).toEqual([true, true]);
-    expect(calls).toEqual(['move a1 work', 'clear git:home', 'clear git:work', 'delete a1']);
-    expect(e.calls).toEqual([]);
+    expect(await store.setKeep(work, true)).toBe(false);
+    const kept = store.setKeep(home, true);
+    expect(calls).toEqual(['clear git:work', 'clear private', 'keep git:home']);
+    waiting.forEach((done) => done());
+    expect(await Promise.all([...cleared, kept])).toEqual([true, true, true]);
+    expect([work, incognito].map((i) => store.clearing(i))).toEqual([false, false]);
   });
 
-  it('can be changed again after a failure', async () => {
-    const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
-    engine({
-      legacyMove: async () => ({ status: 'error', error }),
-      clearData: async () => ({ status: 'error', error }),
-    });
-    const { store, notices } = make({ profiles: [HOME, WORK] });
-    await store.ensure();
-    expect(await store.moveLegacy('a1', 'work')).toBe(false);
-    expect(await store.clearData(work)).toBe(false);
-    expect([store.legacyWork, store.changing(work)]).toEqual([null, false]);
-    expect(notices).toEqual(['browserFolderInUse', 'browserFolderInUse']);
-    expect(store.status?.legacy).toHaveLength(1);
-  });
-
-  it('is said when it cannot be changed', async () => {
+  it('is said when it cannot be changed, and can be changed again', async () => {
     const refusal = (code: string) => async () => ({
       status: 'error' as const,
       error: { kind: 'refused' as const, code, message: 'x' },
     });
-    engine({
-      setPrefs: refusal('gitProfileGone'),
-      legacyMove: refusal('identityHasData'),
-      legacyDelete: refusal('noLegacy'),
-      clearData: refusal('browserNotCleared'),
-    });
+    engine({ setPrefs: refusal('gitProfileGone'), clearData: refusal('browserNotCleared') });
     const { store, notices } = make({ profiles: [HOME, WORK] });
     await store.ensure();
     expect(await store.setKeep(work, true)).toBe(false);
-    expect(await store.moveLegacy('a1', 'work')).toBe(false);
-    expect(await store.deleteLegacy('a1')).toBe(false);
     expect(await store.clearData(work)).toBe(false);
-    expect(notices).toEqual(['gitProfileGone', 'identityHasData', 'noLegacy', 'browserNotCleared']);
-    expect(store.status?.legacy).toHaveLength(1);
+    expect(notices).toEqual(['gitProfileGone', 'browserNotCleared']);
+    expect([store.keeps(work), store.clearing(work)]).toEqual([false, false]);
   });
 
   it('settings that wait for pages to close are said to', async () => {
@@ -1113,16 +1014,13 @@ describe('the pane offers no account on an error (C5) and no engine by name (ADR
   });
 
   /** A closed select changes with every arrow key: nothing that cannot be undone may hang on one. */
-  it('no key alone moves or deletes anything in Settings', () => {
+  it('no key alone deletes anything in Settings', () => {
     const settings = read('BrowserSettings.svelte');
     expect(settings.match(/<select/gu)).toHaveLength(1);
-    for (const run of ['moveLegacy', 'deleteLegacy', 'clearData']) {
-      // Each is called in one place, when its question is answered with yes.
-      expect(settings.match(new RegExp(`browser\\.${run}\\(`, 'gu')), run).toHaveLength(1);
-      expect(settings, run).toContain(`run: () => browser.${run}(`);
-    }
-    expect(settings.match(/\.run\(\)/gu)).toHaveLength(1);
-    expect(settings).toContain('<AlertDialog.Action onclick={() => void confirmed()}');
+    // Data is cleared in one place, when its question is answered with yes.
+    expect(settings.match(/browser\.clearData\(/gu)).toHaveLength(1);
+    expect(settings.match(/\bclear\(\)/gu)).toHaveLength(2);
+    expect(settings).toContain('<AlertDialog.Action onclick={() => void clear()}');
   });
 
   it('no component reaches past the port', () => {

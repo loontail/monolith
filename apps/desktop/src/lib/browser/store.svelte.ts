@@ -104,13 +104,6 @@ export interface BrowserDeps {
 
 type Remembered = Pick<Page, 'identity' | 'last' | 'target'>;
 
-/** What an earlier version kept for an AI account is on its way to a Git profile, or is deleted. */
-export interface LegacyWork {
-  account: string;
-  /** The profile; none: it is deleted. */
-  to: string | null;
-}
-
 /** A hidden tab is paused after this long. */
 export const SUSPEND_AFTER = 60_000;
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
@@ -130,8 +123,6 @@ export class BrowserStore {
   downloads = $state.raw<DownloadInfo[]>([]);
   /** Finished downloads the user has put away. */
   #dismissed = $state.raw<readonly number[]>([]);
-  /** The one move or deletion of old sign-ins that is under way. */
-  legacyWork = $state.raw<LegacyWork | null>(null);
   /** Identities whose data is being cleared. */
   readonly #clearing = new SvelteSet<string>();
 
@@ -654,46 +645,18 @@ export class BrowserStore {
     return this.status?.identities.some((v) => v.keepData && identityKey(v.identity) === key) ?? false;
   }
 
-  /** Whether an identity stays signed in and holds something: nothing is moved over that. */
-  holds(identity: Identity): boolean {
-    const key = identityKey(identity);
-    return this.status?.identities.some((v) => v.hasData && identityKey(v.identity) === key) ?? false;
-  }
-
-  /** The identity's data is being cleared. */
+  /** The identity's data is being cleared: until that is done it is left alone. */
   clearing(identity: Identity): boolean {
     return this.#clearing.has(identityKey(identity));
   }
 
-  /** It is being cleared, or replaced by old sign-ins: until that is done it is left alone. */
-  changing(identity: Identity): boolean {
-    return this.clearing(identity) || (identity.kind === 'git' && this.legacyWork?.to === identity.id);
-  }
-
   async setKeep(identity: Identity, keepData: boolean): Promise<boolean> {
-    if (this.changing(identity)) return false;
+    if (this.clearing(identity)) return false;
     return this.#choose(browserPort().setPrefs(identity, { keepData }));
   }
 
-  /** What an earlier version kept for an AI account goes to a Git profile, or away: one at a time. */
-  async moveLegacy(account: string, profile: string): Promise<boolean> {
-    return this.#legacy({ account, to: profile }, () => browserPort().legacyMove(account, profile));
-  }
-
-  async deleteLegacy(account: string): Promise<boolean> {
-    return this.#legacy({ account, to: null }, () => browserPort().legacyDelete(account));
-  }
-
-  async #legacy(work: LegacyWork, call: () => Promise<BrowserResult<null>>): Promise<boolean> {
-    if (this.legacyWork || (work.to && this.changing({ kind: 'git', id: work.to }))) return false;
-    this.legacyWork = work;
-    const done = await this.#choose(call());
-    this.legacyWork = null;
-    return done;
-  }
-
   async clearData(identity: Identity): Promise<boolean> {
-    if (this.changing(identity)) return false;
+    if (this.clearing(identity)) return false;
     const key = identityKey(identity);
     this.#clearing.add(key);
     const done = await this.#choose(browserPort().clearData(identity));
@@ -713,8 +676,8 @@ export class BrowserStore {
   async refreshIdentities(): Promise<void> {
     const status = await this.#readStatus();
     if (!status) return;
-    const { identities, legacy, settings, stale, refusals } = status;
-    this.status = this.status ? { ...this.status, identities, legacy, settings, stale, refusals } : status;
+    const { identities, settings, stale, refusals } = status;
+    this.status = this.status ? { ...this.status, identities, settings, stale, refusals } : status;
   }
 
   /** One change after the other: each starts from what the last one stored. */

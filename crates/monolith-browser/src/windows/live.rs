@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use monolith_core::{GitProfileId, ProfileId};
+use monolith_core::GitProfileId;
 use serde_json::{Value, json};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -315,11 +315,6 @@ fn choices() -> EngineChoices {
 
 fn click() -> BrowserClick {
     BrowserClick::clicked("test")
-}
-
-/// No folder of an earlier version is expected.
-fn no_legacy(_: &ProfileId, _: &Path) -> data::Retention {
-    panic!("there is no old identity here")
 }
 
 impl Live {
@@ -989,7 +984,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     }
     // Keep A: nothing goes. Not kept: everything goes.
     let now = SystemTime::now();
-    let kept = data::sweep(&root, |_| data::Retention::Keep, no_legacy, now).unwrap();
+    let kept = data::sweep(&root, |_| data::Retention::Keep, now).unwrap();
     assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, 0));
     assert!(!files_with(&dir(&a), "live_marker").is_empty());
     assert!(data::wipe_within(&dir(&a), Duration::from_secs(5)));
@@ -1029,62 +1024,33 @@ fn second_engine_child() {
     live.stop();
 }
 
-/// What an earlier version kept for an AI account moves to a Git profile and is still readable
-/// there, cookies (encrypted with a key in the folder) and storage alike; no other profile sees
-/// any of it.
+/// "Stay signed in": after a restart of the app a kept profile has its cookies (encrypted with a
+/// key in its folder) and its storage, in the page and on the wire; nobody else sees any of it.
 #[test]
-fn kept_sign_ins_move_to_a_profile() {
+fn a_kept_profile_is_signed_in_after_a_restart() {
     need_runtime!();
     let _turn = turn();
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let server = Server::start(probe_pages());
     let url = server.url("localhost", "second.html");
-    // The folder of an earlier version: what that one wrote into it, this one's own does too (the
-    // runtime's profile folder has the same name), so one is made here and renamed.
+    let (kept, other) = (profile("kept1234"), profile("othr1234"));
     let live = Live::start(root, UrlPolicy::default());
-    let maker = profile("maker123");
-    let tab = live.open(maker.clone(), &url).id;
+    let tab = live.open(kept.clone(), &url).id;
     live.wait_loaded(tab, &url);
-    live.eval(tab, "(document.cookie = 'old_sign_in=KEPT-COOKIE-4711; path=/; max-age=86400', 1)");
+    live.eval(tab, "(document.cookie = 'sign_in=KEPT-COOKIE-4711; path=/; max-age=86400', 1)");
     live.eval(tab, "(localStorage.setItem('k', 'KEPT-STORAGE-4711'), 1)");
     live.engine.shutdown(&|_| Duration::from_secs(10));
     live.stop();
-    let (account, old) = (ProfileId::new("work1234"), root.join("acct-work1234"));
-    let made = data::identity_dir(root, &maker).unwrap();
-    assert!(made.join("EBWebView/WV2Profile_account/Network/Cookies").exists(), "the historic name");
-    assert!(wait_ended_dir(&made, &old), "the folder is free");
-    std::fs::write(old.join("sites.json"), b"[]").unwrap();
+    let report = data::sweep(root, |_| data::Retention::Keep, SystemTime::now()).unwrap();
+    assert_eq!((report.kept, report.failed), (1, 0));
 
-    // No identity has that folder, so nothing opens it; the start keeps it as the user chose.
-    assert_eq!(Identity::from_folder("acct-work1234"), None);
-    let report = data::sweep(root, |_| data::Retention::Wipe, |_, _| data::Retention::Keep, SystemTime::now()).unwrap();
-    assert_eq!((report.kept, report.removed, report.failed), (1, 0, 0));
-    assert_eq!(data::legacy_accounts(root).unwrap(), std::slice::from_ref(&account));
-
-    // The profile has a page open when the user moves it there: its browser ends and what it has
-    // goes, as the host does it; until then it stays, and can go on.
-    let (to, other) = (profile("prof1234"), profile("othr1234"));
-    let dir = data::identity_dir(root, &to).unwrap();
     let live = Live::start(root, UrlPolicy::default());
-    let tab = live.open(to.clone(), &url).id;
-    live.wait_loaded(tab, &url);
-    live.eval(tab, "(document.cookie = 'own=1; path=/; max-age=86400', 1)");
-    let begin = |within| data::LegacyMove::begin(root, &account, &to, within).unwrap();
-    assert!(begin(Duration::ZERO).make_room(Duration::ZERO).is_err(), "its browser runs");
-    assert!(old.exists(), "nothing has moved");
-    live.eval(tab, "(document.cookie = 'own=2; path=/; max-age=86400', 1)");
-    let mut moving = begin(Duration::from_secs(3));
-    live.engine.stop_identity(&to, Duration::ZERO).unwrap();
-    moving.make_room(Duration::from_secs(8)).expect("its files are free");
-    assert!(moving.finish(Duration::from_secs(3)).unwrap());
-    assert!(!old.exists() && dir.join("sites.json").exists());
-    // In the same run, beside others.
-    for (identity, signed_in) in [(&other, false), (&to, true), (&Identity::Private, false)] {
+    for (identity, signed_in) in [(&other, false), (&kept, true), (&Identity::Private, false)] {
         let tab = live.open(identity.clone(), &url).id;
         live.wait_loaded(tab, &url);
         let cookie = live.eval(tab, "document.cookie");
-        assert_eq!(cookie == json!("old_sign_in=KEPT-COOKIE-4711"), signed_in, "{identity:?}: {cookie}");
+        assert_eq!(cookie == json!("sign_in=KEPT-COOKIE-4711"), signed_in, "{identity:?}: {cookie}");
         let stored = live.eval(tab, "localStorage.getItem('k')");
         assert_eq!(stored == json!("KEPT-STORAGE-4711"), signed_in, "{identity:?}: {stored}");
         // And the server gets it.
@@ -1223,18 +1189,6 @@ fn stopping_an_identity_ends_what_is_being_opened() {
     live.stop();
 }
 
-/// Renames a folder as soon as the engine's ended processes let go of it.
-fn wait_ended_dir(from: &Path, to: &Path) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(10) {
-        if std::fs::rename(from, to).is_ok() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    false
-}
-
 /// C12: no environment of the pane uploads crash dumps. The option is set, read back from the
 /// object the environment is made from; it is the only such object; and each kind of identity
 /// starts with it and keeps its reports in its own folder. (Nothing is crashed to see it.)
@@ -1318,7 +1272,7 @@ fn the_browser_ends_with_a_crashed_app() {
     let a = profile("aaaa1111");
     let dir = data::identity_dir(tmp.path(), &a).unwrap();
     assert!(!files_with(&dir, "STORAGE-MARKER-4711").is_empty(), "control: the crash left data");
-    let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, no_legacy, SystemTime::now()).unwrap();
+    let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, SystemTime::now()).unwrap();
     assert_eq!((report.wiped, report.failed), (1, 0));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(tmp.path(), marker), Vec::<String>::new(), "{marker}");

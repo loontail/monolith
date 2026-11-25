@@ -249,6 +249,4 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_sites",
     "browser_site_forget",
     "browser_clear_data",
-    "browser_legacy_move",
-    "browser_legacy_delete",
 ];

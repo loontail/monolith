@@ -52,8 +52,7 @@ impl Identity {
         }
     }
 
-    /// The identity a folder name stands for (the start and exit sweeps). Folders of earlier
-    /// versions' identities stand for none ([`crate::data::legacy_account`]).
+    /// The identity a folder name stands for (the start and exit sweeps).
     pub fn from_folder(name: &str) -> Option<Identity> {
         match name {
             PRIVATE => Some(Identity::Private),
@@ -80,9 +79,7 @@ impl Identity {
     /// identities apart; a fixed name keeps the profile's id out of it.
     pub fn profile_name(&self) -> &'static str {
         match self {
-            // Historic: the runtime's folder is `WV2Profile_account`. Another name would leave
-            // the sign-ins moved from an earlier version's identity behind in it.
-            Identity::Git(_) => "account",
+            Identity::Git(_) => "git",
             Identity::Private => PRIVATE,
             Identity::LocalPages => LOCAL,
             Identity::LocalWeb(_) => "local-web",
@@ -195,31 +192,10 @@ mod tests {
         }
     }
 
-    /// The identities of earlier versions (one per AI account, and "clean") are none of these:
-    /// no folder of theirs opens, and none of these has such a folder.
-    #[test]
-    fn old_identities_are_not_identities() {
-        for old in ["clean", "acct-ab12cd34", "acct-default", "acct-", "acct-git-x"] {
-            assert_eq!(Identity::from_folder(old), None, "{old}");
-        }
-        for wire in [r#"{ "kind": "account", "id": "ab12cd34" }"#, r#"{ "kind": "clean" }"#] {
-            assert!(serde_json::from_str::<Identity>(wire).is_err(), "{wire}");
-        }
-        for identity in [profile("ab12cd34"), profile("clean"), Identity::Private, Identity::LocalPages] {
-            let folder = identity.folder().unwrap();
-            assert!(!folder.starts_with("acct-") && folder != "clean", "{folder}");
-        }
-        // What is moved from one stays readable: the runtime's profile folder has its name.
-        assert_eq!(profile("ab12cd34").profile_name(), "account");
-    }
-
     #[test]
     fn only_profiles_keep_data_and_only_when_chosen() {
         let keep = IdentityPrefs { keep_data: true };
         assert!(!IdentityPrefs::default().keep_data, "off by default (D4)");
-        // As earlier versions stored it, and an empty one.
-        let old: IdentityPrefs = serde_json::from_str(r#"{ "keepData": true, "keepAsked": true }"#).unwrap();
-        assert_eq!(old, keep);
         assert_eq!(serde_json::from_str::<IdentityPrefs>("{}").unwrap(), IdentityPrefs::default());
         assert_eq!(serde_json::to_value(keep).unwrap(), serde_json::json!({ "keepData": true }));
         assert!(keep.keeps(&profile("ab12cd34")));

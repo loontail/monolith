@@ -48,9 +48,6 @@ export interface BrowserPort {
   sites(identity: Identity): Promise<BrowserResult<SiteRule[]>>;
   forgetSite(identity: Identity, origin: string, feature: SiteFeature): Promise<BrowserResult<null>>;
   clearData(identity: Identity): Promise<BrowserResult<null>>;
-  /** What an earlier version kept for an AI account, to a Git profile. */
-  legacyMove(account: string, profile: string): Promise<BrowserResult<null>>;
-  legacyDelete(account: string): Promise<BrowserResult<null>>;
   /** The engine's events, in order; returns how to stop. */
   listen(on: (events: EngineEvent[], dropped: number) => void): () => void;
 }
@@ -86,8 +83,6 @@ export const ipcBrowser: BrowserPort = {
   sites: (identity) => run(() => commands.browserSites(identity)),
   forgetSite: (identity, origin, feature) => run(() => commands.browserSiteForget(identity, origin, feature)),
   clearData: (identity) => run(() => commands.browserClearData(identity)),
-  legacyMove: (account, profile) => run(() => commands.browserLegacyMove(account, profile)),
-  legacyDelete: (account) => run(() => commands.browserLegacyDelete(account)),
   listen(on) {
     const stop = events.browserChanged
       .listen((e) => on(e.payload.events, e.payload.dropped))
@@ -128,8 +123,6 @@ export const notConnectedBrowser: BrowserPort = {
   sites: refuse,
   forgetSite: refuse,
   clearData: refuse,
-  legacyMove: refuse,
-  legacyDelete: refuse,
   listen: () => () => {},
 };
 

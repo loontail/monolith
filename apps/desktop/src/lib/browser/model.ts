@@ -9,7 +9,6 @@ import type {
   DownloadInfo_Serialize,
   EngineEvent_Serialize,
   Identity,
-  LegacyIdentity_Serialize,
   Prompt_Serialize,
   Refused,
   SearchEngine,
@@ -23,7 +22,6 @@ export type EngineEvent = EngineEvent_Serialize;
 export type TabInfo = TabInfo_Serialize;
 export type Prompt = Prompt_Serialize;
 export type DownloadInfo = DownloadInfo_Serialize;
-export type LegacyIdentity = LegacyIdentity_Serialize;
 export type { Identity, SearchEngine };
 
 /** The same identity means the same key. */
@@ -239,8 +237,6 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   browserDownload: 'browser.error.download',
   browserNotCleared: 'browser.error.notCleared',
   gitProfileGone: 'browser.error.gitProfileGone',
-  identityHasData: 'browser.error.identityHasData',
-  noLegacy: 'browser.error.noLegacy',
   tabLimit: 'browser.error.tabLimit',
   noTab: 'browser.error.noTab',
   fileGone: 'browser.error.fileGone',

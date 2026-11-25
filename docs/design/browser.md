@@ -19,7 +19,7 @@ New events of this area are documented here, not in `chat-structured.md` §2.
 | Local pages | `src/local.rs` | host, CSP, reports, start script, web hosts |
 | Identities, data | `src/identity.rs`, `src/data.rs` | folders, wiping |
 | Proofs | `src/grant.rs` | `EnvironmentCleared`, `BrowserClick` |
-| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `identities`, `folders`, `choices`, `pane`, `files`, `events`) | guard, ports, managed policy, identities and what earlier versions left, who uses a folder, retention, settings, IPC, local files, events |
+| Host | `apps/desktop/src-tauri/src/browser/` (`mod`, `identities`, `folders`, `choices`, `pane`, `files`, `events`) | guard, ports, managed policy, identities, who uses a folder, retention, settings, IPC, local files, events |
 | UI | `apps/desktop/src/lib/browser/` (`port`, `profiles`, `model`, `store`, `pane`), `components/browser/` | the pane; the UI talks to the port, the Git profiles and the capability flags only |
 
 ## Start
@@ -47,40 +47,21 @@ Whose sign-ins a tab uses: a Git profile's, or none (Private). An AI account is 
 | `{kind:"localPages"}` | `local` | InPrivate, offline; never offered, opened by `browser_open_file` only |
 | `{kind:"localWeb", id}` | `local-web-<1..12>` | InPrivate; one local page with web access each ("Load from the web"); never offered |
 
-- **The Git profiles** are asked for through one port: `BrowserProfiles::list()` in the host (ids in the order of Settings; `Err`: not known now) and `lib/browser/profiles.svelte.ts` in the UI (labels, the profile of a project, the only profile with a host connected). Until the Git profile store exists (git-profiles.md GP-1, GP-3) there are none on either side and only Private is offered; `NoProfiles` answers "not known", so that such a build leaves the folders alone which one with profiles made on the same data. `browser_status.identities` is the list, then Private. An id that is not listed is `gitProfileGone`.
+- **The Git profiles** are asked for through one port: `BrowserProfiles::list()` in the host (ids in the order of Settings; `Err`: not known now) and `lib/browser/profiles.svelte.ts` in the UI (labels, the profile of a project, the only profile with a host connected). Until the Git profile store exists (git-profiles.md GP-1, GP-3) there are none on either side and only Private is offered; `NoProfiles` answers "not known", so the profiles' folders are left alone. `browser_status.identities` is the list, then Private. An id that is not listed is `gitProfileGone`.
 - **A removed profile:** `BrowserState::retire(id)` closes its tabs, ends its browser and deletes its folder (the runtime's components too) and its choice. The caller has taken it off the list first. What cannot be deleted then goes with the exit or the next start, because an unlisted profile's folder is removed there (`Retention::Remove`).
 - **A new tab** uses the first of: for a link, the only profile with the link's host connected; the profile of the project in view; the identity used last in this run; the first profile; Private. A popup keeps its opener's. A removed profile's page opens as nothing else by itself.
 - **Crash dumps** are never uploaded (the engine's default is to send them; C12): every environment is made with custom crash reporting, so they stay in the identity's folder, at most a week and 32 MiB, and go with its data.
 - Each identity has its own folder, environment and process tree. With one tab: 6 processes, 177-188 MB private, about 21 MB of components on disk (local pages: none).
 - "Stay signed in" is `IdentityPrefs.keepData`, off by default, stored as the setting `browser.identity.<folder>`; changing it takes a `BrowserClick`, and nothing asks about it. A removed profile keeps nothing. Without the database, or while the profiles cannot be listed, the choice is unknown and the profiles' folders are left alone.
 - **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. Private's are gone with its last tab, like its cookies (the engine does it where the tab closes). Nothing of a page is in the database.
-- **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. Before it deletes it notes itself (`browser.clear.<folder>`): what is still held, or what the app's end cuts off, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. The note goes when nothing is left.
+- **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. Before it deletes it notes itself (`browser.clear.<folder>`): what is still held, or what the app's end cuts off, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. Whichever of them finds nothing left drops the note (the start leaves that to the next open); until then the cleared site answers are not read either.
 - The pane's settings are `browser.settings`: SmartScreen (off), component downloads (on), the search engine (`ask`). The first two apply when an identity's environment starts; SmartScreen also goes off in open pages, from their next navigation on (`set_choices`), and in what is being opened: the engine keeps the choices as last given and reads them when a tab is there, a window a page opens included. While an open page keeps another choice, `browser_status.stale` says so. For local pages both are always off.
 - **Wiping** deletes everything in the folder except the runtime's components (`data::COMPONENTS`). A name the list does not know is deleted. Links are removed, never followed.
-- **Exit.** The window's close (or the app's exit) closes the tabs, gives kept identities up to 3 s to write, ends the others at once, then does with each folder what is right by then. What is still held, or still being cleared or moved, is left to the next start.
+- **Exit.** The window's close (or the app's exit) closes the tabs, gives kept identities up to 3 s to write, ends the others at once, then does with each folder what is right by then. What is still held, or still being cleared, is left to the next start.
 
 ### One at a time
 
-Clearing, removing, moving and deleting each end a browser and then delete "until it is gone", so two at once would take what the other has just put there. Each has the identity's folder alone (`folders.rs`) from its checks to its last step; a tab that opens, the site answers and the choice to stay signed in use it together and wait for that. Another identity's folder is never waited for, and the exit waits for none longer than 2 s. `stop_identity` ends what is still being opened too: its environment, its controllers (they close as soon as they are there) and the browser that comes with them; until then the folder's claim stays.
-
-### What earlier versions left
-
-They had one identity per AI account (`acct-<account id>`) and a clean one (`clean`). Nothing maps an account to a Git profile, so their data is never mixed into one by itself (redesign decision B3). In the start's sweep, before any tab opens:
-
-| Left | Becomes |
-|---|---|
-| `clean` | deleted, with `browser.identity.clean` |
-| `acct-<id>` that was not kept (no row, or `keepData` false), or that holds nothing but the runtime's components (it was cleared) | deleted whole, with its row |
-| `acct-<id>` with `keepData` true | stays as a *legacy identity*: never opened, never offered, crash reports pruned; in `browser_status.legacy` with the account's label (none: the account was removed) |
-| a row without a folder, a folder that is a link | the row goes; the link is removed, not followed |
-| `moving-acct-<id>`: a move was cut off by the app's end | the account's old identity, under this name |
-| `aside-git-<id>`: what a profile had before a move | deleted |
-| `browser.settings` of that form | rewritten: the search address becomes the engine with exactly this address, else `ask`; SmartScreen and the component downloads stay |
-| no database | `clean` goes, the rest is left alone |
-
-- **Move** (`browser_legacy_move`, the user's click): refused while the profile keeps data of its own (`identityHasData`; `browser_status.identities[].hasData` says which do). Each step is a rename, and each failure puts back what was done: (1) the old folder takes the name `moving-acct-<id>`, which proves that nothing holds a file in it (`browserFolderInUse` otherwise, and no page has closed); (2) the profile's tabs close and its browser ends; (3) its folder is set aside (`aside-git-<id>`); (4) the profile is still listed (`gitProfileGone` otherwise); (5) "Stay signed in" is stored, so that what is moved is kept from its first moment on; (6) the old folder becomes `git-<id>`; (7) the account's row and what was set aside go. Cut off anywhere, the old identity is still the account's and the start deletes only what the profile had. The cookies stay readable because the key is in the folder and the runtime's profile folder keeps its name (`WV2Profile_account`, so `Identity::profile_name` must stay `account`).
-- **Delete** (`browser_legacy_delete`, the user's click): the row first, so that what is still held goes with the next start.
-- Settings › Browser shows them as "From an AI account" while there are any. "Move to" is a menu, never a control whose value changes with a key; the question before it says whose pages close and what goes. One move or deletion runs at a time; its row says so, and the profile's own switch and "Clear data" wait.
+Clearing an identity and removing its profile end a browser and then delete "until it is gone": a page that opened in between would lose what it has just written. Each has the identity's folder alone (`folders.rs`) from its checks to its last step; a tab that opens, the site answers and the choice to stay signed in use it together and wait for that. Another identity's folder is never waited for, and the exit waits for none longer than 2 s. `stop_identity` ends what is still being opened too: its environment, its controllers (they close as soon as they are there) and the browser that comes with them; until then the folder's claim stays.
 
 ## URL policy
 
@@ -191,9 +172,9 @@ Chords the app keeps while a page has the focus are `app_chords()` (a test compa
 
 `browser_status`, `browser_open(identity, address?)`, `browser_open_file(root, path)`, `browser_close(tab)`, `browser_navigate(tab, address)`, `browser_history(tab, back|forward|reload|stop)`, `browser_place(rect?, active?)`, `browser_focus(tab?)` (null: the app's own UI), `browser_capture(tab)`, `browser_suspend(tab, suspended)`, `browser_dev_tools(tab)`, `browser_download_cancel(id)`, `browser_download_show(id)` (shows it in its folder, never opens it), `browser_sites(identity)`.
 
-With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_set_prefs`, `browser_site_forget`, `browser_clear_data`, `browser_legacy_move(account, profile)`, `browser_legacy_delete(account)`.
+With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_set_prefs`, `browser_site_forget`, `browser_clear_data`.
 
-Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `gitProfileGone`, `noLegacy`, `identityHasData`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
+Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
 
 ## MCP route
 
@@ -210,7 +191,7 @@ A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift
 - **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another identity or account.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first.
 - **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/tabs.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
-- **Settings › Browser:** the search engine, SmartScreen, component downloads, per identity "Stay signed in", the sites' answers with Forget and Clear data, and what earlier versions kept for AI accounts.
+- **Settings › Browser:** the search engine, SmartScreen, component downloads, per identity "Stay signed in", the sites' answers with Forget, and Clear data after a question; while it runs its row waits.
 
 The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
 

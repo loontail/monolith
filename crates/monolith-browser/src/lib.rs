@@ -12,7 +12,7 @@
 //! | [`guard`] | the request filter and the resolver rules made from the policy |
 //! | [`approvals`] | site approvals for agents, in every permission mode |
 //! | [`local`] | local pages: own host, CSP, offline |
-//! | [`data`] | the data folders: wiped at exit and after a crash unless kept; what earlier versions left |
+//! | [`data`] | the data folders: wiped at exit and after a crash unless kept |
 //! | [`prompts`] | what pages ask the user, the answers, downloads |
 //! | [`sites`] | what the user allowed a site to use, per identity |
 //! | [`grant`] | proofs: the user's click, the start guard |

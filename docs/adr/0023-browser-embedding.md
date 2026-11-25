@@ -9,18 +9,18 @@ decision-makers: lead agent (option C and the points listed in "Accepted before 
 
 ## Amended 2026-11-25: identities by Git profile
 
-W4-08a gave every Monolith account (an AI account) a browser identity, plus a "clean" one. The user's reference for the redesign answers "whose sign-ins does a page use?" with the Git profile: the sign-ins a page needs (a code host, a tracker, a staging system) follow who commits and pushes, not which AI account a chat runs on. Design: [redesign/browser.md](../design/redesign/browser.md) B2, B3, 6.1, 6.2.
+W4-08a gave every Monolith account (an AI account) a browser identity, plus a "clean" one. The user's reference for the redesign answers "whose sign-ins does a page use?" with the Git profile: the sign-ins a page needs (a code host, a tracker, a staging system) follow who commits and pushes, not which AI account a chat runs on. Design: [redesign/browser.md](../design/redesign/browser.md) B2, 6.1, 6.2.
 
 What changed:
 
 * **An identity is a Git profile or Private.** Wire form `{kind:"git", id}` and `{kind:"private"}`, folders `git-<id>` and `private`. The pane asks one narrow port which profiles there are (`BrowserProfiles::list`); a profile that is not listed opens nothing. Private is InPrivate, one session for all its tabs.
 * **A removed profile** ends in the pane too (`BrowserState::retire`): its tabs, its processes, its folder and its choice go. What is held goes with the exit or the next start.
-* **Nothing is mixed silently.** No rule maps an AI account to a Git profile. The start deletes the clean identity and what was not kept of an account; what the user had chosen to keep stays, opens nothing and is not offered, until the user moves it to a profile that keeps nothing itself, or deletes it. Each takes a `BrowserClick`, after a question that says what goes. A build that does not know the Git profiles leaves their folders alone.
-* **All or nothing, one at a time.** A move is a chain of renames that proves first that the old folder can go, deletes nothing before it is done, and is undone or found again wherever it stops, the app's end included. Whatever clears, removes, moves or deletes a folder has it alone from its checks to its last step (`folders.rs`), and ending an identity's browser also ends what is still being opened. A clear that could not delete everything is finished later, also for an identity that stays signed in.
+* **No migration** (the user's decision of 2026-11-25, redesign plan R20). What the AI-account identities had is not read, listed, moved or deleted: their folders and rows mean nothing any more.
+* **One at a time.** Whatever clears or removes a folder has it alone from its checks to its last step (`folders.rs`), and ending an identity's browser also ends what is still being opened. A clear that could not delete everything is finished later, also for an identity that stays signed in.
 * **Gone:** the "Keep cookies?" and SmartScreen questions ("Stay signed in" and SmartScreen are switches in Settings › Browser, off), Do Not Track, site icons, links in the pane by default, a search address of one's own, "Delete identity" (a profile is removed where it was made).
 * **Search** is one of three engines by name, or "Ask": words go nowhere before the user picked one, and no address of an engine crosses IPC.
 
-Alternatives considered: keep the accounts and add profiles (two lists of identities in one menu, and a page signed in twice); map each account to the profile of its projects (a guess about sign-ins, and one account works in several projects); start empty (signs the user out of everything they chose to keep).
+Alternatives considered: keep the accounts and add profiles (two lists of identities in one menu, and a page signed in twice); map each account to the profile of its projects (a guess about sign-ins, and one account works in several projects).
 
 The sections below describe the decision as amended.
 
@@ -63,9 +63,8 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 
 ### Identities and data
 
-* One identity per Git profile, one Private, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep identities apart even if an agent tool had a hole; "clear after a crash", "remove" and "move" are folder operations. The price is measured in "Consequences".
+* One identity per Git profile, one Private, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep identities apart even if an agent tool had a hole; "clear after a crash" and "remove" are folder operations. The price is measured in "Consequences".
 * Private and local pages are InPrivate. A Git profile's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to stay signed in (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
-* The runtime's profile name inside a Git profile's environment stays `account`: the folder it names holds the moved sign-ins, and their key is in the same identity folder, so a rename keeps them readable (live test).
 
 ### What loads
 
@@ -107,12 +106,11 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 * Neutral: the runtime's own services (component downloads) stay on unless the user turns them off (Settings › Browser), and are off for local pages.
 * Bad, because a local page with web access is one more process tree, and loads nothing behind a system proxy (the resolver rules stop the proxy's address).
 * Good, because one person's work and private sign-ins stay apart whatever AI account a chat uses, and removing a Git profile leaves nothing of it in the browser.
-* Bad, because sign-ins of an earlier version have to be moved by hand, once; until then they wait unused.
 
 ### Confirmation
 
 * `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
-* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, removed profiles, what earlier versions left and its move, and source scans (one guard proof, one environment, the commands that make a click).
+* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, removed profiles, what a clear left, and source scans (one guard proof, one environment, the commands that make a click).
 * `apps/desktop/src/lib/browser/*.test.ts` (W4-08b, BR-1): no page before a click, answers, whose sign-ins a new tab uses, nothing sent before an engine is picked, storage, C5.
 * Real-app checks in docs/reports/w4-08a.md, w4-08b.md and br-1.md. R1-R8 of S8 before W5-01.
 

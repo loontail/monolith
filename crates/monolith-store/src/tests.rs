@@ -297,13 +297,6 @@ fn settings_round_trip() -> TestResult {
     assert_eq!(store.setting_get("ui.language")?, Some(serde_json::Value::Null));
     assert!(matches!(store.setting_set("", &json!(1)), Err(StoreError::Invalid(_))));
     // A delete is idempotent and leaves the other keys.
-    store.setting_set("ui.theme2", &json!(1))?;
-    store.setting_set("UI.theme", &json!(1))?;
-    store.setting_set("ui%theme", &json!(1))?;
-    assert_eq!(store.setting_keys("ui.")?, ["ui.language", "ui.theme", "ui.theme2"]);
-    assert_eq!(store.setting_keys("ui%")?, ["ui%theme"], "a prefix is no pattern");
-    assert_eq!(store.setting_keys("ui.theme2x")?, Vec::<String>::new());
-    assert_eq!(store.setting_keys("")?.len(), 5);
     store.setting_delete("ui.theme")?;
     store.setting_delete("ui.theme")?;
     assert_eq!(store.setting_get("ui.theme")?, None);

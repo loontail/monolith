@@ -12,10 +12,10 @@
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
 //!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
 //!   choice is not known and the Git profiles' folders are left alone (`identities`). Whatever
-//!   deletes or moves a folder has it alone (`folders`).
-//! - **The user's clicks.** Answering a page, changing a choice, clearing, "Load from the web" and
-//!   what becomes of an old identity take a `BrowserClick`, made in the command that bears its
-//!   name (`choices`, `identities`, `pane`).
+//!   deletes a folder has it alone (`folders`).
+//! - **The user's clicks.** Answering a page, changing a choice, clearing and "Load from the web"
+//!   take a `BrowserClick`, made in the command that bears its name (`choices`, `identities`,
+//!   `pane`).
 //! - **Logs** carry tab ids, identity keys and reason codes, never an address or a title.
 
 pub mod choices;
@@ -47,7 +47,7 @@ use tauri_specta::Event as _;
 
 pub use choices::BrowserSettings;
 pub use events::BrowserChanged;
-pub use identities::{BrowserProfiles, IdentityView, LegacyIdentity, NoProfiles};
+pub use identities::{BrowserProfiles, IdentityView, NoProfiles};
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 use crate::store::StoreHandle;
@@ -61,17 +61,15 @@ const EXIT_GRACE: Duration = Duration::from_secs(3);
 /// ended, a scanner, a backup).
 #[derive(Clone, Copy, Debug)]
 struct Waits {
-    /// When the user clears, moves or removes an identity: for the files of its ended browser.
+    /// When the user clears an identity or removes its profile: for the files of its ended browser.
     clear: Duration,
-    /// For any other step of a move.
-    step: Duration,
     /// At the exit, and before a tab opens on what a clear left.
     exit: Duration,
 }
 
 impl Default for Waits {
     fn default() -> Waits {
-        Waits { clear: Duration::from_secs(8), step: Duration::from_secs(3), exit: Duration::from_secs(2) }
+        Waits { clear: Duration::from_secs(8), exit: Duration::from_secs(2) }
     }
 }
 
@@ -182,8 +180,7 @@ impl BrowserState {
         }
     }
 
-    /// At startup: empties what a crash left and clears up after earlier versions, on a thread of
-    /// its own.
+    /// At startup: empties what a crash left, on a thread of its own.
     pub fn startup(self: &Arc<Self>) {
         let state = Arc::clone(self);
         let spawned = std::thread::Builder::new().name("browser-sweep".into()).spawn(move || state.sweep_once());
@@ -198,25 +195,18 @@ impl BrowserState {
             return;
         }
         *swept = true;
-        let legacy = |account: &ProfileId, dir: &Path| self.legacy_retention(account, dir);
-        match data::sweep(&self.root, self.retention(), legacy, SystemTime::now()) {
-            Ok(report) => {
-                if report != data::SweepReport::default() {
-                    tracing::info!(
-                        wiped = report.wiped,
-                        removed = report.removed,
-                        kept = report.kept,
-                        skipped = report.skipped,
-                        failed = report.failed,
-                        "browser: swept the identities' folders"
-                    );
-                }
-                self.drop_old_choices();
-                self.drop_done_clears();
-            }
+        match data::sweep(&self.root, self.retention(), SystemTime::now()) {
+            Ok(report) if report == data::SweepReport::default() => {}
+            Ok(report) => tracing::info!(
+                wiped = report.wiped,
+                removed = report.removed,
+                kept = report.kept,
+                skipped = report.skipped,
+                failed = report.failed,
+                "browser: swept the identities' folders"
+            ),
             Err(e) => tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
         }
-        self.migrate_settings();
     }
 
     /// The engine, when it was started.
@@ -289,7 +279,7 @@ impl BrowserState {
     }
 
     /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. What
-    /// is still held, or still being moved or cleared, is left to the next start.
+    /// is still held, or still being cleared, is left to the next start.
     pub fn shutdown(&self) {
         self.events.close();
         let Some(engine) = self.running() else { return };
@@ -301,15 +291,15 @@ impl BrowserState {
         let until = Instant::now() + self.waits.exit;
         for identity in engine.started() {
             let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
-            let free = self.folders.alone_within(&[&identity.key()], until.saturating_duration_since(Instant::now()));
+            let free = self.folders.alone_within(&identity.key(), until.saturating_duration_since(Instant::now()));
             if free.is_none() || !self.leave(&identity, &dir) {
                 tracing::warn!(identity = %identity.key(), "browser: the next start looks after its data");
             }
         }
     }
 
-    /// What becomes of an identity's data when the app exits, as things are now: it may have been
-    /// moved, or kept, while the browser ended. `false`: not all of it could be deleted.
+    /// What becomes of an identity's data when the app exits, as things are now: the choice may
+    /// have changed while the browser ended. `false`: not all of it could be deleted.
     fn leave(&self, identity: &Identity, dir: &Path) -> bool {
         match (self.retention())(identity) {
             Retention::Keep | Retention::Unknown => {
@@ -432,8 +422,6 @@ pub struct BrowserStatus {
     pub refusals: Vec<String>,
     /// One per Git profile, then Private.
     pub identities: Vec<IdentityView>,
-    /// What earlier versions kept for AI accounts and the user has not decided about.
-    pub legacy: Vec<LegacyIdentity>,
     pub tabs: Vec<TabInfo>,
     /// What pages ask and nobody answered yet.
     pub prompts: Vec<Prompt>,
@@ -482,7 +470,6 @@ pub async fn browser_status(
             capabilities: monolith_browser::platform_capabilities(),
             refusals: (browser.guard)().err().unwrap_or_default(),
             identities: browser.identity_views(&tabs),
-            legacy: browser.legacy(),
             tabs,
             prompts,
             downloads,

@@ -391,9 +391,6 @@ pub enum SearchEngine {
 }
 
 impl SearchEngine {
-    /// The engines that are offered.
-    pub const ENGINES: [SearchEngine; 3] = [SearchEngine::DuckDuckGo, SearchEngine::Google, SearchEngine::Bing];
-
     /// Its address, with `%s` for the words.
     pub fn template(self) -> Option<&'static str> {
         match self {
@@ -402,11 +399,6 @@ impl SearchEngine {
             SearchEngine::Google => Some("https://www.google.com/search?q=%s"),
             SearchEngine::Bing => Some("https://www.bing.com/search?q=%s"),
         }
-    }
-
-    /// The engine an earlier version stored as its address; any other address asks.
-    pub fn of_template(address: &str) -> SearchEngine {
-        Self::ENGINES.into_iter().find(|e| e.template() == Some(address)).unwrap_or_default()
     }
 }
 
@@ -870,16 +862,12 @@ mod tests {
 
     #[test]
     fn search_engines_have_fixed_addresses() {
-        for engine in SearchEngine::ENGINES {
+        for engine in [SearchEngine::DuckDuckGo, SearchEngine::Google, SearchEngine::Bing] {
             let template = engine.template().unwrap();
             assert_eq!(check_search(template), Ok(()), "{engine:?}");
-            assert_eq!(SearchEngine::of_template(template), engine, "as an earlier version stored it");
         }
         assert_eq!(SearchEngine::default(), SearchEngine::Ask);
         assert_eq!(SearchEngine::Ask.template(), None);
-        for other in ["", "https://search.example/?q=%s", "duckduckgo", "https://duckduckgo.com/?q=%s&x"] {
-            assert_eq!(SearchEngine::of_template(other), SearchEngine::Ask, "{other:?}");
-        }
         for (engine, name) in [
             (SearchEngine::Ask, "ask"),
             (SearchEngine::DuckDuckGo, "duckduckgo"),

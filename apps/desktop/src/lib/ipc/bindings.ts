@@ -956,14 +956,6 @@ export const commands = {
 	 *  cache and the sites' answers go.
 	 */
 	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
-	/**
-	 *  Moves what an earlier version kept for an AI account to a Git profile (its sign-ins, storage
-	 *  and site answers). The profile's tabs close and what it has itself goes; a profile that keeps
-	 *  sign-ins of its own refuses (`identityHasData`).
-	 */
-	browserLegacyMove: (account: ProfileId, profile: GitProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_legacy_move", { account, profile }, options)),
-	/**  Deletes what an earlier version kept for an AI account. */
-	browserLegacyDelete: (account: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_legacy_delete", { account }, options)),
 };
 
 /** Events */
@@ -1400,8 +1392,6 @@ export type BrowserStatus_Deserialize = {
 	refusals: string[],
 	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
-	/**  What earlier versions kept for AI accounts and the user has not decided about. */
-	legacy: LegacyIdentity_Deserialize[],
 	tabs: TabInfo_Deserialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Deserialize[],
@@ -1425,8 +1415,6 @@ export type BrowserStatus_Serialize = {
 	refusals: string[],
 	/**  One per Git profile, then Private. */
 	identities: IdentityView[],
-	/**  What earlier versions kept for AI accounts and the user has not decided about. */
-	legacy: LegacyIdentity_Serialize[],
 	tabs: TabInfo_Serialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Serialize[],
@@ -3175,8 +3163,6 @@ export type IdentityView = {
 	inPrivate: boolean,
 	/**  "Stay signed in". */
 	keepData: boolean,
-	/**  It stays signed in and holds something: nothing is moved over that. */
-	hasData: boolean,
 	/**  Its browser runs. */
 	running: boolean,
 };
@@ -3459,32 +3445,6 @@ export type LaunchSource =
 "installed" | 
 /**  A program and arguments the user entered. */
 "custom";
-
-/**
- *  What an earlier version kept for an AI account: never opened, until the user moves it to a
- *  Git profile or deletes it.
- */
-export type LegacyIdentity = LegacyIdentity_Serialize | LegacyIdentity_Deserialize;
-
-/**
- *  What an earlier version kept for an AI account: never opened, until the user moves it to a
- *  Git profile or deletes it.
- */
-export type LegacyIdentity_Deserialize = {
-	account: ProfileId,
-	/**  `None`: the account was removed. */
-	label?: string | null,
-};
-
-/**
- *  What an earlier version kept for an AI account: never opened, until the user moves it to a
- *  Git profile or deletes it.
- */
-export type LegacyIdentity_Serialize = {
-	account: ProfileId,
-	/**  `None`: the account was removed. */
-	label: string | null,
-};
 
 /**  One change the user asks for (a click). Each becomes exactly one CLI command. */
 export type LibraryAction = LibraryAction_Serialize | LibraryAction_Deserialize;

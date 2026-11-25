@@ -411,8 +411,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
-            crate::browser::identities::browser_legacy_move,
-            crate::browser::identities::browser_legacy_delete,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
