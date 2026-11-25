@@ -192,7 +192,7 @@ export class PaneController {
         if (same(next, this.#sent)) continue;
         this.#sent = next;
         this.#shown(next.tab);
-        const r = await browserPort().place(next.rect, next.tab);
+        const r = await browserPort().place(next.rect, next.tab, []);
         // The tab is gone, or the call failed: ask again with the next change.
         if (r.status === 'error') this.#sent = HIDDEN;
       } while (this.#again);

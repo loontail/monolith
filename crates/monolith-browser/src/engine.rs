@@ -21,6 +21,7 @@ use crate::local::LocalSite;
 use crate::policy::{BlockReason, ManagedBrowser, UrlPolicy};
 use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 use crate::sites::SiteBook;
+use crate::zoom::ZoomBook;
 
 /// The most tabs an engine keeps, popups included (browser.md §2.3).
 pub const MAX_TABS: usize = 12;
@@ -64,6 +65,16 @@ pub struct EngineCapabilities {
     pub smart_screen: bool,
     /// The runtime's own downloads (certificate and filter lists) can be turned off.
     pub runtime_services: bool,
+    /// Find in page.
+    pub find: bool,
+    /// Zoom, per site and identity.
+    pub zoom: bool,
+    /// Holes in the pane: what the host draws there is seen over a live page.
+    pub cutouts: bool,
+    /// The engine's own context menu, with what a page may offer.
+    pub context_menu: bool,
+    /// The servers on this machine can be listed ([`crate::listeners`]).
+    pub local_servers: bool,
     /// Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
     /// on session-local sites, an isolated script world.
     pub trusted_input: bool,
@@ -162,6 +173,8 @@ pub struct EngineConfig {
     pub chords: SharedChords,
     /// The user's remembered answers to sites ("Always allow", "Never").
     pub sites: SiteBook,
+    /// How large the pages of each site are shown.
+    pub zooms: ZoomBook,
     /// Where downloads go; without it every download is refused.
     pub downloads: Option<PathBuf>,
 }
@@ -295,7 +308,80 @@ impl PixelRect {
         let (x1, y1) = (px(css[0] + css[2]).clamp(0, max_x), px(css[1] + css[3]).clamp(0, max_y));
         (x1 > x0 && y1 > y0).then_some(PixelRect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 })
     }
+
+    fn touches(self, other: PixelRect) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
+    }
 }
+
+/// The most holes the pane has at once.
+pub const MAX_HOLES: usize = 8;
+
+/// A rectangle the pane leaves out, so that what the host draws there is seen and gets the mouse:
+/// in the main window's client area, in physical pixels. It may go past the pane's edges.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PixelHole {
+    pub rect: PixelRect,
+    /// Of its corners.
+    pub radius: i32,
+}
+
+impl PixelHole {
+    /// A CSS-pixel rectangle at a scale factor, rounded outwards, so that nothing of the page
+    /// shows at the edge of what is drawn there. `None` for one that takes nothing of `pane`.
+    pub fn from_css(css: [f64; 4], radius: f64, scale: f64, pane: PixelRect) -> Option<PixelHole> {
+        let finite = css.iter().chain([&radius]).all(|v| v.is_finite());
+        if !finite || css[2] <= 0.0 || css[3] <= 0.0 || !(0.1..=10.0).contains(&scale) {
+            return None;
+        }
+        let px = |v: f64| v.clamp(-MAX_PIXELS, MAX_PIXELS) as i32;
+        let (x0, y0) = (px((css[0] * scale).floor()), px((css[1] * scale).floor()));
+        let (x1, y1) = (px(((css[0] + css[2]) * scale).ceil()), px(((css[1] + css[3]) * scale).ceil()));
+        let rect = PixelRect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        // Corners never meet.
+        let most = rect.width.min(rect.height) / 2;
+        let radius = px((radius * scale).round()).clamp(0, most);
+        rect.touches(pane).then_some(PixelHole { rect, radius })
+    }
+}
+
+/// Which colours a page that has both is asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ColorScheme {
+    /// As the system has it.
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+/// The longest text that is looked for in a page.
+pub const MAX_FIND: usize = 256;
+
+/// Find in page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FindRequest {
+    /// Looks for `text` and goes to the first match (an empty one ends the search).
+    Start {
+        text: String,
+    },
+    Next,
+    Previous,
+    /// Nothing is marked any more.
+    Stop,
+}
+
+/// The smallest and the largest zoom, in percent.
+pub const ZOOM: std::ops::RangeInclusive<u16> = 25..=500;
+/// A page nobody zoomed.
+pub const NO_ZOOM: u16 = 100;
 
 /// A key chord the host keeps (`key` is a Windows virtual-key code).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -343,6 +429,10 @@ pub struct TabInfo {
     pub error: Option<LoadError>,
     /// Its page process died; a reload starts it again.
     pub crashed: bool,
+    /// In percent.
+    pub zoom: u16,
+    /// Something of a page has arrived: from then on its window shows where it is placed.
+    pub ready: bool,
 }
 
 /// Why a tab closed.
@@ -377,6 +467,12 @@ pub enum Refused {
     Notification,
     ScreenCapture,
     SaveAs,
+    Sensors,
+    FileAccess,
+    LocalFonts,
+    Midi,
+    WindowPlacement,
+    Autoplay,
 }
 
 /// What the engine tells its host.
@@ -414,6 +510,17 @@ pub enum EngineEvent {
     Focused {
         tab: TabId,
     },
+    /// The page lost the keyboard focus.
+    Blurred {
+        tab: TabId,
+    },
+    /// What a search in the page found: `count` matches, the `active` one marked (1 is the first;
+    /// 0: none).
+    Find {
+        tab: TabId,
+        active: u32,
+        count: u32,
+    },
     /// A page asks the user ([`BrowserEngine::answer`]).
     Prompt {
         prompt: Prompt,
@@ -446,7 +553,9 @@ impl EngineEvent {
             | EngineEvent::FocusLeaves { tab, .. }
             | EngineEvent::PromptGone { tab, .. }
             | EngineEvent::Link { tab, .. }
-            | EngineEvent::Focused { tab } => *tab,
+            | EngineEvent::Find { tab, .. }
+            | EngineEvent::Focused { tab }
+            | EngineEvent::Blurred { tab } => *tab,
         }
     }
 }
@@ -469,10 +578,11 @@ pub trait BrowserEngine: Send + Sync {
 
     fn history(&self, tab: TabId, action: HistoryAction) -> EngineResult<()>;
 
-    /// Puts the pane at `rect` and shows `active` there (a suspended tab starts again); `None`
-    /// for either hides the pane. A hidden tab hides only its window, so it keeps rendering
+    /// Puts the pane at `rect`, without `holes`, and shows `active` there (a suspended tab starts
+    /// again); `None` for either hides the pane. A tab shows once something of its page has
+    /// arrived ([`TabInfo::ready`]). A hidden tab hides only its window, so it keeps rendering
     /// (spike-s8 5.2, 5.3).
-    fn place(&self, rect: Option<PixelRect>, active: Option<TabId>) -> EngineResult<()>;
+    fn place(&self, rect: Option<PixelRect>, active: Option<TabId>, holes: &[PixelHole]) -> EngineResult<()>;
 
     /// The main window moved.
     fn window_moved(&self);
@@ -486,6 +596,17 @@ pub trait BrowserEngine: Send + Sync {
 
     /// Replaces the chords the host keeps ([`EngineConfig::chords`]), in open tabs too.
     fn set_chords(&self, chords: Vec<Chord>);
+
+    /// Looks for a text in the page; what it found comes as [`EngineEvent::Find`]. A search ends
+    /// with its document.
+    fn find(&self, tab: TabId, request: FindRequest) -> EngineResult<()>;
+
+    /// Zooms a tab's page, and every other page of its site in the same identity, the next ones
+    /// too ([`ZoomBook`]). Returns what it is now, within [`ZOOM`].
+    fn zoom(&self, tab: TabId, percent: u16) -> EngineResult<u16>;
+
+    /// The colours pages are asked for, and those of the engine's own menus.
+    fn set_color_scheme(&self, scheme: ColorScheme);
 
     /// Frees a hidden tab's resources (its page is paused), and starts it again. The tab on
     /// screen is never suspended.
@@ -573,6 +694,34 @@ mod tests {
     }
 
     #[test]
+    fn holes_are_rounded_outwards() {
+        let pane = PixelRect { x: 600, y: 90, width: 1200, height: 1050 };
+        let hole = |css, radius| PixelHole::from_css(css, radius, 1.5, pane);
+        // The site popover of the pictures, at 150 %.
+        assert_eq!(
+            hole([700.5, 60.25, 330.0, 185.0], 12.0),
+            Some(PixelHole { rect: PixelRect { x: 1050, y: 90, width: 496, height: 278 }, radius: 18 })
+        );
+        // Past the pane's edges it stays what it is: its corners are where they are drawn.
+        let over = hole([390.0, 50.0, 30.0, 30.0], 12.0).unwrap();
+        assert_eq!(over.rect, PixelRect { x: 585, y: 75, width: 45, height: 45 });
+        // Nothing of the pane.
+        for outside in [[0.0, 0.0, 400.0, 800.0], [400.0, 0.0, 800.0, 60.0], [1200.0, 60.0, 10.0, 10.0]] {
+            assert_eq!(hole(outside, 12.0), None, "{outside:?}");
+        }
+        for empty in [[700.0, 100.0, 0.0, 10.0], [700.0, 100.0, 10.0, -5.0], [f64::NAN, 0.0, 1.0, 1.0]] {
+            assert_eq!(hole(empty, 12.0), None, "{empty:?}");
+        }
+        assert_eq!(hole([700.0, 100.0, 10.0, 10.0], f64::INFINITY), None);
+        assert_eq!(PixelHole::from_css([700.0, 100.0, 10.0, 10.0], 1.0, f64::NAN, pane), None);
+        assert_eq!(hole([700.0, 100.0, 10.0, 4.0], 100.0).unwrap().radius, 3);
+        assert_eq!(hole([700.0, 100.0, 10.0, 4.0], -1.0).unwrap().radius, 0);
+        // As large as it may be.
+        let huge = hole([-1e300, -1e300, 2e300, 2e300], 0.0).unwrap();
+        assert_eq!(huge.rect, PixelRect { x: -16_384, y: -16_384, width: 32_768, height: 32_768 });
+    }
+
+    #[test]
     fn shared_chords_are_replaced_for_every_holder() {
         let chord = |key: u16| Chord { ctrl: true, shift: false, alt: false, key };
         let kept = SharedChords::new([chord(0x4B)]);
@@ -618,10 +767,22 @@ mod tests {
             can_go_forward: false,
             error: Some(LoadError::Certificate),
             crashed: false,
+            zoom: 110,
+            ready: true,
         };
         let v = serde_json::to_value(EngineEvent::Tab { tab }).unwrap();
+        assert_eq!((v["tab"]["zoom"].as_u64(), v["tab"]["ready"].as_bool()), (Some(110), Some(true)));
         assert_eq!((v["kind"].as_str(), v["tab"]["canGoBack"].as_bool()), (Some("tab"), Some(false)));
         assert_eq!(v["tab"]["error"], "certificate");
+        let found = EngineEvent::Find { tab: TabId(4), active: 3, count: 12 };
+        assert_eq!(
+            serde_json::to_value(&found).unwrap(),
+            serde_json::json!({ "kind": "find", "tab": 4, "active": 3, "count": 12 })
+        );
+        assert_eq!((found.tab(), EngineEvent::Blurred { tab: TabId(5) }.tab()), (TabId(4), TabId(5)));
+        let asked = serde_json::json!({ "kind": "start", "text": "x" });
+        assert_eq!(serde_json::from_value::<FindRequest>(asked).unwrap(), FindRequest::Start { text: "x".into() });
+        assert_eq!(serde_json::to_value(ColorScheme::Dark).unwrap(), "dark");
     }
 
     #[test]

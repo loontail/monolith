@@ -26,11 +26,14 @@ specta = { workspace = true, optional = true }
 webview2-com.workspace = true
 # On top of the workspace list: the command line of the browser process, checked after the
 # start (Wdk_System_Threading); the pane's child windows (Graphics_Gdi, LibraryLoader,
-# UI_WindowsAndMessaging); WebView2's streams (System_Com, UI_Shell) and the modifier keys of
-# an accelerator (UI_Input_KeyboardAndMouse).
+# UI_WindowsAndMessaging); WebView2's streams (System_Com, UI_Shell); the modifier keys of
+# an accelerator (UI_Input_KeyboardAndMouse); the table of TCP listeners
+# (NetworkManagement_IpHelper, Networking_WinSock).
 windows = { workspace = true, features = [
     "Wdk_System_Threading",
     "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
     "Win32_System_Com",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

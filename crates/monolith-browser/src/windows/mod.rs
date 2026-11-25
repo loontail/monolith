@@ -10,10 +10,14 @@ mod args;
 mod ask;
 mod claims;
 mod com;
+mod find;
+pub mod listen;
 #[cfg(test)]
 mod live;
+mod menu;
 mod process;
 mod tab;
+mod zoom;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -29,23 +33,24 @@ use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
-    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2_3, ICoreWebView2_19,
-    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Environment5, ICoreWebView2Environment7,
-    ICoreWebView2Environment10, ICoreWebView2EnvironmentOptions,
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO, COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+    COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT, CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2,
+    ICoreWebView2_3, ICoreWebView2_13, ICoreWebView2_19, ICoreWebView2Controller, ICoreWebView2Environment,
+    ICoreWebView2Environment5, ICoreWebView2Environment7, ICoreWebView2Environment10, ICoreWebView2EnvironmentOptions,
 };
 use webview2_com::{
-    BrowserProcessExitedEventHandler, CapturePreviewCompletedHandler, CoreWebView2EnvironmentOptions,
-    CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    TrySuspendCompletedHandler,
+    BrowserProcessExitedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler,
+    CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler,
+    CreateCoreWebView2EnvironmentCompletedHandler, TrySuspendCompletedHandler,
 };
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::core::{Interface, PCWSTR};
 
 use crate::data;
 use crate::engine::{
-    BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
-    EngineResult, HistoryAction, MAX_SHOWN_TITLE, MAX_SHOWN_URL, MAX_TABS, OpenTab, PixelRect, TabContent, TabId,
-    TabInfo, shown_text,
+    BrowserEngine, Chord, CloseReason, ColorScheme, EngineCapabilities, EngineChoices, EngineConfig, EngineError,
+    EngineEvent, EngineResult, FindRequest, HistoryAction, MAX_HOLES, MAX_SHOWN_TITLE, MAX_SHOWN_URL, MAX_TABS,
+    NO_ZOOM, OpenTab, PixelHole, PixelRect, TabContent, TabId, TabInfo, shown_text,
 };
 use crate::grant::{BrowserClick, EnvironmentCleared};
 use crate::identity::Identity;
@@ -53,7 +58,7 @@ use crate::local::{LocalSite, START_SCRIPT};
 use crate::policy::{RequestKind, TabScope};
 use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 
-use self::com::HostWindow;
+use self::com::{HostWindow, Shape};
 use self::process::Running;
 
 /// The agent flags turn on with their implementation (W5-01).
@@ -70,6 +75,12 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     dev_tools: true,
     smart_screen: true,
     runtime_services: true,
+    find: true,
+    zoom: true,
+    // Measured: spike-s8 5.14.
+    cutouts: true,
+    context_menu: true,
+    local_servers: true,
     trusted_input: false,
     ax_tree: false,
     network_log: false,
@@ -103,6 +114,8 @@ struct Shared {
     started: AtomicBool,
     /// The user's choices as last given ([`BrowserEngine::set_choices`]).
     choices: Mutex<Option<EngineChoices>>,
+    /// The colours pages are asked for.
+    scheme: Mutex<ColorScheme>,
     /// Reads local pages' files off the UI thread (one thread, started with the first page).
     reader: Mutex<Option<mpsc::Sender<ReadJob>>>,
     /// Extra browser arguments of a test (the post-start check, network off).
@@ -241,6 +254,10 @@ struct Tab {
     /// The host of a local page.
     local: Option<LocalSite>,
     suspended: bool,
+    /// What its window leaves out now.
+    shape: Shape,
+    /// Its search, once something was looked for.
+    find: Option<find::Finder>,
     /// The choices in force for it (a popup takes them).
     choices: EngineChoices,
     /// The page was told to show no more dialogs (until it is left).
@@ -285,6 +302,7 @@ impl WebView2Engine {
                 downloads: Mutex::default(),
                 started: AtomicBool::new(false),
                 choices: Mutex::default(),
+                scheme: Mutex::default(),
                 reader: Mutex::default(),
                 #[cfg(test)]
                 test_args: Mutex::default(),
@@ -702,6 +720,7 @@ fn adopt(
         let core = unsafe { controller.CoreWebView2() }.map_err(|e| com::os(&e))?;
         tie(shared, env, &core, &request.identity)?;
         tab::configure(controller, &core, choices.smart_screen && local.is_none()).map_err(|e| tab::too_old(&e))?;
+        set_scheme(&core, &request.identity, *lock(&shared.scheme));
         tab::arm(shared, id, env, controller, &core, local.as_ref()).map_err(|e| tab::too_old(&e))?;
         // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
         // window's (spike-s8 5.3).
@@ -735,6 +754,8 @@ fn adopt(
         can_go_forward: false,
         error: None,
         crashed: false,
+        zoom: NO_ZOOM,
+        ready: false,
     };
     ui(|u| {
         u.tabs.insert(
@@ -746,6 +767,8 @@ fn adopt(
                 core: core.clone(),
                 local: local.clone(),
                 suspended: false,
+                shape: Shape::default(),
+                find: None,
                 choices,
                 muted: false,
                 navigating: String::new(),
@@ -760,6 +783,7 @@ fn adopt(
     if local.is_none() && shared.choices_now(request.choices) != now {
         apply_choices(id, shared.choices_now(request.choices));
     }
+    set_scheme(&core, &request.identity, *lock(&shared.scheme));
     lock(&shared.tabs).insert(id, info.clone());
     shared.emit(EngineEvent::Tab { tab: info.clone() });
     match request.content {
@@ -861,6 +885,7 @@ fn close_tab(shared: &Arc<Shared>, id: TabId, reason: CloseReason) {
     if identity.in_private() && !ui(|u| u.tabs.values().any(|t| t.info.identity == identity)) {
         // Its session ends with its last page, and so does what its sites were told.
         shared.config.sites.clear(&identity);
+        shared.config.zooms.clear(&identity);
     }
     lock(&shared.tabs).remove(&id);
     shared.emit(EngineEvent::Closed { tab: id, reason });
@@ -891,6 +916,43 @@ fn update_tab(shared: &Arc<Shared>, id: TabId, change: impl FnOnce(&mut TabInfo)
     if let Some(info) = info {
         lock(&shared.tabs).insert(id, info.clone());
         shared.emit(EngineEvent::Tab { tab: info });
+    }
+}
+
+/// Something of the tab's page has arrived: its window shows where it is placed. Before that there
+/// is nothing in it but the engine's own ground.
+fn tab_ready(shared: &Arc<Shared>, id: TabId) {
+    if ui(|u| u.tabs.get(&id).is_some_and(|t| !t.info.ready)) {
+        update_tab(shared, id, |info| info.ready = true);
+        show_active();
+    }
+}
+
+/// The colours a tab's pages are asked for. A runtime that cannot be told keeps the system's.
+fn set_scheme(core: &ICoreWebView2, identity: &Identity, scheme: ColorScheme) {
+    let (value, media) = match scheme {
+        ColorScheme::Auto => (COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO, ""),
+        ColorScheme::Light => (COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT, "light"),
+        ColorScheme::Dark => (COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK, "dark"),
+    };
+    // SAFETY: COM calls on the UI thread; the handler outlives its call.
+    let set = unsafe {
+        core.cast::<ICoreWebView2_13>()
+            .and_then(|c| c.Profile())
+            .and_then(|p| p.SetPreferredColorScheme(value))
+            .and_then(|()| {
+                if !identity.in_private() {
+                    return Ok(());
+                }
+                // An InPrivate profile takes the value and asks pages for the system's all the same
+                // (runtime 158): their tab is told.
+                let params = format!(r#"{{"features":[{{"name":"prefers-color-scheme","value":"{media}"}}]}}"#);
+                let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+                core.CallDevToolsProtocolMethod(&com::wide("Emulation.setEmulatedMedia"), &com::wide(&params), &done)
+            })
+    };
+    if let Err(e) = set {
+        tracing::debug!(error = %e, "browser: pages keep the system's colours");
     }
 }
 
@@ -1007,7 +1069,8 @@ impl BrowserEngine for WebView2Engine {
         })
     }
 
-    fn place(&self, rect: Option<PixelRect>, active: Option<TabId>) -> EngineResult<()> {
+    fn place(&self, rect: Option<PixelRect>, active: Option<TabId>, holes: &[PixelHole]) -> EngineResult<()> {
+        let holes: Vec<PixelHole> = holes.iter().take(MAX_HOLES).copied().collect();
         self.run(move |_| {
             if let Some(id) = active
                 && ui(|u| !u.tabs.contains_key(&id))
@@ -1037,6 +1100,7 @@ impl BrowserEngine for WebView2Engine {
                         let _ = controller.SetBounds(RECT { left: 0, top: 0, right: r.width, bottom: r.height });
                     }
                 }
+                cut_active(r, &holes);
             }
             show_active();
             Ok(())
@@ -1084,6 +1148,25 @@ impl BrowserEngine for WebView2Engine {
 
     fn set_chords(&self, chords: Vec<Chord>) {
         self.shared.config.chords.set(chords);
+    }
+
+    fn find(&self, tab: TabId, request: FindRequest) -> EngineResult<()> {
+        self.run(move |shared| find::request(shared, tab, request))
+    }
+
+    fn zoom(&self, tab: TabId, percent: u16) -> EngineResult<u16> {
+        self.run(move |shared| zoom::set(shared, tab, percent))
+    }
+
+    fn set_color_scheme(&self, scheme: ColorScheme) {
+        // First: a tab that is being opened takes it when it is there.
+        *lock(&self.shared.scheme) = scheme;
+        self.shared.post(move |_| {
+            let tabs: Vec<_> = ui(|u| u.tabs.values().map(|t| (t.core.clone(), t.info.identity.clone())).collect());
+            for (core, identity) in tabs {
+                set_scheme(&core, &identity, scheme);
+            }
+        });
     }
 
     fn suspend(&self, tab: TabId, suspended: bool) -> EngineResult<()> {
@@ -1276,10 +1359,30 @@ fn apply_choices(id: TabId, choices: EngineChoices) {
     }
 }
 
-/// Shows the active tab's window and hides the others'.
+/// Gives the active tab's window, which is at `at`, its holes. One that is hidden keeps its old
+/// ones until it is shown again.
+fn cut_active(at: PixelRect, holes: &[PixelHole]) {
+    let shape = Shape::of(at, holes);
+    let changes = ui(|u| {
+        let t = u.tabs.get(&u.active?)?;
+        (t.shape != shape).then(|| (t.info.id, t.host.hwnd()))
+    });
+    let Some((id, hwnd)) = changes else { return };
+    if !com::shape_window(hwnd, &shape) {
+        tracing::warn!(tab = id.0, "browser: the pane's window did not take its shape");
+        return;
+    }
+    ui(|u| {
+        if let Some(t) = u.tabs.get_mut(&id) {
+            t.shape = shape;
+        }
+    });
+}
+
+/// Shows the active tab's window, once there is something in it, and hides the others'.
 fn show_active() {
     let windows: Vec<(HWND, bool)> =
-        ui(|u| u.tabs.iter().map(|(id, t)| (t.host.hwnd(), u.active == Some(*id))).collect());
+        ui(|u| u.tabs.iter().map(|(id, t)| (t.host.hwnd(), u.active == Some(*id) && t.info.ready)).collect());
     for (hwnd, _) in windows.iter().filter(|(_, active)| !active) {
         com::show_window(*hwnd, false);
     }

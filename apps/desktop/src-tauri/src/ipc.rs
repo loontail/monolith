@@ -407,7 +407,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::browser_place,
             crate::browser::browser_focus,
             crate::browser::browser_set_chords,
+            crate::browser::browser_set_theme,
+            crate::browser::browser_check,
             crate::browser::pane::browser_answer,
+            crate::browser::pane::browser_find,
+            crate::browser::pane::browser_zoom,
             crate::browser::pane::browser_capture,
             crate::browser::pane::browser_suspend,
             crate::browser::pane::browser_dev_tools,
@@ -419,6 +423,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::choices::browser_sites,
             crate::browser::choices::browser_site_forget,
             crate::browser::choices::browser_clear_data,
+            crate::browser::servers::browser_local_servers,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,

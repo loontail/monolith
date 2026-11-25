@@ -168,6 +168,8 @@ impl BrowserState {
         };
         self.sites.clear(identity);
         lock(&self.sites_loaded).remove(identity);
+        self.zooms.clear(identity);
+        lock(&self.zooms_loaded).remove(identity);
         ended
     }
 

@@ -1,7 +1,7 @@
 // DEV ONLY. The browser pane in the dev mocks (W4-08b): an engine in memory behind its own port
 // (`useBrowserPort`). A page is a plain box put over the app at the pane's place, above
 // everything, as the real engine's window is: what the UI draws under it is covered, so the
-// freeze and the cuts are seen. Nothing is fetched and no page runs.
+// freeze, the holes and the cuts are seen. Nothing is fetched and no page runs.
 //
 // Flags: `browser` (a page open as Private), `browser-ask` (a page asks for the camera),
 // `browser-dialog` (a page's prompt), `browser-download` (a download asks, one is done),
@@ -16,7 +16,9 @@
 import {
   identityKey,
   inputKind,
+  isBlank,
   PRIVATE,
+  ZOOM_STEPS,
   type EngineEvent,
   type Identity,
   type SearchEngine,
@@ -27,6 +29,8 @@ import {
   type BrowserPort,
   type BrowserResult,
   type BrowserSettings,
+  type PaneHole,
+  type PaneRect,
 } from '$lib/browser/port';
 import { useBrowserProfiles, type BrowserProfile } from '$lib/browser/profiles.svelte';
 import { targetId } from '$lib/layout/strip';
@@ -110,6 +114,11 @@ function mockPort(world: MockWorld): BrowserPort {
   const profiles = flags.has('browser-none') ? [] : PROFILES;
   const identities: Identity[] = [...profiles.map((p): Identity => ({ kind: 'git', id: p.id })), PRIVATE];
 
+  /** What is looked for in a tab, and which of the matches is marked. */
+  const finds = new Map<number, { text: string; active: number }>();
+  /** How large a site is shown, per identity. */
+  const zooms = new Map<string, number>();
+
   // The page's window: over everything, as the real one is.
   const view = document.createElement('div');
   view.dataset.mockPage = '';
@@ -128,16 +137,46 @@ function mockPort(world: MockWorld): BrowserPort {
   function draw(info: TabInfo): string[] {
     const site = siteFor(info);
     view.style.borderTop = `6px solid ${site.color}`;
-    view.replaceChildren(
+    const find = finds.get(info.id);
+    let match = 0;
+    const mark = (text: string) => {
+      const at = document.createElement('mark');
+      at.textContent = text;
+      match += 1;
+      at.style.background = match === find?.active ? '#ff9632' : '#ffff00';
+      return at;
+    };
+    const page = document.createElement('div');
+    page.style.zoom = `${info.zoom}%`;
+    page.append(
       ...site.lines.map((line, i) => {
         const p = document.createElement(i === 0 ? 'h1' : 'p');
-        p.textContent = line;
+        p.append(...pieces(line, find?.text ?? '').map((s, n) => (n % 2 === 1 ? mark(s) : s)));
         p.style.cssText = i === 0 ? 'font-size:22px;margin:24px 32px 12px' : 'margin:8px 32px';
         return p;
       }),
     );
+    view.replaceChildren(page);
     return site.lines;
   }
+  /** The text, cut at the matches: every second piece is one. */
+  function pieces(line: string, text: string): string[] {
+    if (!text) return [line];
+    const out: string[] = [];
+    let rest = line;
+    for (;;) {
+      const at = rest.toLowerCase().indexOf(text.toLowerCase());
+      if (at < 0) return [...out, rest];
+      out.push(rest.slice(0, at), rest.slice(at, at + text.length));
+      rest = rest.slice(at + text.length);
+    }
+  }
+  function matches(info: TabInfo): number {
+    const text = finds.get(info.id)?.text ?? '';
+    return siteFor(info).lines.reduce((n, line) => n + (pieces(line, text).length - 1) / 2, 0);
+  }
+  const zoomKey = (info: Pick<TabInfo, 'identity' | 'url' | 'local'>) =>
+    `${identityKey(info.identity)} ${info.local ? 'file' : new URL(info.url).host}`;
   function siteFor(info: Pick<TabInfo, 'local' | 'url'>): Site {
     if (info.local) return SITES.file as Site;
     let host = '';
@@ -176,9 +215,21 @@ function mockPort(world: MockWorld): BrowserPort {
     if (flags.has('browser-silent') && !tabs.get(id)?.local) return;
     later(60, () => {
       const failed = flags.has('browser-error') && !tabs.get(id)?.local;
-      const { title } = siteFor({ local: tabs.get(id)?.local === true, url });
+      const local = tabs.get(id)?.local === true;
+      const { title } = siteFor({ local, url });
       const error = failed ? ('notFound' as const) : null;
-      const at = change(id, { url, title: failed ? '' : title, loading: false, error, ...more });
+      const identity = tabs.get(id)?.identity ?? PRIVATE;
+      const zoom = isBlank(url) ? 100 : (zooms.get(zoomKey({ identity, url, local })) ?? 100);
+      finds.delete(id);
+      const at = change(id, {
+        url,
+        title: failed ? '' : title,
+        loading: false,
+        error,
+        zoom,
+        ready: true,
+        ...more,
+      });
       if (at) ask(at);
     });
   }
@@ -198,6 +249,8 @@ function mockPort(world: MockWorld): BrowserPort {
       canGoForward: false,
       error: null,
       crashed: false,
+      zoom: 100,
+      ready: false,
       ...more,
     };
     tabs.set(info.id, info);
@@ -303,6 +356,11 @@ function mockPort(world: MockWorld): BrowserPort {
           devTools: true,
           smartScreen: true,
           runtimeServices: true,
+          find: true,
+          zoom: true,
+          cutouts: true,
+          contextMenu: true,
+          localServers: true,
           trustedInput: false,
           axTree: false,
           networkLog: false,
@@ -358,10 +416,12 @@ function mockPort(world: MockWorld): BrowserPort {
       if (action === 'stop') later(30, () => change(tab, { loading: false }));
       return ok(null);
     },
-    place: async (rect, active) => {
+    place: async (rect, active, holes) => {
       const info = active === null ? undefined : tabs.get(active);
       shown = rect && info ? info.id : null;
       view.style.display = rect && info ? 'block' : 'none';
+      // As a region of a window: in a hole, what is below is seen and gets the mouse.
+      view.style.clipPath = rect && holes.length > 0 ? clip(rect, holes) : '';
       if (rect && info) {
         draw(info);
         view.style.left = `${rect.x}px`;
@@ -373,6 +433,42 @@ function mockPort(world: MockWorld): BrowserPort {
     },
     focus: async () => ok(null),
     setChords: async () => ok(null),
+    setTheme: async (scheme) => {
+      view.style.colorScheme = scheme === 'auto' ? 'light dark' : scheme;
+      return ok(null);
+    },
+    check: async (address) =>
+      /claude|openai/u.test(address) ? refuse('blockedVendor', 'the address is blocked') : ok(null),
+    find: async (tab, request) => {
+      const info = tabs.get(tab);
+      if (!info) return refuse('noTab', 'there is no such tab');
+      if (request.kind === 'stop') finds.delete(tab);
+      else if (request.kind === 'start') finds.set(tab, { text: request.text, active: 1 });
+      const find = finds.get(tab);
+      const count = matches(info);
+      if (find) {
+        const step = request.kind === 'next' ? 1 : request.kind === 'previous' ? -1 : 0;
+        find.active = count === 0 ? 0 : ((find.active - 1 + step + count) % count) + 1;
+      }
+      if (shown === tab) draw(info);
+      emit({ kind: 'find', tab, active: find?.active ?? 0, count });
+      return ok(null);
+    },
+    zoom: async (tab, percent) => {
+      const info = tabs.get(tab);
+      if (!info) return refuse('noTab', 'there is no such tab');
+      const at = Math.min(Math.max(percent, ZOOM_STEPS[0]), ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 500);
+      if (!isBlank(info.url)) zooms.set(zoomKey(info), at);
+      for (const other of [...tabs.values()])
+        if (!isBlank(other.url) && zoomKey(other) === zoomKey(info)) change(other.id, { zoom: at });
+      return ok(at);
+    },
+    localServers: async (project) => {
+      const servers = world.projects
+        .slice(0, 2)
+        .map((p, i) => ({ port: [5173, 3000][i] ?? 80, project: p.id }));
+      return ok(servers.sort((a, b) => Number(b.project === project) - Number(a.project === project)));
+    },
     answer: async (tab, prompt) => {
       emit({ kind: 'promptGone', tab, prompt });
       return ok(null);
@@ -446,6 +542,18 @@ function mockPort(world: MockWorld): BrowserPort {
       return () => (listener = null);
     },
   };
+}
+
+/** The shape of a box without its holes, in its own coordinates. */
+function clip(rect: PaneRect, holes: readonly PaneHole[]): string {
+  const n = (value: number | null) => value ?? 0;
+  const box = (x: number, y: number, w: number, h: number, r: number) =>
+    `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}` +
+    `h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+  const cut = holes.map((h) =>
+    box(n(h.x) - n(rect.x), n(h.y) - n(rect.y), n(h.width), n(h.height), n(h.radius)),
+  );
+  return `path(evenodd, "${box(0, 0, n(rect.width), n(rect.height), 0)}${cut.join('')}")`;
 }
 
 const PAGES = [

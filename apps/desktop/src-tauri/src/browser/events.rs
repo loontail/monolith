@@ -46,6 +46,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn is_newer(new: &EngineEvent, old: &EngineEvent) -> bool {
     match (new, old) {
         (EngineEvent::Tab { tab }, EngineEvent::Tab { tab: waiting }) => tab.id == waiting.id,
+        (EngineEvent::Find { tab, .. }, EngineEvent::Find { tab: waiting, .. }) => tab == waiting,
         (EngineEvent::Download { download }, EngineEvent::Download { download: waiting }) => download.id == waiting.id,
         _ => false,
     }
@@ -55,8 +56,8 @@ impl EventQueue {
     pub fn push(&self, event: EngineEvent) {
         let mut p = lock(&self.pending);
         match &event {
-            // The latest state of a tab or a download replaces the one that waits.
-            EngineEvent::Tab { .. } | EngineEvent::Download { .. } => {
+            // The latest state of a tab, its search or a download replaces the one that waits.
+            EngineEvent::Tab { .. } | EngineEvent::Find { .. } | EngineEvent::Download { .. } => {
                 let same = p.events.iter_mut().find(|e| is_newer(&event, e));
                 if let Some(waiting) = same {
                     *waiting = event;
@@ -71,7 +72,8 @@ impl EventQueue {
             | EngineEvent::Accelerator { .. }
             | EngineEvent::FocusLeaves { .. }
             | EngineEvent::Link { .. }
-            | EngineEvent::Focused { .. } => {
+            | EngineEvent::Focused { .. }
+            | EngineEvent::Blurred { .. } => {
                 let refusal = matches!(event, EngineEvent::Refused { .. });
                 if refusal && p.events.contains(&event) {
                     return;
@@ -145,6 +147,8 @@ mod tests {
                 can_go_forward: false,
                 error: None,
                 crashed: false,
+                zoom: 100,
+                ready: true,
             },
         }
     }
@@ -165,6 +169,7 @@ mod tests {
             q.push(tab(1, &format!("title {i}")));
             q.push(refused(1, "claude.ai"));
             q.push(refused(1, &format!("{i}.claude.ai")));
+            q.push(EngineEvent::Find { tab: TabId(1), active: 1, count: i });
         }
         for n in 0..1000u32 {
             q.push(EngineEvent::Link { tab: TabId(1), url: format!("https://x.example/{n}") });
@@ -194,6 +199,12 @@ mod tests {
             _ => None,
         });
         assert_eq!(downloads.collect::<Vec<_>>(), [999.0]);
+        let found = changed.events.iter().filter(|e| matches!(e, EngineEvent::Find { .. }));
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            [&EngineEvent::Find { tab: TabId(1), active: 1, count: 9_999 }],
+            "the latest only"
+        );
         assert!(changed.events.iter().any(|e| matches!(e, EngineEvent::Prompt { .. })), "never dropped");
         assert!(changed.dropped > 9_000);
         assert_eq!(changed.events[0], tab(1, "title 9999"), "the latest state, in the place of the first");

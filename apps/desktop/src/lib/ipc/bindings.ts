@@ -932,10 +932,10 @@ export const commands = {
 	/**  Back, forward, reload or stop. */
 	browserHistory: (tab: TabId, action: HistoryAction, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_history", { tab, action }, options)),
 	/**
-	 *  Puts the pane at `rect` (CSS pixels in the window) and shows `active` there; null for
-	 *  either hides it. The rectangle is cut to the window.
+	 *  Puts the pane at `rect` (CSS pixels in the window), without `holes`, and shows `active` there;
+	 *  null for either hides it. The rectangle is cut to the window.
 	 */
-	browserPlace: (rect: PaneRect | null, active: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active }, options)),
+	browserPlace: (rect: PaneRect | null, active: TabId | null, holes: PaneHole[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active, holes }, options)),
 	/**
 	 *  Moves the keyboard focus into a tab's page, or (null) back to the app's own UI: the user's
 	 *  action in the pane's UI, or a chord of the app's pressed in a page.
@@ -943,8 +943,22 @@ export const commands = {
 	browserFocus: (tab: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
 	/**  The app's own chords while a page has the focus, as the user bound them (Settings, Keyboard). */
 	browserSetChords: (chords: Chord[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_chords", { chords }, options)),
+	/**  The colours pages are asked for: the app's theme, or the system's. */
+	browserSetTheme: (scheme: ColorScheme, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_theme", { scheme }, options)),
+	/**
+	 *  Whether a link's address may open in the pane; a refused one comes back as a `blocked…` code.
+	 *  Nothing opens.
+	 */
+	browserCheck: (address: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_check", { address }, options)),
 	/**  Answers what a page asks: the user's click in the pane's own UI. */
 	browserAnswer: (tab: TabId, prompt: PromptId, answer: Answer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_answer", { tab, prompt, answer }, options)),
+	/**
+	 *  Looks for a text in a tab's page, or goes on to the next or previous match. What it found comes
+	 *  as an event.
+	 */
+	browserFind: (tab: TabId, request: FindRequest, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_find", { tab, request }, options)),
+	/**  Zooms a tab's page and its site's other pages. Returns what it is now, in percent. */
+	browserZoom: (tab: TabId, percent: number, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("browser_zoom", { tab, percent }, options)),
 	/**
 	 *  A picture of a tab as a `data:` address (PNG): what stands in for the pane while the app
 	 *  shows something over it.
@@ -977,6 +991,11 @@ export const commands = {
 	 *  cache and the sites' answers go.
 	 */
 	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
+	/**
+	 *  The servers of the user's projects that run now, at most eight: those of the project in view
+	 *  first. Nothing is sent to any of them.
+	 */
+	browserLocalServers: (project: ProjectId | null, options?: InvokeOptions) => typedError<LocalServer[], CommandError_Serialize>(__TAURI_INVOKE("browser_local_servers", { project }, options)),
 };
 
 /** Events */
@@ -1809,6 +1828,11 @@ export type CloseReason =
 /**  The identity's browser process ended. */
 "browserEnded";
 
+/**  Which colours a page that has both is asked for. */
+export type ColorScheme = 
+/**  As the system has it. */
+"auto" | "light" | "dark";
+
 /**
  *  The error of every runtime command. `code` is stable (e.g. "identityMismatch",
  *  "belowGate", "profileBusy", "conversationOpen", "notSignedIn", "bridgeUnavailable");
@@ -2255,6 +2279,16 @@ export type EngineCapabilities = {
 	smartScreen: boolean,
 	/**  The runtime's own downloads (certificate and filter lists) can be turned off. */
 	runtimeServices: boolean,
+	/**  Find in page. */
+	find: boolean,
+	/**  Zoom, per site and identity. */
+	zoom: boolean,
+	/**  Holes in the pane: what the host draws there is seen over a live page. */
+	cutouts: boolean,
+	/**  The engine's own context menu, with what a page may offer. */
+	contextMenu: boolean,
+	/**  The servers on this machine can be listed ([`crate::listeners`]). */
+	localServers: boolean,
 	/**
 	 *  Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
 	 *  on session-local sites, an isolated script world.
@@ -2284,6 +2318,13 @@ export type EngineEvent_Deserialize =
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
 { kind: "focused"; tab: TabId } | 
+/**  The page lost the keyboard focus. */
+{ kind: "blurred"; tab: TabId } | 
+/**
+ *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
+ *  0: none).
+ */
+{ kind: "find"; tab: TabId; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Deserialize } | 
 /**  The question is gone: answered, or its page was left. */
@@ -2308,6 +2349,13 @@ export type EngineEvent_Serialize =
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
 { kind: "focused"; tab: TabId } | 
+/**  The page lost the keyboard focus. */
+{ kind: "blurred"; tab: TabId } | 
+/**
+ *  What a search in the page found: `count` matches, the `active` one marked (1 is the first;
+ *  0: none).
+ */
+{ kind: "find"; tab: TabId; active: number; count: number } | 
 /**  A page asks the user ([`BrowserEngine::answer`]). */
 { kind: "prompt"; prompt: Prompt_Serialize } | 
 /**  The question is gone: answered, or its page was left. */
@@ -2662,6 +2710,13 @@ export type FileVersion_Serialize = {
 	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
 	sha256: string | null,
 };
+
+/**  Find in page. */
+export type FindRequest = 
+/**  Looks for `text` and goes to the first match (an empty one ends the search). */
+{ kind: "start"; text: string } | { kind: "next" } | { kind: "previous" } | 
+/**  Nothing is marked any more. */
+{ kind: "stop" };
 
 /**
  *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
@@ -3988,6 +4043,12 @@ export type ListProblem = {
 /**  Why a page did not load. */
 export type LoadError = "certificate" | "notFound" | "refused" | "timeout" | "disconnected" | "other";
 
+/**  A server of a project. */
+export type LocalServer = {
+	port: number,
+	project: ProjectId,
+};
+
 /**  How a sign-in runs. */
 export type LoginMode = 
 /**
@@ -4568,6 +4629,16 @@ export type Overview_Serialize = {
 	lastCheck: number | null,
 	/**  Bytes the store uses. */
 	diskUse: number,
+};
+
+/**  What the app draws over the pane, in CSS pixels of the window: the pane leaves it out. */
+export type PaneHole = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+	/**  Of its corners. */
+	radius: number | null,
 };
 
 /**  The pane's rectangle in the window, in CSS pixels. */
@@ -5323,7 +5394,7 @@ export type RefView_Serialize = {
 };
 
 /**  What a page asked for and did not get. */
-export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
+export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs" | "sensors" | "fileAccess" | "localFonts" | "midi" | "windowPlacement" | "autoplay";
 
 /**  A repository that is not listed because the guard refuses it. */
 export type RefusedRepo = {
@@ -6743,6 +6814,10 @@ export type TabInfo_Deserialize = {
 	error?: LoadError | null,
 	/**  Its page process died; a reload starts it again. */
 	crashed: boolean,
+	/**  In percent. */
+	zoom: number,
+	/**  Something of a page has arrived: from then on its window shows where it is placed. */
+	ready: boolean,
 };
 
 /**
@@ -6766,6 +6841,10 @@ export type TabInfo_Serialize = {
 	error: LoadError | null,
 	/**  Its page process died; a reload starts it again. */
 	crashed: boolean,
+	/**  In percent. */
+	zoom: number,
+	/**  Something of a page has arrived: from then on its window shows where it is placed. */
+	ready: boolean,
 };
 
 /**  One page of a CSV or TSV file. */
