@@ -402,14 +402,14 @@ export const scenes = {
     await pause(page, 700);
     same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
   }),
-  // Git on the first press, with nothing of it read.
-  'git-first-press': checked('git-first-press', 'ref,open:done', async (page) => {
+  // Git on the first press, with nothing of it read, and again after Git could not read it.
+  'git-first-press': checked('git-first-press', 'ref,open:done,git-fails', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
     same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');
     await press(page, 'Control+Shift+KeyG');
     same('and back', await activeTab(page), 'chat');
-    // Again after the list could not be read (the mocks have no Git).
+    // Again after the list could not be read.
     await pause(page, 500);
     await press(page, 'Control+Shift+KeyG');
     same('after a failure', await activeTab(page), 'git:atlas');
