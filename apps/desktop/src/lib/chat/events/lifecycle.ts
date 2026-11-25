@@ -15,6 +15,8 @@ export type ChatState = 'starting' | 'idle' | 'working' | 'needsYou' | 'error' |
 export type LifecycleEvent =
   | {
       type: 'init';
+      /** The conversation started over (`/clear`): a new id, and nothing else known yet. */
+      reset: boolean;
       vendorSessionId: string | null;
       model: string | null;
       permissionMode: string | null;
@@ -130,6 +132,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
   vendorSessionStarted: ({ p, base }) => ({
     ...base,
     type: 'init',
+    reset: p.source === 'reset',
     vendorSessionId: str(p.vendorSessionId),
     model: str(p.model),
     permissionMode: str(p.permissionMode),

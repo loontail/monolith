@@ -37,8 +37,7 @@ pub enum SettingKey {
     #[serde(rename = "notifications.needsYou")]
     NotificationsNeedsYou,
     /// "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
-    /// notification when a turn ends with no background task left, while the window is
-    /// not focused.
+    /// notification when a turn ends with no agent left, while the window is not focused.
     #[serde(rename = "notifications.finished")]
     NotificationsFinished,
     /// "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of

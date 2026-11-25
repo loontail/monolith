@@ -3,10 +3,11 @@
 // what the CLI tells the chat besides (notices, refusals, messages Stop cancelled).
 
 import type { Value } from '$lib/ipc/client';
+import type { ModelUsage, Usage } from '$lib/usage/tokens';
 import { imageRef, type ImageRef } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
-import { answerReportOf, type AnswerReport } from './usage';
+import { answerReportOf, modelUsageOf, usageOf, type AnswerReport } from './usage';
 
 export interface MessageAttachment {
   kind: 'image' | 'file';
@@ -16,11 +17,7 @@ export interface MessageAttachment {
   image?: ImageRef | null;
 }
 
-export interface TokenUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
+export interface TokenUsage extends Usage {
   /** Of the output, thinking (0 when the CLI gives no breakdown). */
   thinking: number;
 }
@@ -80,6 +77,8 @@ export type ConversationEvent =
       /** The CLI's running total for the conversation. */
       totalCostUsd: number | null;
       usage: TokenUsage;
+      /** The CLI's running totals per model (all calls, subagents included), when it has some. */
+      modelUsage: ModelUsage[] | null;
       contextTokens: number | null;
       /** The context window of the main model (its `modelUsage` row), when known. */
       contextWindow: number | null;
@@ -98,6 +97,8 @@ export type ConversationEvent =
       /** The process refused to start (no turn ran); the CLI's reason when it has one. */
       startFailed: boolean;
       startReason: string | null;
+      /** As on `turnCompleted`: an interrupted turn's result has the totals too. */
+      modelUsage: ModelUsage[] | null;
       queuedTurns: number;
       origin: TurnOrigin | null;
       credentialExpiresAt: number | null;
@@ -212,7 +213,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     durationMs: num(p.durationMs),
   }),
   turnCompleted: ({ p, base }) => {
-    const u = obj(p.usage) ?? {};
+    const u = usageOf(p.usage) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     return {
       ...base,
       type: 'turnCompleted',
@@ -220,13 +221,8 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
       numTurns: num(p.numTurns),
       costUsd: num(p.costUsd),
       totalCostUsd: num(p.totalCostUsd),
-      usage: {
-        input: num(u.input) ?? 0,
-        output: num(u.output) ?? 0,
-        cacheRead: num(u.cacheRead) ?? 0,
-        cacheWrite: num(u.cacheWrite) ?? 0,
-        thinking: num(u.thinking) ?? 0,
-      },
+      usage: { ...u, thinking: num(obj(p.usage)?.thinking) ?? 0 },
+      modelUsage: modelUsageOf(p.modelUsage),
       contextTokens: num(p.contextTokens),
       contextWindow: num(p.contextWindow),
       queuedTurns: num(p.queuedTurns) ?? 0,
@@ -242,6 +238,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     interrupted: p.interrupted === true,
     startFailed: p.startFailed === true,
     startReason: str(p.startupFailureReason),
+    modelUsage: modelUsageOf(p.modelUsage),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),
     credentialExpiresAt: num(p.credentialExpiresAt),
