@@ -1,0 +1,258 @@
+// The page's one tooltip (TipLayer): when it comes, when it goes, what it says.
+
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tipProps } from './tip';
+import TipLayer from './TipLayer.svelte';
+
+let layer: Record<string, unknown>;
+
+function element(
+  tag: string,
+  attributes: Record<string, string>,
+  parent: Element = document.body,
+): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+  parent.append(el);
+  return el;
+}
+
+const pointer = (type: string, target: Element, pointerType = 'mouse') => {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType }));
+  flushSync();
+};
+const key = (name: string, target: Element = document.body) => {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  flushSync();
+};
+const wait = (ms: number) => {
+  vi.advanceTimersByTime(ms);
+  flushSync();
+};
+/** The text of the tooltip, or null. One that fades out is gone. */
+const shown = (): string | null => {
+  const tip = document.querySelector<HTMLElement>('[role="tooltip"][data-state="open"]');
+  return tip ? tip.textContent.trim().replace(/\s+/g, ' ') : null;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  document.body.innerHTML = '';
+  layer = mount(TipLayer, { target: document.body });
+  flushSync();
+});
+afterEach(async () => {
+  await unmount(layer);
+  vi.useRealTimers();
+});
+
+describe('the pointer', () => {
+  it('shows a tooltip after it rested for 300 ms, and hides it when it leaves', () => {
+    const button = element('button', tipProps({ text: 'Close' }));
+    const inside = element('span', {}, button);
+    pointer('pointerover', inside);
+    wait(299);
+    expect(shown()).toBeNull();
+    wait(1);
+    expect(shown()).toBe('Close');
+    pointer('pointerover', document.body);
+    expect(shown()).toBeNull();
+    // It fades out for a moment, and is gone.
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
+    wait(80);
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+  });
+
+  it('does not show it when it only passes', () => {
+    const button = element('button', tipProps({ text: 'Close' }));
+    pointer('pointerover', button);
+    wait(200);
+    pointer('pointerover', document.body);
+    wait(1000);
+    expect(shown()).toBeNull();
+  });
+
+  it('shows the next at once while one is open, and for a moment after', () => {
+    const one = element('button', tipProps({ text: 'One' }));
+    const two = element('button', tipProps({ text: 'Two' }));
+    pointer('pointerover', one);
+    wait(300);
+    pointer('pointerover', two);
+    expect(shown()).toBe('Two');
+    pointer('pointerover', document.body);
+    wait(200);
+    pointer('pointerover', one);
+    expect(shown()).toBe('One');
+    pointer('pointerover', document.body);
+    wait(301);
+    pointer('pointerover', two);
+    expect(shown()).toBeNull();
+  });
+
+  it('shows none by touch', () => {
+    const button = element('button', tipProps({ text: 'Close' }));
+    pointer('pointerover', button, 'touch');
+    wait(1000);
+    expect(shown()).toBeNull();
+  });
+
+  it('hides it with a press, until it left and came back', () => {
+    const button = element('button', tipProps({ text: 'Menu' }));
+    const inside = element('span', {}, button);
+    pointer('pointerover', button);
+    wait(300);
+    pointer('pointerdown', button);
+    expect(shown()).toBeNull();
+    pointer('pointerover', inside);
+    wait(1000);
+    expect(shown()).toBeNull();
+    pointer('pointerover', document.body);
+    wait(1000);
+    pointer('pointerover', button);
+    wait(300);
+    expect(shown()).toBe('Menu');
+  });
+
+  it('takes the nearest of two elements that have one', () => {
+    const row = element('div', tipProps({ text: 'Row' }));
+    const mark = element('span', tipProps({ text: 'Working' }), row);
+    pointer('pointerover', mark);
+    wait(300);
+    expect(shown()).toBe('Working');
+  });
+
+  it('is not disturbed by the focus of other elements', () => {
+    // A menu's rows take the focus from the pointer.
+    const row = element('div', { ...tipProps({ text: 'It is signed out' }), tabindex: '-1' });
+    const trigger = element('button', {});
+    trigger.focus();
+    pointer('pointerover', row);
+    row.focus();
+    wait(300);
+    expect(shown()).toBe('It is signed out');
+  });
+});
+
+describe('the keyboard', () => {
+  it('shows it at once where Tab or an arrow moves the focus', () => {
+    const one = element('button', tipProps({ text: 'One' }));
+    const two = element('button', tipProps({ text: 'Two' }));
+    key('Tab');
+    one.focus();
+    flushSync();
+    expect(shown()).toBe('One');
+    key('ArrowRight', one);
+    two.focus();
+    flushSync();
+    expect(shown()).toBe('Two');
+    two.blur();
+    flushSync();
+    expect(shown()).toBeNull();
+  });
+
+  it('shows none for focus that a closing menu or a dialog hands back', () => {
+    const trigger = element('button', tipProps({ text: 'Menu' }));
+    for (const name of ['Escape', 'Enter', ' ']) {
+      key('Tab');
+      key(name);
+      trigger.focus();
+      flushSync();
+      expect(shown(), name).toBeNull();
+      trigger.blur();
+    }
+    // Nor for focus that comes long after the key.
+    key('Tab');
+    wait(500);
+    trigger.focus();
+    flushSync();
+    expect(shown()).toBeNull();
+  });
+
+  it('is for the focused element itself, not for what it stands in', () => {
+    const row = element('div', tipProps({ text: 'Row' }));
+    const button = element('button', {}, row);
+    key('Tab');
+    button.focus();
+    flushSync();
+    expect(shown()).toBeNull();
+  });
+
+  it('hides it with Esc, which still reaches the rest of the page', () => {
+    const heard = vi.fn();
+    const button = element('button', tipProps({ text: 'Close' }));
+    document.addEventListener('keydown', heard, { once: true });
+    pointer('pointerover', button);
+    wait(300);
+    document.removeEventListener('keydown', heard);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const bubbled = vi.fn();
+    document.body.addEventListener('keydown', bubbled, { once: true });
+    button.dispatchEvent(escape);
+    flushSync();
+    expect(shown()).toBeNull();
+    expect(escape.defaultPrevented).toBe(false);
+    expect(bubbled).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what it says', () => {
+  it('has the keys after the words, and is never markup', () => {
+    const button = element('button', tipProps({ text: '<b>Search</b>', keys: ['Ctrl', 'K'] }));
+    pointer('pointerover', button);
+    wait(300);
+    expect(shown()).toBe('<b>Search</b> Ctrl K');
+    expect(document.querySelectorAll('[role="tooltip"] b')).toHaveLength(0);
+    expect(document.querySelectorAll('[role="tooltip"] kbd')).toHaveLength(2);
+  });
+
+  it('follows its element, and goes with it', async () => {
+    const button = element('button', tipProps({ text: 'Copy' }));
+    pointer('pointerover', button);
+    wait(300);
+    button.setAttribute('data-tip', 'Copied');
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(shown()).toBe('Copied');
+    button.removeAttribute('data-tip');
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+    expect(shown()).toBeNull();
+  });
+
+  it('is nothing for an element that is gone before its time', () => {
+    const button = element('button', tipProps({ text: 'Close' }));
+    pointer('pointerover', button);
+    button.remove();
+    wait(1000);
+    expect(shown()).toBeNull();
+  });
+
+  it('hides with a scroll of what holds its element, and with the window’s focus', () => {
+    const list = element('div', {});
+    const button = element('button', tipProps({ text: 'Close' }), list);
+    const other = element('div', {});
+    pointer('pointerover', button);
+    wait(300);
+    other.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(shown()).toBe('Close');
+    list.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(shown()).toBeNull();
+
+    pointer('pointerover', document.body);
+    wait(1000);
+    pointer('pointerover', button);
+    wait(300);
+    // The focus of an element is not the window's.
+    button.dispatchEvent(new FocusEvent('blur'));
+    flushSync();
+    expect(shown()).toBe('Close');
+    window.dispatchEvent(new FocusEvent('blur'));
+    flushSync();
+    expect(shown()).toBeNull();
+  });
+});

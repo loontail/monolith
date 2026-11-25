@@ -84,7 +84,7 @@ describe('slots (W2-00b)', () => {
     const at = (s: string) => html.indexOf(s);
     const first = at('data-slot-probe');
     const title = at('The title');
-    expect(first).toBeLessThan(at('role="img"'));
+    expect(first).toBeLessThan(at('data-mark'));
     expect(html.lastIndexOf('data-slot-probe')).toBeGreaterThan(title);
     expect(html.indexOf('data-slot-probe', first + 1)).toBeLessThan(title);
   });
