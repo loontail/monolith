@@ -21,8 +21,6 @@ import type {
   PermissionRule_Serialize,
   PermissionRules_Serialize,
   PolicyView_Serialize,
-  ProfileFeature,
-  ProfileFeatures_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
@@ -149,10 +147,6 @@ export type LimitReset = LimitReset_Serialize;
  */
 export type AccountMeta = AccountMeta_Serialize;
 export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
-/** The switches the user turned on for an account (W3-01c: "Show Claude's checklist"). */
-export type ProfileFeatures = ProfileFeatures_Serialize;
-export type { ProfileFeature };
-export const NO_PROFILE_FEATURES: ProfileFeatures = { checklist: false };
 /** A folder rule: new chats in a matching folder start with its account. */
 export type FolderRule = FolderRule_Serialize;
 /** The folder rules and the project defaults the user set. */

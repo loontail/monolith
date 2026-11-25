@@ -1,61 +1,57 @@
 <script lang="ts">
-  // Settings › General, "Window" (ADR 0027): "Open when Windows starts", which shows what Windows
-  // has (its own switch can keep the entry from starting), and "Keep working in the tray". Both
-  // apply at once. Read again when the user comes back from Windows' settings.
-  import { Button } from '$lib/components/ui';
+  // Settings, General, "Window" (ADR 0027): "Open when Windows starts", which shows what Windows has
+  // (its own switch can keep the entry from starting), and "Keep working in the tray". Both apply at
+  // once. Read again when the user comes back from Windows' settings.
+  import { Button, CardList, SettingRow, Switch } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { win, windowOptions } from '$lib/stores';
-  import SwitchRow from './SwitchRow.svelte';
+  import RowState from '../RowState.svelte';
+  import SettingSwitch from '../SettingSwitch.svelte';
 
   const t = i18n.t;
   $effect(() => {
     if (win.focused) void windowOptions.load();
   });
   let view = $derived(windowOptions.autostart);
-  let blocked = $derived(view?.blocked === 'windows');
+  let refused = $derived(windowOptions.autostartError);
+  let blocked = $derived(refused === null && view?.blocked === 'windows');
   // A system without such an entry has no row for it.
-  let shown = $derived(view !== null || windowOptions.autostartError !== null || !windowOptions.loaded);
+  let shown = $derived(view !== null || refused !== null || !windowOptions.loaded);
 </script>
 
-{#snippet autostartNote()}
-  {#if windowOptions.autostartError !== null}
-    <span class="text-error" role="alert">
-      {t('lifetime.autostart.refused', { reason: windowOptions.autostartError })}
-    </span>
-  {:else}
-    <span class="flex flex-wrap items-center gap-x-2">
-      {t('lifetime.autostart.offInWindows')}
-      <Button
-        variant="ghost"
-        size="sm"
-        class="-ml-1"
-        onclick={() => void windowOptions.openSettings('startupApps')}
-      >
-        {t('lifetime.openWindowsSettings')}
-      </Button>
-    </span>
-  {/if}
-{/snippet}
-
-<section data-settings-group="window">
-  <h3 class="mb-2 text-base text-fg">{t('lifetime.window')}</h3>
-  <div class="divide-y divide-line rounded-md border border-line">
-    {#if shown}
-      <SwitchRow
-        id="open-with-windows"
-        label={t('lifetime.autostart')}
-        on={view?.on ?? false}
-        disabled={view === null}
+<CardList label={t('lifetime.window')} density="settings" data-settings-group="window">
+  {#if view}
+    <SettingRow
+      label={t('lifetime.autostart')}
+      detail={refused !== null
+        ? t('lifetime.autostart.refused', { reason: refused })
+        : blocked
+          ? t('lifetime.autostart.offInWindows')
+          : undefined}
+      detailTone={refused === null ? 'muted' : 'error'}
+      data-setting-row="open-with-windows"
+      data-measure="setting-row"
+    >
+      {#if blocked}
+        <Button variant="ghost" size="sm" onclick={() => void windowOptions.openSettings('startupApps')}>
+          {t('lifetime.openWindowsSettings')}
+        </Button>
+      {/if}
+      <Switch
+        checked={view.on}
         busy={windowOptions.autostartBusy}
-        onset={(on) => void windowOptions.setAutostart(on)}
-        note={blocked || windowOptions.autostartError !== null ? autostartNote : undefined}
+        data-measure="setting-switch"
+        onchange={(on) => void windowOptions.setAutostart(on)}
       />
-    {/if}
-    <SwitchRow
-      id="keep-in-tray"
-      label={t('lifetime.keepInTray')}
-      on={windowOptions.keepInTray}
-      onset={(on) => void windowOptions.setKeepInTray(on)}
+    </SettingRow>
+  {:else if shown}
+    <RowState
+      label={t('lifetime.autostart')}
+      row="open-with-windows"
+      busy={refused === null}
+      failed={refused}
+      onretry={() => void windowOptions.load()}
     />
-  </div>
-</section>
+  {/if}
+  <SettingSwitch setting="window.keepInTray" row="keep-in-tray" label={t('lifetime.keepInTray')} />
+</CardList>
