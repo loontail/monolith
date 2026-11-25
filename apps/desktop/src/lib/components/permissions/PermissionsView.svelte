@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Permissions view (W3-07; docs/design/permissions.md; cli-features B8): the rules this
   // chat's Claude Code applies, as `list_permission_rules` reported them, grouped Allow, Ask
-  // and Deny, each by where the rule comes from, and the folders of its permission scope.
-  // Shared by the panel's Permissions tab and Settings › Permissions.
+  // and Deny, each by where the rule comes from, and the folders of its permission scope
+  // (Settings › Permissions).
   //
   // Read-only (roadmap L2): no control here changes a rule. Organization and session rules
   // say why (managed, until Claude Code restarts); file rules name their file. The owner

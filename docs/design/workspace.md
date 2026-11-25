@@ -45,12 +45,12 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 
 ### Registrations (one line each)
 
-- `components/layout/tab-kinds.ts`: `CENTER_TAB_VIEWS.file` is `workspace/EditorTab.svelte`, which imports the editor chunk (`EditorPane.svelte` and CodeMirror) the first time a file tab shows.
-- `components/layout/project-views.ts`: `PROJECT_VIEW_VIEWS.files` is `workspace/FileTree.svelte`.
+- `components/shell/registry.ts`: the view of `TABS.file` is `workspace/EditorTab.svelte`, which imports the editor chunk (`EditorPane.svelte` and CodeMirror) the first time a file tab shows.
+- `components/shell/panels/FilesPanel.svelte` (the panel `files`) shows `workspace/FileTree.svelte`, until FE-2 draws it.
 - `lib/workspace/editor/setup.ts`: `EDITOR_EXTENSIONS`, the editor's extension registry. Each entry `{id, build(ctx)}` gets its own compartment; `ctx` has the band, whether the file is read-only and its name. W4-02, W4-03, W4-04, W4-10 and W5-09 add a line here, never in `CodeEditor.svelte`.
 - `stores/layout.svelte.ts`: `closeHooks` (W3-14 holds tabs with unsaved files), `forceClose`, `retarget` (a renamed file's tab).
-- `lib/keys.ts`: Ctrl+S is `save` (a focused shell keeps it).
-- W4-05: `PROJECT_VIEW_VIEWS.search` is `workspace/SearchPanel.svelte`; `AppShell.svelte` mounts `workspace/QuickOpen.svelte`; Ctrl+P is `quickOpen` (a focused terminal keeps it); Ctrl+Shift+F reaches the window from a shell.
+- `lib/keys/actions.ts`: Ctrl+S is `save` (a focused shell and a page keep it).
+- W4-05: the panel `files` shows `workspace/SearchPanel.svelte` (`layout.openPanel('files', { find })`); Ctrl+P is `findFile`, the + menu's File step (`components/shell/FilePicker.svelte` over `lib/search/`, SH-2) (a focused terminal keeps it); Ctrl+Shift+F reaches the window from a shell.
 
 ### Modules
 
@@ -64,7 +64,7 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 | `lib/workspace/reload.ts` | editor | reload by bounded diff with the line-and-column fallback |
 | `lib/workspace/editor/{buffer,setup,marks}.ts`, `languages.ts`, `indent.ts` | editor | the buffer (state, disk version, save, reload, conflict), the extensions and theme, change bars and the link flash, language and indentation guesses |
 | `components/workspace/{EditorTab,EditorPane,CodeEditor,ConflictBanner,CompareView,EditorFooter,UnsavedDialog,FileTree}.svelte` | as above | the views |
-| `lib/workspace/{quickOpen,quickOpenState.svelte,goto,outline}.ts` (W4-05) | main | quick open's query language, recent picks, the default folder, opening at a line, the outline's filter |
+| `lib/workspace/{quickOpen,goto,outline}.ts` (W4-05) | main | quick open's query language, recent picks, the default folder, opening at a line, the outline's filter |
 | `lib/workspace/{search,searchSession.svelte}.ts` (W4-05) | main | merged results, highlighted parts, the replacement preview, the replace plan; one search per project |
 | `lib/workspace/editor/outline.ts` (W4-05) | editor | definitions and headings from the Lezer tree, parsed for at most 150 ms |
 
@@ -74,10 +74,10 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 - **Search** (W4-05, Ctrl+Shift+F, Project › Search). Searches 300 ms after typing pauses, cancelling the run in flight; Enter at once. Results keep their place when the view is hidden. A click on a line opens a preview tab there, a double click keeps it. The replace row previews every change; replace one line, one file, or everything shown after a confirm. Files with unsaved edits, view-only files and files that decode with errors are left out and counted in the confirm. Replacements read `$$`, `$N`, `${N}` and `${name}`; anything else is text. The core and the preview share that syntax (the same test cases on both sides). The browser's engine finds the groups for the preview; when it cannot read the pattern, or does not match the same text, the preview shows the replacement as typed.
 - **The composer's `@`** (W4-05, W2-02f): a word asks the index (files and folders) of the chat's or the project's folder; an empty query, one ending in `/`, or an index that has nothing yet lists that folder. The chat's CLI is not asked (V1, F7): its answer is empty for about two seconds and then also names absolute paths outside the folder that carry account and organization ids. A match outside the folder is dropped.
 
-- **Tabs.** A single click in the tree (or a link) opens a preview tab; editing it or a double click keeps it. A dirty file tab shows a 6 px dot in place of its × (× on hover); a file a chat edited shows the bot mark, with the chat's name in its tooltip. Closing a dirty tab saves first when it may, else asks (Save, Don't save, Cancel). The tab menu has Save All. Tabs are restored per project (W3-13); buffers are not (W4-02's drafts).
+- **Tabs.** A single click in the tree (or a link) opens a preview tab; editing it or a double click keeps it. A dirty file tab shows an 8 px dot in place of its × (× on hover). Closing a dirty tab saves first when it may, else asks (Save, Don't save, Cancel). Tabs are restored (ADR 0030); buffers are not (W4-02's drafts).
 - **Editor.** ADR 0017 (engine, bands, CSP) and ADR 0018 (saving, autosave, outside changes, line endings, decoding errors).
-- **Footer** (24 px, inside the file tab; W3-11's status bar, running in parallel, may take its items through a slot later): line and column, selections, the large-file note, Wrap and Whitespace toggles, indentation (Spaces 2/4/8, Tabs), encoding (Reopen with encoding…), line breaks ("Mixed: CRLF 120, LF 3"), language.
-- **Header** (32 px): the path, "Edited by <chat> · <time>", Saving…, "Waiting for Claude's edit to finish", Read-only.
+- **Footer** (28 px, under the editor, until the Files area has places of its own for these): line and column, selections, the large-file note, Wrap and Whitespace toggles, indentation (Spaces 2/4/8, Tabs), encoding (Reopen with encoding…), line breaks ("Mixed: CRLF 120, LF 3"), language.
+- **Header** (46 px, `components/shell/HeaderBar.svelte`): the name and its folder, "Edited by <chat> · <time>", Saving…, "Waiting for Claude's edit to finish", Read-only.
 - **Files tree.** ADR 0012's listing (protected entries never listed, links badged and never followed, ignored entries dimmed), windowed at 24 px rows, re-listed from the root's watcher. New file and New folder (in the selected folder), Rename (F2), Duplicate, Delete (Del; to the Recycle Bin after a confirm), drag to move (after a confirm), Copy path, Copy relative path, Show in Explorer; Ctrl and Shift selection; arrows, Enter. A single click leaves the focus in the tree; a double click or Enter focuses the editor.
 - **Agent awareness.** Changed lines of a reload get a 3 px gutter bar; who changed them is W4-03's.
 

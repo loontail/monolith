@@ -941,6 +941,8 @@ export const commands = {
 	 *  action in the pane's UI, or a chord of the app's pressed in a page.
 	 */
 	browserFocus: (tab: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
+	/**  The app's own chords while a page has the focus, as the user bound them (Settings, Keyboard). */
+	browserSetChords: (chords: Chord[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_chords", { chords }, options)),
 	/**  Answers what a page asks: the user's click in the pane's own UI. */
 	browserAnswer: (tab: TabId, prompt: PromptId, answer: Answer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_answer", { tab, prompt, answer }, options)),
 	/**
@@ -6368,6 +6370,12 @@ export type SettingKey =
  *  "jetBrainsMono", "firaCode" or "consolas". Never a family name from outside.
  */
 "ui.codeFont" | 
+/**
+ *  The chords the user changed (Settings, Keyboard): `{ "<action>": "<chord>" | null }`,
+ *  null for none. An action missing from the object has its default
+ *  (src/lib/keys/actions.ts).
+ */
+"ui.keymap" | 
 /**
  *  The profile new chats start with (an identity choice, never a capacity switch):
  *  a valid profile id.

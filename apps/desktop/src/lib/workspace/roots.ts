@@ -3,7 +3,7 @@
 // is a root of its own for this run only; after a restart its tab says the file is gone.
 
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import { workspace } from './index';
 
 /** Picked files by their path (this run only). */

@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import type { ViewerProps } from './types';

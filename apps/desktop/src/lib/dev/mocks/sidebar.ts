@@ -4,6 +4,7 @@
 import type { ForkOrigin_Serialize, SessionListItem_Serialize } from '$lib/ipc/bindings';
 import type { ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { ProfileView } from '$lib/runtime/types';
+import { ui } from '$lib/stores';
 import { okData, type MockArea } from './registry';
 
 const MINUTE = 60_000;
@@ -87,6 +88,7 @@ export function listItem(
   chat: MockChat,
   views: readonly ProfileView[],
   now: number,
+  projectPath: string | undefined,
   open = 0,
 ): SessionListItem {
   const profile = views.find((v) => v.profile.id === chat.profileId)?.profile;
@@ -112,7 +114,7 @@ export function listItem(
       archived: chat.archived === true,
       fork: chat.fork ?? null,
     },
-    projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
+    projectPath: projectPath ?? '',
     profileLabel: profile?.label ?? '',
     profileColor: profile?.color ?? '#3d4450',
     lastEventAt: now - chat.minutesAgo * MINUTE,
@@ -123,20 +125,76 @@ export function listItem(
   };
 }
 
+/** What the core answers while its database is locked. */
+const locked = () => ({
+  status: 'error' as const,
+  error: { kind: 'storage' as const, message: 'The database is locked' },
+});
+
+const MANY_PROJECTS = 60;
+const MANY_CHATS = 2000;
+
+/** The side bar at its limits: every project expanded, some chats of each at work or waiting. */
+function many(): { projects: ProjectItem[]; chats: MockChat[] } {
+  const projects = Array.from({ length: MANY_PROJECTS }, (_, i) => {
+    const id = `many${i}`;
+    return { id, name: `project-${i + 1}`, path: `C:\\src\\project-${i + 1}`, missing: i === 7 };
+  });
+  const chats = Array.from({ length: MANY_CHATS }, (_, i): MockChat => {
+    const at = Math.floor(i / MANY_PROJECTS);
+    return {
+      id: `many-${i}`,
+      projectId: `many${i % MANY_PROJECTS}`,
+      profileId: i % 3 === 0 ? 'mockhome' : 'mockwork',
+      title: `Chat ${i + 1} about a part of the project that has a long name`,
+      status:
+        at === 2
+          ? { state: 'working' }
+          : at === 20
+            ? { state: 'blocked', kind: 'question' }
+            : { state: 'idle' },
+      minutesAgo: i,
+    };
+  });
+  return { projects, chats };
+}
+
 export const sidebar: MockArea = {
-  flags: {},
+  flags: {
+    many: '60 projects with 2,000 chats besides the demo ones, every project expanded',
+    'chats-slow': 'the chats never come',
+    'lists-locked': 'the chats and projects cannot be read the first time',
+  },
   init: (world) => {
+    world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')
       ? []
       : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
+    if (!world.flags.has('many')) return;
+    const { projects, chats } = many();
+    world.projects.push(...projects);
+    world.chats.push(...chats);
+    for (const { id } of world.projects) ui.expanded.add(id);
   },
-  api: (world) => ({
-    listSessions: async () =>
-      okData(
-        world.chats.map((c) =>
-          listItem(c, world.views, world.now, world.sessions.get(c.id)?.cards.length ?? 0),
-        ) as SessionListItem_Serialize[],
-      ),
-    projectsList: async () => okData(world.flags.has('empty') ? [] : PROJECTS),
-  }),
+  api: (world) => {
+    const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    return {
+      listSessions: async () => {
+        if (world.flags.has('chats-slow')) return new Promise(() => {});
+        if (refuses.delete('chats')) return locked();
+        return okData(
+          world.chats.map((c) =>
+            listItem(
+              c,
+              world.views,
+              world.now,
+              world.project(c.projectId)?.path,
+              world.sessions.get(c.id)?.cards.length ?? 0,
+            ),
+          ) as SessionListItem_Serialize[],
+        );
+      },
+      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+    };
+  },
 };

@@ -56,10 +56,6 @@ export const worktrees = area(['worktree.'], {
   'worktree.create.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',
 
-  'worktree.badge': 'Worktree branch {branch}',
-  'worktree.badge.removed': 'removed',
-  'worktree.glyph': 'Worktree: {branch}',
-  'worktree.glyph.removed': 'Worktree removed: {branch}',
   'worktree.openFolder': 'Open folder',
   'worktree.openFolderHint': 'The worktree in Explorer',
   'worktree.openFailed': 'The worktree folder could not be opened: {message}',

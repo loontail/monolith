@@ -8,6 +8,7 @@ import {
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
 import { terminalFindTheme, terminalSearch, terminalTheme } from '$lib/palette';
+import { KeymapStore } from '$lib/stores/keymap.svelte';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { frameOrTimer, MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
@@ -25,30 +26,48 @@ const key = (init: Partial<TerminalKeyLike>): TerminalKeyLike => ({
   ...init,
 });
 
+const keymap = new KeymapStore({ read: async () => null, write: async () => true, hand: () => {} });
+/** What the panel asks: one of the app's actions has the chord in a terminal. */
+const bound = (e: TerminalKeyLike) => keymap.match(e, { terminal: true, modal: false, chat: false }) !== null;
+const action = (e: TerminalKeyLike, selection = false) => terminalKeyAction(e, selection, bound);
+
 describe('terminal keys (brief 8.7)', () => {
   it('Ctrl+C copies a selection and otherwise sends ^C', () => {
-    expect(terminalKeyAction(key({ key: 'c', code: 'KeyC', ctrlKey: true }), true)).toBe('copy');
-    expect(terminalKeyAction(key({ key: 'c', code: 'KeyC', ctrlKey: true }), false)).toBe('pty');
+    expect(action(key({ key: 'c', code: 'KeyC', ctrlKey: true }), true)).toBe('copy');
+    expect(action(key({ key: 'c', code: 'KeyC', ctrlKey: true }))).toBe('pty');
     // Any layout: the physical key decides.
-    expect(terminalKeyAction(key({ key: 'с', code: 'KeyC', ctrlKey: true }), true)).toBe('copy');
+    expect(action(key({ key: 'с', code: 'KeyC', ctrlKey: true }), true)).toBe('copy');
   });
 
   it('pastes with Ctrl+V, Ctrl+Shift+V and Shift+Insert', () => {
-    expect(terminalKeyAction(key({ code: 'KeyV', ctrlKey: true }), false)).toBe('paste');
-    expect(terminalKeyAction(key({ code: 'KeyV', ctrlKey: true, shiftKey: true }), false)).toBe('paste');
-    expect(terminalKeyAction(key({ code: 'Insert', shiftKey: true }), false)).toBe('paste');
-    expect(terminalKeyAction(key({ code: 'KeyC', ctrlKey: true, shiftKey: true }), false)).toBe('copy');
+    expect(action(key({ code: 'KeyV', ctrlKey: true }))).toBe('paste');
+    expect(action(key({ code: 'KeyV', ctrlKey: true, shiftKey: true }))).toBe('paste');
+    expect(action(key({ code: 'Insert', shiftKey: true }))).toBe('paste');
+    expect(action(key({ code: 'KeyC', ctrlKey: true, shiftKey: true }))).toBe('copy');
   });
 
-  it('leaves only the reserved Ctrl+Shift chords to the window', () => {
-    expect(terminalKeyAction(key({ code: 'KeyP', ctrlKey: true, shiftKey: true }), false)).toBe('app');
-    expect(terminalKeyAction(key({ code: 'KeyN', ctrlKey: true, shiftKey: true }), false)).toBe('app');
+  it('leaves only the bound Ctrl+Shift chords, Ctrl+` and the tab switchers to the window', () => {
+    expect(action(key({ code: 'KeyP', ctrlKey: true, shiftKey: true }))).toBe('app');
+    expect(action(key({ code: 'KeyN', ctrlKey: true, shiftKey: true }))).toBe('app');
     // Claude Code's own keys stay in the terminal.
     for (const code of ['KeyK', 'KeyW', 'KeyY', 'KeyJ', 'KeyB', 'Comma', 'KeyF', 'KeyR'])
-      expect(terminalKeyAction(key({ code, ctrlKey: true }), false), code).toBe('pty');
-    expect(terminalKeyAction(key({ key: 'Escape', code: 'Escape' }), false)).toBe('pty');
-    expect(terminalKeyAction(key({ key: 'Tab', code: 'Tab', shiftKey: true }), false)).toBe('pty');
-    expect(terminalKeyAction(key({ key: 'a', code: 'KeyA' }), false)).toBe('pty');
+      expect(action(key({ code, ctrlKey: true })), code).toBe('pty');
+    expect(action(key({ key: 'Escape', code: 'Escape' }))).toBe('pty');
+    expect(action(key({ key: 'Tab', code: 'Tab', shiftKey: true }))).toBe('pty');
+    expect(action(key({ key: 'a', code: 'KeyA' }))).toBe('pty');
+    expect(action(key({ code: 'Backquote', ctrlKey: true }))).toBe('app');
+    expect(action(key({ code: 'Tab', ctrlKey: true }))).toBe('app');
+    expect(action(key({ code: 'PageUp', ctrlKey: true }))).toBe('app');
+    // A chord no action has goes to the program, like every key of a terminal without the app's.
+    expect(action(key({ code: 'KeyM', ctrlKey: true, shiftKey: true }))).toBe('pty');
+    const none = () => false;
+    expect(terminalKeyAction(key({ code: 'KeyP', ctrlKey: true, shiftKey: true }), false, none)).toBe('pty');
+    expect(terminalKeyAction(key({ code: 'Backquote', ctrlKey: true }), false, none)).toBe('pty');
+    // Nothing bound takes Copy and Paste from a terminal.
+    const all = () => true;
+    expect(terminalKeyAction(key({ code: 'KeyC', ctrlKey: true, shiftKey: true }), false, all)).toBe('copy');
+    expect(terminalKeyAction(key({ code: 'KeyV', ctrlKey: true, shiftKey: true }), false, all)).toBe('paste');
+    expect(terminalKeyAction(key({ code: 'KeyC', ctrlKey: true }), false, all)).toBe('pty');
   });
 
   it('tells xterm.js to handle only PTY keys', () => {

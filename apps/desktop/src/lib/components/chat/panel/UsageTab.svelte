@@ -18,16 +18,16 @@
   import EffortLine from '$lib/components/usage/EffortLine.svelte';
   import { trackUsageReads } from '$lib/components/usage/usageReads.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { app, sessions, ui } from '$lib/stores';
+  import { app, layout, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import PanelEmpty from './PanelEmpty.svelte';
-  import type { PanelTabProps } from './tabs';
+  import type { PanelTabProps } from '../../shell/panels/state.svelte';
 
   let { session }: PanelTabProps = $props();
   const t = i18n.t;
 
-  // Mounted with the panel whatever tab shows: open only while it is the shown tab.
-  let open = $derived(ui.panelOpen && ui.panelTab === 'usage' && !!session && ui.chatId === session.id);
+  // Mounted while its panel shows it: open only while that is the chat's own.
+  let open = $derived(layout.panelShown === 'context' && !!session && layout.chatId === session.id);
   trackUsageReads(() => ({ session, open }));
 
   let profileId = $derived(session ? (app.chat(session.id)?.session.profileId ?? null) : null);

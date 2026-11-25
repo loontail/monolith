@@ -66,9 +66,9 @@ describe('a notice', () => {
     expect(page.listeners).toBe(0);
   });
 
-  it('is there once per text, the last three', () => {
+  it('is there once per text, the last four', () => {
     const store = new NoticeStore();
-    for (const text of ['a', 'b', 'a', 'c', 'd']) store.push('info', text);
-    expect(store.items.map((n) => n.text)).toEqual(['a', 'c', 'd']);
+    for (const text of ['a', 'b', 'a', 'c', 'd', 'e']) store.push('info', text);
+    expect(store.items.map((n) => n.text)).toEqual(['a', 'c', 'd', 'e']);
   });
 });

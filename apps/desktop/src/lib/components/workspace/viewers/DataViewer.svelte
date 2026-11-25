@@ -8,7 +8,7 @@
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import { columnWidths } from '$lib/workspace/table';

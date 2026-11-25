@@ -117,11 +117,6 @@ export class SettingsStore {
     return this.#save('ui.codeFont', value);
   }
 
-  setDefaultProfile(id: string): Promise<boolean> {
-    this.defaultProfile = id;
-    return this.#save('ui.defaultProfile', id);
-  }
-
   setThinkingSummaries(on: boolean): Promise<boolean> {
     this.thinkingSummaries = on;
     return this.#save('chat.thinkingSummaries', on);
@@ -150,6 +145,11 @@ export class SettingsStore {
   setNotifyLimitResets(on: boolean): Promise<boolean> {
     this.notifyLimitResets = on;
     return this.#save('notifications.limitResets', on);
+  }
+
+  /** The chords the user chose (stores/keymap.svelte.ts reads and applies them). */
+  setKeymap(value: Record<string, string | null>): Promise<boolean> {
+    return this.#save('ui.keymap', value);
   }
 
   setKeepInTray(on: boolean): Promise<boolean> {

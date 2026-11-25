@@ -1,8 +1,6 @@
-// DEV ONLY. W3-01b (docs/design/activity.md "Aggregates (W3-01b)"): background work in a
-// chat of the second project, beside m1's in the first (`act`), so the sidebar rows, the
-// project sums, the chat tab and the title bar's popover have two chats of two projects to
-// count. `run`: mr1 in loontail-launcher ran a background Explore agent and a dev server
-// and scheduled a cron; its turn is over, so its tab reads "Background". `attach:mr1`
+// DEV ONLY. Background work in a chat of the second project, beside m1's in the first (`act`), so
+// the marks and the Inbox have two chats of two projects. `run`: mr1 in loontail-launcher ran a
+// background Explore agent and a dev server and scheduled a cron; its turn is over, its agent works. `attach:mr1`
 // (index.ts) attaches its events as a chat this run opened earlier does. Stop on its tasks
 // ends them as the CLI does (`task_updated killed`, `task_notification stopped`, the
 // smaller set). Paths use placeholders.
@@ -10,7 +8,7 @@
 import type { Value } from '$lib/ipc/client';
 import { later, type MockArea } from './registry';
 import { Script } from './script';
-import { PROJECTS, type MockChat } from './sidebar';
+import type { MockChat } from './sidebar';
 import type { MockSession, MockWorld } from './world';
 
 export const RUN_CHAT = 'mr1';
@@ -68,7 +66,7 @@ function seed(world: MockWorld): void {
         vendorSessionId: `vendor-${RUN_CHAT}`,
         model: 'claude-opus-5-5',
         permissionMode: 'default',
-        cwd: PROJECTS.find((p) => p.id === CHAT.projectId)?.path ?? '',
+        cwd: world.project(CHAT.projectId)?.path ?? '',
         tools: ['Read', 'Edit', 'Bash', 'Grep', 'Glob', 'Task', 'CronCreate'],
         slashCommands: ['compact', 'context'],
         mcpServers: [],
