@@ -22,10 +22,21 @@
   import { untrack } from 'svelte';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { composerProject } from '$lib/chats';
-  import { modelLabel, modelOffered } from '$lib/chat/models';
+  import { findModel, modelLabel, modelOffered } from '$lib/chat/models';
+  import { startMode } from '$lib/chat/startMode';
   import { i18n } from '$lib/i18n/index.svelte';
   import { rowSignIn } from '$lib/accounts/model';
-  import { accounts, addAccount, app, policy, projects, sessions, ui, worktrees } from '$lib/stores';
+  import {
+    accounts,
+    addAccount,
+    app,
+    policy,
+    projects,
+    sessions,
+    settings,
+    ui,
+    worktrees,
+  } from '$lib/stores';
   import AccountContradiction from './composer/AccountContradiction.svelte';
   import FableConfirm from './composer/FableConfirm.svelte';
   import HomeAccountChip from './composer/HomeAccountChip.svelte';
@@ -86,15 +97,19 @@
     void policy.ensure(profile?.id ?? null, project?.id ?? null);
   });
   let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, project?.id ?? null));
+  // The draft's pick, else the mode of Settings, General.
   let mode = $derived(
-    autoPolicy && options.permissionMode === 'auto' ? 'default' : (options.permissionMode ?? 'default'),
+    startMode(options.permissionMode, settings.get('chat.defaultPermission'), {
+      policyOff: autoPolicy,
+      model: findModel(catalog, options.model, null),
+    }),
   );
 
   /** The user's Send: start the chat, then its first message (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
     const projectId = project.id;
-    const request = home.draftRequest(projectId, profile.id, (id) => ui.openChat(id, projectId));
+    const request = home.draftRequest(projectId, profile.id, mode, (id) => ui.openChat(id, projectId));
     if (worktrees.wants(projectId)) void worktrees.begin(request);
     else void sessions.start(request);
   }

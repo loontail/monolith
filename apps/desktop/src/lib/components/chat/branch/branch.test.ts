@@ -85,7 +85,7 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
 
   it('never picks, lists or switches an account', () => {
     const switching =
-      /setDefaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|AccountChip|accounts\.(live|list|views)|profileId:/u;
+      /ui\.defaultProfile|pickAccount|setProjectDefault|continueElsewhere|ContinueAccountItem|AccountChip|accounts\.(live|list|views)|profileId:/u;
     for (const [path, source] of Object.entries(sources)) expect(source, path).not.toMatch(switching);
     // The request names the chat and the message, never an account.
     expect(storeSource).toMatch(/sessions\.branch\(request\.sourceId, request\.fromItem, onEvents\)/u);

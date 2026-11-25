@@ -79,11 +79,11 @@ export const scenes = {
     await pause(page, 400);
   }),
   'account-folder-rules': mock('account-rules', async (page) => {
-    await openSettings(page, 'Accounts');
+    await openSettings(page, 'AI accounts');
     await scrollToTop(page, '[data-folder-rules]');
   }),
   'account-kind': mock('account-rules', async (page) => {
-    await openSettings(page, 'Accounts');
+    await openSettings(page, 'AI accounts');
     await page.getByRole('button', { name: 'Confirm kind' }).first().click();
     await pause(page);
     await page.getByRole('radio', { name: /^Organization/ }).click();
@@ -105,7 +105,7 @@ export const scenes = {
     await pause(page, 600);
   }),
   'policy-account': mock('policy,accounts', async (page) => {
-    await openSettings(page, 'Accounts');
+    await openSettings(page, 'AI accounts');
     await pause(page, 300);
     await page.locator('[role="dialog"] [data-policy-badge]').first().click();
     await pause(page);

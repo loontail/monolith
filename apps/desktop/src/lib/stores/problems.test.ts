@@ -35,6 +35,7 @@ const facts = (over: Partial<ProblemFacts> = {}): ProblemFacts => ({
   runtime: [],
   unreachable: false,
   saveError: null,
+  settingsOpen: false,
   debugBuild: true,
   ...over,
 });
@@ -137,6 +138,16 @@ describe('the places', () => {
       ['unreachable', 'again'],
       ['foldersNotProtected', 'logs'],
       ['runtime:bridgeUnavailable', 'logs'],
+    ]);
+  });
+
+  it('of a setting that was not saved: the strip while Settings is closed, its row in Settings', () => {
+    const ids = (over: Partial<ProblemFacts>) => problemsOf(facts(over)).map((p) => p.id);
+    expect(ids({ saveError: 'disk full' })).toEqual(['setting:disk full']);
+    expect(ids({ saveError: 'disk full', settingsOpen: true })).toEqual([]);
+    expect(new ProblemsStore(() => facts({ saveError: 'disk full', settingsOpen: true })).strip).toEqual([]);
+    expect(new ProblemsStore(() => facts({ saveError: 'disk full' })).strip.map((p) => p.params)).toEqual([
+      { message: 'disk full' },
     ]);
   });
 

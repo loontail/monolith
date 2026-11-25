@@ -8,7 +8,6 @@ import {
   framesP95,
   mock,
   openChatMenu,
-  openSettings,
   pause,
   ref,
   typeInComposer,
@@ -285,14 +284,6 @@ export const scenes = {
     await pause(page, 2600);
     await page.locator("[data-todo-line] button[aria-expanded]").click();
     await pause(page, 400);
-  }),
-
-  // The account's switch of Claude's checklist.
-  "settings-checklist": mock("demo,wf", async (page) => {
-    await pause(page, 600);
-    await openSettings(page, "Accounts");
-    await page.locator('[data-setting="checklist"]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
   }),
 
   // Stop chat while background work runs: what ends, with End process.
