@@ -46,10 +46,7 @@ const STATUS = [
 
 /** What the shell of the approved picture ran. */
 const TESTED = 'cargo test -p runtime';
-const TEST = [
-  '\x1b[90mCompiling runtime v0.4.0\x1b[m',
-  '\x1b[32mtest resize::clamps_to_limits ... ok\x1b[m',
-];
+const TEST = ['\x1b[90mCompiling runtime v0.4.0\x1b[m', '\x1b[32mtest resize::clamps_to_limits ... ok\x1b[m'];
 
 class MockShell {
   readonly info: ShellInfo;
