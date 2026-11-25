@@ -1,6 +1,6 @@
 # SH-1: layout model, keymap, registries, reference mock world (report)
 
-Date: 2026-11-25. Branch `task/sh-1`, `main` 1d5b1e6 (with AI-4) and `task/ds-1` a79c37a merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 5.1-5.5, 5.8, 6.2, 6.4, 8; marks: agents-inbox.md 2.0. Decision: [ADR 0030](../adr/0030-one-strip-and-keymap.md).
+Date: 2026-11-25. Branch `task/sh-1`, `main` 9608287 (with AI-4 and DS-1) merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 5.1-5.5, 5.8, 6.2, 6.4, 8; marks: agents-inbox.md 2.0. Decision: [ADR 0030](../adr/0030-one-strip-and-keymap.md).
 
 ## What is built
 
