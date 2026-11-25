@@ -32,7 +32,7 @@
   {#if collapsible}
     <button
       type="button"
-      class="flex h-10 w-full items-center gap-2.5 px-3.5 text-left text-base transition-colors hover:bg-hover"
+      class="flex h-10 w-full items-center gap-2.5 rounded-sm px-3.5 text-left text-base transition-colors focus-inset hover:bg-hover"
       aria-expanded={open}
       onclick={() => (open = !open)}
     >

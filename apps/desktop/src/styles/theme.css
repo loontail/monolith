@@ -168,6 +168,22 @@
   }
 }
 
+/* With `relative`: a control smaller than 24 px is pressed within 24. The area is behind what the
+   control holds, which stays under the pointer. */
+@utility hit-area {
+  isolation: isolate;
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    translate: -50% -50%;
+  }
+}
+
 /* A path, command or hash inside text. */
 @utility mono {
   font-family: var(--font-mono);
@@ -250,6 +266,8 @@
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 1px;
+    /* Room for the ring when the focus scrolls a control into view. */
+    scroll-margin: 4px;
   }
 
   ::selection {

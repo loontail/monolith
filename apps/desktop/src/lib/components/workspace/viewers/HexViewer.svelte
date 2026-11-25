@@ -139,7 +139,8 @@
         <span>{formatBytes(size)}</span>
       </footer>
     </div>
-    <aside class="flex w-56 shrink-0 flex-col border-l border-line text-caption" data-hex-inspector>
+    <!-- Wide enough for a 64-bit number, 20 digits and their label, in the large text too. -->
+    <aside class="flex w-64 shrink-0 flex-col border-l border-line text-caption" data-hex-inspector>
       <div class="flex h-8 items-center justify-between border-b border-line px-3 text-faint">
         <span>{t('preview.hex.inspector')}</span>
         <button
@@ -156,7 +157,7 @@
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-2 font-mono text-caption">
           {#each readings as r (r.label)}
             <dt class="text-faint">{r.label}</dt>
-            <dd class="truncate text-nav select-text" title={r.value}>{r.value}</dd>
+            <dd class="break-all text-nav select-text">{r.value}</dd>
           {/each}
         </dl>
       {/if}

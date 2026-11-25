@@ -60,7 +60,7 @@
 {#snippet heading(id: string, label: string, count: number)}
   <button
     type="button"
-    class="flex h-6 w-full items-center gap-1 pl-1.5 text-left text-caption text-faint hover:text-muted"
+    class="flex h-6 w-full items-center gap-1 pl-1.5 text-left text-caption text-faint focus-inset hover:text-muted"
     aria-expanded={!folded.has(id)}
     onclick={() => toggle(id)}
   >
@@ -79,7 +79,7 @@
           <div class="group/ref flex h-[22px] items-center gap-1.5 pr-1.5 pl-5 text-caption hover:bg-hover">
             <button
               type="button"
-              class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left"
+              class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left focus-inset"
               title={r.upstream ? `${r.short} → ${r.upstream}` : r.short}
               onclick={() => onshow(r.commit)}
               data-git-branch={r.short}
@@ -126,7 +126,7 @@
       {#each worktrees as w (w.id)}
         <button
           type="button"
-          class="flex h-[22px] w-full min-w-0 items-center gap-1.5 pr-1.5 pl-5 text-left text-caption hover:bg-hover"
+          class="flex h-[22px] w-full min-w-0 items-center gap-1.5 pr-1.5 pl-5 text-left text-caption focus-inset hover:bg-hover"
           title={w.path}
           onclick={() => onopen(w)}
           data-git-worktree-tab={w.name}

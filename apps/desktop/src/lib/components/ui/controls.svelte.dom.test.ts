@@ -440,7 +440,7 @@ describe('a select', () => {
       items: [
         { value: 'p', label: 'Claude Personal' },
         { value: 'w', label: 'Claude Work' },
-        { value: 'x', label: 'Codex Personal' },
+        { value: 'x', label: 'Team Shared' },
       ],
       value: 'x',
       onchange,

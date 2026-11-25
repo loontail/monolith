@@ -18,7 +18,8 @@
   let text = $derived(size >= 44 ? 18 : 12);
   let letters = $derived([...initials].slice(0, 2));
   let fit = $derived(
-    Math.min(1, size / (letters.reduce((sum, letter) => sum + width(letter), 0) * text || 1)),
+    // They may touch the ring, not leave it.
+    Math.min(1, (size - 2) / (letters.reduce((sum, letter) => sum + width(letter), 0) * text || 1)),
   );
 </script>
 
@@ -26,7 +27,7 @@
   {...named(label)}
   {...rest}
   class={cn(
-    'inline-grid shrink-0 place-items-center rounded-full border-2 leading-none font-semibold tracking-[-0.02em] text-fg select-none before:content-[attr(data-letters)]',
+    'inline-flex shrink-0 items-center justify-center rounded-full border-2 leading-none font-semibold tracking-[-0.02em] text-fg select-none before:content-[attr(data-letters)]',
     fit < 1 && 'before:[transform:scaleX(var(--fit))]',
     className,
   )}

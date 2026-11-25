@@ -130,7 +130,7 @@
   aria-selected={active}
   title={chat ? t('layout.chatTab.tip', { title, project: project?.name ?? chat.projectPath }) : title}
   class={cn(
-    'group/tab flex h-7 shrink items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted outline-none hover:bg-hover hover:text-nav focus-visible:ring-1 focus-visible:ring-primary',
+    'group/tab flex h-7 shrink items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted focus-inset hover:bg-hover hover:text-nav',
     alone ? 'max-w-[280px] min-w-[112px]' : 'max-w-[240px] min-w-[112px]',
     active && 'bg-selected text-fg hover:bg-selected hover:text-fg',
   )}

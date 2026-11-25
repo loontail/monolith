@@ -127,7 +127,7 @@
       <div class="flex w-[46%] max-w-[640px] min-w-56 flex-col border-r border-line">
         <input
           type="search"
-          class="m-2 h-7 shrink-0 rounded-sm border border-line bg-transparent px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg"
+          class="m-2 h-7 shrink-0 rounded-sm border border-line-strong bg-transparent px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg"
           placeholder={t('preview.archive.filter')}
           aria-label={t('preview.archive.filter')}
           bind:value={filter}
@@ -153,7 +153,7 @@
                   role="option"
                   aria-selected={picked?.index === entry.index}
                   class={cn(
-                    'absolute right-0 left-0 flex items-center gap-1.5 px-3 text-left text-label hover:bg-hover',
+                    'absolute right-0 left-0 flex items-center gap-1.5 px-3 text-left text-label focus-inset hover:bg-hover',
                     picked?.index === entry.index && 'bg-hover',
                   )}
                   style:top="{(from + k) * ROW}px"

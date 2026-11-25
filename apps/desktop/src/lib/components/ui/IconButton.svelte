@@ -7,7 +7,7 @@
     base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors disabled:opacity-[0.38] data-why:opacity-[0.38]',
     variants: {
       size: {
-        xs: 'relative size-5 rounded-sm after:absolute after:inset-[-3px]',
+        xs: 'relative hit-area size-5 rounded-sm',
         sm: 'size-[26px] rounded-sm',
         md: 'size-[30px] rounded-sm',
         lg: 'size-8 rounded-md',
@@ -17,7 +17,7 @@
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:bg-hover aria-expanded:text-fg',
         outline: 'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:forced-color-adjust-none [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
       },
       active: { true: 'text-fg' },
     },

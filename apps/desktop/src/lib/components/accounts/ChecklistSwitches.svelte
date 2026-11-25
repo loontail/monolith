@@ -48,7 +48,7 @@
             aria-describedby="checklist-setting-body"
             disabled={saving !== null}
             class={cn(
-              'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
+              'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-50',
               on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
             )}
             onclick={() => void toggle(view)}

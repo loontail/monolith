@@ -11,7 +11,10 @@
         sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base',
         xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row',
       },
-      invalid: { true: 'border-error has-[input:focus]:border-error' },
+      // The border says what is wrong; the focus is a ring around it then.
+      invalid: {
+        true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-fg',
+      },
     },
   });
 </script>

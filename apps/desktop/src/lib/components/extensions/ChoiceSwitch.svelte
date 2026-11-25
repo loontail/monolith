@@ -32,7 +32,7 @@
   {disabled}
   data-choice-switch={data}
   class={cn(
-    'flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
+    'flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-50',
     on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
   )}
   onclick={onToggle}

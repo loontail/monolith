@@ -221,8 +221,10 @@
                                 : 'border-line surface-card',
                             ]}
                           >
-                            <div class="flex items-baseline gap-2 text-label">
-                              <span class="min-w-0 font-mono break-all text-fg select-text">
+                            <!-- Neither the name nor the file it comes from is ever cut: what does not
+                                 fit beside the name takes a line of its own. -->
+                            <div class="flex flex-wrap items-baseline gap-x-2 text-label">
+                              <span class="max-w-full shrink-0 font-mono break-all text-fg select-text">
                                 {item.name}
                               </span>
                               {#if item.blocking}
@@ -240,8 +242,7 @@
                               {/if}
                               {#if item.source}
                                 <span
-                                  class="ml-auto min-w-0 shrink truncate font-mono text-caption text-faint"
-                                  title={item.source}
+                                  class="ml-auto max-w-full shrink-0 font-mono text-caption break-all text-faint select-text"
                                 >
                                   {item.source}
                                 </span>

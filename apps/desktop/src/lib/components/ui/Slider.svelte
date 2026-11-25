@@ -36,7 +36,7 @@
   {step}
   {value}
   oninput={set}
-  class={cn('slider h-5 w-32 min-w-0', className)}
+  class={cn('slider h-6 w-32 min-w-0', className)}
   style:--part={part}
 />
 

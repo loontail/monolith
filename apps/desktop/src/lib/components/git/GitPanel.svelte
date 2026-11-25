@@ -137,7 +137,7 @@
       {#if order.clean.length > 0}
         <button
           type="button"
-          class="flex h-7 w-full items-center gap-1.5 pl-1.5 text-left text-caption text-faint hover:bg-hover hover:text-muted"
+          class="flex h-7 w-full items-center gap-1.5 pl-1.5 text-left text-caption text-faint focus-inset hover:bg-hover hover:text-muted"
           aria-expanded={showClean}
           onclick={() => (showClean = !showClean)}
           data-git-clean
