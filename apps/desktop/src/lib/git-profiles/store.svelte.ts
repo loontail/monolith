@@ -1,0 +1,400 @@
+// The Git profiles as the window knows them (docs/design/redesign/git-profiles.md 5.2): the list
+// of Settings, who an author is, the profile of each repository with a pick that shows at once and
+// goes back when it cannot be written, and the dialogs of the page. Everything here is started by a
+// click; the core says what changed with `git-profiles-changed`.
+
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type {
+  CommandError,
+  GitHostView,
+  GitProfileView,
+  GitToolsView,
+  HostOptions,
+  HostPatch,
+  HostsPort,
+  IdentityChoice,
+  ProfilePatch,
+  RemovePlan,
+  RepoIdentity,
+  Result,
+  SigningKeyView,
+  SshKeyView,
+} from './contract';
+import { commitEmail, profileOfEmail } from './model';
+import type { GitProfilesPort } from './port';
+import { HostFlow, type Prefill } from './signin.svelte';
+
+/** A repository as the Git view has it: its identity is in its detail once that is read. */
+export interface RepoLike {
+  readonly id: string;
+  readonly view: { readonly identity: RepoIdentity | null };
+  readonly detail: { readonly identity: RepoIdentity } | null;
+}
+
+export type ProfilesDialog =
+  | { readonly kind: 'new'; readonly name: string; readonly email: string }
+  | {
+      readonly kind: 'remove';
+      readonly id: string;
+      readonly plan: RemovePlan | null;
+      readonly failed: string | null;
+    }
+  | { readonly kind: 'disconnect'; readonly profileId: string; readonly host: GitHostView };
+
+/** What a page or the commit button asks of the window (Settings, its dialogs). */
+export interface ProfilesShell {
+  openSettings(profileId: string | null, dialog: 'newGitProfile' | 'connectHost' | null): void;
+  /** Something that went by without a place of its own. */
+  notice(text: string): void;
+}
+
+/** A host's sign-in is checked when its row opens, at most this often, ms. */
+const CHECK_MS = 5 * 60_000;
+
+const noCore = (message: string): CommandError => ({ kind: 'unavailable', code: 'noCore', message });
+
+export class GitProfilesStore {
+  profiles = $state.raw<readonly GitProfileView[]>([]);
+  tools = $state.raw<GitToolsView | null>(null);
+  importing = $state(false);
+  loaded = $state(false);
+  /** Why the profiles cannot be read: a code of the core or a failed call. */
+  failed = $state.raw<CommandError | null>(null);
+  /** The profile Settings shows. */
+  selected = $state<string | null>(null);
+  dialog = $state.raw<ProfilesDialog | null>(null);
+  /** A profile whose head is to become a field (after New profile it is not). */
+  renaming = $state<string | null>(null);
+  /** The repository whose profile menu is to open (a failure's "Choose"). */
+  pickerFor = $state<string | null>(null);
+  /** Repositories whose pick is being written. */
+  readonly writing = new SvelteSet<string>();
+  /** Repositories whose last pick could not be written, with why. */
+  readonly pickFailed = new SvelteMap<
+    string,
+    { readonly choice: IdentityChoice; readonly message: string }
+  >();
+  readonly flow: HostFlow;
+
+  /** Identities newer than the Git view's: by repository, with the read they are newer than. */
+  readonly #known = new SvelteMap<
+    string,
+    { readonly basis: object | null; readonly identity: RepoIdentity }
+  >();
+  #ensured: Promise<void> | null = null;
+  /** The port that was read and is listened to. */
+  #from: GitProfilesPort | null = null;
+  #reads = 0;
+  /** When each host was checked last, ms. */
+  // Bookkeeping, never rendered.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #checked = new Map<string, number>();
+  readonly #port: () => GitProfilesPort;
+  readonly #shell: ProfilesShell;
+  readonly #now: () => number;
+
+  constructor(port: () => GitProfilesPort, shell: ProfilesShell, now: () => number = Date.now) {
+    this.#port = port;
+    this.#shell = shell;
+    this.#now = now;
+    this.flow = new HostFlow(
+      () => this.#port().hosts,
+      (host) => {
+        this.selected = host.profileId;
+        void this.reload();
+      },
+    );
+  }
+
+  /** The host commands are there (GP-2). */
+  get hosts(): boolean {
+    return this.#port().hosts !== null;
+  }
+
+  /** Git itself is not installed: hosts and keys cannot be used. */
+  get gitMissing(): boolean {
+    return this.tools !== null && !this.tools.git?.usable;
+  }
+
+  // ---- Reading ----
+
+  /**
+   * Reads the profiles once and follows their changes from then on. A read that failed is made again
+   * by the next call, and so is everything when the port was replaced (tests, the dev mocks).
+   */
+  ensure(): Promise<void> {
+    const port = this.#port();
+    if (port !== this.#from) {
+      this.#from = port;
+      this.#ensured = null;
+      void port.listen((change) => {
+        if (this.#port() !== port) return;
+        if (change.profiles) void this.reload();
+        for (const repo of change.repos) if (this.#known.has(repo)) void this.#readIdentity(repo);
+      });
+    }
+    this.#ensured ??= this.reload().then(() => {
+      if (this.failed && this.profiles.length === 0) this.#ensured = null;
+    });
+    return this.#ensured;
+  }
+
+  async reload(): Promise<void> {
+    // Nothing is set before the answer: a view may ask while it is worked out.
+    const read = ++this.#reads;
+    const result = await this.#port().list();
+    if (read !== this.#reads) return;
+    this.loaded = true;
+    if (result.status === 'error') {
+      this.failed = result.error;
+      return;
+    }
+    const { profiles, tools, importing, problem } = result.data;
+    this.failed = problem ? { kind: 'unavailable', code: problem, message: problem } : null;
+    this.profiles = profiles;
+    this.tools = tools;
+    this.importing = importing;
+    if (this.selected !== null && !profiles.some((p) => p.id === this.selected)) this.selected = null;
+  }
+
+  view(id: string | null | undefined): GitProfileView | undefined {
+    return id ? this.profiles.find((p) => p.id === id) : undefined;
+  }
+
+  /** The profile whose address this is. */
+  ofEmail(email: string): GitProfileView | null {
+    return profileOfEmail(this.profiles, email);
+  }
+
+  // ---- Profiles ----
+
+  #replace(profile: GitProfileView): void {
+    this.profiles = this.profiles.map((p) => (p.id === profile.id ? profile : p));
+  }
+
+  /** Creates a profile and shows it: null, or why it could not be. */
+  async create(label: string, authorName: string, authorEmail: string): Promise<CommandError | null> {
+    const made = await this.#port().create(label, authorName, authorEmail);
+    if (made.status === 'error') return made.error;
+    this.profiles = [...this.profiles.filter((p) => p.id !== made.data.id), made.data];
+    this.selected = made.data.id;
+    this.dialog = null;
+    return null;
+  }
+
+  /** Changes a profile's fields; what could not be written again stays pending on it. */
+  async update(id: string, patch: ProfilePatch): Promise<CommandError | null> {
+    const saved = await this.#port().update(id, patch);
+    if (saved.status === 'error') return saved.error;
+    this.#replace(saved.data.profile);
+    return null;
+  }
+
+  /** "Try again" of what is not written yet. */
+  async retry(id: string): Promise<CommandError | null> {
+    const saved = await this.#port().retry(id);
+    if (saved.status === 'error') return saved.error;
+    this.#replace(saved.data.profile);
+    return null;
+  }
+
+  /** "New profile": prefilled with the first profile's author, or the repository's own. */
+  openNew(from?: { readonly name: string; readonly email: string }): void {
+    const first = this.profiles[0];
+    this.dialog = {
+      kind: 'new',
+      name: from?.name ?? first?.authorName ?? '',
+      email: from?.email ?? first?.authorEmail ?? '',
+    };
+  }
+
+  /** "Remove…": the dialog names the repositories that go back to their own settings. */
+  async askRemove(id: string): Promise<void> {
+    this.dialog = { kind: 'remove', id, plan: null, failed: null };
+    const plan = await this.#port().removePlan(id);
+    if (this.dialog?.kind !== 'remove' || this.dialog.id !== id) return;
+    this.dialog =
+      plan.status === 'ok'
+        ? { kind: 'remove', id, plan: plan.data, failed: null }
+        : { kind: 'remove', id, plan: null, failed: plan.error.message };
+  }
+
+  /** Removes a profile; null, or why it could not be. What stayed is said. */
+  async remove(
+    id: string,
+    signOut: boolean,
+    kept: (names: readonly string[]) => string,
+  ): Promise<CommandError | null> {
+    const done = await this.#port().remove(id, signOut);
+    if (done.status === 'error') return done.error;
+    const at = this.profiles.findIndex((p) => p.id === id);
+    this.profiles = this.profiles.filter((p) => p.id !== id);
+    if (this.selected === id) this.selected = (this.profiles[at] ?? this.profiles[at - 1])?.id ?? null;
+    this.dialog = null;
+    if (done.data.kept.length > 0) this.#shell.notice(kept(done.data.kept.map((k) => k.name)));
+    return null;
+  }
+
+  // ---- Repositories ----
+
+  /** Who commits in a repository: the newer of what was picked here and what the Git view read. */
+  identityOf(repo: RepoLike): RepoIdentity | null {
+    const basis = repo.detail ?? null;
+    const known = this.#known.get(repo.id);
+    if (known && known.basis === basis) return known.identity;
+    return repo.detail?.identity ?? repo.view.identity;
+  }
+
+  #know(repo: RepoLike | string, identity: RepoIdentity): void {
+    const id = typeof repo === 'string' ? repo : repo.id;
+    const basis = typeof repo === 'string' ? (this.#known.get(id)?.basis ?? null) : (repo.detail ?? null);
+    this.#known.set(id, { basis, identity });
+  }
+
+  async #readIdentity(repoId: string): Promise<void> {
+    const read = await this.#port().identity(repoId);
+    if (read.status === 'ok') this.#know(repoId, read.data);
+  }
+
+  /**
+   * A pick in a repository's menu: shown at once, written by the core. A failure puts the old one
+   * back, says why, and reads again what the repository has now. True when it was written.
+   */
+  async setIdentity(repo: RepoLike, choice: IdentityChoice): Promise<boolean> {
+    if (this.writing.has(repo.id)) return false;
+    const before = this.identityOf(repo);
+    this.pickFailed.delete(repo.id);
+    this.writing.add(repo.id);
+    const profile = choice.kind === 'profile' ? this.view(choice.id) : undefined;
+    if (profile && before)
+      this.#know(repo, {
+        ...before,
+        profileId: profile.id,
+        source: 'assigned',
+        name: profile.authorName,
+        email: commitEmail(profile, before.remote?.hostId ?? null),
+        signing: profile.signing.on,
+        drift: null,
+        driftDetail: null,
+        signIn: null,
+      });
+    const set = await this.#port().setIdentity(repo.id, choice);
+    this.writing.delete(repo.id);
+    if (set.status === 'ok') {
+      this.#know(repo, set.data.identity);
+      for (const also of set.data.also) if (this.#known.has(also)) void this.#readIdentity(also);
+      return true;
+    }
+    if (before) this.#know(repo, before);
+    else this.#known.delete(repo.id);
+    this.pickFailed.set(repo.id, { choice, message: set.error.message });
+    await this.#readIdentity(repo.id);
+    return false;
+  }
+
+  /** The pick that failed, once more. */
+  async again(repo: RepoLike): Promise<boolean> {
+    const failed = this.pickFailed.get(repo.id);
+    return failed ? this.setIdentity(repo, failed.choice) : false;
+  }
+
+  // ---- Where the faces open ----
+
+  /** Settings › Git profiles, at a profile, with a dialog open. */
+  openSettings(profileId: string | null = null, dialog: 'newGitProfile' | 'connectHost' | null = null): void {
+    if (profileId) this.selected = profileId;
+    this.#shell.openSettings(profileId, dialog);
+  }
+
+  /** A failure's "Sign in": the Connect dialog for the repository's profile, over the window. */
+  signIn(profileId: string | null, prefill: Prefill): void {
+    const profile = this.view(profileId) ?? this.profiles[0];
+    if (!profile) return this.openSettings();
+    if (!this.hosts) return this.openSettings(profile.id);
+    const known = profile.hosts.find(
+      (h) => h.address === prefill.address && (!prefill.kind || h.kind === prefill.kind),
+    );
+    if (known) this.flow.again(profile, known);
+    else this.flow.connect(profile, prefill);
+  }
+
+  // ---- Hosts and keys (GP-2) ----
+
+  #withHosts<T>(run: (port: HostsPort) => Promise<Result<T>>): Promise<Result<T>> {
+    const port = this.#port().hosts;
+    return port ? run(port) : Promise.resolve({ status: 'error', error: noCore('no host commands') });
+  }
+
+  /** Connect a host to the selected profile. */
+  connect(profileId: string, prefill: Prefill = {}): void {
+    const profile = this.view(profileId);
+    if (profile && this.hosts) this.flow.connect(profile, prefill);
+  }
+
+  /** "Sign in again", "Check", "Replace token". */
+  againHost(host: GitHostView): void {
+    const profile = this.view(host.profileId);
+    if (profile && this.hosts) this.flow.again(profile, host);
+  }
+
+  /** How the host's sign-in can be made on this computer. */
+  hostOptions(host: GitHostView): Promise<Result<HostOptions>> {
+    return this.#withHosts((port) => port.options(host.profileId, host.kind, host.address));
+  }
+
+  async updateHost(host: GitHostView, patch: HostPatch): Promise<CommandError | null> {
+    const saved = await this.#withHosts((port) => port.update(host.id, patch));
+    if (saved.status === 'error') return saved.error;
+    this.#replace(saved.data.profile);
+    return null;
+  }
+
+  /** Opening a row checks its sign-in, at most every five minutes. */
+  async checkHost(host: GitHostView): Promise<void> {
+    const port = this.#port().hosts;
+    const last = this.#checked.get(host.id);
+    if (!port || (last !== undefined && this.#now() - last < CHECK_MS)) return;
+    this.#checked.set(host.id, this.#now());
+    const checked = await port.check(host.id);
+    if (checked.status !== 'ok') return;
+    const profile = this.view(host.profileId);
+    if (profile)
+      this.#replace({ ...profile, hosts: profile.hosts.map((h) => (h.id === host.id ? checked.data : h)) });
+  }
+
+  askDisconnect(host: GitHostView): void {
+    this.dialog = { kind: 'disconnect', profileId: host.profileId, host };
+  }
+
+  async disconnect(host: GitHostView): Promise<CommandError | null> {
+    const saved = await this.#withHosts((port) => port.disconnect(host.id));
+    if (saved.status === 'error') return saved.error;
+    this.#replace(saved.data.profile);
+    this.#checked.delete(host.id);
+    this.dialog = null;
+    return null;
+  }
+
+  signingKeys(profileId: string): Promise<Result<SigningKeyView[]>> {
+    return this.#withHosts((port) => port.signingKeys(profileId));
+  }
+
+  async setSigning(profileId: string, on: boolean, keyId: string | null): Promise<CommandError | null> {
+    const saved = await this.#withHosts((port) => port.setSigning(profileId, on, keyId));
+    if (saved.status === 'error') return saved.error;
+    this.#replace(saved.data.profile);
+    return null;
+  }
+
+  sshKeys(): Promise<Result<SshKeyView[]>> {
+    return this.#withHosts((port) => port.sshKeys());
+  }
+
+  createSshKey(name: string): Promise<Result<SshKeyView>> {
+    return this.#withHosts((port) => port.createSshKey(name));
+  }
+
+  publicKey(keyId: string): Promise<Result<string>> {
+    return this.#withHosts((port) => port.publicKey(keyId));
+  }
+}
