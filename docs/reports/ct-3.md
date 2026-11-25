@@ -31,6 +31,20 @@ Branch `task/ct-3`: main (with GT-1a and SH-1) and `task/as-1` merged in; PT-1 i
 - Mocks: `ref:sperm` in both themes (sizes pass, compared with the picture), `sperm-*` (removed, undo by keys, managed, problems, none, reading, refused, forms, changed, read-only, account, own setup, no account), both themes, looked at; `settings-narrow-permissions`, `settings-keys`; 29 captures, none failed, no text under 12 px.
 - Live, dev app with fake-claude (1620, 9312, own data root, deleted after): a signed-out account and no chat; a project rule removed and undone byte for byte; a file changed under the page refused, then removed and undone; trust untouched.
 
+### On main with its dependencies landed
+
+`main` e4866d66 merged (AS-1 as it landed, DS-3, BR-2, GP-1, BP-1). Conflicts: `settings.rs` and `SettingsPage.svelte` take AS-1's last (one macro list of the keys; the page reaches 3 px into the window's head for a focus ring, which replaces this branch's 4 px); the adapter keeps both `settings_locks` and GP-1's `tool_env`; ADR 0003 has GP-1's T48-T53, then T54. Bindings regenerated. AS-2 has not landed, so `AccountPick` stays (deviation 5).
+
+Adapted to AS-1's review: Permissions shows the loading state until the accounts are known, "AI accounts could not be read" with "Try again" where their read failed (`AccountsStore.failed`, `RowState`), and "No AI accounts" only for a list that was read; before, the page stayed empty in both cases. "Try again" of the accounts and of the rules stays, busy, while it reads (the store keeps the reason of a failed read until the next answer), and the first control of what was read takes the focus, unless the user went on elsewhere.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast`, on the merge and after the change | 8 passed, 0 failed, 0 skipped, both times |
+| `cargo test -p monolith-core -p monolith-workspace -p monolith-git -p monolith-adapter-claude -p fake-claude -p monolith-desktop -p runtime-tests` | 1,548 passed, 0 failed |
+| `pnpm -C apps/desktop test` after the change | 2,152 passed, 92 of the viewers |
+| `permissions.dom.test.ts`, `rules.test.ts` after the change | 14 and 14 passed; new: the accounts' states, the focus the user moved, a reason forgotten for another account; the rules' "Try again" test checks the busy button and the focus |
+| `ref:sperm`, `ref-light:sperm`, `sperm-no-account`, `-reading`, `-refused`, `-removed`, `-undo`, `-problem`, `-managed` over Vite (`--launch`, 1530) | 9 of 9, only Vite's own console lines, looked at beside the pictures |
+
 ## Deviations
 
 1. Undo is a name the core keeps (`rule-<n>`), not a `RuleRef` from the page: the page cannot put in a rule that was not there. `RuleRestored.before` tells the page to read again when something else changed the file.
