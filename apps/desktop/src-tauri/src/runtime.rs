@@ -317,14 +317,13 @@ impl Runtime {
     pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
         let adapter = ClaudeAdapter::new(config, Err("no bridge in unit tests".into()));
-        Runtime::for_tests_with(store, Arc::new(adapter))
+        Runtime::for_tests_with(paths, store, Arc::new(adapter))
     }
 
-    /// A runtime over `store` and an adapter of the test's own (unit tests).
+    /// A runtime over `paths`, `store` and an adapter of the test's own (unit tests).
     #[cfg(test)]
-    pub fn for_tests_with(store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
-        let paths = adapter.config().paths.clone();
-        let (git, git_identities) = crate::git_profiles::with_git(&paths, &store, &adapter);
+    pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {
+        let (git, git_identities) = crate::git_profiles::with_git(paths, &store, &adapter);
         Arc::new(Runtime {
             store,
             adapter,

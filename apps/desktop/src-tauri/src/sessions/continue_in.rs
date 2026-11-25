@@ -1230,7 +1230,7 @@ mod tests {
             ("SystemRoot".into(), r"C:\Windows".into()),
         ]);
         let adapter = ClaudeAdapter::with_runner(config, Err("no bridge in unit tests".into()), Arc::new(VersionOnly));
-        let rt = Runtime::for_tests_with(Arc::new(StoreHandle::sqlite_in_memory().unwrap()), Arc::new(adapter));
+        let rt = Runtime::for_tests_with(&paths, Arc::new(StoreHandle::sqlite_in_memory().unwrap()), Arc::new(adapter));
         let work = account(&rt, tmp.path(), "work1234", "Claude Work", "team", pin("org-w", "hash-w"));
         let personal = account(&rt, tmp.path(), "pers5678", "Claude Personal", "max", pin("org-p", "hash-p"));
         let folder = tmp.path().join("proj");
