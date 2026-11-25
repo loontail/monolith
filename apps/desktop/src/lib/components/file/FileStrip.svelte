@@ -77,7 +77,8 @@
       leaveCompare(true);
       void buffer?.keepMine();
     },
-    closeTab: () => layout.forceClose([tab.id]),
+    // Through the close guard: unsaved edits are saved first or asked about.
+    closeTab: () => layout.close(tab.id),
     saveAgain: () => void saveAgain(),
     notNow: () => (doc.askOverwrite = false),
     overwrite: () => void overwrite(),

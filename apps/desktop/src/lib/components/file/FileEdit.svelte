@@ -84,7 +84,7 @@
       .catch(() => (long = null));
   });
 
-  const close = () => layout.forceClose([doc.key]);
+  const close = () => layout.close(tab.id);
   let again = $derived([{ label: t('file.do.retry'), onclick: load }]);
   let away = $derived([{ label: t('file.do.closeTab'), onclick: close }]);
   let server = $derived(lspClients.stateOf(doc.key));
