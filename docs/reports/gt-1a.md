@@ -1,51 +1,52 @@
-# gt-1a: hand-over report
+# GT-1a Git engine: runner, invocation, reads, watch, contract
 
-State of `task/gt-1a` at `9fc76ea`, 2026-11-25. The agent that wrote this has stood down; another agent owns the branch. Only what is under "Verified" was run or looked at for this report; the rest is read from the log.
+Branch `task/gt-1a`, main merged in. Spec: [git.md](../design/redesign/git.md) 6.1-6.3, 6.5, 6.6, 6.12 (init, trust), 6.15-6.19, GT-1 step 1. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md). Several agents worked here; the three files 9fc76ea took along (`blame.rs`, `history.rs`, `store/git.rs`) were reviewed line by line and tested.
 
-## Commit 9fc76ea holds two authors' work
+## What is built
 
-`9fc76ea` was made with `git add -A` while another agent had uncommitted edits in the same worktree. Its message describes only the first group:
+| Part | Where |
+|---|---|
+| `Launcher`, `JobLauncher` (job, handle allowlist, spawn lock, no window), `PipeChild::{finish, end_tree, tree_runs}` | `monolith-git/launch.rs`, `src-tauri/git/launcher.rs`, `monolith-pty/process.rs` |
+| `Git::invocation`, `ProcessIdentity`, `ProcessIdentities` (gp-1 plugs in), caps, limits, cancel, progress, three reads per folder, lock sweep, upkeep, 35 failure codes | `invocation, identity, run, progress, locks, upkeep, errors, text` |
+| Reads: probe with everything it depends on, settings, status and counts, state, refs, graph, commit, history, diff, blame, blob, conflict, submodules, remote addresses | `checkout, config, status, state, refs, graph, history, diff, blame, blob, conflicts, submodule, remote_url` |
+| Watch of root, nested, submodule, linked worktree and subfolder projects | `monolith-git/watch.rs`, `src-tauri/git/watch.rs` |
+| Registry (ids of the run, guard on every command), folder states, init, trust of a foreign folder, project repositories kept for the next start | `src-tauri/git/{registry,folders,state,read}.rs`, store `0005_git.sql` |
+| The whole 6.15 contract: every type, arguments checked, busy classes; `git_op` and `git_clone` answer `notBuilt` | `src-tauri/git/{views,ops}.rs`, `lib/git/{api,fake}.ts` |
+| `worktree_plan` and `worktree_create` in any repository of the project, on a new or an existing branch; `git_worktree_check` | `worktrees.rs` |
+| The old view on the new reads until GT-2 (`legacy.rs`, `compat.ts`); its read commands are gone, its six writes stay until gt-1b | `lib/git/`, `components/git/` |
 
-| Files | Whose | What |
-|---|---|---|
-| `apps/desktop/src/lib/git/compat.ts`, `compat.test.ts`, `src-tauri/src/git/views.rs`, `src/lib/ipc/bindings.ts` | this agent | the old view leaves out work that is only inside a submodule, at every level |
-| `crates/monolith-git/src/blame.rs` | the other agent | the throwaway settings of a blame hold only the sections a blame looks at, so no secret goes into a file |
-| `crates/monolith-git/src/history.rs` | the other agent | `parse_history` reads field by field: no name or subject passes for a commit |
-| `crates/monolith-store/src/git.rs` | the other agent | unreadable `programs` and `options` fall back to their defaults (R20) |
+In the last stretch: CRLF commit messages; a blame of a commit where HEAD has none; state reads end with the last view and start over for a new one; a view that is gone ends like one that says goodbye; a project removed during a look leaves nothing; the graph is ordered again after one slow look.
 
-The second group was not reviewed or tested by this agent. It may have been unfinished when it was committed. Nothing was lost; history was not rewritten.
-
-## Done (from the log)
-
-- Engine: `bf2281e`, `9bab34e`, `2974608`, `597821a`, `cfff564`, `d5c0a08`; tests `cf370a0`.
-- Desktop contract `cc51a4e`, the old view on it `73ba06f`; fixes `3020b8e`, `ab93d1f`.
-- Store `b5fb58d`, core `223d475` and `7f50493`, workspace `2f4ffcf`, pty `346de25`; ADR 0028 `b3370d4`.
-- In this stretch: merge of main with R20 (`3c5d288`), the spawn lock test (`f5bb991`), the submodule fix (in `9fc76ea`). The merge `e0d2bcc` is not this agent's.
-
-## Verified
+## Checks
 
 | What | Result |
 |---|---|
-| `cargo test -p monolith-pty --test process` | 8 passed, with the new `a_spawn_waits_for_the_apps_spawn_lock` |
-| `vitest run src/lib/git`, with the new submodule test | 33 passed in 6 files |
-| Live, fake-claude, scratch repositories (root, nested, submodule, linked worktree), CDP 9306, before `9fc76ea` | `live-project`, `live-git-panel`, `live-git-tab`, `live-git-change`, `live-git-writes` ran. Looked at: list, graph, commit and staged diffs, a commit as the repository's own identity, a new branch, the switch back to `main`; `git log` agrees on the commit |
-| Gate `-Fast` | stopped on the lead's word: fmt and clippy PASS; lint was running; the rest did not run. The `exit 1` in its log is the stop, not a finding |
+| `check.ps1 -Fast`; `-Only deny,script-test` | all PASS |
+| `cargo test` of monolith-git, -store, -pty, -core, -workspace, -desktop | all passed (desktop 325, git 147) |
+| `pnpm -C apps/desktop test` | 1157 and 92 passed. One earlier run on a machine at 100 % CPU: one 5 s timeout in `chat.test.ts` (highlighting), not this package's |
+| Live, fake-claude, ports 1560 and 9306, scratch repositories | panel, tab, diff, stage, commit as the repository's own identity, branch, switch with its confirm; the dirty submodule stays out of the list after a commit (the open point of the hand-over); a worktree chat made and removed; every command of the contract called from the page; the watch heard each of work tree, index, linked worktree, submodule, nested, new repository, stash, and nothing after `git_unwatch` |
+| Pictures | looked at; the old view is unchanged, dark only (GT-2 replaces it) |
+| `git grep` for the old name; R12, R20, TODO over the diff | empty; `legacy` and `compat` are adapters that go with GT-2 and gt-1b |
+| 1 000 changed files, debug build, machine at 100 % CPU | state with counts 370-870 ms, once 2 s (git's own `diff --numstat` alone 530-680 ms there) |
 
-Limits of these:
+## Deviations
 
-- `live-signin-done` was skipped (a 5 s click timeout). `live-git-writes-3-confirm.png` was not looked at.
-- The first dev app ended with exit code -1 between two runs. The cause is not known; its log has no panic. The second was stopped from outside after the run.
-- The worktree was shared: which of the other agent's edits the live build, the tests and the gate saw is not known. Another full gate was started in this slot at 03:25, before the edits of 03:29, so its result does not speak for `9fc76ea` either.
+- Status and diffs use `--ignore-submodules=dirty` (6.5: `none`): git would start itself in a submodule with settings nobody checked. Each submodule is asked as the checkout it is.
+- Filters of a repository are pinned to the user's own or blanked in every read. 6.10 (gt-1b) may lift that for accepted ones.
+- Reads also get `GIT_ALLOW_PROTOCOL=none` (git before 2.44 does not know `GIT_NO_LAZY_FETCH`).
+- The lock sweep goes by write time: Windows hands a new file the creation time of one of its name that went shortly before.
+- `options.order` is kept when ordering took too long twice and the history has 10 000 commits; otherwise the order is tried again after a minute, ever later. The same for `--untracked-files=all`.
+- `git_repo` and `git_graph` end with the last view. The other reads have no view in the contract and run to their limit.
+- `FolderState::Broken` and `RepoProblem::Broken` carry a code; a stash and a commit are read with `diff-tree` and `log --no-walk`.
+- A worktree outside the project's folder is refused (`hooksUntrusted`): no trust covers its hooks.
 
-## Left
+## Not verified
 
-1. Decide on `9fc76ea`: keep it as it is or split it. Review and test its `blame.rs`, `history.rs` and `store/git.rs`.
-2. A full gate on one unchanging tree. cargo-test, js-test, svelte-check and script-test are not shown for the tip.
-3. The submodule fix live: before it, `libs/lib` came up as a change after a commit and left with the next read. Only the unit test covers the fix.
-4. The R20 check is not finished: one search over the diff, cut at 60 lines, gave `git/legacy.rs` and `lib/git/compat` (adapters for the old view, until GT-2). The comment "Options written by another version" is gone with the other agent's edit.
-5. The lead renumbers `migrations/0005_git.sql` at merge.
-6. Seen, not changed: "Uncommitted changes · 1 files" in the Git tab; console warnings "Couldn't find callback id" when a scenario reloads the page during a read.
+- A folder of another Windows user (tests use git's own `GIT_TEST_ASSUME_DIFFERENT_OWNER`), a network drive, 100 000 tracked files, the budgets of 6.18 on an idle machine and a release build.
+- macOS and Linux: `StdLauncher` ends only git itself on a cancel (portability.md).
 
-## Left on the machine
+## Follow-ups
 
-`%LOCALAPPDATA%\Monolith-dev\gt-1a` (data root) and `%LOCALAPPDATA%\Monolith-dev\scratch\gt-1a` (repositories); both can be deleted. Pictures in `target/ui/`. No process of this agent is left running.
+- Lead: `0005_git.sql` gets its number at merge. Discovery is kept as it was and skips folders the parent repository ignores, where nested repositories usually are: decide whether they should be listed (GT-2).
+- gp-1: implement `ProcessIdentities`; `set_identities` is for tests only today. gt-1b: `legacy.rs` goes, `git.write` and `Ops` are there for it.
+- After a reload of the page (a crashed renderer) its watches stay until the app ends, `ws_watch`'s too.
