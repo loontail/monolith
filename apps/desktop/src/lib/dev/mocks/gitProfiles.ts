@@ -37,7 +37,7 @@ import {
 } from '$lib/git-profiles/model';
 import { useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
 import { RING_COLORS } from '$lib/identity';
-import { mockRepoIdentity, setMockRepoIdentity } from './git';
+import { mockProjectRepos, mockRepoIdentity, setMockRepoIdentity } from './git';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -344,6 +344,25 @@ class MockProfiles {
         const identity = mockRepoIdentity(repoId);
         return identity ? ok(identity) : refused('repoUnknown');
       },
+      projectRepos: async (projectId) => {
+        if (this.#flags.has('git-project-slow')) return new Promise(() => {});
+        await wait(120);
+        if (this.#flags.has('git-project-failed'))
+          return refused('gitMissing', 'Git is not installed on this computer');
+        const repos = mockProjectRepos(projectId);
+        // The second one belongs to another Windows user: git does not read it.
+        if (this.#flags.has('git-project-unreadable') && repos[1])
+          repos[1] = {
+            ...repos[1],
+            identity: null,
+            error: {
+              kind: 'refused',
+              code: 'notTrusted',
+              message: 'the folder belongs to another Windows user',
+            },
+          };
+        return ok(repos);
+      },
       setIdentity: async (repoId, choice) => {
         await wait(400);
         if (this.#flags.has('git-pick-failed'))
@@ -584,6 +603,9 @@ export const gitProfilesMocks: MockArea = {
     'git-profiles-full': 'twenty profiles: no more can be made',
     'git-profiles-nohosts': 'the core has no host commands (before GP-2)',
     'git-pick-failed': 'a pick in a repository cannot be written',
+    'git-project-slow': 'the repositories of a project are looked for and never found',
+    'git-project-failed': 'the repositories of a project cannot be listed',
+    'git-project-unreadable': 'git cannot read the second repository of the project',
     'git-sign-failed': 'signing with the chosen key fails',
     'git-host-browser': 'a sign-in waits for the browser',
     'git-host-window': 'a sign-in waits for a window of Git Credential Manager',

@@ -12,6 +12,7 @@ import type {
   HostKind,
   IdentityChanged_Serialize,
   ProfileSaved_Serialize,
+  ProjectRepo_Serialize,
   RemoveDone_Serialize,
   RepoIdentity_Serialize,
   SignInMethod,
@@ -40,6 +41,8 @@ export type GitProfilesView = GitProfilesView_Serialize;
 export type GitToolsView = GitToolsView_Serialize;
 export type IdentityChanged = IdentityChanged_Serialize;
 export type ProfileSaved = ProfileSaved_Serialize;
+/** A repository of a project with who commits in it (Settings › Projects). */
+export type ProjectRepo = ProjectRepo_Serialize;
 export type RemoveDone = RemoveDone_Serialize;
 export type RepoIdentity = RepoIdentity_Serialize;
 

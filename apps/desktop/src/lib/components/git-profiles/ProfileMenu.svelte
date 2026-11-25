@@ -1,7 +1,8 @@
 <script lang="ts">
   // The rows of a profile menu (docs/design/redesign/git-profiles.md 2.0): it only picks. Rich, 322
-  // wide, with the name and e-mail under each profile; compact, 230 wide, with the label alone. The
-  // current row has the check; picking it again writes it again.
+  // wide, with the name and e-mail under each profile; compact, 230 wide, with the label alone, and a
+  // second line only where the current one is not as written (2.3). The current row has the check;
+  // picking it again writes it again. `own` ends the list with Git's own settings (2.5).
   import { Menu } from '$lib/components/ui';
   import type { MenuRow } from '$lib/git-profiles/model';
   import GitProfileMark from './GitProfileMark.svelte';
@@ -15,9 +16,11 @@
     head?: string;
     /** The last row, under a line. */
     add?: { label: string; run: () => void };
+    /** The last pick, under a line: the repository's own settings (value `own`). */
+    own?: string;
   }
 
-  let { form, rows, current, onpick, head, add }: Props = $props();
+  let { form, rows, current, onpick, head, add, own }: Props = $props();
 </script>
 
 {#if head}<Menu.Label>{head}</Menu.Label>{/if}
@@ -25,7 +28,7 @@
   {#each rows as row (row.value)}
     <Menu.Pick
       value={row.value}
-      detail={form === 'rich' ? row.detail : undefined}
+      detail={form === 'rich' || row.tone !== 'faint' ? row.detail : undefined}
       tone={row.tone}
       onselect={() => onpick(row.value)}
     >
@@ -35,5 +38,9 @@
       {row.label}
     </Menu.Pick>
   {/each}
+  {#if own}
+    <Menu.Divider />
+    <Menu.Pick value="own" onselect={() => onpick('own')}>{own}</Menu.Pick>
+  {/if}
 </Menu.Picks>
 {#if add}<Menu.Add onselect={add.run}>{add.label}</Menu.Add>{/if}

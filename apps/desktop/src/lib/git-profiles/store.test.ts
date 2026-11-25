@@ -97,6 +97,7 @@ function fake(over: Partial<GitProfilesPort> = {}) {
     removePlan: vi.fn(() => ok({ repos: [{ name: 'infra', path: 'C:\\src\\infra' }] })),
     remove: vi.fn(() => ok({ kept: [] })),
     identity: vi.fn(() => ok(identity())),
+    projectRepos: vi.fn(() => ok([])),
     setIdentity: vi.fn((_repo: string, choice) =>
       ok({
         identity: identity({ profileId: choice.kind === 'profile' ? choice.id : null }),

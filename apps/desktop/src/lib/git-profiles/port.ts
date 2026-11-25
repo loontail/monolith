@@ -13,6 +13,7 @@ import type {
   IdentityChoice,
   ProfilePatch,
   ProfileSaved,
+  ProjectRepo,
   RemoveDone,
   RemovePlan,
   RepoIdentity,
@@ -29,6 +30,8 @@ export interface GitProfilesPort {
   /** `signOut`: its own sign-ins go too (only with hosts). */
   remove(id: string, signOut: boolean): Promise<Result<RemoveDone>>;
   identity(repoId: string): Promise<Result<RepoIdentity>>;
+  /** The repositories of a project (its worktrees share theirs) with who commits in each. */
+  projectRepos(projectId: string): Promise<Result<ProjectRepo[]>>;
   setIdentity(repoId: string, choice: IdentityChoice): Promise<Result<IdentityChanged>>;
   /** `git-profiles-changed`; the answer stops listening. */
   listen(onchange: (change: GitProfilesChanged) => void): Promise<() => void>;
@@ -72,6 +75,7 @@ export const livePort: GitProfilesPort = {
         })
       : call(() => commands.gitProfileRemove(id)),
   identity: (repoId) => call(() => commands.gitIdentity(repoId)),
+  projectRepos: (projectId) => call(() => commands.gitProjectIdentities(projectId)),
   setIdentity: (repoId, choice) => call(() => commands.gitIdentitySet(repoId, choice)),
   listen: async (onchange) => {
     try {
