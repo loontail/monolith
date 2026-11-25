@@ -14,18 +14,6 @@ export const LOGIN_EARLY_MS = 3 * DAY;
 /** The warning starts this long before `loginExpiresAt` (B2 CLN-13, brief 5.2). */
 export const LOGIN_WARN_MS = 10 * DAY;
 
-/** The chats that wait for the user: the Inbox's number, the taskbar's and the tray's. */
-export function needsYouCount(
-  cards: readonly { request: { sessionId: string } }[],
-  chats: readonly Pick<SessionListItem, 'session' | 'openInteractions'>[],
-): number {
-  // A chat with open cards this run has not read yet (not attached) waits by its stored number.
-  const waiting = new Set(cards.map((c) => c.request.sessionId));
-  for (const chat of chats)
-    if (!chat.session.archived && chat.openInteractions > 0) waiting.add(chat.session.id);
-  return waiting.size;
-}
-
 /**
  * Something works in some chat: a turn runs or starts, or agents' work runs (`agents`; a command or
  * a watcher alone is not work). The tray's tooltip says it.

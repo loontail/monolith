@@ -82,6 +82,10 @@ A random `https://<32 hex>.monolith.test` host per opened folder and run; GET an
 
 Pages' questions are held open by the engine and answered through one command with a `BrowserClick`: camera, microphone, location and clipboard (once, always, never; per identity and origin), dialogs, and downloads. "Always" and "never" are a file in the identity's own folder, so they end with its cookies. Downloads are saved only after the answer, under a name of Monolith's own, with the mark of the web; Chromium's own dangerous-type gate is taken over by that question (SmartScreen is not). Everything else a page can ask for stays refused.
 
+### Keys a page hands over (SH-1, ADR 0030)
+
+While a page has the focus the engine hands the app's chords over and runs none of its own. The list is the UI's: `browser_set_chords` replaces it while tabs run (`SharedChords`, read by every tab's accelerator handler), with `app_chords()` as the start value. The UI sends the chords of the actions that act everywhere, as the user bound them, and the fixed ones. The core refuses a list whole when it has more than 64 chords, a chord with Enter, Backspace, Escape, Delete, Space or Period, or one without Ctrl, Alt or an F key: a key pressed in a page must never send, stop or answer a card beside it, whatever the UI sends. AltGr is not Ctrl+Alt. The pane's own keys are the pane's and cannot be bound.
+
 ### Site approvals
 
 `approvals::ApprovalBook` is the data model: per identity, origin and scope (read or act), once, for a chat or always, with "while hidden" separate (L14). The permission mode is not an input. Only a `BrowserClick`, which only command handlers may make, grants or revokes. The URL policy comes first, so an approval opens nothing it refuses. Storage and cards are W5-02.

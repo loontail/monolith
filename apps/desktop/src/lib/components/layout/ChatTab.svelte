@@ -1,15 +1,12 @@
 <script lang="ts">
-  // A chat tab in the title bar (W3-13 phase B, docs/design/ide-layout.md §3.4): it replaces
-  // the chat header row. The state icon and the title (F2 or the menu's Rename edit it in
-  // place), the header badges as glyphs, and the chat menu (HEADER_MENU_ITEMS, every item of
-  // W2-11, W3-04, W3-08 and later) plus Session details, from the chevron or a right click.
-  // The pinned tab follows the sidebar and never closes; a kept chat tab closes. W3-01b: an
-  // idle chat whose background work runs on shows the "Background" state (the old header's
-  // pill), and its count is a header badge.
+  // The chat's tab in the title bar's old chrome (CH-4 moves its parts into the chat header):
+  // the state icon and the title (F2 or the menu's Rename edit it in place), the header badges
+  // as glyphs, and the chat menu (HEADER_MENU_ITEMS, every item of W2-11, W3-04, W3-08 and
+  // later) plus Session details, from the chevron or a right click. It is the first tab and
+  // never closes. W3-01b: an idle chat whose background work runs on shows the "Background"
+  // state (the old header's pill), and its count is a header badge.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Info from '@lucide/svelte/icons/info';
-  import SquarePen from '@lucide/svelte/icons/square-pen';
-  import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { showsBackground } from '$lib/activity/aggregates';
@@ -17,8 +14,8 @@
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { CHAT_TAB, type TabRef } from '$lib/layout/tabs';
-  import { app, layout, sessions, ui } from '$lib/stores';
+  import type { TabRef } from '$lib/layout/strip';
+  import { sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import type { Slot } from '$lib/slots';
   import { cn } from '$lib/utils';
@@ -30,6 +27,7 @@
     type HeaderProps,
   } from '../chat/header/slots';
   import StateIcon from '../StateIcon.svelte';
+  import { tabTip, tabTitle } from '../shell/registry';
 
   let {
     tab,
@@ -42,7 +40,7 @@
     menuItems = HEADER_MENU_ITEMS,
   }: {
     tab: TabRef;
-    /** The chat the tab shows (none: the home composer). */
+    /** The chat the tab shows. */
     chat: SessionListItem | undefined;
     session: LiveSession | undefined;
     badges?: Slot<HeaderProps>;
@@ -54,13 +52,11 @@
   } = $props();
   const t = i18n.t;
 
-  let title = $derived(chat ? (session?.title ?? chat.session.title) : t('layout.chatTab.home'));
-  let project = $derived(chat ? app.project(chat.session.projectId) : undefined);
+  let title = $derived(tabTitle(tab));
   let chatState = $derived(chat ? rowState(chat, ui.unseen.has(chat.session.id)) : null);
   let background = $derived(
     !!chat && showsBackground(chatState, sessions.activity.backgroundOf(chat.session.id)),
   );
-  let pinned = $derived(tab.id === CHAT_TAB);
 
   let menuOpen = $state(false);
   let detailsOpen = $state(false);
@@ -71,7 +67,7 @@
 
   function rename(): void {
     if (!chat || !sessions.available) return;
-    titleEdit.begin(title);
+    titleEdit.begin(session?.title ?? chat.session.title);
     queueMicrotask(() => {
       input?.focus();
       input?.select();
@@ -114,13 +110,6 @@
     event.preventDefault();
     menuOpen = true;
   }
-
-  function onauxclick(event: MouseEvent): void {
-    if (event.button === 1 && !pinned) {
-      event.preventDefault();
-      layout.close(tab.id);
-    }
-  }
 </script>
 
 <div
@@ -128,7 +117,7 @@
   role="tab"
   tabindex={active ? 0 : -1}
   aria-selected={active}
-  title={chat ? t('layout.chatTab.tip', { title, project: project?.name ?? chat.projectPath }) : title}
+  title={tabTip(tab)}
   class={cn(
     'group/tab flex h-7 shrink items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted focus-inset hover:bg-hover hover:text-nav',
     alone ? 'max-w-[280px] min-w-[112px]' : 'max-w-[240px] min-w-[112px]',
@@ -136,15 +125,13 @@
   )}
   data-center-tab="chat"
   data-tab-id={tab.id}
+  data-tab-kind="chat"
   onclick={onactivate}
   {onkeydown}
   {oncontextmenu}
-  {onauxclick}
 >
   {#if chatState}
     <StateIcon state={chatState} {background} class="size-3" />
-  {:else}
-    <SquarePen class="size-3 shrink-0 text-faint" />
   {/if}
   {#if titleEdit.editing}
     <input
@@ -196,21 +183,5 @@
         <SessionDetails {chat} {session} open={detailsOpen} />
       </Popover.Content>
     </Popover.Root>
-  {/if}
-  {#if !pinned}
-    <button
-      type="button"
-      aria-label={t('layout.tab.closeNamed', { name: title })}
-      class={cn(
-        'grid size-4 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg focus-visible:opacity-100',
-        !active && 'opacity-0 group-hover/tab:opacity-100',
-      )}
-      onclick={(e) => {
-        e.stopPropagation();
-        layout.close(tab.id);
-      }}
-    >
-      <X class="size-3" />
-    </button>
   {/if}
 </div>

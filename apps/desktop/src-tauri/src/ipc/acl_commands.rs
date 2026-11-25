@@ -244,6 +244,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_history",
     "browser_place",
     "browser_focus",
+    "browser_set_chords",
     "browser_answer",
     "browser_capture",
     "browser_suspend",

@@ -10,7 +10,7 @@
 // URLs (the link dialog) and path candidates (`textLinks`).
 
 import type { FsStat, RootInfo, WsScope } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import type { WorkspaceApi } from './index';
 
 /** Extensions a code span must end in to look like a file (a dotted name like `self.size` must not). */

@@ -24,8 +24,7 @@
   });
 
   function show(): void {
-    ui.panelTab = 'activity';
-    ui.panelOpen = true;
+    ui.openAgents(session.id);
   }
 </script>
 

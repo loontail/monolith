@@ -1,7 +1,8 @@
 // DEV ONLY. The language-server manager in the dev mocks (W4-12): an excerpt of the real
 // catalog (crates/monolith-lsp-manager/catalog/servers.toml), a store in memory, downloads that
 // advance on a timer (the simulated network), detection with one installed Ruff on PATH, and
-// update checks. Nothing here fetches. Paths use placeholders.
+// update checks. Nothing here fetches. Paths use placeholders. With `ref` Rust and TypeScript have
+// their servers, as the picture's list of languages has it, and a host in memory runs them.
 //
 // Flags: `lsp` (rust-analyzer, basedpyright and Node.js installed; Marksman has an update),
 // `lsp-prompt` (the first-open prompt for Rust appears after load), `lsp-fail` (downloads fail
@@ -10,6 +11,7 @@
 import type { LspOverview, LspPort, LspPrompt, LspServer, LspUpdate } from '$lib/lsp/port';
 import { useLspPort } from '$lib/lsp/port';
 import { lspPrompts } from '$lib/stores';
+import { useHostPort, type LaunchPreview, type LspFolder, type LspHostPort } from '$lib/workspace/lsp/port';
 import { fail, later, ok, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -240,13 +242,15 @@ function setup(world: MockWorld): State {
         via: 'rustup',
       },
     ];
+  const present = world.flags.has('ref') ? ['rust-analyzer', 'typescript-language-server', 'node'] : [];
   if (world.flags.has('lsp')) {
-    for (const id of ['rust-analyzer', 'basedpyright', 'node', 'marksman']) {
-      const s = byId(id);
-      if (s) s.installed = installed(s, world);
-    }
+    present.push('rust-analyzer', 'basedpyright', 'node', 'marksman');
     const m = byId('marksman');
     if (m) m.update = { kind: 'available', version: '2026-11-20', verifiable: true, reason: null };
+  }
+  for (const id of present) {
+    const s = byId(id);
+    if (s) s.installed = installed(s, world);
   }
   const nodeReady = servers.some((s) => s.id === 'node' && s.installed);
   for (const s of servers)
@@ -352,12 +356,72 @@ function port(world: MockWorld): LspPort {
   };
 }
 
+/** A host in memory: the installed server of a language starts and finds nothing to say. */
+function host(world: MockWorld): LspHostPort {
+  const servers = setup(world).servers;
+  const receivers = new Map<string, (body: ArrayBuffer) => void>();
+  const pathOf = ({ projectId, worktreeId }: LspFolder): string =>
+    world.folders.get(worktreeId ?? '') ?? world.projects.find((p) => p.id === projectId)?.path ?? '';
+  const preview = (language: string, folder: LspFolder): LaunchPreview | null => {
+    const s = servers.find((x) => x.installed && x.languages.includes(language));
+    if (!s?.installed) return null;
+    const launch = {
+      server: s.id,
+      name: s.name,
+      program: `${s.installed.path}\\${s.id}.exe`,
+      args: [],
+      envAdditions: [],
+      version: s.installed.version,
+      source: 'managed' as const,
+    };
+    return {
+      launch,
+      fingerprint: s.id,
+      folder: pathOf(folder),
+      trusted: true,
+      confirmed: true,
+      projectLocal: false,
+    };
+  };
+  const none = (language: string) => fail('notInstalled', `no language server for ${language}`);
+  const previewed = async (language: string, folder: LspFolder) => {
+    const view = preview(language, folder);
+    return view ? ok(view) : none(language);
+  };
+  return {
+    preview: previewed,
+    confirm: previewed,
+    start: async (language, folder, onMessage) => {
+      const view = preview(language, folder);
+      if (!view) return none(language);
+      const hostId = `lsp-${world.nextId()}`;
+      receivers.set(hostId, onMessage);
+      return ok({ hostId, launch: view.launch, attached: false });
+    },
+    send: async (hostId, message) => {
+      const { id, method } = JSON.parse(message) as { id?: number | string; method?: string };
+      if (id !== undefined && method) {
+        const result = method === 'initialize' ? { capabilities: {} } : null;
+        const body = new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id, result }));
+        receivers.get(hostId)?.(body.buffer as ArrayBuffer);
+      }
+      return ok(null);
+    },
+    stop: async (hostId) => {
+      receivers.delete(hostId);
+      return ok(null);
+    },
+    output: async () => ok(''),
+  };
+}
+
 export const lsp: MockArea = {
   flags: {
     lsp: 'language servers: rust-analyzer, basedpyright and Node.js installed; an update for Marksman',
     'lsp-prompt': 'the first-open prompt for Rust appears (as when the first .rs file opens)',
     'lsp-fail': 'language-server downloads fail their hash check',
   },
+  reference: (world) => useHostPort(host(world)),
   init: (world) => {
     useLspPort(port(world));
     if (world.flags.has('lsp-prompt')) later(300, () => void lspPrompts.fileOpened('rust'));

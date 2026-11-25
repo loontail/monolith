@@ -40,7 +40,12 @@ export interface AttentionDeps {
   openChat(id: SessionId): boolean;
   /** A click on a card's notification: the card scrolls into view in its chat. */
   showCard(requestId: string): void;
-  /** A click on a notification whose chat is not known or gone, or Inbox in the tray menu. */
+  /** The chat after the one on screen that waits for the user, and its oldest card. */
+  nextWaiting(): { id: SessionId; requestId: string | null } | null;
+  /**
+   * The Inbox comes on screen: a click on a notification whose chat is not known or gone, Inbox in
+   * the tray menu, and the next chat that needs the user when none does.
+   */
   openInbox(): void;
   /** A limit has reset and Windows did not say it: said in the app. */
   limitNotice(reset: LimitReset): void;
@@ -142,6 +147,16 @@ export class AttentionStore implements SessionPart {
   activate(target: ToastTarget): void {
     if (target.sessionId === null || !this.#deps.openChat(target.sessionId)) this.#deps.openInbox();
     else if (target.requestId) this.#deps.showCard(target.requestId);
+  }
+
+  /**
+   * Ctrl+J: the next chat that needs the user, the longest wait first and around, with its card;
+   * the Inbox when none waits. It opens only, as a notification click does.
+   */
+  openNext(): void {
+    const next = this.#deps.nextWaiting();
+    if (!next || !this.#deps.openChat(next.id)) this.#deps.openInbox();
+    else if (next.requestId) this.#deps.showCard(next.requestId);
   }
 
   /** A limit has reset: the core says who tells it. */

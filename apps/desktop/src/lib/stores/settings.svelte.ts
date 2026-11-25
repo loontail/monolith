@@ -152,6 +152,11 @@ export class SettingsStore {
     return this.#save('notifications.limitResets', on);
   }
 
+  /** The chords the user chose (stores/keymap.svelte.ts reads and applies them). */
+  setKeymap(value: Record<string, string | null>): Promise<boolean> {
+    return this.#save('ui.keymap', value);
+  }
+
   setKeepInTray(on: boolean): Promise<boolean> {
     this.keepInTray = on;
     return this.#save('window.keepInTray', on);

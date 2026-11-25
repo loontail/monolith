@@ -15,9 +15,8 @@
   import { planLabel, rowSignIn } from '$lib/accounts/model';
   import { accountActivity } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { SHORTCUT_KEYS } from '$lib/keys';
   import type { ProfileId } from '$lib/runtime/types';
-  import { accounts, app, settings, ui, addAccount } from '$lib/stores';
+  import { accounts, addAccount, app, keymap, settings, ui } from '$lib/stores';
   import AccountSignIn from './accounts/AccountSignIn.svelte';
   import IconButton from './IconButton.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
@@ -143,7 +142,7 @@
         <DropdownMenu.Item onSelect={() => ui.openSettings()}>
           <Settings />
           {t('account.settings')}
-          <DropdownMenu.Shortcut><Shortcut keys={SHORTCUT_KEYS.settings} /></DropdownMenu.Shortcut>
+          <DropdownMenu.Shortcut><Shortcut keys={keymap.caps('settings')} /></DropdownMenu.Shortcut>
         </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => ui.openSettings('about')}>
           <Info />
@@ -169,7 +168,7 @@
         size="icon"
         class="size-9"
         label={t('account.settings')}
-        keys={SHORTCUT_KEYS.settings}
+        keys={keymap.caps('settings')}
         side="top"
         onclick={() => ui.openSettings()}
       >

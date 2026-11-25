@@ -8,7 +8,7 @@
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { links, ui } from '$lib/stores';
+  import { keymap, links, ui } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
   import { TerminalController } from '$lib/terminal/controller';
   import { shellNameKey } from '$lib/terminal/names';
@@ -57,7 +57,13 @@
         },
         onTitle: (title) => panel.setTitle(paneId, title),
       },
-      { gate: panel.gate(paneId), search: true, webLinks: true, osc52: true },
+      {
+        gate: panel.gate(paneId),
+        search: true,
+        webLinks: true,
+        osc52: true,
+        bound: (event) => keymap.match(event, { terminal: true, modal: false, chat: false }) !== null,
+      },
     );
     view.host.dataset.shell = shellId;
     register(paneId, view);

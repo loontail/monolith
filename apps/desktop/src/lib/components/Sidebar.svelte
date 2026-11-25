@@ -1,22 +1,22 @@
 <script lang="ts">
   // The sidebar (docs/design/ui-v2.md 2.2): New chat, Search, Projects with their chats,
-  // Background and Archived only when they hold something, and the account footer. A
-  // project whose chat starts waiting opens itself once (ux-audit P0-6, ui.expandWaiting).
-  // Archived opens a section of the archived chats in place (W3-08), each with Unarchive
-  // and its ⋯ menu on hover.
+  // Background and Archived only when they hold something, and the account footer. Archived
+  // opens a section of the archived chats in place (W3-08), each with Unarchive and its ⋯ menu
+  // on hover.
   import Archive from '@lucide/svelte/icons/archive';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Layers from '@lucide/svelte/icons/layers';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import SquarePen from '@lucide/svelte/icons/square-pen';
-  import { untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { archivedChats, chatCounts, chatsByProject, projectChatCount, waitingProjects } from '$lib/chats';
+  import { archivedChats, chatCounts, chatsByProject, projectChatCount } from '$lib/chats';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, projects, ui } from '$lib/stores';
+  import { app, layout, projects, ui } from '$lib/stores';
   import AccountMenu from './AccountMenu.svelte';
   import IconButton from './IconButton.svelte';
   import ProjectRow from './ProjectRow.svelte';
@@ -27,18 +27,13 @@
   let counts = $derived(chatCounts(app.sessions));
   let archivedOpen = $state(false);
   let archived = $derived(archivedOpen ? archivedChats(app.sessions) : []);
-  let home = $derived(ui.chatId === null);
-
-  $effect(() => {
-    const waiting = waitingProjects(app.sessions);
-    untrack(() => ui.expandWaiting(waiting));
-  });
+  let home = $derived(layout.active.kind === 'new');
 </script>
 
 <aside aria-label={t('sidebar.label')} class="flex w-68 shrink-0 flex-col border-r border-line surface-side">
   <nav class="flex flex-col gap-px px-2 pt-1.5">
     <SidebarItem icon={SquarePen} label={t('sidebar.newChat')} active={home} onclick={() => ui.newChat()} />
-    <SidebarItem icon={Search} label={t('sidebar.search')} onclick={() => ui.openPalette()} />
+    <SidebarItem icon={Search} label={t('sidebar.search')} onclick={() => ui.openSearch()} />
   </nav>
 
   <section class="mt-5 flex min-h-0 flex-1 flex-col" aria-labelledby="projects-heading">
@@ -55,7 +50,21 @@
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3">
-      {#if app.projects.length > 0}
+      {#if app.lists === null}
+        <!-- What the core did not say is not "none". -->
+        {#if app.loading || !app.loaded}
+          <p class="flex h-8 items-center gap-2 px-2 text-base text-muted" role="status">
+            <LoaderCircle class="size-4 shrink-0 animate-spin" />{t('shell.side.loading')}
+          </p>
+        {:else}
+          <div class="flex flex-col items-start gap-2 px-2 py-1" role="alert" data-side-failed>
+            <p class="text-base text-error">{t('shell.side.failed')}</p>
+            <Button size="sm" variant="outline" onclick={() => void app.load()}>
+              {t('shell.side.again')}
+            </Button>
+          </div>
+        {/if}
+      {:else if app.projects.length > 0}
         <ul class="flex flex-col gap-px">
           {#each app.projects as project (project.id)}
             <ProjectRow
@@ -65,7 +74,7 @@
             />
           {/each}
         </ul>
-      {:else if app.loaded}
+      {:else}
         <button
           type="button"
           class="flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left text-base text-muted transition-colors hover:bg-hover hover:text-fg"
@@ -86,7 +95,7 @@
           icon={Layers}
           label={t('sidebar.background')}
           count={counts.background}
-          onclick={() => ui.openPalette('is:background ')}
+          onclick={() => ui.openSearch('is:background ')}
         />
       {/if}
       {#if counts.archived > 0}
