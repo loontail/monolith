@@ -1,0 +1,294 @@
+// The Inbox in a page (docs/design/redesign/agents-inbox.md 2.3): what waits and what works over every
+// chat, a row that opens its chat at its card or its agent, the keys, the states of both groups, and
+// "Stop all": it asks first and writes nothing before the click, then interrupts each turn that runs
+// and stops each agent, children first, and never a background command or a schedule.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import type { Value } from '$lib/ipc/client';
+import { notConnected, useRuntime } from '$lib/runtime';
+import type { EventsHandler, Runtime } from '$lib/runtime/ports';
+import type { Result, SessionEvent } from '$lib/runtime/types';
+import { app, layout, sessions, ui } from '$lib/stores';
+import { chat, project } from '$lib/testing';
+import type { Component } from 'svelte';
+import type { TabViewProps } from '../shell/registry';
+import InboxView from './InboxView.svelte';
+
+let seq = 0;
+const ev = (sessionId: string, kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
+  seq: ++seq,
+  ts: Date.now() - 30_000 + seq,
+  sessionId,
+  turnId: null,
+  itemId: null,
+  kind: { type: 'other', value: kind },
+  payload,
+  source: 'stream',
+  raw: null,
+});
+
+/** A turn that runs with two agents (one started the other), a dev server and a cron. */
+function agents(id: string): SessionEvent[] {
+  const e = (kind: string, payload: Record<string, Value> = {}) => ev(id, kind, payload);
+  const agent = (call: string, taskId: string, description: string, parent: string | null) => [
+    e('toolCallStarted', {
+      toolUseId: call,
+      name: 'Agent',
+      kind: 'task',
+      input: { description, prompt: `Please ${description.toLowerCase()}.`, run_in_background: true },
+      ...(parent ? { parentToolUseId: parent } : {}),
+    }),
+    e('subagentStarted', { toolUseId: call, agentType: 'Explore', description }),
+    e('taskStarted', {
+      taskId,
+      toolUseId: call,
+      rootToolUseId: call,
+      parentTaskId: parent ? 'a1' : null,
+      kind: 'agent',
+      subagentType: 'Explore',
+      description,
+      background: true,
+    }),
+  ];
+  return [
+    e('processStarted', { pid: 1, perTaskStopAffordance: true }),
+    e('userPrompt', { text: 'map it' }),
+    e('statusChanged', { state: 'working' }),
+    ...agent('c1', 'a1', 'Trace how a session starts', null),
+    ...agent('c2', 'a2', 'Read the manifests', 'c1'),
+    e('toolCallStarted', {
+      toolUseId: 'sh',
+      name: 'Bash',
+      kind: 'bash',
+      input: { command: 'npm run dev', run_in_background: true },
+    }),
+    e('taskStarted', {
+      taskId: 'b1',
+      toolUseId: 'sh',
+      kind: 'shell',
+      description: 'npm run dev',
+      background: true,
+    }),
+    e('scheduleChanged', {
+      jobs: [
+        {
+          id: 'cron:x',
+          source: 'cron',
+          toolUseId: null,
+          humanSchedule: 'every 5 minutes',
+          recurring: true,
+          nextFireAt: Date.now() + 300_000,
+        },
+      ],
+      reason: 'scheduled',
+    }),
+    e('backgroundTasksChanged', {
+      tasks: [
+        { taskId: 'a1', kind: 'agent', description: 'Trace how a session starts' },
+        { taskId: 'a2', kind: 'agent', description: 'Read the manifests', parentTaskId: 'a1' },
+        { taskId: 'b1', kind: 'shell', description: 'npm run dev' },
+      ],
+      ambient: 0,
+    }),
+  ];
+}
+
+/** A turn that runs, nothing else. */
+const turn = (id: string): SessionEvent[] => [
+  ev(id, 'processStarted', { pid: 2, perTaskStopAffordance: true }),
+  ev(id, 'userPrompt', { text: 'port it' }),
+  ev(id, 'statusChanged', { state: 'working' }),
+];
+
+/** A chat that waits on a command. */
+const waits = (id: string): SessionEvent[] => [
+  ev(id, 'processStarted', { pid: 3, perTaskStopAffordance: true }),
+  ev(id, 'userPrompt', { text: 'test it' }),
+  ev(id, 'statusChanged', { state: 'working' }),
+  ev(id, 'interactionOpened', {
+    request: {
+      id: `${id}-r1`,
+      sessionId: id,
+      itemId: null,
+      kind: { type: 'permission' },
+      title: 'Bash',
+      payload: { toolName: 'Bash', toolInput: { command: 'cargo test -p bridge -- --nocapture' } },
+      options: [
+        { id: 'allow-once', label: 'Allow once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
+      ],
+      form: null,
+      expiresAt: null,
+    },
+  }),
+  ev(id, 'statusChanged', { state: 'blocked', kind: 'permission' }),
+];
+
+const calls: string[] = [];
+const handlers = new Map<string, EventsHandler>();
+
+const runtime: Runtime = {
+  ...notConnected,
+  available: true,
+  sessions: {
+    ...notConnected.sessions,
+    attachEvents: vi.fn(async (id, _after, onEvents) => {
+      handlers.set(id, onEvents);
+      return { status: 'ok', data: true } as Result<boolean>;
+    }),
+    stopTask: vi.fn(async (_id, taskId) => {
+      calls.push(`stopTask:${taskId}`);
+      return { status: 'ok', data: null } as Result<null>;
+    }),
+    interrupt: vi.fn(async (id) => {
+      calls.push(`interrupt:${id}`);
+      return { status: 'ok', data: null } as Result<null>;
+    }),
+  },
+  interactions: { open: vi.fn(async () => ({ status: 'ok', data: [] }) as never), answer: vi.fn() },
+};
+
+let n = 0;
+/** Three projects; a chat that waits, one whose agents work, one whose turn runs, one at rest. */
+async function inbox() {
+  const id = (name: string) => `${name}${++n}`;
+  const ids = { waits: id('waits'), agents: id('agents'), turn: id('turn'), rest: id('rest') };
+  app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
+  app.sessions = [
+    chat(
+      ids.waits,
+      'p2',
+      { title: 'Review hook responses', status: { state: 'blocked', kind: 'permission' } },
+      50,
+    ),
+    chat(ids.agents, 'p1', { title: 'Map the session runtime', status: { state: 'working' } }, 40),
+    chat(ids.turn, 'p2', { title: 'Nightly audit', status: { state: 'working' } }, 30),
+    chat(ids.rest, 'p1', { title: 'Sketch the usage pane' }, 20),
+  ];
+  app.loaded = true;
+  app.chatsRead = true;
+  for (const chatId of [ids.waits, ids.agents, ids.turn]) void sessions.open(chatId);
+  await settle();
+  handlers.get(ids.waits)?.(waits(ids.waits));
+  handlers.get(ids.agents)?.(agents(ids.agents));
+  handlers.get(ids.turn)?.(turn(ids.turn));
+  page();
+  await settle();
+  return ids;
+}
+
+type Page = { tab: TabViewProps['tab']; visible: boolean };
+/** The Inbox on screen, as its tab shows it. */
+const page = () =>
+  show(InboxView as unknown as Component<Page, Record<string, unknown>, ''>, {
+    tab: { id: 'inbox', kind: 'inbox', title: '', projectId: null },
+    visible: true,
+  });
+
+const text = (selector: string) => $(selector).textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+const rows = (selector: string) => all(selector).map((el) => el.textContent?.replace(/\s+/gu, ' ').trim());
+
+beforeEach(() => {
+  useRuntime(runtime);
+  calls.length = 0;
+});
+afterEach(async () => {
+  await cleanup();
+  ui.agentKey = null;
+  app.sessions = [];
+  app.projects = [];
+});
+
+describe('the Inbox', () => {
+  it('lists what waits and what works, and a row opens its chat at its card or its agent', async () => {
+    const ids = await inbox();
+    expect(rows('[data-inbox-row]')).toEqual(['Run cargo test -p bridge? Review hook responses']);
+    // In the side bar's order: atlas, then billing-api; the chat at rest is not there.
+    expect(all('[data-inbox-run]').map((el) => el.dataset.inboxRun)).toEqual([ids.agents, ids.turn]);
+    expect(text(`[data-inbox-run="${ids.agents}"]`)).toContain('atlas');
+    // Its agents at the top level hang under it; what they started, the command and the cron do not.
+    expect(rows('[data-inbox-agent]')).toEqual(['Trace how a session starts']);
+    await click('[data-inbox-row]');
+    expect(layout.chatId).toBe(ids.waits);
+    expect(sessions.cards.focusRequest).toBe(`${ids.waits}-r1`);
+    expect(calls).toEqual([]);
+  });
+
+  it('opens the chat of an agent with that agent in the Agents panel', async () => {
+    const ids = await inbox();
+    await click('[data-inbox-agent="a1"]');
+    expect(layout.chatId).toBe(ids.agents);
+    expect(ui.agentKey).toEqual({ chatId: ids.agents, key: 'a1' });
+    expect(layout.panel).toBe('agents');
+  });
+
+  it('moves along every row with Up and Down', async () => {
+    const ids = await inbox();
+    $('[data-inbox-row]').focus();
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-inbox-run')).toBe(ids.agents);
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-inbox-agent')).toBe('a1');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(document.activeElement?.getAttribute('data-inbox-run')).toBe(ids.turn);
+    await press('ArrowUp');
+    expect(document.activeElement?.getAttribute('data-inbox-agent')).toBe('a1');
+  });
+
+  it('says what each group holds while the chats are read, when they cannot be, and when empty', async () => {
+    app.projects = [project('p1', 'atlas')];
+    app.sessions = [chat('quiet', 'p1')];
+    app.loaded = false;
+    app.chatsRead = false;
+    page();
+    await settle();
+    expect(rows('[data-inbox-group] [data-card]')).toEqual(['Loading…', 'Loading…']);
+    app.loaded = true;
+    await settle();
+    expect(rows('[data-inbox-group] [data-card]')).toEqual([
+      'The chats did not load Try again',
+      'The chats did not load',
+    ]);
+    app.chatsRead = true;
+    await settle();
+    expect(rows('[data-inbox-group] [data-card]')).toEqual(['No chat needs you', 'Nothing is running']);
+    expect(document.querySelector('[data-inbox-stop-all]')).toBeNull();
+  });
+});
+
+describe('"Stop all"', () => {
+  it('asks first, then interrupts each turn and stops each agent, never the dev server', async () => {
+    const ids = await inbox();
+    await click('[data-inbox-stop-all]');
+    expect(rows('[data-stop-all-rows] > *')).toEqual([
+      'Map the session runtime atlas',
+      'Read the manifests atlas',
+      'Trace how a session starts atlas',
+      'Nightly audit billing-api',
+    ]);
+    expect(calls).toEqual([]);
+    await press('Escape');
+    expect(document.querySelector('[data-stop-all]')).toBeNull();
+    expect(calls).toEqual([]);
+    await click('[data-inbox-stop-all]');
+    await click('[data-stop-all-confirm]');
+    expect(calls).toEqual([`interrupt:${ids.agents}`, 'stopTask:a2', 'stopTask:a1', `interrupt:${ids.turn}`]);
+    expect(document.querySelector('[data-stop-all]')).toBeNull();
+    // Each agent reads "Stopping…" until its end.
+    expect(text('[data-inbox-agent="a1"]')).toContain('Stopping…');
+  });
+
+  it('keeps a turn whose interrupt would end its background commands, and says so', async () => {
+    const ids = await inbox();
+    const live = sessions.get(ids.agents);
+    if (!live) throw new Error('no chat');
+    live.parts.activity.perTaskStop = false;
+    await click('[data-inbox-stop-all]');
+    await click('[data-stop-all-confirm]');
+    expect(calls).toEqual(['stopTask:a2', 'stopTask:a1', `interrupt:${ids.turn}`]);
+    expect(text('[data-stop-all-failed]')).toBe(
+      '1 of 4 did not stop: its turn cannot stop without ending its background commands',
+    );
+  });
+});

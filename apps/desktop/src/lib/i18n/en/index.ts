@@ -21,6 +21,7 @@ import { editor } from './editor';
 import { extensions } from './extensions';
 import { git } from './git';
 import { home } from './home';
+import { inbox } from './inbox';
 import { intel } from './intel';
 import { layout } from './layout';
 import { library } from './library';
@@ -86,6 +87,7 @@ export const EN_AREAS = {
   browser,
   shell,
   mark,
+  inbox,
   ui,
 };
 

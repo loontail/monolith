@@ -1,88 +1,174 @@
 <script lang="ts">
-  // The Inbox until AI-3 draws it: the chats that need the user, the longest wait first. A row only
-  // opens its chat and card (brief 8.4: nothing is answered here). Up and Down move, Enter opens.
+  // The Inbox (docs/design/redesign/agents-inbox.md 2.3): what needs the user and what works, over
+  // every chat. "Needs you": one row per chat that waits, the longest wait first, saying what it
+  // asks; a click opens the chat at its card (nothing is answered here, brief 8.4). "Running": one
+  // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
+  // work for it; a click opens the chat, or the chat with that agent in the Agents panel. "Stop all"
+  // asks first and ends every listed turn and agent; background commands and schedules run on. Both
+  // groups always show. Rows are buttons: Up and Down move between them, Enter opens one.
+  import { agentTitle, askText, type AskLine } from '$lib/agents/words';
+  import { needRows, runRows, stopTargets, type NeedRow, type StopTarget } from '$lib/attention/inbox';
+  import { accountLetter } from '$lib/accounts/names';
+  import { visibleText } from '$lib/cards/visibleText';
   import {
     AccountAvatar,
+    Button,
     CardList,
     EmptyState,
     ErrorState,
     ItemRow,
+    KidList,
+    KidRow,
     LoadingState,
     PageBody,
   } from '$lib/components/ui';
-  import { accountLetter } from '$lib/accounts/names';
-  import { waitingCard } from '$lib/attention/inbox';
-  import { cardHeadline, cardKind, permissionPayload, toolSummary } from '$lib/cards/model';
-  import { i18n } from '$lib/i18n/index.svelte';
-  import type { SessionListItem } from '$lib/ipc/client';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { SessionId } from '$lib/runtime/types';
   import { plainTitle } from '$lib/layout/title';
-  import { app, sessions, ui, waitingChats } from '$lib/stores';
+  import { app, sessions, ui } from '$lib/stores';
+  import type { StopResult } from '$lib/stores/activity.svelte';
+  import { kTokens } from '$lib/usage/tokens';
+  import StopAllDialog, { type StopRow } from '../agents/StopAllDialog.svelte';
+  import VisibleText from '../cards/VisibleText.svelte';
   import { chatTitle, type TabViewProps } from '../shell/registry';
   import { readAgain } from '../shell/start';
 
   let { visible }: TabViewProps = $props();
   const t = i18n.t;
 
-  let waiting = $derived(visible ? waitingChats() : []);
+  /** The lists are read: what they say is so. */
+  let read = $derived(app.loaded && app.chatsRead);
+  let waiting = $derived(visible && read ? needRows(app.sessions, (id) => sessions.get(id)) : []);
+  let running = $derived(
+    visible && read ? runRows(app.sessions, app.projects, (id) => sessions.get(id)) : [],
+  );
+  const turnRuns = (id: SessionId) => sessions.get(id)?.working ?? false;
+  /** Something of what runs can be stopped from here. */
+  let stoppable = $derived(
+    stopTargets(running, turnRuns).some((target) => target.turn || target.agents.length > 0),
+  );
 
-  const requestOf = (chat: SessionListItem) => waitingCard(sessions.get(chat.session.id))?.id ?? null;
-
-  /** What the chat asks: its oldest card in one line, once its events are read. */
-  function headline(chat: SessionListItem): string {
-    const id = requestOf(chat);
-    const request = id ? sessions.card(id)?.request : undefined;
-    if (!request) return t('mark.needsYou');
-    if (cardKind(request.kind) !== 'permission') return cardHeadline(request);
-    const p = permissionPayload(request);
-    const summary = toolSummary(p.tool, p.input);
-    return summary ? `${p.tool}: ${summary}` : p.tool;
+  /** What a waiting chat asks, once its card is read. */
+  function asks(row: NeedRow): AskLine {
+    const request = row.requestId ? sessions.card(row.requestId)?.request : undefined;
+    return askText(request, t);
   }
 
-  function open(chat: SessionListItem): void {
-    const request = requestOf(chat);
-    ui.openChat(chat.session.id, chat.session.projectId);
-    if (request) sessions.requestFocus(request);
+  function openWaiting(row: NeedRow): void {
+    ui.openChat(row.chat.session.id, row.chat.session.projectId);
+    if (row.requestId) sessions.requestFocus(row.requestId);
   }
+
+  // ---- "Stop all" ----
+
+  let asking = $state(false);
+  /** What the question lists: the targets as they were when it opened. */
+  let asked = $state.raw<StopTarget[]>([]);
+
+  function ask(): void {
+    asked = stopTargets(running, turnRuns);
+    asking = true;
+  }
+
+  /** The question's rows: each chat whose turn stops, and each agent, with their project. */
+  let rows = $derived(
+    asked.flatMap((target): StopRow[] => {
+      const chat = app.chat(target.chatId);
+      const place = plainTitle(app.project(chat?.session.projectId ?? '')?.name ?? '');
+      const turn: StopRow[] = target.turn
+        ? [{ key: target.chatId, mark: 'working', title: chatTitle(chat), place }]
+        : [];
+      return [
+        ...turn,
+        ...target.agents.map((node) => ({
+          key: `${target.chatId}:${node.key}`,
+          mark: 'working' as const,
+          title: agentTitle(node, t),
+          place,
+        })),
+      ];
+    }),
+  );
+
+  /** Reasons this window gives itself, in the words of the question. */
+  const REASONS: Readonly<Record<string, MessageKey>> = {
+    keepsCommands: 'inbox.stopAll.keepsCommands',
+    busy: 'inbox.stopAll.busy',
+    notAttached: 'inbox.stopAll.gone',
+  };
+
+  async function stop(): Promise<StopResult> {
+    const result = await sessions.stopAllRunning(
+      asked.map((target) => ({
+        chatId: target.chatId,
+        turn: target.turn,
+        taskIds: target.agents.flatMap((node) => (node.taskId ? [node.taskId] : [])),
+      })),
+    );
+    const code = result.error?.code;
+    const own = code ? REASONS[code] : undefined;
+    return own && result.error ? { ...result, error: { ...result.error, message: t(own) } } : result;
+  }
+
+  // ---- Keys ----
+
+  const ROWS = '[data-inbox-row], [data-inbox-run], [data-inbox-agent]';
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-inbox-row]')];
-    const at = rows.findIndex((row) => row === document.activeElement);
-    const next = rows[event.key === 'ArrowDown' ? at + 1 : Math.max(0, at - 1)];
-    if (!next) return;
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>(ROWS)];
+    const at = all.findIndex((row) => row === document.activeElement);
+    if (at < 0) return;
+    const next = all[event.key === 'ArrowDown' ? Math.min(all.length - 1, at + 1) : Math.max(0, at - 1)];
     event.preventDefault();
-    next.focus();
+    next?.focus();
+    next?.scrollIntoView({ block: 'nearest' });
   }
 </script>
+
+{#snippet unread(first: boolean)}
+  {#if !app.loaded}
+    <LoadingState scale="row" />
+  {:else}
+    <ErrorState
+      scale="row"
+      text={t('inbox.failed')}
+      actions={first ? [{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }] : []}
+    />
+  {/if}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of its rows) -->
 <div class="flex h-full min-h-0 flex-col surface-ground" {onkeydown} data-inbox>
   <PageBody width={720}>
     <h1 class="text-page text-fg">{t('shell.tab.inbox')}</h1>
-    <CardList density="page" label={t('inbox.needsYou')} busy={app.loading && app.loaded}>
-      {#if !app.loaded}
-        <LoadingState scale="row" />
-      {:else if !app.chatsRead}
-        <ErrorState
-          scale="row"
-          text={t('inbox.failed')}
-          actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
-        />
+
+    <CardList
+      density="page"
+      label={t('inbox.needsYou')}
+      busy={app.loading && app.loaded}
+      data-inbox-group="needsYou"
+    >
+      {#if !read}
+        {@render unread(true)}
       {:else}
-        {#each waiting as chat (chat.session.id)}
+        {#each waiting as row (row.chat.session.id)}
+          {@const line = asks(row)}
           <ItemRow
             mark="needsYou"
-            title={plainTitle(headline(chat))}
-            detail={chatTitle(chat)}
-            onclick={() => open(chat)}
-            data-inbox-row={chat.session.id}
+            detail={chatTitle(row.chat)}
+            onclick={() => openWaiting(row)}
+            data-inbox-row={row.chat.session.id}
           >
+            {#snippet title()}<span title={line.full === line.text ? undefined : visibleText(line.full)}>
+                <VisibleText text={line.text} />
+              </span>{/snippet}
             {#snippet trailing()}
               <AccountAvatar
-                letter={accountLetter(chat.profileLabel)}
-                color={chat.profileColor}
+                letter={accountLetter(row.chat.profileLabel)}
+                color={row.chat.profileColor}
                 size={20}
-                label={chat.profileLabel}
+                label={row.chat.profileLabel}
               />
             {/snippet}
           </ItemRow>
@@ -91,5 +177,53 @@
         {/each}
       {/if}
     </CardList>
+
+    <CardList density="page" label={t('inbox.running')} data-inbox-group="running">
+      {#snippet action()}
+        {#if read && running.length > 0 && stoppable}
+          <Button variant="ghost" size="sm" onclick={ask} data-inbox-stop-all>{t('agents.stopAll')}</Button>
+        {/if}
+      {/snippet}
+      {#if !read}
+        {@render unread(false)}
+      {:else}
+        {#each running as row (row.chat.session.id)}
+          {@const chatId = row.chat.session.id}
+          <ItemRow
+            mark="working"
+            title={chatTitle(row.chat)}
+            detail={plainTitle(row.project)}
+            value={kTokens(row.tokens)}
+            hasKids={row.agents.length > 0}
+            onclick={() => ui.openChat(chatId, row.chat.session.projectId)}
+            data-inbox-run={chatId}
+          />
+          {#if row.agents.length > 0}
+            <KidList>
+              {#each row.agents as node, i (node.key)}
+                <KidRow
+                  mark="working"
+                  title={agentTitle(node, t)}
+                  value={node.stopping ? t('agents.now.stopping') : kTokens(node.tokens)}
+                  last={i === row.agents.length - 1}
+                  onclick={() => ui.openAgents(chatId, [node.key])}
+                  data-inbox-agent={node.key}
+                />
+              {/each}
+            </KidList>
+          {/if}
+        {:else}
+          <EmptyState scale="row" text={t('inbox.nothingRuns')} />
+        {/each}
+      {/if}
+    </CardList>
   </PageBody>
 </div>
+
+<StopAllDialog
+  open={asking}
+  title={t('inbox.stopAll.title')}
+  {rows}
+  onstop={stop}
+  onclose={() => (asking = false)}
+/>

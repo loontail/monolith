@@ -92,6 +92,24 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     }
   });
 
+  it('a chat that works names its project and its tokens, and offers only "Stop all" (AI-3)', () => {
+    app.sessions = [
+      chat('r1', 'p1', { title: 'Nightly audit', status: { state: 'working' } }, 0, { profileLabel: 'Work' }),
+    ];
+    app.loaded = app.chatsRead = true;
+    try {
+      const tab = { id: 'inbox', kind: 'inbox' as const, title: '', projectId: null };
+      const markup = show(InboxView, { tab, visible: true });
+      expect(markup).toContain('data-inbox-run="r1"');
+      expect(markup).not.toContain('Personal');
+      expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
+      for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
+    } finally {
+      app.sessions = [];
+      app.loaded = app.chatsRead = false;
+    }
+  });
+
   it('no attention, notification or quit string offers or names an account action', () => {
     const strings = Object.entries(en).filter(([key]) =>
       ['notify.', 'lifetime.', 'quit.', 'inbox.', 'mark.'].some((prefix) => key.startsWith(prefix)),
@@ -120,6 +138,8 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     const sources = import.meta.glob<string>(
       [
         '/src/lib/components/inbox/*.svelte',
+        '/src/lib/attention/inbox.ts',
+        '/src/lib/agents/words.ts',
         '/src/lib/components/shell/*.{svelte,ts}',
         '!/src/lib/components/shell/*.test.ts',
         // Its one account command is Search's "Link an AI account" (components/shell/registry.test.ts).

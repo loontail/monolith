@@ -47,7 +47,7 @@ import {
   type WorktreeId,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
-import { ActivityStore, SessionActivity } from './activity.svelte';
+import { ActivityStore, SessionActivity, type StopResult } from './activity.svelte';
 import { AlertsStore, SessionAlerts } from './alerts.svelte';
 import { BranchStore, type BranchRequest } from './branch.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
@@ -677,6 +677,54 @@ export class SessionsStore {
     for (const task of session.parts.activity.stoppable)
       if (isAgentWork(task.kind) && (await this.stopTask(id, task.taskId))) stopped = true;
     return stopped;
+  }
+
+  /**
+   * "Stop all" in the Inbox, on its click: per chat the interrupt of its turn when one runs, then
+   * the Stop of each agent listed, children before their parents. Background commands, watchers
+   * and schedules run on: a turn whose interrupt would end them (a process without
+   * `perTaskStopAffordance`) is not interrupted and counts as refused. A turn or a task that ended
+   * meanwhile counts as stopped.
+   */
+  async stopAllRunning(
+    targets: readonly { chatId: SessionId; turn: boolean; taskIds: readonly string[] }[],
+  ): Promise<StopResult> {
+    const out: StopResult = { sent: 0, failed: 0, error: null };
+    const refused = (error: CommandError) => {
+      out.failed += 1;
+      out.error ??= error;
+    };
+    for (const target of targets) {
+      const session = this.live.get(target.chatId);
+      if (!session) {
+        // It left this window since the question listed it (it was archived or removed).
+        if (target.turn || target.taskIds.length > 0)
+          refused({ kind: 'notFound', code: 'notAttached', message: 'The chat is not open any more.' });
+        continue;
+      }
+      if (target.turn && session.working) {
+        if (this.activity.confirmFor(session, 'interrupt') !== null)
+          refused({
+            kind: 'refused',
+            code: 'keepsCommands',
+            message: 'Its turn cannot stop without ending its background commands.',
+          });
+        else if (await this.#interruptNow(session)) out.sent += 1;
+        else
+          refused(
+            session.actionError ?? {
+              kind: 'refused',
+              code: 'busy',
+              message: 'The chat is busy with another request.',
+            },
+          );
+      } else if (target.turn) out.sent += 1;
+      const tasks = await this.activity.stopMany(session, target.taskIds);
+      out.sent += tasks.sent;
+      out.failed += tasks.failed;
+      out.error ??= tasks.error;
+    }
+    return out;
   }
 
   /**

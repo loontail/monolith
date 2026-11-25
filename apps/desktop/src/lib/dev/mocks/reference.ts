@@ -758,7 +758,7 @@ const decision = (): InteractionRequest =>
     null,
   );
 
-/** "Invoice rounding" asks two questions about currency. */
+/** "Invoice rounding" asks two questions about currency (the Inbox reads "Two questions about currency"). */
 function currency(): InteractionRequest {
   const questions = [
     {
@@ -772,7 +772,7 @@ function currency(): InteractionRequest {
     },
     {
       question: 'How are halves of the smallest unit rounded?',
-      header: 'Halves',
+      header: 'Currency',
       multiSelect: false,
       options: [
         { label: 'To even', description: 'As the ledger does.' },

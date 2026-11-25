@@ -1,10 +1,13 @@
-// Which chats wait for the user, and in which order (docs/design/redesign/agents-inbox.md 2.3,
-// 2.8): the Inbox's rows, its number in the side bar and on the taskbar, and Ctrl+J count and
-// order the same list. Chats, not cards, and archived ones never.
+// The Inbox's two lists (docs/design/redesign/agents-inbox.md 2.3, 2.8). Which chats wait for the
+// user, and in which order: its rows, its number in the side bar and on the taskbar, and Ctrl+J
+// count and order the same list. Which chats work: one row each in the side bar's order, with the
+// agents that work for it, and what "Stop all" ends of them. Chats, not cards, and archived ones
+// never. Pure: nothing here writes anything.
 
+import { agentsView, subtree, type AgentNode, type AgentsSource } from '$lib/agents/model';
 import type { ChatItem } from '$lib/chat/timeline.svelte';
-import { lastActivity } from '$lib/chats';
-import type { SessionListItem } from '$lib/ipc/client';
+import { chatsByProject, lastActivity } from '$lib/chats';
+import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
 import type { SessionId } from '$lib/runtime/types';
 import { chatMark, type LiveFacts } from './marks';
 
@@ -53,4 +56,89 @@ export function nextNeedsYou(
 ): SessionListItem | null {
   const at = waiting.findIndex((c) => c.session.id === current);
   return waiting[(at + 1) % Math.max(1, waiting.length)] ?? null;
+}
+
+/** A row of "Needs you": a chat and the card it waits with (null while its cards are not read). */
+export interface NeedRow {
+  readonly chat: SessionListItem;
+  readonly requestId: string | null;
+}
+
+/** The rows of "Needs you": one per chat that waits, the longest wait first. */
+export function needRows(
+  chats: readonly SessionListItem[],
+  live: (id: SessionId) => WaitFacts | null | undefined,
+): NeedRow[] {
+  return needsYouChats(chats, live).map((chat) => ({
+    chat,
+    requestId: waitingCard(live(chat.session.id))?.id ?? null,
+  }));
+}
+
+/** What is read of a chat that works: its agents, and its tokens. */
+export interface RunFacts extends AgentsSource {
+  readonly timeline: AgentsSource['timeline'] & { readonly tokens: { readonly total: number } };
+}
+
+/** A row of "Running": a chat whose mark is working, where it is, its tokens and its agents. */
+export interface RunRow {
+  readonly chat: SessionListItem;
+  /** Its project's name. */
+  readonly project: string;
+  /** The chat's tokens; null while none are known (its events are not read). */
+  readonly tokens: number | null;
+  /** The agents that work for it, at its top level, oldest first (their own work hangs off them). */
+  readonly agents: readonly AgentNode[];
+}
+
+/**
+ * The rows of "Running": one per chat whose mark is `working`, in the side bar's order (its
+ * projects', then the most recent chat first). A chat that also waits for the user is under "Needs
+ * you" only, and a chat whose only work is a command or a watcher does not work.
+ */
+export function runRows(
+  chats: readonly SessionListItem[],
+  projects: readonly ProjectItem[],
+  live: (id: SessionId) => RunFacts | null | undefined,
+): RunRow[] {
+  const byProject = chatsByProject(chats);
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  // A chat of a project the list does not know comes last.
+  const order = [...names.keys(), ...[...byProject.keys()].filter((id) => !names.has(id))];
+  return order.flatMap((projectId) =>
+    (byProject.get(projectId) ?? []).flatMap((chat): RunRow[] => {
+      const facts = live(chat.session.id);
+      if (chatMark(chat, facts, false) !== 'working') return [];
+      const tokens = facts?.timeline.tokens.total ?? 0;
+      return [
+        {
+          chat,
+          project: names.get(projectId) ?? '',
+          tokens: tokens > 0 ? tokens : null,
+          agents: facts ? agentsView(facts).working : [],
+        },
+      ];
+    }),
+  );
+}
+
+/** What "Stop all" ends in one chat: its turn, then its agents with a task, children first. */
+export interface StopTarget {
+  readonly chatId: SessionId;
+  /** Its turn runs and is interrupted. */
+  readonly turn: boolean;
+  readonly agents: readonly AgentNode[];
+}
+
+/**
+ * What "Stop all" ends: per chat its turn when one runs, then every agent, workflow, MCP task and
+ * cloud session that works for it, children before their parents. Background commands, watchers and
+ * schedules are none of it.
+ */
+export function stopTargets(rows: readonly RunRow[], turnRuns: (id: SessionId) => boolean): StopTarget[] {
+  return rows.map((row) => ({
+    chatId: row.chat.session.id,
+    turn: turnRuns(row.chat.session.id),
+    agents: row.agents.flatMap(subtree).filter((node) => node.taskId !== null),
+  }));
 }
