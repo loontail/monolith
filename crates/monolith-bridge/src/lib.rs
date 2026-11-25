@@ -29,14 +29,14 @@
 //!   authentication are 404; after it 415 (Content-Type, Content-Encoding other than
 //!   identity), 413 (declared or streamed body over the cap), 400 (not JSON), 408 (body
 //!   slower than `body_timeout`), 503 (more than `max_session_bodies` bodies of one session
-//!   in flight for longer than `body_timeout`). Each rejection is reported as `BridgeMessage::Rejected` with a
-//!   stable reason code and, after authentication, the session; at most 20 per second
-//!   for unauthenticated requests together and 20 per second per session after it. The
-//!   first one after a suppressed burst is preceded by `Rejected { reason:
-//!   "suppressed:<n>" }` for the same bucket. Reason codes: query, absolute-target,
-//!   method, host, origin, upgrade, path, no-auth, multiple-auth, not-bearer,
-//!   empty-bearer, wrong-token, revoked, content-type, content-encoding, too-large,
-//!   body-read, body-timeout, busy, bad-json, too-many-decisions.
+//!   in flight for longer than `body_timeout`). Each rejection is reported as
+//!   `BridgeMessage::Rejected` with a stable reason code and, after authentication, the
+//!   session; at most 20 per second for unauthenticated requests together and 20 per second
+//!   per session after it. The first one after a suppressed burst is preceded by `Rejected
+//!   { reason: "suppressed:<n>" }` for the same bucket. Reason codes: query,
+//!   absolute-target, method, host, origin, upgrade, path, no-auth, multiple-auth,
+//!   not-bearer, empty-bearer, wrong-token, revoked, content-type, content-encoding,
+//!   too-large, body-read, body-timeout, busy, bad-json, too-many-decisions.
 //! - Body cap: `max_hook_body` (32 MiB: decision hooks carry whole tool inputs and a 413
 //!   silently loses the event).
 //! - Attribution is by token only. A request whose session is unregistered (or registered

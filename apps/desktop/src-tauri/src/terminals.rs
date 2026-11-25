@@ -64,11 +64,6 @@ pub enum TerminalEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalKind {
-    /// Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
-    /// session UI knows stays valid until that UI is replaced.
-    #[allow(dead_code)]
-    #[serde(rename_all = "camelCase")]
-    Session { session_id: SessionId },
     #[serde(rename_all = "camelCase")]
     Login { profile_id: ProfileId, mode: LoginMode },
     /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.

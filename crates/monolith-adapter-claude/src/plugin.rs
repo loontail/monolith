@@ -105,11 +105,12 @@ pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
     "httpHookAllowedEnvVars",
 ];
 
-/// The feature switch a chat's settings env may carry besides the guards, with its only value: Claude's task tools (TaskCreate, TaskUpdate, TaskList, TaskGet) for the
-/// checklist, set only while the profile's "Show Claude's checklist" switch is on (decision
-/// D7 (3), L17, amendments HOOK-89). It goes in the per-session `--settings` env, never in
-/// the process env (an inherited value is stripped with every `CLAUDE_*` name, Appendix B
-/// step 2). It names a CLI feature, not the client (hard constraint 3).
+/// The feature switch a chat's settings env may carry besides the guards, with its only value:
+/// Claude's task tools (TaskCreate, TaskUpdate, TaskList, TaskGet) for the checklist, set only
+/// while the profile's "Show Claude's checklist" switch is on (decision D7 (3), L17,
+/// amendments HOOK-89). It goes in the per-session `--settings` env, never in the process env
+/// (an inherited value is stripped with every `CLAUDE_*` name, Appendix B step 2). It names a
+/// CLI feature, not the client (hard constraint 3).
 pub const CHECKLIST_ENV: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
 
 /// The only key allowed under `permissions` (restriction-only rules).
@@ -474,7 +475,7 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
 /// The §9.4 restriction-only deny rules: every other profile's `profiles\<id>\` and
 /// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
 /// default login), the session's own account files, and all of `archive\`, `runtime\`,
-/// `db\`, `browser\` and `bin\`. Never allow rules, never Bash rules (B2 SET-27).
+/// `db\` and `browser\`. Never allow rules, never Bash rules (B2 SET-27).
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let mut others: Vec<&ProfileId> = plan.other_profiles.iter().filter(|p| *p != plan.profile).collect();
@@ -502,7 +503,7 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     for file in plan.account.credential_files() {
         rule_pair(&mut out, &permission_path(&file)?);
     }
-    for dir in [plan.paths.archive(), plan.paths.runtime(), plan.paths.db(), plan.paths.browser(), plan.paths.bin()] {
+    for dir in [plan.paths.archive(), plan.paths.runtime(), plan.paths.db(), plan.paths.browser()] {
         rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
     }
     out.dedup();
@@ -689,7 +690,6 @@ mod tests {
             format!("{root}/runtime/**"),
             format!("{root}/db/**"),
             format!("{root}/browser/**"),
-            format!("{root}/bin/**"),
         ]
         .iter()
         .flat_map(|pat| [format!("Read({pat})"), format!("Edit({pat})")])

@@ -2388,7 +2388,7 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  anything (hard constraint 11).
  */
 export type EventSource = 
-/**  The bridge's hook route. */
+/**  A request for a decision: the stdio permission host's or the bridge's hook. */
 "hook" | 
 /**  The chat's own stream. */
 "stream" | 
@@ -6030,12 +6030,8 @@ export type SendResult_Deserialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason?: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -6050,12 +6046,8 @@ export type SendResult_Serialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -6826,12 +6818,7 @@ export type TerminalInfo = {
 	ended: boolean,
 };
 
-export type TerminalKind = 
-/**
- *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
- *  session UI knows stays valid until that UI is replaced.
- */
-{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
+export type TerminalKind = { type: "login"; profileId: ProfileId; mode: LoginMode } | 
 /**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
 { type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode } | 
 /**  `claude mcp login <server>` from the account's library (W4-07), in either mode. */

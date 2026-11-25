@@ -163,20 +163,20 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
 
 describe('IPC shapes, read tolerantly', () => {
   it('reads send results, apply results and trust status', () => {
-    expect(sendResultOf({ outcome: 'queued', written: true, reason: null, itemId: 'u1' })).toEqual({
+    expect(sendResultOf({ outcome: 'queued', reason: null, itemId: 'u1' })).toEqual({
       queued: true,
       held: false,
       reason: null,
       itemId: 'u1',
     });
-    expect(sendResultOf({ outcome: 'held', written: false, reason: 'internalError', itemId: 'x' })).toEqual({
+    expect(sendResultOf({ outcome: 'held', reason: 'internalError', itemId: 'x' })).toEqual({
       queued: false,
       held: true,
       reason: 'internalError',
       itemId: null,
     });
     // A runtime without item ids (before W2-07a): the bubble is matched by text.
-    expect(sendResultOf({ outcome: 'sent', written: true, reason: null }).itemId).toBeNull();
+    expect(sendResultOf({ outcome: 'sent', reason: null }).itemId).toBeNull();
     expect(appliedOf({ applied: 'now' })).toBe('now');
     expect(appliedOf({ applied: 'whatever' })).toBe('nextStart');
     const status = trustStatusOf({

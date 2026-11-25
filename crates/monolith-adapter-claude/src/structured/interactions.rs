@@ -870,7 +870,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hand_back_on_a_structured_card_denies_and_allows_carry_the_input() {
+    fn an_unanswered_card_denies_and_allows_carry_the_input() {
         let sid = SessionId::new("s1");
         let rid = RequestId::new("r1");
         let ctx = DecisionContext {

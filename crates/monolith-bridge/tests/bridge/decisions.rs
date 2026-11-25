@@ -297,7 +297,7 @@ async fn held_decisions_are_capped_per_session() {
     let r1 = held(&mut h, "PermissionRequest", &body).await;
     let t2 = spawn_post(&h, "/hooks/PermissionRequest", &body);
     let r2 = held(&mut h, "PermissionRequest", &body).await;
-    // One more is handed back to the terminal at once and reported.
+    // One more is handed back to the CLI at once and reported.
     let started = Instant::now();
     assert!(h.post_json("/hooks/PermissionRequest", &body).await.is_empty_status(200));
     assert!(started.elapsed() < Duration::from_secs(2));

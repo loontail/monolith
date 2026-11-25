@@ -442,7 +442,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 - Recorded, scrubbed payloads and ANSI output from `fixtures/claude/<version>/`, replayed with session ids and paths rewritten.
 - `--sessions <n>`.
-- The mod (`register.js`) is never executed, so there are no mod events.
+- Plugin modules are never executed.
 - The `--mcp-config` contents; MCP servers beyond the presets and the launch folder's `.mcp.json` (user and local scopes from `.claude.json` are never read); MCP resources and prompts.
 - `--permission-prompt-tool` calls and the stream-json control protocol.
 - Subagent, task, compaction and elicitation events; `idle_prompt` and the other notification types; StopFailure variants other than `server_error`.

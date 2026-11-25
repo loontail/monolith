@@ -36,12 +36,8 @@ pub struct SendResult {
     /// "sent", "queued" (a turn runs or a card is open: the CLI queues it) or "held"
     /// (nothing was written; `reason` says why).
     pub outcome: SendKind,
-    /// Whether the message was written to the CLI.
-    pub written: bool,
     /// Why it was held: "internalError".
     pub reason: Option<String>,
-    /// Notes about the text (none for chats today; kept for the composer).
-    pub warnings: Vec<String>,
     /// The item id of the message's `userPrompt` event: the composer's bubble is confirmed
     /// by it (W2-07a). `None` when nothing was written (`held`).
     pub item_id: Option<String>,
@@ -65,15 +61,9 @@ pub struct StopResult {
 pub(super) fn send_result(sent: SentMessage) -> SendResult {
     let item_id = sent.item_id.map(|id| id.as_str().to_string());
     match sent.outcome {
-        SendOutcome::Sent => {
-            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![], item_id }
-        }
-        SendOutcome::Queued => {
-            SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![], item_id }
-        }
-        SendOutcome::Held(code) => {
-            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![], item_id: None }
-        }
+        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, reason: None, item_id },
+        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, reason: None, item_id },
+        SendOutcome::Held(code) => SendResult { outcome: SendKind::Held, reason: Some(code), item_id: None },
     }
 }
 
@@ -518,27 +508,14 @@ mod tests {
         let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(monolith_core::ItemId::new) };
         assert_eq!(
             send_result(sent(SendOutcome::Sent, Some("u-1"))),
-            SendResult {
-                outcome: SendKind::Sent,
-                written: true,
-                reason: None,
-                warnings: vec![],
-                item_id: Some("u-1".into())
-            }
+            SendResult { outcome: SendKind::Sent, reason: None, item_id: Some("u-1".into()) }
         );
         let queued = send_result(sent(SendOutcome::Queued, Some("u-2")));
         assert_eq!(queued.outcome, SendKind::Queued);
-        assert!(queued.written, "the CLI queues it");
         assert_eq!(queued.item_id.as_deref(), Some("u-2"), "the bubble is confirmed by this id");
         assert_eq!(
             send_result(sent(SendOutcome::Held("internalError".into()), Some("never"))),
-            SendResult {
-                outcome: SendKind::Held,
-                written: false,
-                reason: Some("internalError".into()),
-                warnings: vec![],
-                item_id: None
-            }
+            SendResult { outcome: SendKind::Held, reason: Some("internalError".into()), item_id: None }
         );
         // The wire shape the UI reads.
         let json = serde_json::to_value(send_result(sent(SendOutcome::Sent, Some("u-3")))).unwrap();

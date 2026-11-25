@@ -164,8 +164,7 @@ impl MarkdownExport {
         let main = p.get("parentToolUseId").is_none_or(Value::is_null);
         match &e.kind {
             EventKind::UserPrompt => {
-                // Chats of the terminal days stored the text as `prompt`.
-                let text = lf(p["text"].as_str().or_else(|| p["prompt"].as_str()).unwrap_or(""));
+                let text = lf(p["text"].as_str().unwrap_or(""));
                 let names: Vec<String> = p["attachments"]
                     .as_array()
                     .into_iter()

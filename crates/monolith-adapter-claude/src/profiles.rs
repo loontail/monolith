@@ -179,8 +179,9 @@ pub fn write_settings_if_absent(config_dir: &Path) -> std::io::Result<bool> {
 }
 
 /// The sign-in command of `profile` (brief 5.2 step 3): the user's real `claude` with the
-/// profile's exact environment (Appendix B; no bridge) in the per-profile `login\` folder under the protected profile root. The CLI shows its own sign-in
-/// chooser on first run (and `/login` later); the terminal is never recorded or parsed.
+/// profile's exact environment (Appendix B; no bridge) in the per-profile `login\` folder
+/// under the protected profile root. The CLI shows its own sign-in chooser on first run (and
+/// `/login` later); the terminal is never recorded or parsed.
 pub fn login_spec(
     paths: &Paths,
     profile: &Profile,

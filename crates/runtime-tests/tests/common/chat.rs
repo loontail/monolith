@@ -28,7 +28,7 @@ pub fn state(e: &monolith_core::Event, s: &str) -> bool {
     e.kind == EventKind::StatusChanged && e.payload["state"] == s
 }
 
-/// Stops the chat and checks the exit cleanup (as for the PTY transport).
+/// Stops the chat and checks the exit cleanup.
 pub async fn stop_and_check(h: &Harness, chat: &ChatSession, rec: &mut Recorder) {
     let id = chat.session_id().clone();
     let from = rec.mark();

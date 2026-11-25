@@ -1,8 +1,7 @@
 //! Interaction requests: approvals, questions, plan approvals, elicitations (brief 6.3, 8.4).
 //!
 //! An answer leaves Monolith only after an explicit user click on the full card (hard
-//! constraints 9 and 11). `option_id = None` hands the decision back to the vendor's own
-//! UI (the terminal).
+//! constraints 9 and 11). `option_id = None` denies.
 
 use serde::{Deserialize, Serialize};
 

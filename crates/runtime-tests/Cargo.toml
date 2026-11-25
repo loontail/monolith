@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dev-only: end-to-end tests of the agent runtime against fake-claude and the real bridge (never the real CLI)"
+description = "Dev-only: end-to-end tests of the chat runtime against fake-claude and the real bridge (never the real CLI)"
 autobins = false
 
 # The executable the runtime starts, built from its crate's sources so that cargo hands the

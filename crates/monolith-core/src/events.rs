@@ -11,7 +11,7 @@ use crate::ids::{ItemId, SessionId, Timestamp, TurnId};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum EventSource {
-    /// The bridge's hook route.
+    /// A request for a decision: the stdio permission host's or the bridge's hook.
     Hook,
     /// The chat's own stream.
     Stream,

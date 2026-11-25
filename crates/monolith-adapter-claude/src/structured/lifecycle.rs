@@ -1175,9 +1175,9 @@ async fn run(
     guard.done = true;
 }
 
-/// Exit cleanup: open cards close (the call is gone
-/// with the process), running tool calls fail, the tokens are revoked, the job ends what
-/// is left, the runtime folder goes, the locks are released, then `processExited`.
+/// Exit cleanup: open cards close (the call is gone with the process), running tool calls
+/// fail, the token is revoked, the job ends what is left, the runtime folder goes, the locks
+/// are released, then `processExited`.
 async fn finish(
     shared: &Arc<ChatShared>,
     proc: &Arc<Proc>,

@@ -54,7 +54,7 @@ pub struct Options {
     /// How long the CLI has to exit after its input closed (15 s unless set).
     pub stop_grace: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
-    pub chat_elicitation_hook: Option<bool>,
+    pub elicitation_hook: Option<bool>,
 }
 
 impl Default for Options {
@@ -68,7 +68,7 @@ impl Default for Options {
             chat_decision_timeout: None,
             chat_idle_exit: None,
             stop_grace: None,
-            chat_elicitation_hook: None,
+            elicitation_hook: None,
         }
     }
 }
@@ -156,7 +156,7 @@ impl Harness {
         if let Some(t) = options.chat_decision_timeout {
             config.session.chat_decision_timeout = t;
         }
-        if let Some(hook) = options.chat_elicitation_hook {
+        if let Some(hook) = options.elicitation_hook {
             config.elicitation_hook = hook;
         }
         ClaudeAdapter::new(config, Ok(Arc::clone(hub)))

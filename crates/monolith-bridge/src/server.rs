@@ -631,7 +631,7 @@ async fn decision(
             return empty(r.status);
         }
         Hold::TooMany => {
-            // Handed back to the terminal, and reported.
+            // Handed back to the CLI, and reported.
             sh.reject(&Reject::new(StatusCode::OK, "too-many-decisions"), Some(auth));
             return empty(StatusCode::OK);
         }

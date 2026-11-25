@@ -24,7 +24,7 @@ fn responses(h: &Harness) -> usize {
 }
 
 fn no_hook() -> Options {
-    Options { chat_elicitation_hook: Some(false), ..Options::default() }
+    Options { elicitation_hook: Some(false), ..Options::default() }
 }
 
 /// The elicitation card the prompt opens.

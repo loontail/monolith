@@ -47,9 +47,6 @@ impl Paths {
     pub fn shadow(&self) -> PathBuf {
         self.root.join("shadow")
     }
-    pub fn bin(&self) -> PathBuf {
-        self.root.join("bin")
-    }
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")
     }

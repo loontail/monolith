@@ -701,7 +701,7 @@ impl Store {
     /// Retention: deletes events, search rows and closed interactions older than
     /// `before` for sessions of `profile` (brief 5.6). Returns deleted event count.
     ///
-    /// Events by `ts`; interactions (answered, expired, handed back) by when the store
+    /// Events by `ts`; interactions (answered, expired) by when the store
     /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
     /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
     pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
@@ -741,8 +741,8 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
              project_id = excluded.project_id, worktree_id = excluded.worktree_id,
-             parent_session_id = excluded.parent_session_id, title = excluded.title, status = excluded.status, archived = excluded.archived,
-             created_at = excluded.created_at, data = excluded.data,
+             parent_session_id = excluded.parent_session_id, title = excluded.title, status = excluded.status,
+             archived = excluded.archived, created_at = excluded.created_at, data = excluded.data,
              started_identity = excluded.started_identity",
     )?
     .execute(params![
