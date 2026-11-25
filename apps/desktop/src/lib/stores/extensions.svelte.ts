@@ -20,7 +20,7 @@ import {
   type SessionCatalog,
 } from '$lib/chat/events';
 import { loadedNames, type LoadedNames } from '$lib/extensions/model';
-import { Gate, type UserEvent } from '$lib/gate.svelte';
+import { Gate, READ_MS, type UserEvent } from '$lib/gate.svelte';
 import { call } from '$lib/runtime';
 import type {
   CacheImpact,
@@ -173,7 +173,7 @@ export class ExtensionsStore implements SessionPart {
         return { status: 'ok', data: r.data.mcp ?? null };
       }
       if (confirmed || r.error.code !== 'ownSetupConfirm') return r;
-      const gate = new Gate(this.#now);
+      const gate = new Gate(READ_MS, this.#now);
       gate.show();
       part.toggleAsk = { server, enabled, gate };
       return { status: 'ok', data: null };
@@ -313,7 +313,7 @@ export class ExtensionsStore implements SessionPart {
   async #signIn(session: LiveSession, server: string, confirmed: boolean): Promise<boolean> {
     const part = session.parts.extensions;
     this.#cancel.get(session.id)?.();
-    const gate = new Gate(this.#now);
+    const gate = new Gate(READ_MS, this.#now);
     const fresh = { server, exitCode: null, status: null, error: null, confirmed, gate };
     part.signIn = { ...fresh, phase: 'starting' };
     const onEvent = (event: McpSignInEvent): void => this.onSignInEvent(session, server, event);

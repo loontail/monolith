@@ -5,7 +5,7 @@
   // here until SH-2 draws the new one. After a reload the chats that still run are attached
   // (reads only), and the taskbar count and the tray icon follow the chats that need the user.
   import { onMount, untrack } from 'svelte';
-  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import { Tooltip } from '$lib/components/ui';
   import { anyWorking } from '$lib/attention/model';
   import { paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
@@ -143,7 +143,7 @@
 
 <svelte:window {onkeydown} />
 
-<Tooltip.Provider delayDuration={300}>
+<Tooltip.Provider>
   <div class="flex h-screen flex-col overflow-hidden surface-ground">
     <TitleBar />
     <div class="relative flex min-h-0 flex-1">

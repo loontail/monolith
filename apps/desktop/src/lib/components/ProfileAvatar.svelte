@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A profile's initials on its colour (only #rrggbb from the database reaches the style). The
-  // letters are never under 12 px: a small avatar has one.
-  import { identityColor, initials, inkOn } from '$lib/identity';
-  import { cn } from '$lib/utils';
+  // An account's avatar in the views from before the redesign: `AccountAvatar` with the first letter
+  // of the label, at the nearest of its sizes.
+  import { AccountAvatar, type AccountAvatarProps } from '$lib/components/ui';
+  import { initials } from '$lib/identity';
 
   let {
     label,
@@ -11,19 +11,11 @@
     class: className,
   }: { label: string; color: string; size?: number; class?: string } = $props();
 
-  let background = $derived(identityColor(color));
-  let letters = $derived([...initials(label)].slice(0, size < 26 ? 1 : 2).join(''));
+  type Size = NonNullable<AccountAvatarProps['size']>;
+  const SIZES: readonly Size[] = [16, 18, 20, 22, 26, 28, 34, 44];
+  let nearest = $derived(
+    SIZES.reduce<Size>((best, next) => (Math.abs(next - size) < Math.abs(best - size) ? next : best), 16),
+  );
 </script>
 
-<span
-  class={cn('inline-grid shrink-0 place-items-center rounded-full font-semibold select-none', className)}
-  style:width="{size}px"
-  style:height="{size}px"
-  style:font-size="{Math.max(12, Math.round(size * 0.42))}px"
-  style:background
-  style:color={inkOn(background)}
-  aria-hidden="true"
-  data-identity
->
-  {letters}
-</span>
+<AccountAvatar letter={[...initials(label)][0] ?? '?'} {color} size={nearest} class={className} />

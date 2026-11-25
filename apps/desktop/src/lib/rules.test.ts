@@ -57,7 +57,13 @@ describe('colours', () => {
   it('of amber and green marks have the inner edge of C3: a dot is a `dot-*`, never a bare fill', () => {
     const bare = hits(components, /(?<![\w-])bg-(?:attention|ok)-fill(?![\w/-])/g);
     // Bars with their percentage beside them, and the Inbox count, which is text on amber.
-    const filled = ['chat/panel/UsageTab', 'usage/ContextRing', 'InboxButton'];
+    const filled = [
+      'chat/panel/UsageTab',
+      'usage/ContextRing',
+      'InboxButton',
+      'ui/CountBadge',
+      'ui/ProgressBar',
+    ];
     expect([...new Set(bare)].sort()).toEqual(
       filled.map((name) => `lib/components/${name}.svelte: bg-attention-fill`).sort(),
     );
@@ -93,6 +99,7 @@ describe('the base rules', () => {
 });
 
 describe('a selected row', () => {
+  // `over:` is the primitives' hover.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
     // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
     const lists = components.flatMap(({ path, text }) =>
@@ -106,28 +113,32 @@ describe('a selected row', () => {
           return { path, list: text.slice(from, at) };
         })
         .filter(
-          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('hover:bg-hover'),
+          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('over:bg-hover'),
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
     const tinted = lists.filter(
       ({ list }) =>
-        !list.includes('hover:bg-selected') &&
-        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*hover:bg-hover/.test(list),
+        !list.includes('over:bg-selected') &&
+        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*over:bg-hover/.test(list),
     );
     expect(tinted.map((t) => t.path)).toEqual([]);
   });
 });
 
 describe('a primary button', () => {
+  // The primitives say it with `over:` (hovered and enabled). A checked box is filled, not a button.
   it('answers the pointer wherever it is drawn', () => {
-    const buttons = components.flatMap(({ path, text }) =>
+    const drawn = components.filter(({ path }) => path !== 'lib/components/ui/Checkbox.svelte');
+    const buttons = drawn.flatMap(({ path, text }) =>
       [...text.matchAll(/["'`]([^"'`\n]*)["'`]/g)]
         .map((m) => ({ path, classes: (m[1] as string).split(/\s+/) }))
         .filter(({ classes }) => classes.includes('bg-primary') && classes.includes('text-on-primary')),
     );
     expect(buttons.length).toBeGreaterThan(10);
-    const still = buttons.filter(({ classes }) => !classes.some((c) => c.endsWith('hover:bg-primary-hover')));
+    const still = buttons.filter(
+      ({ classes }) => !classes.some((c) => /(?:hover|over):bg-primary-hover$/.test(c)),
+    );
     expect(still.map((b) => b.path)).toEqual([]);
   });
 });
@@ -177,6 +188,29 @@ describe('text', () => {
   });
 });
 
+describe('the primitives', () => {
+  /** The new ones; the folders of the old ones go with their last users (DS-4). */
+  const primitives = sources.filter((f) =>
+    /^lib\/components\/ui\/(?:menu\/)?[^/]+\.(?:svelte|ts)$/.test(f.path),
+  );
+
+  it('take their icons from ui/icons, the one place that knows lucide', () => {
+    expect(primitives.length).toBeGreaterThan(40);
+    expect(hits(primitives, /@lucide\/svelte[^']*/g)).toEqual([]);
+  });
+
+  it('hold no text of their own: words are props or in i18n', () => {
+    const markup = primitives
+      .filter((f) => f.path.endsWith('.svelte'))
+      .map((f) => ({
+        path: f.path,
+        text: f.text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, ''),
+      }));
+    expect(hits(markup, /(?:aria-label|placeholder|alt)="[^"{]+"/g)).toEqual([]);
+    expect(hits(markup, />\s*[A-Za-z][A-Za-z ]{2,}\s*</g)).toEqual([]);
+  });
+});
+
 describe('names from before the redesign', () => {
   it('are gone: variables, classes, utilities', () => {
     expect(
@@ -212,9 +246,9 @@ describe('what the styles define', () => {
   it('is used: a rule nobody draws is a rule nobody sees broken', () => {
     const text = sources.map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
-    // The lanes and the terminal's sixteen are built from a number.
+    // The lanes and the terminal's sixteen are built from a number. `bg-(--field)` is a use too.
     expect(
-      [...new Set(tokens)].filter((n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`var(--${n})`)),
+      [...new Set(tokens)].filter((n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`(--${n})`)),
     ).toEqual([]);
     const classes = sources
       .filter((f) => !f.path.startsWith('styles/'))
@@ -242,8 +276,10 @@ describe('the focus', () => {
         // A field that exists only while it has the focus.
         !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
     );
-    // Fields whose box shows it (`focus-within`), the one field of a search dialog, the name box of
-    // the file tree (its border is in the next string) and two lists that scripts focus.
+    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the one field of a search
+    // dialog, the name box of the file tree and `Textarea` (their border is in the next string),
+    // two lists that scripts focus, the panels of a dialog and of the settings window, a pick list
+    // whose highlighted row says where its keys go, and an edge whose line shows.
     expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
       'CommandPalette.svelte',
       'browser/BrowserBar.svelte',
@@ -252,6 +288,12 @@ describe('the focus', () => {
       'extensions/library/mcp/RegistryBrowser.svelte',
       'git/RepoTab.svelte',
       'terminal/FindBar.svelte',
+      'ui/Dialog.svelte',
+      'ui/Input.svelte',
+      'ui/PickListList.svelte',
+      'ui/ResizeHandle.svelte',
+      'ui/Textarea.svelte',
+      'ui/Window.svelte',
       'workspace/FileTree.svelte',
       'workspace/QuickOpen.svelte',
       'workspace/SearchPanel.svelte',
