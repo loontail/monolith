@@ -418,19 +418,19 @@ impl GitIdentities {
                 })
             };
             let ended = me.run_flow(&rt, &view, plan, by, &dialog);
+            cancel.cancel();
+            let _ = watch.join();
+            // The next sign-in may start once the dialog hears how this one ended.
+            *lock(&me.flows.running) = None;
+            me.flows.ended.notify_all();
             match ended {
                 Ok(host) => sink.send(SignInEvent::Done { host: Box::new(host) }),
-                Err(e) if timed_out.load(Ordering::SeqCst) => {
-                    let _ = e;
+                Err(_) if timed_out.load(Ordering::SeqCst) => {
                     sink.send(SignInEvent::Failed { code: "signInTimeout".into(), message: String::new() });
                 }
                 Err(e) if e.code == "cancelled" => {}
                 Err(e) => sink.send(SignInEvent::Failed { code: e.code, message: e.message }),
             }
-            cancel.cancel();
-            let _ = watch.join();
-            *lock(&me.flows.running) = None;
-            me.flows.ended.notify_all();
         });
         if let Err(e) = spawned {
             *lock(&self.flows.running) = None;
