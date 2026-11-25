@@ -790,6 +790,37 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
 }
 
 #[test]
+fn an_included_identity_signs_as_git_signs_where_it_applies() {
+    let Some(f) = fixture() else { return };
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let home = f.tmp.path().join("own");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join(".gitconfig-work"), "[user]\n\temail = sam@corp.example\n").unwrap();
+    std::fs::write(home.join(".gitconfig-oss"), "[user]\n\temail = sam@oss.example\n[commit]\n\tgpgsign = false\n")
+        .unwrap();
+    let include = |file: &str| {
+        let path = home.join(file).display().to_string().replace('\\', "/");
+        format!("[includeIf \"gitdir:C:/{file}/\"]\n\tpath = {path}\n")
+    };
+    let text = format!(
+        "[user]\n\tname = Sam\n\temail = sam@gmail.com\n\tsigningkey = ABC\n[commit]\n\tgpgsign = true\n{}{}",
+        include(".gitconfig-work"),
+        include(".gitconfig-oss"),
+    );
+    std::fs::write(f.tmp.path().join("gitconfig"), &text).unwrap();
+    f.ids().import(&git).unwrap();
+    let list = f.ids().list(None, &f.view.ws).profiles;
+    let signing: Vec<(&str, bool, Option<&str>)> = list
+        .iter()
+        .map(|p| {
+            let signing = &p.profile.signing;
+            (p.profile.label.as_str(), signing.on, signing.key.as_ref().map(|k| k.value.as_str()))
+        })
+        .collect();
+    assert_eq!(signing, [("Personal", true, Some("ABC")), ("Work", true, Some("ABC")), ("Oss", false, Some("ABC"))]);
+}
+
+#[test]
 fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
     let Some(f) = fixture() else { return };
     let git = f.rt.git.git(&f.rt).unwrap();
