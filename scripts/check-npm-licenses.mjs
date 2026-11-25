@@ -226,7 +226,7 @@ export function directProductionDependencies(manifest) {
 // ---------------------------------------------------------------------------------------
 // main
 
-function runPnpm(pnpm, args) {
+export function runPnpm(pnpm, args) {
   const options = { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true };
   let result;
   if (process.platform === 'win32' && !/\.exe$/i.test(pnpm)) {
