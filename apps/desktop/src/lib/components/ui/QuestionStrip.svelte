@@ -1,7 +1,8 @@
 <script lang="ts">
   // A question of a page in a strip. It takes no focus and answers nothing by itself: Esc and Enter
   // outside its buttons do nothing. A "yes" counts once it was on screen for `settleMs` and is a
-  // single click of the user (`gate.takes(event)`), a "no" at once.
+  // single click of the user (`gate.takes(event)`), a "no" at once. One strip is one question: the
+  // next one is another strip (`{#key}`), so its "yes" settles again.
   import { i18n } from '$lib/i18n/index.svelte';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';

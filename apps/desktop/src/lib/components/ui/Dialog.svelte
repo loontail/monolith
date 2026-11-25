@@ -2,7 +2,8 @@
   // A dialog over the dimmed app (design-system.md 2.10). The parent decides when it closes: Esc, a
   // click outside and nothing else ask for it (`onclose`), and neither does while it is `busy`. The
   // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
-  // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`).
+  // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where the question
+  // changes while it is open, the caller keys it.
   import { Dialog } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
