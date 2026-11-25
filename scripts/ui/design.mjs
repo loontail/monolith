@@ -1,0 +1,677 @@
+// Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
+// primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
+// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page;
+// a walk with the keyboard through every control; whether its focus is seen; the names in the
+// accessibility tree; how large what is pressed is.
+//
+//   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
+//
+// Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
+// what it must be; the runner captures what is on screen then.
+
+import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
+import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES } from './sizes.mjs';
+
+const WIDTH = 1440;
+
+/** A scene whose error is a failure of the page, not a reason to leave it out. */
+const scene = (name, run) => async (page, tools) => {
+  try {
+    await run(page, tools);
+  } catch (e) {
+    fail(name, String(e?.stack ?? e).split('\n').slice(0, 6));
+  }
+};
+
+/** The half of the gallery in a theme. */
+const half = (page, theme = 'dark') => page.locator(`[data-gallery] > [data-theme="${theme}"]`);
+const pause = (page, ms = 250) => page.waitForTimeout(ms);
+
+function fail(scene, problems) {
+  if (problems.length === 0) return;
+  process.exitCode = 1;
+  console.log(`ui-snapshot: FAIL ${scene}`);
+  for (const problem of problems) console.log(`    ${problem}`);
+}
+
+/** The gallery with a look (`theme:light`, `text:small`) and media features, at its full height. */
+async function openGallery(page, { resize }, flags = '', media = {}) {
+  await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, colorScheme: null, ...media });
+  const url = new URL(page.url());
+  url.hash = '';
+  url.search = flags ? `?gallery=${flags}` : '?gallery';
+  await page.goto(url.href, { waitUntil: 'load' });
+  await page.locator('[data-gallery]').waitFor({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await resize(WIDTH, 900);
+  const height = await page.evaluate(() => document.querySelector('[data-gallery]').scrollHeight);
+  await resize(WIDTH, height);
+  await pause(page, 400);
+}
+
+/**
+ * Puts every `[data-force]` element into the states it names (hover, active, focus-visible), or what
+ * its `data-force-on` finds in it.
+ */
+async function forceStates(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-force]' });
+  for (const nodeId of nodeIds) {
+    const { attributes } = await cdp.send('DOM.getAttributes', { nodeId });
+    const attribute = (name) => attributes[attributes.lastIndexOf(name) + 1];
+    const states = attribute('data-force').split(' ');
+    const forcedPseudoClasses = states.flatMap((s) => (s === 'focus-visible' ? ['focus', 'focus-visible'] : [s]));
+    const selector = attributes.includes('data-force-on') ? attribute('data-force-on') : null;
+    const target = selector ? (await cdp.send('DOM.querySelector', { nodeId, selector })).nodeId : nodeId;
+    if (!target) throw new Error(`nothing matches ${selector}`);
+    await cdp.send('CSS.forcePseudoState', { nodeId: target, forcedPseudoClasses });
+  }
+  await pause(page);
+}
+
+const gallery = (flags, words) => async (page, tools) => {
+  await openGallery(page, tools, flags);
+  fail(`the gallery${flags ? `, ${flags}` : ''}`, [
+    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { words, complete: true })),
+    ...(await checkFit(page)),
+  ]);
+  await forceStates(page);
+};
+
+/** The gallery on a display scaled by `scale`: the same sizes, and no word cut that has room at 100 %. */
+const scaled = (scale) => async (page, tools) => {
+  await openGallery(page, tools);
+  const cut = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('button, .truncate, [data-measure]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
+        .map((el) => el.textContent.trim().slice(0, 40)),
+    );
+  const before = new Set(await cut());
+  const height = await page.evaluate(() => window.innerHeight);
+  await tools.resize(WIDTH, height, scale);
+  await pause(page, 400);
+  fail(`the gallery at ${scale * 100} %`, [
+    // Emulated over a display that is scaled itself it is right to seven digits.
+    ...(Math.abs((await page.evaluate(() => window.devicePixelRatio)) - scale) < 0.001 ? [] : ['it is not scaled']),
+    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { complete: true })),
+    ...(await checkFit(page)),
+    ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
+  ]);
+};
+
+/** The select of accounts, open, with the choice in view and one that cannot be picked. */
+const openSelect = (theme) => async (page, tools) => {
+  await openGallery(page, tools, `theme:${theme}`);
+  await half(page, theme).locator('[data-walk="select-account"]').click();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page);
+  fail(`an open select, ${theme}`, await checkSizes(page, MENU_SIZES));
+  // The choice has the focus; the pointer rests on the one with a reason, which says it.
+  await page.getByRole('menuitemradio', { name: 'Team Shared' }).hover();
+  await page.locator('[role="tooltip"]').waitFor();
+  await pause(page);
+};
+
+/** What is seen of an open menu: how high it is, and its rows. */
+const seenMenu = (page) =>
+  page.evaluate(() => {
+    const menu = document.querySelector('[role="menu"]');
+    const box = menu.getBoundingClientRect();
+    const inside = (el) => {
+      const at = el.getBoundingClientRect();
+      return at.top >= box.top && at.bottom <= box.bottom;
+    };
+    const rows = [...menu.querySelectorAll('[role="menuitemradio"]')];
+    return {
+      height: menu.offsetHeight,
+      rows: rows.filter(inside).length,
+      // At its start it ends with a whole row: of the next one only its padding is in its own.
+      whole: (() => {
+        const was = menu.scrollTop;
+        menu.scrollTop = 0;
+        const cut = rows.some((el) => el.getBoundingClientRect().top < box.bottom - 8 && !inside(el));
+        menu.scrollTop = was;
+        return !cut;
+      })(),
+      choice: inside(menu.querySelector('[aria-checked="true"]')),
+      focus: document.activeElement?.getAttribute('aria-checked') === 'true',
+    };
+  });
+
+/**
+ * Selects with more rows than are seen at once: however they are opened, they show their choice, at
+ * most eight rows, and no more than 60 % of the window.
+ */
+async function longSelects(page, tools) {
+  await openGallery(page, tools);
+  const menu = page.locator('[role="menu"]');
+  const select = (name) => half(page).locator(`[data-walk="${name}"]`);
+  const problems = [];
+  const check = async (what, rows, { whole = true, most = Infinity } = {}) => {
+    await menu.waitFor();
+    await pause(page, 400);
+    const seen = await seenMenu(page);
+    if (!seen.choice || !seen.focus) problems.push(`${what}: its choice is not in view, or has no focus`);
+    if (seen.rows > 8 || (rows && seen.rows !== rows)) problems.push(`${what}: ${seen.rows} rows`);
+    if (whole && !seen.whole) problems.push(`${what}: the last row is cut`);
+    if (seen.height > most) problems.push(`${what}: ${seen.height} px high`);
+  };
+  const close = async () => {
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'detached' });
+  };
+  for (const key of ['Enter', 'Space', 'ArrowDown']) {
+    await select('select-far').focus();
+    await page.keyboard.press(key);
+    await check(`30 rows, ${key}`, 0);
+    await close();
+  }
+  await select('select-far').click();
+  await check('30 rows, the mouse', 0);
+  await close();
+  await select('select-tall').click();
+  await check('12 rows of two lines', 0);
+  await close();
+  // The smallest window of the app.
+  await tools.resize(900, 560);
+  await select('select-tall').scrollIntoViewIfNeeded();
+  await select('select-tall').click();
+  await check('12 rows of two lines in a small window', 0, { whole: false, most: 336 });
+  fail('long selects', problems);
+}
+
+const openTip = (theme) => async (page, tools) => {
+  await openGallery(page, tools, `theme:${theme}`);
+  const tip = page.locator('[role="tooltip"]');
+  for (const side of ['left', 'right']) {
+    const word = half(page, theme).locator(`[data-tip-${side}]`);
+    await word.hover();
+    await tip.waitFor();
+    await pause(page);
+    const [at, box] = [await word.boundingBox(), await tip.boundingBox()];
+    const beside = side === 'left' ? box.x + box.width <= at.x : box.x >= at.x + at.width;
+    fail(`a tooltip, ${theme}`, beside ? [] : [`it is not on the ${side}`]);
+    await page.mouse.move(0, 0);
+    await tip.waitFor({ state: 'detached' });
+  }
+  await half(page, theme).locator('[data-walk="icon-sm"]').first().hover();
+  await tip.waitFor();
+  await pause(page);
+};
+
+// ---- The keyboard ----
+
+function expect(what, is, should) {
+  const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
+  if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
+}
+
+/** Walks the dark half with the keyboard alone and uses every control in it. */
+async function walk(page, tools) {
+  await openGallery(page, tools);
+  const key = async (...keys) => {
+    for (const k of keys) await page.keyboard.press(k);
+    await pause(page, 60);
+  };
+  const control = (name) => half(page).locator(`[data-walk="${name}"]`).first();
+  const focused = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.closest('[data-walk]')?.getAttribute('data-walk') ?? el?.getAttribute('role') ?? el?.tagName ?? null;
+    });
+  const attr = (locator, name) => locator.getAttribute(name);
+  const out = (name) => half(page).locator(`[data-out="${name}"]`).innerText();
+  const names = await half(page).locator('[data-walk]').evaluateAll((all) => all.map((el) => el.dataset.walk));
+
+  // Tab reaches every one of them, in order, and shows where it is.
+  await page.locator('[data-gallery]').evaluate((el) => {
+    el.tabIndex = -1;
+    el.focus();
+  });
+  const seen = new Set();
+  const order = [];
+  for (let i = 0; i < 600 && seen.size < names.length; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      const name = el?.closest('[data-walk]')?.getAttribute('data-walk') ?? null;
+      const style = el ? getComputedStyle(el) : null;
+      const ring = style ? style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 : false;
+      // A text field shows the focus as its border.
+      const field = el?.matches('input:not([type="range"]), textarea') ?? false;
+      return { name, shown: ring || field };
+    });
+    if (!at.name) continue;
+    if (!at.shown) throw new Error(`no focus is shown on ${at.name}`);
+    if (!seen.has(at.name)) order.push(at.name);
+    seen.add(at.name);
+  }
+  const missed = names.filter((name) => !seen.has(name));
+  expect('controls Tab does not reach', missed, []);
+  expect('the order of Tab', order, [...new Set(names)]);
+
+  // Buttons: Enter and Space.
+  await control('button-primary').focus();
+  await key('Enter', 'Space');
+  expect('presses', await out('presses'), '2');
+  for (const held of ['Enter', 'Space']) {
+    for (let i = 0; i < 5; i++) await page.keyboard.down(held);
+    await page.keyboard.up(held);
+  }
+  await pause(page, 60);
+  expect('presses of a key that is held', await out('presses'), '4');
+  await control('button-toggle').focus();
+  await key('Space');
+  expect('a toggle', await attr(control('button-toggle'), 'aria-pressed'), 'true');
+  await control('panel-button').focus();
+  await key('Enter');
+  expect('a panel button', await attr(control('panel-button'), 'aria-pressed'), 'true');
+  await key('Enter');
+
+  // A tooltip comes at once with Tab and goes with Esc, not with the mouse's own focus.
+  await control('icon-xs').focus();
+  expect('a tooltip without a key', await page.locator('[role="tooltip"]').count(), 0);
+  await key('Shift+Tab', 'Tab');
+  expect('the tooltip of the focus', await page.locator('[role="tooltip"]').innerText(), 'Close');
+  await key('Escape');
+  await pause(page, 150);
+  expect('the tooltip after Esc', await page.locator('[role="tooltip"]').count(), 0);
+
+  // Switch: Space and Enter. One whose parent refuses does not move.
+  await control('switch').focus();
+  await key('Space');
+  expect('a switch, Space', await attr(control('switch'), 'aria-checked'), 'false');
+  await key('Enter');
+  expect('a switch, Enter', await attr(control('switch'), 'aria-checked'), 'true');
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  expect('a switch, Space held', await attr(control('switch'), 'aria-checked'), 'false');
+  await key('Space');
+  await control('switch-refused').focus();
+  await key('Space');
+  expect('a refused switch', await attr(control('switch-refused'), 'aria-checked'), 'false');
+  expect('a refused switch asked', await out('tries'), '1');
+  await control('checkbox').focus();
+  await key('Space');
+  expect('a checkbox', await attr(control('checkbox'), 'aria-checked'), 'true');
+
+  // Radios: Space, arrows, Home, End; what has a reason is reached and not chosen.
+  const radios = (name) => control(name).getByRole('radio');
+  const picked = async (name, role = 'radio', state = 'aria-checked') =>
+    control(name)
+      .getByRole(role)
+      .evaluateAll((all, s) => all.map((el) => el.getAttribute(s) === 'true'), state);
+  const at = async (name, role = 'radio') =>
+    control(name)
+      .getByRole(role)
+      .evaluateAll((all) => all.indexOf(document.activeElement));
+  await radios('radio').first().focus();
+  await key('Space');
+  expect('a radio, Space', await picked('radio'), [true, false, false]);
+  await key('ArrowDown');
+  expect('a radio, down', await picked('radio'), [false, true, false]);
+  await key('ArrowDown');
+  expect('a radio with a reason is not chosen', await picked('radio'), [false, true, false]);
+  expect('a radio with a reason is reached', await at('radio'), 2);
+  expect('its reason', await page.locator('[role="tooltip"]').innerText(), 'The host refuses it');
+  await key('Space', 'Enter');
+  expect('a radio with a reason, Space', await picked('radio'), [false, true, false]);
+  await key('Home');
+  expect('a radio, Home', await picked('radio'), [true, false, false]);
+
+  // Where nothing is chosen yet, Tab stops at the first and the arrows choose.
+  await radios('radio-none').first().focus();
+  expect('nothing is chosen', await picked('radio-none'), [false, false, false]);
+  await key('ArrowDown');
+  expect('a first radio, down', await picked('radio-none'), [false, true, false]);
+
+  await radios('tiles').first().focus();
+  await key('ArrowRight');
+  expect('tiles, right', await picked('tiles'), [false, true, false]);
+  await radios('segmented').nth(1).focus();
+  await key('End');
+  expect('segments, End', await picked('segmented'), [false, false, true]);
+  await key('ArrowRight');
+  expect('segments go round', await picked('segmented'), [true, false, false]);
+  await key('ArrowLeft', 'ArrowLeft');
+  expect('segments, left', await picked('segmented'), [false, true, false]);
+  await radios('segmented-why').first().focus();
+  await key('ArrowRight');
+  expect('a segment with a reason', await picked('segmented-why'), [true, false]);
+
+  await radios('chips-radio').first().focus();
+  await key('ArrowRight');
+  expect('chips', await picked('chips-radio'), [false, true, false]);
+  await control('chips-tabs').getByRole('tab').first().focus();
+  await key('ArrowRight');
+  expect('tabs follow the arrows', await picked('chips-tabs', 'tab', 'aria-selected'), [false, true, false]);
+  await key('End');
+  expect('a tab with a reason', await picked('chips-tabs', 'tab', 'aria-selected'), [false, true, false]);
+  expect('a tab with a reason is reached', await at('chips-tabs', 'tab'), 2);
+  await key('Home');
+  expect('tabs, Home', await picked('chips-tabs', 'tab', 'aria-selected'), [true, false, false]);
+
+  // Select: opens on the choice; arrows, End, typing, Enter; Esc gives the focus back.
+  const row = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? null);
+  await control('select').focus();
+  await key('Enter');
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  expect('a select opens on its choice', await row(), '30 days');
+  await key('ArrowDown');
+  expect('a select, down', await row(), '60 days');
+  await key('End');
+  expect('a select, End', await row(), 'Two years');
+  await page.keyboard.type('a y');
+  await pause(page, 60);
+  expect('a select, typing two words', await row(), 'A year');
+  await key('Enter');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  expect('a select, Enter', (await control('select').innerText()).trim(), 'A year');
+  expect('the focus after a pick', await focused(), 'select');
+  expect('no tooltip after a pick', await page.locator('[role="tooltip"]').count(), 0);
+  await key('ArrowDown');
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  expect('the focus after Esc', await focused(), 'select');
+  expect('a select after Esc', (await control('select').innerText()).trim(), 'A year');
+  // Opened with the mouse it takes the keyboard, too.
+  await control('select').click();
+  await page.locator('[role="menu"]').waitFor();
+  await page.mouse.move(0, 0);
+  await pause(page, 150);
+  expect('a select opened with the mouse', await row(), 'A year');
+  await key('ArrowUp');
+  expect('its rows, up', await row(), '180 days');
+  await page.keyboard.type('9');
+  await pause(page, 60);
+  expect('its rows, typing', await row(), '90 days');
+  await key('Enter');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  expect('its rows, Enter', (await control('select').innerText()).trim(), '90 days');
+  // A second press closes it, and a key that is held neither picks nor opens it again.
+  const button = await control('select').boundingBox();
+  const press = () => page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await press();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  await press();
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await pause(page, 60);
+  expect('the focus after a second press', await focused(), 'select');
+  await page.keyboard.down('Enter');
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  expect('a menu after a held key', await page.locator('[role="menu"]').count(), 1);
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await control('select-empty').click();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  expect('a select without choices', await row(), 'Nothing to choose');
+  await key('Enter', 'Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  await control('select-group').click();
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  expect(
+    'a group without choices',
+    (await page.locator('[role="menu"]').innerText()).split('\n').map((line) => line.trim()),
+    ['This computer', 'As Git is set up'],
+  );
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  // The label of a field is its select's: a press on it goes there.
+  await half(page).locator('label', { hasText: /^Host$/ }).click();
+  expect('the select of a field', await focused(), 'field-select');
+  // Typing finds a row by its name, whatever mark stands before it; a reason is read, not picked.
+  await control('select-account').focus();
+  await key('Space');
+  await page.locator('[role="menu"]').waitFor();
+  await pause(page, 150);
+  await page.keyboard.type('team');
+  await pause(page, 60);
+  expect('a row with a reason is reached', await row(), 'Team Shared');
+  await key('Enter');
+  expect('a row with a reason keeps the menu', await page.locator('[role="menu"]').count(), 1);
+  await key('Escape');
+  await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+  expect('a select keeps its choice', (await control('select-account').innerText()).trim(), 'Claude Personal');
+  await control('select-why').focus();
+  await key('Enter', 'ArrowDown', 'Space');
+  expect('a select with a reason', await page.locator('[role="menu"]').count(), 0);
+
+  // Slider.
+  await control('slider').focus();
+  await key('ArrowRight');
+  expect('a slider, right', await control('slider').inputValue(), '50');
+  await key('Home');
+  expect('a slider, Home', await control('slider').inputValue(), '0');
+  expect('what a slider says', await attr(control('slider'), 'aria-valuetext'), '0 %');
+  await control('slider-refused').focus();
+  await key('ArrowRight', 'ArrowRight', 'ArrowRight');
+  expect('a refused slider', await control('slider-refused').inputValue(), '30');
+  expect('a refused slider asked', await out('steps'), '3');
+
+  // Fields.
+  const input = control('input');
+  await input.focus();
+  await key('End');
+  await page.keyboard.type(' 2');
+  expect('an input', await input.inputValue(), 'Claude Side 2');
+  await control('search').focus();
+  await key('Tab');
+  expect('the clear button', await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Clear');
+  await key('Enter');
+  expect('a cleared field', await control('search').inputValue(), '');
+  expect('the focus of a cleared field', await focused(), 'search');
+  await control('toggle').focus();
+  await key('Space');
+  expect('a field toggle', await attr(control('toggle'), 'aria-pressed'), 'false');
+  const height = () => control('textarea').evaluate((el) => el.offsetHeight);
+  const before = await height();
+  await control('textarea').focus();
+  for (let i = 0; i < 6; i++) await key('Enter');
+  if ((await height()) <= before) throw new Error('a text area does not grow');
+}
+
+// ---- Names ----
+
+const INTERACTIVE = new Set([
+  'button',
+  'checkbox',
+  'combobox',
+  'link',
+  'menuitem',
+  'menuitemradio',
+  'meter',
+  'radio',
+  'radiogroup',
+  'searchbox',
+  'slider',
+  'switch',
+  'tab',
+  'tablist',
+  'textbox',
+]);
+
+/** Every control and every mark that says something has a name in the accessibility tree. */
+async function names(page, tools) {
+  await openGallery(page, tools);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Accessibility.enable');
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const value = (v) => v?.value ?? '';
+  const problems = [];
+  const counts = {};
+  for (const node of nodes) {
+    if (node.ignored) continue;
+    const role = value(node.role);
+    if (role === 'image') counts.image = (counts.image ?? 0) + 1;
+    if (!INTERACTIVE.has(role)) continue;
+    counts[role] = (counts[role] ?? 0) + 1;
+    if (value(node.name).trim() === '') problems.push(`a ${role} has no name`);
+    // The name says it once: a description only adds to it.
+    if (value(node.description) !== '' && value(node.description) === value(node.name))
+      problems.push(`${role} "${value(node.name)}" says its name twice`);
+  }
+  for (const role of ['button', 'checkbox', 'radio', 'switch', 'tab', 'slider', 'meter', 'textbox', 'searchbox', 'image'])
+    if (!counts[role]) problems.push(`no ${role} in the tree`);
+  const reasons = nodes.filter((n) => value(n.description) === 'Set by your organization').length;
+  if (reasons < 6) problems.push(`only ${reasons} controls say why they cannot be used`);
+  fail('names in the accessibility tree', problems);
+}
+
+/** The focus of every control is seen, in both themes: 3:1, and not cut by what is around it. */
+async function focus(page, tools) {
+  await openGallery(page, tools);
+  fail('the focus', await hiddenFocus(page));
+}
+
+/** Every control is pressed within at least 24 px (2.8); a link stands in a text. */
+async function targets(page, tools) {
+  await openGallery(page, tools);
+  const problems = await half(page).evaluate((theme) => {
+    const found = [];
+    for (const el of theme.querySelectorAll('button, input[type="range"]')) {
+      if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      const box = el.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      const missed = [
+        ['above', x, y - 11.5],
+        ['below', x, y + 11.5],
+        ['left', x - 11.5, y],
+        ['right', x + 11.5, y],
+      ].filter(([, px, py]) => !el.contains(document.elementFromPoint(px, py)));
+      if (missed.length > 0)
+        found.push(`${el.getAttribute('aria-label') ?? el.textContent.trim()}: not ${missed.map(([side]) => side).join(', ')}`);
+    }
+    return found;
+  });
+  fail('targets of 24 px', problems);
+}
+
+// ---- Media ----
+
+async function motionOff(page, tools) {
+  await openGallery(page, tools, '', { reducedMotion: 'reduce' });
+  const moving = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.playState === 'running')
+      .map((a) => `${a.effect?.target?.className ?? ''}: ${a.animationName ?? a.transitionProperty ?? 'animation'}`),
+  );
+  // A spinner stands still with its quarter lit.
+  const lit = await page.evaluate(() => {
+    const ring = document.querySelector('[data-measure="spinner-16"] span');
+    const style = getComputedStyle(ring);
+    return style.transform === 'none' && style.borderTopColor !== style.borderBottomColor;
+  });
+  fail('reduced motion', [...moving.map((m) => `still moves: ${m}`), ...(lit ? [] : ['a spinner is not lit'])]);
+}
+
+/**
+ * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground;
+ * and words are read in every state, also where Windows is light and the app dark, or the other way.
+ */
+const forcedColours = (colorScheme) => async (page, tools) => {
+  await openGallery(page, tools, '', { forcedColors: 'active', colorScheme });
+  const problems = await page.evaluate(() => {
+    const found = [];
+    const look = (el) => {
+      const s = getComputedStyle(el);
+      const edge = (w, c) => (parseFloat(w) > 0 ? `${w} ${c}` : '');
+      const outline = s.outlineStyle === 'none' ? '' : edge(s.outlineWidth, s.outlineColor);
+      return [s.backgroundColor, edge(s.borderTopWidth, s.borderTopColor), outline, s.color].join('|');
+    };
+    const theme = document.querySelector('[data-gallery] > [data-theme="dark"]');
+    const canvas = getComputedStyle(theme).backgroundColor;
+    const differ = (what, on, off) => {
+      if (!on || !off) found.push(`${what}: not on the page`);
+      else if (look(on) === look(off)) found.push(`${what}: what is on looks like what is off`);
+    };
+    const one = (selector) => theme.querySelector(selector);
+    differ('switch', one('[data-walk="switch"]'), one('[data-walk="switch-refused"]'));
+    differ('segments', one('[data-walk="segmented"] [aria-checked="true"]'), one('[data-walk="segmented"] [aria-checked="false"]'));
+    differ('chips', one('[data-walk="chips-radio"] [aria-checked="true"]'), one('[data-walk="chips-radio"] [aria-checked="false"]'));
+    differ('tabs', one('[data-walk="chips-tabs"] [aria-selected="true"]'), one('[data-walk="chips-tabs"] [aria-selected="false"]'));
+    differ('tiles', one('[data-walk="tiles"] [aria-checked="true"]'), one('[data-walk="tiles"] [aria-checked="false"]'));
+    differ('radio', one('[data-measure="radio"][aria-checked="true"] [data-box]'), one('[data-measure="radio"][aria-checked="false"] [data-box]'));
+    differ('field toggle', one('[data-walk="toggle"]'), one('[aria-label="Whole words"]'));
+    differ('panel button', one('[aria-label="Files"][aria-pressed="true"]'), one('[aria-label="Files"][aria-pressed="false"]'));
+    const visible = (what, el) => {
+      const s = getComputedStyle(el);
+      const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';
+      const border = parseFloat(s.borderTopWidth) > 0 && seen(s.borderTopColor);
+      if (!seen(s.backgroundColor) && !border) found.push(`${what}: not to be seen`);
+    };
+    for (const state of ['needsYou', 'result', 'done', 'failed', 'stopped', 'available', 'off', 'working'])
+      visible(`mark ${state}`, one(`[data-measure="mark-${state}"] span`));
+    visible('avatar', one('[data-measure="avatar-20"]'));
+    visible('ring', one('[data-measure="ring-20"]'));
+    visible('ref pill', one('[data-measure="ref"]'));
+    visible('host', one('[data-measure="host-26"]'));
+    visible('bar', one('[data-measure="bar"] span'));
+    visible('button', one('[data-walk="button-quiet"]'));
+    return found;
+  });
+  await forceStates(page);
+  // What keeps its own colours may have a tint over them, which a list of contrasts leaves out.
+  const own = await page.evaluate(() => {
+    const parse = (css) => (css.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = (c) => {
+      const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    return [...document.querySelectorAll('[data-gallery] button')]
+      .filter((el) => !el.matches('[disabled], [aria-disabled="true"], [role="switch"]'))
+      .map((el) => ({ el, style: getComputedStyle(el) }))
+      .filter(({ style }) => style.forcedColorAdjust === 'none' && parse(style.backgroundColor)[3] !== 0)
+      .map(({ el, style }) => {
+        const [x, y] = [lum(parse(style.color).slice(0, 3)), lum(parse(style.backgroundColor).slice(0, 3))];
+        return { ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), el, style };
+      })
+      .filter(({ ratio }) => ratio < 4.5)
+      .map(
+        ({ el, ratio, style }) =>
+          `${el.getAttribute('aria-label') ?? el.textContent.trim()}: ${style.color} on ${style.backgroundColor}, ${ratio.toFixed(1)}:1`,
+      );
+  });
+  fail(`forced colours, ${colorScheme}`, [...problems, ...own, ...(await lowContrast(page))]);
+  await half(page).locator('[data-walk="button-quiet"]').focus();
+};
+
+async function moreContrast(page, tools) {
+  await openGallery(page, tools, '', { contrast: 'more' });
+}
+
+const SCENES = {
+  'design:gallery': gallery('', true),
+  'design:gallery-small': gallery('text:small', false),
+  'design:gallery-large': gallery('text:large', false),
+  'design:gallery-125': scaled(1.25),
+  'design:gallery-200': scaled(2),
+  'design:gallery-motion-off': motionOff,
+  'design:gallery-forced': forcedColours('dark'),
+  'design:gallery-forced-light': forcedColours('light'),
+  'design:gallery-contrast': moreContrast,
+  'design:select': openSelect('dark'),
+  'design:select-light': openSelect('light'),
+  'design:select-long': longSelects,
+  'design:tip': openTip('dark'),
+  'design:tip-light': openTip('light'),
+  'design:keys': walk,
+  'design:names': names,
+  'design:focus': focus,
+  'design:targets': targets,
+};
+
+export default Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));

@@ -1,0 +1,74 @@
+<script lang="ts">
+  // DEV ONLY: text, lines, bars and tooltips.
+  import {
+    CodeText,
+    Divider,
+    fullText,
+    Keys,
+    MonoText,
+    ProgressBar,
+    Skeleton,
+    Tip,
+  } from '$lib/components/ui';
+  import { LONG } from './long';
+  import Row from './Row.svelte';
+
+  const PATH = 'C:\\src\\atlas\\crates\\runtime\\src\\session\\lifecycle\\resize.rs';
+</script>
+
+<Row name="keys">
+  <Keys keys={['Ctrl', 'Shift', 'G']} data-measure="keys" />
+  <Keys keys={['Esc']} />
+  <Keys keys={['`']} />
+  <Keys keys={['Ctrl', 'K']} look="plain" />
+</Row>
+<Row name="code">
+  <p>Resize now goes through <CodeText>size_for</CodeText>, so the terminal never gets more.</p>
+  <p class="text-label text-muted">
+    In a small line, <CodeText>size_for</CodeText> is not smaller than 12.
+  </p>
+</Row>
+<Row name="mono">
+  <span>Commit <MonoText text="3f9c2ab" /> of today</span>
+  <span class="w-[230px] min-w-0"><MonoText text={PATH} path /></span>
+  <span class="w-[230px] min-w-0"><MonoText text="docs/a.md" path /></span>
+  <p class="w-[230px]" data-narrow>Failed in <MonoText text={LONG} />.</p>
+  <p class="w-[230px]" data-narrow>Failed in <CodeText>{LONG}</CodeText>.</p>
+</Row>
+<Row name="cut text">
+  <span class="w-[160px] truncate" use:fullText>Rename symbols through the language server</span>
+  <span class="w-[160px] truncate" use:fullText>Fits</span>
+</Row>
+<Row name="tooltip">
+  <Tip text="25 Nov 2026, 19:42:07">
+    {#snippet children({ props })}<span {...props} class="text-muted" data-tip-word>12 min</span>{/snippet}
+  </Tip>
+  <Tip text="Opens above" side="top" keys={['Ctrl', 'K']}>
+    {#snippet children({ props })}<span {...props} class="text-muted">above</span>{/snippet}
+  </Tip>
+  <Tip text="Opens on the left" side="left">
+    {#snippet children({ props })}<span {...props} class="text-muted" data-tip-left>left</span>{/snippet}
+  </Tip>
+  <Tip text="Opens on the right" side="right">
+    {#snippet children({ props })}<span {...props} class="text-muted" data-tip-right>right</span>{/snippet}
+  </Tip>
+  <Tip text="None" off>
+    {#snippet children({ props })}<span {...props} class="text-muted">none</span>{/snippet}
+  </Tip>
+</Row>
+<Row name="bars">
+  <ProgressBar value={38} label="5 hours" data-measure="bar" />
+  <ProgressBar value={80} label="Week" />
+  <ProgressBar value={91} label="Week" width={120} />
+  <ProgressBar value={130} label="Over" width={46} />
+  <ProgressBar value={60} label="Context" width="full" tone="attention" />
+</Row>
+<Row name="divider">
+  <Divider data-measure="divider" />
+  <Divider label="Continued in Claude Personal, 19:42" />
+  <span class="w-[258px]" data-narrow><Divider label={LONG} /></span>
+  <span class="flex items-center">left<Divider vertical />right</span>
+</Row>
+<Row name="skeleton">
+  <Skeleton lines={3} label="Loading the chat" class="max-w-[320px]" data-measure="skeleton" />
+</Row>

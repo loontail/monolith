@@ -1,5 +1,6 @@
-// The design system's lint rule `monolith/ui-tokens` (apps/desktop/eslint-rules/ui.js;
-// docs/design/redesign/design-system.md 5.8), through ESLint with the app's parsers.
+// The design system's lint rules (apps/desktop/eslint-rules; docs/design/redesign/design-system.md
+// 5.8), through ESLint with the app's parsers: `monolith/ui-tokens`, and what only the primitives may
+// do (primitives.js).
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -15,6 +16,7 @@ const { Linter } = require('eslint');
 const svelte = await load(require.resolve('eslint-plugin-svelte'));
 const ts = await load(require.resolve('typescript-eslint'));
 const rules = await load(join(app, 'eslint-rules', 'ui.js'));
+const { PRIMITIVES_ONLY } = await import(pathToFileURL(join(app, 'eslint-rules', 'primitives.js')).href);
 
 const linter = new Linter({ configType: 'flat' });
 const config = [
@@ -123,4 +125,104 @@ test('no text under 12 px', () => {
     'small',
   ]);
   assert.deepEqual(found(`export const theme = { '.a': { fontSize: '12px' }, b: { fontSize: 'var(--fs-code)' } };`, 'x.ts'), []);
+});
+
+// ---- Primitives only ----
+
+const primitivesConfig = [
+  ...svelte.configs.base,
+  { files: ['**/*.svelte'], languageOptions: { parserOptions: { parser: ts.parser } } },
+  { files: ['**/*.svelte'], plugins: { monolith: rules }, rules: PRIMITIVES_ONLY },
+];
+/** What a component breaks: the message ids of `ui-classes`, the names of the other rules. */
+function broken(source) {
+  return linter.verify(source, primitivesConfig, { filename: 'x.svelte' }).map((m) => {
+    assert.ok(m.ruleId, m.message);
+    return m.ruleId === 'monolith/ui-classes' ? m.messageId : m.ruleId.replace(/^svelte\//, '');
+  });
+}
+const withUi = (names, markup) => broken(`<script lang="ts">import { ${names} } from '$lib/components/ui';</script>${markup}`);
+
+test('a component built from primitives passes', () => {
+  assert.deepEqual(
+    withUi(
+      'Button, Dialog, ItemRow, Menu, Pressable, Switch',
+      `<div class="surface-side flex gap-2 rounded-md p-3 text-row font-semibold leading-5 outline-none focus-inset">
+        <Button variant="primary" class="ml-auto w-[200px] min-w-0 flex-1 text-left">Go</Button>
+        <Switch checked={on} onchange={set} label="Tray" /><Switch bind:checked={on} label="Tray" />
+        <ItemRow title="A title" /><Dialog title="Delete?" /><Menu.Item onselect={f}>x</Menu.Item>
+        <Pressable class="h-7 rounded-sm px-2 text-muted hover:bg-hover">Own</Pressable>
+        <span title="cut text">x</span>
+      </div>`,
+    ),
+    [],
+  );
+});
+
+test('only primitives render controls, and only they import what they are made of', () => {
+  for (const element of ['button', 'select', 'input', 'textarea', 'kbd', 'dialog', 'progress', 'meter', 'details'])
+    assert.deepEqual(broken(`<${element} />`), ['no-restricted-html-elements'], element);
+  for (const source of [
+    'bits-ui',
+    '@lucide/svelte',
+    '@lucide/svelte/icons/plus',
+    'tailwind-variants',
+    '$lib/components/ui/button/index.js',
+    '$lib/components/ui/Button.svelte',
+    '$lib/components/ui/press',
+    '$lib/components/ui/icons/RawIcon.svelte',
+  ])
+    assert.deepEqual(broken(`<script>import x from '${source}';</script>{x}`), ['no-restricted-imports'], source);
+  for (const source of ['$lib/components/ui', '$lib/components/ui/icons', '$lib/utils'])
+    assert.deepEqual(broken(`<script>import x from '${source}';</script>{x}`), [], source);
+  assert.deepEqual(broken(`<script>import { invoke } from '@tauri-apps/api/core';</script>{invoke}`), [
+    'no-restricted-imports',
+  ]);
+});
+
+test('what primitives draw is theirs', () => {
+  const classes = (names) => broken(`<p class="${names}">x</p>`);
+  assert.deepEqual(classes('rounded-full'), ['pill']);
+  assert.deepEqual(classes('rounded-t-full p-1'), ['pill']);
+  assert.deepEqual(classes('animate-spin'), ['motion']);
+  assert.deepEqual(classes('hover:animate-pulse'), ['motion']);
+  assert.deepEqual(classes('leading-[1.4]'), ['type']);
+  assert.deepEqual(classes('tracking-tight'), ['type']);
+  assert.deepEqual(classes('font-bold'), ['type']);
+  assert.deepEqual(classes('bg-card'), ['surface']);
+  assert.deepEqual(classes('bg-card/60 bg-hover'), []);
+  assert.deepEqual(classes('outline-none'), ['outline']);
+  assert.deepEqual(classes('[scrollbar-width:thin]'), ['scroll']);
+  assert.deepEqual(broken(`<p class={['p-1', on && 'rounded-full']}>x</p>`), ['pill']);
+  assert.deepEqual(broken(`<script>const c = 'flex bg-side';</script><p class={c}>x</p>`), ['surface']);
+  assert.deepEqual(broken('<p>x</p><style>p { scrollbar-width: thin; }</style>'), ['scroll']);
+  assert.deepEqual(withUi('Thing', '<Thing strokeWidth={2} />'), ['stroke']);
+});
+
+test('a control has a tooltip and no title', () => {
+  assert.deepEqual(broken('<a href="x" title="Open">x</a>'), ['tooltip']);
+  assert.deepEqual(broken('<div role="tab" tabindex="0" title={name}>x</div>'), ['tooltip']);
+  assert.deepEqual(broken('<span title={name}>x</span><div role="img" title="x"></div>'), []);
+  assert.deepEqual(withUi('Button', '<Button title="Open">x</Button>'), ['tooltip']);
+  assert.deepEqual(withUi('Button as B', '<B {title}>x</B>'), ['tooltip']);
+  assert.deepEqual(withUi('Menu', '<Menu.Item title="Open">x</Menu.Item>'), ['tooltip']);
+  // A title that is one.
+  assert.deepEqual(withUi('Popover, KidRow', '<Popover.Head title="atlas" /><KidRow title="x" />'), []);
+  // Not a primitive.
+  assert.deepEqual(broken(`<script>import Card from './Card.svelte';</script><Card title="x" />`), []);
+});
+
+test('the class of a primitive places it and nothing else', () => {
+  const on = (names) => withUi('Button', `<Button class="${names}">x</Button>`);
+  assert.deepEqual(on('mt-2 ml-auto w-full max-w-[170px] min-w-0 flex-1 shrink-0 self-end justify-self-start h-full truncate'), []);
+  for (const name of ['bg-selected', 'text-muted', 'text-label', 'border-line', 'h-9', 'min-h-[92px]', 'px-2', 'rounded-sm', 'font-semibold', 'opacity-50', 'hover:text-fg'])
+    assert.deepEqual(on(name), ['look'], name);
+  assert.deepEqual(withUi('Button', `<Button class={['mt-2', on && 'text-error']}>x</Button>`), ['look']);
+});
+
+test('a value is bound or has a listener', () => {
+  assert.deepEqual(withUi('Switch', '<Switch bind:checked={on} onchange={set} label="x" />'), ['both']);
+  assert.deepEqual(withUi('Segmented', '<Segmented bind:value onchange={set} label="x" items={items} />'), ['both']);
+  // Svelte's own inputs do both.
+  assert.deepEqual(broken(`<script>import Own from './Own.svelte';</script><Own bind:value onchange={set} />`), []);
 });

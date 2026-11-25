@@ -1,0 +1,93 @@
+// Tooltips (design-system.md 2.10, `Tip`). An element says what its tooltip is in attributes; one
+// `TipLayer` for the whole page watches the pointer and the focus and shows it. So a mark in each
+// of two thousand rows costs an attribute, and no closing menu or dialog waits for a tooltip.
+
+import type { Side } from './types';
+
+export interface TipText {
+  text: string;
+  keys: readonly string[];
+  side: Side;
+}
+
+/** Between the caps in the attribute; no cap holds it. */
+const BETWEEN = '\n';
+
+/** The attributes that give an element a tooltip. */
+export function tipProps(tip: {
+  text: string;
+  keys?: readonly string[];
+  side?: Side;
+}): Record<string, string> {
+  if (tip.text === '') return {};
+  const out: Record<string, string> = { 'data-tip': tip.text };
+  if (tip.keys && tip.keys.length > 0) out['data-tip-keys'] = tip.keys.join(BETWEEN);
+  if (tip.side && tip.side !== 'bottom') out['data-tip-side'] = tip.side;
+  return out;
+}
+
+/** What a mark that means something takes: a name and its tooltip; without a name it is decoration. */
+export function named(label: string | undefined): Record<string, unknown> {
+  if (label === undefined || label === '') return { 'aria-hidden': 'true' };
+  return { role: 'img', 'aria-label': label, ...tipProps({ text: label }) };
+}
+
+const SIDES: readonly string[] = ['top', 'bottom', 'left', 'right'] satisfies Side[];
+
+/** What an element's tooltip says now, or null. */
+export function readTip(el: HTMLElement): TipText | null {
+  const { tip: text, tipKeys: keys, tipSide: side } = el.dataset;
+  if (!text) return null;
+  return {
+    text,
+    keys: keys ? keys.split(BETWEEN) : [],
+    side: side && SIDES.includes(side) ? (side as Side) : 'bottom',
+  };
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Between the element and its tooltip, and at least this much to the window's edge. */
+const GAP = 6;
+const EDGE = 8;
+
+const OPPOSITE: Readonly<Record<Side, Side>> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+/** The space beside `anchor` on a side of it. */
+function room(anchor: Box, view: { width: number; height: number }, side: Side): number {
+  if (side === 'top') return anchor.y;
+  if (side === 'bottom') return view.height - anchor.y - anchor.height;
+  if (side === 'left') return anchor.x;
+  return view.width - anchor.x - anchor.width;
+}
+
+/**
+ * Where a tooltip of `size` goes: on its side of `anchor` and centred on it, on the other side when
+ * there is more room, and always inside the window. Whole pixels, so the text stays sharp.
+ */
+export function placeTip(
+  anchor: Box,
+  size: { width: number; height: number },
+  view: { width: number; height: number },
+  side: Side,
+): { x: number; y: number; side: Side } {
+  const upright = side === 'top' || side === 'bottom';
+  const needed = (upright ? size.height : size.width) + GAP + EDGE;
+  const other = OPPOSITE[side];
+  const flips = room(anchor, view, side) < needed && room(anchor, view, other) > room(anchor, view, side);
+  const on = flips ? other : side;
+  let x = anchor.x + anchor.width / 2 - size.width / 2;
+  let y = anchor.y + anchor.height / 2 - size.height / 2;
+  if (on === 'top') y = anchor.y - GAP - size.height;
+  else if (on === 'bottom') y = anchor.y + anchor.height + GAP;
+  else if (on === 'left') x = anchor.x - GAP - size.width;
+  else x = anchor.x + anchor.width + GAP;
+  const within = (at: number, length: number, total: number) =>
+    Math.round(Math.max(EDGE, Math.min(at, total - length - EDGE)));
+  return { x: within(x, size.width, view.width), y: within(y, size.height, view.height), side: on };
+}
