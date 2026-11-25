@@ -282,19 +282,11 @@ export interface SessionPort {
   sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
   /**
    * -> `session_archive(sessionId, archived, stop)`: the chat leaves the side bar and the strip,
-   * or comes back (chat.md 2.15). An idle process ends quietly; work that runs (a turn, an open
-   * card, background tasks, a schedule, its terminal) is refused with `chatWorking` unless
-   * `stop`, the answer of "Stop and archive?".
+   * or comes back (chat.md 2.15; only the user archives a chat). An idle process ends quietly; work
+   * that runs (a turn, an open card, background tasks, a schedule) is refused with `chatWorking`
+   * unless `stop`, the answer of "Stop and archive?".
    */
   archive(sessionId: SessionId, archived: boolean, stop: boolean): Promise<Result<null>>;
-  /**
-   * -> `sessions_unarchive(ids)`: Undo of the archive pass's notice; the chats come back.
-   */
-  unarchive(sessionIds: SessionId[]): Promise<Result<null>>;
-  /** -> `sessions_keep(ids)`: the chats in the strip, whenever it changes; no pass archives them. */
-  keep(sessionIds: SessionId[]): Promise<Result<null>>;
-  /** `sessions-archived`: a pass archived chats not used for "Archive after". */
-  onArchived(handler: (archived: { ids: SessionId[]; first: boolean }) => void): () => void;
   /**
    * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
    * process is stopped first; the chat, its history and attachments leave Monolith. The

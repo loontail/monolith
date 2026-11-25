@@ -152,8 +152,6 @@ interface Fake {
   resizes: [string, number, number][];
   closed: string[];
   opened: { kind: ShellKind | null; cwd: string | null }[];
-  /** The chats whose CLI the core was asked to start, and whether it stopped their work first. */
-  chats: [string, boolean][];
   handles: Map<string, ShellHandle>;
 }
 
@@ -164,7 +162,6 @@ function fakePort(view: ShellsView, running: ShellInfo[] = []): Fake {
     resizes: [],
     closed: [],
     opened: [],
-    chats: [],
     handles: new Map(),
   };
   let n = running.length;
@@ -196,24 +193,7 @@ function fakePort(view: ShellsView, running: ShellInfo[] = []): Fake {
       const info: ShellInfo = {
         shellId: `sh-${++n}`,
         kind: kind ?? 'cmd',
-        label: null,
-        tag: null,
         cwd: cwd ?? 'C:\\Users\\u',
-        cwdFallback: false,
-        ended: false,
-        exitCode: null,
-        input: zero(),
-      };
-      return ok(handleOf(info));
-    }),
-    openChat: vi.fn(async (chatId: string, stopFirst: boolean, label: string) => {
-      fake.chats.push([chatId, stopFirst]);
-      const info: ShellInfo = {
-        shellId: `sh-${++n}`,
-        kind: 'chat',
-        label,
-        tag: chatId,
-        cwd: 'C:\\src\\app',
         cwdFallback: false,
         ended: false,
         exitCode: null,
@@ -252,8 +232,6 @@ function panelWith(fake: Fake, deps: Partial<PanelDeps> = {}) {
 const runningShell = (shellId: string, kind: ShellKind, ended = false): ShellInfo => ({
   shellId,
   kind,
-  label: kind === 'chat' ? 'Claude: Fix the build' : null,
-  tag: kind === 'chat' ? 'c1' : null,
   cwd: `C:\\${shellId}`,
   cwdFallback: false,
   ended,
@@ -451,66 +429,6 @@ describe('the terminal panel', () => {
     expect(panel.wantsFocus).toBe(true);
   });
 
-  it('adds a chat’s CLI once the core started it, and gives it the screen and the keyboard', async () => {
-    const fake = fakePort(VIEW);
-    let shown = false;
-    const show = vi.fn(() => {
-      shown = true;
-    });
-    const panel = panelWith(fake, { shown: () => shown, show });
-    const port = fake.port;
-    const start = (stop: boolean) => (size: { cols: number; rows: number }) =>
-      port.openChat('c1', stop, 'Claude: Fix the build', size);
-    // A refusal adds no tab; the caller says it.
-    vi.mocked(port.openChat).mockResolvedValueOnce(refused('work runs in this chat'));
-    expect((await panel.openTagged('Claude: Fix the build', 'c1', start(false), start(false))).status).toBe(
-      'error',
-    );
-    expect(panel.tabs).toEqual([]);
-    expect(show).not.toHaveBeenCalled();
-
-    expect(await panel.openTagged('Claude: Fix the build', 'c1', start(true), start(false))).toEqual({
-      status: 'ok',
-      data: null,
-    });
-    expect(panel.tabs.map((tab) => [tab.label, tab.tag, tab.kind, tab.state])).toEqual([
-      ['Claude: Fix the build', 'c1', 'chat', 'running'],
-    ]);
-    expect(show).toHaveBeenCalledTimes(1);
-    expect(panel.wantsFocus).toBe(true);
-    // Opening the panel starts no shell beside it.
-    await panel.opened();
-    expect(fake.opened).toEqual([]);
-    // Show terminal finds it by its chat; another chat has none.
-    panel.wantsFocus = false;
-    expect(await panel.showTagged('c1')).toBe(true);
-    expect(panel.wantsFocus).toBe(true);
-    expect(await panel.showTagged('c2')).toBe(false);
-    // Ended, Restart starts it again without stopping anything.
-    const id = panel.tabs[0]?.id ?? '';
-    panel.markExited(id, 0);
-    expect(await panel.showTagged('c1')).toBe(false);
-    expect(panel.canRestart(id)).toBe(true);
-    await panel.restart(id);
-    expect(fake.chats).toEqual([
-      ['c1', true],
-      ['c1', false],
-    ]);
-  });
-
-  it('attaches a chat’s CLI a reload left running, which only its chat opens again', async () => {
-    const fake = fakePort(VIEW, [runningShell('sh-7', 'chat')]);
-    const panel = panelWith(fake);
-    expect(await panel.showTagged('c1')).toBe(true);
-    const tab = panel.tabs[0];
-    expect([tab?.label, tab?.tag, tab?.state]).toEqual(['Claude: Fix the build', 'c1', 'running']);
-    panel.markExited(tab?.id ?? '', 0);
-    expect(panel.canRestart(tab?.id ?? '')).toBe(false);
-    await panel.restart(tab?.id ?? '');
-    expect(fake.chats).toEqual([]);
-    expect(fake.opened).toEqual([]);
-  });
-
   it('keeps the terminal the user types in on screen while another starts beside it', async () => {
     const fake = fakePort(VIEW);
     const show = vi.fn();
@@ -671,12 +589,6 @@ const CHAT_SOURCES = {
   }),
 } as Record<string, string>;
 
-const BRIDGE = import.meta.glob('../chatTerminal.ts', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
 describe('no code path connects a chat to a shell', () => {
   it('scans the panel and the chat code', () => {
     expect(Object.keys(TERMINAL_SOURCES).length).toBeGreaterThanOrEqual(10);
@@ -695,18 +607,6 @@ describe('no code path connects a chat to a shell', () => {
     expect(folder.match(/sessions\.[a-zA-Z]+\([^)]*\)[^;\n]*/gu)).toEqual([
       'sessions.get(chat.session.id)?.init?.cwd',
     ]);
-  });
-
-  it('has one bridge: a chat’s CLI opens through $lib/chatTerminal, which writes nothing (ADR 0034)', () => {
-    const bridge = BRIDGE['../chatTerminal.ts'] ?? '';
-    expect(bridge).not.toMatch(/\.write\(|commands\.|\$lib\/stores|\bsessions\./u);
-    expect(bridge.match(/port\.openChat\(/gu)).toHaveLength(2);
-    const users = Object.entries(CHAT_SOURCES)
-      .filter(([, text]) => /import\(['"]\$lib\/chatTerminal|from ['"]\$lib\/chatTerminal/u.test(text))
-      .map(([file]) => file);
-    expect(users).toEqual(['../stores/index.ts']);
-    // The port's one call that starts it, and the panel never writes to what it starts.
-    expect(TERMINAL_SOURCES['./shells.ts']?.match(/commands\.sessionOpenTerminal\(/gu)).toHaveLength(1);
   });
 
   it('keeps the chat code away from the shells', () => {

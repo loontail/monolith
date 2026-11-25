@@ -1,8 +1,7 @@
 // DEV ONLY. The chat lifecycle in the dev mocks (chat.md 2.3, 2.15): Archive (asking first while
-// work runs) and Unarchive, the archive pass and its Undo, Delete, Export as Markdown with "Show in
-// Explorer", and the queued bubble's Take back (W2-10's cancel) and Send now. The flags seed what
-// the screenshots show: archived chats, an archive pass, a goal set, a message queued behind a
-// running turn.
+// work runs) and Unarchive, Delete, Export as Markdown with "Show in Explorer", and the queued
+// bubble's Take back (W2-10's cancel) and Send now. The flags seed what the screenshots show:
+// archived chats, a goal set, a message queued behind a running turn.
 
 import type { Value } from '$lib/ipc/client';
 import type { ChatSendResult } from '$lib/runtime/types';
@@ -49,7 +48,6 @@ function queueOne(s: MockSession): void {
 export const lifecycle: MockArea = {
   flags: {
     archived: 'm3 and m4 are archived (opened, the bar says so and offers Unarchive)',
-    'archive-pass': 'a second after the start a pass archives m4 and m5, the first one: its notice and Undo',
     goal: 'm1’s history ends with a typed /goal (the goal chip)',
     queued: 'm1 works on a slow turn with one message queued behind it (Take back, Send now)',
   },
@@ -78,29 +76,13 @@ export const lifecycle: MockArea = {
         const chat = world.chats.find((c) => c.id === sessionId);
         if (!chat) return fail('notFound', 'No such chat.', 'notFound');
         const s = world.sessions.get(sessionId);
-        if (archived && s) {
-          const busy = s.running && (s.state === 'working' || s.state === 'needsYou');
-          if ((busy || s.terminal) && !stop) return fail('chatWorking', 'work runs in this chat: turn');
-          if (s.running) s.exit(0, true);
-          if (s.terminal) world.endTerminal?.(sessionId);
+        if (archived && s?.running) {
+          const busy = s.state === 'working' || s.state === 'needsYou';
+          if (busy && !stop) return fail('chatWorking', 'work runs in this chat: turn');
+          s.exit(0, true);
         }
         chat.archived = archived;
         return ok(null);
-      },
-      unarchive: async (sessionIds) => {
-        await wait(120);
-        for (const chat of world.chats) if (sessionIds.includes(chat.id)) chat.archived = false;
-        return ok(null);
-      },
-      keep: async () => ok(null),
-      onArchived: (handler) => {
-        if (!world.flags.has('archive-pass')) return () => {};
-        const timer = later(1000, () => {
-          const ids = world.chats.filter((c) => c.id === 'm4' || c.id === 'm5').map((c) => c.id);
-          for (const chat of world.chats) if (ids.includes(chat.id)) chat.archived = true;
-          handler({ ids, first: true });
-        });
-        return () => clearTimeout(timer);
       },
       remove: async (sessionId) => {
         await wait(400);

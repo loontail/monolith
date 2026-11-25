@@ -5,8 +5,8 @@
 //! chat's running process ([`ChatSession::send_now`]). Take back is W2-10's
 //! `session_cancel_queued` (tasks.rs): both use the one `cancel_async_message` path.
 //!
-//! Delete removes the chat from Monolith: its process and its terminal end first (as Stop does),
-//! then its row with its events, cards, search text and attachments, and its stored options. The
+//! Delete removes the chat from Monolith: its process ends first (as Stop does), then its row
+//! with its events, cards, search text and attachments, and its stored options. The
 //! CLI's own transcript is not touched: it follows the profile's retention
 //! (`cleanupPeriodDays`), which the dialog says. W6-01's archive copy of a transcript joins
 //! this delete when it exists.
@@ -29,10 +29,10 @@ const EXPORTS_KEPT: usize = 32;
 /// The files this run's exports wrote: the only ones [`session_export_show`] opens Explorer on.
 static EXPORTED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(Vec::new());
 
-/// Archive (`true`) or unarchive a chat, on the user's click: it leaves the side bar and the
-/// strip, or comes back. An idle process ends quietly. Work that would stop (a turn, an open card,
-/// background tasks, a schedule, its terminal) is refused with `chatWorking` unless `stop`, the
-/// answer of "Stop and archive?": then it stops first, as Stop does, and the terminal ends.
+/// Archive (`true`) or unarchive a chat, on the user's click (only the user archives a chat): it
+/// leaves the side bar and the strip, or comes back. An idle process ends quietly. Work that would
+/// stop (a turn, an open card, background tasks, a schedule) is refused with `chatWorking` unless
+/// `stop`, the answer of "Stop and archive?": then it stops first, as Stop does.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_archive(
@@ -51,29 +51,16 @@ pub async fn session_archive(
         .await
         .map_err(CommandError::join)??;
     }
-    if archived {
-        let terminal = rt.chat_terminals.is_open(&session_id);
-        if terminal && !stop {
-            return Err(working(&["terminal"]));
-        }
-        if let Some(live) = rt.sessions.find(&session_id).filter(|live| live.chat.is_running()) {
-            let by = UserAction::clicked("session_archive");
-            if !live.chat.close_idle(&by).await {
-                if !stop {
-                    let held = live.chat.close_facts().map(|f| f.held_by()).unwrap_or_default();
-                    return Err(working(if held.is_empty() { &["turn"] } else { &held }));
-                }
-                if let Err(e) = live.handle.stop().await {
-                    tracing::debug!(error = %e, "stop before archive");
-                }
+    if archived && let Some(live) = rt.sessions.find(&session_id).filter(|live| live.chat.is_running()) {
+        let by = UserAction::clicked("session_archive");
+        if !live.chat.close_idle(&by).await {
+            if !stop {
+                let held = live.chat.close_facts().map(|f| f.held_by()).unwrap_or_default();
+                return Err(working(if held.is_empty() { &["turn"] } else { &held }));
             }
-        }
-        if terminal {
-            let rt = Arc::clone(&rt);
-            let id = session_id.clone();
-            tauri::async_runtime::spawn_blocking(move || rt.chat_terminals.end(&id))
-                .await
-                .map_err(CommandError::join)?;
+            if let Err(e) = live.handle.stop().await {
+                tracing::debug!(error = %e, "stop before archive");
+            }
         }
     }
     let rt2 = Arc::clone(&rt);
@@ -119,11 +106,6 @@ pub async fn session_delete(rt: State<'_, Arc<Runtime>>, session_id: SessionId) 
         }
         live.chat.close().await;
         rt.sessions.remove(&session_id);
-    }
-    // Its terminal ends with it.
-    {
-        let (rt, id) = (Arc::clone(&rt), session_id.clone());
-        tauri::async_runtime::spawn_blocking(move || rt.chat_terminals.end(&id)).await.map_err(CommandError::join)?;
     }
     lock(&rt.sessions.waiting).remove(&session_id);
     let rt2 = Arc::clone(&rt);

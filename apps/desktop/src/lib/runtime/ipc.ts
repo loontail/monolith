@@ -392,12 +392,6 @@ export const ipcRuntime: Runtime = {
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     sendNow: (sessionId, itemId) => map(() => commands.sessionSendNow(sessionId, itemId), sendResultOf),
     archive: (sessionId, archived, stop) => run(() => commands.sessionArchive(sessionId, archived, stop)),
-    unarchive: (sessionIds) => run(() => commands.sessionsUnarchive(sessionIds)),
-    keep: (sessionIds) => run(() => commands.sessionsKeep(sessionIds)),
-    onArchived: (handler) =>
-      follow(() =>
-        events.sessionsArchived.listen(({ payload }) => handler({ ids: payload.ids, first: payload.first })),
-      ),
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     exportShow: (path) => run(() => commands.sessionExportShow(path)),

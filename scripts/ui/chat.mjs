@@ -177,7 +177,7 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.14, 2.15).
+  // The chat menu, renaming, and what its items do (chat.md 2.3, 2.15; plan R29).
   'chat-menu': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await openChatMenu(page);
@@ -214,8 +214,6 @@ export const scenes = {
   // An archived chat opened from Search: the bar in place of the composer.
   'chat-archived': mock('demo,archived,open:m3', (page) => pause(page, 800)),
   'chat-archived-light': mock('demo,archived,theme:light,open:m3', (page) => pause(page, 800)),
-  // The first archive pass says so once, with Undo.
-  'chat-archive-pass': mock('demo,archive-pass', (page) => pause(page, 1800)),
   'chat-export': mock('demo,open:m1', async (page) => {
     await pause(page, 600);
     await chatMenuItem(page, /^Export/);
@@ -225,44 +223,6 @@ export const scenes = {
     await pause(page, 600);
     await chatMenuItem(page, /^Delete/);
     await pause(page, 500);
-  }),
-  // Open in terminal: the chat's CLI in a tab of the panel, the bar in place of the composer.
-  'chat-terminal-open': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await chatMenuItem(page, /^Open in terminal/);
-    await page.locator('[data-bar="terminal"]').waitFor();
-    await pause(page, 900);
-  }),
-  'chat-terminal-ask': mock('demo,queued,open:m1', async (page) => {
-    await pause(page, 900);
-    await chatMenuItem(page, /^Open in terminal/);
-    await pause(page, 600);
-  }),
-  // Open since before the window: Show terminal brings its tab.
-  'chat-terminal': mock('demo,chat-terminal,open:m1', async (page) => {
-    await page.locator('[data-bar="terminal"]').waitFor();
-    await pause(page, 600);
-  }),
-  'chat-terminal-light': mock('demo,chat-terminal,theme:light,open:m1', async (page) => {
-    await page.locator('[data-bar="terminal"]').waitFor();
-    await pause(page, 600);
-  }),
-  'chat-terminal-show': mock('demo,chat-terminal,open:m1', async (page) => {
-    await page.locator('[data-bar="terminal"]').waitFor();
-    await page.getByRole('button', { name: 'Show terminal' }).click();
-    await pause(page, 900);
-  }),
-  // Its end: the composer comes back under "Continued in the terminal".
-  'chat-terminal-end': mock('demo,open:m1', async (page) => {
-    await pause(page, 600);
-    await chatMenuItem(page, /^Open in terminal/);
-    await page.locator('[data-bar="terminal"]').waitFor();
-    await pause(page, 600);
-    await page.keyboard.type('/exit');
-    await page.keyboard.press('Enter');
-    await page.locator('[data-divider="terminal"]').waitFor();
-    await scrollChat(page, 1);
-    await pause(page, 600);
   }),
   // Branch from here is in the menu of the chat's last message.
   'branch-here': mock('demo,open:m1', async (page) => {

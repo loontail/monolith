@@ -10,8 +10,6 @@ Supersedes the transport choice of ADR 0004 (PTY default, stream-json opt-in lat
 
 *Note, 2026-11-25 (pt-1, the user's redesign order).* The terminal chat is removed from the tree: the session and input gate, the hook and statusline mapping, the relay, the mod, the bridge's relay, mod and OTLP routes and the OTEL variables. A chat has one transport. A pseudo console hosts only the CLI's own sign-in and the user's shells.
 
-*Note, 2026-11-25 (CH-4, ADR 0034).* A chat still has no terminal view. On the user's click "Open in terminal" runs the chat's own CLI on its conversation in a tab of the terminal panel, with the chat locked until it ends.
-
 ## Context and Problem Statement
 
 Monolith hosted the real interactive `claude` TUI in a ConPTY (brief §4.2) and mirrored it into a chat. The user tried it, said they want no terminal view at all, and asked for a chat interface that works the way the official Desktop Code tab does.

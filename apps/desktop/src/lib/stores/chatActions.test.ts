@@ -1,7 +1,7 @@
-// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.14, 2.15): Branch at
-// once, Open in terminal (asking first while work runs), Archive with Undo (asking first while work
-// runs), Unarchive, the archive pass's notice, Export with Show in Explorer, Delete after its
-// dialog; Compact, the goal's Clear and the queue's Take back and Send now as before (C4).
+// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
+// once, Archive with Undo (asking first while work runs; only the user archives a chat), Unarchive,
+// Export with Show in Explorer, Delete after its dialog; Compact, the goal's Clear and the queue's
+// Take back and Send now as before (C4).
 
 import { describe, expect, it, vi } from 'vitest';
 import { UserItem } from '$lib/chat/timeline.svelte';
@@ -57,17 +57,10 @@ function setup(opts: { open?: string | null } = {}) {
   const live = new LiveSession('s1', (run) => run());
   live.running = true;
   live.state = 'idle';
-  let onArchived: ((archived: { ids: string[]; first: boolean }) => void) | null = null;
   const sessions = {
     archive: vi.fn<(id: string, archived: boolean, stop: boolean) => Promise<Result<null>>>(async () =>
       ok(null),
     ),
-    unarchive: vi.fn(async (): Promise<Result<null>> => ok(null)),
-    keep: vi.fn(async (): Promise<Result<null>> => ok(null)),
-    onArchived: vi.fn((handler: (archived: { ids: string[]; first: boolean }) => void) => {
-      onArchived = handler;
-      return () => (onArchived = null);
-    }),
     remove: vi.fn(async (): Promise<Result<null>> => ok(null)),
     exportMarkdown: vi.fn(async (): Promise<Result<string | null>> =>
       ok('C:\\Users\\<user>\\Fix the build.md'),
@@ -80,7 +73,6 @@ function setup(opts: { open?: string | null } = {}) {
   const notices: Notice[] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
-  const terminals: [string, boolean, string][] = [];
   const deps: ChatActionsDeps = {
     rt: () => rt,
     chat: (id) => chats.get(id),
@@ -89,7 +81,6 @@ function setup(opts: { open?: string | null } = {}) {
       if (c) chats.set(id, { ...c, session: { ...c.session, archived: patch.archived } });
     },
     removeChat: (id) => void chats.delete(id),
-    reloadChats: vi.fn(async () => {}),
     live: (id) => (id === 's1' ? live : undefined),
     forgetLive: vi.fn(),
     sendText: async (_id, text) => {
@@ -106,16 +97,9 @@ function setup(opts: { open?: string | null } = {}) {
       return ok('s9');
     }),
     openChat: (id, projectId) => void opened.push([id, projectId]),
-    openTerminal: vi.fn(async (id: string, stopFirst: boolean, label: string): Promise<Result<null>> => {
-      terminals.push([id, stopFirst, label]);
-      return ok(null);
-    }),
-    showTerminal: vi.fn(async () => false),
-    archiveAfterDays: () => 30,
   };
   const store = new ChatActionsStore(deps);
-  const pass = (ids: string[], first: boolean) => onArchived?.({ ids, first });
-  return { store, deps, sessions, chats, live, sent, notices, left, opened, terminals, pass };
+  return { store, deps, sessions, chats, live, sent, notices, left, opened };
 }
 
 /** A turn runs in the chat. */
@@ -166,53 +150,6 @@ describe('Branch (chat.md 2.3)', () => {
   });
 });
 
-describe('Open in terminal (chat.md 2.14)', () => {
-  it('opens at once when nothing runs, named after the chat', async () => {
-    const { store, terminals } = setup();
-    expect(await store.openTerminal('s1')).toBe(true);
-    expect(terminals).toEqual([
-      ['s1', false, 'lifecycle.terminal.tab {"agent":"line.agent","title":"Fix the build"}'],
-    ]);
-    expect(store.asking).toBeNull();
-  });
-
-  it('shows the tab that runs already', async () => {
-    const { store, deps, terminals } = setup();
-    vi.mocked(deps.showTerminal).mockResolvedValueOnce(true);
-    expect(await store.openTerminal('s1')).toBe(true);
-    expect(terminals).toEqual([]);
-  });
-
-  it('asks before it stops a turn, and stops only with the answer', async () => {
-    const { store, live, terminals } = setup();
-    working(live);
-    expect(await store.openTerminal('s1')).toBe(false);
-    expect(store.asking).toMatchObject({ action: 'terminal', id: 's1', work: [{ kind: 'turn' }] });
-    expect(terminals).toEqual([]);
-    store.cancelAsking();
-    expect(store.asking).toBeNull();
-    expect(terminals).toEqual([]);
-    await store.openTerminal('s1');
-    expect(await store.confirmAsking()).toBe(true);
-    expect(terminals.map(([, stop]) => stop)).toEqual([true]);
-    expect(store.asking).toBeNull();
-  });
-
-  it('work the core found asks, and a refusal stays in the question or shows in the chat', async () => {
-    const { store, deps, live } = setup();
-    vi.mocked(deps.openTerminal).mockResolvedValueOnce(refused('chatWorking'));
-    expect(await store.openTerminal('s1')).toBe(false);
-    expect(store.asking?.action).toBe('terminal');
-    vi.mocked(deps.openTerminal).mockResolvedValueOnce(refused('cliMissing'));
-    expect(await store.confirmAsking()).toBe(false);
-    expect(store.asking?.error?.code).toBe('cliMissing');
-    store.cancelAsking();
-    vi.mocked(deps.openTerminal).mockResolvedValueOnce(refused('notSignedIn'));
-    await store.openTerminal('s1');
-    expect(live.actionError?.code).toBe('notSignedIn');
-  });
-});
-
 describe('Archive (chat.md 2.15)', () => {
   it('runs at once, the chat leaves the window, and Undo opens it again', async () => {
     const { store, sessions, chats, left, notices, opened } = setup();
@@ -228,10 +165,9 @@ describe('Archive (chat.md 2.15)', () => {
     expect(chats.get('s1')?.session.archived).toBe(false);
   });
 
-  it('asks before it stops work: the turn, the background tasks, the terminal', async () => {
+  it('asks before it stops work: the turn and the background tasks', async () => {
     const { store, live, sessions } = setup();
     working(live);
-    live.timeline.terminal = 5;
     live.parts.activity.put({
       taskId: 't1',
       kind: 'agent',
@@ -245,7 +181,6 @@ describe('Archive (chat.md 2.15)', () => {
     expect(store.asking?.work.map((w) => [w.kind, w.title])).toEqual([
       ['turn', null],
       ['agent', 'Check resize callers'],
-      ['terminal', null],
     ]);
     expect(await store.confirmAsking()).toBe(true);
     expect(sessions.archive).toHaveBeenCalledWith('s1', true, true);
@@ -256,7 +191,7 @@ describe('Archive (chat.md 2.15)', () => {
     const { store, sessions, chats, live, left } = setup();
     sessions.archive.mockResolvedValueOnce(refused('chatWorking'));
     expect(await store.archive('s1')).toBe(false);
-    expect(store.asking?.action).toBe('archive');
+    expect(store.asking?.id).toBe('s1');
     expect(chats.get('s1')?.session.archived).toBe(false);
     store.cancelAsking();
     sessions.archive.mockResolvedValueOnce(refused('notFound'));
@@ -278,31 +213,6 @@ describe('Archive (chat.md 2.15)', () => {
     expect(sessions.archive).toHaveBeenCalledWith('s1', false, false);
     expect(chats.get('s1')?.session.archived).toBe(false);
     expect(opened).toEqual([]);
-  });
-
-  it('the first pass says how many it archived, with Undo; the list follows every pass', async () => {
-    const { store, deps, sessions, notices, pass } = setup();
-    store.listen();
-    store.listen();
-    expect(sessions.onArchived).toHaveBeenCalledTimes(1);
-    pass(['s2', 's3'], true);
-    expect(deps.reloadChats).toHaveBeenCalledTimes(1);
-    const notice = notices.at(-1);
-    expect(notice?.text).toBe('lifecycle.autoArchived {"count":2,"days":30}');
-    expect(notice?.options?.sticky).toBe(true);
-    notice?.options?.action?.run();
-    await vi.waitFor(() => expect(sessions.unarchive).toHaveBeenCalledWith(['s2', 's3']));
-    pass(['s4'], false);
-    expect(notices).toHaveLength(1);
-    store.stop();
-    pass(['s5'], true);
-    expect(notices).toHaveLength(1);
-  });
-
-  it('keeps the strip’s chats from the passes', () => {
-    const { store, sessions } = setup();
-    store.keep(['s1', 's2']);
-    expect(sessions.keep).toHaveBeenCalledWith(['s1', 's2']);
   });
 });
 

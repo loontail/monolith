@@ -71,7 +71,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
 - **Open chat's chip** (`composer/AccountChip.svelte`, composer chip slot). "This chat runs under" with plan and state, then "Its history lives in <account>'s folder." Below that:
   - "Continue in another account…", disabled with "Coming soon" until W4-09;
   - "Account settings…".
-- **Chat menu:** no account items (CH-4, chat-structured.md §25): continuing in another account is the account chip's; Open in terminal runs the CLI itself on the conversation with the account's folder.
+- **Chat menu:** no account items (CH-4, chat-structured.md §25): continuing in another account is the account chip's. There is no command to continue a chat in a terminal (plan R29).
 - **Side bar.** Every chat row ends with its account's avatar (`components/shell/ChatRow.svelte`; its letter is `accounts/names.ts`), which says its name. There is no account footer; accounts are in Settings.
 - **Settings › AI accounts.**
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".

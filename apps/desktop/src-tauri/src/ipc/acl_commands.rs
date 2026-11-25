@@ -77,8 +77,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_export_markdown",
     "session_export_show",
     "session_send_now",
-    "sessions_keep",
-    "sessions_unarchive",
     "session_branch",
     "session_lineage",
     "session_lineage_events",
@@ -202,7 +200,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "shell_attach",
     "shells_list",
     "shell_ack",
-    "session_open_terminal",
     // ---- Language servers (lsp_manager.rs) ----
     "lsp_overview",
     "lsp_install",

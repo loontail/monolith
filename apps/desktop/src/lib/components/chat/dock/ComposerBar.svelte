@@ -1,7 +1,7 @@
 <script lang="ts">
   // What stands in place of the composer when the chat takes no message (docs/design/redesign/chat.md
-  // 2.14): a fact and the one thing to do about it ("Archived" / Unarchive, "Open in the terminal" /
-  // Show terminal). The draft, its files and the queue stay and come back with the composer.
+  // 2.14): a fact and the one thing to do about it ("Archived" / Unarchive). The draft, its files and
+  // the queue stay and come back with the composer.
   import { Button, type IconComponent } from '$lib/components/ui';
 
   interface Props {

@@ -178,10 +178,6 @@ pub struct Runtime {
     pub worktrees: crate::worktrees::WorktreeState,
     /// When an account's limit resets (limits.rs).
     pub limits: Arc<crate::limits::LimitWatch>,
-    /// The chats open in a terminal now (chat_terminal.rs).
-    pub chat_terminals: crate::chat_terminal::ChatTerminals,
-    /// The chats archived when they were not used (archive.rs).
-    pub archive: crate::archive::AutoArchive,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -300,8 +296,6 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
-            chat_terminals: Default::default(),
-            archive: Default::default(),
         })
     }
 
@@ -325,8 +319,6 @@ impl Runtime {
             git_identities,
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
-            chat_terminals: Default::default(),
-            archive: Default::default(),
         })
     }
 

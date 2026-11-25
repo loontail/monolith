@@ -186,7 +186,6 @@ export const chatActions = new ChatActionsStore({
   chat: (id) => app.chat(id),
   patchChat: (id, patch) => app.patchSession(id, patch),
   removeChat: (id) => app.removeSession(id),
-  reloadChats: () => app.reloadSessions(),
   live: (id) => sessions.get(id),
   forgetLive: (id) => sessions.forget(id),
   sendText: (id, text) => sessions.sendText(id, text),
@@ -200,11 +199,6 @@ export const chatActions = new ChatActionsStore({
   t: i18n.t,
   branch: (request) => sessions.branch(request),
   openChat: (id, projectId) => ui.openChat(id, projectId),
-  // The one bridge to the terminal panel, loaded with it (chat.md 6.4).
-  openTerminal: async (id, stopFirst, label) =>
-    (await import('$lib/chatTerminal')).openChatTerminal(id, stopFirst, label),
-  showTerminal: async (id) => (await import('$lib/chatTerminal')).showChatTerminal(id),
-  archiveAfterDays: () => settings.get('chat.archiveAfterDays'),
 });
 
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */

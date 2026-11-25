@@ -245,9 +245,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_export_markdown,
             crate::sessions::manage::session_export_show,
             crate::sessions::manage::session_send_now,
-            // CH-4: chats not used archive by themselves (archive.rs).
-            crate::archive::sessions_keep,
-            crate::archive::sessions_unarchive,
             // W3-12: Branch chat and the lineage view (sessions/branch.rs).
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
@@ -369,8 +366,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_attach,
             crate::shells::shells_list,
             crate::shells::shell_ack,
-            // CH-4: a chat's CLI in a terminal tab (chat_terminal.rs, the one bridge).
-            crate::chat_terminal::session_open_terminal,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
             crate::lsp_manager::lsp_install,
@@ -483,7 +478,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
-            crate::archive::SessionsArchived,
             crate::tray::OpenInbox
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
@@ -595,10 +589,6 @@ mod tests {
             "sessionExportMarkdown",
             "sessionExportShow",
             "sessionSendNow",
-            "sessionsKeep",
-            "sessionsUnarchive",
-            "sessionsArchived",
-            "sessionOpenTerminal",
             "sessionBranch",
             "sessionLineage",
             "sessionLineageEvents",

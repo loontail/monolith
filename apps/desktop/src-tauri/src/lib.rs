@@ -8,11 +8,9 @@
 //! later problem lands in the (redacted) log.
 
 mod accounts;
-mod archive;
 mod attachments;
 mod autostart;
 mod browser;
-mod chat_terminal;
 mod extensions;
 mod external;
 mod fsproto;
@@ -155,8 +153,6 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
-    // A chat's terminal that a crash left open is closed (chat_terminal.rs).
-    chat_terminal::sweep(&runtime);
     // The language-server manager (W4-12): local only here; the opt-in update check, off by
     // default, is the only request it may make without a click.
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
@@ -229,7 +225,6 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             }
             tray::follow_setting(app.handle(), &limit_watch);
             limits::start(app.handle(), &limit_watch);
-            archive::start(app.handle(), &limit_watch);
             Ok(())
         })
         .build(context())

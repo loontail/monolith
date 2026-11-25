@@ -1,7 +1,7 @@
 // What the window reads when it starts (docs/design/redesign/shell.md 4): the core's facts, the cards
 // and the chats that still run after a reload. Reads only.
 
-import { accounts, app, attention, browser, chatActions, cli, keymap, layout, sessions } from '$lib/stores';
+import { accounts, app, attention, browser, cli, keymap, layout, sessions } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 
 /**
@@ -36,8 +36,6 @@ export async function start(): Promise<void> {
   await app.load();
   // Notification clicks open their chat or card from now on.
   attention.listen();
-  // The archive passes' notice.
-  chatActions.listen();
   // The chats may be read later, with "Try again": until then no card has a place.
   const cards = app.known.then(() => sessions.refreshCards(null));
   await readAccounts();

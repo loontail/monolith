@@ -117,7 +117,7 @@
           ? t('shell.terminal.endedNoCode', { shell })
           : t('shell.terminal.ended', { shell, code: String(tab.exitCode) })}
         actions={[
-          ...(panel.canRestart(tab.id) ? [{ label: t('shell.terminal.restart'), onclick: onrestart }] : []),
+          { label: t('shell.terminal.restart'), onclick: onrestart },
           { label: t('shell.terminal.close'), onclick: onclose },
         ]}
       />
@@ -128,7 +128,7 @@
         scale="row"
         class="flex-1"
         text={t('shell.terminal.failed', { shell, message: tab.error ?? '' })}
-        actions={panel.canRestart(tab.id) ? [{ label: t('shell.terminal.restart'), onclick: onrestart }] : []}
+        actions={[{ label: t('shell.terminal.restart'), onclick: onrestart }]}
       />
     </div>
   {/if}

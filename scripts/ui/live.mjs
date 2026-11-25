@@ -636,19 +636,6 @@ export const scenes = {
     await page.getByRole('button', { name: 'Retry' }).click();
     await pause(page, 5000);
   },
-  // CH-4 live (fake-claude): Open in terminal runs the CLI on the conversation in a tab of the
-  // panel; the chat shows the bar until /exit, then the divider "Continued in the terminal".
-  'live-terminal': async (page) => {
-    await openLatestChat(page);
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Open in terminal/ }).click();
-    await page.locator('[data-bar="terminal"]').waitFor({ timeout: 15_000 });
-    await pause(page, 2500);
-    await page.keyboard.type('/exit');
-    await page.keyboard.press('Enter');
-    await page.locator('[data-divider="terminal"]').waitFor({ timeout: 15_000 });
-    await pause(page, 800);
-  },
 
   // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
   // a reload that replays them from the log.

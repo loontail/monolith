@@ -9,18 +9,7 @@
   import { Tooltip } from '$lib/components/ui';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
-  import {
-    app,
-    attention,
-    chatActions,
-    keymap,
-    layout,
-    sessions,
-    settings,
-    ui,
-    waitingChats,
-    win,
-  } from '$lib/stores';
+  import { app, attention, keymap, layout, sessions, settings, ui, waitingChats, win } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { files, untitled } from '$lib/workspace/files';
   import Notices from '../Notices.svelte';
@@ -66,7 +55,6 @@
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
       attention.stop();
-      chatActions.stop();
       quitFlow.stop();
     };
   });
@@ -112,12 +100,6 @@
   $effect(() => {
     const lists = app.lists;
     if (lists) untrack(() => layout.follow(lists));
-  });
-
-  // The chats in the strip, whenever it changes: no archive pass takes them (chat.md 2.15).
-  $effect(() => {
-    const ids = [...new Set(layout.tabs.flatMap((tab) => (tab.chatId ? [tab.chatId] : [])))];
-    untrack(() => chatActions.keep(ids));
   });
 
   // The chat the user looks at has no new result.

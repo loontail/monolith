@@ -1,4 +1,4 @@
-//! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0013).
+//! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0012).
 //!
 //! A shell is PowerShell, Command Prompt, Git Bash or WSL ([`detect`]) in a pseudo console
 //! from `monolith-pty`: an absolute program, the complete environment block of
@@ -8,10 +8,8 @@
 //! inbox one as the fallback; the output is never parsed: a shell is not a chat.
 //!
 //! - **Not a chat.** Nothing here knows about chats, profiles or sign-in, and no session
-//!   module knows about shells (a source check in the tests). A `claude` the user types in a
-//!   shell runs under their own default sign-in. The one bridge is `chat_terminal.rs` ("Open in
-//!   terminal", ADR 0034): it starts a chat's CLI here as a program with a `label`, a `tag` and
-//!   an `on_exit`, which are plain words and a callback to this module.
+//!   module knows about shells (a source check in the tests). Chats keep no terminal
+//!   (ADR 0008); a `claude` the user types in a shell runs under their own default sign-in.
 //! - **Input.** Only `shell_write`, `shell_resize` and `shell_close` reach a shell, each from
 //!   a user event in the focused terminal: a key, a paste or a pointer event, or the
 //!   emulator's fixed reply to a query the program printed ([`input`]). Monolith never
@@ -93,10 +91,6 @@ pub enum ShellEvent {
 pub struct ShellInfo {
     pub shell_id: String,
     pub kind: ShellKind,
-    /// The tab's name when the core named it (a chat's CLI: "Claude: <title>").
-    pub label: Option<String>,
-    /// Whose it is, as the starter set it (a chat's id); the panel only shows and matches it.
-    pub tag: Option<String>,
     /// The folder it started in.
     pub cwd: String,
     /// The asked folder did not exist; it started in the user's home folder instead.
@@ -128,17 +122,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Runs once when a program ends, by itself or closed (with its exit code when known).
-pub type OnExit = Box<dyn FnOnce(Option<u32>) + Send>;
-
-/// What a starter tells about a program besides what runs ([`ShellHost::open_program`]).
-#[derive(Default)]
-pub struct Started {
-    pub label: Option<String>,
-    pub tag: Option<String>,
-    pub on_exit: Option<OnExit>,
-}
-
 struct ShellState {
     output: Option<Channel<TerminalBytes>>,
     /// Sent to `output` and not taken in yet.
@@ -159,9 +142,6 @@ pub struct Shell {
     pub kind: ShellKind,
     pub cwd: PathBuf,
     pub cwd_fallback: bool,
-    pub label: Option<String>,
-    pub tag: Option<String>,
-    on_exit: Mutex<Option<OnExit>>,
     pty: Mutex<Option<Arc<PtySession>>>,
     state: Mutex<ShellState>,
     /// The view took output in, or is gone.
@@ -169,15 +149,12 @@ pub struct Shell {
 }
 
 impl Shell {
-    fn new(id: String, kind: ShellKind, cwd: PathBuf, cwd_fallback: bool, started: Started) -> Shell {
+    fn new(id: String, kind: ShellKind, cwd: PathBuf, cwd_fallback: bool) -> Shell {
         Shell {
             id,
             kind,
             cwd,
             cwd_fallback,
-            label: started.label,
-            tag: started.tag,
-            on_exit: Mutex::new(started.on_exit),
             pty: Mutex::new(None),
             state: Mutex::new(ShellState {
                 output: None,
@@ -251,7 +228,7 @@ impl Shell {
         self.taken.notify_all();
     }
 
-    /// The shell ended: the view learns it, the session's job is released and its starter is told.
+    /// The shell ended: the view learns it and the session's job is released.
     fn exited(&self, exit_code: Option<u32>) {
         let pty = lock(&self.pty).take();
         let mut st = lock(&self.state);
@@ -264,15 +241,6 @@ impl Shell {
         drop(st);
         tracing::info!(shell = %self.id, kind = ?self.kind, exit_code = ?exit_code, "shell ended");
         drop(pty);
-        self.tell_exit(exit_code);
-    }
-
-    /// The starter's `on_exit`, once, whichever comes first: the end or the close.
-    fn tell_exit(&self, exit_code: Option<u32>) {
-        let on_exit = lock(&self.on_exit).take();
-        if let Some(on_exit) = on_exit {
-            on_exit(exit_code);
-        }
     }
 
     /// Attaches a view: the kept output first (without its terminal queries), then live
@@ -337,9 +305,6 @@ impl Shell {
             // The last reference: dropping it terminates the kill-on-close job.
             drop(pty);
         }
-        // Closed before its end was heard: the program is gone all the same.
-        let code = lock(&self.state).ended.flatten();
-        self.tell_exit(code);
     }
 
     #[cfg(test)]
@@ -370,8 +335,6 @@ impl Shell {
         ShellInfo {
             shell_id: self.id.clone(),
             kind: self.kind,
-            label: self.label.clone(),
-            tag: self.tag.clone(),
             cwd: self.cwd.display().to_string(),
             cwd_fallback: self.cwd_fallback,
             ended: st.ended.is_some(),
@@ -462,6 +425,12 @@ impl ShellHost {
         output: Channel<TerminalBytes>,
         events: Channel<ShellEvent>,
     ) -> Result<Arc<Shell>, CommandError> {
+        if self.config.cdp_blocked {
+            return Err(CommandError::refused(
+                "devCdpActive",
+                "the debug webview accepts CDP; shells start only with the fake-claude override",
+            ));
+        }
         let base = self.base_env()?;
         let found = detect(&base);
         let kind = kind.or_else(|| default_kind(&found, None));
@@ -471,12 +440,10 @@ impl ShellHost {
             .ok_or_else(|| CommandError::refused("shellMissing", "that shell is not installed"))?;
         let (cwd, fallback) = resolve_cwd(cwd, &base)?;
         let env = shell_env(&base, &(self.config.tool_env)(&cwd));
-        self.open_program(program, env, cwd, fallback, (cols, rows), output, events, Started::default())
+        self.open_program(program, env, cwd, fallback, (cols, rows), output, events)
     }
 
-    /// Starts `program` with exactly `env` in `cwd` (blocking; [`ShellHost::open`], the chat
-    /// terminal and tests). `started` names it and is told when it ends; a program that does not
-    /// start never calls its `on_exit`.
+    /// Starts `program` with exactly `env` in `cwd` (blocking; [`ShellHost::open`] and tests).
     #[allow(clippy::too_many_arguments)]
     pub fn open_program(
         &self,
@@ -487,25 +454,16 @@ impl ShellHost {
         (cols, rows): (u16, u16),
         output: Channel<TerminalBytes>,
         events: Channel<ShellEvent>,
-        started: Started,
     ) -> Result<Arc<Shell>, CommandError> {
-        if self.config.cdp_blocked {
-            return Err(CommandError::refused(
-                "devCdpActive",
-                "the debug webview accepts CDP; shells start only with the fake-claude override",
-            ));
-        }
         if lock(&self.shells).values().filter(|s| !s.ended()).count() >= MAX_SHELLS {
             return Err(CommandError::refused("tooManyShells", format!("at most {MAX_SHELLS} shells run at once")));
         }
         let n = self.counter.fetch_add(1, Ordering::Relaxed) + 1;
-        let shell = Arc::new(Shell::new(format!("sh-{n}"), program.kind, cwd.clone(), cwd_fallback, started));
+        let shell = Arc::new(Shell::new(format!("sh-{n}"), program.kind, cwd.clone(), cwd_fallback));
         shell.attach(output, events);
         let (cols, rows) = clamp_size(cols, rows);
         let pty = self.spawn(&program, env, &cwd, cols, rows, &shell).map_err(|e| {
             tracing::warn!(kind = ?program.kind, error = %e, "shell did not start");
-            // Nothing ran: nobody is told of an end.
-            lock(&shell.on_exit).take();
             CommandError::refused("spawnFailed", e.to_string())
         })?;
         tracing::info!(shell = %shell.id, kind = ?program.kind, pid = pty.pid(), "shell started");
@@ -547,19 +505,6 @@ impl ShellHost {
 
     pub fn remove(&self, id: &str) -> Option<Arc<Shell>> {
         lock(&self.shells).remove(id)
-    }
-
-    /// The running program its starter tagged `tag`.
-    pub fn tagged(&self, tag: &str) -> Option<Arc<Shell>> {
-        lock(&self.shells).values().find(|s| s.tag.as_deref() == Some(tag) && !s.ended()).cloned()
-    }
-
-    /// Ends the running program tagged `tag` and takes it off the list (blocking); false: none ran.
-    pub fn close_tagged(&self, tag: &str) -> bool {
-        let Some(shell) = self.tagged(tag) else { return false };
-        self.remove(&shell.id);
-        shell.kill();
-        true
     }
 
     pub fn all(&self) -> Vec<Arc<Shell>> {

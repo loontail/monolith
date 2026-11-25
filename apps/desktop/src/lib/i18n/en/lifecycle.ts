@@ -1,6 +1,6 @@
 // English UI strings for what a chat does (docs/design/redesign/chat.md 2.3, 2.14, 2.15): the chat
-// menu, why an item is off, the bars that stand in place of the composer, the questions before work
-// stops, the notices of Archive, Export and Delete, the Delete and Compact dialogs, the goal chip.
+// menu, why an item is off, the bar of an archived chat, the question before Archive stops work, the
+// notices of Archive, Export and Delete, the Delete and Compact dialogs, the goal chip.
 
 import { area } from './area';
 
@@ -8,7 +8,6 @@ import { area } from './area';
 export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.rename': 'Rename',
   'lifecycle.branch': 'Branch',
-  'lifecycle.terminal': 'Open in terminal',
   'lifecycle.export': 'Export',
   'lifecycle.archive': 'Archive',
   'lifecycle.unarchive': 'Unarchive',
@@ -18,26 +17,18 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.why.working': 'Wait until the turn ends',
   'lifecycle.why.empty': 'Nothing to export yet',
 
-  // The bars in place of the composer.
+  // The bar of an archived chat, in place of the composer.
   'lifecycle.bar.archived': 'Archived',
-  'lifecycle.bar.terminal': 'Open in the terminal',
-  'lifecycle.bar.showTerminal': 'Show terminal',
-  'lifecycle.terminal.tab': '{agent}: {title}',
 
-  // Before work stops.
+  // Before Archive stops work.
   'lifecycle.stopArchive.title': 'Stop and archive?',
   'lifecycle.stopArchive.confirm': 'Stop and archive',
-  'lifecycle.stopTerminal.title': 'Stop and open in the terminal?',
-  'lifecycle.stopTerminal.confirm': 'Stop and open',
   'lifecycle.work.turn': 'The turn that runs',
   'lifecycle.work.agent': 'An agent',
   'lifecycle.work.command': 'A command',
-  'lifecycle.work.terminal': '{agent} in the terminal',
 
   // Notices.
   'lifecycle.archived': 'Archived “{title}”',
-  'lifecycle.autoArchived': '{count} chats older than {days} days were archived',
-  'lifecycle.autoArchived.one': '1 chat older than {days} days was archived',
   'lifecycle.undo': 'Undo',
   'lifecycle.exported': 'Exported',
   'lifecycle.showInExplorer': 'Show in Explorer',

@@ -28,7 +28,6 @@ import type {
   InjectedItem,
   NoticeItem,
   SubagentItem,
-  TerminalItem,
   TextItem,
   TurnEndItem,
   UserItem,
@@ -59,8 +58,6 @@ export type DividerData =
   | { kind: 'compacted' }
   | { kind: 'moved'; item: AccountMoveItem }
   | { kind: 'handedOff'; item: HandOffItem }
-  /** The chat's CLI ran in a terminal until here. */
-  | { kind: 'terminal'; item: TerminalItem }
   /** Under a parent's history: this chat branched from it. */
   | { kind: 'branched'; sessionId: string; title: string; exists: boolean; at: number }
   /** A parent's history that is on its way, or could not be read. */
@@ -207,9 +204,6 @@ function blocksOf(turn: ViewTurn, f: TurnFacts): Block[] {
         break;
       case 'handOff':
         row({ kind: 'divider', key: item.key, space: 'block', divider: { kind: 'handedOff', item } });
-        break;
-      case 'terminal':
-        row({ kind: 'divider', key: item.key, space: 'block', divider: { kind: 'terminal', item } });
         break;
       default:
         break;

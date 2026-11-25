@@ -70,7 +70,7 @@ fn host_in(tool_env: FolderEnv, cdp_blocked: bool) -> ShellHost {
 
 #[test]
 fn kept_output_replays_without_its_queries_and_live_output_is_untouched() {
-    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false, Started::default());
+    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false);
     // Output before any view: kept. A DA1 query in it must not be answered again, and a
     // query cut by the end of the replay is finished on the live output.
     shell.push_output(b"PS C:\\x> dir\r\n\x1b[c");
@@ -97,7 +97,7 @@ fn kept_output_replays_without_its_queries_and_live_output_is_untouched() {
 #[test]
 fn a_view_that_cannot_keep_up_holds_the_program_back() {
     const PIECE: usize = 1 << 20;
-    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false, Started::default()));
+    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false));
     let piece = vec![b'x'; PIECE];
     let quick = |shell: &Shell| {
         let start = Instant::now();
@@ -139,7 +139,7 @@ fn a_view_that_cannot_keep_up_holds_the_program_back() {
 /// A page that hangs, or is gone, never stops a program.
 #[test]
 fn a_view_that_says_nothing_stops_nothing() {
-    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false, Started::default()));
+    let shell = Arc::new(Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false));
     let view = View::default();
     let (out, ev) = view.channels();
     shell.attach(out, ev);
@@ -178,7 +178,7 @@ fn a_view_that_says_nothing_stops_nothing() {
 
 #[test]
 fn the_kept_output_is_capped_in_memory() {
-    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false, Started::default());
+    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false);
     let chunk = vec![b'x'; 64 << 10];
     for _ in 0..40 {
         shell.push_output(&chunk);
@@ -190,7 +190,7 @@ fn the_kept_output_is_capped_in_memory() {
 
 #[test]
 fn a_reply_that_is_not_one_is_refused_and_counted() {
-    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false, Started::default());
+    let shell = Shell::new("sh-1".into(), ShellKind::Cmd, PathBuf::from(r"C:\x"), false);
     let e = shell.write(b"del *.*\r", InputCause::Reply).unwrap_err();
     assert_eq!(e.code.as_deref(), Some("notAReply"));
     assert_eq!(shell.counts().refused, 1);
@@ -445,141 +445,4 @@ fn closing_all_shells_leaves_no_process_behind() {
     wait_for("the shell tree to end", Duration::from_secs(10), || processes::gone(shell_pid) && processes::gone(child));
     assert!(host.all().is_empty());
     wait_for("the exit event", Duration::from_secs(10), || view.exited());
-}
-
-/// A program started by another part of the app (a chat's CLI, chat_terminal.rs) with its name,
-/// its tag and an `on_exit`: the tag finds it while it runs, its end is told exactly once, and
-/// nothing is written into it.
-#[cfg(windows)]
-#[test]
-fn a_started_program_is_named_found_by_its_tag_and_tells_its_end_once() {
-    let host = host(false);
-    let block = user_block().unwrap();
-    let cmd = detect(&block).into_iter().find(|s| s.kind == ShellKind::Cmd).unwrap();
-    let tmp = tempfile::tempdir().unwrap();
-    let ends = Arc::new(Mutex::new(Vec::<Option<u32>>::new()));
-    let started = |tag: &str, ends: &Arc<Mutex<Vec<Option<u32>>>>| {
-        let ends = Arc::clone(ends);
-        Started {
-            label: Some(format!("Claude: {tag}")),
-            tag: Some(tag.to_string()),
-            on_exit: Some(Box::new(move |code| ends.lock().unwrap().push(code))),
-        }
-    };
-    // A program that ends by itself, with its code.
-    let program =
-        ShellProgram { kind: ShellKind::Chat, program: cmd.program.clone(), args: vec!["/c".into(), "exit 3".into()] };
-    let view = View::default();
-    let (out, ev) = view.channels();
-    let quick = host
-        .open_program(
-            program,
-            shell_env(&block, &[]),
-            tmp.path().to_path_buf(),
-            false,
-            (80, 24),
-            out,
-            ev,
-            started("c1", &ends),
-        )
-        .unwrap();
-    wait_for("its end", Duration::from_secs(20), || !ends.lock().unwrap().is_empty());
-    assert_eq!(*ends.lock().unwrap(), [Some(3)]);
-    let info = quick.info();
-    assert_eq!(
-        (info.kind, info.label.as_deref(), info.tag.as_deref()),
-        (ShellKind::Chat, Some("Claude: c1"), Some("c1"))
-    );
-    assert!(host.tagged("c1").is_none(), "an ended program is not found");
-    quick.kill();
-    assert_eq!(ends.lock().unwrap().len(), 1, "told once");
-
-    // A program that runs until it is closed.
-    ends.lock().unwrap().clear();
-    let program = ShellProgram { kind: ShellKind::Chat, program: cmd.program, args: vec!["/k".into()] };
-    let view = View::default();
-    let (out, ev) = view.channels();
-    let running = host
-        .open_program(
-            program,
-            shell_env(&block, &[]),
-            tmp.path().to_path_buf(),
-            false,
-            (80, 24),
-            out,
-            ev,
-            started("c2", &ends),
-        )
-        .unwrap();
-    assert_eq!(host.tagged("c2").map(|s| s.id.clone()), Some(running.id.clone()));
-    assert_eq!(running.counts(), InputCounts::default(), "nothing is written into it");
-    assert!(host.close_tagged("c2"));
-    assert!(!host.close_tagged("c2"), "gone");
-    wait_for("its end", Duration::from_secs(10), || !ends.lock().unwrap().is_empty());
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(ends.lock().unwrap().len(), 1, "told once, whichever came first");
-    assert!(host.all().iter().all(|s| s.id != running.id));
-}
-
-/// A program that does not start tells no end; the debug webview with CDP starts none.
-#[test]
-fn a_program_that_does_not_start_tells_no_end() {
-    let ends = Arc::new(Mutex::new(0));
-    let tmp = tempfile::tempdir().unwrap();
-    let missing = ShellProgram { kind: ShellKind::Chat, program: tmp.path().join("none.exe"), args: vec![] };
-    for cdp in [false, true] {
-        let view = View::default();
-        let (out, ev) = view.channels();
-        let counted = Arc::clone(&ends);
-        let started = Started {
-            label: None,
-            tag: Some("c".into()),
-            on_exit: Some(Box::new(move |_| *counted.lock().unwrap() += 1)),
-        };
-        let code = host(cdp)
-            .open_program(missing.clone(), Vec::new(), tmp.path().to_path_buf(), false, (80, 24), out, ev, started)
-            .unwrap_err()
-            .code;
-        assert_eq!(code.as_deref(), Some(if cdp { "devCdpActive" } else { "spawnFailed" }));
-    }
-    assert_eq!(*ends.lock().unwrap(), 0);
-}
-
-/// "Open in terminal" (ADR 0034) is the one bridge: no other file names both a chat's runtime and
-/// the shells, and it never writes into a program.
-#[test]
-fn the_chat_terminal_is_the_only_bridge_and_writes_nothing() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = Vec::new();
-    let mut stack = vec![dir.clone()];
-    while let Some(d) = stack.pop() {
-        for entry in std::fs::read_dir(&d).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                files.push(path);
-            }
-        }
-    }
-    let mut bridges = Vec::new();
-    for path in files {
-        let text = std::fs::read_to_string(&path).unwrap();
-        let code = text.split("#[cfg(test)]").next().unwrap();
-        let name = path.strip_prefix(&dir).unwrap().to_string_lossy().replace('\\', "/");
-        // The command lists of ipc.rs and the app's setup only register and start; test files test.
-        if ["ipc.rs", "ipc/acl_commands.rs", "lib.rs"].contains(&name.as_str()) || name.ends_with("tests.rs") {
-            continue;
-        }
-        let shells = code.contains("crate::shells") || code.contains("ShellHost");
-        let chats = code.contains("crate::sessions") || code.contains("SessionId");
-        if shells && chats {
-            bridges.push(name);
-        }
-    }
-    assert_eq!(bridges, ["chat_terminal.rs"]);
-    let bridge = std::fs::read_to_string(dir.join("chat_terminal.rs")).unwrap();
-    for word in [".write(", "shell_write", "send_input", "InputCause", "PtySession", "monolith_pty"] {
-        assert!(!bridge.contains(word), "chat_terminal.rs mentions {word}");
-    }
 }

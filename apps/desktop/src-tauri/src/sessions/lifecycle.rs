@@ -292,10 +292,6 @@ pub async fn session_send(
     message: SendMessage,
 ) -> Result<SendResult, CommandError> {
     let rt = Arc::clone(&rt);
-    // Its CLI runs in a terminal now (chat_terminal.rs): the conversation is that one's.
-    if rt.chat_terminals.is_open(&session_id) {
-        return Err(CommandError::refused("conversationOpen", "this chat is open in the terminal"));
-    }
     if message.text.len() > MAX_SEND_BYTES {
         return Err(CommandError::invalid(format!("the text is longer than {} KiB", MAX_SEND_BYTES >> 10)));
     }

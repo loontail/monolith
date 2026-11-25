@@ -52,8 +52,6 @@ setting_keys! {
     /// "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
     /// task tools while it is on.
     ChatChecklist = "chat.checklist",
-    /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
-    ChatArchiveAfterDays = "chat.archiveAfterDays",
     /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
     /// "merge". A branch's own `branch.<name>.rebase` wins.
     GitPull = "git.pull",
@@ -88,7 +86,6 @@ const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jet
 /// What a new chat may start in; bypass is never among them.
 const PERMISSIONS: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
 const PULLS: [&str; 2] = ["merge", "rebase"];
-const ARCHIVE_DAYS: [u64; 4] = [0, 7, 30, 90];
 
 /// One of the words `allowed` lists, exactly as written.
 fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
@@ -164,7 +161,6 @@ impl SettingKey {
             | SettingKey::UiKeymap
             | SettingKey::UiDefaultProfile
             | SettingKey::ChatDefaultPermission
-            | SettingKey::ChatArchiveAfterDays
             | SettingKey::GitPull
             | SettingKey::TerminalDefaultShell
             | SettingKey::EditorLanguages => None,
@@ -183,10 +179,6 @@ impl SettingKey {
                 _ => Err("expected a profile id".to_string()),
             },
             SettingKey::ChatDefaultPermission => one_of(value, &PERMISSIONS),
-            SettingKey::ChatArchiveAfterDays => match value.as_u64() {
-                Some(days) if ARCHIVE_DAYS.contains(&days) => Ok(()),
-                _ => Err("expected 0, 7, 30 or 90 days".to_string()),
-            },
             SettingKey::GitPull => one_of(value, &PULLS),
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
@@ -199,8 +191,7 @@ impl SettingKey {
                 _ => Err("expected true or false".to_string()),
             },
             SettingKey::TerminalDefaultShell => {
-                let is_kind = serde_json::from_value::<crate::shells::ShellKind>(value.clone())
-                    .is_ok_and(crate::shells::ShellKind::is_shell);
+                let is_kind = serde_json::from_value::<crate::shells::ShellKind>(value.clone()).is_ok();
                 if is_kind || value.as_str() == Some("auto") {
                     Ok(())
                 } else {
@@ -378,22 +369,12 @@ mod tests {
         for bad in [Value::from("bypassPermissions"), Value::from("Plan"), Value::from(""), Value::Null] {
             assert!(mode.validate(&bad).is_err(), "{bad}");
         }
-        let days = SettingKey::ChatArchiveAfterDays;
-        for good in [0, 7, 30, 90] {
-            assert!(days.validate(&Value::from(good)).is_ok(), "{good}");
-        }
-        for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
-            assert!(days.validate(&bad).is_err(), "{bad}");
-        }
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
             assert!(shell.validate(&Value::from(good)).is_ok(), "{good}");
         }
-        // A chat's CLI is no shell to pick.
-        for bad in
-            [Value::from("bash"), Value::from("chat"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null]
-        {
+        for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
     }

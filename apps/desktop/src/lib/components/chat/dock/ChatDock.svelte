@@ -1,10 +1,10 @@
 <script lang="ts">
   // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13, 2.14): a notice, the checklist, the
   // queue, and under them one thing: the composer, or in its place the card that waits for the user,
-  // or the bar of a chat that takes no message (archived, open in the terminal). A card that comes
+  // or the bar of a chat that takes no message (an archived one). A card that comes
   // while the user types waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
-  import { Archive, Terminal } from '$lib/components/ui/icons';
+  import { Archive } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
@@ -101,16 +101,6 @@
         onclick: () => void chatActions.unarchive(chat.session.id),
       }}
       data-bar="archived"
-    />
-  {:else if session.timeline.terminal !== null}
-    <ComposerBar
-      icon={Terminal}
-      text={t('lifecycle.bar.terminal')}
-      action={{
-        label: t('lifecycle.bar.showTerminal'),
-        onclick: () => void chatActions.showTerminal(chat.session.id),
-      }}
-      data-bar="terminal"
     />
   {:else if place}
     <div class="max-h-[min(60vh,560px)] overflow-y-auto rounded-xl">

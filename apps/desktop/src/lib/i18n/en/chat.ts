@@ -218,8 +218,6 @@ export const chat = area(
     'divider.undo': 'Undo',
     'divider.branched': 'Branched from {title}, {time}',
     'divider.handedOff': 'Handed off to {title}, {time}',
-    'divider.terminal': 'Continued in the terminal, {time}',
-    'divider.terminalHint': 'What happened there is in the history of {agent}, not in this chat',
     'divider.failed': '{title} could not be read: {reason}',
 
     'todo.title': 'Checklist',

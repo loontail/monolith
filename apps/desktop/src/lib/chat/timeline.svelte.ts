@@ -376,15 +376,6 @@ export class HandOffItem {
   ) {}
 }
 
-/** The chat's CLI went on in a terminal until here (chat.md 2.14): what it did is in its history. */
-export class TerminalItem {
-  readonly kind = 'terminal';
-  constructor(
-    readonly key: string,
-    readonly at: number,
-  ) {}
-}
-
 /** A call the CLI denied without asking, when no row of the call is shown (W2-05). */
 export class DenialItem {
   readonly kind = 'denial';
@@ -407,8 +398,7 @@ export type ChatItem =
   | NoticeItem
   | DenialItem
   | AccountMoveItem
-  | HandOffItem
-  | TerminalItem;
+  | HandOffItem;
 
 /** The latest ExitPlanMode plan of a chat (the Plan tab, brief 8.1). */
 export interface PlanDoc {
@@ -472,8 +462,6 @@ export class ChatTimeline {
   turnOpen = $state(false);
   /** The CLI compacts the context now. */
   compacting = $state(false);
-  /** Since when the chat's CLI runs in a terminal (chat.md 2.14); null while it does not. */
-  terminal = $state<number | null>(null);
   /** The turn the checklist last changed in, and how many turns ended. */
   #todosTurn = $state(-2);
   #ended = $state(0);
@@ -1124,13 +1112,6 @@ export class ChatTimeline {
       }
       case 'handedOff':
         this.#append(null, new HandOffItem(`handoff:${e.seq || e.ts}`, e.sessionId, e.title, e.ts));
-        break;
-      case 'chatTerminal':
-        if (e.open) this.terminal = e.ts;
-        else if (this.terminal !== null) {
-          this.terminal = null;
-          this.#append(null, new TerminalItem(`terminal:${e.seq || e.ts}`, e.ts));
-        }
         break;
       case 'usage':
         // Each API response of the main conversation: the context ring's figure.

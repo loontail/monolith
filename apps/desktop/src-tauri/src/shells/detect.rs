@@ -30,9 +30,6 @@ pub enum ShellKind {
     GitBash,
     /// The default WSL distribution (`wsl.exe`).
     Wsl,
-    /// A chat's own CLI on its conversation ("Open in terminal", chat_terminal.rs): never
-    /// detected, never a default, never the user's pick in Settings.
-    Chat,
 }
 
 impl ShellKind {
@@ -49,13 +46,8 @@ impl ShellKind {
         match self {
             ShellKind::Pwsh | ShellKind::WindowsPowerShell => vec!["-NoLogo".into()],
             ShellKind::GitBash => vec!["--login".into(), "-i".into()],
-            ShellKind::Cmd | ShellKind::Wsl | ShellKind::Chat => Vec::new(),
+            ShellKind::Cmd | ShellKind::Wsl => Vec::new(),
         }
-    }
-
-    /// One of the user's shells (Settings, the panel's New terminal), not a chat's CLI.
-    pub fn is_shell(self) -> bool {
-        self != ShellKind::Chat
     }
 }
 
@@ -141,7 +133,6 @@ pub fn detect_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> V
                 ShellKind::Cmd => Some(sys.join("cmd.exe")).filter(|p| is_file(p)),
                 ShellKind::GitBash => monolith_git::locate_in(env, is_file).and_then(|git| git_bash(&git, is_file)),
                 ShellKind::Wsl => wsl(env, is_file),
-                ShellKind::Chat => None,
             }?;
             Some(ShellProgram { kind, program, args: kind.args() })
         })

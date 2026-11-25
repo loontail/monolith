@@ -1,11 +1,10 @@
-// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.14, 2.15): Branch at
-// once (W3-12), Open in terminal (the chat's CLI on its conversation in a tab of the terminal
-// panel), Export with "Show in Explorer", Archive at once with Undo, Unarchive, and Delete after its
-// dialog. An action that would stop work asks first ("Stop and archive?", "Stop and open in the
-// terminal?") and lists it. Also the archive passes' notice, the compact dialog (Context's), the
-// goal's Clear and the queue's Take back and Send now. Every method runs on the user's click; the
-// session commands go out as the user's visible message (C4). Nothing here offers another account
-// (C5): a branch runs under the chat's own.
+// What a chat does on the user's click (docs/design/redesign/chat.md 2.3, 2.15; plan R29): Branch at
+// once (W3-12), Export with "Show in Explorer", Archive at once with Undo (only the user archives a
+// chat), Unarchive, and Delete after its dialog. Archive asks first while work runs ("Stop and
+// archive?") and lists it. Also the compact dialog (Context's), the goal's Clear and the queue's
+// Take back and Send now. Every method runs on the user's click; the session commands go out as the
+// user's visible message (C4). Nothing here offers another account (C5): a branch runs under the
+// chat's own.
 
 import { SvelteSet } from 'svelte/reactivity';
 import { compactText, GOAL_CLEAR_TEXT } from '$lib/chat/lifecycle';
@@ -26,8 +25,6 @@ export interface ChatActionsDeps {
   chat(id: SessionId): SessionListItem | undefined;
   patchChat(id: SessionId, patch: { archived: boolean }): void;
   removeChat(id: SessionId): void;
-  /** The chat list again (chats a pass archived). */
-  reloadChats(): Promise<void>;
   live(id: SessionId): LiveSession | undefined;
   forgetLive(id: SessionId): void;
   /** Sends a session command as the user's visible message (`sessions.sendText`). */
@@ -46,12 +43,6 @@ export interface ChatActionsDeps {
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
   /** Opens a chat's view. */
   openChat(id: SessionId, projectId: string): void;
-  /** The chat's CLI in a new tab of the terminal panel, named `label` ($lib/chatTerminal). */
-  openTerminal(id: SessionId, stopFirst: boolean, label: string): Promise<Result<null>>;
-  /** Shows the tab of the chat's CLI; false when none runs in this window. */
-  showTerminal(id: SessionId): Promise<boolean>;
-  /** "Archive after", in days (the archive pass's notice says it). */
-  archiveAfterDays(): number;
 }
 
 /** The Delete… dialog: the chat it asks about. */
@@ -69,9 +60,8 @@ export interface CompactPrompt {
   focus: string;
 }
 
-/** "Stop and archive?" or "Stop and open in the terminal?": what would stop. */
+/** "Stop and archive?": what would stop. */
 export interface WorkPrompt {
-  action: 'archive' | 'terminal';
   id: SessionId;
   work: readonly ChatWork[];
   busy: boolean;
@@ -83,15 +73,14 @@ const working = (r: Result<unknown>): boolean => r.status === 'error' && r.error
 export class ChatActionsStore {
   deleting = $state.raw<DeletePrompt | null>(null);
   compacting = $state.raw<CompactPrompt | null>(null);
-  /** The question before an action that stops work. */
+  /** "Stop and archive?" while it is asked. */
   asking = $state.raw<WorkPrompt | null>(null);
-  /** Chats with an archive change, an export, a branch or a terminal on its way (their items wait). */
+  /** Chats with an archive change or an export on its way (their items wait). */
   readonly busy = new SvelteSet<SessionId>();
   /** The chat a branch is made of now (its menu row shows the spinner). */
   branchingId = $state<SessionId | null>(null);
 
   readonly #d: ChatActionsDeps;
-  #unlisten: (() => void) | null = null;
 
   constructor(deps: ChatActionsDeps) {
     this.#d = deps;
@@ -120,9 +109,9 @@ export class ChatActionsStore {
     else this.#d.notify('error', this.#d.t('lifecycle.failed', { message: error.message }));
   }
 
-  /** What an action would stop in a chat (the dialog's list). */
-  #work(id: SessionId, terminal: boolean): ChatWork[] {
-    return chatWork(this.#d.live(id), terminal);
+  /** What archiving would stop in a chat (the dialog's list). */
+  #work(id: SessionId): ChatWork[] {
+    return chatWork(this.#d.live(id));
   }
 
   // ---- Branch ----
@@ -157,39 +146,6 @@ export class ChatActionsStore {
     }
   }
 
-  // ---- Open in terminal ----
-
-  /** Open in terminal: at once, or after "Stop and open in the terminal?" when work runs. */
-  async openTerminal(id: SessionId): Promise<boolean> {
-    if (this.busy.has(id)) return false;
-    if (await this.#d.showTerminal(id)) return true;
-    const work = this.#work(id, false);
-    if (work.length > 0) {
-      this.asking = { action: 'terminal', id, work, busy: false, error: null };
-      return false;
-    }
-    return this.#openTerminal(id, false);
-  }
-
-  /** Show terminal, on the bar of a chat whose CLI runs there. */
-  showTerminal(id: SessionId): Promise<boolean> {
-    return this.#d.showTerminal(id);
-  }
-
-  async #openTerminal(id: SessionId, stop: boolean): Promise<boolean> {
-    this.#mark(id, true);
-    try {
-      const label = this.#d.t('lifecycle.terminal.tab', {
-        agent: this.#d.t('line.agent'),
-        title: this.#title(id),
-      });
-      const r = await this.#d.openTerminal(id, stop, label);
-      return this.#answered(r, id, 'terminal');
-    } finally {
-      this.#mark(id, false);
-    }
-  }
-
   // ---- Archive ----
 
   /**
@@ -198,9 +154,9 @@ export class ChatActionsStore {
    */
   async archive(id: SessionId): Promise<boolean> {
     if (this.busy.has(id)) return false;
-    const work = this.#work(id, true);
+    const work = this.#work(id);
     if (work.length > 0) {
-      this.asking = { action: 'archive', id, work, busy: false, error: null };
+      this.asking = { id, work, busy: false, error: null };
       return false;
     }
     return this.#archive(id, false);
@@ -211,7 +167,7 @@ export class ChatActionsStore {
     try {
       const title = this.#title(id);
       const r = await call(() => this.#d.rt().sessions.archive(id, true, stop));
-      if (!this.#answered(r, id, 'archive')) return false;
+      if (!this.#answered(r, id)) return false;
       const projectId = this.#d.chat(id)?.session.projectId ?? null;
       this.#d.patchChat(id, { archived: true });
       this.#leave(id, projectId);
@@ -252,14 +208,13 @@ export class ChatActionsStore {
   }
 
   /**
-   * The answer to an action that may stop work: done, or the question when the core found work
-   * the window did not know of, or the refusal.
+   * The answer to an archive: done, or the question when the core found work the window did not
+   * know of, or the refusal.
    */
-  #answered(r: Result<null>, id: SessionId, action: WorkPrompt['action']): boolean {
+  #answered(r: Result<null>, id: SessionId): boolean {
     if (r.status === 'ok') return true;
     if (working(r) && this.asking?.id !== id) {
-      const work = this.#work(id, action === 'archive');
-      this.asking = { action, id, work, busy: false, error: null };
+      this.asking = { id, work: this.#work(id), busy: false, error: null };
       return false;
     }
     if (this.asking?.id === id) this.asking = { ...this.asking, busy: false, error: r.error };
@@ -271,56 +226,14 @@ export class ChatActionsStore {
     if (!this.asking?.busy) this.asking = null;
   }
 
-  /** "Stop and archive" or "Stop and open": the work stops, then the action runs. */
+  /** "Stop and archive": the work stops, then the chat is archived. */
   async confirmAsking(): Promise<boolean> {
     const prompt = this.asking;
     if (!prompt || prompt.busy) return false;
     this.asking = { ...prompt, busy: true, error: null };
-    const done =
-      prompt.action === 'archive'
-        ? await this.#archive(prompt.id, true)
-        : await this.#openTerminal(prompt.id, true);
+    const done = await this.#archive(prompt.id, true);
     if (done) this.asking = null;
     return done;
-  }
-
-  // ---- The archive passes ----
-
-  /**
-   * Hears the archive passes (once the runtime is the one the window uses): the list follows, and
-   * the first pass that archived chats not used for "Archive after" says so, with Undo.
-   */
-  listen(): void {
-    this.#unlisten ??= this.#d.rt().sessions.onArchived(({ ids, first }) => {
-      void this.#d.reloadChats();
-      if (!first || ids.length === 0) return;
-      const days = this.#d.archiveAfterDays();
-      const text =
-        ids.length === 1
-          ? this.#d.t('lifecycle.autoArchived.one', { days })
-          : this.#d.t('lifecycle.autoArchived', { count: ids.length, days });
-      this.#d.notify('info', text, {
-        action: { label: this.#d.t('lifecycle.undo'), run: () => void this.#unarchiveAll(ids) },
-        sticky: true,
-      });
-    });
-  }
-
-  stop(): void {
-    this.#unlisten?.();
-    this.#unlisten = null;
-  }
-
-  async #unarchiveAll(ids: readonly SessionId[]): Promise<void> {
-    const r = await call(() => this.#d.rt().sessions.unarchive([...ids]));
-    if (r.status === 'error')
-      this.#d.notify('error', this.#d.t('lifecycle.failed', { message: r.error.message }));
-    await this.#d.reloadChats();
-  }
-
-  /** The chats in the strip, whenever it changes: no pass archives them. */
-  keep(ids: readonly SessionId[]): void {
-    void call(() => this.#d.rt().sessions.keep([...ids]));
   }
 
   // ---- Delete ----

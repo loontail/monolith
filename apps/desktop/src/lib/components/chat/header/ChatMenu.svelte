@@ -1,19 +1,10 @@
 <script lang="ts">
-  // The chat menu (docs/design/redesign/chat.md 2.3): Rename, Branch, Open in terminal, Export,
-  // Archive; of an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now
-  // stays and says why. Branch keeps the menu open with its spinner until the new chat opened.
+  // The chat menu (docs/design/redesign/chat.md 2.3; plan R29): Rename, Branch, Export, Archive; of
+  // an archived chat Rename, Export, Unarchive and Delete…. An item that cannot run now stays and
+  // says why. Branch keeps the menu open with its spinner until the new chat opened.
   import { chatMenu, hasConversation, type ChatMenuId } from '$lib/chat/menu';
   import { IconButton, Menu, type IconComponent } from '$lib/components/ui';
-  import {
-    Archive,
-    ArchiveRestore,
-    Branch,
-    Download,
-    Ellipsis,
-    Pen,
-    Terminal,
-    Trash2,
-  } from '$lib/components/ui/icons';
+  import { Archive, ArchiveRestore, Branch, Download, Ellipsis, Pen, Trash2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { chatActions, sessions } from '$lib/stores';
@@ -32,7 +23,6 @@
   const ICONS: Readonly<Record<ChatMenuId, IconComponent>> = {
     rename: Pen,
     branch: Branch,
-    terminal: Terminal,
     export: Download,
     archive: Archive,
     unarchive: ArchiveRestore,
@@ -49,8 +39,6 @@
       working:
         session !== undefined &&
         (session.working || session.sending || session.pending !== null || session.state === 'starting'),
-      // Today's agent resumes a conversation in its own program.
-      terminalResume: true,
     }),
   );
 
@@ -68,9 +56,6 @@
         break;
       case 'branch':
         void branch(event);
-        break;
-      case 'terminal':
-        void chatActions.openTerminal(id);
         break;
       case 'export':
         void chatActions.exportMarkdown(id);
