@@ -71,45 +71,49 @@ struct Facts {
     located: bool,
 }
 
-/// How long untracked folders stay one entry each after listing their files took too long: at
-/// first, and at most.
-const COARSE_FIRST: Duration = Duration::from_secs(60);
-const COARSE_LONGEST: Duration = Duration::from_secs(30 * 60);
+/// How long something is left out after it took too long: at first, and at most.
+const SLOW_FIRST: Duration = Duration::from_secs(60);
+const SLOW_LONGEST: Duration = Duration::from_secs(30 * 60);
 
-/// Listing every untracked file takes too long here. It is tried again, ever later: a first look
-/// at a cold disk is no measure.
+/// Something takes too long here and is left out. It is tried again, ever later: a first look at a
+/// cold disk, or one on a busy machine, is no measure.
 #[derive(Clone, Default)]
-pub struct Coarse {
+pub struct Slow {
     until: Option<Instant>,
     wait: Duration,
 }
 
-impl Coarse {
+impl Slow {
     pub fn holds(&self, now: Instant) -> bool {
         self.until.is_some_and(|until| now < until)
     }
 
-    /// Listing them was tried.
-    pub fn tried(&mut self, now: Instant, too_long: bool) {
+    /// It was tried. True when it took too long and the try before did too.
+    pub fn tried(&mut self, now: Instant, too_long: bool) -> bool {
         if !too_long {
-            *self = Coarse::default();
-            return;
+            *self = Slow::default();
+            return false;
         }
-        self.wait = (self.wait * 2).clamp(COARSE_FIRST, COARSE_LONGEST);
+        let again = self.until.is_some();
+        self.wait = (self.wait * 2).clamp(SLOW_FIRST, SLOW_LONGEST);
         self.until = Some(now + self.wait);
+        again
     }
 }
 
 /// What reads of this run found out and may use again.
 #[derive(Clone, Default)]
 pub struct Kept {
-    pub coarse: Coarse,
+    /// Listing every untracked file.
+    pub coarse: Slow,
     /// HEAD's message, by its commit.
     pub head_message: Option<(Oid, String)>,
     /// What a detached HEAD is called, by its commit.
     pub label: Option<(Oid, String)>,
-    /// The graph is read as git finds the commits: ordering them took too long.
-    pub plain: bool,
+    /// Ordering the graph.
+    pub plain: Slow,
+    /// The graph's first page came as git finds the commits: so do the others.
+    pub unordered: bool,
     pub brief: Option<RepoBrief>,
 }
 
@@ -986,21 +990,21 @@ mod tests {
     }
 
     #[test]
-    fn folders_of_untracked_files_are_listed_whole_for_a_while_only() {
-        let (start, mut coarse) = (Instant::now(), Coarse::default());
-        assert!(!coarse.holds(start));
-        coarse.tried(start, true);
-        assert!(coarse.holds(start) && !coarse.holds(start + COARSE_FIRST));
+    fn what_took_too_long_is_left_out_for_a_while_only() {
+        let (start, mut slow) = (Instant::now(), Slow::default());
+        assert!(!slow.holds(start));
+        assert!(!slow.tried(start, true), "once is no measure");
+        assert!(slow.holds(start) && !slow.holds(start + SLOW_FIRST));
         // Ever later, up to the longest.
-        coarse.tried(start, true);
-        assert!(coarse.holds(start + COARSE_FIRST) && !coarse.holds(start + COARSE_FIRST * 2));
+        assert!(slow.tried(start, true));
+        assert!(slow.holds(start + SLOW_FIRST) && !slow.holds(start + SLOW_FIRST * 2));
         for _ in 0..40 {
-            coarse.tried(start, true);
+            slow.tried(start, true);
         }
-        assert!(!coarse.holds(start + COARSE_LONGEST));
-        coarse.tried(start, false);
-        assert!(!coarse.holds(start));
-        coarse.tried(start, true);
-        assert!(!coarse.holds(start + COARSE_FIRST));
+        assert!(!slow.holds(start + SLOW_LONGEST));
+        slow.tried(start, false);
+        assert!(!slow.holds(start));
+        assert!(!slow.tried(start, true));
+        assert!(!slow.holds(start + SLOW_FIRST));
     }
 }

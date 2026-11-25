@@ -51,9 +51,10 @@ const MAX_TIPS: usize = 50_000;
 const FIRST_ROWS: usize = 300;
 const ROWS: usize = 2_000;
 /// The first rows of an ordered graph may take this long; then they come as git finds them.
-const ORDER_LIMIT: Duration = Duration::from_secs(1);
-/// A history of this many commits is remembered as one that takes too long to order; a smaller
-/// one was slow this once.
+/// (Under test the machine may be busy with the other tests.)
+const ORDER_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 30 } else { 1 });
+/// A history of this many commits is remembered as one that takes too long to order, when it did
+/// twice; otherwise the machine was busy.
 const HUGE: u32 = 10_000;
 /// Lines around each change when the view does not say.
 const CONTEXT: u32 = 3;
@@ -704,22 +705,37 @@ pub fn graph(
         older.cancel();
     }
     let roots = &o.checkout.roots;
-    // Every page in the order of the first one.
-    let ordered = !lock(&o.entry.kept).plain && options(rt, roots).order != Some(CommitOrder::Plain);
+    let ordered = options(rt, roots).order != Some(CommitOrder::Plain) && {
+        let mut kept = lock(&o.entry.kept);
+        if skip == 0 {
+            kept.unordered = kept.plain.holds(Instant::now());
+        }
+        // Every page in the order of the first one.
+        !kept.unordered
+    };
     let query = |date_order: bool| GraphQuery { tips, skip, limit: limit.min(MAX_GRAPH), date_order };
     let mut chunks = Chunks { send, chunk: GraphChunk::default(), authors: HashMap::new(), sent: false };
     let first = (ordered && skip == 0).then_some(ORDER_LIMIT);
     let read = match o.git.graph(o.dir(), query(ordered), &token, first, &mut |c| chunks.take(c)) {
         Err(GitError::Timeout(_)) if first.is_some() && !chunks.sent && chunks.chunk.rows.is_empty() => {
             // A huge history without a commit-graph file: ordering it takes too long.
-            lock(&o.entry.kept).plain = true;
+            let again = {
+                let mut kept = lock(&o.entry.kept);
+                kept.unordered = true;
+                kept.plain.tried(Instant::now(), true)
+            };
             let read = o.git.graph(o.dir(), query(false), &token, None, &mut |c| chunks.take(c));
-            if read.as_ref().is_ok_and(|r| !r.stopped && r.total >= HUGE) {
+            if again && read.as_ref().is_ok_and(|r| !r.stopped && r.total >= HUGE) {
                 set_options(rt, roots, |options| options.order = Some(CommitOrder::Plain));
             }
             read
         }
-        read => read,
+        read => {
+            if first.is_some() && read.as_ref().is_ok_and(|r| !r.stopped) {
+                lock(&o.entry.kept).plain.tried(Instant::now(), false);
+            }
+            read
+        }
     }
     .map_err(git_error)?;
     if read.stopped {

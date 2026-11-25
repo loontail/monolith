@@ -416,13 +416,15 @@ fn the_graph_is_streamed_in_pages() {
     let gone = vec!["1".repeat(40), f.head()];
     assert_eq!(f.graph(&id, &gone, 0, 100).1.total, 26);
     assert_eq!(f.graph(&id, &[], 0, 100).1.total, 0);
-    // Ordering took too long: every page of this run comes as git finds the commits.
+    // Ordering took too long: for a while every page comes as git finds the commits.
     let o = f.open(&id).unwrap();
-    crate::git::lock(&o.entry.kept).plain = true;
+    crate::git::lock(&o.entry.kept).plain.tried(Instant::now(), true);
     assert!(!f.graph(&id, &tips, 0, 10).1.ordered && !f.graph(&id, &tips, 10, 10).1.ordered);
     assert_eq!(options_of(&f, &id).order, None, "a small history was slow this once");
-    crate::git::lock(&o.entry.kept).plain = false;
-    assert!(f.graph(&id, &tips, 0, 10).1.ordered);
+    // It may be ordered again, from the top: a page goes on as the one before it.
+    crate::git::lock(&o.entry.kept).plain.tried(Instant::now(), false);
+    assert!(!f.graph(&id, &tips, 10, 10).1.ordered);
+    assert!(f.graph(&id, &tips, 0, 10).1.ordered && f.graph(&id, &tips, 10, 10).1.ordered);
     // A huge one is remembered as such.
     set_options(&f.rt, &o.checkout.roots, |o| o.order = Some(CommitOrder::Plain));
     assert!(!f.graph(&id, &tips, 0, 100).1.ordered);
