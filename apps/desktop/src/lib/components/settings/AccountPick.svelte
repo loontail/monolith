@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The account Tools and Permissions are about (context-tools.md 2.7). It only picks.
+  // The account Tools and Permissions are about (context-tools.md 2.7). It only picks. Each account has
+  // the letter of its short name (accounts-settings.md 2.10).
+  import { letter } from '$lib/accounts/names';
   import { AccountAvatar, Select, type Choice } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { initials } from '$lib/identity';
   import { accounts, settingsAccount } from '$lib/stores';
 
   const t = i18n.t;
@@ -11,10 +12,11 @@
   let current = $derived(settingsAccount.current);
 </script>
 
-{#snippet letter(account: Choice)}
+{#snippet mark(account: Choice)}
+  {@const view = accounts.live.find((v) => v.profile.id === account.value)}
   <AccountAvatar
-    letter={initials(account.label)}
-    color={accounts.view(account.value)?.profile.color ?? ''}
+    letter={view ? letter(view, accounts.live) : '?'}
+    color={view?.profile.color ?? ''}
     size={18}
   />
 {/snippet}
@@ -24,7 +26,7 @@
     value={current.profile.id}
     label={t('tools.account')}
     items={choices}
-    mark={letter}
+    {mark}
     onchange={(id) => settingsAccount.pick(id)}
     data-settings-account
   />
