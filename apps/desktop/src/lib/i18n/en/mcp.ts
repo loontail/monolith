@@ -1,6 +1,5 @@
 // English UI strings for MCP servers and registries in the extension library (W4-07): Settings ›
-// Accounts › <account> › Extensions › MCP servers. Registry and server names are data
-// (constraint 6).
+// Tools › MCP servers. Registry and server names are data (constraint 6).
 
 import { area } from './area';
 

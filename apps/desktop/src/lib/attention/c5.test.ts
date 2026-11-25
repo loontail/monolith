@@ -135,7 +135,7 @@ describe('C5: notifications, the Inbox and their settings offer no account (W3-1
     );
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(25);
     const actions =
-      /addAccount|openAdd|signInAgain|startSignIn|setDefaultProfile|setProjectDefault|setRules|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
+      /addAccount|openAdd|signInAgain|startSignIn|ui\.defaultProfile|setProjectDefault|setRules|logout\(|remove\(|\.resolve\(|continueIn|fork/u;
     for (const [path, text] of Object.entries(sources)) expect(text, path).not.toMatch(actions);
   });
 });

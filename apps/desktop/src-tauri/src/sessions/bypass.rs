@@ -10,7 +10,7 @@ use super::*;
 use monolith_adapter_claude::bypass::BYPASS_MODE;
 use monolith_adapter_claude::structured::BypassOptIn;
 
-fn bypass_key(id: &SessionId) -> String {
+pub(super) fn bypass_key(id: &SessionId) -> String {
     format!("chat.bypass.{id}")
 }
 

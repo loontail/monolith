@@ -6,6 +6,8 @@ decision-makers: the lead agent (roadmap L11 and the W3-14 scope, under the user
 
 # Autosave, concurrent agent edits, line endings and decoding errors
 
+> Amended by [ADR 0031](0031-languages-in-settings.md) (AS-4, 2026-11-25): Settings, Save automatically turns autosave off; then nothing saves itself and closing an edited tab asks.
+
 ## Context and Problem Statement
 
 W3-14 lets the user edit files that Claude edits at the same time. Claude's Edit, Write, MultiEdit and NotebookEdit tools write the disk directly, and so can a build, git or another editor. The editor must never overwrite such a change silently, never lose the user's edits, and never change bytes the user did not touch: not the line breaks of a file that mixes CRLF, LF and CR, and not the bytes of a file that did not decode cleanly. Roadmap L11 set autosave on by default, as in Desktop. This ADR records how saving, autosave, outside changes, line endings and decoding errors work.
@@ -33,7 +35,7 @@ On by default: 1 s after the last edit, and at once when the editor loses focus 
 * for a read-only file (view-only, linked, decoding errors, a read-only root; the read-only attribute asks in the banner);
 * after a failed save, until the next edit or an explicit save.
 
-The switch to turn autosave off ships with W4-02's drafts, so an unsaved buffer always has a copy.
+The switch to turn it off is Settings, Editor and terminal, Save automatically (`editor.autosave`; ADR 0031).
 
 ### Outside changes
 

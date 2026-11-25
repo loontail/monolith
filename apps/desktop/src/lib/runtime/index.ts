@@ -38,7 +38,6 @@ export const notConnected: Runtime = {
     setProjectDefault: refuse,
     setRules: refuse,
     setKind: refuse,
-    setFeature: refuse,
   },
   sessions: {
     start: refuse,
@@ -69,7 +68,7 @@ export const notConnected: Runtime = {
     lineage: refuse,
     lineageEvents: refuse,
   },
-  trust: { status: refuse, accept: refuse },
+  trust: { status: refuse, accept: refuse, revoke: refuse },
   interactions: { open: refuse, answer: refuse },
   cli: { status: refuse, runtime: refuse },
   policy: { view: refuse, onChanged: () => () => {} },

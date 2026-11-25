@@ -31,10 +31,12 @@
       list.push({ id: 'database', text: t('warning.runtime.databaseUnavailable'), action: 'logs' });
     else if (codes.has('settingsNotSaved'))
       list.push({ id: 'memory', text: t('warning.settingsNotSaved'), action: null });
-    if (settings.saveError)
+    // The last setting that was not saved, until it is.
+    const reason = [...settings.failed.values()].at(-1);
+    if (reason !== undefined)
       list.push({
-        id: `setting:${settings.saveError.message}`,
-        text: t('warning.saveFailed', { message: settings.saveError.message }),
+        id: `setting:${reason}`,
+        text: t('warning.saveFailed', { message: reason }),
         action: null,
       });
     return list.filter((problem) => !closed.has(problem.id));

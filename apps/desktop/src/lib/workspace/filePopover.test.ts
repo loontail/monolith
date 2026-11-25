@@ -78,7 +78,7 @@ describe('line breaks', () => {
     expect([doc.eolKind, doc.isDirty]).toEqual(['mixed', false]);
     buffer.setEol('lf');
     expect([doc.eolKind, doc.isDirty]).toEqual(['lf', true]);
-    expect(await buffer.save({ explicit: true })).toBe('saved');
+    expect(await buffer.save({ format: true })).toBe('saved');
     expect([state.writes[0]?.text, doc.isDirty]).toEqual(['a\nb\nc\n', false]);
   });
 
@@ -122,7 +122,7 @@ describe('encoding', () => {
     expect(await buffer.saveWith({ encoding: 'windows-1251', bom: false })).toBe('saved');
     expect(doc.meta).toMatchObject({ encoding: 'windows-1251', bom: false });
     buffer.apply({ changes: { from: 0, insert: 'x' }, userEvent: 'input' });
-    await buffer.save({ explicit: true });
+    await buffer.save({ format: true });
     expect(state.writes.map((w) => w.encoding.encoding)).toEqual(['windows-1251', 'windows-1251']);
   });
 

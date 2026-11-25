@@ -6,9 +6,6 @@ import { area } from './area';
 
 // The key prefixes this area owns.
 export const permissions = area(['permissions.'], {
-  'permissions.section': 'Permissions',
-  'permissions.section.body':
-    'The rules a running chat’s Claude Code applies, and where each one comes from. Monolith shows them and never changes them.',
   'permissions.empty': 'The rules this chat’s Claude Code applies show here while it runs.',
   'permissions.notRunning':
     'Claude Code is not running for this chat. The rules show once it runs again, for example after your next message.',

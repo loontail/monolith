@@ -36,6 +36,8 @@ export interface Choice<V extends string = string> {
   detail?: string;
   icon?: IconComponent;
   leading?: Snippet;
+  /** The font its name is written in, where that is what is chosen (`Select`). */
+  font?: string;
   disabled?: boolean;
   /** Why it cannot be picked: it stays reachable and says so. */
   why?: string;
@@ -629,6 +631,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Under the label: a line about all of it. */
+  note?: Snippet;
   /** The label folds the card away. */
   fold?: boolean;
   open?: boolean;

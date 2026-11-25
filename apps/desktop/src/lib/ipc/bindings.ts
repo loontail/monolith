@@ -16,10 +16,11 @@ export const commands = {
 	 *  ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
 	 */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
+	/**  Every whitelisted setting that has a value, in one read at the app's start ([`settings_get`]). */
+	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
-	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-	 *  chat needs you") at once.
+	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
+	 *  from their next start on, the tray and the taskbar count at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
@@ -40,20 +41,62 @@ export const commands = {
 	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
 	/**  Renames a project; the name is trimmed and checked. */
 	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
-	/**
-	 *  Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
-	 *  archived ones included, belong to it.
-	 */
-	projectRemove: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_remove", { id }, options)),
 	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */
 	projectReveal: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_reveal", { id }, options)),
+	/**
+	 *  The project's folders, the folders of its chats and its trust as it is now (the files of the
+	 *  folder are read for it). Nothing is changed.
+	 */
+	projectSettingsGet: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_settings_get", { projectId }, options)),
+	/**  "Add folder" (the folder the user picked): every later launch of the project's chats passes it. */
+	projectFolderAdd: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_folder_add", { projectId, path }, options)),
+	/**  Takes a folder of the project's list away; a chat that runs keeps it until its next start. */
+	projectFolderRemove: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_folder_remove", { projectId, path }, options)),
+	/**
+	 *  "Locate" (the folder the user picked): the project with its chats is there now. Its trust is
+	 *  gone. Refused for the folder of another project (`alreadyProject`) and while a chat runs
+	 *  (`chatsRunning`).
+	 */
+	projectRelocate: (projectId: ProjectId, path: string, options?: InvokeOptions) => typedError<ProjectItem, CommandError_Serialize>(__TAURI_INVOKE("project_relocate", { projectId, path }, options)),
+	/**
+	 *  "Stop trusting": the project's trust goes, with its worktrees' and that of its chats' mods. Its
+	 *  language servers end; a chat that is open finishes, its next start asks.
+	 */
+	projectTrustRevoke: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_revoke", { projectId }, options)),
+	/**
+	 *  Removes a project from Monolith; the folder itself is never touched. With `delete_chats` (the
+	 *  dialog said so) its chats go too, without it they refuse (`hasChats`); while one runs nothing is
+	 *  removed (`chatsRunning`).
+	 */
+	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
+	/**
+	 *  Opens Explorer on the folder of the chats and settings (Settings, About). Only the user looks
+	 *  into it: nothing of it is listed or opened in the app.
+	 */
+	openDataFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_data_folder", undefined, options)),
+	/**
+	 *  Makes the licences' file a read-only root, as a file the user picked is (`ws_pick_file`): the UI
+	 *  opens it as a file tab.
+	 */
+	openLicenses: (options?: InvokeOptions) => typedError<RootInfo, IpcError>(__TAURI_INVOKE("open_licenses", undefined, options)),
 	/**
 	 *  Shows the native folder picker, modal to the calling window. Returns the chosen
 	 *  folder, or null when the user cancels. Nothing is recorded until `project_add`.
 	 */
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
+	/**
+	 *  The programs of Settings, About, in their order. Asked again each time the page opens; it starts
+	 *  nothing but `--version`.
+	 */
+	programsStatus: (options?: InvokeOptions) => typedError<ProgramRow_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("programs_status", undefined, options)),
+	/**
+	 *  Asks the build's feed for the newest version, the user's click on "Check for updates": one
+	 *  request. Refused before any request: `noFeed`, `devCdpActive`. Failed: `offline` (no answer, and
+	 *  why), `badFeed` (an answer that is not a feed's).
+	 */
+	appUpdateCheck: (options?: InvokeOptions) => typedError<UpdateInfo, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
 	/**  Bridge, pseudo console, running sessions and runtime warnings. */
@@ -99,12 +142,6 @@ export const commands = {
 	profileAdoptDefault: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_adopt_default", { label, color }, options)),
 	/**  Renames or recolours a profile. */
 	profileUpdate: (profileId: ProfileId, label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_update", { profileId, label, color }, options)),
-	/**
-	 *  Turns one of the profile's feature switches on or off (the user's click in Settings ›
-	 *  Accounts). "Show Claude's checklist" applies from each chat's next start; running chats
-	 *  keep what they started with. Refused with `profileRemoved` for a removed profile.
-	 */
-	profileSetFeature: (profileId: ProfileId, feature: ProfileFeature, on: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_feature", { profileId, feature, on }, options)),
 	/**
 	 *  Logs the profile out with `claude auth logout` (the user's click). The CLI also
 	 *  removes the profile's MCP logins and plugin secrets; the UI says so first.
@@ -577,7 +614,7 @@ export const commands = {
 	 */
 	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
 	/**
-	 *  Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+	 *  Replaces the folder rules (Settings › AI accounts › Folder rules). Refused with `badPattern`,
 	 *  `duplicatePattern` or `profileRemoved`; nothing is saved then.
 	 */
 	accountRulesSet: (rules: FolderRule_Deserialize[], options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_rules_set", { rules }, options)),
@@ -773,54 +810,28 @@ export const commands = {
 	 */
 	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
 	/**
-	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
-	 *  detection found, the choices. Local only: opening Settings makes no request.
+	 *  The languages: each one's server, where it is and whether it runs. Local only: opening
+	 *  Settings makes no request.
 	 */
 	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
 	/**
-	 *  "Download" / "Reinstall" (a click): downloads the catalog's version from its official
-	 *  source, verifies it and installs it. Progress arrives on `on_progress`.
+	 *  A language's switch (a click). For a server found on this PC the click is the consent to run
+	 *  exactly the program found now.
 	 */
-	lspInstall: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { serverId, onProgress }, options)),
+	lspLanguageSet: (language: string, on: boolean, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_language_set", { language, on }, options)),
 	/**
-	 *  "Install <version>" after a check found a newer version with its publisher's digest (a
-	 *  click). The digests come from that check, never from the webview.
+	 *  Install, Update or repair (a click): downloads the catalog's version of the language's server
+	 *  with what it needs from their official sources, verifies and installs them (Go's server is
+	 *  built by the user's own Go), and switches the language on. Progress arrives on `on_progress`.
 	 */
-	lspInstallUpdate: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install_update", { serverId, onProgress }, options)),
-	/**  "Cancel" during a download (a click). Returns whether an install was running. */
-	lspCancelInstall: (serverId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { serverId }, options)),
+	lspInstall: (language: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { language, onProgress }, options)),
+	/**  "Cancel" during an install (a click). Returns whether one was running. */
+	lspCancelInstall: (language: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { language }, options)),
 	/**
-	 *  "Remove" (a click): stops the server's running instances, then deletes every installed
-	 *  version. Returns the bytes freed.
+	 *  "Remove" (a click): stops the running instances of the language's server, then deletes it, and
+	 *  Monolith's Node.js when nothing else needs it.
 	 */
-	lspRemove: (serverId: string, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { serverId }, options)),
-	/**
-	 *  "Check for updates" (a click): asks each entry's update source (all entries, or
-	 *  `server_ids`). Installing a newer version is a separate click.
-	 */
-	lspCheckUpdates: (serverIds: string[] | null, options?: InvokeOptions) => typedError<UpdateItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("lsp_check_updates", { serverIds }, options)),
-	/**  "Check for language-server updates when Monolith starts" (a click; off by default). */
-	lspSetCheckOnStart: (enabled: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_check_on_start", { enabled }, options)),
-	/**
-	 *  Which server runs for a language (a click): Managed, an Installed path detection found, a
-	 *  Custom `.exe` with arguments, or none.
-	 */
-	lspSetChoice: (language: string, choice: Choice | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_choice", { language, choice }, options)),
-	/**
-	 *  "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
-	 *  the version it printed; `None` returns to Monolith's own Node.js.
-	 */
-	lspUseInstalledNode: (path: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("lsp_use_installed_node", { path }, options)),
-	/**
-	 *  Whether to ask "Install the <language> language server …?" now, with what it would
-	 *  install. Local only.
-	 */
-	lspPrompt: (language: string, options?: InvokeOptions) => typedError<PromptView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt", { language }, options)),
-	/**
-	 *  The user's answer (a click). "Download and use" records the choice; the UI's next call,
-	 *  from the same click, is `lsp_install`. "Never" sticks across restarts.
-	 */
-	lspPromptAnswer: (language: string, answer: PromptAnswer, installedPath: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt_answer", { language, answer, installedPath }, options)),
+	lspRemove: (language: string, options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { language }, options)),
 	/**
 	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
 	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
@@ -1159,6 +1170,10 @@ export type AppInfo_Deserialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
 export type AppInfo_Serialize = {
@@ -1170,6 +1185,10 @@ export type AppInfo_Serialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
+	/**  This build can ask for a newer version (updates.rs). */
+	updateFeed: boolean,
+	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
+	licenses: boolean,
 };
 
 /**  A startup problem shown in the status bar; the UI words it from `code`. */
@@ -1727,6 +1746,13 @@ export type ChangeEntry_Serialize = {
 
 export type ChangeGroup = "conflict" | "staged" | "unstaged";
 
+/**  A folder one chat was granted. */
+export type ChatFolder = {
+	sessionId: SessionId,
+	title: string,
+	path: string,
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -1803,15 +1829,6 @@ export type CheckState =
 /**  The check could not run: the user confirms it before removal. */
 "unknown";
 
-/**  Which server runs for a language. */
-export type Choice = 
-/**  The catalog server Monolith downloaded. */
-{ kind: "managed"; server: string } | 
-/**  A catalog server installed outside Monolith, at a path detection found. */
-{ kind: "installed"; server: string; path: string } | 
-/**  A program and arguments the user entered. */
-{ kind: "custom"; program: string; args: string[] };
-
 /**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
 export type ChoiceView = ChoiceView_Serialize | ChoiceView_Deserialize;
 
@@ -1878,8 +1895,7 @@ export type CliInfo_Deserialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -1901,8 +1917,7 @@ export type CliInfo_Serialize = {
 	overrideActive: boolean,
 	/**
 	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
-	 *  this Claude Code version".
+	 *  (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
 	 */
 	thinkingDisplay: boolean,
 	/**  The Claude Code version this build was verified with. */
@@ -3733,18 +3748,6 @@ export type InstalledPluginView_Serialize = {
 	errors: number,
 };
 
-/**  An installed version, as the UI shows it. */
-export type InstalledView = {
-	version: string,
-	/**  `catalog` or `update`. */
-	origin: string,
-	installedAt: number,
-	diskSize: number,
-	path: string,
-	/**  The publisher checks that passed at install time. */
-	checks: string[],
-};
-
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
 
 export type InteractionAnswer_Deserialize = {
@@ -3866,25 +3869,54 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 
 export type ItemId = string;
 
-/**  One language and its choice. */
+/**  Where a language's server is. */
+export type LanguageState = "notInstalled" | 
+/**  On this PC, not by Monolith. */
+"found" | 
+/**  By Monolith. */
+"installed";
+
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
 
-/**  One language and its choice. */
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView_Deserialize = {
 	id: string,
-	/**  The catalog servers for it, the default first. */
-	servers: string[],
-	choice?: Choice | null,
-	prompt?: PromptAnswer | null,
+	/**  The catalog's id of its server; languages may share one. */
+	server: string,
+	name: string,
+	state: LanguageState,
+	installing: boolean,
+	/**  Its server runs for files of it. */
+	on: boolean,
+	/**  The installed version. */
+	version?: string | null,
+	/**  The catalog's version, where another one is installed. */
+	available?: string | null,
+	found?: Found | null,
+	sizeOnDisk: number,
+	needs?: Need | null,
+	offer: Offer_Deserialize,
 };
 
-/**  One language and its choice. */
+/**  One language: its server, where it is and whether it runs. */
 export type LanguageView_Serialize = {
 	id: string,
-	/**  The catalog servers for it, the default first. */
-	servers: string[],
-	choice: Choice | null,
-	prompt: PromptAnswer | null,
+	/**  The catalog's id of its server; languages may share one. */
+	server: string,
+	name: string,
+	state: LanguageState,
+	installing: boolean,
+	/**  Its server runs for files of it. */
+	on: boolean,
+	/**  The installed version. */
+	version: string | null,
+	/**  The catalog's version, where another one is installed. */
+	available: string | null,
+	found: Found | null,
+	sizeOnDisk: number,
+	needs: Need | null,
+	offer: Offer_Serialize,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -3928,10 +3960,8 @@ export type LaunchPreview_Serialize = {
 export type LaunchSource = 
 /**  Downloaded and verified by Monolith (`lsp\<id>\<version>\`). */
 "managed" | 
-/**  Installed outside Monolith, found by detection, picked by the user. */
-"installed" | 
-/**  A program and arguments the user entered. */
-"custom";
+/**  Found on this PC, switched on by the user. */
+"found";
 
 /**  One change the user asks for (a click). Each becomes exactly one CLI command. */
 export type LibraryAction = LibraryAction_Serialize | LibraryAction_Deserialize;
@@ -4846,6 +4876,14 @@ export type ModelInfo_Serialize = {
 	supportsAutoMode: boolean,
 };
 
+/**  A program a server cannot do without, and where its vendor says how to install it. */
+export type Need = {
+	/**  `go`, `java` or `node`. */
+	program: string,
+	min: string,
+	page: string,
+};
+
 export type NotebookCell = NotebookCell_Serialize | NotebookCell_Deserialize;
 
 export type NotebookCellKind = "markdown" | "code" | "raw";
@@ -4951,6 +4989,43 @@ export type NotifyOutcome = "shown" |
 /**  Windows refused it (logged). */
 "failed";
 
+/**  What an install would bring, shown before it. */
+export type Offer = Offer_Serialize | Offer_Deserialize;
+
+/**  What an install would bring, shown before it. */
+export type Offer_Deserialize = {
+	version: string,
+	/**  SPDX. */
+	licence: string,
+	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	offList: string[],
+	/**  Where it comes from (`the npm registry (basedpyright)`). */
+	source: string,
+	/**  Bytes to download, Node.js included; 0: not known. */
+	size: number,
+	/**  The version of Node.js that comes with it. */
+	node?: string | null,
+	/**  The command that builds it on this computer. */
+	command?: string | null,
+};
+
+/**  What an install would bring, shown before it. */
+export type Offer_Serialize = {
+	version: string,
+	/**  SPDX. */
+	licence: string,
+	/**  Licences of it that Monolith itself does not ship under (brief §12.4). */
+	offList: string[],
+	/**  Where it comes from (`the npm registry (basedpyright)`). */
+	source: string,
+	/**  Bytes to download, Node.js included; 0: not known. */
+	size: number,
+	/**  The version of Node.js that comes with it. */
+	node: string | null,
+	/**  The command that builds it on this computer. */
+	command: string | null,
+};
+
 /**  Whether the user's LibreOffice is there. */
 export type OfficeStatus = {
 	installed: boolean,
@@ -5021,31 +5096,17 @@ export type OptionsSaved_Serialize = {
 	message: string,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview_Deserialize = {
-	platform: string,
-	catalogReviewed: string,
-	servers: ServerView_Deserialize[],
 	languages: LanguageView_Deserialize[],
-	checkOnStart: boolean,
-	lastCheck?: number | null,
-	/**  Bytes the store uses. */
-	diskUse: number,
 };
 
-/**  Everything Settings › Language servers shows. Reading it makes no request. */
+/**  The languages of Settings, Editor and terminal. Reading it makes no request. */
 export type Overview_Serialize = {
-	platform: string,
-	catalogReviewed: string,
-	servers: ServerView_Serialize[],
 	languages: LanguageView_Serialize[],
-	checkOnStart: boolean,
-	lastCheck: number | null,
-	/**  Bytes the store uses. */
-	diskUse: number,
 };
 
 /**  The pane's rectangle in the window, in CSS pixels. */
@@ -5142,8 +5203,8 @@ export type PermissionRules_Serialize = {
 };
 
 /**  Where an install is. */
-export type Phase = "downloading" | "verifying" | "extracting" | 
-/**  `npm ci` from the shipped lockfile. */
+export type Phase = "downloading" | "verifying" | 
+/**  Unpacking, or building with the user's Go. */
 "installing" | "done";
 
 /**  Lines of a diff: numbers of removed lines (old side) and of added lines (new side). */
@@ -5522,41 +5583,6 @@ export type PreviewNoteCode =
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
-/**  A feature switch the user can set per profile ([`profile_set_feature`]). */
-export type ProfileFeature = "checklist";
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures = ProfileFeatures_Serialize | ProfileFeatures_Deserialize;
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Deserialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist?: boolean,
-};
-
-/**
- *  The feature switches of one profile. Each is off until the user turns it on; Monolith
- *  never turns one on by itself.
- */
-export type ProfileFeatures_Serialize = {
-	/**
-	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
-	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
-	 *  It costs some context on every turn; a change applies from each chat's next start.
-	 */
-	checklist: boolean,
-};
-
 /**
  *  A Monolith profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
  *  adopted default login.
@@ -5599,8 +5625,6 @@ export type ProfileView_Deserialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Deserialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Deserialize,
 };
 
 /**  One profile as the UI shows it. */
@@ -5636,8 +5660,6 @@ export type ProfileView_Serialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Serialize,
-	/**  The switches the user turned on for this profile (W3-01c). */
-	features: ProfileFeatures_Serialize,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -5676,7 +5698,41 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type ProgramId = "claude" | "git" | "gh" | "glab";
+
 export type ProgramKind = "hook" | "config";
+
+export type ProgramRow = ProgramRow_Serialize | ProgramRow_Deserialize;
+
+export type ProgramRow_Deserialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version?: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required?: string | null,
+	path?: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+};
+
+export type ProgramRow_Serialize = {
+	id: ProgramId,
+	state: ProgramState,
+	version: string | null,
+	/**  The oldest version Monolith works with, where there is one. */
+	required: string | null,
+	path: string | null,
+	/**  The vendor's page about installing and updating it. */
+	page: string,
+};
+
+export type ProgramState = "ok" | 
+/**  Not found. */
+"missing" | 
+/**  Found, but older than `required`. */
+"old" | 
+/**  Found, but it does not say its version. */
+"silent";
 
 export type Progress = {
 	phase: Phase,
@@ -5703,48 +5759,35 @@ export type ProjectItem = {
 	missing: boolean,
 };
 
-export type Prompt = Prompt_Serialize | Prompt_Deserialize;
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings = ProjectSettings_Serialize | ProjectSettings_Deserialize;
 
-/**  The answer to "Install the <language> language server …?". */
-export type PromptAnswer = 
-/**  "Download and use": the managed server is chosen (the download is its own click). */
-"download" | 
-/**  "Use installed …": an installed server is chosen. */
-"useInstalled" | 
-/**  "Not now": no prompt again; Settings and the editor's passive offer stay. */
-"notNow" | 
-/**  "Never for <language>": no prompt and no offer again. */
-"never";
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings_Deserialize = {
+	/**  The folders every chat of the project gets. */
+	folders: string[],
+	/**  The folders single chats got besides. */
+	chatFolders: ChatFolder[],
+	/**  `None` while the folder is missing: there is nothing to look at. */
+	trust?: TrustSummary_Deserialize | null,
+	missing: boolean,
+};
+
+/**  What the page shows of a project besides its name and folder. */
+export type ProjectSettings_Serialize = {
+	/**  The folders every chat of the project gets. */
+	folders: string[],
+	/**  The folders single chats got besides. */
+	chatFolders: ChatFolder[],
+	/**  `None` while the folder is missing: there is nothing to look at. */
+	trust: TrustSummary_Serialize | null,
+	missing: boolean,
+};
+
+export type Prompt = Prompt_Serialize | Prompt_Deserialize;
 
 /**  A question of this run. */
 export type PromptId = number;
-
-/**  The first-open prompt for one language. */
-export type PromptView = PromptView_Serialize | PromptView_Deserialize;
-
-/**  The first-open prompt for one language. */
-export type PromptView_Deserialize = {
-	language: string,
-	/**  Show the prompt now: no answer yet and no choice made. */
-	ask: boolean,
-	/**  The server the prompt offers (the language's default), with its facts. */
-	server?: ServerView_Deserialize | null,
-	/**  Installs of the language's servers that detection found ("Use installed …"). */
-	found: Found[],
-	answer?: PromptAnswer | null,
-};
-
-/**  The first-open prompt for one language. */
-export type PromptView_Serialize = {
-	language: string,
-	/**  Show the prompt now: no answer yet and no choice made. */
-	ask: boolean,
-	/**  The server the prompt offers (the language's default), with its facts. */
-	server: ServerView_Serialize | null,
-	/**  Installs of the language's servers that detection found ("Use installed …"). */
-	found: Found[],
-	answer: PromptAnswer | null,
-};
 
 export type Prompt_Deserialize = {
 	id: PromptId,
@@ -6629,29 +6672,6 @@ export type RuntimeStatus_Serialize = {
 	warnings: RuntimeWarning_Serialize[],
 };
 
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView = RuntimeView_Serialize | RuntimeView_Deserialize;
-
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView_Deserialize = {
-	id: string,
-	min: string,
-	/**  Monolith can download it (Node.js); Java comes only from the user's install. */
-	downloadable: boolean,
-	/**  What runs it now: `managed`, `installed` or none. */
-	ready?: string | null,
-};
-
-/**  The runtime an entry needs, and whether it is ready. */
-export type RuntimeView_Serialize = {
-	id: string,
-	min: string,
-	/**  Monolith can download it (Node.js); Java comes only from the user's install. */
-	downloadable: boolean,
-	/**  What runs it now: `managed`, `installed` or none. */
-	ready: string | null,
-};
-
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
@@ -6888,7 +6908,7 @@ export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
 
 /**  What the host starts (W4-10's contract). */
 export type ServerLaunch_Deserialize = {
-	/**  The catalog id, or `custom`. */
+	/**  The catalog id. */
 	server: string,
 	name: string,
 	/**  Absolute; started by path, never searched. */
@@ -6902,7 +6922,7 @@ export type ServerLaunch_Deserialize = {
 
 /**  What the host starts (W4-10's contract). */
 export type ServerLaunch_Serialize = {
-	/**  The catalog id, or `custom`. */
+	/**  The catalog id. */
 	server: string,
 	name: string,
 	/**  Absolute; started by path, never searched. */
@@ -6912,85 +6932,6 @@ export type ServerLaunch_Serialize = {
 	envAdditions: ([string, string])[],
 	version: string | null,
 	source: LaunchSource,
-};
-
-/**  One catalog entry with its state. */
-export type ServerView = ServerView_Serialize | ServerView_Deserialize;
-
-/**  One catalog entry with its state. */
-export type ServerView_Deserialize = {
-	id: string,
-	name: string,
-	/**  `server` or `runtime`. */
-	kind: string,
-	languages: string[],
-	version: string,
-	released?: string | null,
-	licence: string,
-	licenceUrl: string,
-	licenceNote?: string | null,
-	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
-	licenceOnList: boolean,
-	/**  Off-list licences of the packages an npm lockfile install brings. */
-	dependencyLicences: string[],
-	homepage: string,
-	/**  `github`, `npm`, `nodejs` or `eclipse`. */
-	sourceKind: string,
-	sourceLabel: string,
-	sourcePage: string,
-	hosts: string[],
-	note?: string | null,
-	/**  Something to download for this platform. */
-	available: boolean,
-	downloadSize: number,
-	/**
-	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
-	 *  `npmRegistry`, `npmLockfile`).
-	 */
-	verification: string[],
-	runtime?: RuntimeView_Deserialize | null,
-	installed?: InstalledView | null,
-	installing: boolean,
-	found: Found[],
-	update?: UpdateStatus_Deserialize | null,
-};
-
-/**  One catalog entry with its state. */
-export type ServerView_Serialize = {
-	id: string,
-	name: string,
-	/**  `server` or `runtime`. */
-	kind: string,
-	languages: string[],
-	version: string,
-	released: string | null,
-	licence: string,
-	licenceUrl: string,
-	licenceNote: string | null,
-	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
-	licenceOnList: boolean,
-	/**  Off-list licences of the packages an npm lockfile install brings. */
-	dependencyLicences: string[],
-	homepage: string,
-	/**  `github`, `npm`, `nodejs` or `eclipse`. */
-	sourceKind: string,
-	sourceLabel: string,
-	sourcePage: string,
-	hosts: string[],
-	note: string | null,
-	/**  Something to download for this platform. */
-	available: boolean,
-	downloadSize: number,
-	/**
-	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
-	 *  `npmRegistry`, `npmLockfile`).
-	 */
-	verification: string[],
-	runtime: RuntimeView_Serialize | null,
-	installed: InstalledView | null,
-	installing: boolean,
-	found: Found[],
-	update: UpdateStatus_Serialize | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -7128,27 +7069,40 @@ export type SettingKey =
  */
 "ui.defaultProfile" | 
 /**
- *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+ *  The mode a new chat starts in (Settings, General, Permissions): "default" (the default, shown
+ *  as Ask first), "acceptEdits", "plan" or "auto". Never bypass: that is asked per chat.
+ */
+"chat.defaultPermission" | 
+/**
+ *  "Thinking summaries": `false` (the default) or `true`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
 "chat.thinkingSummaries" | 
 /**
- *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
- *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
+ *  "Checklist": `true` (the default) or `false`. Chats of every account start with the agent's
+ *  task tools while it is on.
  */
-"chat.showCostEstimate" | 
+"chat.checklist" | 
+/**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
+"chat.archiveAfterDays" | 
+/**  "Pull": "rebase" (the default) or "merge". A branch's own `branch.<name>.rebase` wins. */
+"git.pull" | 
+/**  "Fetch in the background": `false` (the default) or `true`. */
+"git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
 "terminal.defaultShell" | 
+/**  "Save automatically": `true` (the default) or `false`. */
+"editor.autosave" | 
 /**
- *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
- *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
- *  missing from the object is enabled, without format on save.
+ *  "Format on save": `false` (the default) or `true`; a language's server formats a file when
+ *  the user saves it and when the focus leaves it. The switches of the languages themselves are
+ *  the language-server manager's (lsp_manager.rs).
  */
-"editor.languages" | 
+"editor.formatOnSave" | 
 /**
  *  "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
  *  notification when a card opens while the window is not focused, and the number of chats
@@ -7170,14 +7124,7 @@ export type SettingKey =
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
  *  on; Quit is in the tray menu and the palette.
  */
-"window.keepInTray" | 
-/**
- *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
- *  "merge". A branch's own `branch.<name>.rebase` wins.
- */
-"git.pull" | 
-/**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
-"git.backgroundFetch";
+"window.keepInTray";
 
 /**  One extension switch a settings file sets (never `.claude.json`). */
 export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
@@ -7329,22 +7276,36 @@ export type ShellKind =
 "wsl";
 
 /**  A detected shell for the panel's menu and the Terminal settings. */
-export type ShellOption = {
+export type ShellOption = ShellOption_Serialize | ShellOption_Deserialize;
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption_Deserialize = {
 	kind: ShellKind,
 	/**  The absolute program (shown in Settings). */
 	program: string,
+	/**  The Linux distribution WSL starts. */
+	distribution?: string | null,
+};
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption_Serialize = {
+	kind: ShellKind,
+	/**  The absolute program (shown in Settings). */
+	program: string,
+	/**  The Linux distribution WSL starts. */
+	distribution?: string,
 };
 
 export type ShellsView = ShellsView_Serialize | ShellsView_Deserialize;
 
 export type ShellsView_Deserialize = {
-	shells: ShellOption[],
+	shells: ShellOption_Deserialize[],
 	/**  The shell a terminal starts when the user picked none. */
 	default?: ShellKind | null,
 };
 
 export type ShellsView_Serialize = {
-	shells: ShellOption[],
+	shells: ShellOption_Serialize[],
 	/**  The shell a terminal starts when the user picked none. */
 	default: ShellKind | null,
 };
@@ -7861,6 +7822,15 @@ export type TrustScope =
 /**  Outside the project: no Monolith trust can cover its hooks. */
 "outside";
 
+/**  The trust of a project's folder in one word (Settings, Projects). */
+export type TrustState = "trusted" | 
+/**  What the folder runs is not what was trusted. */
+"changed" | "untrusted" | 
+/**  Chats cannot run here whatever is trusted. */
+"blocked" | 
+/**  The folder could not be looked at. */
+"unreadable";
+
 /**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
@@ -7904,6 +7874,20 @@ export type TrustStatus_Serialize = {
 	folder: string,
 };
 
+export type TrustSummary = TrustSummary_Serialize | TrustSummary_Deserialize;
+
+export type TrustSummary_Deserialize = {
+	state: TrustState,
+	/**  What blocks, or why the folder could not be looked at. */
+	reason?: string | null,
+};
+
+export type TrustSummary_Serialize = {
+	state: TrustState,
+	/**  What blocks, or why the folder could not be looked at. */
+	reason: string | null,
+};
+
 export type TurnId = string;
 
 /**  Why Undo or Redo is off. */
@@ -7921,41 +7905,15 @@ export type UndoView = {
 	label: string,
 };
 
-/**  One server's answer from "Check for updates". */
-export type UpdateItem = UpdateItem_Serialize | UpdateItem_Deserialize;
-
-/**  One server's answer from "Check for updates". */
-export type UpdateItem_Deserialize = {
-	server: string,
-	status: UpdateStatus_Deserialize,
+/**  What the feed says is newest. */
+export type UpdateInfo = {
+	current: string,
+	latest: string,
+	/**  `latest` is newer than `current`. */
+	newer: boolean,
+	/**  Where it is downloaded from. */
+	page: string,
 };
-
-/**  One server's answer from "Check for updates". */
-export type UpdateItem_Serialize = {
-	server: string,
-	status: UpdateStatus_Serialize,
-};
-
-/**  A check's answer for one server. */
-export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
-
-/**  A check's answer for one server. */
-export type UpdateStatus_Deserialize = 
-/**  The catalog's version is the newest. */
-{ kind: "upToDate"; version: string } | 
-/**  A newer version; `verifiable` when its publisher's digests let Monolith check it. */
-{ kind: "available"; version: string; verifiable: boolean; reason?: string | null } | 
-/**  The source has no update channel Monolith reads; new versions come with the catalog. */
-{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
-
-/**  A check's answer for one server. */
-export type UpdateStatus_Serialize = 
-/**  The catalog's version is the newest. */
-{ kind: "upToDate"; version: string } | 
-/**  A newer version; `verifiable` when its publisher's digests let Monolith check it. */
-{ kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
-/**  The source has no update channel Monolith reads; new versions come with the catalog. */
-{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
 
 export type Upstream = {
 	/**  `origin/main`. */

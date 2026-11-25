@@ -122,8 +122,8 @@ export const scenes = {
   },
 
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
-  // and a language server for Rust: the live-downloaded rust-analyzer, or fake-lsp as a Custom
-  // server). The first file shows the L16 card; Start runs the server; then diagnostics,
+  // and Rust on in Settings, Editor and terminal: rust-analyzer installed there, or found on this
+  // PC). The first file shows the L16 card; Start runs the server; then diagnostics,
   // hover, completion, go to definition and the Problems panel, each a capture.
   'live-lsp-confirm': async (page) => {
     await openEditorFile(page, 'src/main.rs');
@@ -658,8 +658,8 @@ export const scenes = {
     await typeInComposer(page, 'Hello again after the stop');
     await pause(page, 5000);
   },
-  'live-accounts': async (page) => openSettings(page, 'Accounts'),
-  'live-cli': async (page) => openSettings(page, 'Command line'),
+  'live-accounts': async (page) => openSettings(page, 'AI accounts'),
+  'live-about': async (page) => openSettings(page, 'About'),
 
   // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
   // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
@@ -720,7 +720,7 @@ export const scenes = {
   // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
   // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
   'live-checklist-on': async (page) => {
-    await openSettings(page, 'Accounts');
+    await openSettings(page, 'AI accounts');
     const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
     await toggle.scrollIntoViewIfNeeded();
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();

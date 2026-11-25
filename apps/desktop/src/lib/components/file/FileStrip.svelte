@@ -54,7 +54,7 @@
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ explicit: true });
+    else await buffer?.save({ format: true });
   }
 
   function away(target: 'explorer' | 'default'): void {
@@ -80,11 +80,11 @@
     saveAgain: () => void saveAgain(),
     notNow: () => (doc.askOverwrite = false),
     overwrite: () => void overwrite(),
-    retry: () => void buffer?.save({ explicit: true }),
+    retry: () => void buffer?.save({ format: true }),
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
-    save: () => void buffer?.save({ explicit: true }),
+    save: () => void buffer?.save({ format: true }),
   };
 </script>
 

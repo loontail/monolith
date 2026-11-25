@@ -194,11 +194,26 @@ export class KeymapStore {
       const other = BINDABLE_ACTIONS.find((a) => a.id !== id && this.#keyOf(a) === key);
       if (other) return { conflict: other.id };
     }
-    const key = next ? formatChord(next) : null;
-    const others = Object.fromEntries(Object.entries(this.#overrides).filter(([other]) => other !== id));
-    // Its own default again is no choice.
-    void this.put(key === action.chord ? others : { ...others, [id]: key });
+    void this.put(this.#with(action, next ? formatChord(next) : null));
     return { ok: true };
+  }
+
+  /** Binds an action to a chord another has; that one has none then. False where nothing may have it. */
+  replace(id: BindableId, next: Chord): boolean {
+    const action = BY_ID.get(id);
+    if (!action || problem(next, action.group)) return false;
+    const key = formatChord(next);
+    const other = BINDABLE_ACTIONS.find((a) => a.id !== id && this.#keyOf(a) === key);
+    const others = other ? this.#with(other, null) : this.#overrides;
+    void this.put(this.#with(action, key, others));
+    return true;
+  }
+
+  /** The choices with this action's own. */
+  #with(action: BindableAction, key: string | null, of: Overrides = this.#overrides): Overrides {
+    const others = Object.fromEntries(Object.entries(of).filter(([id]) => id !== action.id));
+    // Its own default again is no choice.
+    return key === action.chord ? others : { ...others, [action.id]: key };
   }
 
   /** The defaults again. */
@@ -206,11 +221,19 @@ export class KeymapStore {
     return this.put({});
   }
 
-  /** Takes these choices (Undo of a reset), stores them and tells the browser's engine. */
+  /**
+   * Takes these choices (Undo of a reset), stores them and tells the browser's engine. What could not
+   * be stored goes back, unless the user chose again meanwhile.
+   */
   async put(overrides: Overrides): Promise<void> {
-    this.#overrides = this.#readable(overrides);
+    const next = this.#readable(overrides);
+    this.#overrides = next;
     this.#deps.hand(this.engineChords());
-    await this.#deps.write({ ...this.#overrides });
+    if (await this.#deps.write({ ...next })) return;
+    const stored = await this.#deps.read().catch(() => null);
+    if (this.#overrides !== next) return;
+    this.#overrides = this.#readable(stored);
+    this.#deps.hand(this.engineChords());
   }
 
   /**

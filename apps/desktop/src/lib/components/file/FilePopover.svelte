@@ -336,7 +336,7 @@
             label={t('file.pop.install')}
             onclick={() => {
               open = false;
-              ui.openSettings('languageServers');
+              ui.openSettings('editor');
             }}
           />
         {/if}

@@ -1,0 +1,42 @@
+# AS-4: Settings, Projects and Editor and terminal (report)
+
+Date: 2026-11-25. Branch `task/as-4` on `main` (b79d66a9) with `task/as-1` (ce9e8d17, not on main yet) merged. Spec: [accounts-settings.md](../design/redesign/accounts-settings.md) 2.7 (without GP-4's cards), 2.8, 6.8, 6.9, package AS-4; plan R12, R17, R20, R22, R27. Contracts: [settings.md](../design/settings.md), [lsp.md](../design/lsp.md), [ADR 0031](../adr/0031-languages-in-settings.md).
+
+## What is built
+
+- **Projects** (`components/settings/projects/`, `stores/projectSettings.svelte.ts`, `project_settings.rs`): the list and the chosen project's page; Rename in place (menu, F2), Open folder, Add folder, Remove; a moved folder with Locate (same id and chats, trust cleared, idle chats ended); the project's folders, which every launch of its chats passes as `--add-dir` (adapter `ProjectFolders`), and the folders one chat was granted; Trust with Review over Settings, where the trust dialog offers Stop trusting (trust, worktrees, chats' mods, the project's language servers and confirmations go; the next start asks). Removal asks, removes the chats with the project when there are any, is refused while one would lose work, and the Git view forgets the project. Slots `PROJECT_CARDS`, `TRUST_ROWS` for GP-4.
+- **Editor and terminal** (`components/settings/editor/`): Save automatically and Format on save (with their effect in the editor), a row per language over the manager (switch, Install with its dialog, Update, Remove, Try again, Needs Go 1.27 or newer, Found: ... from ...), the shell of new terminals by name (WSL with its distribution, "Not found").
+- **Language manager** (`crates/monolith-lsp-manager`): one server per language; Svelte (0.18.6, Svelte 5 by its lockfile) and gopls (0.24.0, `go install` with the user's Go and Monolith's Go environment) added; Pyright, Ruff, Tailwind removed; switches in `state.json` set only by a click; lockfile installs without npm; an installed Node.js used by its file version; update checks, the opt-in, offers outside the catalog, Custom and the first-open prompt removed; old versions pruned. `scripts/update-lsp-catalog.mjs` knows the Go proxy.
+- **Removed** (grep empty): `lsp_prompt*`, `lsp_set_choice`, `lsp_set_check_on_start`, `lsp_use_installed_node`, `lsp_check_updates`, `lsp_install_update`, `updates.rs` of the manager, `editor.languages`, the Languages, Projects and Terminal sections, their hosts, `ServerPrompt*`, `notices/slots.ts`, `lib/lsp/model.ts`, the `lsp.*` strings. No migration (R20).
+- **Fixed on the way:** the tsserver path was never passed (mixed separators); deleting a chat left its bypass and trust keys; rustup's stand-in counted as a found rust-analyzer; `fake-lsp`'s tests still used Custom.
+
+## How it was checked
+
+| What | Result |
+|---|---|
+| `ref:sproj ref-light:sproj ref:sedit ref-light:sedit` beside the pictures (sizes checked) | the same but for GP-4's cards and the deviations below |
+| every scene of `scripts/ui/settings.mjs` after the merge of main: AS-1's and the 60 new `settings-project-*`, `settings-editor-*` (states in both themes, menus, rename, removal, trust, installs, failures, autosave off), every section at 900 x 560, the `ref:` twelve | 116 of 116 |
+| `pages.dom.test.ts` (no install, switch, removal, revocation or folder change without the click on its control), `autosaveSwitch.svelte.dom.test.ts`, store, rows, lsp, sessions tests | pass |
+| `pnpm -C apps/desktop test` | 2010 vitest tests and 92 of the viewers, after the merge |
+| `cargo test -p monolith-desktop --lib`; `-p monolith-lsp-manager -p monolith-store -p monolith-adapter-claude`; `runtime-tests --test structured_cards`; `-p fake-lsp` | 438; 430; 11 (with the `--add-dir` test); 9 passed, 0 failed |
+| `check.ps1 -Fast`; `node --test scripts/*.test.mjs` | 8 passed, 0 failed, 0 skipped; 78 passed |
+| Real network (crate's live test) | svelte-language-server installed from the registry in 8.7 s with the system Node.js 24 |
+| Dev app with fake-claude (1610, 9311, `MONOLITH_HOME` as-4) | a project folder reached the launch (`additional_directories` of fake-claude's init) and was gone from the next launch after its removal in Settings; `project_remove` during a reply: `chatsRunning`; Stop trusting in Settings: the running chat went on without asking, the next new chat asked; removal from the dialog took the project and its 2 chats, the folder stayed; Svelte installed from Settings (system Node.js), started after the L16 card, TypeScript diagnostics in a `.svelte` file |
+
+## Deviations
+
+1. A language's switch lives in the manager's `state.json` (one owner, click only), not in a setting; `editor.languages` is gone.
+2. One server per language: second servers removed rather than marked default. No update check of any kind: Update reinstalls the catalog's pinned version. npm never runs (ADR 0031).
+3. The Svelte server runs untrusted (no project compiler or config): it pushes TypeScript's diagnostics, not the compiler's (needs pull diagnostics in the client, FE-4).
+4. The effects of Save automatically and Format on save (FE-3, FE-4 in the plan) and the removal of the prompt UI (FE-4) are here, since their settings and commands are; the L16 card stays for FE-4.
+5. "Stopped after N crashes" counts real crashes (one automatic restart: 2).
+6. "Running" for removal and Locate is the quit's notion (would lose work); idle processes are ended.
+7. Project folders are roots of the chats only, not of Files.
+8. The WSL distribution name is read from the registry (`platform::wsl_distribution`); a gone shell says "Not found" without a tone (the Select has none).
+9. Merge with main: `git.pull`/`git.backgroundFetch` existed in AS-1 and in GT-1a; one definition kept, GT-1a's test kept.
+
+## Not verified
+
+- gopls installed for real and Go diagnostics: no Go on this PC; a stand-in `go` covers the job in the tests.
+- The Svelte compiler's own diagnostics (deviation 3); the other catalog entries' real layouts.
+- macOS and Linux (typed errors only).
