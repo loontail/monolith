@@ -43,7 +43,7 @@
 
   $effect(() => {
     if (!open) return;
-    const ids = untrack(() => rows.map((view) => view.profile.id));
+    const ids = untrack(() => rows.filter((view) => !view.removed).map((view) => view.profile.id));
     return untrack(() => {
       void limits.refresh(ids);
       return limits.show();

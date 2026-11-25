@@ -117,6 +117,8 @@ function flagged(views: ProfileView[], flags: ReadonlySet<string>, now: number):
   if (flags.has('acc-same') && list[1]) Object.assign(over, { sameAccountAs: [list[1].profile.id] });
   if (flags.has('acc-long'))
     Object.assign(over, { profile: { ...first.profile, label: 'Claude account of the western office' } });
+  if (flags.has('acc-removed'))
+    Object.assign(over, { removed: true, signIn: 'signedOut', loginExpiresAt: null, runningSessions: 0 });
   return [{ ...first, ...over }, ...list.slice(1)];
 }
 
@@ -221,6 +223,7 @@ export const accounts: MockArea = {
     'acc-running': 'two chats of the first account run',
     'acc-same': 'the first two accounts are one sign-in',
     'acc-long': 'the first account has a long name',
+    'acc-removed': 'the first account was removed; its chats stay',
     'acc-loading': 'the accounts are never read',
     'acc-failed': 'the accounts cannot be read',
     'acc-refused': 'signing out and removing are refused',

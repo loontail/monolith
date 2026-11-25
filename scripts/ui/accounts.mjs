@@ -255,6 +255,45 @@ export const scenes = {
     await page.locator('[data-account-chip]').waitFor();
     await pause(page, 400);
   }),
+  // A chat of an account that was removed: said in textMuted at full strength, and the menu opens.
+  ...Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? 'chip-removed' : 'chip-removed-light',
+      mock(`ref,open:done,tabs:git=atlas+chat,acc-removed${look}`, async (page) => {
+        await openChip(page);
+        await expectThat(page, 'the chip is not dimmed', () => {
+          const chip = document.querySelector('[data-account-chip]');
+          return (chip && getComputedStyle(chip).opacity === '1') || 'it is';
+        });
+        await expectThat(page, 'Link an AI account is in reach', () =>
+          [...document.querySelectorAll('[data-overlay="menu"] [role="menuitem"]')].some(
+            (row) => row.textContent?.trim() === 'Link an AI account',
+          ) || 'it is not',
+        );
+      }),
+    ]),
+  ),
+  // An account signs in from its card; the chip and the menu say so, the row with its spinner.
+  ...Object.fromEntries(
+    ['', ',theme:light'].map((look, i) => [
+      i === 0 ? 'chip-signing-in' : 'chip-signing-in-light',
+      mock(`ref,open:working,tabs:git=atlas+chat,settings:aiAccounts,acc-signedout,link-wait${look}`, async (page) => {
+        await page.locator(page_).waitFor();
+        await page.locator('[data-setting-row="sign-in"] button').click();
+        await page.locator('[data-link-state="browser"]').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('[data-settings]').waitFor({ state: 'detached' });
+        await expectThat(page, 'the chip says it', () =>
+          document.querySelector('[data-account-chip] [data-account-note]')?.textContent?.trim() === 'Signing in' ||
+          `it says ${document.querySelector('[data-account-chip]')?.textContent}`,
+        );
+        await openChip(page);
+        await expectThat(page, 'the row has its spinner', () =>
+          document.querySelectorAll('[data-overlay="menu"] [role="menuitemradio"] .spinner').length === 1 || 'it has none',
+        );
+      }),
+    ]),
+  ),
   'chip-menu-signedout': mock('ref,open:working,acc-signedout', openChip),
   'chip-menu-light': mock(`${LIMITED},theme:light`, openChip),
   ...Object.fromEntries(
