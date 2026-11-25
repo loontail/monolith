@@ -150,6 +150,8 @@
   });
   let findInFiles = $derived(!empty && looksIn('files') && layout.projectId !== null);
   let filesGroup = $derived(shownFiles.length > 0 || unread !== null || looking);
+  /** Without a file the group goes last: its rows are never the first choice. */
+  let filesLast = $derived(shownFiles.length === 0);
 
   // ---- Commands and settings ----
 
@@ -331,29 +333,7 @@
         {#if moreChats}{@render more('chats')}{/if}
       </PickList.Group>
     {/if}
-    {#if filesGroup}
-      <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>
-        {#if unread !== null}
-          <PickList.Failed
-            value="retry:files"
-            text={unread}
-            onretry={() => finders.forEach(({ finder }) => finder.retry())}
-          />
-        {/if}
-        {#each shownFiles as file (`${file.row.base}|${file.row.path}`)}
-          <PickList.Item
-            value={`file:${file.row.base}|${file.row.path}`}
-            icon={File}
-            label={file.row.name}
-            match={file.row.match}
-            path={file.place || undefined}
-            onselect={() => openFile(file)}
-          />
-        {/each}
-        {#if scope === 'all' && files.length > shownFiles.length}{@render more('files')}{/if}
-        {#if findInFiles && shownFiles.length > 0}{@render findRow()}{/if}
-      </PickList.Group>
-    {/if}
+    {#if filesGroup && !filesLast}{@render filesRows()}{/if}
     {#if nothing}<PickList.Empty text={nothingText} shown />{/if}
     {#if shownCommandRows.length > 0}
       <PickList.Group label={t('shell.search.commands')} strong>
@@ -389,16 +369,37 @@
         {#if scope === 'all' && settings.length > shownSettings.length}{@render more('settings')}{/if}
       </PickList.Group>
     {/if}
-    <!-- Without a file it is never the first choice. -->
-    {#if findInFiles && shownFiles.length === 0}{@render findRow()}{/if}
+    {#if (filesGroup || findInFiles) && filesLast}{@render filesRows()}{/if}
   </PickList.List>
 </PickList.Root>
 
-{#snippet findRow()}
-  <PickList.Item
-    value="find"
-    icon={FileSearch}
-    label={t('shell.search.findInFiles', { text: plainTitle(text) })}
-    onselect={find}
-  />
+{#snippet filesRows()}
+  <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>
+    {#if unread !== null}
+      <PickList.Failed
+        value="retry:files"
+        text={unread}
+        onretry={() => finders.forEach(({ finder }) => finder.retry())}
+      />
+    {/if}
+    {#each shownFiles as file (`${file.row.base}|${file.row.path}`)}
+      <PickList.Item
+        value={`file:${file.row.base}|${file.row.path}`}
+        icon={File}
+        label={file.row.name}
+        match={file.row.match}
+        path={file.place || undefined}
+        onselect={() => openFile(file)}
+      />
+    {/each}
+    {#if scope === 'all' && files.length > shownFiles.length}{@render more('files')}{/if}
+    {#if findInFiles}
+      <PickList.Item
+        value="find"
+        icon={FileSearch}
+        label={t('shell.search.findInFiles', { text: plainTitle(text) })}
+        onselect={find}
+      />
+    {/if}
+  </PickList.Group>
 {/snippet}

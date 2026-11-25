@@ -188,7 +188,7 @@ describe('its scopes', () => {
 
   it('settings are found by their names; a row opens its page at the row', async () => {
     await open('text size');
-    expect(groups()).toEqual(['Settings']);
+    expect(groups()).toEqual(['Settings', 'Files']);
     expect(text(row('setting:appearance/text-size'))).toContain('Appearance');
     row('setting:appearance/text-size').click();
     await settle();
@@ -342,7 +342,7 @@ describe('files', () => {
 describe('when nothing matches', () => {
   it('says so and offers the files', async () => {
     await open('qqqq');
-    expect(groups()).toEqual([]);
+    expect(groups()).toEqual(['Files']);
     expect(text($('[data-search] [aria-live="polite"]:not(.sr-only)'))).toBe('Nothing matches');
     expect(rows()).toEqual(['find']);
     await press('Escape');
@@ -364,8 +364,9 @@ describe('when nothing matches', () => {
 describe('commands', () => {
   it('run and close it; the keys of the window close it, too', async () => {
     await open('inbox');
-    // What opens with Enter; the text in the files comes after it.
+    // What opens with Enter; the text in the files comes after it, in a group of its own.
     expect([on(), rows().at(-1)]).toEqual(['command:inbox', 'find']);
+    expect(groups()).toEqual(['Commands', 'Files']);
     await press('Enter');
     expect([layout.active.kind, ui.search.open]).toEqual(['inbox', false]);
 
