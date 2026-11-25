@@ -27,7 +27,7 @@
 
   let view = $derived.by((): View | null => {
     if (browser.status && !browser.available) return { id: 'unsupported', text: 'browser.error.unsupported' };
-    if (page.busy) return { id: 'starting', text: 'browser.state.starting' };
+    if (page.busy || page.pending !== null) return { id: 'starting', text: 'browser.state.starting' };
     if (page.error) {
       const guard = page.error.code === 'browserGuard';
       return {

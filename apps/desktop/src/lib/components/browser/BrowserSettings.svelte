@@ -50,6 +50,12 @@
     if (settings) void browser.setSettings({ [id]: !settings[id] });
   }
 
+  async function pickSearch(select: HTMLSelectElement): Promise<void> {
+    const search = select.value as BrowserSettings['search'];
+    // It shows what is stored.
+    if (!(await browser.setSettings({ search }))) select.value = browser.settings?.search ?? 'ask';
+  }
+
   // The sites of one identity, read when it is unfolded.
   let open = $state<string | null>(null);
   let sites = $state.raw<SiteRule[]>([]);
@@ -143,10 +149,7 @@
           class="h-7 shrink-0 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none focus:border-ring"
           aria-labelledby="browser-search-label"
           value={settings.search}
-          onchange={(e) => {
-            const search = e.currentTarget.value as BrowserSettings['search'];
-            void browser.setSettings({ search });
-          }}
+          onchange={(e) => void pickSearch(e.currentTarget)}
         >
           <option value="ask">{t('browser.setting.search.ask')}</option>
           {#each ENGINES as engine (engine.id)}<option value={engine.id}>{engine.label}</option>{/each}

@@ -63,6 +63,8 @@ export class Page {
   readonly target: TabTarget | null;
   /** The address to open again (this run only). */
   last = $state<string | null>(null);
+  /** What was entered and waits: for the settings and the Git profiles, or for a page that opens. */
+  pending = $state<string | null>(null);
   /** Words that wait for a search engine to be picked. */
   search = $state<string | null>(null);
 
@@ -124,6 +126,9 @@ export class BrowserStore {
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
+  /** The pages whose words an engine is being picked for. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  readonly #picking = new Set<string>();
   /** The identity used last in this run. */
   #last: Identity | null = null;
   /** Opens under way: their tab's events may come before their answer. */
@@ -252,14 +257,16 @@ export class BrowserStore {
 
   #openTab(address: string | null, identity: () => Identity): string {
     const id = `browser:${crypto.randomUUID()}`;
+    const entered = address?.trim() ? address : null;
+    this.#create(id, identity(), null).pending = entered;
     void this.ensure().then(() => {
       const page = this.pages.get(id);
       if (!page) return;
       // The Git profiles are known now; a pick of the user's stays.
       if (!page.picked && page.tab === null && !page.busy) page.identity = identity();
-      if (address) void this.go(id, address);
+      // Unless the user entered something else meanwhile, or nothing after all.
+      if (entered !== null && page.pending === entered) void this.go(id, entered);
     });
-    this.#create(id, identity(), null);
     this.#deps.layout.open({ id, kind: 'browser', title: '' }, { keep: true });
     return id;
   }
@@ -332,21 +339,30 @@ export class BrowserStore {
       void this.refreshIdentities();
     }
     if (this.#opening === 0) this.#unclaimed.clear();
+    // Entered while it opened.
+    if (now && !now.target && now.pending !== null) void this.go(now.id, now.pending);
   }
 
-  /** What the user typed in the address bar. */
+  /** What the user entered in the address bar. The last one counts, until the page moves or Esc. */
   async go(id: string, text: string): Promise<void> {
+    if (!text.trim()) return;
+    const entered = this.pages.get(id);
+    if (entered) entered.pending = text;
     // Whose sign-ins it uses and where words go are known first.
     await this.ensure();
     const page = this.pages.get(id);
-    if (!page || page.busy || !text.trim()) return;
-    page.note = null;
-    page.search = null;
+    if (page?.pending !== text) return;
     if (page.target || page.info?.local) {
       // A local page stays a local page: an address opens beside it.
+      page.pending = null;
       this.newTab(text);
       return;
     }
+    // It goes there when it is open.
+    if (page.busy) return;
+    page.pending = null;
+    page.note = null;
+    page.search = null;
     if (this.settings?.search === 'ask' && inputKind(text) === 'search') {
       // Nothing is sent before the user picked an engine.
       page.search = text.trim();
@@ -362,23 +378,44 @@ export class BrowserStore {
     await this.#claim(page, () => browserPort().open(page.identity, text));
   }
 
-  /** The user picks the engine words waited for: it is the one from now on. */
-  async searchWith(id: string, engine: Exclude<SearchEngine, 'ask'>): Promise<void> {
-    if (!(await this.setSettings({ search: engine }))) return;
-    const words = this.pages.get(id)?.search;
-    if (words) await this.go(id, words);
+  /** Whether the page waits for the user to pick an engine for its words. */
+  asksEngine(page: Page): boolean {
+    return page.search !== null && this.settings?.search === 'ask';
   }
 
-  /** The words are not searched for after all. */
-  dropSearch(id: string): void {
+  /** The user picks the engine words waited for: it is the one from now on. */
+  async searchWith(id: string, engine: Exclude<SearchEngine, 'ask'>): Promise<void> {
+    this.#picking.add(id);
+    const stored = await this.setSettings({ search: engine });
+    this.#picking.delete(id);
+    const words = this.pages.get(id)?.search;
+    if (stored && words) await this.go(id, words);
+  }
+
+  /**
+   * An engine was picked: no page asks for one any more. Words on a blank tab stay in its address
+   * bar; over a page's own address they were only the question's.
+   */
+  #engineKnown(): void {
+    for (const page of this.pages.values()) {
+      const blank = page.tab === null && !page.last;
+      if (!blank && !this.#picking.has(page.id)) page.search = null;
+    }
+  }
+
+  /** What was entered goes nowhere after all (Esc, the question is put away). */
+  drop(id: string): void {
     const page = this.pages.get(id);
-    if (page) page.search = null;
+    if (!page) return;
+    page.pending = null;
+    page.search = null;
   }
 
   async history(id: string, action: 'back' | 'forward' | 'reload' | 'stop'): Promise<void> {
     const page = this.pages.get(id);
     if (!page) return;
     page.note = null;
+    if (action !== 'stop') page.search = null;
     if (page.tab === null) {
       if (action === 'reload') this.reopen(id);
       return;
@@ -399,7 +436,10 @@ export class BrowserStore {
     }
   }
 
-  /** Another identity for the tab: its page opens again as that one. */
+  /**
+   * Another identity for the tab: its page opens again as that one, also one that failed or ended
+   * (the pick is the user's). On a blank tab nothing opens.
+   */
   async setIdentity(id: string, identity: Identity): Promise<void> {
     const page = this.pages.get(id);
     if (!page || page.target || page.busy || identityKey(page.identity) === identityKey(identity)) return;
@@ -407,12 +447,14 @@ export class BrowserStore {
     page.identity = identity;
     page.picked = true;
     page.error = null;
+    page.ended = null;
     this.#last = identity;
     const tab = page.tab;
-    if (tab === null) return;
-    this.#detach(page);
-    await this.#end(tab);
-    if (address && this.pages.get(id)) await this.go(id, address);
+    if (tab !== null) {
+      this.#detach(page);
+      await this.#end(tab);
+    }
+    if (address) await this.go(id, address);
   }
 
   /** "Load from the web" for a local page: exactly these hosts (none: offline). */
@@ -443,7 +485,7 @@ export class BrowserStore {
       if (!page) continue;
       this.#remembered.set(tab.id, {
         identity: page.identity,
-        last: page.target ? null : editable(page.info?.url ?? page.last) || null,
+        last: page.target ? null : editable(page.info?.url ?? page.last ?? page.pending) || null,
         target: page.target,
       });
       const engine = page.tab;
@@ -464,11 +506,16 @@ export class BrowserStore {
     page.tab = null;
     page.info = null;
     page.blocked = [];
+    page.search = null;
   }
 
   #update(page: Page, info: TabInfo): void {
     const before = page.info;
-    if (before && (before.url !== info.url || (info.loading && !before.loading))) page.blocked = [];
+    if (before && (before.url !== info.url || (info.loading && !before.loading))) {
+      // The page moved: what was blocked on it, and what was entered over it, is of the last one.
+      page.blocked = [];
+      page.search = null;
+    }
     page.info = info;
     page.identity = info.identity;
     if (!isBlank(info.url)) page.last = info.url;
@@ -626,6 +673,7 @@ export class BrowserStore {
       return false;
     }
     this.status = { ...status, settings };
+    if (settings.search !== 'ask') this.#engineKnown();
     // Whether open pages keep what they started with.
     await this.refreshIdentities();
     return true;

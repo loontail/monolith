@@ -56,6 +56,7 @@ export const browser = area(['browser.'], {
     'Pages run in a browser of their own, apart from Monolith and from your other browsers.',
 
   'browser.search.with': 'Search with',
+  'browser.search.words': '“{words}”',
 
   'browser.ask.camera': '{origin} wants to use your camera.',
   'browser.ask.microphone': '{origin} wants to use your microphone.',

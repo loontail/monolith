@@ -5,7 +5,7 @@ import { LayoutStore } from '$lib/stores/layout.svelte';
 import type { EngineEvent, Identity, TabInfo } from './model';
 import { notConnectedBrowser, useBrowserPort, type BrowserPort, type BrowserSettings } from './port';
 import { noProfiles, type BrowserProfile } from './profiles.svelte';
-import { BrowserStore, SUSPEND_AFTER } from './store.svelte';
+import { BrowserStore, SUSPEND_AFTER, type Page } from './store.svelte';
 
 const work: Identity = { kind: 'git', id: 'work' };
 const home: Identity = { kind: 'git', id: 'home' };
@@ -435,8 +435,8 @@ describe('whose sign-ins a new tab uses', () => {
     known.profiles = both;
     loaded();
     await Promise.all([typed, again]);
-    // One page opens, as the first asked.
-    expect(e.calls).toEqual(['open work example.org']);
+    // One page opens, where the user wanted to go last.
+    expect(e.calls).toEqual(['open work other.example']);
   });
 
   it('are what the user picked meanwhile', async () => {
@@ -482,11 +482,116 @@ describe('whose sign-ins a new tab uses', () => {
     await tick();
     expect(store.page(id)).toMatchObject({ error: gone, identity: work });
     expect(refused.calls).toEqual([]);
+    // The pick is the way out: the page opens at its address as that one.
     const again = engine();
     await store.setIdentity(id, home);
-    store.reopen(id);
-    await tick();
     expect(again.calls).toEqual(['open home https://example.org/']);
+    expect(store.page(id)).toMatchObject({ tab: 1, error: null, ended: null, identity: home });
+  });
+
+  it('open a page that failed or ended again when the user picks another, and no blank tab', async () => {
+    const known: Known = { profiles: both, ofProject: 'work' };
+    const e = engine();
+    const { store } = make(known);
+    const id = store.newTab('example.org');
+    await tick();
+    e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    expect(store.page(id)).toMatchObject({ tab: null, ended: 'browserEnded' });
+    await store.setIdentity(id, home);
+    expect(e.calls.slice(1)).toEqual(['open home https://example.org/']);
+    expect(store.page(id)).toMatchObject({ tab: 2, ended: null });
+    // It could not open: the next pick tries again, at what was entered.
+    const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
+    engine({ open: async () => ({ status: 'error', error }) });
+    const failed = store.newTab('docs.example.org/conpty', work);
+    await tick();
+    expect(store.page(failed)).toMatchObject({ tab: null, error, last: 'docs.example.org/conpty' });
+    const retry = engine();
+    await store.setIdentity(failed, incognito);
+    expect(retry.calls).toEqual(['open private docs.example.org/conpty']);
+    expect(store.page(failed)).toMatchObject({ error: null, identity: incognito });
+    // A blank tab just has another identity.
+    const blank = store.newTab(null, work);
+    await tick();
+    await store.setIdentity(blank, home);
+    expect(retry.calls).toHaveLength(1);
+    expect(store.page(blank)).toMatchObject({ tab: null, identity: home, busy: false, pending: null });
+  });
+});
+
+describe('what is entered in the address bar', () => {
+  /** Profiles that are read when the test says so. */
+  const later = () => {
+    let loaded: () => void = () => {};
+    const load = () => new Promise<void>((done) => (loaded = done));
+    return { load, loaded: () => loaded() };
+  };
+
+  it('stays while the settings and the profiles are read, and then opens', async () => {
+    const e = engine();
+    const { load, loaded } = later();
+    const { store } = make({ load });
+    const id = store.newTab();
+    const typed = store.go(id, ' localhost:3000/issues ');
+    await tick();
+    expect(store.page(id)).toMatchObject({ pending: ' localhost:3000/issues ', busy: false, last: null });
+    // So does a link's address.
+    const link = store.open('https://example.org/a');
+    expect(store.page(link)?.pending).toBe('https://example.org/a');
+    expect(e.calls).toEqual([]);
+    loaded();
+    await typed;
+    await tick();
+    expect(e.calls).toEqual(['open private  localhost:3000/issues ', 'open private https://example.org/a']);
+    expect(store.page(id)).toMatchObject({ pending: null, tab: 1 });
+    expect(store.page(link)).toMatchObject({ pending: null, tab: 2 });
+  });
+
+  it('is what was entered last, nothing after Esc, and nothing for a closed tab', async () => {
+    const e = engine();
+    const { load, loaded } = later();
+    const { store, layout } = make({ load });
+    const [a, b, c, d] = [
+      store.newTab('a.example'),
+      store.newTab('b.example'),
+      store.newTab(),
+      store.newTab(),
+    ];
+    const typed = [store.go(a, 'other.example'), store.go(c, 'c.example'), store.go(d, 'd.example')];
+    store.drop(b);
+    store.drop(c);
+    layout.close(d);
+    loaded();
+    await Promise.all(typed);
+    await tick();
+    expect(e.calls).toEqual(['open private other.example']);
+    for (const id of [b, c]) expect(store.page(id)).toMatchObject({ pending: null, tab: null, busy: false });
+    // A tab that was closed before it opened opens there again.
+    layout.reopen();
+    store.show(layout.set.tabs.find((t) => t.id === d) as TabRef);
+    await tick();
+    expect(e.calls.at(-1)).toBe('open private d.example');
+  });
+
+  it('while a page opens is where it goes next', async () => {
+    let finish: () => void = () => {};
+    const e = engine({
+      open: () =>
+        new Promise((done) => {
+          finish = () => done({ status: 'ok', data: info(7) });
+        }),
+    });
+    const { store } = make();
+    const id = store.newTab('slow.example');
+    await tick();
+    expect(store.page(id)).toMatchObject({ busy: true, pending: null, last: 'slow.example' });
+    await store.go(id, 'a.example');
+    await store.go(id, 'b.example');
+    expect(store.page(id)).toMatchObject({ busy: true, pending: 'b.example' });
+    finish();
+    await tick();
+    expect(e.calls).toEqual(['navigate 7 b.example']);
+    expect(store.page(id)).toMatchObject({ busy: false, pending: null, tab: 7 });
   });
 });
 
@@ -588,7 +693,7 @@ describe('searching', () => {
     await store.go(id, 'rust-lang.org');
     expect(store.page(id)?.search).toBeNull();
     await store.go(id, 'rust');
-    store.dropSearch(id);
+    store.drop(id);
     expect(store.page(id)?.search).toBeNull();
     expect(e.calls.slice(1)).toEqual(['navigate 1 rust-lang.org']);
     expect(e.settings().search).toBe('ask');
@@ -604,6 +709,80 @@ describe('searching', () => {
     await store.go(id, 'two words');
     expect(store.page(id)?.search).toBe('two words');
     expect(e.calls).toEqual([]);
+  });
+
+  it('asks no longer once the page moves: its address is never replaced by words', async () => {
+    const e = engine();
+    const { store } = make({ profiles: [HOME, WORK] });
+    const id = store.newTab('localhost:3000');
+    await tick();
+    const page = () => store.page(id);
+    const at = (url: string, more: Partial<TabInfo> = {}) =>
+      e.emit({ kind: 'tab', tab: info(1, { url, title: 'x', ...more }) });
+    const waits = async () => {
+      await store.go(id, 'accounts.example.com secure sign-in');
+      expect(page() && store.asksEngine(page() as Page)).toBe(true);
+    };
+    at('http://localhost:3000/');
+    await waits();
+    // What changes nothing of where it is leaves it.
+    at('http://localhost:3000/', { title: 'other' });
+    expect(page()?.search).toBe('accounts.example.com secure sign-in');
+    at('https://other.example.org/login');
+    expect(page()).toMatchObject({ search: null, last: 'https://other.example.org/login' });
+    await waits();
+    at('https://other.example.org/login', { loading: true });
+    expect(page()?.search).toBeNull();
+    for (const action of ['back', 'forward', 'reload'] as const) {
+      await waits();
+      await store.history(id, action);
+      expect(page()?.search, action).toBeNull();
+    }
+    // Stopping moves nothing.
+    await waits();
+    await store.history(id, 'stop');
+    expect(page()?.search).not.toBeNull();
+    await waits();
+    await store.setIdentity(id, home);
+    expect(page()).toMatchObject({ search: null, tab: 2 });
+    await waits();
+    e.emit({ kind: 'closed', tab: 2, reason: 'browserEnded' });
+    expect(page()).toMatchObject({ search: null, ended: 'browserEnded' });
+    expect(e.settings().search).toBe('ask');
+  });
+
+  it('asks no longer once an engine is set elsewhere; the words of a blank tab stay', async () => {
+    const e = engine();
+    const { store } = make();
+    const [blank, open, picked] = [store.newTab(), store.newTab('localhost:3000'), store.newTab()];
+    await tick();
+    for (const id of [blank, open, picked]) await store.go(id, 'svelte runes');
+    const asks = (id: string) => store.asksEngine(store.page(id) as Page);
+    expect([asks(blank), asks(open), asks(picked)]).toEqual([true, true, true]);
+    await store.searchWith(picked, 'bing');
+    expect([asks(blank), asks(open), asks(picked)]).toEqual([false, false, false]);
+    expect(e.calls).toEqual(['open private localhost:3000', 'open private svelte runes']);
+    expect(store.page(open)?.search).toBeNull();
+    expect(store.page(blank)).toMatchObject({ search: 'svelte runes', tab: null });
+    // They go there on the user's Enter, as any others.
+    await store.go(blank, 'svelte runes');
+    expect(e.calls.at(-1)).toBe('open private svelte runes');
+    expect(store.page(blank)?.search).toBeNull();
+    // The one that was picked from has its own words, also over a page.
+    await store.setSettings({ search: 'ask' });
+    await store.go(open, 'other words');
+    expect(asks(open)).toBe(true);
+    await store.searchWith(open, 'google');
+    expect(e.calls.at(-1)).toBe('navigate 1 other words');
+    expect(store.page(open)?.search).toBeNull();
+    // Esc while the pick is stored: nothing is sent.
+    await store.setSettings({ search: 'ask' });
+    await store.go(open, 'not these');
+    const before = e.calls.length;
+    const pick = store.searchWith(open, 'bing');
+    store.drop(open);
+    await pick;
+    expect(e.calls).toHaveLength(before);
   });
 
   it('keeps the words when the choice cannot be stored', async () => {

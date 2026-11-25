@@ -9,7 +9,8 @@
 // that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
 // Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
 // profile), `browser-legacy` (kept sign-ins of an earlier version), `browser-stale` (open pages
-// keep an old setting).
+// keep an old setting), `browser-slow` (the Git profiles are read for a while), `browser-refuse`
+// (no choice can be stored).
 
 import {
   identityKey,
@@ -88,6 +89,7 @@ function mockPort(world: MockWorld): BrowserPort {
   const emit = (...events: EngineEvent[]) => later(30, () => listener?.(events, 0));
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
   const kept = new Set(['git:g1']);
+  const full = () => refuse('browserFailed', 'the choice cannot be stored');
   let legacy = flags.has('browser-legacy')
     ? [
         { account: 'mockwork', label: 'Work' },
@@ -379,6 +381,7 @@ function mockPort(world: MockWorld): BrowserPort {
       return ok(open(identity, old.url, { local: true, web: hosts }));
     },
     setSettings: async (value) => {
+      if (flags.has('browser-refuse')) return full();
       settings = value;
       return ok(null);
     },
@@ -433,6 +436,8 @@ export const browserMocks: MockArea = {
     'browser-none': 'no Git profile: only Private',
     'browser-legacy': 'sign-ins an earlier version kept for AI accounts',
     'browser-stale': 'open pages keep a setting that was changed',
+    'browser-slow': 'the Git profiles are read for a while',
+    'browser-refuse': 'no choice can be stored',
     'browser-file': 'an HTML file of the project, offline',
     'browser-web': 'an HTML file with web access',
     'browser-error': 'a page that did not load',
@@ -445,7 +450,7 @@ export const browserMocks: MockArea = {
     useBrowserPort(mockPort(world));
     const flags = world.flags;
     useBrowserProfiles({
-      ensure: async () => {},
+      ensure: () => new Promise((done) => later(flags.has('browser-slow') ? 4000 : 0, done)),
       list: () => (flags.has('browser-none') ? [] : PROFILES),
       ofProject: () => 'g1',
       ofHost: (host) => (host === 'git.example.com' ? 'g2' : null),

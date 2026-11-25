@@ -2842,8 +2842,28 @@ const SCENARIOS = {
     await page.keyboard.press('Control+Shift+KeyB');
     await pause(page, 900);
   }),
-  // Words that are no address: nothing is sent before an engine is picked.
-  'browser-search': mock('demo,open:m1,browser-search', (page) => pause(page, 1600)),
+  // Words that are no address: nothing is sent before an engine is picked. Over a page the bar
+  // keeps the page's own address (writes browser-search-1-page.png).
+  'browser-search': mock('demo,open:m1,browser,browser-search', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: 'Issue tracker' }).click();
+    await pause(page, 500);
+    await page.locator('[data-browser-address]').fill('accounts.example.com secure sign-in');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'browser-search-1-page.png') });
+    await page.getByRole('tab', { name: 'New tab' }).click();
+    await pause(page, 500);
+  }),
+  // What was typed stays while the Git profiles are read.
+  'browser-pending': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('localhost:3000/issues');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),

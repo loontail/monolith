@@ -14,7 +14,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
   import type { Component, Snippet } from 'svelte';
-  import { downloadShare, ENGINES, errorKey, type Prompt } from '$lib/browser/model';
+  import { downloadShare, editable, ENGINES, errorKey, type Prompt } from '$lib/browser/model';
   import type { Answer } from '$lib/browser/port';
   import type { Page } from '$lib/browser/store.svelte';
   import { formatBytes } from '$lib/chat/composer';
@@ -25,6 +25,9 @@
 
   let { page }: { page: Page } = $props();
   const t = i18n.t;
+
+  /** The bar shows the page's own address, so the words that wait are shown here. */
+  let hasAddress = $derived(editable(page.info?.url ?? page.last) !== '');
 
   let asked = $derived(browser.asked(page));
   let prompt = $derived(asked[0] ?? null);
@@ -219,9 +222,18 @@
     {/snippet}
     {@render strip(Info, false, body, actions)}
   </div>
-{:else if page.search !== null}
+{:else if browser.asksEngine(page)}
   <div data-browser-search={page.search} class="contents">
-    {#snippet body()}<p role="status">{t('browser.search.with')}</p>{/snippet}
+    {#snippet body()}
+      <p class="flex min-w-0 items-baseline gap-2" role="status">
+        {#if hasAddress}
+          <span class="min-w-0 truncate text-foreground" data-search-words>
+            {t('browser.search.words', { words: page.search ?? '' })}
+          </span>
+        {/if}
+        <span class="shrink-0">{t('browser.search.with')}</span>
+      </p>
+    {/snippet}
     {#snippet actions()}
       {#each ENGINES as engine (engine.id)}
         <Button
@@ -237,7 +249,7 @@
         type="button"
         class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
         aria-label={t('common.dismiss')}
-        onclick={() => browser.dropSearch(page.id)}
+        onclick={() => browser.drop(page.id)}
       >
         <X class="size-3.5" />
       </button>

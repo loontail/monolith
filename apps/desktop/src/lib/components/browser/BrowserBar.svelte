@@ -14,6 +14,7 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
+  import { untrack } from 'svelte';
   import {
     addressParts,
     editable,
@@ -48,17 +49,20 @@
   let focused = $state(false);
   /** What the user typed and did not submit; it stays until the page moves on. */
   let draft = $state<string | null>(null);
-  let shown = $derived(local ? (page.target?.path ?? '') : (page.search ?? url));
+  /** What was entered and waits; a page's own address is never replaced by it. */
+  let waits = $derived(page.pending ?? page.search ?? '');
+  let shown = $derived(local ? (page.target?.path ?? '') : url || waits);
   $effect(() => {
     void shown;
     draft = null;
   });
   /** The page's address, its site apart from the rest; not while something is typed. */
-  let siteShown = $derived(!focused && draft === null && !local && page.search === null && url !== '');
+  let siteShown = $derived(!focused && draft === null && !local && url !== '');
 
-  // A new tab starts in the address bar.
+  // A new tab starts in the address bar, unless something was entered for it already.
   $effect(() => {
-    if (input && page.tab === null && !page.target && !page.last) input.focus();
+    const blank = page.tab === null && !page.target && !page.last;
+    if (input && blank && untrack(() => !waits)) input.focus();
   });
 
   const MARK: Readonly<Record<Connection, { icon: typeof Lock; label: MessageKey } | null>> = {
@@ -86,6 +90,7 @@
       draft = null;
       focused = false;
       input?.blur();
+      browser.drop(page.id);
     }
   }
 </script>
