@@ -15,7 +15,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ME
 use windows::core::Interface;
 
 use super::com::{self, flag, text, wide};
-use super::{Shared, TabRequest, ask, close_tab, create_tab, load, scope_of, ui, update_tab};
+use super::{
+    Shared, TabRequest, ask, close_tab, create_tab, find, load, menu, scope_of, tab_ready, ui, update_tab, zoom,
+};
 use crate::engine::{Chord, CloseReason, EngineError, EngineEvent, EngineResult, LoadError, Refused, TabId};
 use crate::guard::{self, FilterScope, REFUSED_STATUS};
 use crate::local::{LocalAnswer, LocalSite, MAX_REPORT, not_found, reported_host};
@@ -41,6 +43,7 @@ pub fn configure(
         s.SetAreHostObjectsAllowed(false)?;
         // Dialogs, errors and status belong to the pane's own UI.
         s.SetAreDefaultScriptDialogsEnabled(false)?;
+        // Until what it shows is decided (`menu`).
         s.SetAreDefaultContextMenusEnabled(false)?;
         s.SetIsStatusBarEnabled(false)?;
         s.SetIsBuiltInErrorPageEnabled(false)?;
@@ -171,9 +174,11 @@ pub fn arm(
 ) -> windows::core::Result<()> {
     let ctx = Ctx { id, shared: Arc::downgrade(shared), local: local.cloned(), logged: Rc::default() };
     navigation(&ctx, core)?;
+    documents(&ctx, controller, core)?;
     windows_and_files(&ctx, core)?;
     prompts(&ctx, core)?;
     processes_and_input(&ctx, controller, core)?;
+    menu::arm(&ctx, env, core)?;
     requests(shared, &ctx, env, core)
 }
 
@@ -261,6 +266,9 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
                 }
                 t.crashed &= !ok;
             });
+            if let Some(shared) = c.shared.upgrade() {
+                tab_ready(&shared, c.id);
+            }
             Ok(())
         }));
         core.add_NavigationCompleted(&h, &mut token)?;
@@ -283,6 +291,35 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             Ok(())
         }));
         core.add_DocumentTitleChanged(&h, &mut token)
+    }
+}
+
+/// What each document of the tab begins with: the search of the last one ends, and its window shows,
+/// at its site's zoom.
+fn documents(ctx: &Ctx, controller: &ICoreWebView2Controller, core: &ICoreWebView2) -> windows::core::Result<()> {
+    let mut token = 0i64;
+    // SAFETY: as in `navigation`.
+    unsafe {
+        let c = ctx.clone();
+        let h = ContentLoadingEventHandler::create(Box::new(move |_, _| {
+            if let Some(shared) = c.shared.upgrade() {
+                find::stop(&shared, c.id);
+                c.update(|t| t.document = t.document.wrapping_add(1));
+                zoom::document(&shared, c.id);
+                tab_ready(&shared, c.id);
+            }
+            Ok(())
+        }));
+        core.add_ContentLoading(&h, &mut token)?;
+
+        let c = ctx.clone();
+        let h = ZoomFactorChangedEventHandler::create(Box::new(move |_, _| {
+            if let Some(shared) = c.shared.upgrade() {
+                zoom::by_hand(&shared, c.id);
+            }
+            Ok(())
+        }));
+        controller.add_ZoomFactorChanged(&h, &mut token)
     }
 }
 
@@ -376,6 +413,7 @@ fn new_window(c: &Ctx, a: &ICoreWebView2NewWindowRequestedEventArgs) -> windows:
         let uri = text(|p| a.Uri(p));
         let by_user = flag(|b| a.IsUserInitiated(b));
         let asked = if uri.is_empty() { "about:blank" } else { uri.as_str() };
+        let blank = asked.starts_with("about:blank");
         let verdict = c.check(asked, RequestKind::NewWindow).and_then(|_| {
             let allowed = by_user && c.local.is_none();
             if allowed { Ok(()) } else { Err(BlockReason::NewWindow) }
@@ -401,9 +439,13 @@ fn new_window(c: &Ctx, a: &ICoreWebView2NewWindowRequestedEventArgs) -> windows:
             request,
             Box::new(move |result| {
                 match result {
-                    Ok((_, core)) => {
+                    Ok((info, core)) => {
                         if args.SetNewWindow(&core).is_err() {
                             ctx.refused(Refused::NewWindow, None, &uri);
+                        }
+                        // A blank window loads nothing: its opener writes on it.
+                        if let Some(shared) = ctx.shared.upgrade().filter(|_| blank) {
+                            tab_ready(&shared, info.id);
                         }
                     }
                     Err(e) => {
@@ -587,6 +629,15 @@ fn processes_and_input(
             Ok(())
         }));
         controller.add_GotFocus(&h, &mut token)?;
+
+        let c = ctx.clone();
+        let h = FocusChangedEventHandler::create(Box::new(move |_, _| {
+            if let Some(shared) = c.shared.upgrade() {
+                shared.emit(EngineEvent::Blurred { tab: c.id });
+            }
+            Ok(())
+        }));
+        controller.add_LostFocus(&h, &mut token)?;
 
         let c = ctx.clone();
         let h = MoveFocusRequestedEventHandler::create(Box::new(move |_, args| {

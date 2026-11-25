@@ -45,12 +45,31 @@ export const scenes = {
     await page.locator('[data-browser-menu]').click();
     await pause(page, 300);
   }),
+  // Find in page: the strip under the bar, the matches in the page, and the next one. `Next` from
+  // the keyboard, then nothing found (writes browser-find-1-found.png).
+  'browser-find': mock('demo,open:m1,browser', async (page, { shot }) => {
+    await pause(page, 1600);
+    await page.keyboard.press('Control+KeyF');
+    await page.locator('[data-browser-find-text]').waitFor();
+    await page.keyboard.type('is');
+    await pause(page, 500);
+    await page.keyboard.press('Enter');
+    await pause(page, 400);
+    await shot('browser-find-1-found');
+    await page.keyboard.type(' not there');
+    await pause(page, 500);
+  }),
+  // Larger by the keys; the page alone changes.
+  'browser-zoom': mock('demo,open:m1,browser', async (page) => {
+    await pause(page, 1600);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Control+Equal');
+    await pause(page, 500);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),
   'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
   'browser-guard': mock('demo,open:m1,browser-guard', (page) => pause(page, 1600)),
-
   // An HTML file: offline with the popover open (the page is frozen under it).
   'browser-file': mock('demo,open:m1,browser-file', async (page) => {
     await pause(page, 1600);
@@ -111,7 +130,6 @@ export const scenes = {
     await page.locator('[data-file-row="docs/previews/page.html"]').click();
     await pause(page, 900);
   }),
-
   // 900 × 560: the context panel floats and the pane makes room for it.
   'browser-narrow': mock('demo,open:m1,browser,panel:changes', async (page, { resize }) => {
     await resize(900, 560);

@@ -7,6 +7,7 @@ import {
   addressParts,
   canBeNamed,
   chordEvent,
+  colorScheme,
   downloadShare,
   editable,
   ENGINES,
@@ -25,7 +26,10 @@ import {
   REASON_LABEL,
   REFUSED_LABEL,
   siteOf,
+  staysInPage,
   wantedHosts,
+  ZOOM_STEPS,
+  zoomStep,
   type Blocked,
 } from './model';
 
@@ -177,6 +181,18 @@ describe('keys in a page', () => {
       [key('F12'), 'devTools'],
       [key('ArrowLeft', { altKey: true }), 'back'],
       [key('ArrowRight', { altKey: true }), 'forward'],
+      [key('KeyF', { ctrlKey: true }), 'find'],
+      [key('F3'), 'findNext'],
+      [key('F3', { shiftKey: true }), 'findPrevious'],
+      [key('Equal', { ctrlKey: true, key: '=' }), 'zoomIn'],
+      [key('Equal', { ctrlKey: true, shiftKey: true, key: '+' }), 'zoomIn'],
+      [key('NumpadAdd', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      // A plus of its own, on a German keyboard.
+      [key('BracketRight', { ctrlKey: true, key: '+' }), 'zoomIn'],
+      [key('Minus', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('NumpadSubtract', { ctrlKey: true, key: '-' }), 'zoomOut'],
+      [key('Digit0', { ctrlKey: true, key: '0' }), 'zoomReset'],
+      [key('Numpad0', { ctrlKey: true, key: '0' }), 'zoomReset'],
     ];
     for (const [event, what] of cases) {
       expect(paneKey(event)).toBe(what);
@@ -185,6 +201,65 @@ describe('keys in a page', () => {
     expect(paneKey(key('KeyT', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(paneKey(key('ArrowLeft'))).toBeNull();
     expect(paneKey(key('KeyA', { ctrlKey: true }))).toBeNull();
+    for (const none of [
+      key('KeyF'),
+      key('KeyF', { ctrlKey: true, shiftKey: true }),
+      key('KeyF', { ctrlKey: true, altKey: true }),
+      key('F3', { ctrlKey: true, altKey: true }),
+      key('Equal'),
+      key('Minus', { ctrlKey: true, shiftKey: true, key: '_' }),
+      key('Digit0', { ctrlKey: true, shiftKey: true, key: ')' }),
+      key('F5', { shiftKey: true }),
+      key('ArrowLeft', { altKey: true, shiftKey: true }),
+      key('ArrowLeft', { altKey: true, ctrlKey: true }),
+    ])
+      expect(paneKey(none), JSON.stringify(none)).toBeNull();
+  });
+
+  it('turns the chords a page hands over into the pane keys', () => {
+    const pressed = (key: number, more: Partial<Record<'ctrl' | 'shift' | 'alt', boolean>> = {}) => {
+      const event = chordEvent({ ctrl: false, shift: false, alt: false, ...more, key });
+      expect(event, String(key)).not.toBeNull();
+      return paneKey({ code: '', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...event });
+    };
+    const ctrl = { ctrl: true };
+    for (const [key, more, what] of [
+      [0x46, ctrl, 'find'],
+      [0x72, {}, 'findNext'],
+      [0x72, { shift: true }, 'findPrevious'],
+      [0xbb, ctrl, 'zoomIn'],
+      [0xbb, { ctrl: true, shift: true }, 'zoomIn'],
+      [0x6b, ctrl, 'zoomIn'],
+      [0xbd, ctrl, 'zoomOut'],
+      [0x6d, ctrl, 'zoomOut'],
+      [0x30, ctrl, 'zoomReset'],
+      [0x60, ctrl, 'zoomReset'],
+      [0x4c, ctrl, 'address'],
+      [0x74, {}, 'reload'],
+      [0x25, { alt: true }, 'back'],
+    ] as const)
+      expect(pressed(key, more), `${key} ${JSON.stringify(more)}`).toBe(what);
+  });
+
+  it('leaves the focus in the page for what the page does', () => {
+    for (const stays of ['reload', 'back', 'forward', 'devTools', 'findNext', 'zoomIn', 'zoomReset'] as const)
+      expect(staysInPage(stays), stays).toBe(true);
+    for (const goes of ['address', 'newTab', 'find', null] as const)
+      expect(staysInPage(goes), String(goes)).toBe(false);
+  });
+});
+
+describe('zoom and colours', () => {
+  it('steps through the sizes', () => {
+    const all: number[] = [];
+    for (let at = 25; all.at(-1) !== 500; at = zoomStep(at, 'in')) all.push(at);
+    expect(all).toEqual([...ZOOM_STEPS]);
+    expect([zoomStep(500, 'in'), zoomStep(25, 'out'), zoomStep(333, 'reset')]).toEqual([500, 25, 100]);
+    expect([zoomStep(100, 'out'), zoomStep(121, 'in'), zoomStep(121, 'out')]).toEqual([90, 125, 110]);
+  });
+
+  it('follow the theme, or the system with it', () => {
+    expect((['dark', 'light', 'system'] as const).map(colorScheme)).toEqual(['dark', 'light', 'auto']);
   });
 });
 
