@@ -207,6 +207,23 @@ async function walkPopover(page, opener) {
     () => document.activeElement.closest('[data-overlay="popover"]') !== null,
   );
   expect('Tab stays inside', inside, true);
+
+  // A menu in it: a pick, Esc and a click beside it close the menu alone.
+  const project = page.locator('[data-overlay="popover"] [data-open="project"]');
+  await project.click();
+  await pause(page);
+  expect('a menu in a popover', await layers(page), ['popover', 'menu']);
+  await page.getByRole('menuitemradio', { name: 'billing-api' }).click();
+  await pause(page);
+  expect('layers after a pick', await layers(page), ['popover']);
+  expect('the pick', (await project.innerText()).trim(), 'billing-api');
+  expect('the focus after a pick', await focused(page), 'project');
+  await page.keyboard.press('Enter');
+  await pause(page);
+  expect('the menu by a key', await layers(page), ['popover', 'menu']);
+  await page.keyboard.press('Escape');
+  await pause(page);
+  expect('Esc closes the menu alone', await layers(page), ['popover']);
   await page.keyboard.press('Escape');
   await pause(page);
   expect('layers after Esc', await layers(page), []);

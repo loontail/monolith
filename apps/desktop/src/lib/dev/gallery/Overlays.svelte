@@ -46,6 +46,7 @@
   let zoom = $state(100);
   let wrap = $state(true);
   let query = $state('');
+  let project = $state<string | null>('atlas');
   let step = $state<'root' | 'file'>('file');
   let dialog = $state<'cont' | 'confirm' | 'settle' | 'long' | 'set' | 'over' | 'search' | null>(null);
   let last = $state('');
@@ -191,7 +192,27 @@
         </PickList.Root>
       {:else}
         <Popover.Head title="File" onback={() => (step = 'root')}>
-          {#snippet right()}<Button variant="ghost" size="sm" chevron>atlas</Button>{/snippet}
+          {#snippet right()}
+            <Menu.Root kind="pick">
+              <Menu.Trigger>
+                {#snippet child({ props })}<Button
+                    {...props}
+                    variant="ghost"
+                    size="sm"
+                    chevron
+                    data-open="project"
+                  >
+                    {project}
+                  </Button>{/snippet}
+              </Menu.Trigger>
+              <Menu.Content align="end" label="Project">
+                <Menu.Picks bind:value={project} label="Project">
+                  <Menu.Pick value="atlas" icon={Folder}>atlas</Menu.Pick>
+                  <Menu.Pick value="billing-api" icon={Folder}>billing-api</Menu.Pick>
+                </Menu.Picks>
+              </Menu.Content>
+            </Menu.Root>
+          {/snippet}
         </Popover.Head>
         <PickList.Root bind:value={query} label="Find a file">
           <PickList.Field placeholder="Find a file" />
