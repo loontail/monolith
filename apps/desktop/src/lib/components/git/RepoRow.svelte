@@ -88,7 +88,7 @@
     <div class="group/repo flex h-7 items-center gap-1 pr-1.5 pl-1.5 hover:bg-hover">
       <button
         type="button"
-        class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none"
+        class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left focus-inset"
         aria-expanded={expanded}
         onclick={ontoggle}
       >
@@ -142,7 +142,7 @@
     {#each worktrees as wt (wt.id)}
       <button
         type="button"
-        class="flex h-6 w-full min-w-0 items-center gap-1.5 pr-2 text-left text-caption hover:bg-hover"
+        class="flex h-6 w-full min-w-0 items-center gap-1.5 pr-2 text-left text-caption focus-inset hover:bg-hover"
         style:padding-left={bare ? '10px' : '22px'}
         title={wt.path}
         onclick={() => openRepo(projectId, wt)}

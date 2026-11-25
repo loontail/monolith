@@ -121,7 +121,7 @@
     >
       <button
         type="button"
-        class="flex w-full min-w-0 items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
+        class="flex w-full min-w-0 items-center gap-2 rounded-sm px-2.5 py-1.5 text-left focus-inset hover:bg-hover"
         aria-label={t('activity.running.openChat', { title })}
         title={t('activity.running.openChat', { title })}
         data-running-open

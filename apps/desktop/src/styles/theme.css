@@ -242,6 +242,8 @@
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 1px;
+    /* Room for the ring when the focus scrolls a control into view. */
+    scroll-margin: 4px;
   }
 
   ::selection {

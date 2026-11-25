@@ -8,6 +8,6 @@
 <TabsPrimitive.Content
   bind:ref
   data-slot="tabs-content"
-  class={cn('flex-1 outline-none', className)}
+  class={cn('flex-1 rounded-xs focus-inset', className)}
   {...restProps}
 />

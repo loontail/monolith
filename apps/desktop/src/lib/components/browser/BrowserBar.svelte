@@ -129,7 +129,7 @@
   {/if}
 
   <form
-    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line focus-within:ring-line-strong"
+    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line-strong focus-within:ring-fg"
     onsubmit={submit}
     data-browser-connection={connection}
   >

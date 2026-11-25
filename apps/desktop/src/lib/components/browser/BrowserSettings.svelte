@@ -118,7 +118,7 @@
     aria-checked={on}
     aria-labelledby="browser-{id}-label"
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors',
       on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={run}

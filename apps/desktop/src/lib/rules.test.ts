@@ -239,3 +239,64 @@ describe('names from before the redesign', () => {
     expect(unknown).toEqual([]);
   });
 });
+
+describe('what the styles define', () => {
+  const style = (name: string) => readFileSync(join(src, 'styles', name), 'utf8');
+
+  it('is used: a rule nobody draws is a rule nobody sees broken', () => {
+    const text = sources.map((f) => f.text).join('\n');
+    const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
+    // The lanes and the terminal's sixteen are built from a number. `bg-(--field)` is a use too.
+    expect(
+      [...new Set(tokens)].filter((n) => !/^(?:lane|ansi)-\d+$/.test(n) && !text.includes(`(--${n})`)),
+    ).toEqual([]);
+    const classes = sources
+      .filter((f) => !f.path.startsWith('styles/'))
+      .map((f) => f.text)
+      .join('\n');
+    const utilities = [...style('theme.css').matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
+    expect(utilities.filter((u) => !new RegExp(String.raw`(?<![\w-])${u}(?![\w-])`).test(classes))).toEqual(
+      [],
+    );
+  });
+});
+
+describe('the focus', () => {
+  it('of a control that has no ring is seen on its border, or on the box around its field', () => {
+    // Class lists that take the outline away without a focus style of their own.
+    const bare = components.flatMap(({ path, text }) =>
+      [...text.matchAll(/["'`]([^"'`\n]*(?<![\w:-])outline-(?:none|hidden)(?![\w-])[^"'`\n]*)["'`]/g)]
+        .map((m) => ({ path, classes: m[1] as string }))
+        .filter(({ classes }) => !/(?:focus|focus-visible|focus-within):(?:border|ring|bg)-/.test(classes)),
+    );
+    const left = bare.filter(
+      ({ classes }) =>
+        // What holds the focus as a whole (dialogs, menus, popovers), and rows drawn as picked.
+        !/(?<![\w-])z-(?:dialog|pop)(?![\w-])|select-none/.test(classes) &&
+        // A field that exists only while it has the focus.
+        !/(?<![\w:-])ring-primary(?![\w-])/.test(classes),
+    );
+    // Fields whose box shows it (`focus-within`, `has-[input:focus]`), the one field of a search
+    // dialog, the name box of the file tree and `Textarea` (their border is in the next string) and
+    // two lists that scripts focus.
+    expect([...new Set(left.map((l) => l.path.replace('lib/components/', '')))].sort()).toEqual([
+      'CommandPalette.svelte',
+      'browser/BrowserBar.svelte',
+      'composer/PromptBox.svelte',
+      'extensions/library/CatalogTab.svelte',
+      'extensions/library/mcp/RegistryBrowser.svelte',
+      'git/RepoTab.svelte',
+      'terminal/FindBar.svelte',
+      'ui/Input.svelte',
+      'ui/Textarea.svelte',
+      'workspace/FileTree.svelte',
+      'workspace/QuickOpen.svelte',
+      'workspace/SearchPanel.svelte',
+      'workspace/viewers/PdfViewer.svelte',
+    ]);
+    // The border of a focused field is the text colour, in any of the three forms.
+    expect(
+      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!fg|primary)[a-z][\w-]*/g),
+    ).toEqual([]);
+  });
+});

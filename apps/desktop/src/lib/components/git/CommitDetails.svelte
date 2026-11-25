@@ -150,7 +150,7 @@
             role="option"
             aria-selected={f.path === picked}
             class={cn(
-              'flex h-[22px] w-full min-w-0 items-center gap-1.5 px-3 text-left text-caption',
+              'flex h-[22px] w-full min-w-0 items-center gap-1.5 px-3 text-left text-caption focus-inset',
               f.path === picked ? 'bg-selected' : 'hover:bg-hover',
             )}
             title={f.from ? `${f.from} → ${f.path}` : f.path}

@@ -39,7 +39,7 @@
     aria-describedby="thinking-summaries-hint"
     disabled={!available}
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-50',
       on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={() => void settings.setThinkingSummaries(!settings.thinkingSummaries)}
@@ -66,7 +66,7 @@
     aria-labelledby="cost-estimate-label"
     aria-describedby="cost-estimate-hint"
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors',
       settings.showCostEstimate ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={() => void settings.setShowCostEstimate(!settings.showCostEstimate)}

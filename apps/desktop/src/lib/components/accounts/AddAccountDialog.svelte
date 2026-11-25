@@ -81,7 +81,7 @@
         'fixed top-1/2 left-1/2 z-dialog flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-line-strong surface-card text-fg outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
         wide
           ? 'h-[min(640px,calc(100vh-72px))] w-[min(960px,calc(100vw-48px))]'
-          : 'max-h-[calc(100vh-72px)] w-[min(520px,calc(100vw-48px))]',
+          : 'max-h-[calc(100vh-72px)] w-[min(560px,calc(100vw-48px))]',
       )}
     >
       {#if step.name === 'identity'}
@@ -160,7 +160,7 @@
               {#each ACCOUNT_COLORS as color, i (color)}
                 <label
                   class={cn(
-                    'grid size-8 cursor-default place-items-center rounded-full border-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary',
+                    'grid size-8 cursor-default place-items-center rounded-full border-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary',
                     flow.color === color ? 'border-fg' : 'border-transparent hover:border-line-strong',
                   )}
                   title={t('addAccount.colorN', { n: i + 1 })}
@@ -186,7 +186,7 @@
             </p>
           {/if}
         </div>
-        <footer class="flex justify-end gap-2 border-t border-line px-6 py-3.5">
+        <footer class="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-3.5">
           <Button variant="ghost" onclick={() => flow.cancel()}>{t('common.cancel')}</Button>
           <Button disabled={!!flow.busy || !!flow.labelProblem} onclick={() => void flow.continue()}>
             {#if flow.busy === 'create'}<LoaderCircle class="animate-spin" />{/if}
@@ -249,16 +249,16 @@
             {/if}
           </p>
         </div>
-        <footer class="flex items-center gap-2 border-t border-line px-6 py-3.5">
+        <!-- One line in the usual text; a larger one wraps, the answers on the right. -->
+        <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-3.5">
           <Button
             variant={step.needsConsole ? 'default' : 'ghost'}
             size="sm"
-            class={step.needsConsole ? '' : 'text-muted'}
+            class={cn('mr-auto', !step.needsConsole && 'text-muted')}
             onclick={() => flow.openConsole()}
           >
             <SquareTerminal />{t('signIn.console.open')}
           </Button>
-          <span class="flex-1"></span>
           <Button variant="ghost" onclick={() => flow.cancel()}>{t('common.cancel')}</Button>
           {#if step.ended || flow.error}
             <Button variant="outline" disabled={!!flow.busy} onclick={() => flow.tryAgain()}>
@@ -314,8 +314,8 @@
             </div>
           {/if}
         </div>
-        <footer class="flex items-center gap-2 px-6 pt-3 pb-4">
-          <p class="min-w-0 flex-1 text-label text-muted" role="status">
+        <footer class="flex flex-wrap items-center justify-end gap-2 px-6 pt-3 pb-4">
+          <p class="min-w-40 flex-1 text-label text-muted" role="status">
             {#if step.ended}
               {t('addAccount.signIn.ended')}
             {:else if step.notYet}
@@ -419,7 +419,7 @@
             </p>
           {/if}
         </div>
-        <footer class="flex justify-end gap-2 border-t border-line px-6 py-3.5">
+        <footer class="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-3.5">
           {#if outcome === 'success'}
             <Button onclick={() => flow.finish()}>{t('addAccount.done')}</Button>
           {:else}
