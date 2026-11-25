@@ -11,10 +11,11 @@ import { notConnected, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { PlanWindow, ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { accounts, cli, sessions } from '$lib/stores';
+import { accounts, attention, cli, notices, sessions } from '$lib/stores';
 import { mockView, mockProfile } from '$lib/dev/mocks/accounts';
 import StatusBar from '$lib/components/StatusBar.svelte';
-import NotificationsSection from '$lib/components/settings/NotificationsSection.svelte';
+import NotifyRows from '$lib/components/settings/general/NotifyRows.svelte';
+import WindowRows from '$lib/components/settings/general/WindowRows.svelte';
 import AccountDetails from '$lib/components/statusbar/AccountDetails.svelte';
 import AccountsItem from '$lib/components/statusbar/AccountsItem.svelte';
 import CliItem from '$lib/components/statusbar/CliItem.svelte';
@@ -81,7 +82,7 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
     const bar = show(StatusBar);
     expect(bar).toContain('data-status-bar');
     expect(bar).toContain('data-status-account="mockwork"');
-    expect(bar).toContain('data-status-cli="updated"');
+    expect(bar).toContain('data-status-cli="ok"');
     expect(STATUSBAR_START.map((e) => e.id)).toEqual(['accounts', 'running']);
     expect(STATUSBAR_CONTEXT.map((e) => e.id)).toEqual(['lsp', 'editor']);
     expect(STATUSBAR_END.map((e) => e.id)).toEqual(['policy', 'cli']);
@@ -121,17 +122,36 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
     expect(buttons(markup)).toEqual(['Open Settings › Accounts']);
   });
 
-  it('the CLI note and Settings › Notifications offer nothing of the kind', () => {
-    for (const markup of [show(CliItem), show(NotificationsSection)]) {
+  it('the CLI item and the rows of Settings offer nothing of the kind', () => {
+    for (const markup of [show(CliItem), show(NotifyRows), show(WindowRows)]) {
+      expect(textOf(markup)).not.toBe('');
       expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
       for (const b of buttons(markup)) expect(b).not.toMatch(ACCOUNT_ACTIONS);
     }
   });
 
-  it('no attention string offers or names an account action', () => {
-    const strings = Object.entries(en).filter(([key]) => key.startsWith('attention.'));
-    expect(strings.length).toBeGreaterThan(30);
+  it('no attention, notification or quit string offers or names an account action', () => {
+    const strings = Object.entries(en).filter(([key]) =>
+      ['attention.', 'notify.', 'lifetime.', 'quit.'].some((prefix) => key.startsWith(prefix)),
+    );
+    expect(strings.length).toBeGreaterThan(50);
     for (const [key, text] of strings) expect(text, key).not.toMatch(ACCOUNT_ACTIONS);
+  });
+
+  it("a limit's notice names its own account and the limit, nothing else (AI-4)", () => {
+    notices.items = [];
+    const work = { profileId: 'mockwork', label: 'Work', sessionId: null };
+    attention.onLimitReset({ ...work, window: null, notice: true });
+    attention.onLimitReset({ ...work, window: 'Opus', notice: true });
+    const texts = notices.items.map((n) => n.text);
+    expect(texts).toEqual(['Work: the limit has reset', 'Work: the Opus limit has reset']);
+    for (const text of texts) {
+      expect(text).not.toContain('Personal');
+      expect(text).not.toMatch(ACCOUNT_ACTIONS);
+    }
+    // Windows said it.
+    attention.onLimitReset({ ...work, window: 'Sonnet', notice: false });
+    expect(notices.items).toHaveLength(2);
   });
 
   it('the status bar and attention sources call no account action', () => {
@@ -140,8 +160,11 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
         '/src/lib/components/StatusBar.svelte',
         '/src/lib/components/statusbar/*.{svelte,ts}',
         '/src/lib/components/policy/PolicyBadge.svelte',
-        '/src/lib/components/settings/NotificationsSection.svelte',
+        '/src/lib/components/settings/general/*.svelte',
+        '/src/lib/components/QuitDialog.svelte',
+        '/src/lib/quit/*.ts',
         '/src/lib/stores/attention.svelte.ts',
+        '/src/lib/stores/windowOptions.svelte.ts',
         '/src/lib/attention/model.ts',
       ],
       { query: '?raw', import: 'default', eager: true },

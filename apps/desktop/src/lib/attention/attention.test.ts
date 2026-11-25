@@ -1,9 +1,11 @@
 // W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
-// no text for a notification (the core builds it from ids); the taskbar count is the chats
-// that wait; "finished" is not sent while an agent runs, and is sent while a dev server
-// does; the sign-in warning
-// starts 10 days before `loginExpiresAt` and escalates after the earlier date; a version
-// change shows once. Plus the W3-01b follow-up: after a reload the chats that still run are
+// W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
+// no text for a notification (the core builds it from ids); "finished" is not sent while an agent
+// runs, and is sent while a dev server does; the sign-in warning starts 10 days before
+// `loginExpiresAt` and escalates after the earlier date. AI-4: the core is told how many chats
+// wait, whether something works and what is not saved; it alone decides whether the user is at the
+// window, so a limit's reset is a notice exactly when Windows did not say it; a click without a
+// chat opens the Inbox. Plus the W3-01b follow-up: after a reload the chats that still run are
 // attached, with reads only.
 
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +13,7 @@ import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import type { NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
+import type { LimitReset, NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
 import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
@@ -19,7 +21,7 @@ import { needsYouChats } from './inbox';
 import {
   LOGIN_EARLY_MS,
   LOGIN_WARN_MS,
-  cliNotice,
+  anyWorking,
   headlineWindow,
   loginExpiry,
   warns,
@@ -87,7 +89,9 @@ function world(over: Partial<AttentionDeps> = {}) {
     calls.push(name);
     return ok(null);
   };
-  let activated: ((t: { sessionId: string; requestId: string | null }) => void) | null = null;
+  let activated: ((t: { sessionId: string | null; requestId: string | null }) => void) | null = null;
+  let limitReset: ((r: LimitReset) => void) | null = null;
+  let openInbox: (() => void) | null = null;
   const rt: Runtime = {
     ...notConnected,
     available: true,
@@ -122,15 +126,23 @@ function world(over: Partial<AttentionDeps> = {}) {
           return ok('shown' as const);
         },
       ),
-      badge: vi.fn(async (count: number) => {
-        calls.push(`attention.badge:${count}`);
+      state: vi.fn(async (needsYou: number, working: boolean, unsaved: number) => {
+        calls.push(`attention.state:${needsYou},${working},${unsaved}`);
         return ok(null);
       }),
-      onActivated: (handler) => {
+      onActivated: (handler: NonNullable<typeof activated>) => {
         activated = handler;
         return () => (activated = null);
       },
-    },
+      onLimitReset: (handler: NonNullable<typeof limitReset>) => {
+        limitReset = handler;
+        return () => (limitReset = null);
+      },
+      onOpenInbox: (handler: NonNullable<typeof openInbox>) => {
+        openInbox = handler;
+        return () => (openInbox = null);
+      },
+    } as unknown as Runtime['attention'],
   };
   const store = new SessionsStore(
     () => rt,
@@ -139,31 +151,36 @@ function world(over: Partial<AttentionDeps> = {}) {
   );
   const opened: string[] = [];
   const shown: string[] = [];
-  let focused = false;
+  const inbox: string[] = [];
+  const limitNotices: LimitReset[] = [];
   const deps: AttentionDeps = {
     rt: () => rt,
-    focused: () => focused,
     enabled: () => true,
     agentsRunning: (id) => store.activity.agentsRunning(id),
-    openChat: (id) => opened.push(id),
+    openChat: (id) => id !== 'gone' && opened.push(id) > 0,
     showCard: (id) => shown.push(id),
     nextWaiting: () => null,
-    openInbox: () => opened.push('the Inbox'),
+    openInbox: () => inbox.push('inbox'),
+    limitNotice: (reset) => limitNotices.push(reset),
     ...over,
   };
   const attention = new AttentionStore(deps);
   store.observe(attention);
   const emit = (id: string, ...batch: SessionEvent[]) => handlers.get(id)?.(batch);
   return {
+    rt,
     calls,
     notified,
     store,
     attention,
     opened,
     shown,
+    inbox,
+    limitNotices,
     emit,
-    focus: (on: boolean) => (focused = on),
-    click: (sessionId: string, requestId: string | null) => activated?.({ sessionId, requestId }),
+    click: (sessionId: string | null, requestId: string | null) => activated?.({ sessionId, requestId }),
+    limitReset: (reset: LimitReset) => limitReset?.(reset),
+    trayInbox: () => openInbox?.(),
   };
 }
 
@@ -173,7 +190,7 @@ async function running(w: ReturnType<typeof world>, id: string) {
 }
 
 describe('notifications: needs you and finished (W3-11)', () => {
-  it('a card that opens while the window is not focused notifies once, by ids only', async () => {
+  it('a card that opens notifies once, by ids only', async () => {
     const w = world();
     await running(w, 's1');
     w.emit('s1', status('s1', 'working'), ev('s1', 'interactionOpened', card('s1', 'r1')));
@@ -188,11 +205,26 @@ describe('notifications: needs you and finished (W3-11)', () => {
     }
   });
 
-  it('nothing while the window is focused, while a switch is off, or from a replay', async () => {
-    const w = world();
-    w.focus(true);
-    await running(w, 's1');
-    w.emit('s1', ev('s1', 'interactionOpened', card('s1', 'r1')), turn('s1'), status('s1', 'idle'));
+  it('asks whatever the page thinks of its focus: the core answers for the window', async () => {
+    // A page that starts behind another window holds its focus, and one whose preview frame or
+    // browser pane was clicked has lost it: neither says where the user is.
+    const page = { hasFocus: () => true, visibilityState: 'visible' };
+    vi.stubGlobal('document', page);
+    try {
+      const w = world();
+      await running(w, 's1');
+      for (const focus of [true, false]) {
+        page.hasFocus = () => focus;
+        w.emit('s1', ev('s1', 'interactionOpened', card('s1', `r-${focus}`)));
+      }
+      await Promise.resolve();
+      expect(w.notified.map((n) => n.requestId)).toEqual(['r-true', 'r-false']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('nothing while a switch is off, or from a replay', async () => {
     const off = world({ enabled: () => false });
     await running(off, 's2');
     off.emit('s2', ev('s2', 'interactionOpened', card('s2', 'r2')), turn('s2'), status('s2', 'idle'));
@@ -203,7 +235,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     for (const raw of [ev('s3', 'interactionOpened', card('s3', 'r3')), turn('s3'), status('s3', 'idle')])
       replay.attention.onEvent(session, chatEvent(raw) as ChatEvent);
     await Promise.resolve();
-    expect([...w.notified, ...off.notified, ...replay.notified]).toEqual([]);
+    expect([...off.notified, ...replay.notified]).toEqual([]);
   });
 
   it('"finished" waits while an agent runs, and comes when the last one ends', async () => {
@@ -339,12 +371,22 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
     await Promise.resolve();
     expect(w.opened).toEqual(['s1', 's2']);
     expect(w.shown).toEqual(['r1']);
+    expect(w.inbox).toEqual([]);
+    // Without a chat (a limit's reset, the chat is not known), with one that is gone, and from the
+    // tray: the Inbox.
+    w.click(null, null);
+    w.click('gone', 'r9');
+    w.trayInbox();
+    expect(w.inbox).toHaveLength(3);
+    expect(w.shown).toEqual(['r1']);
     expect(w.calls.slice(before)).toEqual([]);
     expect(w.calls).not.toContain('interactions.answer');
     expect(w.store.get('s1')?.openCards.map((c) => c.status)).toEqual(['open']);
     w.attention.stop();
     w.click('s1', 'r1');
+    w.trayInbox();
     expect(w.opened).toHaveLength(2);
+    expect(w.inbox).toHaveLength(3);
   });
 
   it('the attention sources hold no answer or send path', () => {
@@ -374,8 +416,8 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
   });
 });
 
-describe('the taskbar count', () => {
-  it('is the number of chats that need the user: the rows of the Inbox', async () => {
+describe('what the core is told (W3-11, AI-4)', () => {
+  it('counts the chats that need the user, as the Inbox lists them, not their cards', async () => {
     const w = world();
     await running(w, 's1');
     w.emit(
@@ -393,18 +435,84 @@ describe('the taskbar count', () => {
     expect(needsYouChats(chats, (id) => w.store.get(id)).map((c) => c.session.id)).toEqual(['s2', 's1']);
   });
 
-  it('is 0 while its switch is off; unchanged counts send nothing', async () => {
+  it('something works while a turn or an agent runs; a command or a watcher alone does not', () => {
+    const at = (state: string) => chat('s1', 'p1', { status: { state } as never });
+    const agents = (n: number) => () => n;
+    expect(anyWorking([], agents(1))).toBe(false);
+    expect(anyWorking([at('idle'), at('exited'), at('blocked')] as never, agents(0))).toBe(false);
+    expect(anyWorking([at('idle'), at('working')] as never, agents(0))).toBe(true);
+    expect(anyWorking([at('starting')] as never, agents(0))).toBe(true);
+    expect(anyWorking([at('idle')] as never, agents(1))).toBe(true);
+  });
+
+  it('is told once per change, with whole numbers', async () => {
     const w = world();
-    w.attention.syncBadge(2, true);
-    w.attention.syncBadge(2, true);
-    w.attention.syncBadge(1, true);
-    w.attention.syncBadge(1, false);
+    await running(w, 's1');
+    w.emit(
+      's1',
+      ev('s1', 'interactionOpened', card('s1', 'r1')),
+      ev('s1', 'interactionOpened', card('s1', 'r2')),
+    );
+    const count = () => {
+      const open = w.store.get('s1')?.openCards.length ?? 0;
+      const listed = chat('s1', 'p1', {}, 0, { openInteractions: open });
+      return needsYouChats([listed], (id) => w.store.get(id)).length;
+    };
+    w.attention.sync(count(), false, 0);
+    w.attention.sync(count(), false, 0);
+    // One card answered: the chat still waits, nothing changed.
+    w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r1', optionId: 'allow-once' }));
+    w.attention.sync(count(), false, 0);
+    w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r2', optionId: 'allow-once' }));
+    w.attention.sync(count(), true, 0);
+    w.attention.sync(count(), true, 2);
+    w.attention.sync(-1, true, 2.9);
     await Promise.resolve();
-    expect(w.calls.filter((c) => c.startsWith('attention.badge'))).toEqual([
-      'attention.badge:2',
-      'attention.badge:1',
-      'attention.badge:0',
+    expect(w.calls.filter((c) => c.startsWith('attention.state'))).toEqual([
+      'attention.state:1,false,0',
+      'attention.state:0,true,0',
+      'attention.state:0,true,2',
     ]);
+  });
+
+  it('is told again when the core did not hear it', async () => {
+    const w = world();
+    const state = vi.mocked(w.rt.attention.state);
+    state.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'platform', code: null, message: 'no window' },
+    });
+    const settled = () => new Promise((r) => setTimeout(r));
+    for (let i = 0; i < 3; i++) {
+      w.attention.sync(1, false, 0);
+      await settled();
+    }
+    expect(state.mock.calls).toEqual([
+      [1, false, 0],
+      [1, false, 0],
+    ]);
+  });
+});
+
+describe('a limit that has reset (AI-4, C5)', () => {
+  const reset: LimitReset = {
+    profileId: 'work1234',
+    label: 'Claude Work',
+    window: null,
+    sessionId: 's1',
+    notice: false,
+  };
+
+  it('is a notice exactly when the core says that Windows did not say it', () => {
+    // The page's own focus, its visibility and its copy of the switch play no part.
+    const w = world({ enabled: () => false });
+    w.attention.listen();
+    w.limitReset(reset);
+    expect(w.limitNotices).toEqual([]);
+    w.limitReset({ ...reset, window: 'Opus', notice: true });
+    expect(w.limitNotices).toEqual([{ ...reset, window: 'Opus', notice: true }]);
+    expect(w.calls).toEqual([]);
+    expect([...w.opened, ...w.inbox]).toEqual([]);
   });
 });
 
@@ -422,7 +530,12 @@ describe('the next chat that needs you (Ctrl+J)', () => {
     expect(w.shown).toEqual(['r1']);
     next = null;
     w.attention.openNext();
-    expect(w.opened.at(-1)).toBe('the Inbox');
+    expect(w.inbox).toEqual(['inbox']);
+    // The chat is gone meanwhile: the Inbox, as for a notification of one.
+    next = { id: 'gone', requestId: 'r9' };
+    w.attention.openNext();
+    expect(w.inbox).toEqual(['inbox', 'inbox']);
+    expect(w.shown).toEqual(['r1']);
     expect(w.calls).toEqual([]);
   });
 });
@@ -469,22 +582,7 @@ describe('sign-in expiry (B2 CLN-13)', () => {
   });
 });
 
-describe('"Claude Code updated: re-verify" (W2-04)', () => {
-  const info = (version: string | null) => ({ version, verifiedVersion: '2.1.331' });
-
-  it('shows for a version newer than the verified one, once per version', () => {
-    expect(cliNotice(info('2.1.331'), null)).toBeNull();
-    expect(cliNotice(info(null), null)).toBeNull();
-    expect(cliNotice(info('2.1.400'), null)).toEqual({ version: '2.1.400', verified: '2.1.331' });
-    // Dismissed for 2.1.400: gone; the next version shows again.
-    expect(cliNotice(info('2.1.400'), '2.1.400')).toBeNull();
-    expect(cliNotice(info('2.1.401'), '2.1.400')).toEqual({ version: '2.1.401', verified: '2.1.331' });
-    // F1: a user still on 2.1.330 (the gate admits it) sees no note: nothing updated.
-    expect(cliNotice(info('2.1.330'), null)).toBeNull();
-    expect(cliNotice(info('2.2.0'), null)).not.toBeNull();
-    expect(cliNotice(info('2.1.332-beta'), null)).not.toBeNull();
-  });
-
+describe('the CLI version (W2-04)', () => {
   it("a chat's live cliVersionChanged reads the CLI facts again", async () => {
     const changed = vi.fn();
     const w = world({ cliChanged: changed });

@@ -11,11 +11,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  Version, build and data-root facts plus startup warnings. */
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo_Serialize, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
-	/**  The stored value of a whitelisted setting, or null when unset (the UI has defaults). */
+	/**
+	 *  The stored value of a whitelisted setting. Unset, a switch reads as its default
+	 *  ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
+	 */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on.
+	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
+	 *  chat needs you") at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
@@ -328,12 +332,14 @@ export const commands = {
 	 */
 	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId, worktreeId }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
-	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
-	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
-	 *  open, nothing is sent).
+	 *  The answer to `quit-requested`. `quit` ends every running chat (a running turn is interrupted,
+	 *  every stdin closes at once, the job objects end what is left after [`EXIT_GRACE`] in total) and
+	 *  the app, unless a chat that is not in `stop` works by now: then nothing ends and the result says
+	 *  what to ask about. `cancel` and `asking` end nothing and send nothing.
 	 */
-	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+	appQuit: (request: number, answer: QuitAnswer, options?: InvokeOptions) => typedError<QuitOutcome, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { request, answer }, options)),
+	/**  "Quit Monolith" of the command palette: as Quit in the tray menu. */
+	appQuitRequest: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit_request", undefined, options)),
 	/**
 	 *  The managed policy that applies to a profile, and to a project folder when
 	 *  `project_id` is given: each key with its source and what it turns off, whether managed
@@ -769,6 +775,11 @@ export const commands = {
 	/**  Every shell the core runs (to re-attach after a UI reload). */
 	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
 	/**
+	 *  The view of a shell has taken in `bytes` of its output: more may come (flow control). Nothing
+	 *  reaches the shell.
+	 */
+	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
+	/**
 	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
@@ -843,16 +854,24 @@ export const commands = {
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 	/**
 	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
-	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  Shown only with the kind's switch on and while the main window is not in front; the
 	 *  text names only the chat and the tool (module docs). A read of the store; nothing
 	 *  reaches a CLI.
 	 */
 	attentionNotify: (kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null, options?: InvokeOptions) => typedError<NotifyOutcome, CommandError_Serialize>(__TAURI_INVOKE("attention_notify", { kind, sessionId, requestId }, options)),
 	/**
-	 *  The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
-	 *  "Count on the taskbar button" is off. Nothing else changes.
+	 *  What the UI sees: how many chats wait for the user, whether something works, how many files
+	 *  are not saved. It draws the taskbar count and the tray icon, and a quit asks about it.
 	 */
-	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
+	attentionState: (needsYou: number, working: boolean, unsaved: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_state", { needsYou, working, unsaved }, options)),
+	/**  Whether Windows shows this app's notifications (Settings says why none come). */
+	attentionStatus: (options?: InvokeOptions) => typedError<AttentionStatus, CommandError_Serialize>(__TAURI_INVOKE("attention_status", undefined, options)),
+	/**  Opens a page of Windows' Settings app (a fixed address), on the user's click. */
+	openWindowsSettings: (page: SettingsPage, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_windows_settings", { page }, options)),
+	/**  Whether Windows opens Monolith at sign-in. Error `unsupported` on other systems. */
+	autostartGet: (options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_get", undefined, options)),
+	/**  The user's switch: writes or removes the entry, and returns what the system has then. */
+	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_set", { on }, options)),
 	/**  The repositories of a project's folder with their status (reads only; no network). */
 	gitRepos: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project }, options)),
 	/**  One listed repository's status (branch, ahead/behind from local refs, changed files). */
@@ -969,6 +988,8 @@ export const commands = {
 export const events = {
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
+	limitReset: makeEvent<LimitReset_Serialize, LimitReset_Deserialize>("limit-reset"),
+	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -1262,26 +1283,58 @@ runs: boolean };
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated = AttentionActivated_Serialize | AttentionActivated_Deserialize;
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated_Deserialize = {
-	sessionId: SessionId,
+	sessionId?: SessionId | null,
 	requestId?: RequestId | null,
 };
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated_Serialize = {
-	sessionId: SessionId,
+	sessionId: SessionId | null,
 	requestId: RequestId | null,
+};
+
+/**  Answer of [`attention_status`]. */
+export type AttentionStatus = {
+	notifications: NotificationsState,
+};
+
+/**  Why an entry that is there does not start the app. */
+export type AutostartBlock = 
+/**  Windows' own switch is off (Task Manager, Settings › Startup apps). */
+"windows";
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView = AutostartView_Serialize | AutostartView_Deserialize;
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView_Deserialize = {
+	/**  Windows starts this executable. */
+	on: boolean,
+	/**  The entry is there, but Windows does not start it. */
+	blocked?: AutostartBlock | null,
+};
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView_Serialize = {
+	/**  Windows starts this executable. */
+	on: boolean,
+	/**  The entry is there, but Windows does not start it. */
+	blocked: AutostartBlock | null,
 };
 
 /**  What `session_background` moved. */
@@ -1472,6 +1525,28 @@ export type BuildInfo_Serialize = {
 	tauriVersion: string,
 	/**  The WebView2 runtime version, when it can be read. */
 	webviewVersion: string | null,
+};
+
+/**  What a chat would lose, the strongest first. */
+export type Busy = 
+/**  A card waits for the user. */
+"card" | 
+/**  A turn runs, or the process for one starts. */
+"turn" | 
+/**  A background command, agent or workflow runs. */
+"background" | 
+/**  A watcher runs. */
+"watcher" | 
+/**  A wakeup or a cron is pending. */
+"schedule" | 
+/**  Claude Code says it works, or has not answered yet. */
+"cli";
+
+/**  One chat of the quit dialog. */
+export type BusySession = {
+	sessionId: SessionId,
+	title: string,
+	busy: Busy[],
 };
 
 /**  What `session_set_bypass_opt_in` did. */
@@ -1717,10 +1792,7 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 
@@ -1743,10 +1815,7 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 
@@ -3841,6 +3910,35 @@ export type LibraryScope =
 /**  The project's `.claude\settings.local.json`: this account, this project. */
 "local";
 
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset = LimitReset_Serialize | LimitReset_Deserialize;
+
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset_Deserialize = {
+	profileId: ProfileId,
+	/**  The account's label. */
+	label: string,
+	/**  The model whose own limit it was ("Opus"); `None` for the account's limit. */
+	window?: string | null,
+	/**  The chat that met the limit last, when it is known and still there. */
+	sessionId?: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
+};
+
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset_Serialize = {
+	profileId: ProfileId,
+	/**  The account's label. */
+	label: string,
+	/**  The model whose own limit it was ("Opus"); `None` for the account's limit. */
+	window: string | null,
+	/**  The chat that met the limit last, when it is known and still there. */
+	sessionId: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
+};
+
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
 export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
 
@@ -4408,7 +4506,14 @@ export type NotebookPreview_Serialize = {
 	notes: PreviewNote[],
 };
 
-/**  What a notification is about. */
+/**  Whether Windows shows this app's notifications. */
+export type NotificationsState = "on" | 
+/**  Windows' own switch (or a policy) keeps them back. */
+"offInWindows" | 
+/**  No registered app id: a build that was not installed. */
+"unsupported";
+
+/**  What a chat's notification is about. */
 export type NotifyKind = 
 /**  A card opened (a permission, a question, a plan, an elicitation). */
 "needsYou" | 
@@ -4417,7 +4522,7 @@ export type NotifyKind =
 
 /**  What [`attention_notify`] did. */
 export type NotifyOutcome = "shown" | 
-/**  The main window is focused: the user is looking. */
+/**  The main window is in front: the user is looking. */
 "focused" | 
 /**  The kind's switch is off. */
 "off" | 
@@ -4432,6 +4537,9 @@ export type NotifyOutcome = "shown" |
 export type OfficeStatus = {
 	installed: boolean,
 };
+
+/**  Emitted (event name `open-inbox`) when the user picked Inbox in the tray menu. */
+export type OpenInbox = null;
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -5207,12 +5315,35 @@ export type QuickOpenResult = {
 	truncated: boolean,
 };
 
+/**  What the UI answers to `quit-requested`. */
+export type QuitAnswer = 
+/**  Its dialog is open. */
+{ kind: "asking" } | 
+/**  The user goes on. */
+{ kind: "cancel" } | 
+/**  Quit. `stop`: the chats the user was asked about (none when nothing was asked). */
+{ kind: "quit"; stop: SessionId[] };
+
+/**  What became of an answer. */
+export type QuitOutcome = 
+/**  Heard; the app goes on. */
+{ kind: "noted" } | 
+/**  The app ends. */
+{ kind: "ends" } | 
 /**
- *  Emitted (event name `quit-requested`) when the user closes the window or quits while
- *  sessions run; the close was prevented. Answer with `app_quit`.
+ *  A chat that was not asked about works by now: nothing was ended, ask about these (as after a
+ *  `quit-requested`).
+ */
+{ kind: "ask"; request: number; sessions: BusySession[] };
+
+/**
+ *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
+ *  Answer with `app_quit` and the number.
  */
 export type QuitRequested = {
-	sessions: RunningSession[],
+	/**  Which quit this is (the latest has the highest number). */
+	request: number,
+	sessions: BusySession[],
 };
 
 export type RefView = RefView_Serialize | RefView_Deserialize;
@@ -5780,13 +5911,6 @@ export type RuleDescription_Serialize = {
  */
 export type RuleEditability = "persistent" | "session" | "readonly";
 
-/**  One running session in the quit dialog. */
-export type RunningSession = {
-	sessionId: SessionId,
-	title: string,
-	status: SessionStatus,
-};
-
 export type RuntimeStatus = RuntimeStatus_Serialize | RuntimeStatus_Deserialize;
 
 export type RuntimeStatus_Deserialize = {
@@ -6336,26 +6460,27 @@ export type SettingKey =
  */
 "editor.languages" | 
 /**
- *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
- *  `false`. A Windows notification when a card opens while the window is not focused.
+ *  "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
+ *  notification when a card opens while the window is not focused, and the number of chats
+ *  that wait on the taskbar button.
  */
 "notifications.needsYou" | 
 /**
- *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
- *  notification when a turn ends with no agent left, while the window is not focused.
+ *  "A chat finished": `false` (the default) or `true`. A Windows notification when a turn
+ *  ends with no agent left, while the window is not focused.
  */
 "notifications.finished" | 
 /**
- *  "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
- *  cards that wait for the user, as an overlay on the taskbar button.
+ *  "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
+ *  account's last refusing plan window resets (limits.rs), while the window is not focused.
  */
-"notifications.badge" | 
+"notifications.limitResets" | 
 /**
- *  The Claude Code version whose "updated: re-verify" note the user dismissed in the
- *  status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
- *  shows once per version.
+ *  "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
+ *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
+ *  on; Quit is in the tray menu and the palette.
  */
-"attention.cliVersionSeen";
+"window.keepInTray";
 
 /**  One extension switch a settings file sets (never `.claude.json`). */
 export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
@@ -6412,6 +6537,9 @@ export type SettingsError_Serialize = {
 	path: string,
 	message: string,
 };
+
+/**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
+export type SettingsPage = "notifications" | "startupApps";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;

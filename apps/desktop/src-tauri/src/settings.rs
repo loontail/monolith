@@ -44,23 +44,24 @@ pub enum SettingKey {
     /// missing from the object is enabled, without format on save.
     #[serde(rename = "editor.languages")]
     EditorLanguages,
-    /// "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
-    /// `false`. A Windows notification when a card opens while the window is not focused.
+    /// "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
+    /// notification when a card opens while the window is not focused, and the number of chats
+    /// that wait on the taskbar button.
     #[serde(rename = "notifications.needsYou")]
     NotificationsNeedsYou,
-    /// "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
-    /// notification when a turn ends with no agent left, while the window is not focused.
+    /// "A chat finished": `false` (the default) or `true`. A Windows notification when a turn
+    /// ends with no agent left, while the window is not focused.
     #[serde(rename = "notifications.finished")]
     NotificationsFinished,
-    /// "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
-    /// cards that wait for the user, as an overlay on the taskbar button.
-    #[serde(rename = "notifications.badge")]
-    NotificationsBadge,
-    /// The Claude Code version whose "updated: re-verify" note the user dismissed in the
-    /// status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
-    /// shows once per version.
-    #[serde(rename = "attention.cliVersionSeen")]
-    AttentionCliVersionSeen,
+    /// "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
+    /// account's last refusing plan window resets (limits.rs), while the window is not focused.
+    #[serde(rename = "notifications.limitResets")]
+    NotificationsLimitResets,
+    /// "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
+    /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
+    /// on; Quit is in the tray menu and the palette.
+    #[serde(rename = "window.keepInTray")]
+    WindowKeepInTray,
 }
 
 const THEMES: [&str; 3] = ["dark", "light", "system"];
@@ -75,19 +76,44 @@ fn one_of(value: &Value, allowed: &[&str]) -> Result<(), String> {
     }
 }
 
-/// A boolean setting as stored (unset or invalid: `default`).
-pub fn flag(store: &crate::store::StoreHandle, key: SettingKey, default: bool) -> bool {
-    store.setting_get(key.as_str()).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(default)
+/// A development instance beside the user's app: its dev server was given a port
+/// (scripts/dev.mjs). Such instances are started and stopped by hand.
+fn dev_instance() -> bool {
+    is_dev_instance(cfg!(debug_assertions), std::env::var_os("MONOLITH_DEV_PORT").as_deref())
+}
+
+fn is_dev_instance(debug: bool, port: Option<&std::ffi::OsStr>) -> bool {
+    debug && port.is_some_and(|port| !port.is_empty())
+}
+
+/// A switch as stored (unset or invalid: its default, [`SettingKey::default_flag`]).
+pub fn flag(store: &crate::store::StoreHandle, key: SettingKey) -> bool {
+    store
+        .setting_get(key.as_str())
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(key.default_flag().unwrap_or(false))
+}
+
+/// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).
+const TRAY_NOTICED: &str = "window.trayNoticed";
+
+/// The note about the tray was shown once.
+pub fn tray_noticed(store: &crate::store::StoreHandle) -> bool {
+    store.setting_get(TRAY_NOTICED).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+/// Keeps that the note about the tray was shown.
+pub fn note_tray(store: &crate::store::StoreHandle) {
+    if let Err(e) = store.setting_set(TRAY_NOTICED, &Value::Bool(true)) {
+        tracing::warn!(error = %e, "cannot keep that the tray was explained");
+    }
 }
 
 /// The "Show thinking summaries" setting as stored (unset or invalid: on).
 pub fn thinking_summaries(store: &crate::store::StoreHandle) -> bool {
-    store
-        .setting_get(SettingKey::ChatThinkingSummaries.as_str())
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true)
+    flag(store, SettingKey::ChatThinkingSummaries)
 }
 
 impl SettingKey {
@@ -104,8 +130,25 @@ impl SettingKey {
             SettingKey::EditorLanguages => "editor.languages",
             SettingKey::NotificationsNeedsYou => "notifications.needsYou",
             SettingKey::NotificationsFinished => "notifications.finished",
-            SettingKey::NotificationsBadge => "notifications.badge",
-            SettingKey::AttentionCliVersionSeen => "attention.cliVersionSeen",
+            SettingKey::NotificationsLimitResets => "notifications.limitResets",
+            SettingKey::WindowKeepInTray => "window.keepInTray",
+        }
+    }
+
+    /// What an unset (or unreadable) switch reads as; `None` for the other keys.
+    pub fn default_flag(self) -> Option<bool> {
+        match self {
+            SettingKey::ChatThinkingSummaries
+            | SettingKey::NotificationsNeedsYou
+            | SettingKey::NotificationsLimitResets => Some(true),
+            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished => Some(false),
+            SettingKey::WindowKeepInTray => Some(!dev_instance()),
+            SettingKey::UiTheme
+            | SettingKey::UiTextSize
+            | SettingKey::UiCodeFont
+            | SettingKey::UiDefaultProfile
+            | SettingKey::TerminalDefaultShell
+            | SettingKey::EditorLanguages => None,
         }
     }
 
@@ -124,7 +167,8 @@ impl SettingKey {
             | SettingKey::ChatShowCostEstimate
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
-            | SettingKey::NotificationsBadge => match value {
+            | SettingKey::NotificationsLimitResets
+            | SettingKey::WindowKeepInTray => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
@@ -137,15 +181,6 @@ impl SettingKey {
                 }
             }
             SettingKey::EditorLanguages => validate_languages(value),
-            SettingKey::AttentionCliVersionSeen => match value.as_str() {
-                Some(s)
-                    if (1..=100).contains(&s.len())
-                        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) =>
-                {
-                    Ok(())
-                }
-                _ => Err("expected a version".to_string()),
-            },
         }
     }
 }
@@ -399,35 +434,48 @@ mod tests {
     }
 
     #[test]
-    fn notification_switches_and_the_seen_version_are_whitelisted() {
-        for (key, name) in [
-            (SettingKey::NotificationsNeedsYou, "notifications.needsYou"),
-            (SettingKey::NotificationsFinished, "notifications.finished"),
-            (SettingKey::NotificationsBadge, "notifications.badge"),
+    fn notification_and_window_switches_are_whitelisted() {
+        for (key, name, default) in [
+            (SettingKey::NotificationsNeedsYou, "notifications.needsYou", true),
+            (SettingKey::NotificationsFinished, "notifications.finished", false),
+            (SettingKey::NotificationsLimitResets, "notifications.limitResets", true),
+            (SettingKey::WindowKeepInTray, "window.keepInTray", !dev_instance()),
         ] {
             assert_eq!(serde_json::to_string(&key).unwrap(), format!("\"{name}\""));
             assert_eq!(key.as_str(), name);
-            assert!(key.validate(&Value::Bool(false)).is_ok());
+            for good in [true, false] {
+                assert!(key.validate(&Value::Bool(good)).is_ok(), "{name} {good}");
+            }
             for bad in [Value::from("off"), Value::from(0), Value::Null] {
                 assert!(key.validate(&bad).is_err(), "{name} {bad}");
             }
+            // Unset or unreadable reads as the default, a stored switch as stored.
+            let store = crate::store::StoreHandle::memory(false);
+            assert_eq!(flag(&store, key), default, "{name} unset");
+            store.setting_set(name, &Value::Bool(!default)).unwrap();
+            assert_eq!(flag(&store, key), !default, "{name} stored");
+            store.setting_set(name, &Value::from("no")).unwrap();
+            assert_eq!(flag(&store, key), default, "{name} unreadable");
         }
-        let seen = SettingKey::AttentionCliVersionSeen;
-        assert_eq!(seen.as_str(), "attention.cliVersionSeen");
-        for good in ["2.1.330", "2.2.0-beta.1", "x"] {
-            assert!(seen.validate(&Value::from(good)).is_ok(), "{good}");
-        }
-        for bad in [Value::from(""), Value::from("2.1 <b>"), Value::from("x".repeat(101)), Value::from(2), Value::Null]
-        {
-            assert!(seen.validate(&bad).is_err(), "{bad}");
-        }
-        // Unset or invalid switches read as their default (on).
+        // The core's own is not the UI's to read or write.
+        assert!(serde_json::from_str::<SettingKey>(&format!("\"{TRAY_NOTICED}\"")).is_err());
+    }
+
+    #[test]
+    fn only_a_development_instance_on_its_own_port_closes_for_good() {
+        let port = Some(std::ffi::OsStr::new("1530"));
+        assert!(is_dev_instance(true, port));
+        assert!(!is_dev_instance(true, None), "the user's own development build");
+        assert!(!is_dev_instance(true, Some(std::ffi::OsStr::new(""))));
+        assert!(!is_dev_instance(false, port), "a release build never asks the environment");
+    }
+
+    #[test]
+    fn the_tray_is_explained_once() {
         let store = crate::store::StoreHandle::memory(false);
-        assert!(flag(&store, SettingKey::NotificationsBadge, true));
-        store.setting_set("notifications.badge", &Value::Bool(false)).unwrap();
-        assert!(!flag(&store, SettingKey::NotificationsBadge, true));
-        store.setting_set("notifications.badge", &Value::from("no")).unwrap();
-        assert!(flag(&store, SettingKey::NotificationsBadge, true));
+        assert!(!tray_noticed(&store));
+        note_tray(&store);
+        assert!(tray_noticed(&store));
     }
 
     #[test]

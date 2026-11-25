@@ -246,6 +246,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::trust::project_trust_accept,
             // ---- Quit (quit.rs) ----
             crate::quit::app_quit,
+            crate::quit::app_quit_request,
             // ---- Policy (policy.rs) ----
             crate::policy::policy_view,
             // ---- Usage (sessions/usage.rs; W3-05) ----
@@ -355,6 +356,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_close,
             crate::shells::shell_attach,
             crate::shells::shells_list,
+            crate::shells::shell_ack,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
             crate::lsp_manager::lsp_install,
@@ -375,7 +377,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_output,
             // ---- Attention (notifications.rs) ----
             crate::notifications::attention_notify,
-            crate::notifications::attention_badge,
+            crate::notifications::attention_state,
+            crate::notifications::attention_status,
+            crate::notifications::open_windows_settings,
+            // ---- Start with Windows (autostart.rs) ----
+            crate::autostart::autostart_get,
+            crate::autostart::autostart_set,
             // ---- Git view (git.rs; W4-04): reads, then the click-only writes ----
             crate::git::git_repos,
             crate::git::git_status,
@@ -418,7 +425,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::quit::QuitRequested,
             crate::policy::PolicyChanged,
             crate::notifications::AttentionActivated,
-            crate::browser::BrowserChanged
+            crate::browser::BrowserChanged,
+            crate::limits::LimitReset,
+            crate::tray::OpenInbox
         ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
@@ -579,8 +588,15 @@ mod tests {
             "lspStart",
             "lspSend",
             "attentionNotify",
-            "attentionBadge",
+            "attentionState",
+            "attentionStatus",
             "attentionActivated",
+            "openWindowsSettings",
+            "autostartGet",
+            "autostartSet",
+            "appQuitRequest",
+            "limitReset",
+            "openInbox",
             "gitRepos",
             "gitStatus",
             "gitLog",

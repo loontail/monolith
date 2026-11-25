@@ -35,10 +35,6 @@ export const scenes = {
     await page.getByRole('menuitem', { name: /^Rename/ }).click();
     await pause(page);
   }),
-  'settings-notifications': mock('demo', async (page) => {
-    await openSettings(page, 'Notifications');
-    await pause(page, 400);
-  }),
 
   // Command line (ui-sessions.md 5)
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),

@@ -10,15 +10,14 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { inMs, outMs } from '$lib/motion';
   import { notices } from '$lib/stores';
-  import { NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
+  import { NOTICE_MS, whileShown, type Notice } from '$lib/stores/notices.svelte';
   import { NOTICE_CARDS } from './notices/slots';
 
   const t = i18n.t;
 
   function autoDismiss(_node: HTMLElement, notice: Notice) {
     if (notice.sticky) return;
-    const timer = window.setTimeout(() => notices.dismiss(notice.id), NOTICE_MS);
-    return { destroy: () => window.clearTimeout(timer) };
+    return { destroy: whileShown(() => notices.dismiss(notice.id), NOTICE_MS) };
   }
 </script>
 

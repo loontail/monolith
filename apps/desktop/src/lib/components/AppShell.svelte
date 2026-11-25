@@ -3,11 +3,13 @@
   // then the side bar, the centre with the active tab and the terminal panel under it, and the
   // right panel beside it, which floats over the centre under 1100 px. The old chrome stands
   // here until SH-2 draws the new one. After a reload the chats that still run are attached
-  // (reads only), and the taskbar count follows the chats that need the user.
+  // (reads only), and the taskbar count and the tray icon follow the chats that need the user.
   import { onMount, untrack } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import { anyWorking } from '$lib/attention/model';
   import { paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
+  import { quitFlow } from '$lib/quit';
   import {
     accounts,
     app,
@@ -24,6 +26,7 @@
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import Notices from './Notices.svelte';
+  import { files } from '$lib/workspace/files';
   import Sidebar from './Sidebar.svelte';
   import StatusBar from './StatusBar.svelte';
   import TitleBar from './TitleBar.svelte';
@@ -60,6 +63,7 @@
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
       attention.stop();
+      quitFlow.stop();
     };
   });
 
@@ -74,6 +78,8 @@
         await installDevMocks(scenario);
       }
     }
+    // Quitting works from the first moment (the core asks here, ADR 0027).
+    quitFlow.listen();
     void keymap.load();
     await app.load();
     // The tabs as they were left; nothing of them loads before it shows.
@@ -88,10 +94,15 @@
     await browser.reclaim();
   }
 
-  // The taskbar count: the chats that need the user, as the Inbox lists them.
+  // What the core should know: the chats that need the user, as the Inbox lists them, whether
+  // something works, and the files no save holds (the taskbar count, the tray icon, a quit).
   $effect(() => {
-    if (!app.loaded || !settings.loaded) return;
-    attention.syncBadge(waitingChats().length, settings.notifyBadge);
+    if (!app.loaded) return;
+    attention.sync(
+      waitingChats().length,
+      anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
+      files.unsafe,
+    );
   });
 
   // The look the user chose, once it is known: until then the page keeps what it started with.
