@@ -215,6 +215,8 @@ export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' |
   size?: 'md' | 'sm' | 'xs';
   mono?: boolean;
   invalid?: boolean;
+  /** Neither ground nor border until it has the focus: a field in a row of its own card. */
+  bare?: boolean;
   leading?: Snippet;
   trailing?: Snippet;
 }
@@ -337,6 +339,21 @@ export interface ProgressBarProps extends Root {
   label: string;
 }
 
+export interface TagProps extends Root {
+  text: string;
+  /** `attention`: what runs on its own or could not be checked. */
+  tone?: 'muted' | 'attention' | 'error';
+}
+
+export interface StepDotsProps extends Root {
+  /** One per step: whether it is done. */
+  done: readonly boolean[];
+  /** The step shown now. */
+  current: number;
+  /** What the dots say: "Question 2 of 3". */
+  label: string;
+}
+
 export interface DividerProps extends Root {
   vertical?: boolean;
   label?: string;
@@ -415,6 +432,8 @@ export interface MenuItemProps {
   disabled?: boolean;
   /** Off, with the reason: it stays reachable and says it. */
   why?: string;
+  /** More about the row, in a tooltip (where it saves). */
+  tip?: string;
   busy?: boolean;
   onselect: (event: Event) => void;
 }
@@ -923,14 +942,22 @@ export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'>
 
 export interface DecisionFrameProps extends Plain {
   title: string;
+  /** A word over the title (a question's header). */
+  label?: string;
   context?: string;
   tone?: 'attention' | 'plain';
+  /** In the title's row, before the context: the way to the other questions. */
+  before?: Snippet;
+  /** In the title's row, after the context: the time left. */
+  after?: Snippet;
   children: Snippet;
   actions: Snippet;
 }
 
 export interface DecisionBoxProps extends Plain {
   mono?: boolean;
+  /** It scrolls from this height, px. */
+  max?: number;
   children: Snippet;
 }
 

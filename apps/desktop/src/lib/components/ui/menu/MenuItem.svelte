@@ -9,6 +9,7 @@
     danger = false,
     disabled = false,
     why,
+    tip,
     busy = false,
     keys,
     detail,
@@ -28,7 +29,16 @@
 
 <DropdownMenu.Item disabled={disabled && !why} onSelect={select}>
   {#snippet child({ props })}
-    <MenuRowFrame {props} look={menu.look} tall={Boolean(detail || leading)} {danger} {why} {busy} {keys}>
+    <MenuRowFrame
+      {props}
+      look={menu.look}
+      tall={Boolean(detail || leading)}
+      {danger}
+      {why}
+      {tip}
+      {busy}
+      {keys}
+    >
       <MenuRow {...content} {detail} {leading} {keys} {busy} />
     </MenuRowFrame>
   {/snippet}

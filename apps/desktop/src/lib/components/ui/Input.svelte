@@ -15,6 +15,10 @@
       invalid: {
         true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-fg',
       },
+      // In a row of its own card (a reason beside the buttons): no ground, a border only with the focus.
+      bare: {
+        true: 'border-transparent bg-transparent has-[input:focus]:border-line-strong',
+      },
     },
   });
 </script>
@@ -30,6 +34,7 @@
     size = 'md',
     mono = false,
     invalid = false,
+    bare = false,
     leading,
     trailing,
     class: className,
@@ -52,7 +57,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn(look({ size, invalid }), className)} data-measure={measure} onmousedown={focus}>
+<div class={cn(look({ size, invalid, bare }), className)} data-measure={measure} onmousedown={focus}>
   {@render leading?.()}
   <input
     bind:this={ref}

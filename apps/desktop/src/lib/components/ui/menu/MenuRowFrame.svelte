@@ -14,12 +14,14 @@
     tall?: boolean;
     danger?: boolean;
     why?: string;
+    /** A tooltip of a row that is on. */
+    tip?: string;
     busy?: boolean;
     keys?: string;
     children: Snippet;
   }
 
-  let { props, look, tall = false, danger = false, why, busy = false, keys, children }: Props = $props();
+  let { props, look, tall = false, danger = false, why, tip, busy = false, keys, children }: Props = $props();
 
   let reason = $derived(
     why
@@ -29,7 +31,9 @@
           'aria-disabled': 'true',
           'data-why': '',
         }
-      : {},
+      : tip
+        ? { ...tipProps({ text: tip, side: 'right' }), 'aria-description': tip }
+        : {},
   );
 </script>
 
