@@ -294,10 +294,15 @@ describe('Keyboard', () => {
       ) as HTMLElement;
     await click(action('Cancel'));
     expect(row('key-search').textContent).not.toContain('Used by');
+    // What went away hands the focus to the row's keys.
+    expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
+    expect(row('key-search').contains(document.activeElement)).toBe(true);
     await record('search');
     await press('`', { code: 'Backquote', ctrlKey: true });
     await click(action('Replace'));
     expect([caps('search'), caps('terminal')]).toEqual(['Ctrl `', '']);
+    expect(document.activeElement?.hasAttribute('data-key-recorder')).toBe(true);
+    expect(row('key-search').contains(document.activeElement)).toBe(true);
   });
 
   it('refuses a bare key and what the system keeps, and goes on recording', async () => {
@@ -313,20 +318,48 @@ describe('Keyboard', () => {
     expect(caps('search')).toBe('Ctrl K');
   });
 
-  it('Reset brings the defaults back, with Undo', async () => {
+  it('Reset brings the defaults back, with an Undo in the window that has the focus', async () => {
     await page('keyboard');
-    const reset = () =>
-      all('[data-settings-page] button').find((b) => b.textContent?.trim() === 'Reset') as HTMLButtonElement;
-    expect(reset().disabled).toBe(true);
+    const button = (text: string) =>
+      all('[data-settings-page] button').find((b) => b.textContent?.trim() === text) as HTMLButtonElement;
+    expect(button('Reset').disabled).toBe(true);
     await record('search');
     await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
-    expect(reset().disabled).toBe(false);
-    await click(reset());
+    expect(button('Reset').disabled).toBe(false);
+    await click(button('Reset'));
     expect(caps('search')).toBe('Ctrl K');
-    expect(notices.items.map((n) => n.text)).toEqual(['Shortcuts reset']);
-    notices.items[0]?.action?.run();
+    // Inside the window, where its focus trap lets the keyboard reach it, and nothing in the corner.
+    expect($('[data-keys-reset]').textContent).toContain('Shortcuts reset');
+    expect(notices.items).toEqual([]);
+    expect(focused()).toBe('Undo');
+    await click(button('Undo'));
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+    expect(focused()).toBe('Reset');
+    // The next change ends it.
+    await click(button('Reset'));
+    expect(all('[data-keys-reset]')).toHaveLength(1);
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+  });
+
+  it('a reset that could not be stored offers no Undo, and says why', async () => {
+    await page('keyboard');
+    await record('search');
+    await press('s', { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    core.settingsSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'storage', message: 'disk full' },
+    });
+    const reset = all('[data-settings-page] button').find((b) => b.textContent?.trim() === 'Reset');
+    await click(reset as HTMLElement);
     await settle();
     expect(caps('search')).toBe('Ctrl Shift S');
+    expect(all('[data-keys-reset]')).toHaveLength(0);
+    expect($('[data-settings-page] [role="alert"]').textContent).toContain('Not saved: disk full');
+    expect(focused()).toBe('Reset');
   });
 
   it('keys that could not be stored go back, and the row says why', async () => {

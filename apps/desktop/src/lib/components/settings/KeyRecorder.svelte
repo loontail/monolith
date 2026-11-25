@@ -72,6 +72,7 @@
     action: name,
     keys: recording ? t('settings.keys.press') : caps.length > 0 ? caps.join(' ') : t('settings.keys.none'),
   })}
+  data-key-recorder
   data-recording={recording ? '' : undefined}
   onclick={() => (recording ? onend() : onbegin())}
 >
