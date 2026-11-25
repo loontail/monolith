@@ -41,7 +41,7 @@ impl Chat {
                 "url": "https://tracker.example.com/connect?state=fake-state", "elicitation_id": id });
         }
         // An Elicitation hook first (the bridge's, when the host registered it).
-        let outs = self.s.fire("Elicitation", hook.clone());
+        let outs = self.fire("Elicitation", hook.clone());
         let hooked = outs.iter().filter_map(|o| serde_json::from_str::<Value>(o.stdout.trim()).ok()).find_map(|v| {
             v.get("hookSpecificOutput").and_then(|h| h.get("action")).and_then(Value::as_str).map(str::to_string)
         });
