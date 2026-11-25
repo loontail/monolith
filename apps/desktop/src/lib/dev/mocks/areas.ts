@@ -22,6 +22,7 @@ import { notices } from './notices';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
+import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
 import { running } from './running';
@@ -36,6 +37,8 @@ import { workspace } from './workspace';
 import { worktrees } from './worktrees';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
+  // First: with `ref` the other areas add to its projects and chats.
+  reference,
   app,
   accounts,
   sidebar,
@@ -85,5 +88,5 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   states,
 };
 
-/** Every flag the mocks understand (unknown ones are ignored), besides `open:` and `panel:`. */
+/** Every flag the mocks understand (unknown ones are ignored), besides those with a value (./index.ts). */
 export const FLAGS: readonly string[] = Object.values(MOCK_AREAS).flatMap((a) => Object.keys(a.flags));

@@ -29,8 +29,8 @@ import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { PREVIEW_DOCS } from './previewDocs';
+import { REFERENCE_TREES } from './referenceFiles';
 import { okData, type MockArea } from './registry';
-import { PROJECTS } from './sidebar';
 import type { MockWorld } from './world';
 
 const SESSION_RS = `//! One pseudo console with its child process (brief 4.2).
@@ -143,8 +143,8 @@ const TREES: Record<string, Record<string, string | null>> = {
 
 const IGNORED = new Set(['target']);
 
-function rootOf(projectId: string): RootInfo | null {
-  const project = PROJECTS.find((p) => p.id === projectId);
+function rootOf(world: MockWorld, projectId: string): RootInfo | null {
+  const project = world.project(projectId);
   if (!project) return null;
   return {
     id: `root-${projectId}`,
@@ -395,7 +395,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     wsRoots: async (scope: WsScope) => {
       const project = projectOfScope(world, scope);
-      const root = project ? rootOf(project) : null;
+      const root = project ? rootOf(world, project) : null;
       return okData(root ? [root] : []);
     },
     // Every mock project's folder is a root.
@@ -404,7 +404,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       okData({ entries: entriesOf(root, path), truncated: false }) as never,
     fsResolve: async (scope: WsScope, paths: string[]) => {
       const project = projectOfScope(world, scope);
-      const root = project ? rootOf(project) : null;
+      const root = project ? rootOf(world, project) : null;
       return okData(
         paths.map((p): RootPath | null => {
           const rel = root ? relativeTo(root, p) : null;
@@ -574,7 +574,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       expected: { tag: string },
     ) => {
       const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(project) : null;
+      const root = project ? rootOf(world, project) : null;
       const path = root ? relativeTo(root, file) : null;
       const now = root && path !== null ? treeOf(root.id)[path] : undefined;
       if (!root || path === null || typeof now !== 'string') return fail('outside');
@@ -586,7 +586,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
     },
     reviewTrash: async (chat: string, file: string) => {
       const project = projectOfScope(world, { kind: 'chat', id: chat });
-      const root = project ? rootOf(project) : null;
+      const root = project ? rootOf(world, project) : null;
       const path = root ? relativeTo(root, file) : null;
       if (!root || path === null) return fail('outside');
       Reflect.deleteProperty(treeOf(root.id), path);
@@ -614,7 +614,10 @@ export function mockFileUrls(root: { id: string }, path: string): string | null 
 
 export const workspace: MockArea = {
   flags: {
-    'keep-layout': 'keep the tab sets of an earlier load (each dev-mock load starts fresh otherwise)',
+    'keep-layout': 'keep the tabs and panels of an earlier load (each dev-mock load starts fresh otherwise)',
+  },
+  reference: () => {
+    for (const [id, tree] of Object.entries(REFERENCE_TREES)) TREES[id] = { ...tree };
   },
   workspace: workspaceApi,
 };
