@@ -1,7 +1,8 @@
 // Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
-// primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, with
-// reduced motion, forced colours and more contrast; what opens over the page; a walk with the
-// keyboard through every control; the names in the accessibility tree; how large what is pressed is.
+// primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
+// scaled displays, with reduced motion, forced colours and more contrast; what opens over the page;
+// a walk with the keyboard through every control; the names in the accessibility tree; how large
+// what is pressed is.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
 //
@@ -67,6 +68,26 @@ const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { words }));
   await forceStates(page);
+};
+
+/** The gallery on a display scaled by `scale`: the same sizes, and no word cut that has room at 100 %. */
+const scaled = (scale) => async (page, tools) => {
+  await openGallery(page, tools);
+  const cut = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('button, .truncate, [data-measure]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
+        .map((el) => el.textContent.trim().slice(0, 40)),
+    );
+  const before = new Set(await cut());
+  const height = await page.evaluate(() => window.innerHeight);
+  await tools.resize(WIDTH, height, scale);
+  await pause(page, 400);
+  fail(`the gallery at ${scale * 100} %`, [
+    ...((await page.evaluate(() => window.devicePixelRatio)) === scale ? [] : ['it is not scaled']),
+    ...(await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES })),
+    ...(await cut()).filter((text) => !before.has(text)).map((text) => `cut: ${text}`),
+  ]);
 };
 
 /** The select of accounts, open, with the choice in view and one that cannot be picked. */
@@ -441,6 +462,8 @@ const SCENES = {
   'design:gallery': gallery('', true),
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
+  'design:gallery-125': scaled(1.25),
+  'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,
   'design:gallery-forced': forcedColours,
   'design:gallery-contrast': moreContrast,
