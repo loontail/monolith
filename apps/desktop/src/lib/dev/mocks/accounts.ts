@@ -179,7 +179,7 @@ class MockSignIn {
         ['link-notfinished', 'notFinished', null],
         ['link-apikey', 'wrongKind', null],
         ['link-refused', 'refused', null],
-        ['link-fail', 'failed', 'The sign-in could not be checked: Claude Code printed no readable JSON.'],
+        ['link-fail', 'failed', 'Claude Code printed no readable JSON.'],
       ];
       const end = ends.find(([flag]) => this.flags.has(flag));
       if (end) this.on({ type: 'linkEnded', code: end[1], message: end[2] });

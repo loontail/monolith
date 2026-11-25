@@ -33,6 +33,12 @@ export type LinkState =
   | 'refused'
   | 'failed';
 
+/**
+ * What an account's own sign-in that `failed` came to: its check could not run, or it is signed in
+ * in a way that cannot be used. Null: it did not start (the message says why), or it is a link's.
+ */
+export type SignInFailure = 'check' | 'unusable';
+
 /** States in which a sign-in runs. */
 const RUNNING: ReadonlySet<LinkState> = new Set(['starting', 'browser', 'console', 'checking']);
 
@@ -64,6 +70,8 @@ export class LinkStore {
   taken = $state(false);
   /** Why it failed. */
   message = $state<string | null>(null);
+  /** What an account's own sign-in that failed came to. */
+  failure = $state<SignInFailure | null>(null);
   /** The browser takes long: other ways are offered. */
   slow = $state(false);
   terminal = $state.raw<TerminalSource | null>(null);
@@ -173,6 +181,7 @@ export class LinkStore {
       // Nothing was made yet: the form, with what is wrong with it.
       this.state = 'form';
       this.message = null;
+      this.failure = null;
       if (this.problem === null) await this.signIn();
       return;
     }
@@ -185,6 +194,7 @@ export class LinkStore {
     this.place = 'dialog';
     this.#calm();
     this.message = null;
+    this.failure = null;
     this.state = 'console';
     this.terminal = null;
   }
@@ -265,6 +275,7 @@ export class LinkStore {
     const run = (this.#run += 1);
     this.#running = null;
     this.message = null;
+    this.failure = null;
     if (mode.mode === 'browser') {
       this.terminal = null;
       this.state = 'starting';
@@ -352,7 +363,12 @@ export class LinkStore {
       this.#calm();
       this.terminal = null;
       this.state = 'checking';
-    } else if (event.type === 'linkEnded') this.#ended(event.code, event.message);
+    } else if (event.type === 'linkEnded')
+      this.#ended(
+        event.code,
+        event.message,
+        this.kind === 'again' && event.code === 'failed' ? 'check' : null,
+      );
     else void this.#checked(event.profile);
   }
 
@@ -370,15 +386,17 @@ export class LinkStore {
     if (view.signIn === 'signedIn' || view.signIn === 'identityChanged') {
       this.#reset();
       this.#deps.done(view.profile.id, false);
-    } else if (view.signIn === 'mismatch') this.#ended(view.wrongKind ? 'wrongKind' : 'failed', view.message);
+    } else if (view.signIn === 'mismatch')
+      this.#ended(view.wrongKind ? 'wrongKind' : 'failed', view.message, view.wrongKind ? null : 'unusable');
     else this.#ended('notFinished', null);
   }
 
-  #ended(end: LinkEnd, message: string | null): void {
+  #ended(end: LinkEnd, message: string | null, failure: SignInFailure | null = null): void {
     this.#calm();
     this.#running = null;
     this.terminal = null;
     this.message = message;
+    this.failure = failure;
     this.state = end;
   }
 
@@ -408,6 +426,7 @@ export class LinkStore {
     this.label = '';
     this.taken = false;
     this.message = null;
+    this.failure = null;
     this.terminal = null;
   }
 }

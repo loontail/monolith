@@ -169,6 +169,16 @@ export const scenes = {
     await page.getByRole('button', { name: 'Use it' }).click();
     await pause(page, 400);
   }),
+  // The check after the sign-in could not run: what that is, and why under it (2.5).
+  ...accounts('accounts-again-fail', ',link-fail', async (page) => {
+    await page.locator('[data-setting-row="sign-in"] button').click();
+    await page.locator('[data-link-reason]').waitFor();
+    await pause(page, 300);
+    await expectThat(page, 'the card says it', () =>
+      document.querySelector('[data-link-state="failed"]')?.textContent?.includes('The sign-in could not be checked') ||
+      'it does not',
+    );
+  }),
   ...accounts('accounts-again', ',link-wait', async (page) => {
     await page.locator('[data-setting-row="sign-in"] button').click();
     await pause(page, 800);
@@ -195,6 +205,17 @@ export const scenes = {
   // ---- Linking ----
   ...accounts('link-starting', ',link-wait', (page) => signIn(page, 150)),
   ...accounts('link-browser', ',link-wait', (page) => signIn(page, 700)),
+  // After 20 s other ways are offered; the question is read whole in the 440 dialog.
+  ...accounts('link-slow', ',link-wait', async (page) => {
+    await signIn(page, 0);
+    await page.locator('[data-link-slow]').waitFor({ timeout: 25_000 });
+    await pause(page, 300);
+    await expectThat(page, 'the question is whole', () => {
+      const text = document.querySelector('[data-link-slow] > span');
+      return (text && text.scrollWidth <= text.clientWidth && text.textContent === 'The browser did not open?') ||
+        `it reads ${text?.textContent} in ${text?.clientWidth} of ${text?.scrollWidth}`;
+    });
+  }),
   ...accounts('link-checking', ',link-checking', (page) => signIn(page, 1300)),
   ...accounts('link-notfinished', ',link-notfinished', (page) => signIn(page, 2000)),
   ...accounts('link-apikey', ',link-apikey', (page) => signIn(page, 2000)),

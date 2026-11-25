@@ -344,6 +344,39 @@ describe('an account signs in again', () => {
     expect(w.done).toEqual([['acc1', false]]);
   });
 
+  it('says what a failure came to: a check that could not run, or a sign-in that cannot be used', async () => {
+    const w = world();
+    w.store.again('acc1', 'card');
+    await flush();
+    w.last().on({ type: 'exited', exitCode: 0 });
+    w.last().on({ type: 'linkEnded', code: 'failed', message: 'Claude Code did not answer in time' });
+    expect([w.store.state, w.store.failure, w.store.message]).toEqual([
+      'failed',
+      'check',
+      'Claude Code did not answer in time',
+    ]);
+    await w.store.tryAgain();
+    expect(w.store.failure).toBeNull();
+    w.last().on({ type: 'signIn', profile: view('acc1', { signIn: 'mismatch', message: 'another folder' }) });
+    await flush();
+    expect([w.store.state, w.store.failure, w.store.message]).toEqual([
+      'failed',
+      'unusable',
+      'another folder',
+    ]);
+
+    // A sign-in that did not start says its reason alone, as a link's failure does.
+    const refusedStart = world({ signIn: vi.fn(async () => refused('mcpSignInRunning')) });
+    refusedStart.store.again('acc1');
+    await flush();
+    expect([refusedStart.store.state, refusedStart.store.failure]).toEqual(['failed', null]);
+    const linked = world();
+    linked.store.open();
+    await linked.store.signIn();
+    linked.last().on({ type: 'linkEnded', code: 'failed', message: 'no JSON' });
+    expect([linked.store.state, linked.store.failure]).toEqual(['failed', null]);
+  });
+
   it('one at a time: another one asked for brings the running one forward', async () => {
     const w = world();
     w.store.again('acc1', 'card');
