@@ -1,6 +1,7 @@
 // The views of one file (docs/design/redesign/git.md 2.4, 2.7, 2.10): a diff's rows, folds, picked lines
 // and their keys, its windowing; Blame's runs; a conflict's cards, what they take, and Mark resolved.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
@@ -14,9 +15,15 @@ import {
   type OpResult,
 } from '$lib/git/api';
 import { conflictView, fakeGitApi, fileDiff, ok, OID, REPO_ID, repoDetail, repoList } from '$lib/git/fake';
-import BlameView from './BlameView.svelte';
-import ConflictView from './ConflictView.svelte';
-import DiffView from './DiffView.svelte';
+import BlameOf from './BlameView.svelte';
+import ConflictOf from './ConflictView.svelte';
+import DiffOf from './DiffView.svelte';
+
+/** The views as the page mounts them: by their props. */
+type View = Component<Record<string, unknown>>;
+const DiffView = DiffOf as unknown as View;
+const BlameView = BlameOf as unknown as View;
+const ConflictView = ConflictOf as unknown as View;
 
 const line = (kind: DiffLine['kind'], old: number | null, now: number | null, text = ''): DiffLine => ({
   kind,
