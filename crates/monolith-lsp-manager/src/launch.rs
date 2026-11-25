@@ -3,10 +3,10 @@
 //!
 //! The environment ([`server_env`]) is the user's default environment block (what Explorer
 //! gives a new process, never Monolith's own environment), with the brief Appendix B families
-//! removed: no Claude, Anthropic, OTEL, IDE-terminal or tracing markers, no `TERM_PROGRAM`,
-//! and none of Monolith's own `MONOLITH_*` variables. A launch may add variables of its own
-//! (`env_additions`); it never sets a removed name. The desktop's tests check the lists against
-//! the adapter's (monolith-adapter-claude `env`).
+//! removed: no variables of an agent's CLI or its service, no OTEL, IDE-terminal or tracing
+//! markers, no `TERM_PROGRAM`, and none of Monolith's own `MONOLITH_*` variables. A launch
+//! may add variables of its own (`env_additions`); it never sets a removed name. The desktop's
+//! tests check the lists against the adapter's (monolith-adapter-claude `env`).
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,19 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 /// Removed from the base when the name starts with one of these (case-insensitive).
-pub const REMOVE_PREFIXES: &[&str] =
-    &["CLAUDE_", "ANTHROPIC_", "OTEL_", "VSCODE_", "TERM_PROGRAM", "CCR_", "MONOLITH_"];
+pub const REMOVE_PREFIXES: &[&str] = &[
+    "CLAUDE_",
+    "ANTHROPIC_",
+    "CODEX_",
+    "OPENAI_",
+    "AZURE_OPENAI_",
+    "CHATGPT_",
+    "OTEL_",
+    "VSCODE_",
+    "TERM_PROGRAM",
+    "CCR_",
+    "MONOLITH_",
+];
 
 /// Removed by exact name (case-insensitive).
 pub const REMOVE_NAMES: &[&str] = &[
@@ -172,6 +183,10 @@ mod tests {
             ("CLAUDE_CODE_ENTRYPOINT", "cli"),
             ("claude_config_dir", r"C:\x"),
             ("ANTHROPIC_API_KEY", "sk-ant-poison"),
+            ("CODEX_HOME", r"C:\Users\u\.codex"),
+            ("OPENAI_API_KEY", "sk-poison"),
+            ("AZURE_OPENAI_API_KEY", "poison"),
+            ("CHATGPT_BASE_URL", "http://127.0.0.1:9"),
             ("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=x"),
             ("TERM_PROGRAM", "vscode"),
             ("VSCODE_PID", "1"),

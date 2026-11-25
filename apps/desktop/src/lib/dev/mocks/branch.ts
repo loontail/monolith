@@ -47,7 +47,6 @@ function lineageOf(world: MockWorld, id: string): LineageLink[] {
       title: parent?.title ?? fork.parentTitle,
       exists: parent !== undefined,
       archived: parent?.archived === true,
-      terminal: parent?.transport === 'pty',
       upToSeq: fork.forkPointSeq,
       at: fork.at,
       kind: fork.kind,

@@ -1,6 +1,6 @@
-//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): migrations, the
-//! append-only per-session event log, projections the UI reads (sessions, profiles,
-//! projects, open interactions, rate limits), settings, and FTS5 search.
+//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): the append-only
+//! per-session event log, projections the UI reads (sessions, profiles, projects, open
+//! interactions), settings, and FTS5 search.
 //!
 //! The API is synchronous; async callers wrap calls in `spawn_blocking`. One `Store`
 //! holds one connection behind a mutex (WAL mode, foreign keys on).
@@ -9,10 +9,12 @@
 //! implemented by the store task.
 //!
 //! Implementation notes:
-//! - Schema: `migrations/0001_initial.sql`; the attachment index is
+//! - Tables: `migrations/0001_initial.sql`; the attachment index is
 //!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
 //!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
 //!   timestamps, path key); one write path per table keeps the two in step.
+//! - There are no migrations. A build has a database file per layout of its tables
+//!   (`migrations/mod.rs`): changed SQL starts a new file, the earlier one is not read.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
 //!   (another process) waits on `busy_timeout` instead of failing on a lock upgrade.
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
@@ -29,8 +31,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use monolith_core::{
-    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, RateLimit, Session, SessionId, SessionStatus,
-    Timestamp, Worktree, WorktreeId,
+    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, Session, SessionId, SessionStatus, Timestamp,
+    Worktree, WorktreeId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -46,8 +48,9 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
     #[error("not found: {0}")]
     NotFound(String),
-    #[error("database schema {found} is newer than this build supports ({supported})")]
-    TooNew { found: u32, supported: u32 },
+    /// The file's tables are not the ones this build creates.
+    #[error("the database has another layout ({found:08x}, not {expected:08x})")]
+    OtherLayout { found: u32, expected: u32 },
     #[error("invalid: {0}")]
     Invalid(String),
     /// Refused because rows still refer to it (a project that sessions belong to).
@@ -65,7 +68,6 @@ pub enum InteractionState {
     Answered,
     /// Timed out, disconnected or the session ended: read-only (brief 8.4).
     Expired,
-    HandedBack,
 }
 
 /// One row of the sidebar projection.
@@ -119,16 +121,24 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens (or creates) the database file, enables WAL and foreign keys, and runs
-    /// pending migrations. Refuses a schema newer than this build.
+    /// Opens (or creates) this build's database in `dir`, the data root's `db` folder. The
+    /// file's name carries the layout of the tables, so a file of another layout (an earlier
+    /// build's, a later one's) is neither read nor changed: it stays next to this one.
     ///
-    /// The parent folder must exist: it is created by the caller with the protected DACL
-    /// of brief 9.4. A file that is not a Monolith database is refused as `Invalid`.
+    /// The folder must exist: it is created by the caller with the protected DACL of brief
+    /// 9.4.
+    pub fn open_in(dir: &Path) -> Result<Store> {
+        Self::open(&dir.join(migrations::file_name()))
+    }
+
+    /// Opens (or creates) the database file, enables WAL and foreign keys, and creates the
+    /// tables in an empty one. Refuses a file that is not a Monolith database (`Invalid`) and
+    /// one of another layout (`OtherLayout`), both untouched.
     pub fn open(path: &Path) -> Result<Store> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        migrations::check_compatible(&conn)?;
+        migrations::check(&conn)?;
         let _mode: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
         Self::init(conn)
     }
@@ -151,12 +161,8 @@ impl Store {
         if !foreign_keys {
             return Err(StoreError::Invalid("SQLite foreign keys are unavailable".to_string()));
         }
-        migrations::migrate(&mut conn)?;
+        migrations::create(&mut conn)?;
         Ok(Store { conn: Mutex::new(conn) })
-    }
-
-    pub fn schema_version(&self) -> Result<u32> {
-        migrations::user_version(&self.lock())
     }
 
     /// The connection; a poisoned mutex is recovered (an interrupted transaction was
@@ -233,7 +239,7 @@ impl Store {
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
     }
-    /// Deletes a profile and its rate limits. Refused (`Invalid`) while sessions still
+    /// Deletes a profile. Refused (`Invalid`) while sessions still
     /// belong to it: their history is deleted explicitly with [`Store::delete_session`].
     pub fn delete_profile(&self, id: &ProfileId) -> Result<()> {
         self.write(|conn| {
@@ -437,12 +443,7 @@ impl Store {
     /// The sidebar projection: sessions with their profile badge, project folder, last
     /// activity and open interaction count, most recently active first.
     ///
-    /// `running_subagents` is 0 until the Tasks projection exists (Phase 2): a later
-    /// migration adds a `session_tasks` table (one row per background task, kept from the
-    /// task snapshots in `BackgroundTasksChanged` / `TaskListChanged` events, which come
-    /// from OSC 7501 task records and hook `background_tasks`, never from Start/Stop pairs,
-    /// brief 8.5), and this query counts its rows with kind `subagent` in state `running`
-    /// or `requiresAction`.
+    /// `running_subagents` is 0: the database keeps no tasks.
     pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>> {
         let open = enum_text(&InteractionState::Open)?;
         let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;
@@ -662,61 +663,6 @@ impl Store {
         requests.iter().map(|data| Ok(serde_json::from_str(data)?)).collect()
     }
 
-    // Rate limits: latest value per profile and window wins (brief 8.6).
-    /// Stores `limit` unless a later observation (`observed_at`) is already stored. The
-    /// profile must exist.
-    pub fn upsert_rate_limit(&self, limit: &RateLimit) -> Result<()> {
-        if !limit.used_pct.is_finite() {
-            return Err(StoreError::Invalid(format!("used_pct {}", limit.used_pct)));
-        }
-        let window = enum_text(&limit.window)?;
-        self.write(|conn| {
-            let profile_exists: Option<i64> = conn
-                .query_row("SELECT 1 FROM profiles WHERE id = ?1", [limit.profile_id.as_str()], |row| row.get(0))
-                .optional()?;
-            if profile_exists.is_none() {
-                return Err(StoreError::NotFound(format!("profile {}", limit.profile_id)));
-            }
-            conn.execute(
-                "INSERT INTO rate_limits (profile_id, rate_window, used_pct, resets_at, observed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (profile_id, rate_window) DO UPDATE SET used_pct = excluded.used_pct,
-                     resets_at = excluded.resets_at, observed_at = excluded.observed_at
-                 WHERE excluded.observed_at >= rate_limits.observed_at",
-                params![
-                    limit.profile_id.as_str(),
-                    window,
-                    limit.used_pct,
-                    limit.resets_at.map(|t| t.0),
-                    limit.observed_at.0
-                ],
-            )?;
-            Ok(())
-        })
-    }
-    /// The latest value per window of a profile (five-hour, seven-day, other).
-    pub fn rate_limits(&self, profile: &ProfileId) -> Result<Vec<RateLimit>> {
-        let conn = self.lock();
-        let mut stmt = conn.prepare_cached(
-            "SELECT rate_window, used_pct, resets_at, observed_at FROM rate_limits WHERE profile_id = ?1
-             ORDER BY CASE rate_window WHEN 'fiveHour' THEN 0 WHEN 'sevenDay' THEN 1 ELSE 2 END, rate_window",
-        )?;
-        let rows = stmt.query_map([profile.as_str()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?, row.get::<_, Option<i64>>(2)?, row.get::<_, i64>(3)?))
-        })?;
-        rows.map(|row| {
-            let (window, used_pct, resets_at, observed_at) = row?;
-            Ok(RateLimit {
-                profile_id: profile.clone(),
-                window: enum_from_text(&window)?,
-                used_pct,
-                resets_at: resets_at.map(Timestamp),
-                observed_at: Timestamp(observed_at),
-            })
-        })
-        .collect()
-    }
-
     // Search (FTS5 over prompts and agent text across all sessions and profiles).
     /// Indexes `text` as the searchable text of event `event_seq` (replacing earlier text
     /// of that event; empty text removes it). The event must exist (`NotFound`); its search
@@ -763,7 +709,7 @@ impl Store {
     /// Retention: deletes events, search rows and closed interactions older than
     /// `before` for sessions of `profile` (brief 5.6). Returns deleted event count.
     ///
-    /// Events by `ts`; interactions (answered, expired, handed back) by when the store
+    /// Events by `ts`; interactions (answered, expired) by when the store
     /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
     /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
     pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
@@ -797,16 +743,14 @@ fn read_session(conn: &Connection, id: &SessionId) -> Result<Option<Session>> {
 fn write_session(conn: &Connection, session: &Session) -> Result<()> {
     let data = serde_json::to_string(session)?;
     let (status, _) = split_tagged(&session.status, "state", "kind")?;
-    let transport = enum_text(&session.transport)?;
     conn.prepare_cached(
-        "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, transport,
-             title, status, archived, created_at, data, started_identity)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, title,
+             status, archived, created_at, data, started_identity)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
              project_id = excluded.project_id, worktree_id = excluded.worktree_id,
-             parent_session_id = excluded.parent_session_id, transport = excluded.transport,
-             title = excluded.title, status = excluded.status, archived = excluded.archived,
-             created_at = excluded.created_at, data = excluded.data,
+             parent_session_id = excluded.parent_session_id, title = excluded.title, status = excluded.status,
+             archived = excluded.archived, created_at = excluded.created_at, data = excluded.data,
              started_identity = excluded.started_identity",
     )?
     .execute(params![
@@ -816,7 +760,6 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
         session.project_id.as_str(),
         session.worktree_id.as_ref().map(|w| w.as_str()),
         session.parent_session_id.as_ref().map(SessionId::as_str),
-        transport,
         session.title,
         status,
         session.archived,

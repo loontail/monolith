@@ -1,28 +1,21 @@
-//! Pure mappers from Claude Code hook and statusline payloads to Monolith's normalized
-//! events and interaction cards (brief §4.3, §8.4-§8.6, A.2-A.5, corrected by B2
-//! hooks.md). Input is tolerant `serde_json::Value`: missing or mistyped fields become
-//! absent, unknown fields are ignored, unknown events map to `EventKind::Other`.
+//! Interaction cards from Claude Code's decision payloads: the stdio permission host's
+//! `can_use_tool` requests (in the `PermissionRequest` hook's shape) and the `Elicitation`
+//! hook and control request (brief §8.4, A.2, corrected by B2 hooks.md). Input is tolerant
+//! `serde_json::Value`: missing or mistyped fields become absent, unknown fields are ignored.
 //!
 //! Interaction answers echo only what the vendor offered: an "always" option is exactly
 //! one `permission_suggestions` entry with its own destination as the scope; nothing is
 //! synthesized; the only change ever made to a suggestion is the destination of a rule
-//! the user re-scoped on the card themselves ([`DecisionContext::choose_scope`], structured
-//! chats, user decision 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
+//! the user re-scoped on the card themselves (docs/design/chat-structured.md §3, user decision
+//! 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
 //! answers or the unchanged ExitPlanMode input; no answer ever carries `displayContent`,
-//! `additionalContext` or rewritten tool arguments (hard constraint 9). A hand-back
-//! produces no body (the terminal answers).
+//! `additionalContext` or rewritten tool arguments (hard constraint 9).
 
-use std::fmt;
-
-use monolith_bridge::DecisionResponse;
 use monolith_core::{
-    BackgroundTaskKind, Event, EventKind, EventSource, InteractionAnswer, InteractionKind, InteractionOption,
-    InteractionRequest, OptionKind, ProfileId, RateLimit, RateWindow, RequestId, SessionId, Timestamp, Usage,
+    Event, EventKind, EventSource, InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest,
+    OptionKind, RequestId, SessionId, Timestamp,
 };
 use serde_json::{Map, Value, json};
-
-/// The hook schema the mappers were written against (fixtures are tagged with it).
-pub const MAPPER_SCHEMA: &str = "claude-hooks/2.1.330";
 
 /// Where and when a payload arrived.
 #[derive(Clone, Copy, Debug)]
@@ -49,10 +42,6 @@ fn put_str(m: &mut Map<String, Value>, key: &str, value: Option<&str>) {
     put(m, key, value.map(|v| Value::String(v.to_string())));
 }
 
-fn field(v: &Value, key: &str) -> Option<Value> {
-    v.get(key).cloned()
-}
-
 /// The universal and conditional input fields every event carries (hooks.md common fields;
 /// B2 HOOK-70: `permission_mode` `default` means Manual, `effort` is an object).
 fn common(body: &Value, event: &str, ctx: &MapContext<'_>) -> Map<String, Value> {
@@ -74,521 +63,22 @@ fn event(ctx: &MapContext<'_>, kind: EventKind, source: EventSource, payload: Ma
     Event::new(ctx.session.clone(), ctx.ts, kind, source, Value::Object(payload))
 }
 
-/// How a Notification type affects the session (brief §4.2, §8.6, §8.8; B2 HOOK-02,
-/// HOOK-05, GAP-HOOK-01..19).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotificationClass {
-    /// A dialog is open in the terminal (lagging: ~6 s after the dialog appeared).
-    DialogOpen,
-    /// An MCP elicitation finished.
-    DialogClosed,
-    /// `quota_auto_resume_fired`: the CLI continued after a usage limit on its own.
-    UsageLimitContinued,
-    /// `quota_auto_resume_stale`: the limit reset; the user presses Enter in the terminal.
-    UsageLimitResetWaiting,
-    /// `quota_auto_resume_disabled`: the wait ended without continuing.
-    UsageLimitEnded,
-    /// `auth_storage_failure`.
-    LoginProblem,
-    AuthSuccess,
-    /// `idle_prompt`: not an Idle signal (B2 GAP-HOOK-09).
-    IdleReminder,
-    AgentCompleted,
-    Plugin,
-    Other,
-}
-
-impl NotificationClass {
-    pub fn classify(notification_type: &str) -> NotificationClass {
-        match notification_type {
-            "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog" | "agent_needs_input" => {
-                NotificationClass::DialogOpen
-            }
-            "elicitation_complete" | "elicitation_response" => NotificationClass::DialogClosed,
-            "quota_auto_resume_fired" => NotificationClass::UsageLimitContinued,
-            "quota_auto_resume_stale" => NotificationClass::UsageLimitResetWaiting,
-            "quota_auto_resume_disabled" => NotificationClass::UsageLimitEnded,
-            "auth_storage_failure" => NotificationClass::LoginProblem,
-            "auth_success" => NotificationClass::AuthSuccess,
-            "idle_prompt" => NotificationClass::IdleReminder,
-            "agent_completed" => NotificationClass::AgentCompleted,
-            "plugin_notification" => NotificationClass::Plugin,
-            _ => NotificationClass::Other,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            NotificationClass::DialogOpen => "dialogOpen",
-            NotificationClass::DialogClosed => "dialogClosed",
-            NotificationClass::UsageLimitContinued => "usageLimitContinued",
-            NotificationClass::UsageLimitResetWaiting => "usageLimitResetWaiting",
-            NotificationClass::UsageLimitEnded => "usageLimitEnded",
-            NotificationClass::LoginProblem => "loginProblem",
-            NotificationClass::AuthSuccess => "authSuccess",
-            NotificationClass::IdleReminder => "idleReminder",
-            NotificationClass::AgentCompleted => "agentCompleted",
-            NotificationClass::Plugin => "plugin",
-            NotificationClass::Other => "other",
-        }
-    }
-}
-
-/// `StopFailure.error` (11 documented values, B2 HOOK-82).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StopError {
-    RateLimit,
-    AuthenticationFailed,
-    OauthOrgNotAllowed,
-    AccountOnHold,
-    BillingError,
-    InvalidRequest,
-    ModelNotFound,
-    ServerError,
-    MaxOutputTokens,
-    CloudCredentialError,
-    Unknown(String),
-}
-
-impl StopError {
-    pub fn parse(value: &str) -> StopError {
-        match value {
-            "rate_limit" => StopError::RateLimit,
-            "authentication_failed" => StopError::AuthenticationFailed,
-            "oauth_org_not_allowed" => StopError::OauthOrgNotAllowed,
-            "account_on_hold" => StopError::AccountOnHold,
-            "billing_error" => StopError::BillingError,
-            "invalid_request" => StopError::InvalidRequest,
-            "model_not_found" => StopError::ModelNotFound,
-            "server_error" => StopError::ServerError,
-            "max_output_tokens" => StopError::MaxOutputTokens,
-            "cloud_credential_error" => StopError::CloudCredentialError,
-            other => StopError::Unknown(other.to_string()),
-        }
-    }
-
-    pub fn as_str(&self) -> &str {
-        match self {
-            StopError::RateLimit => "rateLimit",
-            StopError::AuthenticationFailed => "authenticationFailed",
-            StopError::OauthOrgNotAllowed => "oauthOrgNotAllowed",
-            StopError::AccountOnHold => "accountOnHold",
-            StopError::BillingError => "billingError",
-            StopError::InvalidRequest => "invalidRequest",
-            StopError::ModelNotFound => "modelNotFound",
-            StopError::ServerError => "serverError",
-            StopError::MaxOutputTokens => "maxOutputTokens",
-            StopError::CloudCredentialError => "cloudCredentialError",
-            StopError::Unknown(_) => "unknown",
-        }
-    }
-
-    /// Usage-limit and billing stops close the input gate until the next prompt (B2 POL-27).
-    pub fn blocks_input(&self) -> bool {
-        matches!(self, StopError::RateLimit | StopError::BillingError)
-    }
-
-    /// Sign-in problems (shown as a login problem, never as a reason to switch accounts).
-    pub fn is_login_problem(&self) -> bool {
-        matches!(self, StopError::AuthenticationFailed | StopError::OauthOrgNotAllowed | StopError::AccountOnHold)
-    }
-}
-
-/// One `background_tasks` entry of Stop / SubagentStop (hooks.md Stop input).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BackgroundTaskEntry {
-    pub id: String,
-    pub kind: BackgroundTaskKind,
-    pub status: Option<String>,
-    pub description: Option<String>,
-    pub name: Option<String>,
-}
-
-pub fn task_kind(label: &str) -> BackgroundTaskKind {
-    match label {
-        "shell" => BackgroundTaskKind::Shell,
-        "subagent" => BackgroundTaskKind::Subagent,
-        "workflow" => BackgroundTaskKind::Workflow,
-        "monitor" => BackgroundTaskKind::Monitor,
-        "teammate" => BackgroundTaskKind::Teammate,
-        "MCP task" => BackgroundTaskKind::McpTask,
-        other => BackgroundTaskKind::Other(other.to_string()),
-    }
-}
-
-/// Parses `background_tasks`, skipping entries without an id.
-pub fn parse_background_tasks(body: &Value) -> Vec<BackgroundTaskEntry> {
-    body.get("background_tasks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|t| {
-            Some(BackgroundTaskEntry {
-                id: s(t, "id")?.to_string(),
-                kind: task_kind(s(t, "type").unwrap_or("")),
-                status: s(t, "status").map(str::to_string),
-                description: s(t, "description").map(str::to_string),
-                name: s(t, "name").map(str::to_string),
-            })
-        })
-        .collect()
-}
-
-fn tasks_payload(body: &Value) -> Option<Map<String, Value>> {
-    let tasks = body.get("background_tasks").and_then(Value::as_array)?;
-    let mut m = Map::new();
-    let list: Vec<Value> = tasks
-        .iter()
-        .filter(|t| s(t, "id").is_some())
-        .map(|t| {
-            let mut e = Map::new();
-            put_str(&mut e, "id", s(t, "id"));
-            e.insert("kind".into(), serde_json::to_value(task_kind(s(t, "type").unwrap_or(""))).unwrap_or(Value::Null));
-            for (from, to) in [
-                ("type", "typeLabel"),
-                ("status", "status"),
-                ("description", "description"),
-                ("command", "command"),
-                ("agent_type", "agentType"),
-                ("server", "server"),
-                ("tool", "tool"),
-                ("name", "name"),
-            ] {
-                put_str(&mut e, to, s(t, from));
-            }
-            Value::Object(e)
-        })
-        .collect();
-    m.insert("backgroundTasks".into(), Value::Array(list));
-    let crons: Vec<Value> = body
-        .get("session_crons")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|c| {
-            let mut e = Map::new();
-            put_str(&mut e, "id", s(c, "id"));
-            put_str(&mut e, "schedule", s(c, "schedule"));
-            put(&mut e, "recurring", c.get("recurring").filter(|v| v.is_boolean()).cloned());
-            put_str(&mut e, "prompt", s(c, "prompt"));
-            Value::Object(e)
-        })
-        .collect();
-    m.insert("sessionCrons".into(), Value::Array(crons));
-    Some(m)
-}
-
-/// Maps one observation hook (everything except the decision hooks, see [`map_decision`])
-/// to zero or more events with `EventSource::Hook`.
-pub fn map_hook(event_name: &str, body: &Value, ctx: &MapContext<'_>) -> Vec<Event> {
-    let mut p = common(body, event_name, ctx);
-    let hook = |kind: EventKind, payload: Map<String, Value>| event(ctx, kind, EventSource::Hook, payload);
-    match event_name {
-        "UserPromptSubmit" => {
-            // Also fires for turns the CLI starts itself (/loop, background reports,
-            // usage-limit continuation): attribution is the delivery check's job (B2 HOOK-10).
-            put_str(&mut p, "prompt", s(body, "prompt"));
-            put_str(&mut p, "sessionTitle", s(body, "session_title"));
-            vec![hook(EventKind::UserPrompt, p)]
-        }
-        "MessageDisplay" => {
-            put_str(&mut p, "turnId", s(body, "turn_id"));
-            put_str(&mut p, "messageId", s(body, "message_id"));
-            put(&mut p, "index", body.get("index").filter(|v| v.is_u64()).cloned());
-            p.insert("final".into(), Value::Bool(body.get("final").and_then(Value::as_bool).unwrap_or(false)));
-            p.insert("delta".into(), Value::String(s(body, "delta").unwrap_or("").to_string()));
-            vec![hook(EventKind::AgentText, p)]
-        }
-        "PreToolUse" => {
-            tool_fields(&mut p, body);
-            vec![hook(EventKind::ToolCallStarted, p)]
-        }
-        "PostToolUse" => {
-            tool_fields(&mut p, body);
-            put(&mut p, "toolResponse", field(body, "tool_response"));
-            put(&mut p, "durationMs", body.get("duration_ms").filter(|v| v.is_number()).cloned());
-            vec![hook(EventKind::ToolCallFinished, p)]
-        }
-        "PostToolUseFailure" => {
-            tool_fields(&mut p, body);
-            put_str(&mut p, "error", s(body, "error"));
-            p.insert(
-                "isInterrupt".into(),
-                Value::Bool(body.get("is_interrupt").and_then(Value::as_bool).unwrap_or(false)),
-            );
-            put(&mut p, "durationMs", body.get("duration_ms").filter(|v| v.is_number()).cloned());
-            vec![hook(EventKind::ToolCallFailed, p)]
-        }
-        "PermissionDenied" => {
-            // Fires only for auto-mode denials (B2 HOOK-76).
-            tool_fields(&mut p, body);
-            p.insert("deniedByAutoMode".into(), Value::Bool(true));
-            put_str(&mut p, "reason", s(body, "reason"));
-            vec![hook(EventKind::ToolCallFailed, p)]
-        }
-        "PostToolBatch" => {
-            let ids: Vec<Value> = body
-                .get("tool_calls")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|c| s(c, "tool_use_id").map(|id| Value::String(id.to_string())))
-                .collect();
-            p.insert("toolUseIds".into(), Value::Array(ids));
-            vec![hook(EventKind::Other("ToolBatchCompleted".into()), p)]
-        }
-        "SubagentStart" => vec![hook(EventKind::SubagentStarted, p)],
-        "SubagentStop" => {
-            put_str(&mut p, "agentTranscriptPath", s(body, "agent_transcript_path"));
-            put_str(&mut p, "lastAssistantMessage", s(body, "last_assistant_message"));
-            // Internal agents (prompt suggestions, /btw) report an empty agent_type.
-            p.insert("internal".into(), Value::Bool(s(body, "agent_type").is_none_or(str::is_empty)));
-            let mut out = vec![hook(EventKind::SubagentStopped, p)];
-            if let Some(tasks) = tasks_payload(body) {
-                out.push(hook(EventKind::BackgroundTasksChanged, with_common(tasks, body, event_name, ctx)));
-            }
-            out
-        }
-        "Stop" => {
-            put_str(&mut p, "lastAssistantMessage", s(body, "last_assistant_message"));
-            put(&mut p, "stopHookActive", body.get("stop_hook_active").filter(|v| v.is_boolean()).cloned());
-            let tasks = tasks_payload(body);
-            if let Some(t) = &tasks {
-                p.extend(t.clone());
-            }
-            let mut out = vec![hook(EventKind::TurnCompleted, p)];
-            if let Some(t) = tasks {
-                out.push(hook(EventKind::BackgroundTasksChanged, with_common(t, body, event_name, ctx)));
-            }
-            out
-        }
-        "StopFailure" => {
-            let raw = s(body, "error").unwrap_or("unknown");
-            let error = StopError::parse(raw);
-            p.insert("error".into(), Value::String(error.as_str().to_string()));
-            p.insert("errorRaw".into(), Value::String(raw.to_string()));
-            p.insert("blocksInput".into(), Value::Bool(error.blocks_input()));
-            p.insert("loginProblem".into(), Value::Bool(error.is_login_problem()));
-            put_str(&mut p, "errorDetails", s(body, "error_details"));
-            // For StopFailure this is the API error string, not Claude's output.
-            put_str(&mut p, "message", s(body, "last_assistant_message"));
-            vec![hook(EventKind::TurnFailed, p)]
-        }
-        "Notification" => {
-            let kind = s(body, "notification_type").unwrap_or("");
-            p.insert("notificationType".into(), Value::String(kind.to_string()));
-            p.insert("class".into(), Value::String(NotificationClass::classify(kind).as_str().to_string()));
-            put_str(&mut p, "message", s(body, "message"));
-            put_str(&mut p, "title", s(body, "title"));
-            vec![hook(EventKind::Notification, p)]
-        }
-        "PreCompact" => {
-            put_str(&mut p, "trigger", s(body, "trigger"));
-            put_str(&mut p, "customInstructions", s(body, "custom_instructions"));
-            vec![hook(EventKind::CompactionStarted, p)]
-        }
-        "PostCompact" => {
-            put_str(&mut p, "trigger", s(body, "trigger"));
-            put_str(&mut p, "compactSummary", s(body, "compact_summary"));
-            vec![hook(EventKind::CompactionFinished, p)]
-        }
-        "SessionStart" => {
-            put_str(&mut p, "source", s(body, "source"));
-            put_str(&mut p, "model", s(body, "model"));
-            put_str(&mut p, "sessionTitle", s(body, "session_title"));
-            // Only a SessionStart without agent_id is the main session's (B2 CLN-80).
-            p.insert("main".into(), Value::Bool(s(body, "agent_id").is_none()));
-            for (from, to) in [
-                ("seconds_since_last_response", "secondsSinceLastResponse"),
-                ("context_tokens", "contextTokens"),
-                ("estimated_cache_write_usd", "estimatedCacheWriteUsd"),
-            ] {
-                put(&mut p, to, body.get(from).filter(|v| v.is_number()).cloned());
-            }
-            put(
-                &mut p,
-                "promptCacheLikelyExpired",
-                body.get("prompt_cache_likely_expired").filter(|v| v.is_boolean()).cloned(),
-            );
-            vec![hook(EventKind::VendorSessionStarted, p)]
-        }
-        "SessionEnd" => {
-            put_str(&mut p, "reason", s(body, "reason"));
-            vec![hook(EventKind::VendorSessionEnded, p)]
-        }
-        "TaskCreated" | "TaskCompleted" => {
-            p.insert(
-                "change".into(),
-                Value::String(if event_name == "TaskCreated" { "created" } else { "completed" }.into()),
-            );
-            put_str(&mut p, "taskId", s(body, "task_id"));
-            put_str(&mut p, "taskSubject", s(body, "task_subject"));
-            put_str(&mut p, "taskDescription", s(body, "task_description"));
-            put_str(&mut p, "teammateName", s(body, "teammate_name"));
-            vec![hook(EventKind::TaskListChanged, p)]
-        }
-        "CwdChanged" => {
-            put_str(&mut p, "oldCwd", s(body, "old_cwd"));
-            put_str(&mut p, "newCwd", s(body, "new_cwd"));
-            vec![hook(EventKind::Other("CwdChanged".into()), p)]
-        }
-        "ElicitationResult" => {
-            put_str(&mut p, "mcpServerName", s(body, "mcp_server_name"));
-            put_str(&mut p, "elicitationId", s(body, "elicitation_id"));
-            put_str(&mut p, "mode", s(body, "mode"));
-            put_str(&mut p, "action", s(body, "action"));
-            vec![hook(EventKind::Other("ElicitationResult".into()), p)]
-        }
-        "PermissionRequest" | "Elicitation" => {
-            // Decision hooks normally arrive through `map_decision`; as an observation
-            // only the tool name is kept.
-            put_str(&mut p, "toolName", s(body, "tool_name"));
-            put_str(&mut p, "mcpServerName", s(body, "mcp_server_name"));
-            vec![hook(EventKind::Other(event_name.to_string()), p)]
-        }
-        other => vec![hook(EventKind::Other(other.to_string()), p)],
-    }
-}
-
-fn with_common(
-    mut extra: Map<String, Value>,
-    body: &Value,
-    event_name: &str,
-    ctx: &MapContext<'_>,
-) -> Map<String, Value> {
-    let mut m = common(body, event_name, ctx);
-    m.append(&mut extra);
-    m
-}
-
-fn tool_fields(p: &mut Map<String, Value>, body: &Value) {
-    put_str(p, "toolUseId", s(body, "tool_use_id"));
-    put_str(p, "toolName", s(body, "tool_name"));
-    put(p, "toolInput", field(body, "tool_input"));
-    put(p, "mcpServer", body.get("mcp_server").filter(|v| v.is_object()).cloned());
-}
-
-// ---------------------------------------------------------------------------------------
-// Statusline
-// ---------------------------------------------------------------------------------------
-
-/// What one statusline payload tells (brief A.5, §8.6).
-#[derive(Clone, Debug, PartialEq)]
-pub struct StatuslineUpdate {
-    pub vendor_session_id: Option<String>,
-    pub cli_version: Option<String>,
-    pub model: Option<String>,
-    /// `vim.mode` when vim editor mode is on (input gate).
-    pub vim_mode: Option<String>,
-    pub usage: Option<Usage>,
-    /// Account-level plan usage, stored per profile (latest wins).
-    pub rate_limits: Vec<RateLimit>,
-    /// `UsageUpdated` and `RateLimitUpdated` events (`EventSource::Statusline`).
-    pub events: Vec<Event>,
-}
-
-fn f64_at(v: &Value, path: &[&str]) -> Option<f64> {
-    let mut cur = v;
-    for key in path {
-        cur = cur.get(*key)?;
-    }
-    cur.as_f64().filter(|f| f.is_finite())
-}
-
-fn u64_at(v: &Value, path: &[&str]) -> Option<u64> {
-    f64_at(v, path).filter(|f| *f >= 0.0).map(|f| f as u64)
-}
-
-/// Maps the statusline JSON the relay forwards.
-pub fn map_statusline(body: &Value, ctx: &MapContext<'_>, profile: &ProfileId) -> StatuslineUpdate {
-    let model = body.get("model").and_then(|m| s(m, "id").or_else(|| s(m, "display_name"))).map(str::to_string);
-    let vim_mode = body.get("vim").and_then(|v| s(v, "mode")).map(str::to_string);
-    let usage = if body.get("context_window").is_some() || body.get("cost").is_some() {
-        Some(Usage {
-            input_tokens: u64_at(body, &["context_window", "total_input_tokens"]).unwrap_or(0),
-            output_tokens: u64_at(body, &["context_window", "total_output_tokens"]).unwrap_or(0),
-            cache_read_tokens: u64_at(body, &["context_window", "current_usage", "cache_read_input_tokens"])
-                .unwrap_or(0),
-            cache_write_tokens: u64_at(body, &["context_window", "current_usage", "cache_creation_input_tokens"])
-                .unwrap_or(0),
-            cost_estimate_usd: f64_at(body, &["cost", "total_cost_usd"]),
-            context_used_pct: f64_at(body, &["context_window", "used_percentage"]),
-        })
-    } else {
-        None
-    };
-    let mut rate_limits = Vec::new();
-    if let Some(limits) = body.get("rate_limits").and_then(Value::as_object) {
-        for (key, window) in [
-            ("five_hour", RateWindow::FiveHour),
-            ("seven_day", RateWindow::SevenDay),
-            ("spend_limit", RateWindow::Other),
-        ] {
-            let Some(w) = limits.get(key) else { continue };
-            let Some(used) = f64_at(w, &["used_percentage"]) else { continue };
-            let resets_at =
-                f64_at(w, &["resets_at"]).filter(|f| *f > 0.0).map(|f| Timestamp::from_unix_seconds(f as i64));
-            rate_limits.push(RateLimit {
-                profile_id: profile.clone(),
-                window,
-                used_pct: used,
-                resets_at,
-                observed_at: ctx.ts,
-            });
-        }
-    }
-    let mut events = Vec::new();
-    let mut base = Map::new();
-    put_str(&mut base, "vendorSessionId", s(body, "session_id"));
-    put_str(&mut base, "cliVersion", s(body, "version").or(ctx.cli_version));
-    if let Some(u) = &usage {
-        let mut p = base.clone();
-        p.insert("usage".into(), serde_json::to_value(u).unwrap_or(Value::Null));
-        put_str(&mut p, "model", model.as_deref());
-        events.push(event(ctx, EventKind::UsageUpdated, EventSource::Statusline, p));
-    }
-    if !rate_limits.is_empty() {
-        let mut p = base;
-        p.insert("rateLimits".into(), serde_json::to_value(&rate_limits).unwrap_or(Value::Null));
-        events.push(event(ctx, EventKind::RateLimitUpdated, EventSource::Statusline, p));
-    }
-    StatuslineUpdate {
-        vendor_session_id: s(body, "session_id").map(str::to_string),
-        cli_version: s(body, "version").map(str::to_string),
-        model,
-        vim_mode,
-        usage,
-        rate_limits,
-        events,
-    }
-}
-
-// ---------------------------------------------------------------------------------------
-// Interaction cards (decision hooks)
-// ---------------------------------------------------------------------------------------
-
 /// Inputs for turning a decision hook into a card.
 #[derive(Clone, Copy, Debug)]
 pub struct DecisionContext<'a> {
     pub map: MapContext<'a>,
-    /// The bridge's id of the open request.
+    /// The card's id.
     pub request: &'a RequestId,
-    /// When the hook request times out (the card turns read-only).
+    /// When the request times out (the card turns read-only).
     pub expires_at: Option<Timestamp>,
     /// Managed `allowManagedPermissionRulesOnly`: no rule-saving "always" options (B2 HOOK-37).
     pub managed_rules_only: bool,
     /// The user enabled bypass for this session and policy allows it (brief A.2).
     pub bypass_available: bool,
-    /// The card lets the user pick where an "allow" rule suggestion is saved (structured
-    /// chats, docs/design/chat-structured.md §3): such options list the other rule
-    /// destinations in `scopes`, and an answer may name one of them.
-    pub choose_scope: bool,
-    /// A question may be answered in the user's own words ("Other…"). V1 saw it on the stdio
-    /// permission host (spike-v1.md, b1-main:67); the hook route keeps the offered labels.
-    pub question_free_text: bool,
 }
 
-/// The longest answer in the user's own words (characters).
+/// The longest answer to a question in the user's own words ("Other…", spike-v1.md,
+/// b1-main:67), in characters.
 pub const MAX_FREE_TEXT: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -601,7 +91,7 @@ struct QuestionSpec {
 #[derive(Clone, Debug, PartialEq)]
 enum Origin {
     Permission { suggestions: Vec<(String, Value)> },
-    Question { questions_raw: Value, questions: Vec<QuestionSpec>, free_text: bool },
+    Question { questions_raw: Value, questions: Vec<QuestionSpec> },
     Plan { tool_input: Value, mode_options: Vec<(String, Value)> },
     Elicitation { url: Option<String>, keys: Option<Vec<String>> },
 }
@@ -721,13 +211,11 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
             if dirs.is_empty() {
                 return None;
             }
-            match (kind, dest, ctx.choose_scope) {
+            match (kind, dest) {
                 // A chat keeps it in its Folders list and passes it as `--add-dir` from the
                 // next start on (docs/design/chat-structured.md §3); the card shows the path.
-                ("addDirectories", "session", true) if dirs.len() == 1 => {
-                    "Allow, and add this folder to the chat".into()
-                }
-                ("addDirectories", "session", true) => "Allow, and add these folders to the chat".into(),
+                ("addDirectories", "session") if dirs.len() == 1 => "Allow, and add this folder to the chat".into(),
+                ("addDirectories", "session") => "Allow, and add these folders to the chat".into(),
                 _ => {
                     let verb = if kind == "addDirectories" { "add" } else { "remove" };
                     format!("Allow, and {verb} {} {phrase}", dirs.join(", "))
@@ -744,7 +232,9 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
         Some(dest),
         Some(serde_json::to_string(sugg).unwrap_or_default()),
     );
-    if ctx.choose_scope && is_allow_rule(sugg) {
+    // Where an "allow" rule is saved is the user's pick: the suggested scope first, then the
+    // others (docs/design/chat-structured.md §3).
+    if is_allow_rule(sugg) {
         opt.scopes = std::iter::once(dest)
             .chain(RULE_DESTINATIONS.iter().copied().filter(|d| *d != dest))
             .map(str::to_string)
@@ -774,10 +264,9 @@ fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
         .collect()
 }
 
-/// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question,
-/// restricted to the offered labels, or, with `free_text`, one of them or the user's own
-/// words (`anyOf` of the label enum and a bounded string).
-fn question_form(input: &Value, questions: &[QuestionSpec], free_text: bool) -> Value {
+/// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question, one of
+/// the offered labels or the user's own words (`anyOf` of the label enum and a bounded string).
+fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
     let raw = input.get("questions").and_then(Value::as_array);
     let mut props = Map::new();
     let mut required = Vec::new();
@@ -790,12 +279,10 @@ fn question_form(input: &Value, questions: &[QuestionSpec], free_text: bool) -> 
             .flatten()
             .map(|o| Value::String(s(o, "description").unwrap_or("").to_string()))
             .collect();
-        let labels = json!({ "type": "string", "enum": q.labels });
-        let choice = if free_text {
-            json!({ "anyOf": [labels, { "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT }] })
-        } else {
-            labels
-        };
+        let choice = json!({ "anyOf": [
+            { "type": "string", "enum": q.labels },
+            { "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT },
+        ] });
         let mut prop = if q.multi {
             json!({ "type": "array", "items": choice, "uniqueItems": true, "minItems": 1 })
         } else {
@@ -852,7 +339,7 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             let questions = parse_questions(&input);
             let mut req = request(ctx, InteractionKind::Question, tool, Value::Object(payload));
             if let Some(q) = &questions {
-                req.form = Some(question_form(&input, q, ctx.question_free_text));
+                req.form = Some(question_form(&input, q));
                 req.options.push(option("submit", "Submit answers".into(), OptionKind::AllowOnce, None, None));
             }
             req.options.push(option("decline", "Decline".into(), OptionKind::Deny, None, None));
@@ -861,7 +348,6 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
                 origin: Origin::Question {
                     questions_raw: input.get("questions").cloned().unwrap_or(Value::Null),
                     questions: questions.unwrap_or_default(),
-                    free_text: ctx.question_free_text,
                 },
             })
         }
@@ -913,12 +399,12 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             req.options.push(option("allow-once", "Allow once".into(), OptionKind::AllowOnce, None, None));
             let mut offered: Vec<(String, Value)> = Vec::new();
             for (i, sugg) in suggestions.iter().enumerate() {
-                // With the scope picker, one option per rule set: the same rules suggested
-                // for another destination are a scope the picker already offers.
+                // One option per rule set: the same rules suggested for another destination
+                // are a scope the picker already offers.
                 let same_rules = |o: &Value| {
                     is_allow_rule(o) && o.get("rules") == sugg.get("rules") && o.get("behavior") == sugg.get("behavior")
                 };
-                if ctx.choose_scope && is_allow_rule(sugg) && offered.iter().any(|(_, o)| same_rules(o)) {
+                if is_allow_rule(sugg) && offered.iter().any(|(_, o)| same_rules(o)) {
                     continue;
                 }
                 if let Some(opt) = suggestion_option(i, sugg, ctx) {
@@ -953,7 +439,7 @@ fn map_elicitation(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInt
             Some(format!("Opens {u} in the system browser, then continues")),
         ));
     } else if mode == "url" {
-        // A URL-mode request without a URL cannot be shown in full: terminal only.
+        // A URL-mode request without a URL cannot be shown in full: no accept option.
     } else {
         let schema = body
             .get("requested_schema")
@@ -996,9 +482,9 @@ fn elicitation_output(action: &str, content: Option<Value>) -> Value {
     json!({ "hookSpecificOutput": out })
 }
 
-/// The hook response body for the user's answer, or `None` to hand back to the terminal.
+/// The response body for the user's answer, or `None` for an answer without an option.
 pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> Result<Option<Value>, AnswerError> {
-    if answer.is_hand_back() {
+    if answer.is_unanswered() {
         return Ok(None);
     }
     let option_id = answer.option_id.as_deref().ok_or(AnswerError::UnknownOption(String::new()))?;
@@ -1033,7 +519,7 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                 permission_output(json!({ "behavior": "allow", "updatedPermissions": [sugg] }))
             }
         },
-        Origin::Question { questions_raw, questions, free_text } => match option_id {
+        Origin::Question { questions_raw, questions } => match option_id {
             "submit" => {
                 let values =
                     answer.form_values.as_ref().and_then(Value::as_object).ok_or(AnswerError::MissingFormValues)?;
@@ -1050,9 +536,6 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                         return Err(AnswerError::Invalid(format!("q{i} has no answer")));
                     }
                     for c in chosen.iter().filter(|c| !q.labels.iter().any(|l| l == **c)) {
-                        if !*free_text {
-                            return Err(AnswerError::Invalid(format!("{c:?} is not an offered option of q{i}")));
-                        }
                         if c.trim().is_empty() || c.chars().count() > MAX_FREE_TEXT {
                             return Err(AnswerError::Invalid(format!("the answer to q{i} is empty or too long")));
                         }
@@ -1099,14 +582,6 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
         },
     };
     Ok(Some(body))
-}
-
-/// The bridge response for an answer body (`None` = empty 2xx, the terminal answers).
-pub fn decision_response(body: Option<Value>) -> DecisionResponse {
-    match body {
-        Some(b) => DecisionResponse::Body(b),
-        None => DecisionResponse::HandBack,
-    }
 }
 
 /// Fields no Monolith hook response may ever contain (B2 CLN-53, CLO-13).
@@ -1195,12 +670,6 @@ pub fn check_response_body(body: &Value) -> Vec<String> {
     problems
 }
 
-impl fmt::Display for NotificationClass {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -1212,34 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn notification_classes_and_stop_errors() {
-        assert_eq!(NotificationClass::classify("permission_prompt"), NotificationClass::DialogOpen);
-        assert_eq!(NotificationClass::classify("elicitation_url_dialog"), NotificationClass::DialogOpen);
-        assert_eq!(NotificationClass::classify("elicitation_response"), NotificationClass::DialogClosed);
-        assert_eq!(NotificationClass::classify("quota_auto_resume_stale"), NotificationClass::UsageLimitResetWaiting);
-        assert_eq!(NotificationClass::classify("new_kind"), NotificationClass::Other);
-        for (raw, blocks) in [("rate_limit", true), ("billing_error", true), ("server_error", false), ("x", false)] {
-            assert_eq!(StopError::parse(raw).blocks_input(), blocks);
-        }
-        assert!(StopError::parse("authentication_failed").is_login_problem());
-        assert_eq!(StopError::parse("weird"), StopError::Unknown("weird".into()));
-    }
-
-    #[test]
-    fn unknown_events_keep_only_common_fields() {
-        let sid = SessionId::new("s1");
-        let ev = map_hook("FutureEvent", &json!({ "session_id": "v1", "secret_field": "x" }), &ctx(&sid));
-        assert_eq!(ev.len(), 1);
-        assert_eq!(ev[0].kind, EventKind::Other("FutureEvent".into()));
-        assert_eq!(ev[0].payload["vendorSessionId"], "v1");
-        assert!(ev[0].payload.get("secret_field").is_none());
-        assert_eq!(ev[0].source, EventSource::Hook);
-        // Tolerant: garbage in, still one event.
-        assert_eq!(map_hook("Stop", &json!("not an object"), &ctx(&sid)).len(), 1);
-    }
-
-    #[test]
-    fn hand_back_produces_no_body() {
+    fn an_answer_without_an_option_has_no_body() {
         let sid = SessionId::new("s1");
         let rid = RequestId::new("r1");
         let d = DecisionContext {
@@ -1248,14 +690,11 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
-            choose_scope: false,
-            question_free_text: false,
         };
         let p =
             map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } }), &d)
                 .unwrap();
-        assert_eq!(answer_body(&p, &InteractionAnswer::hand_back()), Ok(None));
-        assert_eq!(decision_response(None), DecisionResponse::HandBack);
+        assert_eq!(answer_body(&p, &InteractionAnswer::default()), Ok(None));
         assert!(map_decision("Stop", &json!({}), &d).is_none());
         assert!(map_decision("PermissionRequest", &json!({}), &d).is_none());
     }

@@ -1084,7 +1084,6 @@ mod tests {
             home_dir: home.map(PathBuf::from),
             env_allowlist: Vec::new(),
             identity_pin: None,
-            policy_flags: monolith_core::PolicyFlags::default(),
             created_at: Timestamp(0),
         }
     }

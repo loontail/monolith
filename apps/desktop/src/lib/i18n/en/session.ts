@@ -60,8 +60,6 @@ export const session = area(['session.', 'refusal.'], {
     '{account} is signed in to a different account now than when this chat started, so the chat cannot continue under it. The chat stays readable.',
   'refusal.other.title': 'The chat could not start',
   'refusal.other.body': 'Claude Code reported:',
-  'refusal.terminalSession.title': 'This chat ran in a terminal',
-  'refusal.terminalSession.body': 'Chats from the terminal stay readable but cannot continue here.',
   'refusal.apiKey.title': 'This chat would use an API key',
   'refusal.apiKey.body':
     'Chats run only on the account’s subscription sign-in; Claude Code reported another key source.',
