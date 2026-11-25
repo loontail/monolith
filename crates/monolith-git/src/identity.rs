@@ -300,6 +300,13 @@ impl Run<'_> {
         } else if !accepted("core.sshCommand") {
             b.config("core.sshCommand", command);
         }
+        // Taken out of the block with the program, the way that program talks goes along: like
+        // the variable, the command scope wins over every file.
+        if act.is_some()
+            && let Some(variant) = self.git.variable("GIT_SSH_VARIANT")
+        {
+            b.config("ssh.variant", variant);
+        }
         match use_ {
             ProcessUse::Network => {
                 if let Some(window) = self.tools.askpass() {
@@ -717,7 +724,18 @@ mod tests {
             let profile = b.identity(Some(&act(false, vec![])), ProcessUse::Commit);
             assert_eq!(pair(&profile, "core.sshCommand"), [as_profile]);
             assert!(profile.unset.contains(&name.to_string()) && variable(&profile, name).is_none());
+            assert!(pair(&profile, "ssh.variant").is_empty(), "git guesses it as it would");
         }
+        // And how it talks, which the program's name does not say.
+        let plink = "C:/Program Files/TortoiseGit/bin/TortoiseGitPlink.exe";
+        let Some(git) = with_env(&[("GIT_SSH", plink), ("GIT_SSH_VARIANT", "tortoiseplink")]) else { return };
+        b.git = git;
+        let plain = b.identity(None, ProcessUse::Network);
+        assert!(pair(&plain, "ssh.variant").is_empty() && plain.unset.is_empty(), "the variable says it");
+        let profile = b.identity(Some(&act(false, vec![])), ProcessUse::Network);
+        assert_eq!(pair(&profile, "core.sshCommand"), [format!("'{plink}'").as_str()]);
+        assert_eq!(pair(&profile, "ssh.variant"), ["tortoiseplink"]);
+        assert!(profile.unset.contains(&"GIT_SSH_VARIANT".to_string()));
     }
 
     #[test]
