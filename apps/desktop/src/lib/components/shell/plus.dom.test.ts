@@ -108,6 +108,8 @@ describe('its steps', () => {
     ui.openPlus('git');
     await settle();
     expect(step()).toBe('git');
+    // The list has the keys, not the way back above it.
+    expect(document.activeElement?.getAttribute('role')).toBe('listbox');
     ui.openPlus('file', 'p2', 'main');
     await settle();
     expect([step(), field().value]).toEqual(['file', 'main']);
