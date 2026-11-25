@@ -8,7 +8,7 @@
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
-//! - [`plugin`]: the per-session runtime folder (bridge plugin, mod, `--settings` file).
+//! - [`plugin`]: the per-session runtime folder (bridge plugin, `--settings` file).
 //! - [`choices`]: a chat's extension choices as settings keys and live maps, and the
 //!   profile's installed plugins (`claude plugin list --json`).
 //! - [`extcli`]: the extension library through the CLI's own `plugin`, `plugin marketplace`
@@ -20,8 +20,7 @@
 //! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
 //!   start, pinned (W4-07; the requests are the desktop's, on a click).
-//! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
-//! - [`gate`]: the input gate state machine and the text writer rules.
+//! - [`mapper`]: decision payloads to interaction cards and the answers to them.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
 //! - [`policy`]: the read-only managed-policy reader and its key table (brief §A.10).
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
@@ -29,8 +28,9 @@
 //!
 //! Runtime (docs/design/session-runtime.md):
 //!
-//! - [`adapter`]: [`ClaudeAdapter`] and the `AgentAdapter` implementation; start/resume.
-//! - [`session`]: [`ClaudeSession`], the per-session event pipeline, input, answers, stop.
+//! - [`adapter`]: [`ClaudeAdapter`] and the launch steps of a chat process.
+//! - [`structured`], [`stream`]: [`structured::ChatSession`], the chats, and their parser.
+//! - [`session`]: what every chat process shares: its timing, its event stream, the clock.
 //! - [`hub`]: the app-wide bridge and the dispatcher that routes its messages by session.
 //! - [`locks`]: conversation locks, the per-profile cap, per-profile CLI serialization.
 //! - [`console`]: pseudo-console spawns with the bundled ConPTY and the inbox fallback.
@@ -44,8 +44,8 @@
 //!   content hash with thumbnails, caps and the eviction order.
 //!
 //! Nothing here reads credential or account files or talks to the network (hard
-//! constraints 2 and 12). PTY writes happen only in [`session`], from user actions
-//! (hard constraint 4); bridge input never writes or answers (hard constraint 11).
+//! constraints 2 and 12). Every write to a chat's stdin comes from a user action (hard
+//! constraint 4); bridge input never writes or answers (hard constraint 11).
 
 pub mod adapter;
 pub mod attachments;
@@ -60,7 +60,6 @@ pub mod extcli;
 pub mod extfiles;
 pub mod extmcp;
 pub mod extprobe;
-pub mod gate;
 pub mod hub;
 pub mod identity;
 pub mod locks;
@@ -80,9 +79,8 @@ pub mod structured;
 pub mod trust;
 pub mod vendor;
 
-pub use adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest, SharedAdapter};
+pub use adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest};
 pub use hub::BridgeHub;
-pub use session::{ClaudeSession, SessionOptions};
 
 /// The provider id of this adapter.
 pub const PROVIDER_ID: &str = "claude";

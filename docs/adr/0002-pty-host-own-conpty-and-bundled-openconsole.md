@@ -6,6 +6,8 @@ decision-makers: lead agent (implementation delegated by the user; open to revie
 
 # PTY host: own Win32 ConPTY code with the bundled OpenConsole
 
+*Note, 2026-11-25: chats have no terminal (ADR 0008). The host runs the CLI's own sign-in and the user's shells; it neither parses their output nor answers a query (the OSC 7501 parts below describe the removed terminal chat).*
+
 ## Context and Problem Statement
 
 Every Claude session runs the real `claude` TUI in a pseudo console (docs/brief.md §4.2, §7 "PTY"). The brief planned `portable-pty` 0.9 plus a bundled `conpty.dll` and `OpenConsole.exe`, and Job Objects for every session tree (§6.5). Spike S1 part 1 (docs/research/s1-conpty-2026-11-22.md) measured both ConPTY variants and both host implementations.

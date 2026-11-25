@@ -197,7 +197,7 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     const markup = show(ChatComposer, { session: s, chips: [] });
     expect(text(markup)).toContain('Applies when the chat resumes: Opus 5.5');
     // The next process starts with it: the note goes.
-    emit([ev('processStarted', { transport: 'streamJson' }, { kind: { type: 'processStarted' } })]);
+    emit([ev('processStarted', {}, { kind: { type: 'processStarted' } })]);
     expect(s.parts.options.nextStart).toEqual({});
   });
 

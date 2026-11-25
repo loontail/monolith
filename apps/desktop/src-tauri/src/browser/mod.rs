@@ -175,6 +175,10 @@ pub struct BrowserState {
     sites_loaded: Mutex<BTreeSet<Identity>>,
     /// Who uses the identities' folders now.
     folders: folders::Folders,
+    /// Whose data has to go and has not yet, as far as this run knows (the database knows more).
+    unfinished: Mutex<BTreeSet<Identity>>,
+    /// Whose data the start left alone, because it did not know whether it is kept.
+    unknown: Mutex<BTreeSet<Identity>>,
     waits: Waits,
     /// A change of the settings is under way.
     changing: Mutex<()>,
@@ -182,6 +186,21 @@ pub struct BrowserState {
     last_slot: Mutex<u8>,
     /// The start sweep ran (a tab waits for it).
     swept: Mutex<bool>,
+    /// Why the pages are off: the main window is minimized, or in the tray.
+    away: Mutex<Away>,
+}
+
+/// The main window is not on screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Away {
+    minimized: bool,
+    hidden: bool,
+}
+
+impl Away {
+    fn any(self) -> bool {
+        self.minimized || self.hidden
+    }
 }
 
 impl BrowserState {
@@ -209,10 +228,13 @@ impl BrowserState {
             sites: SiteBook::default(),
             sites_loaded: Mutex::default(),
             folders: folders::Folders::default(),
+            unfinished: Mutex::default(),
+            unknown: Mutex::default(),
             waits: Waits::default(),
             changing: Mutex::default(),
             last_slot: Mutex::default(),
             swept: Mutex::new(false),
+            away: Mutex::default(),
         }
     }
 
@@ -231,18 +253,26 @@ impl BrowserState {
             return;
         }
         *swept = true;
-        match data::sweep(&self.root, self.retention(), SystemTime::now()) {
-            Ok(report) if report == data::SweepReport::default() => {}
-            Ok(report) => tracing::info!(
+        let retention = self.retention();
+        let report = match data::sweep(&self.root, &retention, SystemTime::now()) {
+            Ok(report) => report,
+            Err(e) => return tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
+        };
+        if report != data::SweepReport::default() {
+            tracing::info!(
                 wiped = report.wiped,
                 removed = report.removed,
                 kept = report.kept,
-                skipped = report.skipped,
-                failed = report.failed,
+                skipped = report.skipped.len(),
+                failed = report.failed.len(),
                 "browser: swept the identities' folders"
-            ),
-            Err(e) => tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
+            );
         }
+        // No page opens on what could not be deleted, whatever is kept from now on.
+        for identity in report.failed.iter().filter(|i| retention(i) == Retention::Wipe) {
+            let _ = self.has_to_go(identity);
+        }
+        lock(&self.unknown).extend(report.skipped);
     }
 
     /// The engine, when it was started.
@@ -321,7 +351,10 @@ impl BrowserState {
         // The last thing before the engine: what it proves is how things are now.
         let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
         let engine = engine()?;
-        self.read_sites(&identity);
+        if let Err(e) = self.read_sites(&identity) {
+            // Its sites are asked about; the next answer reads them again before it is stored.
+            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sites' answers");
+        }
         let choices = self.settings().engine();
         engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
     }
@@ -332,21 +365,28 @@ impl BrowserState {
             .map_err(|reason| engine_error(EngineError::Blocked(reason)))
     }
 
-    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. What
-    /// is still held, or still being cleared, is left to the next start.
+    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted, also of
+    /// an identity that was not opened in this run (the user may have stopped keeping it). What is
+    /// still held, or still being cleared, is left to the next start.
     pub fn shutdown(&self) {
         self.events.close();
-        let Some(engine) = self.running() else { return };
-        let retention = self.retention();
-        engine.shutdown(&|identity| match retention(identity) {
-            Retention::Wipe | Retention::Remove => Duration::ZERO,
-            Retention::Keep | Retention::Unknown => EXIT_GRACE,
-        });
+        if let Some(engine) = self.running() {
+            let retention = self.retention();
+            engine.shutdown(&|identity| match retention(identity) {
+                Retention::Wipe | Retention::Remove => Duration::ZERO,
+                Retention::Keep | Retention::Unknown => EXIT_GRACE,
+            });
+        }
+        let identities = match data::identities(&self.root) {
+            Ok(identities) => identities,
+            Err(e) => return tracing::warn!(error = %e, "browser: cannot look after the identities' folders"),
+        };
         let until = Instant::now() + self.waits.exit;
-        for identity in engine.started() {
+        let left = || until.saturating_duration_since(Instant::now());
+        for identity in identities {
             let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
-            let free = self.folders.alone_within(&identity.key(), until.saturating_duration_since(Instant::now()));
-            if free.is_none() || !self.leave(&identity, &dir) {
+            let free = self.folders.alone_within(&identity.key(), left());
+            if free.is_none() || !self.leave(&identity, &dir, left()) {
                 tracing::warn!(identity = %identity.key(), "browser: the next start looks after its data");
             }
         }
@@ -354,15 +394,15 @@ impl BrowserState {
 
     /// What becomes of an identity's data when the app exits, as things are now: the choice may
     /// have changed while the browser ended. `false`: not all of it could be deleted.
-    fn leave(&self, identity: &Identity, dir: &Path) -> bool {
+    fn leave(&self, identity: &Identity, dir: &Path, within: Duration) -> bool {
         match (self.retention())(identity) {
             Retention::Keep | Retention::Unknown => {
                 // What is kept keeps no more than its share of crash reports.
                 data::prune_crash_reports(dir, SystemTime::now());
                 true
             }
-            Retention::Wipe => data::wipe_within(dir, self.waits.exit) && self.cleared(identity).is_ok(),
-            Retention::Remove => data::delete_within(dir, self.waits.exit),
+            Retention::Wipe => data::wipe_within(dir, within) && self.has_gone(identity).is_ok(),
+            Retention::Remove => data::delete_within(dir, within),
         }
     }
 
@@ -374,9 +414,28 @@ impl BrowserState {
 
     /// The main window was resized, minimized or restored.
     pub fn window_resized(&self, app: &AppHandle) {
+        let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok()).unwrap_or(false);
+        self.window_minimized(minimized);
+    }
+
+    fn window_minimized(&self, minimized: bool) {
+        self.set_away(|away| away.minimized = minimized);
+    }
+
+    /// The main window went to the tray, or came back (tray.rs): its pages are off meanwhile, as
+    /// while it is minimized. Coming back shows the active tab again.
+    pub fn window_hidden(&self, hidden: bool) {
+        self.set_away(|away| away.hidden = hidden);
+    }
+
+    fn set_away(&self, change: impl FnOnce(&mut Away)) {
+        let any = {
+            let mut away = lock(&self.away);
+            change(&mut away);
+            away.any()
+        };
         if let Some(engine) = self.running() {
-            let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok());
-            engine.window_minimized(minimized.unwrap_or(false));
+            engine.window_minimized(any);
         }
     }
 

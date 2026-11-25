@@ -2,7 +2,7 @@
 // the project row, the tab and the Inbox, so they always agree. Marks mean one thing: the
 // spinner works, amber needs the user, green is a new result, red failed.
 
-import type { LiveTask } from '$lib/chat/events';
+import { isAgentWork, type LiveTask } from '$lib/chat/events';
 import { rowState } from '$lib/chats';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -25,7 +25,7 @@ export type MarkItem = Pick<SessionListItem, 'session' | 'openInteractions'> & {
  * chat is done.
  */
 export function agentsWorking(live: LiveFacts | null | undefined): boolean {
-  return live?.parts.activity.liveTasks.some((t) => t.kind !== 'shell' && t.kind !== 'monitor') ?? false;
+  return live?.parts.activity.liveTasks.some((t) => isAgentWork(t.kind)) ?? false;
 }
 
 /**

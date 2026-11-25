@@ -7,10 +7,17 @@
 
   const t = i18n.t;
   let count = $derived(waitingChats().length);
+  let label = $derived(
+    count === 0
+      ? t('inbox.label')
+      : count === 1
+        ? t('inbox.labelCount.one')
+        : t('inbox.labelCount', { count }),
+  );
 </script>
 
 <IconButton
-  label={count > 0 ? t('inbox.labelCount', { count }) : t('inbox.label')}
+  {label}
   class="relative"
   aria-pressed={layout.active.kind === 'inbox'}
   onclick={() => ui.openInbox()}

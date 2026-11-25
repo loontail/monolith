@@ -45,12 +45,12 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 
 ### Registrations (one line each)
 
-- `components/layout/tab-kinds.ts`: `CENTER_TAB_VIEWS.file` is `workspace/EditorTab.svelte`, which imports the editor chunk (`EditorPane.svelte` and CodeMirror) the first time a file tab shows.
-- `components/layout/project-views.ts`: `PROJECT_VIEW_VIEWS.files` is `workspace/FileTree.svelte`.
+- `components/shell/registry.ts`: the view of `TABS.file` is `workspace/EditorTab.svelte`, which imports the editor chunk (`EditorPane.svelte` and CodeMirror) the first time a file tab shows.
+- `components/shell/panels/FilesPanel.svelte` (the panel `files`) shows `workspace/FileTree.svelte`, until FE-2 draws it.
 - `lib/workspace/editor/setup.ts`: `EDITOR_EXTENSIONS`, the editor's extension registry. Each entry `{id, build(ctx)}` gets its own compartment; `ctx` has the band, whether the file is read-only and its name. W4-02, W4-03, W4-04, W4-10 and W5-09 add a line here, never in `CodeEditor.svelte`.
 - `stores/layout.svelte.ts`: `closeHooks` (W3-14 holds tabs with unsaved files), `forceClose`, `retarget` (a renamed file's tab).
-- `lib/keys.ts`: Ctrl+S is `save` (a focused shell keeps it).
-- W4-05: `PROJECT_VIEW_VIEWS.search` is `workspace/SearchPanel.svelte`; `AppShell.svelte` mounts `workspace/QuickOpen.svelte`; Ctrl+P is `quickOpen` (a focused terminal keeps it); Ctrl+Shift+F reaches the window from a shell.
+- `lib/keys/actions.ts`: Ctrl+S is `save` (a focused shell and a page keep it).
+- W4-05: the panel `files` shows `workspace/SearchPanel.svelte` (`layout.openPanel('files', { find })`); `APP_DIALOGS` has `workspace/QuickOpen.svelte`, which shows the + menu's File step until SH-2 draws it; Ctrl+P is `findFile` (a focused terminal keeps it); Ctrl+Shift+F reaches the window from a shell.
 
 ### Modules
 
@@ -64,7 +64,7 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 | `lib/workspace/reload.ts` | editor | reload by bounded diff with the line-and-column fallback |
 | `lib/workspace/editor/{buffer,setup,marks}.ts`, `languages.ts`, `indent.ts` | editor | the buffer (state, disk version, save, reload, conflict), the extensions and theme, change bars and the link flash, language and indentation guesses |
 | `components/workspace/{EditorTab,EditorPane,CodeEditor,ConflictBanner,CompareView,EditorFooter,UnsavedDialog,FileTree}.svelte` | as above | the views |
-| `lib/workspace/{quickOpen,quickOpenState.svelte,goto,outline}.ts` (W4-05) | main | quick open's query language, recent picks, the default folder, opening at a line, the outline's filter |
+| `lib/workspace/{quickOpen,goto,outline}.ts` (W4-05) | main | quick open's query language, recent picks, the default folder, opening at a line, the outline's filter |
 | `lib/workspace/{search,searchSession.svelte}.ts` (W4-05) | main | merged results, highlighted parts, the replacement preview, the replace plan; one search per project |
 | `lib/workspace/editor/outline.ts` (W4-05) | editor | definitions and headings from the Lezer tree, parsed for at most 150 ms |
 

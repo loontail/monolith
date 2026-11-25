@@ -377,10 +377,7 @@
   data-key-approve={guard.keyApprove}
   data-opens-on={guard.denyFirst ? 'deny' : 'card'}
   title={readOnly ? undefined : t('card.keys')}
-  class={cn(
-    'rounded-xl border surface-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-    readOnly ? 'border-line' : 'border-attention-fill',
-  )}
+  class={cn('rounded-xl border surface-card', readOnly ? 'border-line' : 'border-attention-fill')}
   {onkeydown}
 >
   <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
@@ -509,7 +506,7 @@
           class={cn(
             'flex flex-col gap-3',
             // A long form scrolls inside the card: its header and buttons stay in view.
-            kind === 'elicitation' && 'max-h-[min(26rem,52vh)] overflow-y-auto pr-1',
+            kind === 'elicitation' && '-ml-1 max-h-[min(26rem,52vh)] overflow-y-auto pr-1 pl-1',
           )}
         >
           {#if elicitation?.message}

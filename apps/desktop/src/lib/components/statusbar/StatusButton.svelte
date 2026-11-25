@@ -21,7 +21,7 @@
   type="button"
   {...rest}
   class={cn(
-    'flex h-[18px] min-w-0 items-center gap-1 rounded-xs px-1.5 whitespace-nowrap transition-colors hover:bg-hover hover:text-fg focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-none aria-expanded:bg-hover aria-expanded:text-fg',
+    'flex h-[18px] min-w-0 items-center gap-1 rounded-xs px-1.5 whitespace-nowrap transition-colors focus-inset hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg',
     tone === 'attention' && 'text-attention hover:text-attention aria-expanded:text-attention',
     tone === 'error' && 'text-error hover:text-error aria-expanded:text-error',
     className,

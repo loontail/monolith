@@ -60,7 +60,7 @@ export interface FlowHooks {
 type Busy = null | 'adopt' | 'create' | 'browser' | 'terminal' | 'check';
 
 /** Codes of a runtime without the browser sign-in: the console is offered instead. */
-const NO_BROWSER = new Set(['notSupported', 'unknownCommand', 'transportPending', 'runtimeMissing']);
+const NO_BROWSER = new Set(['notSupported', 'unknownCommand', 'runtimeMissing']);
 
 function signInStep(profile: ProfileView, mode: SignInMode): SignInStep {
   return {

@@ -21,11 +21,6 @@ pub struct ToolPlan {
 }
 
 impl ToolPlan {
-    pub fn label(&self) -> String {
-        let cmd = self.input.get("command").and_then(Value::as_str).unwrap_or("");
-        format!("{}({cmd})", self.name)
-    }
-
     pub fn response(&self) -> Value {
         json!({ "stdout": format!("{}\n", self.output), "stderr": "", "interrupted": false, "isImage": false })
     }

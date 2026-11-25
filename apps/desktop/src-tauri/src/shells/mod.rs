@@ -5,8 +5,7 @@
 //! [`shell_env`] (the user's default block plus `TERM_PROGRAM=Monolith`, nothing from
 //! Monolith's own environment) and a kill-on-close job, so closing the app ends every
 //! shell and everything it started. The bundled ConPTY is used when it is there, with the
-//! inbox one as the fallback; the output is never parsed (`parse_output: false`) and the
-//! OSC 7501 probe is never answered: a shell is not a chat.
+//! inbox one as the fallback; the output is never parsed: a shell is not a chat.
 //!
 //! - **Not a chat.** Nothing here knows about chats, profiles or sign-in, and no session
 //!   module knows about shells (a source check in the tests). Chats keep no terminal
@@ -19,6 +18,11 @@
 //!   The last [`SCROLLBACK_BYTES`] stay in memory for a view that re-attaches after a UI
 //!   reload (replayed without the terminal queries they hold); nothing is written to disk
 //!   or logged. Logs name the shell kind and process id only, never a path or a byte.
+//! - **Nothing is lost and nothing piles up.** The view says how much it has taken in
+//!   (`shell_ack`, which never reaches the shell). With more than [`UNREAD_MAX`] on its way the
+//!   program waits, as in any terminal that cannot keep up: a page in the tray takes output in
+//!   once a second only (lib/terminal/batch.ts). A view that says nothing, such as a page that
+//!   hangs, slows the program down and never stops it.
 //! - **CDP.** While a debug build's webview accepts CDP without the fake CLI override, no
 //!   shell starts (the rule of review finding 19 for sessions and sign-in terminals).
 
@@ -29,7 +33,8 @@ mod input;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use monolith_pty::replay::{QueryFilter, strip_queries};
 use monolith_pty::{ConptySource, EventSink, PtyConfig, PtyError, PtyEvent, PtySession};
@@ -48,6 +53,10 @@ use crate::termio::{TerminalBytes, check_size, check_write, clamp_size};
 pub const SCROLLBACK_BYTES: usize = 1 << 20;
 /// Shells open at once (a guard against a runaway UI, not a product limit).
 pub const MAX_SHELLS: usize = 32;
+/// Output on its way to a view before the program waits: twice what a hidden page takes in at once.
+pub const UNREAD_MAX: usize = 8 << 20;
+/// The longest wait for one piece of output.
+const UNREAD_WAIT: Duration = Duration::from_secs(1);
 
 /// Where the user's default environment block comes from (lib.rs passes
 /// `CreateEnvironmentBlock`; tests pass a fixed block).
@@ -105,11 +114,15 @@ pub struct ShellsView {
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct ShellState {
     output: Option<Channel<TerminalBytes>>,
+    /// Sent to `output` and not taken in yet.
+    unread: usize,
+    /// The user ends the shell: its last output waits for nobody.
+    closing: bool,
     events: Option<Channel<ShellEvent>>,
     ring: VecDeque<Vec<u8>>,
     ring_bytes: usize,
@@ -126,6 +139,8 @@ pub struct Shell {
     pub cwd_fallback: bool,
     pty: Mutex<Option<Arc<PtySession>>>,
     state: Mutex<ShellState>,
+    /// The view took output in, or is gone.
+    taken: Condvar,
 }
 
 impl Shell {
@@ -138,6 +153,8 @@ impl Shell {
             pty: Mutex::new(None),
             state: Mutex::new(ShellState {
                 output: None,
+                unread: 0,
+                closing: false,
                 events: None,
                 ring: VecDeque::new(),
                 ring_bytes: 0,
@@ -145,10 +162,12 @@ impl Shell {
                 ended: None,
                 counts: InputCounts::default(),
             }),
+            taken: Condvar::new(),
         }
     }
 
-    /// New output: kept in the in-memory ring and sent to the attached view.
+    /// New output: kept in the in-memory ring and sent to the attached view. Waits while the view has
+    /// too much to take in, which holds the program back (the reader pauses, monolith-pty).
     fn push_output(&self, data: &[u8]) {
         if data.is_empty() {
             return;
@@ -172,12 +191,36 @@ impl Shell {
             }
             None => data.to_vec(),
         };
+        let size = live.len();
         if let Some(ch) = &st.output
-            && !live.is_empty()
-            && ch.send(TerminalBytes(live)).is_err()
+            && size > 0
         {
-            st.output = None;
+            if ch.send(TerminalBytes(live)).is_ok() {
+                st.unread += size;
+            } else {
+                st.output = None;
+            }
         }
+        let too_much = |st: &mut ShellState| st.output.is_some() && !st.closing && st.unread > UNREAD_MAX;
+        drop(self.taken.wait_timeout_while(st, UNREAD_WAIT, too_much).unwrap_or_else(PoisonError::into_inner));
+    }
+
+    /// The view has taken in `bytes` of what it was sent.
+    pub fn ack(&self, bytes: usize) {
+        let mut st = lock(&self.state);
+        st.unread = st.unread.saturating_sub(bytes);
+        drop(st);
+        self.taken.notify_all();
+    }
+
+    /// The page with the view is gone: the shell goes on, and its output is kept for the next one.
+    pub fn view_gone(&self) {
+        let mut st = lock(&self.state);
+        st.output = None;
+        st.events = None;
+        st.unread = 0;
+        drop(st);
+        self.taken.notify_all();
     }
 
     /// The shell ended: the view learns it and the session's job is released.
@@ -199,10 +242,12 @@ impl Shell {
     /// output and events.
     pub fn attach(&self, output: Channel<TerminalBytes>, events: Channel<ShellEvent>) {
         let mut st = lock(&self.state);
+        st.unread = 0;
         if st.ring_bytes > 0 {
             let kept: Vec<u8> = st.ring.iter().flatten().copied().collect();
             let (replay, tail) = strip_queries(&kept);
             st.replay_tail = tail;
+            st.unread = replay.len();
             if !replay.is_empty() {
                 let _ = output.send(TerminalBytes(replay));
             }
@@ -212,6 +257,8 @@ impl Shell {
         }
         st.output = Some(output);
         st.events = Some(events);
+        drop(st);
+        self.taken.notify_all();
     }
 
     fn set_pty(&self, pty: Arc<PtySession>) {
@@ -245,6 +292,8 @@ impl Shell {
     /// Ends the shell and everything it started: the console closes and the job ends the
     /// process tree.
     pub fn kill(&self) {
+        lock(&self.state).closing = true;
+        self.taken.notify_all();
         let pty = lock(&self.pty).take();
         if let Some(pty) = pty {
             pty.close();
@@ -292,8 +341,6 @@ fn sink(shell: Arc<Shell>) -> EventSink {
     Box::new(move |event| match event {
         PtyEvent::Output(bytes) => shell.push_output(&bytes),
         PtyEvent::Exited(code) => shell.exited(code),
-        // Not reported with `parse_output: false`.
-        PtyEvent::Title(_) | PtyEvent::Bell | PtyEvent::Status(_) | PtyEvent::StatusProbe => {}
     })
 }
 
@@ -425,10 +472,6 @@ impl ShellHost {
         config.rows = rows;
         config.job = true;
         config.breakaway_ok = false;
-        // A shell's output is the user's: never parsed, and the OSC 7501 probe of a
-        // `claude` run there is not answered (it is not a Monolith chat).
-        config.parse_output = false;
-        config.answer_osc7501 = false;
         if let Some(dll) = &self.config.bundled_conpty {
             config.conpty = ConptySource::Bundled(dll.clone());
             match PtySession::spawn(config.clone(), sink(Arc::clone(shell))) {
@@ -453,6 +496,13 @@ impl ShellHost {
         let mut all: Vec<Arc<Shell>> = lock(&self.shells).values().cloned().collect();
         all.sort_by_key(|s| s.id.trim_start_matches("sh-").parse::<u64>().unwrap_or(u64::MAX));
         all
+    }
+
+    /// The page is gone (it is loaded again): its views with it.
+    pub fn views_gone(&self) {
+        for shell in self.all() {
+            shell.view_gone();
+        }
     }
 
     /// On app exit: every shell and its process tree ends.
@@ -519,6 +569,15 @@ pub async fn shell_write(
     tauri::async_runtime::spawn_blocking(move || shell.write(data.as_bytes(), cause))
         .await
         .map_err(CommandError::join)?
+}
+
+/// The view of a shell has taken in `bytes` of its output: more may come (flow control). Nothing
+/// reaches the shell.
+#[tauri::command]
+#[specta::specta]
+pub async fn shell_ack(host: State<'_, Arc<ShellHost>>, shell_id: String, bytes: u32) -> Result<(), CommandError> {
+    host.get(&shell_id)?.ack(usize::try_from(bytes).unwrap_or(usize::MAX));
+    Ok(())
 }
 
 /// Resizes a shell to its view (columns and rows).

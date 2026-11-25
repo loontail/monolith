@@ -13,7 +13,7 @@ import {
   type ShellPort,
   type ShellsView,
 } from '$lib/terminal/shells';
-import { ok, type MockArea } from './registry';
+import { later, ok, type MockArea } from './registry';
 
 const enc = new TextEncoder();
 const bytes = (text: string): ArrayBuffer => enc.encode(text).buffer as ArrayBuffer;
@@ -44,13 +44,18 @@ const STATUS = [
   'no changes added to commit (use "git add" and/or "git commit -a")',
 ];
 
+/** What the shell of the approved picture ran. */
+const TESTED = 'cargo test -p runtime';
+const TEST = ['\x1b[90mCompiling runtime v0.4.0\x1b[m', '\x1b[32mtest resize::clamps_to_limits ... ok\x1b[m'];
+
 class MockShell {
   readonly info: ShellInfo;
   readonly source: BufferedTerminal;
   #line = '';
   readonly #counts: InputCounts = { key: 0, paste: 0, pointer: 0, reply: 0, refused: 0, resize: 0 };
 
-  constructor(id: string, kind: ShellKind, cwd: string) {
+  /** `ran`: a command the user ran in it before. */
+  constructor(id: string, kind: ShellKind, cwd: string, ran: string | null) {
     this.info = {
       shellId: id,
       kind,
@@ -76,7 +81,8 @@ class MockShell {
       kind === 'cmd'
         ? 'Microsoft Windows [Version 10.0.26200]\r\n(c) Microsoft Corporation. All rights reserved.\r\n\r\n'
         : '';
-    queueMicrotask(() => this.source.push(bytes(banner + this.#prompt())));
+    const before = ran === null ? '' : `${this.#prompt()}${ran}\r\n${this.#run(ran)}`;
+    queueMicrotask(() => this.source.push(bytes(banner + before + this.#prompt())));
   }
 
   #prompt(): string {
@@ -116,6 +122,7 @@ class MockShell {
     if (command === '') return '';
     if (command === 'dir' || command === 'ls') return lines(LISTING);
     if (command === 'git status') return lines(STATUS);
+    if (command === TESTED) return lines(TEST);
     if (command === 'cls' || command === 'clear') return '\x1b[2J\x1b[H';
     if (command === 'exit') {
       this.info.ended = true;
@@ -128,7 +135,7 @@ class MockShell {
   }
 }
 
-function mockShells(folder: () => string): ShellPort {
+function mockShells(folder: () => string, ran: string | null): ShellPort {
   const shells = new Map<string, MockShell>();
   let counter = 0;
   const view: ShellsView = {
@@ -146,7 +153,13 @@ function mockShells(folder: () => string): ShellPort {
     available: true,
     detect: async () => ok(view),
     open: async (kind, cwd) => {
-      const shell = new MockShell(`sh-${++counter}`, kind ?? 'windowsPowerShell', cwd ?? folder());
+      counter += 1;
+      const shell = new MockShell(
+        `sh-${counter}`,
+        kind ?? 'windowsPowerShell',
+        cwd ?? folder(),
+        counter === 1 ? ran : null,
+      );
       shells.set(shell.info.shellId, shell);
       return ok({ info: shell.info, source: shell.source });
     },
@@ -166,7 +179,9 @@ export const terminal: MockArea = {
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;
-    useShellPort(mockShells(() => `${HOME}\\src\\monolith`));
-    if (world.flags.has('terminal')) queueMicrotask(() => layout.toggleTerminal());
+    const ran = world.flags.has('ref') ? TESTED : null;
+    useShellPort(mockShells(() => `${HOME}\\src\\monolith`, ran));
+    // Once the chats are there: the shell starts in the folder of the project in view.
+    if (world.flags.has('terminal')) later(0, () => layout.toggleTerminal());
   },
 };

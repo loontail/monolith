@@ -274,7 +274,7 @@
   });
 
   const box =
-    'h-6 w-full min-w-0 rounded-xs border border-line surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg';
+    'h-6 w-full min-w-0 rounded-xs border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg';
   const toggleClass = 'size-5 rounded-xs [&_svg]:size-3.5';
 </script>
 
@@ -301,7 +301,7 @@
       <button
         type="button"
         class={cn(
-          'flex h-[22px] w-full items-center gap-1 rounded-sm pr-12 pl-1 text-left text-label text-nav hover:bg-hover focus-visible:bg-hover focus-visible:outline-none',
+          'flex h-[22px] w-full items-center gap-1 rounded-sm pr-12 pl-1 text-left text-label text-nav focus-inset hover:bg-hover',
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key || (!focused && row === rows[0]) ? 0 : -1}
@@ -356,7 +356,7 @@
       <button
         type="button"
         class={cn(
-          'flex h-[22px] w-full items-center gap-1.5 rounded-sm pr-11 pl-[34px] text-left text-label whitespace-pre text-nav hover:bg-hover focus-visible:bg-hover focus-visible:outline-none',
+          'flex h-[22px] w-full items-center gap-1.5 rounded-sm pr-11 pl-[34px] text-left text-label whitespace-pre text-nav focus-inset hover:bg-hover',
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key ? 0 : -1}

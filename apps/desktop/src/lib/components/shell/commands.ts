@@ -23,18 +23,8 @@ import X from '@lucide/svelte/icons/x';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
 import type { ActionId } from '$lib/keys/actions';
-import {
-  addAccount,
-  app,
-  attention,
-  browser,
-  layout,
-  notices,
-  projects,
-  settings,
-  ui,
-  win,
-} from '$lib/stores';
+import { call, runtime } from '$lib/runtime';
+import { addAccount, app, attention, browser, layout, notices, projects, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { findFile, openGit } from './actions';
 import { PANELS, type Icon } from './registry';
@@ -195,7 +185,8 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.quit',
     icon: LogOut,
     words: 'exit close',
-    run: () => win.close(),
+    // Closing the window may only hide it (ADR 0027); this ends the app, as the tray menu's Quit.
+    run: () => void call(() => runtime().lifetime.requestQuit()),
   },
 ];
 

@@ -3,9 +3,9 @@
 // and only when the page URL carries `?devMocks=<flags>`, so production builds contain none
 // of it (checked by scripts/check-dev-mocks.mjs on the built assets).
 //
-// Flags (comma-separated): each area's `flags` (FLAGS lists them all), and the ones with a value
-// in VALUES below. Timers here only simulate the CLI's own pace (a reply that streams, a sign-in
-// that finishes in the browser); there is no process.
+// Flags (comma-separated): each area's `flags` (areas.ts FLAGS lists them all), and the window's
+// own: WINDOW_FLAGS and the ones with a value in VALUES below. Timers here only simulate the CLI's
+// own pace (a reply that streams, a sign-in that finishes in the browser); there is no process.
 //
 // One file per area (registry.ts, W2-00b), listed in areas.ts. `ref` is the world of the
 // approved picture (reference.ts).
@@ -14,9 +14,10 @@ import { PRIVATE } from '$lib/browser/model';
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { openTarget } from '$lib/workspace/open';
+import { nameOf, openTarget } from '$lib/workspace/open';
+import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, sessions, settings, ui } from '$lib/stores';
-import { PANEL_IDS, PANEL_WIDTH, TERMINAL_HEIGHT, type ContextTab } from '$lib/stores/layout.svelte';
+import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
 import { parseCodeFont, parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
 import { SETTINGS_SECTIONS, type PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
@@ -25,21 +26,37 @@ import { mockFileUrls } from './workspace';
 
 export { FLAGS, MOCK_AREAS } from './areas';
 
+/** `<project>/<path>` as a file of the world. */
+function fileOf(world: MockWorld, arg: string): TabTarget | null {
+  const [id = '', ...path] = arg.split('/');
+  const base = world.project(id)?.path;
+  return base ? { scope: { kind: 'project', id }, base, path: path.join('/') } : null;
+}
+
 /** Opens one tab of `tabs:<kind>=<arg>+...`. */
 function openTab(world: MockWorld, kind: string, arg: string): void {
-  if (kind === 'new') layout.showNew(arg || null);
+  if (kind === 'chat') layout.goTo(1);
+  else if (kind === 'new') layout.showNew(arg || null);
   else if (kind === 'inbox') layout.showInbox();
   else if (kind === 'git') layout.openGit(arg);
   else if (kind === 'doc') layout.openDoc(arg, 'plan', 'Plan');
   else if (kind === 'browser') browser.newTab(arg || null, PRIVATE);
   else if (kind === 'untitled') layout.openUntitled(arg);
-  else if (kind === 'file') {
-    const [id = '', ...path] = arg.split('/');
-    const base = world.project(id)?.path;
-    if (base)
-      openTarget({ scope: { kind: 'project', id }, base, path: path.join('/') }, null, { keep: true });
+  else {
+    const target = fileOf(world, arg);
+    if (kind === 'file' && target) openTarget(target, null, { keep: true });
+    // An HTML file of a project, as a page.
+    if (kind === 'page' && target) browser.openFile(target, nameOf(target));
   }
 }
+
+/** The flags of the window without a value: what each does. */
+export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
+  'keep-layout': 'the tabs and panels of the last load stay (each load starts fresh otherwise)',
+  narrow: 'the window is at its smallest (scripts/ui-snapshot.mjs sizes it)',
+  bare: 'without the side bar',
+  split: 'pages show beside the chat',
+};
 
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
@@ -58,7 +75,7 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
     const chat = world.chats.find((c) => c.id === id);
     if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
   },
-  /** `tabs:git=atlas+file=atlas/README.md+browser=localhost:5173+inbox`; the last one shows. */
+  /** `tabs:git=atlas+file=atlas/README.md+browser=localhost:5173+chat`; the last one shows. */
   tabs: (value, world) =>
     queueMicrotask(() => {
       for (const tab of value.split(/[+ ]/u)) {
@@ -73,6 +90,11 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
       const id = PANEL_IDS.find((p) => p === name);
       if (id) layout.openPanel(id, tab ? { tab: tab as ContextTab } : {});
     }),
+  /** `agent:<key>`: the Agents panel at one agent of the open chat. */
+  agent: (key) =>
+    queueMicrotask(() => {
+      if (layout.chatId) ui.openAgents(layout.chatId, [key]);
+    }),
   /** `plus:file`, `plus:git`: the + menu at a step. */
   plus: (step) => queueMicrotask(() => ui.openPlus(step as PlusStep)),
   /** `search:<text>`. */
@@ -81,6 +103,9 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   settings: (id) =>
     queueMicrotask(() => ui.openSettings(SETTINGS_SECTIONS.find((section) => section.id === id)?.id)),
 };
+
+/** The names of the flags with a value. */
+export const VALUE_FLAGS: readonly string[] = Object.keys(VALUES);
 
 /** Puts the mocks behind `api` and the runtime, then applies the flags with a value. */
 export async function installDevMocks(scenario: string): Promise<void> {
@@ -91,27 +116,20 @@ export async function installDevMocks(scenario: string): Promise<void> {
       .map((f) => f.trim())
       .filter(Boolean),
   );
+  // A fresh world each load, so a fresh window too (its chats and files are this world's).
+  if (!flags.has('keep-layout')) {
+    layout.forget();
+    ui.expanded.clear();
+    ui.unseen.clear();
+  }
   const world = new MockWorld(flags, Object.values(MOCK_AREAS));
   useApi(world.api());
   useRuntime(world.runtime());
   useWorkspace(world.workspace());
   // W3-06b: mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
-  // A fresh world each load, so a fresh window too (its chats and files are this world's).
-  if (!flags.has('keep-layout')) {
-    try {
-      for (const key of Object.keys(localStorage))
-        if (key.startsWith('monolith.layout.')) localStorage.removeItem(key);
-    } catch {
-      // No storage: nothing kept anyway.
-    }
-    layout.setSideBar(true);
-    layout.closePanel();
-    layout.setSplit(false);
-    layout.setPanelWidth(PANEL_WIDTH.default);
-    layout.setTerminalHeight(TERMINAL_HEIGHT.default);
-  }
-  if (flags.has('narrow')) layout.setSideBar(false);
+  if (flags.has('bare')) layout.setSideBar(false);
+  if (flags.has('split')) layout.setSplit(true);
   for (const [name, apply] of Object.entries(VALUES))
     for (const flag of flags) if (flag.startsWith(`${name}:`)) apply(flag.slice(name.length + 1), world);
 }

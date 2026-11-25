@@ -537,6 +537,30 @@ export class LayoutStore {
     this.#save();
   }
 
+  /** The window as at the first start, and nothing of it stored (the dev mocks' worlds). */
+  forget(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#restored = false;
+    this.#strip = emptyStrip();
+    this.#lastProject = null;
+    this.#chatProject = null;
+    this.#focus = null;
+    this.sideBar = true;
+    this.panel = null;
+    this.lastPanel = 'agents';
+    this.panelWidth = PANEL_WIDTH.default;
+    this.terminalOpen = false;
+    this.terminalHeight = TERMINAL_HEIGHT.default;
+    this.split = false;
+    this.context = DEFAULT_CONTEXT;
+    try {
+      this.#deps.storage?.setItem(LAYOUT_KEY, 'null');
+    } catch {
+      // No storage: nothing was kept.
+    }
+  }
+
   #save(): void {
     if (!this.#restored || this.#timer !== null) return;
     this.#timer = setTimeout(() => this.flush(), SAVE_MS);

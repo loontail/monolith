@@ -16,7 +16,7 @@ What changed:
 * **An identity is a Git profile or Private.** Wire form `{kind:"git", id}` and `{kind:"private"}`, folders `git-<id>` and `private`. The pane asks one narrow port which profiles there are (`BrowserProfiles::list`); a profile that is not listed opens nothing. Private is InPrivate, one session for all its tabs.
 * **A removed profile** ends in the pane too (`BrowserState::retire`): its tabs, its processes, its folder and its choice go. What is held goes with the exit or the next start.
 * **No migration** (the user's decision of 2026-11-25, redesign plan R20). What the AI-account identities had is not read, listed, moved or deleted: their folders and rows mean nothing any more.
-* **One at a time.** Whatever clears or removes a folder has it alone from its checks to its last step (`folders.rs`), and ending an identity's browser also ends what is still being opened. A clear that could not delete everything is finished later, also for an identity that stays signed in.
+* **One at a time.** Whatever clears or removes a folder has it alone from its checks to its last step (`folders.rs`), and ending an identity's browser also ends what is still being opened. A clear that could not delete everything, or that the app's end cut off, is finished later, also for an identity that stays signed in; so is the clean-up of a start. No page opens on what has to go.
 * **Gone:** the "Keep cookies?" and SmartScreen questions ("Stay signed in" and SmartScreen are switches in Settings › Browser, off), Do Not Track, site icons, links in the pane by default, a search address of one's own, "Delete identity" (a profile is removed where it was made).
 * **Search** is one of three engines by name, or "Ask": words go nowhere before the user picked one, and no address of an engine crosses IPC.
 
@@ -64,7 +64,7 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 ### Identities and data
 
 * One identity per Git profile, one Private, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep identities apart even if an agent tool had a hole; "clear after a crash" and "remove" are folder operations. The price is measured in "Consequences".
-* Private and local pages are InPrivate. A Git profile's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to stay signed in (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
+* Private and local pages are InPrivate. A Git profile's folder is emptied when the app exits (opened in that run or not) and, because a crash skips that, when it starts, unless the user chose to stay signed in (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
 
 ### What loads
 
@@ -81,6 +81,10 @@ A random `https://<32 hex>.monolith.test` host per opened folder and run; GET an
 ### What the user may allow (W4-08b)
 
 Pages' questions are held open by the engine and answered through one command with a `BrowserClick`: camera, microphone, location and clipboard (once, always, never; per identity and origin), dialogs, and downloads. "Always" and "never" are a file in the identity's own folder, so they end with its cookies. Downloads are saved only after the answer, under a name of Monolith's own, with the mark of the web; Chromium's own dangerous-type gate is taken over by that question (SmartScreen is not). Everything else a page can ask for stays refused.
+
+### Keys a page hands over (SH-1, ADR 0030)
+
+While a page has the focus the engine hands the app's chords over and runs none of its own. The list is the UI's: `browser_set_chords` replaces it while tabs run (`SharedChords`, read by every tab's accelerator handler), with `app_chords()` as the start value. The UI sends the chords of the actions that act everywhere, as the user bound them, and the fixed ones. The core refuses a list whole when it has more than 64 chords, a chord with Enter, Backspace, Escape, Delete, Space or Period, or one without Ctrl, Alt or an F key: a key pressed in a page must never send, stop or answer a card beside it, whatever the UI sends. AltGr is not Ctrl+Alt. The pane's own keys are the pane's and cannot be bound.
 
 ### Site approvals
 

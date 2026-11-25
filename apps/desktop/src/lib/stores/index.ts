@@ -30,6 +30,7 @@ import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
 import { UiStore } from './ui.svelte';
 import { WindowStore } from './window.svelte';
+import { WindowOptionsStore } from './windowOptions.svelte';
 import { WorktreesStore } from './worktrees.svelte';
 
 export const app = new AppStore(api);
@@ -70,18 +71,21 @@ export function waitingChats(): SessionListItem[] {
 }
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
+export const windowOptions = new WindowOptionsStore(runtime, settings);
 /**
- * Notifications, the taskbar count and what a notification click opens (W3-11): it reads
- * every chat's live events after the session store's own readers. A click only opens.
+ * Notifications, the taskbar count, the tray icon and what a notification click opens (W3-11,
+ * AI-4): it reads every chat's live events after the session store's own readers. A click only
+ * opens.
  */
 export const attention = new AttentionStore({
   rt: runtime,
-  focused: () => win.focused && win.visible,
   enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
   agentsRunning: (id) => sessions.activity.agentsRunning(id),
   openChat: (id) => {
     const chat = app.chat(id);
     if (chat) ui.openChat(id, chat.session.projectId);
+    return chat !== undefined;
   },
   showCard: (requestId) => sessions.requestFocus(requestId),
   nextWaiting: () => {
@@ -90,6 +94,13 @@ export const attention = new AttentionStore({
     return { id: next.session.id, requestId: waitingCard(sessions.get(next.session.id))?.id ?? null };
   },
   openInbox: () => ui.openInbox(),
+  limitNotice: ({ label, window }) =>
+    notices.push(
+      'info',
+      window === null
+        ? i18n.t('notify.limitReset', { account: label })
+        : i18n.t('notify.limitResetModel', { account: label, model: window }),
+    ),
   expiryReported: (id, at) => {
     const profile = app.chat(id)?.session.profileId;
     const view = profile ? accounts.view(profile) : undefined;

@@ -3,7 +3,7 @@
   // page can be gone. The engine's own error page is off, so these are Monolith's words. No state
   // here offers another account (C5): the actions are reload, open again and try again, on the
   // user's click.
-  import { errorKey, LOAD_ERROR, siteOf } from '$lib/browser/model';
+  import { errorKey, hostOf, LOAD_ERROR } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -13,7 +13,7 @@
   const t = i18n.t;
 
   let info = $derived(page.info);
-  let host = $derived(siteOf(info?.url ?? page.last ?? '').host);
+  let host = $derived(hostOf(page.address));
 
   interface View {
     id: string;

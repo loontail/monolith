@@ -89,6 +89,35 @@ describe('SettingsStore', () => {
     expect(store.saveError).toEqual({ kind: 'storage', message: 'disk full' });
   });
 
+  it('reads and keeps the switches of "Window" and "Notify when" (AI-4)', async () => {
+    const fresh = new SettingsStore(settingsApi().api);
+    await fresh.load();
+    expect([fresh.notifyNeedsYou, fresh.notifyFinished, fresh.notifyLimitResets, fresh.keepInTray]).toEqual([
+      true,
+      false,
+      true,
+      true,
+    ]);
+    const { api, values } = settingsApi({
+      'notifications.needsYou': false,
+      'notifications.finished': true,
+      'notifications.limitResets': 'no',
+      'window.keepInTray': false,
+    });
+    const store = new SettingsStore(api);
+    await store.load();
+    expect([store.notifyNeedsYou, store.notifyFinished, store.notifyLimitResets, store.keepInTray]).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    await store.setNotifyLimitResets(false);
+    await store.setKeepInTray(true);
+    expect(values.get('notifications.limitResets')).toBe(false);
+    expect(values.get('window.keepInTray')).toBe(true);
+  });
+
   it('parses only whitelisted values', () => {
     expect(parseTheme('dark')).toBe('dark');
     expect(parseTheme('neon')).toBeNull();

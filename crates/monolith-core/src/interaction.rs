@@ -1,8 +1,7 @@
 //! Interaction requests: approvals, questions, plan approvals, elicitations (brief 6.3, 8.4).
 //!
 //! An answer leaves Monolith only after an explicit user click on the full card (hard
-//! constraints 9 and 11). `option_id = None` hands the decision back to the vendor's own
-//! UI (the terminal).
+//! constraints 9 and 11). `option_id = None` denies.
 
 use serde::{Deserialize, Serialize};
 
@@ -74,7 +73,7 @@ pub struct InteractionRequest {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct InteractionAnswer {
-    /// `None` = hand back to the vendor's own UI (the terminal).
+    /// The option the user picked; without one the request is denied.
     pub option_id: Option<String>,
     pub form_values: Option<serde_json::Value>,
     pub message: Option<String>,
@@ -90,12 +89,8 @@ pub struct InteractionAnswer {
 }
 
 impl InteractionAnswer {
-    /// "Answer in terminal" (brief 8.4).
-    pub fn hand_back() -> InteractionAnswer {
-        InteractionAnswer::default()
-    }
-
-    pub fn is_hand_back(&self) -> bool {
+    /// Neither an option nor form values: the card was closed without an answer.
+    pub fn is_unanswered(&self) -> bool {
         self.option_id.is_none() && self.form_values.is_none()
     }
 }

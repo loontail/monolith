@@ -25,11 +25,11 @@
           />{/if}
         <span class="min-w-0 truncate">
           {#if link.path}
-            <PathLink path={link.path} text={link.title ?? link.name} />
+            <PathLink path={link.path} text={link.title ?? link.name} class="focus-inset" />
           {:else if link.href}
             <button
               type="button"
-              class="text-left text-nav underline decoration-fg/30 underline-offset-[3px] hover:decoration-fg"
+              class="text-left text-nav underline decoration-fg/30 underline-offset-[3px] focus-inset hover:decoration-fg"
               title={link.href}
               onclick={() => link.href && linkDialog.request(link.href)}
             >

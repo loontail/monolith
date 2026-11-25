@@ -65,7 +65,7 @@
   <button
     type="button"
     class={cn(
-      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-sm pr-2 pl-1.5 text-left text-label text-muted transition-colors group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-fg',
+      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-sm pr-2 pl-1.5 text-left text-label text-muted transition-colors focus-inset group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-fg',
       selected && 'text-fg',
       menuOpen && 'pr-[60px]',
     )}

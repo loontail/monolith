@@ -69,7 +69,7 @@
       </div>
       <div class="flex flex-col gap-2 px-5">
         <input
-          class="h-8 rounded-sm border border-line surface-card px-2 font-mono text-code text-fg placeholder:text-faint focus:border-line-strong focus:outline-none"
+          class="h-8 rounded-sm border border-line-strong surface-card px-2 font-mono text-code text-fg outline-none placeholder:text-faint focus:border-fg"
           placeholder={t('git.branch.placeholder')}
           aria-label={t('git.branch.name')}
           bind:value={name}

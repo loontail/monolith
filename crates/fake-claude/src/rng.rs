@@ -56,12 +56,6 @@ impl Rng {
         s.truncate(n);
         s
     }
-
-    /// A derived generator, so a sub-stream (for example the flood text) does not shift
-    /// the ids that follow.
-    pub fn fork(&mut self) -> Rng {
-        Rng(self.next_u64())
-    }
 }
 
 /// 64-bit FNV-1a.

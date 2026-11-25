@@ -26,7 +26,7 @@ New events of this area are documented here, not in `chat-structured.md` §2.
 
 Nothing runs before `browser_open` or `browser_open_file`. Every open, in this order:
 
-1. the start sweep of the data folders has run, and nothing has the identity's folder alone ("One at a time" below); a Git profile is listed, and what "Clear data" left in its folder is deleted first (`browserNotCleared` while it is held);
+1. the start sweep of the data folders has run, and nothing has the identity's folder alone ("One at a time" below); a Git profile is listed, and what has to go from its folder ("Clear data" below) is deleted first (`browserNotCleared` while it is held);
 2. `webview_env::check_secondary_environment()`; on a refusal the error is `browserGuard` with every reason, and nothing is created;
 3. the engine: the folder is created (refused when it is a link), the first tab of an identity starts its environment with fixed arguments, exclusive folder access, no sign-in with the Windows account, local crash dumps, no extensions, tracking prevention;
 4. the environment must use the folder it was asked to use (`browserTampered` otherwise);
@@ -53,11 +53,12 @@ Whose sign-ins a tab uses: a Git profile's, or none (Private). An AI account is 
 - **Crash dumps** are never uploaded (the engine's default is to send them; C12): every environment is made with custom crash reporting, so they stay in the identity's folder, at most a week and 32 MiB, and go with its data.
 - Each identity has its own folder, environment and process tree. With one tab: 6 processes, 177-188 MB private, about 21 MB of components on disk (local pages: none).
 - "Stay signed in" is `IdentityPrefs.keepData`, off by default, stored as the setting `browser.identity.<folder>`; changing it takes a `BrowserClick`, and nothing asks about it. A removed profile keeps nothing. Without the database, or while the profiles cannot be listed, the choice is unknown and the profiles' folders are left alone.
-- **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. Private's are gone with its last tab, like its cookies (the engine does it where the tab closes). Nothing of a page is in the database.
-- **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. Before it deletes it notes itself (`browser.clear.<folder>`): what is still held, or what the app's end cuts off, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. Whichever of them finds nothing left drops the note (the start leaves that to the next open); until then the cleared site answers are not read either.
+- **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. Private's are gone with its last tab, like its cookies (the engine does it where the tab closes). Nothing of a page is in the database. A file that cannot be read now (another program holds it) is read the next time and never written over: an answer given meanwhile counts for this run, and that it is not stored is said (`browserNotStored`).
+- **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); the choice stays. The click is noted before anything is waited for (`browser.clear.<folder>`, and in this run also without the database): what is still held, what the app's end cuts off, and what a browser writes that does not end, is deleted before the identity opens again, by the exit or by the next start, also when the user stays signed in. Whichever of them finds nothing left drops the note (the start leaves that to the next open); until then the cleared site answers are not read either. A clear that deleted everything is done, whatever the database says.
+- **What a start could not delete** (a folder that is not kept, with something in it that is held) is noted the same way: no page opens on it, whatever is kept from then on. What a start left alone because it did not know (the profiles could not be listed) gets what is right by then before its first page opens.
 - The pane's settings are `browser.settings`: SmartScreen (off), component downloads (on), the search engine (`ask`). The first two apply when an identity's environment starts; SmartScreen also goes off in open pages, from their next navigation on (`set_choices`), and in what is being opened: the engine keeps the choices as last given and reads them when a tab is there, a window a page opens included. While an open page keeps another choice, `browser_status.stale` says so. For local pages both are always off.
 - **Wiping** deletes everything in the folder except the runtime's components (`data::COMPONENTS`). A name the list does not know is deleted. Links are removed, never followed.
-- **Exit.** The window's close (or the app's exit) closes the tabs, gives kept identities up to 3 s to write, ends the others at once, then does with each folder what is right by then. What is still held, or still being cleared, is left to the next start.
+- **Exit.** The window's close (or the app's exit) closes the tabs, gives kept identities up to 3 s to write, ends the others at once, then does with every identity folder there is what is right by then, opened in this run or not. It waits 2 s in all; what is still held then, or still being cleared, is left to the next start.
 
 ### One at a time
 
@@ -147,7 +148,7 @@ The pane covers whatever the UI draws in its rectangle (`lib/browser/pane.svelte
 - what stays longer takes its part of the slot: the floating context panel (a column), notices (rows);
 - tooltips of the pane's own bar open upwards.
 
-Chords the app keeps while a page has the focus are `app_chords()` (a test compares them with `lib/keys.ts`); the engine's own accelerators are off.
+Chords the app keeps while a page has the focus are the UI's (`keymap.engineChords()`, sent with `browser_set_chords` at the start and on every change; `app_chords()` until then), never the chat's (ADR 0023 "Keys a page hands over"); the engine's own accelerators are off.
 
 ## Events
 
@@ -155,7 +156,7 @@ Chords the app keeps while a page has the focus are `app_chords()` (a test compa
 
 | `kind` | Payload |
 |---|---|
-| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url, title, loading, canGoBack, canGoForward, error, crashed |
+| `tab` | `tab: TabInfo` (opened or changed): id, identity, opener, local, web (a local page's hosts), url (where it is, not where it is going: `about:blank` until its first page answers), title, loading, canGoBack, canGoForward, error (none for what the user stopped, or replaced by another address), crashed |
 | `closed` | `tab`, `reason`: `host`, `page`, `browserEnded` |
 | `refused` | `tab`, `what`, `reason` (a code above, or null), `host` (never a path or query) |
 | `accelerator` | `tab`, `chord` |
@@ -174,7 +175,7 @@ Chords the app keeps while a page has the focus are `app_chords()` (a test compa
 
 With a `BrowserClick` made in the command itself (a source scan checks that these are all): `browser_answer`, `browser_local_web`, `browser_set_settings`, `browser_set_prefs`, `browser_site_forget`, `browser_clear_data`.
 
-Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
+Main webview only (app ACL). Errors: `browserGuard`, `browserUnsupported`, `browserRuntimeMissing`, `browserFolderInUse`, `browserFolder`, `browserNotTied`, `browserTampered`, `browserTimeout`, `browserStopped`, `browserDownload`, `browserNotCleared`, `browserNotStored`, `gitProfileGone`, `tabLimit`, `noTab`, `noPrompt`, `noDownload`, `browserFailed`, and `blocked<Reason>` for a refused address. A code the UI does not know reads "The browser could not do that."
 
 ## MCP route
 
@@ -185,12 +186,14 @@ W5-01 (ADR 0023 "The agent route").
 A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Monolith" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
 
 - **Bar (32 px):** back, forward, reload or stop; the address with the site as the engine spells it (punycode) and the connection (encrypted, not secure, this computer, a file, an invalid certificate); what was blocked; a local page's "Offline" / "Web: n"; the identity; the menu (new tab, copy address, open in the system browser through the link dialog, developer tools, settings). While a page has the focus Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's; the app's chords stay the app's.
-- **Identity:** chosen per tab from the Git profiles and Private; another one opens the page again, also one that failed or ended. Without a Git profile the chip is plain "Private". It is the same in every state (C5). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
+- **Identity:** chosen per tab from the Git profiles and Private; another one opens the page again, also one that failed or ended, or that is being opened (it closes as soon as it is there). Without a Git profile the chip is plain "Private". It is the same in every state (C5). The tab has a globe, the file mark for an HTML file or the "private" mark, and a dot while its page asks something; no site icon and no profile colour.
 - **What is entered** waits while the settings and the Git profiles are read, and while a page opens; the last entry counts, and Esc drops it. A blank tab shows it in the bar meanwhile.
-- **Words** that are no address: while the search engine is `ask`, a strip asks which one ("Search with"); nothing is sent before. The bar keeps the page's own address, and the strip shows the words over it. They go when the page moves, with Esc, and when an engine is set elsewhere (on a blank tab they stay in the bar).
+- **Until its first page answers** a tab is `about:blank` for the engine. The bar, the tab's title and "Copy address" then have the address it opens at (`Page.address`), without a mark of the connection; a pick of another identity, "Reload" and the tab opened again go there (`Page.goal`). Only a tab the user opened that has shown nothing yet lends its blank page an address: a page could write on the blank one it leads to, and on a window it opens. Over a page that is there the bar keeps that page's address until it moves; a pick opens what was entered.
+- **What is typed** and not entered belongs to the tab and stays until the page moves, or Esc.
+- **Words** that are no address: while the search engine is `ask`, a strip asks which one ("Search with"); nothing is sent before. On a blank tab the words are what the bar shows, edited or not (when it shows none there is no strip). Over a page the bar keeps the page's own address, and the strip shows the words. They go when the page moves, with Esc, and when an engine is set elsewhere (on a blank tab they stay in the bar).
 - **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another identity or account.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first.
-- **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/tabs.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
+- **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/strip.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
 - **Settings › Browser:** the search engine, SmartScreen, component downloads, per identity "Stay signed in", the sites' answers with Forget, and Clear data after a question; while it runs its row waits.
 
 The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.

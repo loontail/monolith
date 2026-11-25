@@ -41,27 +41,13 @@ export const AUTHOR_RINGS: readonly string[] = [
   '#4a7193',
 ];
 
-/** Account colours stored before the redesign, as they are shown now. */
-const STORED: Readonly<Record<string, string>> = {
-  '#5b8def': '#2f6fd0',
-  '#c26fd6': '#b03f8e',
-  '#3fb6b6': '#108178',
-  '#d0679d': '#9c3f6f',
-  '#9a7cf0': '#8457c9',
-  '#7c86e8': '#5a5fd0',
-  '#62b0d8': '#4a7193',
-  '#a3a3a3': '#3d4450',
-};
-
 /** Colours come from the database: only #rrggbb reaches a style property. */
 export function safeColor(value: string, fallback = 'var(--fg-faint)'): string {
   return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 }
 
-/** The colour of a stored account: today's one for an old one, slate for anything unusable. */
-export function identityColor(stored: string): string {
-  return STORED[stored.toLowerCase()] ?? safeColor(stored, '#3d4450');
-}
+/** The colour of a stored account, slate for anything unusable. */
+export const identityColor = (stored: string): string => safeColor(stored, '#3d4450');
 
 /** A stable number from a text (FNV-1a): the same author always gets the same ring. */
 function hash(text: string): number {

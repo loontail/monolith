@@ -20,8 +20,6 @@ export interface MockChat {
   title: string;
   status: SessionStatus;
   minutesAgo: number;
-  /** A chat from the terminal days (read-only now). */
-  transport?: 'pty' | 'streamJson';
   /** An app exit cut its turn (the startup pass); its status is `exited`. */
   interrupted?: boolean;
   /** A chat in a Monolith worktree (mocks/worktrees.ts). */
@@ -82,7 +80,6 @@ export const CHATS: MockChat[] = [
     title: 'Update the release checklist',
     status: { state: 'exited' },
     minutesAgo: 50,
-    transport: 'pty',
   },
 ];
 
@@ -101,7 +98,6 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: chat.worktreeId ?? null,
-      transport: chat.transport ?? 'streamJson',
       // A Claude Code session id to copy (W3-08); a placeholder, not a real one.
       vendorSessions: [
         {
@@ -119,7 +115,7 @@ export function listItem(
     },
     projectPath: projectPath ?? '',
     profileLabel: profile?.label ?? '',
-    profileColor: profile?.color ?? '#a3a3a3',
+    profileColor: profile?.color ?? '#3d4450',
     lastEventAt: now - chat.minutesAgo * MINUTE,
     openInteractions: open,
     runningSubagents: 0,
@@ -129,7 +125,7 @@ export function listItem(
 }
 
 export const sidebar: MockArea = {
-  flags: { narrow: 'the side bar is hidden' },
+  flags: {},
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')

@@ -1,4 +1,4 @@
-// English UI strings for the window shell: title bar, Inbox, warnings, palette, links, About, quit.
+// English UI strings for the window shell: title bar, Inbox, warnings, palette, links, About.
 
 import { area } from './area';
 
@@ -15,7 +15,6 @@ export const app = area(
     'cmd.',
     'link.',
     'about.',
-    'quit.',
     'common.',
   ],
   {
@@ -33,14 +32,13 @@ export const app = area(
 
     'titlebar.showSidebar': 'Show sidebar',
     'titlebar.hideSidebar': 'Hide sidebar',
-    'titlebar.search': 'Search…',
     'titlebar.searchLabel': 'Search and commands',
     'titlebar.showPanel': 'Show side panel',
     'titlebar.hidePanel': 'Hide side panel',
-    'titlebar.breadcrumb': 'Location',
 
     'inbox.label': 'Inbox',
     'inbox.labelCount': 'Inbox, {count} chats need you',
+    'inbox.labelCount.one': 'Inbox, 1 chat needs you',
     'inbox.needsYou': 'Needs you',
     'inbox.empty': 'No chat needs you',
     'inbox.loading': 'Loading…',
@@ -58,10 +56,8 @@ export const app = area(
     'warning.saveFailed': 'A setting could not be saved: {message}',
     'warning.backendUnavailable': 'The app core did not answer; showing defaults.',
     'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
-    'warning.runtime.relayMissing':
-      'monolith-relay.exe is missing next to Monolith; chats cannot report that they started.',
     'warning.runtime.bundledConptyMissing':
-      'The bundled console host is missing; chats use the one built into Windows, with fewer status reports.',
+      'The bundled console host is missing; terminals use the one built into Windows.',
     'warning.runtime.providerVariablesIgnored':
       'Provider variables in your environment are not passed to chats: {detail}',
     'warning.runtime.parentSessionMarkers':
@@ -128,13 +124,6 @@ export const app = area(
     'link.reason.noHost': 'it has no site name.',
     'link.reason.credentials': 'it carries a user name or password.',
     'link.openFailed': 'The browser could not be started: {message}',
-
-    'quit.title': 'Quit Monolith?',
-    'quit.body':
-      'These chats are still running. Stopping them ends each one the way its terminal would, then Monolith closes.',
-    'quit.untitled': 'Untitled chat',
-    'quit.stop': 'Stop them and quit',
-    'quit.stopping': 'Stopping…',
 
     'common.dismiss': 'Dismiss',
     'common.cancel': 'Cancel',

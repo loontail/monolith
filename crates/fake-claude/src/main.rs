@@ -1,20 +1,17 @@
 //! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
 //! (docs/brief.md 12.2). It accepts the flags Monolith passes, answers `--version`,
-//! `auth status`, `agents --json`, `mcp login`, `mcp list` and `plugin ...`, runs a tiny interactive
-//! TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the
-//! OSC 7501 terminal status protocol, and floods output for performance tests. It never
-//! calls a model, never reads credentials and never writes outside an explicit
-//! `CLAUDE_CONFIG_DIR`.
+//! `auth status`, `agents --json`, `mcp login`, `mcp list` and `plugin ...`, runs the `-p` print
+//! mode and its structured chats, which fire the documented hooks, writes a transcript, and
+//! shows the sign-in screen or a prompt when it runs in a terminal. It never calls a model,
+//! never reads credentials and never writes outside an explicit `CLAUDE_CONFIG_DIR`.
 //! See README.md for behaviours and environment variables.
 
 mod chat;
 mod cli;
 mod commands;
 mod console;
-mod flood;
 mod hooks;
 mod http;
-mod input;
 mod knobs;
 mod library;
 mod log;
@@ -98,9 +95,6 @@ fn run(argv: &[String]) -> i32 {
             }
             if p.flag("help") {
                 return commands::help();
-            }
-            if let Some(rate) = p.value("flood") {
-                return flood::run(rate);
             }
             if p.flag("print") {
                 return print::run(&p);

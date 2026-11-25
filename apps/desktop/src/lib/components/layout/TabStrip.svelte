@@ -145,7 +145,7 @@
         aria-selected={active}
         title={tabTip(tab) ?? undefined}
         class={cn(
-          'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted outline-none hover:bg-hover hover:text-nav focus-visible:ring-1 focus-visible:ring-primary',
+          'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted focus-inset hover:bg-hover hover:text-nav',
           active && 'bg-selected text-fg hover:bg-selected hover:text-fg',
         )}
         data-center-tab={tab.kind}

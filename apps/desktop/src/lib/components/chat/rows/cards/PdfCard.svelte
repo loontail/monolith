@@ -44,7 +44,9 @@
 <div class="flex flex-col gap-2 rounded-md border border-line surface-card px-3.5 py-2.5" data-pdf-card>
   <div class="flex min-w-0 items-center gap-2 text-label">
     <FileText class="size-4 shrink-0 text-faint" />
-    <span class="min-w-0 truncate font-mono text-nav"><PathLink {path} text={shownPath} /></span>
+    <span class="min-w-0 truncate font-mono text-nav">
+      <PathLink {path} text={shownPath} class="focus-inset" />
+    </span>
     <span class="shrink-0 text-caption text-faint tabular-nums">
       {['PDF', facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(' · ')}
     </span>

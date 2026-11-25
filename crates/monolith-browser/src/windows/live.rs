@@ -258,6 +258,10 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
         "/setup.exe" => {
             ("200 OK", "Content-Disposition: attachment; filename=\"set up.exe\"\r\n".to_string(), "MZ".to_string())
         }
+        "/slow" => {
+            std::thread::sleep(Duration::from_millis(arg("ms").unwrap().parse().unwrap()));
+            ("200 OK", String::new(), "<title>slow</title>".to_string())
+        }
         "/favicon.ico" => ("404 Not Found", String::new(), String::new()),
         p => match pages.get(p.trim_start_matches('/')) {
             Some(text) => ("200 OK", String::new(), text.clone()),
@@ -918,7 +922,7 @@ fn identities_are_apart_and_wiped_at_exit() {
         assert!(path.to_lowercase().starts_with(&dir.to_string_lossy().to_lowercase()), "{path}");
         assert_eq!(private, in_private);
     }
-    // A cookie in A and one in Clean; B sends none.
+    // A cookie in A and one in Private; B sends none.
     for tab in [ids[0], ids[2]] {
         live.engine.navigate(tab, &Url::parse(&set).unwrap()).unwrap();
         live.wait_loaded(tab, &set);
@@ -975,7 +979,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     assert_eq!(wait_ended(&all), Vec::<u32>::new(), "processes outlived the engine");
     let root = live.stop();
 
-    // Control: A's data is on disk. Clean's never was.
+    // Control: A's data is on disk. Private's never was.
     let dir = |i: &Identity| data::identity_dir(&root, i).unwrap();
     let on_disk = [files_with(&dir(&a), "STORAGE-MARKER-4711"), files_with(&dir(&a), "live_marker")];
     assert!(on_disk.iter().all(|f| !f.is_empty()), "control: {on_disk:?}");
@@ -985,7 +989,7 @@ fn identities_are_apart_and_wiped_at_exit() {
     // Keep A: nothing goes. Not kept: everything goes.
     let now = SystemTime::now();
     let kept = data::sweep(&root, |_| data::Retention::Keep, now).unwrap();
-    assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, 0));
+    assert_eq!((kept.kept, kept.wiped, kept.failed), (2, 1, Vec::new()));
     assert!(!files_with(&dir(&a), "live_marker").is_empty());
     assert!(data::wipe_within(&dir(&a), Duration::from_secs(5)));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
@@ -1043,7 +1047,7 @@ fn a_kept_profile_is_signed_in_after_a_restart() {
     live.engine.shutdown(&|_| Duration::from_secs(10));
     live.stop();
     let report = data::sweep(root, |_| data::Retention::Keep, SystemTime::now()).unwrap();
-    assert_eq!((report.kept, report.failed), (1, 0));
+    assert_eq!((report.kept, report.failed), (1, Vec::new()));
 
     let live = Live::start(root, UrlPolicy::default());
     for (identity, signed_in) in [(&other, false), (&kept, true), (&Identity::Private, false)] {
@@ -1118,9 +1122,53 @@ fn private_ends_with_its_last_tab() {
     live.stop();
 }
 
+/// "Clear data" while a page is open, as the host does it: the folder cannot be emptied while the
+/// profile's browser runs; once that was ended nothing of it holds the folder, and what is opened
+/// right after finds nothing of it. Another profile's page goes on.
+#[test]
+fn a_clear_has_the_folder_alone() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let url = server.url("localhost", "second.html");
+    let open = |identity: &Identity| {
+        let tab = live.open(identity.clone(), &url).id;
+        live.wait_loaded(tab, &url);
+        tab
+    };
+    let sign_in = |tab: TabId| {
+        let script = "(document.cookie = 'c=CLEAR-COOKIE-4711; path=/; max-age=86400', \
+             localStorage.setItem('k', 'CLEAR-STORAGE-4711'), 1)";
+        live.eval(tab, script);
+    };
+    let known = |tab: TabId| live.eval(tab, "document.cookie + '|' + localStorage.getItem('k')");
+    let (me, other) = (profile("ab12cd34"), profile("ab12cd35"));
+    let dir = data::identity_dir(tmp.path(), &me).unwrap();
+    let theirs = open(&other);
+    sign_in(theirs);
+    // Twice: the folder is filled again by the page that opens on it.
+    for round in 1..=2 {
+        let tab = open(&me);
+        assert_eq!(known(tab), "|null", "round {round}");
+        sign_in(tab);
+        assert_eq!(known(tab), "c=CLEAR-COOKIE-4711|CLEAR-STORAGE-4711");
+        assert!(!data::wipe_within(&dir, Duration::ZERO), "its browser runs ({round})");
+        live.engine.stop_identity(&me, Duration::ZERO).unwrap();
+        assert!(live.info(tab).is_none(), "its page closed ({round})");
+        assert!(data::wipe_within(&dir, Duration::from_secs(8)), "its files are free ({round})");
+        assert_eq!(files_with(&dir, "CLEAR-STORAGE-4711"), Vec::<String>::new(), "round {round}");
+    }
+    let tab = open(&me);
+    assert_eq!(known(tab), "|null");
+    assert_eq!(known(theirs), "c=CLEAR-COOKIE-4711|CLEAR-STORAGE-4711", "another profile's page goes on");
+    live.stop();
+}
+
 /// Ending an identity's browser ends what is still being opened as well: from then on no page of
-/// it opens, its browser is gone and its folder is free (a profile that is cleared, moved or
-/// removed while a page of it opens).
+/// it opens, its browser is gone and its folder is free (a profile that is cleared or removed
+/// while a page of it opens).
 #[test]
 fn stopping_an_identity_ends_what_is_being_opened() {
     need_runtime!();
@@ -1273,7 +1321,7 @@ fn the_browser_ends_with_a_crashed_app() {
     let dir = data::identity_dir(tmp.path(), &a).unwrap();
     assert!(!files_with(&dir, "STORAGE-MARKER-4711").is_empty(), "control: the crash left data");
     let report = data::sweep(tmp.path(), |_| data::Retention::Wipe, SystemTime::now()).unwrap();
-    assert_eq!((report.wiped, report.failed), (1, 0));
+    assert_eq!((report.wiped, report.failed), (1, Vec::new()));
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(tmp.path(), marker), Vec::<String>::new(), "{marker}");
     }
@@ -1624,6 +1672,85 @@ fn tabs_navigate_hide_and_stop() {
 
 /// What a page asks reaches the user, and only their answer counts: features per site and
 /// identity, dialogs, leaving (T39). Nothing is granted by waiting.
+/// What a tab reports while nothing has answered: it is where it was (a new one nowhere), loading,
+/// and not failed, whether the user waits, enters another address or stops. The pane's address bar
+/// rests on it (lib/browser/store.svelte.ts `Page.address`).
+#[test]
+fn a_page_that_does_not_answer_yet_loads() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    // The ones that never answer are told apart by how long they would take.
+    let slow = |ms: u32| server.url("localhost", &format!("slow?ms={ms}"));
+    let url = |text: &str| Url::parse(text).unwrap();
+    let go = |tab: TabId, to: &str| live.engine.navigate(tab, &url(to)).unwrap();
+    let asked = |ms: u32| {
+        let path = format!("/slow?ms={ms}");
+        live.wait(&path, || server.at("localhost").contains(&path).then_some(()));
+    };
+    // Every state of the tab since `mark`, the same one once.
+    let states = |tab: TabId, mark: usize| {
+        let mut states: Vec<(String, bool, bool)> = Vec::new();
+        for event in &lock(&live.events)[mark..] {
+            if let EngineEvent::Tab { tab: t } = event
+                && t.id == tab
+            {
+                states.push((t.url.clone(), t.loading, t.error.is_some()));
+            }
+        }
+        states.dedup();
+        states
+    };
+    let state = |url: &str, loading: bool| (url.to_string(), loading, false);
+
+    // The answer of the call says nowhere, not even that it loads.
+    let mark = live.mark();
+    let second = slow(200);
+    let opened = live.open(Identity::Private, &slow(60_001));
+    assert_eq!((opened.url.as_str(), opened.loading), ("about:blank", false));
+    let tab = opened.id;
+    asked(60_001);
+    go(tab, &second);
+    live.wait_loaded(tab, &second);
+    let blank = "about:blank";
+    assert_eq!(
+        states(tab, mark),
+        [state(blank, false), state(blank, true), state(&second, true), state(&second, false)]
+    );
+    // From a page: it stays until the last one answers.
+    let mark = live.mark();
+    let third = slow(201);
+    for ms in [60_002, 60_003] {
+        go(tab, &slow(ms));
+        asked(ms);
+    }
+    go(tab, &third);
+    live.wait_loaded(tab, &third);
+    assert_eq!(states(tab, mark), [state(&second, true), state(&third, true), state(&third, false)]);
+    // Stopped: it is where it was, and that is no failure.
+    let mark = live.mark();
+    go(tab, &slow(60_004));
+    asked(60_004);
+    live.engine.history(tab, HistoryAction::Stop).unwrap();
+    live.wait("stopped", || live.info(tab).filter(|t| !t.loading));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(states(tab, mark), [state(&third, true), state(&third, false)]);
+    let new = live.open(Identity::Private, &slow(60_005)).id;
+    asked(60_005);
+    live.engine.history(new, HistoryAction::Stop).unwrap();
+    live.wait("stopped", || live.info(new).filter(|t| !t.loading));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(states(new, mark), [state(blank, false), state(blank, true), state(blank, false)]);
+    // Stopping when nothing loads hides no later failure, and one without an answer is said.
+    live.engine.history(new, HistoryAction::Stop).unwrap();
+    let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    go(new, &format!("http://127.0.0.1:{dead}/"));
+    live.wait("a load error", || live.info(new).filter(|t| t.error.is_some() && !t.loading));
+    live.stop();
+}
+
 #[test]
 fn pages_ask_and_the_user_answers() {
     need_runtime!();

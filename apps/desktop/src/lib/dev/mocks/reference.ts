@@ -117,6 +117,60 @@ function accounts(world: MockWorld): void {
   world.limits.set(ACCOUNT.C, limits(now, [4, next(now, 23, 0)], [12, next(now, 9, 0) + 4 * DAY]));
 }
 
+// ---- Tokens ----
+
+const OPUS = 'claude-opus-5-5';
+const SONNET = 'claude-sonnet-5-5';
+const HAIKU = 'claude-haiku-5-5';
+
+/** `tokens` as responses use them, each once (usage/tokens.ts `countOnce`), besides cache reads. */
+function used(
+  tokens: number,
+  cacheRead = 0,
+): { input: number; output: number; cacheWrite: number; cacheRead: number } {
+  const output = Math.round(tokens * 0.08);
+  const input = Math.round(tokens * 0.02);
+  return { input, output, cacheWrite: tokens - input - output, cacheRead };
+}
+
+/** A turn ends; the CLI's running totals of the chat are `models`. */
+function turnEnds(
+  s: Script,
+  turn: { ms: number; contextTokens: number; costUsd: number },
+  models: readonly [model: string, tokens: number][],
+): void {
+  s.add(
+    'turnCompleted',
+    {
+      durationMs: turn.ms,
+      numTurns: 6,
+      costUsd: turn.costUsd,
+      usage: used(6_000, turn.contextTokens),
+      contextTokens: turn.contextTokens,
+      contextWindow: 200_000,
+      modelUsage: models.map(([model, tokens]) => {
+        const u = used(tokens, tokens * 3);
+        return {
+          model,
+          inputTokens: u.input,
+          outputTokens: u.output,
+          cacheReadTokens: u.cacheRead,
+          cacheWriteTokens: u.cacheWrite,
+        };
+      }),
+    },
+    60,
+  );
+}
+
+/** A response of the main conversation in the turn that runs. */
+const responded = (s: Script, tokens: number, contextTokens: number): Script =>
+  s.add(
+    'usageUpdated',
+    { messageId: `${s.id}-used`, model: OPUS, usage: used(tokens, contextTokens), contextTokens },
+    20,
+  );
+
 // ---- The chats' histories ----
 
 const ROOT = folder(ATLAS);
@@ -142,7 +196,7 @@ function firstTurn(s: Script): void {
   s.text(
     'The window size goes to the pseudo console without any limit. Above 1000 columns the host refuses it and the frame is never redrawn.',
   );
-  s.turn(21_000, 2_400, 1_900, 18_000, 0.04);
+  turnEnds(s, { ms: 21_000, contextTokens: 20_400, costUsd: 0.04 }, [[OPUS, 40_000]]);
   s.status('idle', 30);
 }
 
@@ -197,7 +251,11 @@ function clampTurn(s: Script): void {
   s.text(
     'Resize now goes through `size_for`, so the terminal never gets more than 1000 × 500. The last size is kept, so a replay after re-attach starts at the right width.',
   );
-  s.turn(94_000, 6_200, 4_100, 52_000, 0.21);
+  turnEnds(s, { ms: 94_000, contextTokens: 42_000, costUsd: 0.21 }, [
+    [OPUS, 125_000],
+    [SONNET, 79_000],
+    [HAIKU, 10_000],
+  ]);
   s.status('idle', 30);
 }
 
@@ -205,6 +263,8 @@ interface Task {
   id: string;
   call: string;
   kind: 'agent' | 'shell';
+  /** What its responses come from. */
+  model?: string;
   description: string;
   type: string | null;
   parent: string | null;
@@ -219,6 +279,7 @@ const TASKS: readonly Task[] = [
     id: TRACE,
     call: 'working-trace',
     kind: 'agent',
+    model: SONNET,
     description: 'Trace how a session starts',
     type: 'Explore',
     parent: null,
@@ -228,6 +289,7 @@ const TASKS: readonly Task[] = [
     id: 'ref_manifests',
     call: 'working-manifests',
     kind: 'agent',
+    model: HAIKU,
     description: 'Read the manifests',
     type: 'general-purpose',
     parent: TRACE,
@@ -237,6 +299,7 @@ const TASKS: readonly Task[] = [
     id: 'ref_tests',
     call: 'working-tests',
     kind: 'agent',
+    model: HAIKU,
     description: 'Find the tests',
     type: 'general-purpose',
     parent: TRACE,
@@ -246,6 +309,7 @@ const TASKS: readonly Task[] = [
     id: 'ref_callers',
     call: 'working-callers',
     kind: 'agent',
+    model: SONNET,
     description: 'Check resize callers',
     type: 'Explore',
     parent: null,
@@ -292,30 +356,29 @@ const liveSet = (tasks: readonly Task[]): Record<string, Value> => ({
   ambient: 0,
 });
 
-/** An agent's call and its start; `steps` are its own calls, with the seconds between them. */
-function agent(
-  s: Script,
-  task: Task,
-  input: { prompt: string; model: string },
-  steps: readonly [seconds: number, name: string, kind: string, input: Record<string, Value>][],
-): void {
+/** An agent's call, `lead` milliseconds after the event before it, and its start. */
+function agent(s: Script, lead: number, task: Task, input: { prompt: string; model: string }): void {
   const parent = TASKS.find((t) => t.id === task.parent)?.call ?? null;
-  s.add('toolCallStarted', {
-    toolUseId: task.call,
-    name: 'Agent',
-    kind: 'task',
-    input: {
-      subagent_type: task.type,
-      description: task.description,
-      prompt: input.prompt,
-      model: input.model,
-      run_in_background: true,
+  s.add(
+    'toolCallStarted',
+    {
+      toolUseId: task.call,
+      name: 'Agent',
+      kind: 'task',
+      input: {
+        subagent_type: task.type,
+        description: task.description,
+        prompt: input.prompt,
+        model: input.model,
+        run_in_background: true,
+      },
+      parentToolUseId: parent,
+      mcpServer: null,
     },
-    parentToolUseId: parent,
-    mcpServer: null,
-  });
-  s.add('subagentStarted', { toolUseId: task.call, agentType: task.type, description: task.description }, 10);
-  s.add('taskStarted', started(task), 10);
+    lead,
+  );
+  s.add('subagentStarted', { toolUseId: task.call, agentType: task.type, description: task.description }, 0);
+  s.add('taskStarted', started(task), 0);
   s.add(
     'toolCallFinished',
     {
@@ -323,69 +386,51 @@ function agent(
       result: { text: 'Async agent launched successfully.', truncated: false, bytes: 34 },
       background: { status: 'async_launched', taskId: task.id },
     },
-    10,
+    0,
   );
-  s.add('subagentBackgrounded', { toolUseId: task.call, taskId: task.id, via: 'launch' }, 10);
-  for (const [seconds, name, kind, call] of steps)
-    s.tool(name, kind, call, 'ok', { parent: task.call, ms: seconds * 1000 });
+  s.add('subagentBackgrounded', { toolUseId: task.call, taskId: task.id, via: 'launch' }, 0);
+  s.add(
+    'agentUsage',
+    {
+      toolUseId: task.call,
+      agentId: task.id,
+      messageId: `${task.call}-used`,
+      model: task.model ?? OPUS,
+      usage: used(task.progress?.tokens ?? 0),
+    },
+    0,
+  );
 }
 
-/** "Map the session runtime": its agents, the dev server and the planned check. */
+/** A call of an agent, `lead` milliseconds after the event before it; it is done at once. */
+function step(
+  s: Script,
+  lead: number,
+  task: Task,
+  name: string,
+  kind: string,
+  input: Record<string, Value>,
+  done = true,
+): void {
+  const toolUseId = `${task.call}-${s.events.length}`;
+  s.add(
+    'toolCallStarted',
+    { toolUseId, name, kind, input, parentToolUseId: task.call, mcpServer: null },
+    lead,
+  );
+  if (!done) return;
+  const result = { text: 'ok', truncated: false, bytes: 2 };
+  s.add('toolCallFinished', { toolUseId, result, durationMs: 0 }, 0);
+}
+
+/** "Map the session runtime": the dev server, the planned check, and its agents. */
 function workingTurn(s: Script, now: number): void {
   s.user('Map the session runtime and check every resize caller.');
   s.status('working', 30);
   s.text('I will split this between agents.');
-  // Finished: the plan.
-  const plan: Task = {
-    id: 'ref_fix',
-    call: 'working-fix',
-    kind: 'agent',
-    description: 'Draft the fix',
-    type: 'Plan',
-    parent: null,
-  };
-  agent(s, plan, { prompt: 'Draft the smallest fix for the resize.', model: 'opus' }, []);
-  s.add(
-    'taskEnded',
-    {
-      taskId: plan.id,
-      toolUseId: plan.call,
-      runId: `run_${plan.id}`,
-      status: 'completed',
-      summary: 'Agent "Draft the fix" completed',
-      usage: { tokens: 33_000, toolUses: 9, durationMs: 31_000 },
-    },
-    31_000,
-  );
+  // With the first turn and the agents the chat has used 214k.
+  responded(s, 45_900, 61_000);
   const [trace, manifests, tests, callers, dev] = TASKS as [Task, Task, Task, Task, Task];
-  agent(
-    s,
-    trace,
-    {
-      prompt: 'Map how a session starts, resizes and ends. List every caller with its file and line.',
-      model: 'sonnet',
-    },
-    [
-      [6, 'Read', 'read', { file_path: file('Cargo.toml') }],
-      [14, 'Glob', 'search', { pattern: 'crates/**/session*.rs' }],
-      [13, 'Read', 'read', { file_path: file('crates/runtime/src/session.rs') }],
-    ],
-  );
-  agent(s, manifests, { prompt: 'Read every Cargo.toml.', model: 'haiku' }, []);
-  agent(s, tests, { prompt: 'Find the tests that resize.', model: 'haiku' }, []);
-  agent(s, callers, { prompt: 'List the callers of resize.', model: 'sonnet' }, []);
-  s.tool('Grep', 'search', { pattern: 'fn launch' }, 'crates/runtime/src/lifecycle.rs:40', {
-    parent: trace.call,
-    ms: 8_000,
-  });
-  s.add('toolCallStarted', {
-    toolUseId: 'working-trace-now',
-    name: 'Read',
-    kind: 'read',
-    input: { file_path: file('crates/runtime/src/lifecycle.rs') },
-    parentToolUseId: trace.call,
-    mcpServer: null,
-  });
   s.add('toolCallStarted', {
     toolUseId: dev.call,
     name: 'Bash',
@@ -424,7 +469,45 @@ function workingTurn(s: Script, now: number): void {
     },
     10,
   );
-  s.add('backgroundTasksChanged', liveSet(TASKS), 10);
+  // Finished: the plan.
+  const plan: Task = {
+    id: 'ref_fix',
+    call: 'working-fix',
+    kind: 'agent',
+    model: OPUS,
+    description: 'Draft the fix',
+    type: 'Plan',
+    parent: null,
+    progress: { tokens: 33_000, uses: 9, ms: 31_000, tool: 'Read', now: '' },
+  };
+  agent(s, 120, plan, { prompt: 'Draft the smallest fix for the resize.', model: 'opus' });
+  s.add(
+    'taskEnded',
+    {
+      taskId: plan.id,
+      toolUseId: plan.call,
+      runId: `run_${plan.id}`,
+      status: 'completed',
+      summary: 'Agent "Draft the fix" completed',
+      usage: { tokens: plan.progress?.tokens ?? 0, toolUses: 9, durationMs: 31_000 },
+    },
+    31_000,
+  );
+  // The trace has run for 48 seconds, and what started meanwhile for as long as it says.
+  const after = (seconds: number) => seconds * 1000;
+  agent(s, 120, trace, {
+    prompt: 'Map how a session starts, resizes and ends. List every caller with its file and line.',
+    model: 'sonnet',
+  });
+  step(s, after(6), trace, 'Read', 'read', { file_path: file('Cargo.toml') });
+  agent(s, after(1), callers, { prompt: 'List the callers of resize.', model: 'sonnet' });
+  step(s, after(13), trace, 'Glob', 'search', { pattern: 'crates/**/session*.rs' });
+  agent(s, after(6), manifests, { prompt: 'Read every Cargo.toml.', model: 'haiku' });
+  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/session.rs') });
+  agent(s, after(3), tests, { prompt: 'Find the tests that resize.', model: 'haiku' });
+  step(s, after(5), trace, 'Grep', 'search', { pattern: 'fn launch' });
+  step(s, after(7), trace, 'Read', 'read', { file_path: file('crates/runtime/src/lifecycle.rs') }, false);
+  s.add('backgroundTasksChanged', liveSet(TASKS), 0);
 }
 
 /** What every agent reported last; live only, so it is told again to every view. */
@@ -614,7 +697,7 @@ function histories(world: MockWorld): void {
   port.user('Port the tray menu to the new launcher.');
   port.status('working', 30);
   port.text('I will start with the menu itself.');
-  port.add('usageUpdated', { contextTokens: 61_000, model: 'claude-opus-5-5' });
+  responded(port, 61_000, 38_000);
   port.tool('Read', 'read', { file_path: `${folder(LOONTAIL)}\\src\\tray.ts` }, null);
   endNow(world, tray, port);
 
@@ -631,7 +714,7 @@ function histories(world: MockWorld): void {
   nightly.user('Run the nightly audit of the ledger.');
   nightly.status('working', 30);
   nightly.text('Comparing every account with its entries.');
-  nightly.add('usageUpdated', { contextTokens: 388_000, model: 'claude-opus-5-5' });
+  responded(nightly, 388_000, 120_000);
   nightly.tool('Bash', 'bash', { command: 'npm run audit', description: 'Audit the ledger' }, null);
   endNow(world, audit, nightly);
 }

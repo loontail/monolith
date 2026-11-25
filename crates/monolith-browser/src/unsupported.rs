@@ -2,7 +2,6 @@
 //! Every capability is off and every call that would do something refuses with
 //! [`EngineError::Unsupported`].
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -104,10 +103,6 @@ impl BrowserEngine for UnsupportedEngine {
         Err(EngineError::Unsupported)
     }
 
-    fn started(&self) -> BTreeSet<Identity> {
-        BTreeSet::new()
-    }
-
     fn shutdown(&self, _grace_for: &dyn Fn(&Identity) -> Duration) {}
 }
 
@@ -144,6 +139,5 @@ mod tests {
         assert_eq!(e.history(TabId(1), HistoryAction::Stop).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.set_choices(EngineChoices::default()).unwrap_err(), EngineError::Unsupported);
         assert!(!e.runs_with_other(EngineChoices::default()), "nothing runs");
-        assert!(e.started().is_empty());
     }
 }

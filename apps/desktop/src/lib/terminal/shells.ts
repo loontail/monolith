@@ -76,6 +76,8 @@ class ChannelShell {
       },
       resize: (cols, rows) => this.#when((id) => void run(() => commands.shellResize(id, cols, rows))),
       close: () => this.#when((id) => void run(() => commands.shellClose(id))),
+      // Not a write: the core sends on what the view can take in.
+      ack: (bytes) => this.#when((id) => void run(() => commands.shellAck(id, bytes))),
     });
     this.output.onmessage = (chunk) => {
       if (chunk instanceof ArrayBuffer) this.source.push(chunk, false);

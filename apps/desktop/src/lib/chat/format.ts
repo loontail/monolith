@@ -31,3 +31,22 @@ export function formatCost(usd: number | null): string {
 export function formatClock(ts: number): string {
   return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
+
+/** Local midnight of `ts`, as a day's number (the length of a day does not matter). */
+const dayOf = (ts: number): number => {
+  const d = new Date(ts);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+};
+const TIME = { hour: '2-digit', minute: '2-digit' } as const;
+
+/**
+ * A moment that may be on another day: "20:15" today, "Fri 20:15" up to six days away, else
+ * "24 Dec" (docs/design/redesign/agents-inbox.md 2.0; the UI is English, ui-v2 R12).
+ */
+export function formatMoment(ts: number, now = Date.now()): string {
+  const days = Math.abs(dayOf(ts) - dayOf(now));
+  const text = (options: Intl.DateTimeFormatOptions) =>
+    new Date(ts).toLocaleString('en-GB', options).replace(',', '');
+  if (days === 0) return text(TIME);
+  return days <= 6 ? text({ weekday: 'short', ...TIME }) : text({ day: 'numeric', month: 'short' });
+}

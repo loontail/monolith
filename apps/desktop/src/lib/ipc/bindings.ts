@@ -11,11 +11,15 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  Version, build and data-root facts plus startup warnings. */
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo_Serialize, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
-	/**  The stored value of a whitelisted setting, or null when unset (the UI has defaults). */
+	/**
+	 *  The stored value of a whitelisted setting. Unset, a switch reads as its default
+	 *  ([`SettingKey::default_flag`]) and any other key as null (the UI has the default).
+	 */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on.
+	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
+	 *  chat needs you") at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
@@ -52,7 +56,7 @@ export const commands = {
 	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
-	/**  Bridge, native helpers, running sessions and runtime warnings. */
+	/**  Bridge, pseudo console, running sessions and runtime warnings. */
 	runtimeStatus: (options?: InvokeOptions) => typedError<RuntimeStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("runtime_status", undefined, options)),
 	/**  Every profile with its sign-in state (removed ones included, marked). */
 	profilesList: (options?: InvokeOptions) => typedError<ProfileView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("profiles_list", undefined, options)),
@@ -328,12 +332,14 @@ export const commands = {
 	 */
 	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId, worktreeId }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
-	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
-	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
-	 *  open, nothing is sent).
+	 *  The answer to `quit-requested`. `quit` ends every running chat (a running turn is interrupted,
+	 *  every stdin closes at once, the job objects end what is left after [`EXIT_GRACE`] in total) and
+	 *  the app, unless a chat that is not in `stop` works by now: then nothing ends and the result says
+	 *  what to ask about. `cancel` and `asking` end nothing and send nothing.
 	 */
-	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+	appQuit: (request: number, answer: QuitAnswer, options?: InvokeOptions) => typedError<QuitOutcome, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { request, answer }, options)),
+	/**  "Quit Monolith" of the command palette: as Quit in the tray menu. */
+	appQuitRequest: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit_request", undefined, options)),
 	/**
 	 *  The managed policy that applies to a profile, and to a project folder when
 	 *  `project_id` is given: each key with its source and what it turns off, whether managed
@@ -769,6 +775,11 @@ export const commands = {
 	/**  Every shell the core runs (to re-attach after a UI reload). */
 	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
 	/**
+	 *  The view of a shell has taken in `bytes` of its output: more may come (flow control). Nothing
+	 *  reaches the shell.
+	 */
+	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
+	/**
 	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
@@ -843,16 +854,24 @@ export const commands = {
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 	/**
 	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
-	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  Shown only with the kind's switch on and while the main window is not in front; the
 	 *  text names only the chat and the tool (module docs). A read of the store; nothing
 	 *  reaches a CLI.
 	 */
 	attentionNotify: (kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null, options?: InvokeOptions) => typedError<NotifyOutcome, CommandError_Serialize>(__TAURI_INVOKE("attention_notify", { kind, sessionId, requestId }, options)),
 	/**
-	 *  The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
-	 *  "Count on the taskbar button" is off. Nothing else changes.
+	 *  What the UI sees: how many chats wait for the user, whether something works, how many files
+	 *  are not saved. It draws the taskbar count and the tray icon, and a quit asks about it.
 	 */
-	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
+	attentionState: (needsYou: number, working: boolean, unsaved: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_state", { needsYou, working, unsaved }, options)),
+	/**  Whether Windows shows this app's notifications (Settings says why none come). */
+	attentionStatus: (options?: InvokeOptions) => typedError<AttentionStatus, CommandError_Serialize>(__TAURI_INVOKE("attention_status", undefined, options)),
+	/**  Opens a page of Windows' Settings app (a fixed address), on the user's click. */
+	openWindowsSettings: (page: SettingsPage, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_windows_settings", { page }, options)),
+	/**  Whether Windows opens Monolith at sign-in. Error `unsupported` on other systems. */
+	autostartGet: (options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_get", undefined, options)),
+	/**  The user's switch: writes or removes the entry, and returns what the system has then. */
+	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_set", { on }, options)),
 	/**  The repositories of a project's folder with their status (reads only; no network). */
 	gitRepos: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project }, options)),
 	/**  One listed repository's status (branch, ahead/behind from local refs, changed files). */
@@ -964,6 +983,8 @@ export const commands = {
 export const events = {
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
+	limitReset: makeEvent<LimitReset_Serialize, LimitReset_Deserialize>("limit-reset"),
+	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -1257,26 +1278,58 @@ runs: boolean };
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated = AttentionActivated_Serialize | AttentionActivated_Deserialize;
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated_Deserialize = {
-	sessionId: SessionId,
+	sessionId?: SessionId | null,
 	requestId?: RequestId | null,
 };
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
- *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ *  opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+ *  It carries no decision.
  */
 export type AttentionActivated_Serialize = {
-	sessionId: SessionId,
+	sessionId: SessionId | null,
 	requestId: RequestId | null,
+};
+
+/**  Answer of [`attention_status`]. */
+export type AttentionStatus = {
+	notifications: NotificationsState,
+};
+
+/**  Why an entry that is there does not start the app. */
+export type AutostartBlock = 
+/**  Windows' own switch is off (Task Manager, Settings › Startup apps). */
+"windows";
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView = AutostartView_Serialize | AutostartView_Deserialize;
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView_Deserialize = {
+	/**  Windows starts this executable. */
+	on: boolean,
+	/**  The entry is there, but Windows does not start it. */
+	blocked?: AutostartBlock | null,
+};
+
+/**  "Open when Windows starts" as the system has it. */
+export type AutostartView_Serialize = {
+	/**  Windows starts this executable. */
+	on: boolean,
+	/**  The entry is there, but Windows does not start it. */
+	blocked: AutostartBlock | null,
 };
 
 /**  What `session_background` moved. */
@@ -1304,7 +1357,7 @@ export type BaseOption_Serialize = {
 	upstream: string | null,
 };
 
-export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
+export type BlockKind = "permission" | "question" | "auth" | "other";
 
 /**  Why an address is refused. `as_str` is the stable code in events and logs. */
 export type BlockReason = 
@@ -1453,6 +1506,28 @@ export type BuildInfo_Serialize = {
 	tauriVersion: string,
 	/**  The WebView2 runtime version, when it can be read. */
 	webviewVersion: string | null,
+};
+
+/**  What a chat would lose, the strongest first. */
+export type Busy = 
+/**  A card waits for the user. */
+"card" | 
+/**  A turn runs, or the process for one starts. */
+"turn" | 
+/**  A background command, agent or workflow runs. */
+"background" | 
+/**  A watcher runs. */
+"watcher" | 
+/**  A wakeup or a cron is pending. */
+"schedule" | 
+/**  Claude Code says it works, or has not answered yet. */
+"cli";
+
+/**  One chat of the quit dialog. */
+export type BusySession = {
+	sessionId: SessionId,
+	title: string,
+	busy: Busy[],
 };
 
 /**  What `session_set_bypass_opt_in` did. */
@@ -1698,10 +1773,7 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 
@@ -1724,10 +1796,7 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
-	/**
-	 *  The Claude Code version Monolith was verified with: another `version` shows the
-	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
-	 */
+	/**  The Claude Code version this build was verified with. */
 	verifiedVersion: string,
 };
 
@@ -2297,7 +2366,7 @@ export type EpubPreview_Serialize = {
 
 export type Event = Event_Serialize | Event_Deserialize;
 
-export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
+export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "statusChanged" } | { type: "userPrompt" } | 
 /**  A streamed piece of assistant text (*transient*: live channel only). */
 { type: "agentTextDelta" } | { type: "agentText" } | 
 /**  A streamed piece of a thinking block (*transient*: live channel only). */
@@ -2362,7 +2431,11 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
  *  anything (hard constraint 11).
  */
-export type EventSource = "hook" | "mod" | "otel" | "statusline" | "osc" | "stream" | "transcript" | "pty" | 
+export type EventSource = 
+/**  A request for a decision: the stdio permission host's or the bridge's hook. */
+"hook" | 
+/**  The chat's own stream. */
+"stream" | 
 /**  Produced by Monolith itself (user actions, lifecycle). */
 "app";
 
@@ -2376,7 +2449,7 @@ export type Event_Deserialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw?: Value | null,
 };
 
@@ -2390,7 +2463,7 @@ export type Event_Serialize = {
 	kind: EventKind,
 	payload: Value,
 	source: EventSource,
-	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
+	/**  The vendor payload, only where keeping it is allowed. */
 	raw: Value | null,
 };
 
@@ -3263,7 +3336,7 @@ export type InstalledView = {
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
 
 export type InteractionAnswer_Deserialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId?: string | null,
 	formValues?: Value | null,
 	message?: string | null,
@@ -3281,7 +3354,7 @@ export type InteractionAnswer_Deserialize = {
 };
 
 export type InteractionAnswer_Serialize = {
-	/**  `None` = hand back to the vendor's own UI (the terminal). */
+	/**  The option the user picked; without one the request is denied. */
 	optionId: string | null,
 	formValues: Value | null,
 	message: string | null,
@@ -3814,6 +3887,35 @@ export type LibraryScope =
 /**  The project's `.claude\settings.local.json`: this account, this project. */
 "local";
 
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset = LimitReset_Serialize | LimitReset_Deserialize;
+
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset_Deserialize = {
+	profileId: ProfileId,
+	/**  The account's label. */
+	label: string,
+	/**  The model whose own limit it was ("Opus"); `None` for the account's limit. */
+	window?: string | null,
+	/**  The chat that met the limit last, when it is known and still there. */
+	sessionId?: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
+};
+
+/**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
+export type LimitReset_Serialize = {
+	profileId: ProfileId,
+	/**  The account's label. */
+	label: string,
+	/**  The model whose own limit it was ("Opus"); `None` for the account's limit. */
+	window: string | null,
+	/**  The chat that met the limit last, when it is known and still there. */
+	sessionId: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
+};
+
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
 export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
 
@@ -3848,8 +3950,6 @@ export type LineageLink = {
 	/**  It is still in Monolith (a deleted parent's events are gone with it). */
 	exists: boolean,
 	archived: boolean,
-	/**  A chat from the terminal days. */
-	terminal: boolean,
 	/**  The parent's stored events up to this seq belong to the branch's history. */
 	upToSeq: number,
 	/**  When the chat after it in the list was branched from it. */
@@ -4381,7 +4481,14 @@ export type NotebookPreview_Serialize = {
 	notes: PreviewNote[],
 };
 
-/**  What a notification is about. */
+/**  Whether Windows shows this app's notifications. */
+export type NotificationsState = "on" | 
+/**  Windows' own switch (or a policy) keeps them back. */
+"offInWindows" | 
+/**  No registered app id: a build that was not installed. */
+"unsupported";
+
+/**  What a chat's notification is about. */
 export type NotifyKind = 
 /**  A card opened (a permission, a question, a plan, an elicitation). */
 "needsYou" | 
@@ -4390,7 +4497,7 @@ export type NotifyKind =
 
 /**  What [`attention_notify`] did. */
 export type NotifyOutcome = "shown" | 
-/**  The main window is focused: the user is looking. */
+/**  The main window is in front: the user is looking. */
 "focused" | 
 /**  The kind's switch is off. */
 "off" | 
@@ -4405,6 +4512,9 @@ export type NotifyOutcome = "shown" |
 export type OfficeStatus = {
 	installed: boolean,
 };
+
+/**  Emitted (event name `open-inbox`) when the user picked Inbox in the tray menu. */
+export type OpenInbox = null;
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -4727,39 +4837,6 @@ export type PolicyEffect =
  */
 "unknownManaged";
 
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Deserialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays?: number | null,
-};
-
-/**  Effects of managed policy on a profile (brief A.10); features are off when set. */
-export type PolicyFlags_Serialize = {
-	/**  Managed keys that limit Monolith features, by name only. */
-	managedKeys: string[],
-	noSideloadFlags: boolean,
-	noMods: boolean,
-	noHttpHooks: boolean,
-	terminalOnly: boolean,
-	noOtel: boolean,
-	noBypass: boolean,
-	noAgentView: boolean,
-	/**  Retention imposed by the organization, in days. */
-	retentionDays: number | null,
-};
-
 /**  One key in force (or possibly in force) and what it turns off. */
 export type PolicyKey = {
 	/**
@@ -5051,7 +5128,6 @@ export type Profile_Deserialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin?: IdentityPin_Deserialize | null,
-	policyFlags: PolicyFlags_Deserialize,
 	createdAt: Timestamp,
 };
 
@@ -5070,7 +5146,6 @@ export type Profile_Serialize = {
 	/**  Non-secret variables the user added for this profile (Appendix B.3). */
 	envAllowlist: ([string, string])[],
 	identityPin: IdentityPin_Serialize | null,
-	policyFlags: PolicyFlags_Serialize,
 	createdAt: Timestamp,
 };
 
@@ -5091,7 +5166,7 @@ export type ProjectId = string;
 /**  One project as the UI sees it. */
 export type ProjectItem = {
 	id: ProjectId,
-	/**  The display name; never empty (an unnamed project shows its folder name). */
+	/**  The display name; never empty. */
 	name: string,
 	/**  The canonical folder path. */
 	path: string,
@@ -5180,12 +5255,35 @@ export type QuickOpenResult = {
 	truncated: boolean,
 };
 
+/**  What the UI answers to `quit-requested`. */
+export type QuitAnswer = 
+/**  Its dialog is open. */
+{ kind: "asking" } | 
+/**  The user goes on. */
+{ kind: "cancel" } | 
+/**  Quit. `stop`: the chats the user was asked about (none when nothing was asked). */
+{ kind: "quit"; stop: SessionId[] };
+
+/**  What became of an answer. */
+export type QuitOutcome = 
+/**  Heard; the app goes on. */
+{ kind: "noted" } | 
+/**  The app ends. */
+{ kind: "ends" } | 
 /**
- *  Emitted (event name `quit-requested`) when the user closes the window or quits while
- *  sessions run; the close was prevented. Answer with `app_quit`.
+ *  A chat that was not asked about works by now: nothing was ended, ask about these (as after a
+ *  `quit-requested`).
+ */
+{ kind: "ask"; request: number; sessions: BusySession[] };
+
+/**
+ *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
+ *  Answer with `app_quit` and the number.
  */
 export type QuitRequested = {
-	sessions: RunningSession[],
+	/**  Which quit this is (the latest has the highest number). */
+	request: number,
+	sessions: BusySession[],
 };
 
 export type RefView = RefView_Serialize | RefView_Deserialize;
@@ -5753,13 +5851,6 @@ export type RuleDescription_Serialize = {
  */
 export type RuleEditability = "persistent" | "session" | "readonly";
 
-/**  One running session in the quit dialog. */
-export type RunningSession = {
-	sessionId: SessionId,
-	title: string,
-	status: SessionStatus,
-};
-
 export type RuntimeStatus = RuntimeStatus_Serialize | RuntimeStatus_Deserialize;
 
 export type RuntimeStatus_Deserialize = {
@@ -5768,7 +5859,6 @@ export type RuntimeStatus_Deserialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Deserialize[],
 };
@@ -5779,7 +5869,6 @@ export type RuntimeStatus_Serialize = {
 	/**  Requests the bridge refused since start (reason codes are in the log). */
 	bridgeRejected: number,
 	bundledConpty: boolean,
-	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Serialize[],
 };
@@ -5813,10 +5902,9 @@ export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deseriali
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Deserialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -5826,10 +5914,9 @@ export type RuntimeWarning_Deserialize = {
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Serialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
-	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
-	 *  "identityUnavailable".
+	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
+	 *  "parentSessionMarkers", "devCliOverride", "devCliOverrideRefused", "devFakeKnobs",
+	 *  "devElicitationHookOff", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -6015,12 +6102,8 @@ export type SendResult_Deserialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason?: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -6035,12 +6118,8 @@ export type SendResult_Serialize = {
 	 *  (nothing was written; `reason` says why).
 	 */
 	outcome: SendKind,
-	/**  Whether the message was written to the CLI. */
-	written: boolean,
 	/**  Why it was held: "internalError". */
 	reason: string | null,
-	/**  Notes about the text (none for chats today; kept for the composer). */
-	warnings: string[],
 	/**
 	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
@@ -6208,11 +6287,11 @@ export type SessionStarted = {
 };
 
 export type SessionStatus = 
-/**  Process started; the vendor has not confirmed the session yet (pre-SessionStart). */
+/**  Process started; the vendor has not confirmed the session yet. */
 { state: "starting" } | 
-/**  At the prompt. */
+/**  No turn runs. */
 { state: "idle" } | { state: "working" } | 
-/**  Waiting on the user (dialog, approval, question). */
+/**  Waiting on the user (approval, question). */
 { state: "blocked"; kind: BlockKind } | 
 /**  Running in the vendor's background supervisor. */
 { state: "background" } | { state: "exited" } | { state: "failed" };
@@ -6223,7 +6302,6 @@ export type Session_Deserialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId?: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Deserialize[],
 	title: string,
 	status: SessionStatus,
@@ -6233,14 +6311,14 @@ export type Session_Deserialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity?: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork?: ForkOrigin_Deserialize | null,
 };
@@ -6251,7 +6329,6 @@ export type Session_Serialize = {
 	profileId: ProfileId,
 	projectId: ProjectId,
 	worktreeId: WorktreeId | null,
-	transport: TransportKind,
 	vendorSessions: VendorSessionRef_Serialize[],
 	title: string,
 	status: SessionStatus,
@@ -6261,14 +6338,14 @@ export type Session_Serialize = {
 	/**
 	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
 	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+	 *  the profile had no pin.
 	 */
 	startedIdentity: string | null,
 	/**
 	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-	 *  into another account). `None` for every other chat and for rows stored before it
-	 *  existed. `parent_session_id` names the same parent.
+	 *  into another account). `None` for every other chat. `parent_session_id` names the
+	 *  same parent.
 	 */
 	fork: ForkOrigin_Serialize | null,
 };
@@ -6317,26 +6394,27 @@ export type SettingKey =
  */
 "editor.languages" | 
 /**
- *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
- *  `false`. A Windows notification when a card opens while the window is not focused.
+ *  "A chat needs you" (Settings, "Notify when"): `true` (the default) or `false`. A Windows
+ *  notification when a card opens while the window is not focused, and the number of chats
+ *  that wait on the taskbar button.
  */
 "notifications.needsYou" | 
 /**
- *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
- *  notification when a turn ends with no agent left, while the window is not focused.
+ *  "A chat finished": `false` (the default) or `true`. A Windows notification when a turn
+ *  ends with no agent left, while the window is not focused.
  */
 "notifications.finished" | 
 /**
- *  "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
- *  cards that wait for the user, as an overlay on the taskbar button.
+ *  "A limit resets": `true` (the default) or `false`. A Windows notification the moment an
+ *  account's last refusing plan window resets (limits.rs), while the window is not focused.
  */
-"notifications.badge" | 
+"notifications.limitResets" | 
 /**
- *  The Claude Code version whose "updated: re-verify" note the user dismissed in the
- *  status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
- *  shows once per version.
+ *  "Keep working in the tray" (ADR 0027): `true` (the default; off in a development instance on
+ *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
+ *  on; Quit is in the tray menu and the palette.
  */
-"attention.cliVersionSeen";
+"window.keepInTray";
 
 /**  One extension switch a settings file sets (never `.claude.json`). */
 export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
@@ -6393,6 +6471,9 @@ export type SettingsError_Serialize = {
 	path: string,
 	message: string,
 };
+
+/**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
+export type SettingsPage = "notifications" | "startupApps";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -6783,13 +6864,6 @@ export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Deserialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -6809,13 +6883,6 @@ export type TerminalEvent_Deserialize =
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
-/**
- *  The program set the terminal title. Not sent at present: the sign-in output is
- *  never parsed (brief §3.2).
- */
-{ type: "title"; title: string } | 
-/**  Not sent at present (see `Title`). */
-{ type: "bell" } | 
 /**  The sign-in process runs (sent first, for both modes). */
 { type: "started"; mode: LoginMode } | 
 /**  The process ended. */
@@ -6840,12 +6907,7 @@ export type TerminalInfo = {
 	ended: boolean,
 };
 
-export type TerminalKind = 
-/**
- *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
- *  session UI knows stays valid until that UI is replaced.
- */
-{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
+export type TerminalKind = { type: "login"; profileId: ProfileId; mode: LoginMode } | 
 /**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
 { type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode } | 
 /**  `claude mcp login <server>` from the account's library (W4-07), in either mode. */
@@ -6892,16 +6954,6 @@ export type TextMeta = {
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
-
-export type TransportKind = 
-/**  The vendor's interactive TUI in a pseudo console (default, brief 4.2). */
-"pty" | 
-/**  Structured stdio JSON (e.g. `claude -p` stream-json; opt-in, brief 4.4). */
-"streamJson" | 
-/**  A long-lived app server (e.g. `codex app-server`, Appendix C). */
-"appServer" | 
-/**  Agent Client Protocol (Appendix C). */
-"acp";
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
@@ -7078,14 +7130,14 @@ export type UsageViewReads = {
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef = VendorSessionRef_Serialize | VendorSessionRef_Deserialize;
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Deserialize = {
 	vendorSessionId: string,
@@ -7094,8 +7146,8 @@ export type VendorSessionRef_Deserialize = {
 };
 
 /**
- *  One vendor conversation hosted by a Monolith session; the TUI can switch
- *  conversations inside one process (brief A.9).
+ *  One vendor conversation of a Monolith session; a chat can move on to another one
+ *  (brief A.9).
  */
 export type VendorSessionRef_Serialize = {
 	vendorSessionId: string,
@@ -7335,10 +7387,10 @@ export type Worktree_Deserialize = {
 	 *  The project folder relative to `main_checkout` (empty at the top level): chats run
 	 *  in the same place inside the worktree ([`Worktree::chat_dir`]).
 	 */
-	subdir?: string,
+	subdir: string,
 	/**  The worktree's own port range, passed to its chats as `PORT` (BG-55). */
 	ports?: PortRange | null,
-	createdAt?: Timestamp,
+	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt?: Timestamp | null,
 };

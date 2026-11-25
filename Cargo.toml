@@ -24,8 +24,9 @@ monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
 monolith-preview = { path = "crates/monolith-preview" }
 monolith-browser = { path = "crates/monolith-browser" }
 
-# Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
-tauri = { version = "=2.12.7", features = [] }
+# Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12).
+# tray-icon: "Keep working in the tray" (ADR 0027); its plugin commands are not in the capability.
+tauri = { version = "=2.12.7", features = ["tray-icon"] }
 tauri-build = { version = "=2.7.6", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "serde_json"] }
@@ -61,8 +62,6 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"
 http-body-util = "0.1.5"
 bytes = "1.12.2"
 subtle = "2.6.1"
-prost = "0.14.6"
-opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
 tempfile = "3.27.0"
 # The workspace service (W3-06a; ide 4-5): one watcher per root on notify's raw
 # ReadDirectoryChangesW watcher (no debouncer: its Windows file-ID cache walks every root

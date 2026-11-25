@@ -493,7 +493,7 @@ Rules: regular files only, no reparse point in any component (`GetFileAttributes
 
 #### 6.6.3 `session_continue(sessionId, target, token)`
 
-1. `check_cdp`; `ProfileOp::Launch` on both accounts (in id order); provider equal, else `providerMismatch`; transport structured, else `terminalSession`.
+1. `check_cdp`; `ProfileOp::Launch` on both accounts (in id order); provider equal, else `providerMismatch`.
 2. Gate: `continueNotAllowed` (A5); target live, program ready, signed in, pin matches (`notSignedIn`, `identityChanged`, `profileRemoved`, `signInRunning`, `programMissing`); target policy not `versionBlocked`.
 3. Source quiet: `source_busy` as in Branch, no queue, no background task, no schedule, no terminal of the chat (`sourceBusy`, `backgroundWork`, `conversationOpen`).
 4. `token` = hash of (session, target, last seq, target pin fingerprint, policy fingerprint, continue rule): differs → `continueStale`.
@@ -531,7 +531,7 @@ Nothing is launched. The first `session_send` → `open_or_reopen` (accepts a pe
 | `stageFailed` | The conversation could not be copied: <reason>. | Try again |
 | `conversationOpen` | This chat is open in a terminal. | Close |
 | `programMissing` | <program> is not installed. | Open About |
-| `terminalSession`, `providerMismatch`, `profileRemoved` | not offered in the menu | - |
+| `providerMismatch`, `profileRemoved` | not offered in the menu | - |
 
 #### 6.6.7 What does and does not come along
 

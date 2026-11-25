@@ -1,6 +1,6 @@
 // Short-lived notices for outcomes without a place of their own (docs/design/redesign/shell.md
-// 2.15): a chat that was archived, a folder that could not be opened. An info goes after a
-// while, an error stays until it is closed.
+// 2.15): a chat that was archived, a folder that could not be opened, a limit that has reset. An
+// info goes after a while, an error stays until it is closed.
 
 export type NoticeKind = 'info' | 'error';
 
@@ -27,6 +27,28 @@ export interface Notice {
 /** How long a notice that goes by itself stays, in milliseconds. */
 export const NOTICE_MS = 6000;
 export const MAX_NOTICES = 4;
+
+/**
+ * Runs `run` once the page has been on screen for `ms`: what came while the window was in the tray
+ * or minimized is still there when it is shown. Returns the cancel.
+ */
+export function whileShown(
+  run: () => void,
+  ms: number,
+  page: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const follow = () => {
+    clearTimeout(timer);
+    if (page.visibilityState !== 'hidden') timer = setTimeout(run, ms);
+  };
+  page.addEventListener('visibilitychange', follow);
+  follow();
+  return () => {
+    clearTimeout(timer);
+    page.removeEventListener('visibilitychange', follow);
+  };
+}
 
 export class NoticeStore {
   items = $state.raw<readonly Notice[]>([]);

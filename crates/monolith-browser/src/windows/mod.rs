@@ -16,7 +16,7 @@ mod process;
 mod tab;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -99,7 +99,8 @@ struct Shared {
     tabs: Mutex<BTreeMap<TabId, TabInfo>>,
     /// The downloads of this run, for [`BrowserEngine::downloads`].
     downloads: Mutex<BTreeMap<PromptId, DownloadInfo>>,
-    started: Mutex<BTreeSet<Identity>>,
+    /// An environment was started.
+    started: AtomicBool,
     /// The user's choices as last given ([`BrowserEngine::set_choices`]).
     choices: Mutex<Option<EngineChoices>>,
     /// Reads local pages' files off the UI thread (one thread, started with the first page).
@@ -249,6 +250,10 @@ struct Tab {
     navigating: String,
     bad_certificate: bool,
     downloaded: bool,
+    /// The user stopped it, or entered another address, whose navigation starts when it has ended:
+    /// that it ends then is no failure.
+    stopped: bool,
+    replaced: bool,
 }
 
 thread_local! {
@@ -278,7 +283,7 @@ impl WebView2Engine {
                 next_prompt: AtomicU32::new(1),
                 tabs: Mutex::default(),
                 downloads: Mutex::default(),
-                started: Mutex::default(),
+                started: AtomicBool::new(false),
                 choices: Mutex::default(),
                 reader: Mutex::default(),
                 #[cfg(test)]
@@ -440,7 +445,7 @@ fn create_environment(
                 .and_then(|env| check_environment(&env, &dir).map(|()| env));
             if let Ok(env) = &result {
                 watch_exit(&shared, env, &identity, creation);
-                lock(&shared.started).insert(identity.clone());
+                shared.started.store(true, Ordering::Release);
                 tracing::info!(
                     identity = %identity.key(),
                     ms = started.elapsed().as_millis() as u64,
@@ -746,6 +751,8 @@ fn adopt(
                 navigating: String::new(),
                 bad_certificate: false,
                 downloaded: false,
+                stopped: false,
+                replaced: false,
             },
         )
     });
@@ -962,7 +969,15 @@ impl BrowserEngine for WebView2Engine {
                 ui(|u| u.tabs.get(&tab).map(|t| (t.core.clone(), t.local.clone()))).ok_or(EngineError::NoTab)?;
             // A dialog must not hold the tab against the user.
             ask::refuse_all(shared, tab, false);
-            load(shared, &core, &url, site.as_ref())
+            let replaced = |replaced: bool| {
+                ui(|u| {
+                    if let Some(t) = u.tabs.get_mut(&tab) {
+                        t.replaced = replaced && t.info.loading;
+                    }
+                });
+            };
+            replaced(true);
+            load(shared, &core, &url, site.as_ref()).inspect_err(|_| replaced(false))
         })
     }
 
@@ -970,6 +985,11 @@ impl BrowserEngine for WebView2Engine {
         self.run(move |shared| {
             let core = core_of(tab)?;
             ask::refuse_all(shared, tab, false);
+            ui(|u| {
+                if let Some(t) = u.tabs.get_mut(&tab) {
+                    t.stopped = t.info.loading && action == HistoryAction::Stop;
+                }
+            });
             // SAFETY: COM calls on the UI thread.
             unsafe {
                 match action {
@@ -1200,12 +1220,8 @@ impl BrowserEngine for WebView2Engine {
         Ok(())
     }
 
-    fn started(&self) -> BTreeSet<Identity> {
-        lock(&self.shared.started).clone()
-    }
-
     fn shutdown(&self, grace_for: &dyn Fn(&Identity) -> Duration) {
-        if self.started().is_empty() {
+        if !self.shared.started.load(Ordering::Acquire) {
             // Nothing ever ran.
             self.shared.stopped.store(true, Ordering::Release);
             return;

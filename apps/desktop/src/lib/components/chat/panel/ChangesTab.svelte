@@ -88,7 +88,7 @@
       <li>
         <button
           type="button"
-          class="group flex h-9 w-full items-center gap-2 rounded-sm px-2 text-left text-label hover:bg-hover"
+          class="group flex h-9 w-full items-center gap-2 rounded-sm px-2 text-left text-label focus-inset hover:bg-hover"
           aria-expanded={openFile === file.path}
           title={file.path}
           onclick={() => (openFile = openFile === file.path ? null : file.path)}

@@ -7,9 +7,10 @@
 //! choices: the settings below and one `IdentityPrefs` per Git profile (`identities`).
 
 use std::fs;
-use std::io::{ErrorKind, Read};
-use std::path::PathBuf;
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use monolith_browser::data;
 use monolith_browser::sites::{FILE as SITES_FILE, MAX_FILE as MAX_SITES_FILE};
@@ -19,10 +20,13 @@ use tauri::State;
 
 use super::identities::PROFILE_GONE;
 use super::{BrowserState, blocking, lock};
-use crate::runtime::CommandError;
+use crate::runtime::{CommandError, CommandErrorKind};
 
 /// The settings' key in the database.
 const SETTINGS_KEY: &str = "browser.settings";
+/// How often a file that another program holds is read, and after how long again.
+const READ_TRIES: u32 = 5;
+const READ_AGAIN: Duration = Duration::from_millis(40);
 
 /// Settings › Browser.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -76,62 +80,63 @@ impl BrowserState {
         (!identity.in_private()).then(|| data::identity_dir(&self.root, identity).map(|d| d.join(SITES_FILE)))?
     }
 
-    /// Reads what the identity's sites may use, once per run and after its data was cleared.
-    pub fn load_sites(&self, identity: &Identity) {
+    /// Reads what the identity's sites may use, once per run and after its data was cleared. What
+    /// cannot be read now is read the next time.
+    pub fn load_sites(&self, identity: &Identity) -> io::Result<()> {
         // What a crash left is gone before any of it is read.
         self.sweep_once();
         let _used = self.folders.together(&identity.key());
-        self.read_sites(identity);
+        self.read_sites(identity)
     }
 
     /// The same, for who uses the folder already.
-    pub(super) fn read_sites(&self, identity: &Identity) {
-        let Some(file) = self.sites_file(identity) else { return };
+    pub(super) fn read_sites(&self, identity: &Identity) -> io::Result<()> {
+        let Some(file) = self.sites_file(identity) else { return Ok(()) };
         // Held until it is read: nobody goes on without the answers.
         let mut loaded = lock(&self.sites_loaded);
-        if !loaded.insert(identity.clone()) {
-            return;
+        if loaded.contains(identity) {
+            return Ok(());
         }
-        // What the user cleared is not read again, whatever of it is still held.
-        if self.clear_waits(identity).unwrap_or(false) {
-            return;
+        // What has to go is not read again, whatever of it is still held.
+        if !self.must_go(identity).unwrap_or(false)
+            && let Some(text) = read_held(&file)?
+        {
+            self.sites.load(identity, &text);
         }
-        let plain = file.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_SITES_FILE);
-        if !plain {
-            return;
-        }
-        let mut text = String::new();
-        let read = fs::File::open(&file).and_then(|f| f.take(MAX_SITES_FILE).read_to_string(&mut text));
-        match read {
-            Ok(_) => self.sites.load(identity, &text),
-            Err(e) => tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot read the sites' answers"),
-        }
+        loaded.insert(identity.clone());
+        Ok(())
     }
 
-    /// Writes what the identity's sites may use into its folder.
-    pub fn store_sites(&self, identity: &Identity) {
-        let Some(file) = self.sites_file(identity) else { return };
+    /// Writes what the identity's sites may use into its folder. What cannot be stored counts for
+    /// this run all the same.
+    pub fn store_sites(&self, identity: &Identity) -> Result<(), CommandError> {
+        let Some(file) = self.sites_file(identity) else { return Ok(()) };
         let _used = self.folders.together(&identity.key());
         // Its profile was removed meanwhile: nothing of it is written any more.
         if self.check(identity).is_err_and(|e| e.code.as_deref() == Some(PROFILE_GONE)) {
-            return;
+            return Ok(());
         }
-        // Answers that were not read yet are not written over.
-        self.read_sites(identity);
+        // Answers that were not read are not written over.
+        self.read_sites(identity).and_then(|()| self.write_sites(identity, &file)).map_err(|e| {
+            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot store the sites' answers");
+            CommandError::new(CommandErrorKind::Storage, Some("browserNotStored"), "a site's answer is not stored")
+        })
+    }
+
+    fn write_sites(&self, identity: &Identity, file: &Path) -> io::Result<()> {
         // One writer at a time, so the last one wrote what is so now.
         let _turn = lock(&self.sites_loaded);
-        let written = if self.sites.list(identity).is_empty() {
-            fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
-        } else {
-            data::prepare(&self.root, identity).and_then(|_| {
-                let part = file.with_extension("json.part");
-                fs::write(&part, self.sites.to_json(identity))?;
-                fs::rename(&part, &file)
-            })
-        };
-        if let Err(e) = written {
-            tracing::warn!(identity = %identity.key(), error = %e, "browser: cannot store a site's answer");
+        if self.sites.list(identity).is_empty() {
+            return fs::remove_file(file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) });
         }
+        data::prepare(&self.root, identity)?;
+        let part = file.with_extension("json.part");
+        let mut out = fs::File::create(&part)?;
+        out.write_all(self.sites.to_json(identity).as_bytes())?;
+        // It is on the disk before it takes the old one's place: a power cut leaves one of them.
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&part, file)
     }
 
     /// The user's click forgets one answer.
@@ -141,12 +146,44 @@ impl BrowserState {
         identity: &Identity,
         origin: &SiteOrigin,
         feature: SiteFeature,
-    ) {
-        self.load_sites(identity);
+    ) -> Result<(), CommandError> {
+        self.load_sites(identity).map_err(|e| unread(&e))?;
         if self.sites.forget(click, identity, origin, feature) {
-            self.store_sites(identity);
+            self.store_sites(identity)?;
         }
+        Ok(())
     }
+}
+
+/// The sites' answers are there and cannot be read.
+fn unread(e: &io::Error) -> CommandError {
+    CommandError::new(CommandErrorKind::Storage, None, format!("the sites' answers cannot be read: {e}"))
+}
+
+/// The text of a file, `None` when there is no such file (a link, or one that is too large, is
+/// none). One that another program holds is read again for a moment.
+fn read_held(file: &Path) -> io::Result<Option<String>> {
+    for _ in 1..READ_TRIES {
+        if let Ok(text) = read_text(file) {
+            return Ok(text);
+        }
+        std::thread::sleep(READ_AGAIN);
+    }
+    read_text(file)
+}
+
+fn read_text(file: &Path) -> io::Result<Option<String>> {
+    let read = || -> io::Result<Option<String>> {
+        let meta = file.symlink_metadata()?;
+        if !meta.is_file() || meta.len() > MAX_SITES_FILE {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(file)?.take(MAX_SITES_FILE).read_to_end(&mut bytes)?;
+        // Damaged text gives the answers that can be read; it is not unreadable for ever.
+        Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+    };
+    read().or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(None) } else { Err(e) })
 }
 
 /// Changes the pane's settings.
@@ -171,7 +208,7 @@ pub async fn browser_sites(
     let browser = Arc::clone(&browser);
     blocking(move || {
         browser.check(&identity)?;
-        browser.load_sites(&identity);
+        browser.load_sites(&identity).map_err(|e| unread(&e))?;
         Ok(browser.sites.list(&identity))
     })
     .await
@@ -190,8 +227,7 @@ pub async fn browser_site_forget(
     let browser = Arc::clone(&browser);
     blocking(move || {
         browser.check(&identity)?;
-        browser.forget_site(&click, &identity, &origin, feature);
-        Ok(())
+        browser.forget_site(&click, &identity, &origin, feature)
     })
     .await
 }

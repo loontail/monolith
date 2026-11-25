@@ -164,6 +164,7 @@ pub async fn session_send_now(
     item_id: String,
 ) -> Result<SendResult, CommandError> {
     let live = rt.sessions.get(&session_id)?;
+    rt.check_not_ending()?;
     let sent = live.chat.send_now(&item_id).await.map_err(CommandError::from_core)?;
     Ok(send_result(sent))
 }
@@ -171,7 +172,7 @@ pub async fn session_send_now(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{Paths, TransportKind};
+    use monolith_core::Paths;
     use monolith_store::{AttachmentOrigin, AttachmentRow};
 
     fn runtime(tmp: &std::path::Path) -> Arc<Runtime> {
@@ -190,7 +191,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: monolith_core::PolicyFlags::default(),
             created_at: ts,
         };
         db.upsert_profile(&profile).unwrap();
@@ -207,7 +207,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: "Demo".into(),
             status: SessionStatus::Idle,

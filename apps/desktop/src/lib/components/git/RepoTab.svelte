@@ -287,11 +287,11 @@
       {/if}
       <span class="flex-1"></span>
       <label
-        class="flex h-6 w-56 min-w-[120px] shrink items-center gap-1.5 rounded-sm border border-line surface-card px-1.5 focus-within:border-line-strong"
+        class="flex h-6 w-56 min-w-[120px] shrink items-center gap-1.5 rounded-sm border border-line-strong surface-card px-1.5 focus-within:border-fg"
       >
         <Search class="size-3 shrink-0 text-faint" />
         <input
-          class="h-full min-w-0 flex-1 bg-transparent text-caption text-fg placeholder:text-faint focus:outline-none"
+          class="h-full min-w-0 flex-1 bg-transparent text-caption text-fg outline-none placeholder:text-faint"
           placeholder={t('git.tab.filter')}
           aria-label={t('git.tab.filter')}
           bind:value={filter}

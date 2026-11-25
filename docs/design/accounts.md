@@ -90,7 +90,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
   - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).
   - `accounts/FolderRules.svelte` is the rules editor: folder, account (removed ones marked), warn, remove, and Save with inline problems.
-- **Colours (T8):** the swatches `#e0a94a`, `#4fb39c` and `#e07a55` are replaced by `#c26fd6`, `#3fb6b6` and `#7c86e8`. Every chromatic swatch stays at least 30° from the needs-you, done and error hues (test). Stored profile colours are not changed. Since DS-1 the swatches are `lib/identity.ts` `ACCOUNT_COLORS` (white letters at 4.5:1, at least 20° from the state hues of both themes); a colour stored before shows as its new one (`identityColor`), the database keeps what it has.
+- **Colours (T8):** the swatches are `lib/identity.ts` `ACCOUNT_COLORS` (design-system.md 2.3): white letters at 4.5:1, every chromatic one at least 20° from the needs-you, done and error hues of both themes (test). A stored colour shows as it is.
 - **`chatIdentityChanged`:** the refusal names the chat's own account: "This chat started under another sign-in of <account>". It still has no action.
 
 ## Dev mocks
@@ -103,7 +103,7 @@ Flags in `mocks/accounts.ts`:
 
 The mock views carry plans (Work: Team and Organization; Personal: Max, kind unconfirmed). `sessions.terminalCommand` builds the same lines as the core, with `lockHeld` while the mock session runs.
 
-Snapshot scenarios (`scripts/ui-snapshot.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`, `account-sidebar-avatars`, `account-sidebar-one`, `account-footer`.
+Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`.
 
 ## fake-claude
 

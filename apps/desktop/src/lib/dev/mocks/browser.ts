@@ -9,7 +9,9 @@
 // that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
 // Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
 // profile), `browser-stale` (open pages keep an old setting), `browser-slow` (the Git profiles are
-// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored).
+// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no
+// site answer read), `browser-unread` (the status cannot be read), `browser-silent` (no site
+// answers).
 
 import {
   identityKey,
@@ -121,6 +123,8 @@ function mockPort(world: MockWorld): BrowserPort {
     overflow: 'hidden',
   });
   document.body.append(view);
+  /** The tab that is on screen. */
+  let shown: number | null = null;
   function draw(info: TabInfo): string[] {
     const site = siteFor(info);
     view.style.borderTop = `6px solid ${site.color}`;
@@ -134,7 +138,7 @@ function mockPort(world: MockWorld): BrowserPort {
     );
     return site.lines;
   }
-  function siteFor(info: TabInfo): Site {
+  function siteFor(info: Pick<TabInfo, 'local' | 'url'>): Site {
     if (info.local) return SITES.file as Site;
     let host = '';
     try {
@@ -155,16 +159,41 @@ function mockPort(world: MockWorld): BrowserPort {
     return { url: /^(?:[a-z]+:\/\/|about:)/u.test(text) ? text : `http://${text.trim()}/` };
   }
 
+  /** A tab is elsewhere, or otherwise: said, and drawn when it is on screen. */
+  function change(id: number, more: Partial<TabInfo>): TabInfo | null {
+    const before = tabs.get(id);
+    if (!before) return null;
+    const info = { ...before, ...more };
+    tabs.set(id, info);
+    if (shown === id) draw(info);
+    listener?.([{ kind: 'tab', tab: info }], 0);
+    return info;
+  }
+
+  /** It loads `url`, and is there when the site has answered. */
+  function load(id: number, url: string, more: Partial<TabInfo> = {}): void {
+    later(30, () => change(id, { loading: true, error: null }));
+    if (flags.has('browser-silent') && !tabs.get(id)?.local) return;
+    later(60, () => {
+      const failed = flags.has('browser-error') && !tabs.get(id)?.local;
+      const { title } = siteFor({ local: tabs.get(id)?.local === true, url });
+      const error = failed ? ('notFound' as const) : null;
+      const at = change(id, { url, title: failed ? '' : title, loading: false, error, ...more });
+      if (at) ask(at);
+    });
+  }
+
   function open(identity: Identity, url: string, more: Partial<TabInfo> = {}): TabInfo {
+    // A tab starts blank, as the engine's do.
     const info: TabInfo = {
       id: next++,
       identity,
       opener: null,
       local: false,
       web: [],
-      url,
+      url: 'about:blank',
       title: '',
-      loading: true,
+      loading: false,
       canGoBack: false,
       canGoForward: false,
       error: null,
@@ -172,14 +201,7 @@ function mockPort(world: MockWorld): BrowserPort {
       ...more,
     };
     tabs.set(info.id, info);
-    later(60, () => {
-      const error = flags.has('browser-error') && !info.local ? ('notFound' as const) : null;
-      const loaded = { ...info, title: error ? '' : siteFor(info).title, loading: false, error };
-      if (!tabs.has(info.id)) return;
-      tabs.set(info.id, loaded);
-      listener?.([{ kind: 'tab', tab: loaded }], 0);
-      ask(loaded);
-    });
+    load(info.id, url);
     return info;
   }
 
@@ -265,8 +287,9 @@ function mockPort(world: MockWorld): BrowserPort {
 
   return {
     available: true,
-    status: async () =>
-      ok({
+    status: async () => {
+      if (flags.has('browser-unread')) return refuse('browserFailed', 'the status cannot be read');
+      return ok({
         capabilities: {
           tabs: true,
           identities: true,
@@ -301,7 +324,8 @@ function mockPort(world: MockWorld): BrowserPort {
         stale: flags.has('browser-stale'),
         managed: { blockExternal: false, externalToolsOff: false },
         managedUnknown: false,
-      }),
+      });
+    },
     open: async (identity, address) => {
       if (flags.has('browser-guard'))
         return refuse(
@@ -327,15 +351,16 @@ function mockPort(world: MockWorld): BrowserPort {
       if (!info) return refuse('noTab', 'there is no such tab');
       const to = typed(address);
       if ('code' in to) return refuse(to.code, 'the address is blocked');
-      const { url } = to;
-      const moved = { ...info, url, title: siteFor({ ...info, url }).title, canGoBack: true };
-      tabs.set(tab, moved);
-      emit({ kind: 'tab', tab: moved });
+      load(tab, to.url, { canGoBack: info.url !== 'about:blank' });
       return ok(null);
     },
-    history: async () => ok(null),
+    history: async (tab, action) => {
+      if (action === 'stop') later(30, () => change(tab, { loading: false }));
+      return ok(null);
+    },
     place: async (rect, active) => {
       const info = active === null ? undefined : tabs.get(active);
+      shown = rect && info ? info.id : null;
       view.style.display = rect && info ? 'block' : 'none';
       if (rect && info) {
         draw(info);
@@ -399,7 +424,8 @@ function mockPort(world: MockWorld): BrowserPort {
       else kept.delete(identityKey(identity));
       return ok(null);
     },
-    sites: async (identity) => ok(answers.get(identityKey(identity)) ?? []),
+    sites: async (identity) =>
+      flags.has('browser-refuse') ? full() : ok(answers.get(identityKey(identity)) ?? []),
     forgetSite: async (identity, origin, feature) => {
       const list = answers.get(identityKey(identity)) ?? [];
       answers.set(
@@ -441,7 +467,9 @@ export const browserMocks: MockArea = {
     'browser-none': 'no Git profile: only Private',
     'browser-stale': 'open pages keep a setting that was changed',
     'browser-slow': 'the Git profiles are read for a while; clearing takes its time',
-    'browser-refuse': 'no choice can be stored',
+    'browser-refuse': 'no choice can be stored, no site answer read',
+    'browser-unread': 'the status cannot be read',
+    'browser-silent': 'no site answers',
     'browser-file': 'an HTML file of the project, offline',
     'browser-web': 'an HTML file with web access',
     'browser-error': 'a page that did not load',

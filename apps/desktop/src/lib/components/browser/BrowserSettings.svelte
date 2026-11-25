@@ -5,7 +5,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { ENGINES, FEATURE_LABEL, identityKey } from '$lib/browser/model';
-  import { browserPort, type BrowserSettings, type SiteRule } from '$lib/browser/port';
+  import type { BrowserSettings, SiteRule } from '$lib/browser/port';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -16,7 +16,14 @@
   import IdentityMark from './IdentityMark.svelte';
 
   const t = i18n.t;
-  void browser.ensure().then(() => browser.refreshIdentities());
+  let reading = $state(true);
+  async function read(): Promise<void> {
+    reading = true;
+    await browser.ensure();
+    await (browser.status ? browser.refreshIdentities() : browser.refresh());
+    reading = false;
+  }
+  void read();
 
   let settings = $derived(browser.settings);
   let can = $derived(browser.status?.capabilities ?? null);
@@ -58,7 +65,7 @@
 
   // The sites of one identity, read when it is unfolded.
   let open = $state<string | null>(null);
-  let sites = $state.raw<SiteRule[] | null>(null);
+  let sites = $state.raw<SiteRule[] | 'reading' | 'unread'>('reading');
   async function unfold(identity: Identity): Promise<void> {
     const key = identityKey(identity);
     if (open === key) {
@@ -66,15 +73,15 @@
       return;
     }
     open = key;
-    sites = null;
+    sites = 'reading';
     await readSites(identity);
   }
   async function readSites(identity: Identity): Promise<void> {
-    const r = await browserPort().sites(identity);
-    if (open === identityKey(identity)) sites = r.status === 'ok' ? r.data : [];
+    const rules = await browser.sites(identity);
+    if (open === identityKey(identity)) sites = rules ?? 'unread';
   }
   async function forget(identity: Identity, rule: SiteRule): Promise<void> {
-    await browserPort().forgetSite(identity, rule.origin, rule.feature);
+    await browser.forgetSite(identity, rule);
     await readSites(identity);
   }
 
@@ -98,7 +105,7 @@
     aria-labelledby="browser-{id}-label"
     {disabled}
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-40',
       on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={run}
@@ -107,6 +114,13 @@
       class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
     ></span>
   </button>
+{/snippet}
+
+{#snippet unread(again: () => void)}
+  <p class="flex items-center gap-2 text-caption text-muted" role="status" data-browser-unread>
+    {t('browser.setting.unread')}
+    <Button size="sm" variant="ghost" onclick={again}>{t('browser.state.tryAgain')}</Button>
+  </p>
 {/snippet}
 
 {#if browser.status && !browser.available}
@@ -206,7 +220,11 @@
               {t('browser.identities.clear')}
             </Button>
           </div>
-          {#if open === key && sites}
+          {#if open === key && sites === 'reading'}
+            <p class="mt-1 pl-5 text-caption text-faint" role="status">{t('browser.loading')}</p>
+          {:else if open === key && sites === 'unread'}
+            <div class="mt-1 pl-5">{@render unread(() => void readSites(identity))}</div>
+          {:else if open === key && typeof sites === 'object'}
             <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-caption" data-browser-site-list>
               {#each sites as rule (`${rule.origin}|${rule.feature}`)}
                 <li class="flex items-center gap-2">
@@ -229,6 +247,10 @@
       {/each}
     </div>
   </div>
+{:else if reading}
+  <p class="text-base text-muted" role="status">{t('browser.loading')}</p>
+{:else}
+  {@render unread(() => void read())}
 {/if}
 
 <AlertDialog.Root

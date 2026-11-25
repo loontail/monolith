@@ -39,7 +39,6 @@ const link = (id: string, patch: Partial<LineageLink> = {}): LineageLink => ({
   title: `Chat ${id}`,
   exists: true,
   archived: false,
-  terminal: false,
   upToSeq: 10,
   at: 1_800_000_000_000,
   kind: 'branch',
@@ -121,7 +120,7 @@ describe('the lineage view (W3-12)', () => {
 });
 
 describe('Branch from here (W3-12)', () => {
-  const facts = { readOnly: false, working: false, turnOpen: false, queued: 0 };
+  const facts = { working: false, turnOpen: false, queued: 0 };
   const items = timeline(
     ev('userPrompt', { text: 'first', attachments: [] }, 'u1'),
     ev('turnCompleted', {}),
@@ -134,7 +133,7 @@ describe('Branch from here (W3-12)', () => {
     const point = branchPoint(items, facts);
     expect(point?.itemId).toBe('u2');
     expect(items.find((i) => i.key === point?.key)?.kind).toBe('user');
-    for (const patch of [{ readOnly: true }, { working: true }, { turnOpen: true }, { queued: 1 }])
+    for (const patch of [{ working: true }, { turnOpen: true }, { queued: 1 }])
       expect(branchPoint(items, { ...facts, ...patch }), JSON.stringify(patch)).toBeNull();
     expect(branchPoint([], facts)).toBeNull();
   });

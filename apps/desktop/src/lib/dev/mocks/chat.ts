@@ -383,8 +383,11 @@ function respond(s: MockSession, text: string, slow = false): void {
   s.play(reply(s.chat.id, ++s.replies, text, { slow }));
 }
 
-/** Worlds whose m1 attach already failed once (`attach-failed`): Reload then works. */
-const failedOnce = new WeakSet<object>();
+/**
+ * How often m1's attach failed in a world (`attach-failed`): for the view that opens the chat and
+ * for the start, which attaches what still runs. Reload then works.
+ */
+const failures = new WeakMap<object, number>();
 
 export const chat: MockArea = {
   flags: {
@@ -395,7 +398,7 @@ export const chat: MockArea = {
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
-    'attach-failed': "m1's events cannot be read the first time (CU-20: the tail offers Reload)",
+    'attach-failed': "m1's events cannot be read at first (CU-20: the tail offers Reload)",
   },
   seed: (world) => {
     const f = world.flags;
@@ -427,20 +430,14 @@ export const chat: MockArea = {
     s3.add('processExited', { exitCode: 0, stopRequested: false }, 60_000).status('exited');
     m3.record(s3);
 
-    // m6: a chat from the terminal days (stored PTY events): readable, not continued.
+    // m6: a short chat of the other project, stopped by the user.
     const m6 = world.session(byId('m6'));
-    m6.record(
-      new Script('m6')
-        .add('userPrompt', { prompt: 'Update the release checklist for 0.2.' }, 0)
-        .add(
-          'agentText',
-          { text: 'Updated: the checklist now lists the ConPTY pins and the licence report.' },
-          4000,
-        )
-        .add('turnCompleted', {}, 100)
-        .add('processExited', { exitCode: 0, stopRequested: true }, 60_000)
-        .status('exited'),
-    );
+    const s6 = new Script('m6');
+    s6.status('idle', 0).user('Update the release checklist for 0.2.');
+    s6.text('Updated: the checklist now lists the ConPTY pins and the licence report.');
+    s6.turn(4_100, 400, 80, 6_000, 0.01);
+    s6.add('processExited', { exitCode: 0, stopRequested: true }, 60_000).status('exited');
+    m6.record(s6);
 
     // m4: exited cleanly; m5: stopped with an error.
     const m4 = world.session(byId('m4'));
@@ -543,8 +540,6 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s) return fail('notFound', 'No such chat.', 'notFound');
         await wait(120);
-        if (s.chat.transport === 'pty')
-          return fail('terminalSession', 'This chat ran in a terminal; it cannot continue as a chat.');
         const refused = world.gate(s.chat.worktreeId ?? s.chat.projectId);
         if (refused) return refused;
         const resumed = !s.running;
@@ -566,7 +561,7 @@ export const chat: MockArea = {
         );
         if (s.chat.title === 'New chat') {
           s.chat.title = message.text.slice(0, 48) || 'New chat';
-          s.emit('titleChanged', { title: s.chat.title });
+          s.emit('chatRenamed', { title: s.chat.title });
         }
         if (!queued) {
           later(resumed ? 500 : 60, () => {
@@ -595,8 +590,9 @@ export const chat: MockArea = {
       attachEvents: async (sessionId, afterSeq, onEvents) => {
         const s = world.sessions.get(sessionId);
         if (!s) return ok(false);
-        if (world.flags.has('attach-failed') && sessionId === 'm1' && !failedOnce.has(world)) {
-          failedOnce.add(world);
+        const failed = failures.get(world) ?? 0;
+        if (world.flags.has('attach-failed') && sessionId === 'm1' && failed < 2) {
+          failures.set(world, failed + 1);
           return fail('storage', 'database is locked', 'storage');
         }
         const replay = s.events.filter((e) => e.seq > afterSeq);

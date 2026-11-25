@@ -130,7 +130,14 @@
       class="fixed top-[14vh] left-1/2 z-dialog flex max-h-[min(560px,72vh)] w-[min(620px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong surface-card text-fg shadow-window outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
     >
       <DialogPrimitive.Title class="sr-only">{t('palette.title')}</DialogPrimitive.Title>
-      <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
+      <!-- Ctrl+K, N, J and P are the window's, not a way through the list. -->
+      <Command.Root
+        shouldFilter={false}
+        loop
+        vimBindings={false}
+        bind:value={selected}
+        class="flex min-h-0 flex-col"
+      >
         <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
           <Search class="size-4 shrink-0 text-muted" />
           <Command.Input

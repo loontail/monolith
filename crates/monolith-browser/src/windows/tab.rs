@@ -187,6 +187,11 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
         let h = NavigationStartingEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
             let uri = text(|p| a.Uri(p));
+            ui(|u| {
+                if let Some(t) = u.tabs.get_mut(&c.id) {
+                    (t.stopped, t.replaced) = (false, false);
+                }
+            });
             match c.check(&uri, RequestKind::Page) {
                 Ok(_) => {
                     // The page is left: what it asked is refused, and it may ask anew.
@@ -238,13 +243,20 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             let _ = a.WebErrorStatus(&mut status);
             let cancelled = status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
             // A refused certificate ends as an aborted connection.
-            let (certificate, download) =
-                ui(|u| u.tabs.get(&c.id).map_or((false, false), |t| (t.bad_certificate, t.downloaded)));
+            let (certificate, quiet, replaced) = ui(|u| {
+                u.tabs
+                    .get(&c.id)
+                    .map_or((false, false, false), |t| (t.bad_certificate, t.downloaded || t.stopped, t.replaced))
+            });
+            if replaced && !ok {
+                // The tab still loads: what was entered last starts now.
+                return Ok(());
+            }
             c.update(|t| {
                 t.loading = false;
                 if certificate && !ok {
                     t.error = Some(LoadError::Certificate);
-                } else if !cancelled && !download {
+                } else if !cancelled && !quiet {
                     t.error = (!ok).then(|| load_error(status));
                 }
                 t.crashed &= !ok;

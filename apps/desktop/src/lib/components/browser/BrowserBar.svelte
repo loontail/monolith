@@ -18,6 +18,7 @@
   import {
     addressParts,
     editable,
+    hostOf,
     REASON_LABEL,
     REFUSED_LABEL,
     siteOf,
@@ -39,25 +40,21 @@
 
   let info = $derived(page.info);
   let local = $derived(page.target !== null || info?.local === true);
-  let url = $derived(editable(info?.url ?? page.last));
-  let site = $derived(siteOf(url, local));
+  let url = $derived(page.address);
   let parts = $derived(addressParts(url));
-  let connection = $derived<Connection>(info?.error === 'certificate' ? 'plain' : site.connection);
+  /** Of the page that is there: the address it opens at says nothing about a connection. */
+  let connection = $derived<Connection>(
+    info?.error === 'certificate' ? 'plain' : siteOf(editable(info?.url), local).connection,
+  );
   let blocked = $derived(page.blocked.reduce((n, b) => n + b.count, 0));
 
   let input: HTMLInputElement | undefined = $state();
   let focused = $state(false);
-  /** What the user typed and did not submit; it stays until the page moves on. */
-  let draft = $state<string | null>(null);
   /** What was entered and waits; a page's own address is never replaced by it. */
   let waits = $derived(page.pending ?? page.search ?? '');
   let shown = $derived(local ? (page.target?.path ?? '') : url || waits);
-  $effect(() => {
-    void shown;
-    draft = null;
-  });
   /** The page's address, its site apart from the rest; not while something is typed. */
-  let siteShown = $derived(!focused && draft === null && !local && url !== '');
+  let siteShown = $derived(!focused && page.draft === null && !local && parts.host !== '');
 
   // A new tab starts in the address bar, unless something was entered for it already.
   $effect(() => {
@@ -76,8 +73,8 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const typed = draft ?? shown;
-    draft = null;
+    const typed = page.draft ?? shown;
+    page.draft = null;
     focused = false;
     input?.blur();
     void browser.go(page.id, typed);
@@ -87,7 +84,6 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      draft = null;
       focused = false;
       input?.blur();
       browser.drop(page.id);
@@ -136,7 +132,7 @@
   {/if}
 
   <form
-    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line focus-within:ring-line-strong"
+    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line-strong focus-within:ring-fg"
     onsubmit={submit}
     data-browser-connection={connection}
   >
@@ -157,8 +153,8 @@
     <span class="relative min-w-0 flex-1">
       <input
         bind:this={input}
-        value={draft ?? shown}
-        oninput={(e) => (draft = e.currentTarget.value)}
+        value={page.draft ?? shown}
+        oninput={(e) => (page.draft = e.currentTarget.value)}
         class={cn(
           'h-5 w-full min-w-0 bg-transparent text-caption text-fg outline-none placeholder:text-faint',
           siteShown && 'text-transparent',
@@ -169,7 +165,7 @@
         autocomplete="off"
         onfocus={() => {
           focused = true;
-          if (draft === null) input?.select();
+          if (page.draft === null) input?.select();
         }}
         onblur={() => (focused = false)}
         {onkeydown}
@@ -249,11 +245,14 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="w-56">
       <DropdownMenu.Item onSelect={() => browser.newTab()}>{t('browser.newTabAction')}</DropdownMenu.Item>
-      {#if url && !local}
+      {#if !local && hostOf(url)}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => void copyText(url)}>{t('browser.bar.copy')}</DropdownMenu.Item>
-        <!-- The system browser always opens through the link dialog (brief 9.2). -->
-        <DropdownMenu.Item onSelect={() => links.request(url)}>{t('browser.bar.system')}</DropdownMenu.Item>
+        <!-- The system browser always opens through the link dialog (brief 9.2), which takes whole
+             addresses: not one that was typed without a scheme and has not opened. -->
+        {#if siteOf(url).host}
+          <DropdownMenu.Item onSelect={() => links.request(url)}>{t('browser.bar.system')}</DropdownMenu.Item>
+        {/if}
       {/if}
       {#if browser.status?.capabilities.devTools}
         <DropdownMenu.Item disabled={page.tab === null} onSelect={() => void browser.devTools(page.id)}>
