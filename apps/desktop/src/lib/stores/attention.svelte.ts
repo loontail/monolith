@@ -38,11 +38,11 @@ export interface AttentionDeps {
   enabled(kind: NotifySwitch): boolean;
   /** The chat's background tasks that run now (the CLI's live set, W3-01b). */
   running(id: SessionId): number;
-  /** A click: the chat opens. */
-  openChat(id: SessionId): void;
+  /** A click: the chat opens. False: it is gone. */
+  openChat(id: SessionId): boolean;
   /** A click on a card's notification: the card scrolls into view in its chat. */
   showCard(requestId: string): void;
-  /** A click on a notification without a chat, or Inbox in the tray menu. */
+  /** A click on a notification whose chat is not known or gone, or Inbox in the tray menu. */
   openInbox(): void;
   /** A limit has reset while the user looks: said in the app. */
   limitNotice(reset: LimitReset): void;
@@ -142,12 +142,8 @@ export class AttentionStore implements SessionPart {
 
   /** A notification click: the chat opens and, for a card, the card shows; else the Inbox. */
   activate(target: ToastTarget): void {
-    if (target.sessionId === null) {
-      this.#deps.openInbox();
-      return;
-    }
-    this.#deps.openChat(target.sessionId);
-    if (target.requestId) this.#deps.showCard(target.requestId);
+    if (target.sessionId === null || !this.#deps.openChat(target.sessionId)) this.#deps.openInbox();
+    else if (target.requestId) this.#deps.showCard(target.requestId);
   }
 
   /** A limit has reset: said here while the user looks, else Windows said it. */

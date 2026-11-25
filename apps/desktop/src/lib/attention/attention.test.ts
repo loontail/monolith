@@ -158,7 +158,7 @@ function world(over: Partial<AttentionDeps> = {}) {
     focused: () => focused,
     enabled: () => true,
     running: (id) => store.activity.backgroundOf(id).running,
-    openChat: (id) => opened.push(id),
+    openChat: (id) => id !== 'gone' && opened.push(id) > 0,
     showCard: (id) => shown.push(id),
     openInbox: () => inbox.push('inbox'),
     limitNotice: (reset) => limitNotices.push(reset),
@@ -307,10 +307,13 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
     expect(w.opened).toEqual(['s1', 's2']);
     expect(w.shown).toEqual(['r1']);
     expect(w.inbox).toEqual([]);
-    // Without a chat (a limit's reset, the chat is not known) and from the tray: the Inbox.
+    // Without a chat (a limit's reset, the chat is not known), with one that is gone, and from the
+    // tray: the Inbox.
     w.click(null, null);
+    w.click('gone', 'r9');
     w.trayInbox();
-    expect(w.inbox).toHaveLength(2);
+    expect(w.inbox).toHaveLength(3);
+    expect(w.shown).toEqual(['r1']);
     expect(w.calls.slice(before)).toEqual([]);
     expect(w.calls).not.toContain('interactions.answer');
     expect(w.store.get('s1')?.openCards.map((c) => c.status)).toEqual(['open']);
@@ -318,7 +321,7 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
     w.click('s1', 'r1');
     w.trayInbox();
     expect(w.opened).toHaveLength(2);
-    expect(w.inbox).toHaveLength(2);
+    expect(w.inbox).toHaveLength(3);
   });
 
   it('the attention sources hold no answer or send path', () => {

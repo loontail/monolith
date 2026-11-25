@@ -68,6 +68,7 @@ export const attention = new AttentionStore({
   openChat: (id) => {
     const chat = app.chat(id);
     if (chat) ui.openChat(id, chat.session.projectId);
+    return chat !== undefined;
   },
   showCard: (requestId) => sessions.requestFocus(requestId),
   openInbox: () => ui.openInbox(),
