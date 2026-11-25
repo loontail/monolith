@@ -1,6 +1,7 @@
-// The confirm step in front of every external link: request() checks the link and shows
-// the dialog; only confirm() or confirmPane() (a click in that dialog) opens it, in the system
-// browser or, when the user picks it, in Monolith's own (W4-08b).
+// The confirm step in front of every external link (docs/design/redesign/browser.md 2.10): request()
+// checks the link and shows the dialog; only confirm() or confirmPane() (a click in that dialog) opens
+// it, in the system browser or in Monolith's own. Whether Monolith's own may show it is asked of the
+// core when the dialog opens (`browser_check`); until it answered, "Open here" waits.
 
 import { checkExternalUrl, type LinkRefusal } from '$lib/links';
 import type { Api } from '$lib/ipc/client';
@@ -10,15 +11,23 @@ export type LinkApi = Pick<Api, 'openExternalUrl'>;
 /** Monolith's own browser, as the link dialog sees it. */
 export interface LinkPane {
   open(url: string): void;
+  /**
+   * Whether it would show the address: its engine runs here and nothing refuses the address (an AI
+   * vendor's site, the organization's policy, a port of the app). Nothing opens.
+   */
+  check(url: string): Promise<boolean>;
 }
 
 export interface PendingLink {
   url: string;
   host: string;
   secure: boolean;
-  /** Monolith's browser may be offered: false for a page it refuses (an AI vendor's). */
+  /** Monolith's browser may be offered: false where a page's own menu asks for the system's. */
   pane: boolean;
 }
+
+/** "Open here": asked of the core, allowed, or not offered. */
+export type HereState = 'checking' | 'yes' | 'no';
 
 export type LinkProblem = { kind: 'refused'; reason: LinkRefusal } | { kind: 'openFailed'; message: string };
 
@@ -26,11 +35,14 @@ export class LinkPrompt {
   pending = $state<PendingLink | null>(null);
   problem = $state<LinkProblem | null>(null);
   busy = $state(false);
+  here = $state<HereState>('no');
 
-  /** Set once the stores exist; the dialog offers it when the engine can. */
+  /** Set once the stores exist. */
   pane: LinkPane | null = null;
 
   readonly #api: LinkApi;
+  /** Links asked for so far: an answer about one that is no longer shown counts for nothing. */
+  #asked = 0;
 
   constructor(api: LinkApi) {
     this.#api = api;
@@ -38,18 +50,29 @@ export class LinkPrompt {
 
   /**
    * Shows the confirm dialog for a link, or the reason it cannot be opened. `pane: false`: the
-   * system browser only (a page Monolith's browser would refuse).
+   * system browser only (asked for from a page in Monolith's browser).
    */
   request(raw: string, options: { pane?: boolean } = {}): boolean {
+    const turn = ++this.#asked;
     const check = checkExternalUrl(raw);
     if (!check.ok) {
       this.pending = null;
+      this.here = 'no';
       this.problem = { kind: 'refused', reason: check.reason };
       return false;
     }
     this.problem = null;
+    const pane = (options.pane ?? true) && this.pane !== null;
     this.pending = { url: check.url, host: check.host, secure: check.secure, pane: options.pane ?? true };
+    this.here = pane ? 'checking' : 'no';
+    if (pane) void this.#check(turn, check.url);
     return true;
+  }
+
+  async #check(turn: number, url: string): Promise<void> {
+    // A check that fails offers the system browser alone.
+    const shows = await (this.pane?.check(url) ?? Promise.resolve(false)).catch(() => false);
+    if (turn === this.#asked && this.pending?.url === url) this.here = shows ? 'yes' : 'no';
   }
 
   /** Opens exactly the address the dialog shows. */
@@ -63,7 +86,7 @@ export class LinkPrompt {
         this.problem = { kind: 'openFailed', message: result.error.message };
         return false;
       }
-      this.pending = null;
+      this.#close();
       return true;
     } catch (e) {
       this.problem = { kind: 'openFailed', message: e instanceof Error ? e.message : String(e) };
@@ -73,18 +96,23 @@ export class LinkPrompt {
     }
   }
 
-  /** Opens exactly the address the dialog shows, in Monolith's browser. */
+  /** Opens exactly the address the dialog shows, in Monolith's browser, once the core allowed it. */
   confirmPane(): boolean {
     const link = this.pending;
-    if (!link || this.busy || !this.pane || !link.pane) return false;
-    this.pending = null;
-    this.problem = null;
+    if (!link || this.busy || !this.pane || !link.pane || this.here !== 'yes') return false;
+    this.#close();
     this.pane.open(link.url);
     return true;
   }
 
   cancel(): void {
+    this.#close();
+  }
+
+  #close(): void {
+    ++this.#asked;
     this.pending = null;
     this.problem = null;
+    this.here = 'no';
   }
 }

@@ -1,7 +1,7 @@
 // English UI strings for the browser pane (docs/design/redesign/browser.md 5.4): its bar, the address
 // and its list, the site popover, whose sign-ins, More, Find, what pages ask, downloads, what the slot
-// says without a page, and Settings › Browser and Browser profiles. Text of a page (titles, dialogs,
-// file names) is shown as the page's own and never mixed into these.
+// says without a page, the link dialog, and Settings › Browser and Browser profiles. Text of a page
+// (titles, dialogs, file names) is shown as the page's own and never mixed into these.
 
 import { area } from './area';
 
@@ -176,7 +176,19 @@ export const browser = area(['browser.'], {
   'browser.error.profileLabelTaken': 'Another profile has this name.',
   'browser.error.failed': 'The browser could not do that',
 
-  'browser.link.pane': 'Open in Monolith',
+  'browser.link.title': 'Open {host}?',
+  'browser.link.here': 'Open here',
+  'browser.link.system': 'System browser',
+  'browser.link.cancel': 'Cancel',
+  'browser.link.closed': 'This link does not open',
+  'browser.link.close': 'Close',
+  'browser.link.failed': 'The system browser could not be started: {message}',
+  'browser.link.reason.tooLong': 'It is too long.',
+  'browser.link.reason.badCharacters': 'It contains spaces, control or invisible characters.',
+  'browser.link.reason.malformed': 'It is not a web address.',
+  'browser.link.reason.scheme': 'Only http and https addresses open.',
+  'browser.link.reason.noHost': 'It has no site name.',
+  'browser.link.reason.credentials': 'It carries a user name or password.',
 
   'browser.settings.search': 'Search',
   'browser.settings.searchWith': 'Search with',

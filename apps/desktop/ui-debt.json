@@ -1,5 +1,5 @@
 {
-  "max": 170,
+  "max": 169,
   "files": [
     "src/lib/components/ChatView.svelte",
     "src/lib/components/CommandPalette.svelte",
@@ -7,7 +7,6 @@
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/Home.svelte",
     "src/lib/components/IconButton.svelte",
-    "src/lib/components/LinkDialog.svelte",
     "src/lib/components/Notices.svelte",
     "src/lib/components/RemoveProjectDialog.svelte",
     "src/lib/components/accounts/AccountKindDialog.svelte",

@@ -313,6 +313,16 @@ export class BrowserStore {
     return this.status?.capabilities.tabs === true;
   }
 
+  /**
+   * Whether a tab would show `address`: the engine runs here and nothing refuses it (an AI vendor's
+   * site, the organization's policy, a port of the app). Nothing opens and nothing is contacted.
+   */
+  async check(address: string): Promise<boolean> {
+    await this.ensure();
+    if (!this.available) return false;
+    return !isError(await browserPort().check(address));
+  }
+
   get settings(): BrowserSettings | null {
     return this.status?.settings ?? null;
   }

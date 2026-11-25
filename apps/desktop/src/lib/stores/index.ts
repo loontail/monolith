@@ -168,6 +168,7 @@ links.pane = {
     ui.closeSettings();
     void browser.open(url);
   },
+  check: (url) => browser.check(url),
 };
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController({
