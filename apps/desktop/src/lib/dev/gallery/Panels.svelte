@@ -1,6 +1,8 @@
 <script lang="ts">
-  // DEV ONLY: `ctxm` and `changes` as drawn, 392 px wide, for a comparison with the pictures.
+  // DEV ONLY: `ctxm`, `changes` and `work` as drawn, 392 px wide, and the page of `inbox`, for a
+  // comparison with the pictures.
   import {
+    AccountAvatar,
     Bar,
     Button,
     CardList,
@@ -8,6 +10,9 @@
     DetailRow,
     FileRow,
     ItemRow,
+    KidList,
+    KidRow,
+    PageBody,
     PanelBody,
     PanelButton,
     ProfileRing,
@@ -17,6 +22,7 @@
   } from '$lib/components/ui';
   import {
     Branch,
+    Clock,
     Minus,
     PanelAgents,
     PanelChanges,
@@ -24,7 +30,7 @@
     PanelFiles,
     Plus,
   } from '$lib/components/ui/icons';
-  import { RINGS } from './colors';
+  import { ACCOUNTS, RINGS } from './colors';
 
   let tab = $state('loaded');
   let open = $state({
@@ -44,7 +50,13 @@
 
 {#snippet buttons(on: string)}
   <span class="flex gap-0.5">
-    <PanelButton label="Agents" icon={PanelAgents} on={on === 'agents'} onclick={nothing} />
+    <PanelButton
+      label="Agents"
+      icon={PanelAgents}
+      on={on === 'agents'}
+      mark={on === 'agents' ? 'working' : null}
+      onclick={nothing}
+    />
     <PanelButton label="Changes" icon={PanelChanges} on={on === 'changes'} onclick={nothing} />
     <PanelButton label="Files" icon={PanelFiles} on={on === 'files'} onclick={nothing} />
     <PanelButton
@@ -246,4 +258,77 @@
       </StickyFoot>
     </PanelBody>
   </aside>
+
+  <aside class="flex h-[560px] w-[392px] flex-col border-l border-line surface-side" data-panel="work">
+    <Bar inset="panel" title="Agents">
+      <Button variant="ghost" size="sm">Stop all</Button>
+      <span class="flex-1"></span>{@render buttons('agents')}
+    </Bar>
+    <PanelBody>
+      <CardList label="Working" hint="tokens">
+        <ItemRow
+          mark="working"
+          title="Trace how a session starts"
+          detail="Reading lifecycle.rs"
+          value="48k"
+          hasKids
+          onclick={nothing}
+        />
+        <KidList>
+          <KidRow mark="working" title="Read the manifests" value="10k" onclick={nothing} />
+          <KidRow mark="working" title="Find the tests" value="6k" last onclick={nothing} />
+        </KidList>
+        <ItemRow
+          mark="working"
+          title="Check resize callers"
+          detail="Searching for size_for"
+          value="31k"
+          onclick={nothing}
+        />
+      </CardList>
+      <CardList label="Background">
+        <ItemRow mark="working" title="npm run dev" onclick={nothing} />
+        <ItemRow icon={Clock} title="Check the build" value="20:15" onclick={nothing} />
+      </CardList>
+      <CardList label="Finished">
+        <ItemRow mark="done" title="Draft the fix" value="33k" onclick={nothing} />
+      </CardList>
+    </PanelBody>
+  </aside>
+
+  <main class="flex h-[560px] w-full flex-col border border-line" data-panel="inbox">
+    <PageBody width={720}>
+      <h3 class="text-page">Inbox</h3>
+      <CardList label="Needs you" density="page">
+        {#each [['Run cargo test -p bridge?', 'Review hook responses'], ['Two questions about currency', 'Invoice rounding']] as const as [title, chat] (title)}
+          <ItemRow mark="needsYou" {title} detail={chat} onclick={nothing}>
+            {#snippet trailing()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={20} />{/snippet}
+          </ItemRow>
+        {/each}
+      </CardList>
+      <CardList label="Running" density="page">
+        {#snippet action()}<Button variant="ghost" size="sm">Stop all</Button>{/snippet}
+        <ItemRow
+          mark="working"
+          title="Map the session runtime"
+          detail="atlas"
+          value="214k"
+          hasKids
+          onclick={nothing}
+        />
+        <KidList>
+          <KidRow mark="working" title="Trace how a session starts" value="48k" onclick={nothing} />
+          <KidRow mark="working" title="Check resize callers" value="31k" last onclick={nothing} />
+        </KidList>
+        <ItemRow
+          mark="working"
+          title="Port the tray menu"
+          detail="loontail-launcher"
+          value="61k"
+          onclick={nothing}
+        />
+        <ItemRow mark="working" title="Nightly audit" detail="billing-api" value="388k" onclick={nothing} />
+      </CardList>
+    </PageBody>
+  </main>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // One line of fact inside a column ("Limit reached until 21:00").
+  // One line of fact inside a column ("Limit reached until 21:00"). Where its buttons leave the words
+  // no room they go to a line of their own.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
@@ -26,16 +27,22 @@
 <div
   {role}
   class={cn(
-    'flex min-w-0 items-center gap-[11px] rounded-md border border-line surface-card py-2.5 pr-2.5 pl-3.5',
+    'flex min-w-0 flex-wrap items-center gap-x-[11px] gap-y-2 rounded-md border border-line surface-card py-2.5 pr-2.5 pl-3.5',
     className,
   )}
   {...rest}
 >
-  <Icon size={17} class={cn('shrink-0', toneText[tone])} />
-  <span class="min-w-0 flex-1 wrap-anywhere">{@render children()}</span>
-  {#if action}
-    <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
+  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-[11px]">
+    <Icon size={17} class={cn('shrink-0', toneText[tone])} />
+    <span class="min-w-0 flex-1 wrap-anywhere">{@render children()}</span>
+  </div>
+  {#if action || actions || onclose}
+    <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-[11px] gap-y-2">
+      {#if action}
+        <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
+      {/if}
+      {@render actions?.()}
+      {#if onclose}<IconButton label={t('ui.close')} icon={X} size="sm" onclick={onclose} />{/if}
+    </div>
   {/if}
-  {@render actions?.()}
-  {#if onclose}<IconButton label={t('ui.close')} icon={X} size="sm" onclick={onclose} />{/if}
 </div>

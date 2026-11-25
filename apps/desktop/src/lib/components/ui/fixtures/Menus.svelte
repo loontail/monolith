@@ -57,7 +57,9 @@
 </Menu.Root>
 
 {#snippet rows()}
-  <Menu.Pick value="work" detail="Limit until 21:00" tone="attention">Claude Work</Menu.Pick>
+  <Menu.Pick value="work" detail="Limit until 21:00" tone="attention" onselect={() => log('work')}>
+    Claude Work
+  </Menu.Pick>
   <Menu.Pick value="personal" mark="needsYou" onselect={() => log('personal')}>Claude Personal</Menu.Pick>
   <Menu.Pick value="off" why="Off for Claude Work chats">Claude Client</Menu.Pick>
   <Menu.Pick value="busy" busy>Claude Shared</Menu.Pick>
@@ -93,7 +95,7 @@
       more="Larger"
       onless={() => (zoom -= 10)}
       onmore={() => (zoom += 10)}
-      reset={{ label: 'Reset zoom', onselect: () => (zoom = 100) }}
+      reset={zoom === 100 ? undefined : { label: 'Reset zoom', onselect: () => (zoom = 100) }}
     />
     <Menu.Toggle bind:checked={on}>Word wrap</Menu.Toggle>
     <Menu.Item disabled onselect={() => log('never')}>Disabled</Menu.Item>

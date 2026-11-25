@@ -23,6 +23,7 @@
 
   function set(key: string): void {
     const next = fromKey<V>(key);
+    if (next === value) return;
     if (onchange) onchange(next);
     else value = next;
   }

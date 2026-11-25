@@ -6,6 +6,7 @@
   import * as Menu from '../menu/menu';
   import * as ContextMenu from '../menu/context-menu';
   import NavRow from '../NavRow.svelte';
+  import * as PickList from '../pick-list-parts';
   import * as Popover from '../popover-parts';
   import type { CloseReason } from '../types';
   import Window from '../Window.svelte';
@@ -21,8 +22,12 @@
   let context = $state(false);
   let dialog = $state(false);
   let settings = $state(false);
+  let search = $state(false);
 
   function key(e: KeyboardEvent) {
+    // The shell's keys: they work over whatever is open.
+    if (e.ctrlKey && e.key === 'k') search = true;
+    if (e.ctrlKey && e.key === ',') settings = true;
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     if (e.target instanceof Element && e.target.closest('[data-own-esc]')) return;
     log('chat');
@@ -31,6 +36,7 @@
   const closed = (what: string) => (reason: CloseReason) => {
     log(`${what} ${reason}`);
     if (what === 'dialog') dialog = false;
+    else if (what === 'search') search = false;
     else settings = false;
   };
 </script>
@@ -57,6 +63,14 @@
   </Popover.Trigger>
   <Popover.Content label="Popover" width={200}>
     <Button id="in-popover" onclick={() => (dialog = true)}>In it</Button>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}<div {...props} id="in-popover-row">Row</div>{/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Content label="Inner row">
+        <ContextMenu.Item onselect={() => log('open')}>Open</ContextMenu.Item>
+      </ContextMenu.Content>
+    </ContextMenu.Root>
   </Popover.Content>
 </Popover.Root>
 
@@ -70,10 +84,17 @@
   </ContextMenu.Content>
 </ContextMenu.Root>
 
-<Window open={settings} title="Settings" label="Settings" onclose={closed('settings')}>
+<Window bind:open={settings} title="Settings" label="Settings" onclose={closed('settings')}>
   {#snippet nav()}<NavRow label="General" selected onclick={() => undefined} />{/snippet}
   <Button id="in-settings" onclick={() => (dialog = true)}>Inner dialog</Button>
 </Window>
+
+<Dialog open={search} title="Search" placement="top" onclose={closed('search')}>
+  <PickList.Root label="Search">
+    <PickList.Field placeholder="Search" />
+    <PickList.List><PickList.Empty /></PickList.List>
+  </PickList.Root>
+</Dialog>
 
 <Dialog open={dialog} title="Dialog" onclose={closed('dialog')}>
   <Menu.Root kind="pick">

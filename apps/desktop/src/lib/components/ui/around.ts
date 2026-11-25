@@ -1,0 +1,69 @@
+// What a control stands in: the settings row whose label names it, a button that nothing else may
+// be pressed in, a menu or popover that closes when a dialog opens. A layer starts anew, because
+// what it holds stands in nothing of the page under it.
+
+import { getContext, setContext } from 'svelte';
+
+export interface RowLabel {
+  /** The id of the label's element. */
+  readonly labelledby: string;
+  /** The id of the second line, while there is one. */
+  readonly describedby: string | undefined;
+}
+
+interface Around {
+  readonly row?: RowLabel;
+  /** A button; kept in development only. */
+  readonly button?: true;
+  /** A menu or popover; kept in development only. */
+  readonly floating?: true;
+}
+
+const KEY = Symbol('around');
+const DEV = import.meta.env.DEV;
+
+const around = (): Around => getContext<Around | undefined>(KEY) ?? {};
+
+/** The label of a settings row names the control in it that has no name of its own. */
+export function setRowLabel(row: RowLabel): void {
+  setContext<Around>(KEY, { ...around(), row });
+}
+
+/** The row this control stands in. */
+export function rowLabel(): RowLabel | undefined {
+  return around().row;
+}
+
+/** Here something nearer names the control: the label of a `Field`. */
+export function noRowLabel(): void {
+  setContext<Around>(KEY, { ...around(), row: undefined });
+}
+
+/** What is pressed or typed in stands in no button: one press would use both. Throws in development. */
+export function notInButton(what: string): void {
+  if (DEV && around().button) {
+    throw new Error(`${what} stands in a button or a row with onclick: one press would use both.`);
+  }
+}
+
+/** This is a button. */
+export function setButton(): void {
+  notInButton('A button');
+  if (DEV) setContext<Around>(KEY, { ...around(), button: true });
+}
+
+/** This is the panel of a menu or popover. */
+export function setFloating(): void {
+  setContext<Around>(KEY, DEV ? { floating: true } : {});
+}
+
+/**
+ * This is a dialog or the window. Menus and popovers close when it opens, so one that stands in
+ * them would go with them: it stands beside. Throws in development.
+ */
+export function setModal(): void {
+  if (DEV && around().floating) {
+    throw new Error('A dialog stands beside the menu or popover that opens it, not in it.');
+  }
+  setContext<Around>(KEY, {});
+}
