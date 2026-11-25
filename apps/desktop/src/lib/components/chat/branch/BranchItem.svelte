@@ -1,8 +1,8 @@
 <script lang="ts">
   // The chat menu's "Branch chat" (W3-12; one line in the header menu item list, so the
-  // layout can move it): a new chat of this same account goes on from here, and this one stays
-  // as it is. It opens the dialog; nothing runs before the dialog's button. It names no
-  // account and looks the same in every state of the chat (C5).
+  // layout can move it): a new chat of this same account goes on from here and opens at once, and
+  // this one stays as it is (chat.md H12). It names no account and looks the same in every state
+  // of the chat (C5).
   import GitFork from '@lucide/svelte/icons/git-fork';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { branchMenuItem } from '$lib/chat/lineage';
@@ -31,7 +31,7 @@
   class="h-auto items-start py-2"
   disabled={item.disabled}
   data-branch-chat={chat.session.id}
-  onSelect={() => chatActions.askBranch(chat.session.id)}
+  onSelect={() => void chatActions.branch(chat.session.id)}
 >
   <GitFork />
   <span class="flex min-w-0 flex-col">

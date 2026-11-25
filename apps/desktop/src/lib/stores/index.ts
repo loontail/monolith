@@ -196,7 +196,6 @@ export const library = new LibraryStore({
     [...sessions.live].some(([id, live]) => live.running && app.chat(id)?.session.profileId === profileId),
 });
 export const worktrees = new WorktreesStore(runtime, {
-  start: (request) => sessions.start(request),
   askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),
   notify: (kind, text) => notices.push(kind, text),
   t: i18n.t,
@@ -233,7 +232,7 @@ export const chatActions = new ChatActionsStore({
       return false;
     }
   },
-  notify: (kind, text) => notices.push(kind, text),
+  notify: (kind, text, options) => notices.push(kind, text, options),
   t: i18n.t,
   branch: (request) => sessions.branch(request),
   openChat: (id, projectId) => ui.openChat(id, projectId),

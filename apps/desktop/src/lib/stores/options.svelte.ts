@@ -21,6 +21,7 @@ import {
   type ApplyOutcome,
   type ChatMode,
   type ChatOptions,
+  type CommandError,
   type EffectiveSettings,
   type Effort,
   type EffortSettings,
@@ -156,6 +157,8 @@ export class OptionsStore implements SessionPart {
   readonly profileModels = new SvelteMap<ProfileId, ModelInfo[]>();
   /** Chats where the user confirmed Fable once (L18): it is not asked again there. */
   readonly fableConfirmed = new SvelteSet<SessionId>(loadIds());
+  /** An account's catalog being read, or why it could not be. */
+  readonly #catalogs = new SvelteMap<ProfileId, 'loading' | CommandError>();
 
   readonly #ctx: SessionsContext;
 
@@ -165,10 +168,21 @@ export class OptionsStore implements SessionPart {
 
   /** Reads an account's model catalog (`profile_models`); a read, nothing reaches the CLI. */
   async loadProfileModels(profileId: ProfileId): Promise<void> {
-    if (!this.#ctx.rt().available) return;
+    if (!this.#ctx.rt().available || this.#catalogs.get(profileId) === 'loading') return;
+    this.#catalogs.set(profileId, 'loading');
     const result = await call(() => this.#ctx.rt().profiles.models(profileId));
-    if (result.status === 'ok' && (result.data.length > 0 || !this.profileModels.has(profileId)))
+    if (result.status === 'error') {
+      this.#catalogs.set(profileId, result.error);
+      return;
+    }
+    this.#catalogs.delete(profileId);
+    if (result.data.length > 0 || !this.profileModels.has(profileId))
       this.profileModels.set(profileId, result.data);
+  }
+
+  /** The account's catalog is being read, or why it could not be; null: neither. */
+  catalogState(profileId: ProfileId): 'loading' | CommandError | null {
+    return this.#catalogs.get(profileId) ?? null;
   }
 
   /** The models a chat offers: its own CLI's catalog, else its account's last one. */

@@ -102,10 +102,4 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.projects.empty': 'No projects yet.',
   'settings.projects.add': 'Add project',
   'settings.tools.none': 'No AI account yet',
-
-  // The refusal of a chat's start without a usable CLI.
-  'cli.installed': 'Installed',
-  'cli.required': 'Required',
-  'cli.atLeast': '{version} or later',
-  'cli.unknownVersion': 'unknown',
 });

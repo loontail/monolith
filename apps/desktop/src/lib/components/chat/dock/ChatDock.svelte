@@ -1,14 +1,17 @@
 <script lang="ts">
-  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.13): a notice, the checklist, the queue,
-  // and under them one thing: the composer, or in its place the card that waits for the user. A card
-  // that comes while the user types waits for a pause (H6); what was typed stays and comes back.
+  // The foot of a chat (docs/design/redesign/chat.md 2.0, 2.9, 2.13, 2.14): a notice, the goal, the
+  // checklist, the queue, and under them one thing: the composer, or in its place the card that waits
+  // for the user, or the bar of a chat that takes no message. A card that comes while the user types
+  // waits for a pause (H6); what was typed stays and comes back.
   import { tick, untrack } from 'svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, sessions } from '$lib/stores';
+  import { accounts, app, chatActions, sessions, ui, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import InteractionCard from '../../cards/InteractionCard.svelte';
   import ChatComposer from '../ChatComposer.svelte';
+  import ComposerBar, { barOf, type BarKind } from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
+  import GoalLine from './GoalLine.svelte';
   import QueueList from './QueueList.svelte';
   import TodoLine from './TodoLine.svelte';
 
@@ -70,6 +73,27 @@
     dock?.querySelector<HTMLElement>('[data-card-kind]')?.focus({ preventScroll: true });
   }
 
+  // ---- A chat that takes no message ----
+
+  $effect(() => {
+    if (chat.session.worktreeId) void worktrees.ensure();
+  });
+  let bar = $derived(
+    barOf({
+      archived: chat.session.archived,
+      worktreeRemoved: worktrees.isRemoved(chat.session.worktreeId),
+      folderMissing: app.project(chat.session.projectId)?.missing === true,
+      running: session.running,
+      last: session.timeline.items.at(-1),
+    }),
+  );
+
+  function act(kind: BarKind): void {
+    if (kind === 'archived') void chatActions.archive(session.id, false);
+    else if (kind === 'folderMissing') ui.openSettings('projects');
+    else ui.newChat(chat.session.projectId);
+  }
+
   /** Opens the composer's model menu. */
   export function openModels(): void {
     const chip = dock?.querySelector<HTMLElement>('[data-chip="model"]');
@@ -83,7 +107,8 @@
   class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-[18px] @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
-  <ComposerNotice {session} onSignIn={() => void accounts.signInAgain(chat.session.profileId)} />
+  <ComposerNotice {chat} {session} onSignIn={() => void accounts.signInAgain(chat.session.profileId)} />
+  <GoalLine {session} />
   <TodoLine {session} />
   <QueueList {session} />
   {#if place}
@@ -92,6 +117,9 @@
         <InteractionCard entry={place} focus={sessions.focusRequest === place.request.id} />
       {/key}
     </div>
+  {:else if bar}
+    {@const kind = bar}
+    <ComposerBar {kind} busy={chatActions.busy.has(session.id)} onaction={() => act(kind)} />
   {:else}
     <div><ChatComposer {session} autofocus={takesFocus} /></div>
   {/if}

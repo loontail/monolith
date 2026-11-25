@@ -1,0 +1,363 @@
+<script lang="ts">
+  // New chat (docs/design/redesign/chat.md 2.1; shell.md 2.10, 2.11): the heading, what is missing
+  // before a chat can start, a notice when the last Send did not start one, and the composer with the
+  // project, the account, model, permission and effort. Send starts the chat and sends its first
+  // message, text, files or both, as the result of that one click (C4). The draft lives in its store
+  // and is there again when the tab comes back.
+  //
+  // The account (accounts-settings.md A9, 2.14): the draft's pick in this project, else what the
+  // project was used with, else the latest chats'. A pick ends with its project, so another project
+  // shows its own account. A signed-out account stays chosen and Sign in stands in Send's place (never
+  // a fall-over to another account, C5).
+  import { untrack } from 'svelte';
+  import { signedIn as hasSignIn } from '$lib/accounts/signin';
+  import { composerProject, lastActivity } from '$lib/chats';
+  import { projectMentions } from '$lib/chat/mentionSource';
+  import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
+  import { startMode } from '$lib/chat/startMode';
+  import { Button, ConfirmDialog, Divider, IconButton, Notice } from '$lib/components/ui';
+  import { ArrowUp, CircleAlert, Folder, FolderPlus, Info, UserPlus } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { SlashCommand } from '$lib/chat/events';
+  import { nextPrerequisite } from '$lib/prerequisites';
+  import {
+    accounts,
+    app,
+    linkAccount,
+    notices,
+    policy,
+    projects,
+    sessions,
+    settings,
+    ui,
+    worktrees,
+  } from '$lib/stores';
+  import DraftAccountChip from './accounts/DraftAccountChip.svelte';
+  import { programPage } from './accounts/program';
+  import RefusalNotice from './chat/dock/RefusalNotice.svelte';
+  import { keyOf, Newest } from './chat/dock/newest.svelte';
+  import EffortMenu from './composer/EffortMenu.svelte';
+  import ModelMenu from './composer/ModelMenu.svelte';
+  import PermissionMenu from './composer/PermissionMenu.svelte';
+  import ProjectMenu from './composer/ProjectMenu.svelte';
+  import PromptBox from './composer/PromptBox.svelte';
+
+  const t = i18n.t;
+  const home = sessions.home;
+
+  // ---- What is missing ----
+
+  // Only accounts that were not removed count, from the live list.
+  let step = $derived(
+    app.projectsRead && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
+  );
+
+  // ---- The project, the worktree, the account ----
+
+  let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
+  let projectId = $derived(project?.id ?? null);
+  // Picks end with the project they were made in.
+  $effect(() => home.inProject(projectId));
+  $effect(() => void worktrees.ensure());
+  let projectWorktrees = $derived(worktrees.of(projectId));
+  let worktree = $derived(worktrees.get(home.worktreeFor(projectId)) ?? null);
+  let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
+  let profile = $derived(account?.profile ?? null);
+  let signedIn = $derived(account ? hasSignIn(account) : false);
+
+  // An account that is removed while it is chosen: another one is, and that is said.
+  let chosen: { id: string; label: string } | null = null;
+  $effect(() => {
+    const next = account ? { id: account.profile.id, label: account.profile.label } : null;
+    const gone = chosen && chosen.id !== next?.id ? chosen : null;
+    chosen = next;
+    if (!gone) return;
+    const view = untrack(() => accounts.view(gone.id));
+    if (untrack(() => accounts.ready) && (!view || view.removed))
+      notices.push('info', t('account.wasRemoved', { account: gone.label }));
+  });
+
+  // ---- Model, permission, effort ----
+
+  // What the last new chat picked, unless this draft picked already.
+  $effect(() => {
+    if (settings.loaded) untrack(() => home.useDefaults(settings.get('chat.defaults.claude')));
+  });
+  let options = $derived(home.options);
+  let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
+  let catalogState = $derived(profile ? sessions.options.catalogState(profile.id) : null);
+  $effect(() => {
+    if (profile) void sessions.loadProfileModels(profile.id);
+  });
+  // A model the chosen account does not offer falls back to its default, and that is said.
+  $effect(() => {
+    const label = profile?.label;
+    const model = untrack(() => home.options.model);
+    if (label && model && !modelOffered(catalog, model))
+      untrack(() => home.dropModel(label, modelName(model) ?? model));
+  });
+  $effect(() => {
+    void policy.ensure(profile?.id ?? null, projectId);
+  });
+  let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, projectId));
+  let info = $derived(findModel(catalog, options.model, null));
+  // The draft's pick, else the mode of Settings, General.
+  let mode = $derived(
+    startMode(options.permissionMode, settings.get('chat.defaultPermission'), {
+      policyOff: autoPolicy,
+      model: info,
+    }),
+  );
+
+  /** The model and effort a new chat starts with next time: this draft's. */
+  function remember(): void {
+    const { model, effort, ultracode } = home.options;
+    void settings.set('chat.defaults.claude', { model, effort, ultracode: ultracode === true });
+  }
+
+  function pickModel(model: string | null): void {
+    if (!home.pickModel(model, catalog)) remember();
+  }
+
+  // ---- The `/` list: what chats of this project and account last knew ----
+
+  let known = $derived.by((): readonly SlashCommand[] => {
+    if (!projectId || !profile) return [];
+    const id = profile.id;
+    const chats = app.sessions
+      .filter((c) => c.session.projectId === projectId && c.session.profileId === id)
+      .sort((a, b) => lastActivity(b) - lastActivity(a));
+    for (const chat of chats) {
+      const commands = sessions.get(chat.session.id)?.init?.commands ?? [];
+      if (commands.length > 0) return commands;
+    }
+    return [];
+  });
+  let mentions = $derived(projectId ? projectMentions(projectId) : null);
+
+  // ---- Send ----
+
+  let starting = $derived(sessions.starting);
+  let why = $derived(
+    !sessions.available
+      ? t('composer.why.runtime')
+      : !project
+        ? t('home.why.project')
+        : project.missing
+          ? t('home.why.missing')
+          : !profile
+            ? t('home.why.account')
+            : null,
+  );
+  let canSend = $derived(why === null && signedIn && home.sendable && !starting);
+
+  /** The user's Send: the chat starts, then its first message goes (one action). */
+  function start(): void {
+    if (!canSend || !project || !profile) return;
+    const id = project.id;
+    void sessions.start(home.draftRequest(id, profile.id, mode, (chat) => ui.openChat(chat, id)));
+  }
+
+  async function addProject(): Promise<void> {
+    const added = await projects.addFromPicker();
+    if (added) ui.composerProjectId = added.id;
+  }
+
+  // ---- Notices: the newest of what holds ----
+
+  type Item =
+    | { key: string; kind: 'refusal' }
+    | { key: string; kind: 'dropped'; account: string; model: string }
+    | { key: string; kind: 'file'; text: string }
+    | { key: string; kind: 'missing'; name: string };
+  let problem = $state.raw<{ text: string } | null>(null);
+  let items = $derived.by((): Item[] => {
+    const out: Item[] = [];
+    if (sessions.startError) out.push({ key: keyOf('refusal', sessions.startError), kind: 'refusal' });
+    if (home.modelDropped)
+      out.push({ key: keyOf('dropped', home.modelDropped), kind: 'dropped', ...home.modelDropped });
+    if (problem) out.push({ key: keyOf('file', problem), kind: 'file', text: problem.text });
+    if (project?.missing) out.push({ key: `missing:${project.id}`, kind: 'missing', name: project.name });
+    return out;
+  });
+  const newest = new Newest(() => items);
+  let notice = $derived(newest.top);
+  let refusedAccount = $derived(
+    (home.refused && accounts.view(home.refused.profileId)?.profile.label) ?? profile?.label ?? '',
+  );
+
+  /** A refused start's Sign in: the account that start was for, never another (C5). */
+  function signInRefused(): void {
+    const id = home.refused?.profileId ?? null;
+    sessions.dismissStartError();
+    if (id) void accounts.signInAgain(id);
+  }
+</script>
+
+<section
+  class="flex h-full flex-col items-center overflow-y-auto px-6 pt-5 pb-[120px] surface-ground"
+  aria-labelledby="new-chat-title"
+>
+  <div class="my-auto flex w-full max-w-[760px] flex-col gap-6" data-new-chat>
+    <h1 id="new-chat-title" class="text-center text-hero text-fg">{t('home.title')}</h1>
+
+    {#if step === 'account'}
+      <Notice icon={UserPlus} action={{ label: t('home.step.account.action'), onclick: () => linkAccount() }}>
+        {t('home.step.account')}
+      </Notice>
+    {:else if step === 'project'}
+      <Notice
+        icon={FolderPlus}
+        action={{
+          label: t('home.step.project.action'),
+          busy: projects.busy,
+          onclick: () => void addProject(),
+        }}
+      >
+        {t('home.step.project')}
+      </Notice>
+    {/if}
+
+    <div class="grid gap-2">
+      {#if notice?.kind === 'refusal' && sessions.startError}
+        <RefusalNotice
+          error={sessions.startError}
+          account={refusedAccount}
+          busy={starting}
+          idle={() => sessions.idleChats(home.refused?.profileId ?? '')}
+          onsignin={signInRefused}
+          onretry={() => {
+            const request = home.refused;
+            sessions.dismissStartError();
+            if (request) void sessions.start(request);
+          }}
+          onprogram={() => void programPage()}
+          onstopidle={(ids) => void sessions.stopIdleAndStart(ids)}
+          onnewchat={() => sessions.dismissStartError()}
+          onclose={() => sessions.dismissStartError()}
+        />
+      {:else if notice?.kind === 'dropped'}
+        <Notice icon={Info} onclose={() => (home.modelDropped = null)}>
+          {t('home.modelDropped', { account: notice.account, model: notice.model })}
+        </Notice>
+      {:else if notice?.kind === 'file'}
+        <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>{notice.text}</Notice>
+      {:else if notice?.kind === 'missing'}
+        <Notice
+          icon={Folder}
+          tone="attention"
+          action={{ label: t('bar.openSettings'), onclick: () => ui.openSettings('projects') }}
+        >
+          {t('home.missing', { project: notice.name })}
+        </Notice>
+      {/if}
+
+      <PromptBox
+        value={home.draft}
+        files={home.attachments}
+        placeholder={t('home.placeholder')}
+        label={t('home.composer')}
+        tall
+        disabled={starting}
+        autofocus
+        commands={known.length > 0 ? { items: known } : null}
+        {mentions}
+        onInput={(text) => home.editDraft(text)}
+        onAttach={(added) => home.addAttachments(added)}
+        onRemoveFile={(id) => home.removeAttachment(id)}
+        onProblem={(text) => (problem = { text })}
+        onSend={start}
+      >
+        {#snippet chips()}
+          {#if project}
+            <ProjectMenu
+              projects={app.projects}
+              {project}
+              worktrees={projectWorktrees}
+              {worktree}
+              disabled={starting}
+              onproject={(id) => (ui.composerProjectId = id)}
+              onworktree={(id) => projectId && home.pickWorktree(projectId, id)}
+              onnewworktree={() => {
+                const id = projectId;
+                if (id) void worktrees.askCreate(id, (made) => home.pickWorktree(id, made.id));
+              }}
+              onadd={() => void addProject()}
+            />
+          {/if}
+          {#if account}
+            <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+          {/if}
+          {#if project || account}<Divider vertical />{/if}
+          <ModelMenu
+            {catalog}
+            model={options.model}
+            loading={catalogState === 'loading'}
+            failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
+            disabled={starting || !profile}
+            side="bottom"
+            onpick={pickModel}
+            onretry={() => profile && void sessions.loadProfileModels(profile.id)}
+          />
+          <PermissionMenu
+            {mode}
+            model={info}
+            {autoPolicy}
+            disabled={starting}
+            side="bottom"
+            onpick={(permissionMode) => home.setOptions({ permissionMode })}
+          />
+          <EffortMenu
+            model={info}
+            effort={options.effort}
+            ultracode={options.ultracode === true}
+            disabled={starting}
+            side="bottom"
+            onpick={(s) => {
+              home.pickEffort(s.effort, s.ultracode);
+              remember();
+            }}
+          />
+        {/snippet}
+        {#snippet end()}
+          {#if account && !signedIn && sessions.available}
+            <Button
+              variant="primary"
+              data-send-action
+              onclick={() => void accounts.signInAgain(account.profile.id)}
+            >
+              {t('account.signIn.action')}
+            </Button>
+          {:else}
+            <IconButton
+              variant="primary"
+              size="lg"
+              icon={ArrowUp}
+              label={t('home.send')}
+              tip="top"
+              why={why ?? undefined}
+              disabled={why === null && !canSend && !starting}
+              busy={starting}
+              data-send
+              data-measure="send"
+              onclick={start}
+            />
+          {/if}
+        {/snippet}
+      </PromptBox>
+    </div>
+  </div>
+</section>
+
+<ConfirmDialog
+  open={home.fableAsk !== null}
+  title={t('model.credits.title', {
+    model: (home.fableAsk && modelLabel(catalog, home.fableAsk.model, null)) ?? t('model.default'),
+  })}
+  confirm={{ label: t('model.credits.use') }}
+  onconfirm={() => {
+    home.confirmFable();
+    remember();
+  }}
+  oncancel={() => home.cancelFable()}
+/>

@@ -4,9 +4,9 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
-import homeSource from '$lib/components/Composer.svelte?raw';
+import homeSource from '$lib/components/NewChat.svelte?raw';
 import dialogSource from '$lib/components/bypass/BypassDialog.svelte?raw';
-import chipsSource from '$lib/components/composer/OptionChips.svelte?raw';
+import menuSource from '$lib/components/composer/PermissionMenu.svelte?raw';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
@@ -71,8 +71,8 @@ describe('the Bypass row (W3-03)', () => {
     expect(bypassBlock({ ...facts, views: [policyView('autoUnavailable')] })).toBeNull();
     expect(Object.keys(BLOCK_TEXT)).not.toContain('notWorktree');
     expect(Object.keys(en)).not.toContain('bypass.off.notWorktree');
-    expect(en[BLOCK_TEXT.policy]).toBe('Turned off by policy');
-    expect(en[BLOCK_TEXT.worktreeRemoved]).toBe('This worktree was removed');
+    expect(en[BLOCK_TEXT.policy]).toBe('Set by your organization');
+    expect(en[BLOCK_TEXT.worktreeRemoved]).toBe('The worktree was removed');
   });
 
   it('sets up through the dialog, then offers the mode and its turn-off', () => {
@@ -144,12 +144,18 @@ describe('the opt-in dialog (W3-03)', () => {
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
   });
 
-  it('the home composer never offers Bypass: a new chat has no opt-in', () => {
+  it('New chat never offers Bypass: a new chat has no opt-in (chat.md H17)', () => {
     const home = homeSource;
-    const block = home.slice(home.indexOf('<OptionChips'), home.indexOf('/>', home.indexOf('<OptionChips')));
-    expect(block).not.toMatch(/bypass|onBypass/i);
-    const chips = chipsSource;
-    expect(chips).toContain("bypass = { kind: 'off', reason: 'newChat' }");
+    const block = home.slice(
+      home.indexOf('<PermissionMenu'),
+      home.indexOf('/>', home.indexOf('<PermissionMenu')),
+    );
+    expect(block).toContain('onpick=');
+    expect(block).not.toMatch(/bypass|onbypass/iu);
+    // Without a row the menu has no Bypass, and a pick of it opens the dialog unless opted in.
+    expect(menuSource).toContain('bypass = null');
+    expect(menuSource).toMatch(/\{#if bypass\}/u);
+    expect(menuSource).toMatch(/else if \(bypass\?\.kind === 'setup'\) onbypass\?\.\(\)/u);
   });
 });
 

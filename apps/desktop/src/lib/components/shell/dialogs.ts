@@ -8,7 +8,6 @@ import SignInDialog from '../accounts/SignInDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
 import CommandPalette from '../CommandPalette.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
-import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
 import GitHookDialog from '../git/HookDialog.svelte';
@@ -44,6 +43,5 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'git-hooks', component: GitHookDialog },
   { id: 'delete-chat', component: DeleteChatDialog },
   { id: 'compact', component: CompactDialog },
-  { id: 'branch', component: BranchDialog },
   { id: 'account-terminal', component: TerminalDialog },
 ];

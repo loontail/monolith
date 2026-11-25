@@ -1,20 +1,22 @@
 // The chat menu and the sidebar row actions (W3-08; docs/design/chat-structured.md 15):
 // Archive and Unarchive, Delete… (after the dialog), Export as Markdown, Copy session id,
-// Open folder, Compact now (after its dialog) and Recap, the goal chip's Clear, the queued
-// bubble's Take back and Send now, and Branch chat (W3-12, after its dialog). Every method
-// runs on the user's click; the session commands go out as the user's visible message (C4).
-// Nothing here offers another account (C5): a branch runs under the chat's own.
+// Open folder, Compact now (after its dialog) and Recap, the goal line's Clear, the queue's Send
+// now, Edit and Remove (docs/design/redesign/chat.md 2.11), and Branch (W3-12, on the click, chat.md
+// H12). Every method runs on the user's click; the session commands go out as the user's visible
+// message (C4). Nothing here offers another account (C5): a branch runs under the chat's own.
 
 import { SvelteSet } from 'svelte/reactivity';
+import type { DraftAttachment } from '$lib/chat/composer';
 import { cliSessionId, compactText, GOAL_CLEAR_TEXT, RECAP_TEXT } from '$lib/chat/lifecycle';
 import type { LifecycleActionId } from '$lib/chat/lifecycleMenu';
+import { editCaret, mergeDraft } from '$lib/chat/queue';
 import type { UserItem } from '$lib/chat/timeline.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { CommandError, Result, SessionId } from '$lib/runtime/types';
-import type { NoticeKind } from './notices.svelte';
+import type { NoticeKind, NoticeOptions } from './notices.svelte';
 import type { BranchRequest, LiveSession } from './sessions.svelte';
 
 /** What the actions use of the other stores (the app wires the real ones). */
@@ -37,9 +39,9 @@ export interface ChatActionsDeps {
   leave(id: SessionId, projectId: string | null): void;
   openFolder(chat: SessionListItem): Promise<boolean>;
   copy(text: string): Promise<boolean>;
-  notify(kind: NoticeKind, text: string): void;
+  notify(kind: NoticeKind, text: string, options?: NoticeOptions): void;
   t(key: MessageKey, params?: Params): string;
-  /** Branch chat (W3-12): `sessions.branch`. */
+  /** Branch (W3-12): `sessions.branch`. */
   branch(request: BranchRequest): Promise<Result<SessionId> | null>;
   /** Opens a chat's view (the new branch). */
   openChat(id: SessionId, projectId: string): void;
@@ -60,26 +62,13 @@ export interface CompactPrompt {
   focus: string;
 }
 
-/** The Branch chat dialog (W3-12): the chat it branches, under that chat's own account. */
-export interface BranchPrompt {
-  id: SessionId;
-  title: string;
-  /** The chat's own account, as text (nothing to pick, C5). */
-  account: string;
-  /** Branch from here: the latest user message's item id. */
-  fromItem: string | null;
-  /** The optional first message. */
-  text: string;
-  busy: boolean;
-  error: CommandError | null;
-}
-
 export class ChatActionsStore {
   deleting = $state.raw<DeletePrompt | null>(null);
   compacting = $state.raw<CompactPrompt | null>(null);
-  branching = $state.raw<BranchPrompt | null>(null);
   /** Chats with an archive change or an export on its way (their items wait). */
   readonly busy = new SvelteSet<SessionId>();
+  /** Chats being branched: the item that asked stands with a spinner until the branch opened. */
+  readonly branching = new SvelteSet<SessionId>();
 
   readonly #d: ChatActionsDeps;
 
@@ -98,8 +87,10 @@ export class ChatActionsStore {
 
   #failed(error: CommandError, id: SessionId): void {
     const live = this.#d.live(id);
-    if (live && this.#d.openChatId() === id) live.actionError = error;
-    else this.#d.notify('error', this.#d.t('lifecycle.failed', { message: error.message }));
+    if (live && this.#d.openChatId() === id) {
+      live.actionError = error;
+      live.failedAction = null;
+    } else this.#d.notify('error', this.#d.t('lifecycle.failed', { message: error.message }));
   }
 
   /** One action of the chat menu or the row's ⋯ menu, on the user's pick. */
@@ -242,62 +233,31 @@ export class ChatActionsStore {
   }
 
   /**
-   * Branch chat… or Branch from here (`fromItem`): opens the dialog; nothing runs before its
-   * button. The dialog names the chat's own account; it offers none to pick (C5).
+   * Branch, or Branch from here (`fromItem`): a new chat of the same account goes on from this one
+   * and opens at once, with nothing sent (chat.md H12). A refusal says why; one that needs the
+   * folder's trust hands over to the trust gate, which continues it.
    */
-  askBranch(id: SessionId, fromItem: string | null = null): void {
+  async branch(id: SessionId, fromItem: string | null = null): Promise<boolean> {
     const chat = this.#d.chat(id);
-    if (!chat) return;
-    this.branching = {
-      id,
-      title: chat.session.title,
-      account: chat.profileLabel,
-      fromItem,
-      text: '',
-      busy: false,
-      error: null,
-    };
-  }
-
-  editBranch(text: string): void {
-    if (this.branching && !this.branching.busy) this.branching = { ...this.branching, text, error: null };
-  }
-
-  cancelBranch(): void {
-    if (!this.branching?.busy) this.branching = null;
-  }
-
-  /**
-   * The dialog's Branch: the new chat starts on this click, its first message goes on the
-   * same click only when one was typed, and its view opens. A refusal stays in the dialog;
-   * one that needs the folder's trust hands over to the trust gate, which continues it.
-   */
-  async confirmBranch(): Promise<boolean> {
-    const prompt = this.branching;
-    if (!prompt || prompt.busy) return false;
-    const chat = this.#d.chat(prompt.id);
-    if (!chat) return false;
+    if (!chat || this.branching.has(id)) return false;
     const projectId = chat.session.projectId;
-    this.branching = { ...prompt, busy: true, error: null };
-    const r = await this.#d.branch({
-      sourceId: prompt.id,
-      projectId,
-      worktreeId: chat.session.worktreeId ?? null,
-      fromItem: prompt.fromItem,
-      text: prompt.text,
-      onBranched: (id) => this.#d.openChat(id, projectId),
-    });
-    if (r === null) {
-      // The trust gate took it over (or a branch was already on its way).
-      this.branching = null;
+    this.branching.add(id);
+    try {
+      const r = await this.#d.branch({
+        sourceId: id,
+        projectId,
+        worktreeId: chat.session.worktreeId ?? null,
+        fromItem,
+        text: '',
+        onBranched: (branched) => this.#d.openChat(branched, projectId),
+      });
+      // Null: the trust gate took it over (or a branch was already on its way).
+      if (r?.status !== 'error') return r !== null;
+      this.#d.notify('error', this.#d.t('branch.failed', { message: r.error.message }));
       return false;
+    } finally {
+      this.branching.delete(id);
     }
-    if (r.status === 'error') {
-      this.branching = { ...prompt, busy: false, error: r.error };
-      return false;
-    }
-    this.branching = null;
-    return true;
   }
 
   /** Recap: `/recap` as the user's visible message. */
@@ -305,35 +265,65 @@ export class ChatActionsStore {
     return this.#d.sendText(id, RECAP_TEXT);
   }
 
-  /** The goal chip's Clear: `/goal clear` as the user's visible message. */
+  /** The goal line's Clear: `/goal clear` as the user's visible message. */
   clearGoal(id: SessionId): Promise<boolean> {
     return this.#d.sendText(id, GOAL_CLEAR_TEXT);
   }
 
   /**
-   * Take back on a queued bubble: W2-10's cancel. The bubble goes when the CLI's receipt
-   * comes (`messagesCancelled`, `takenBack`); its text returns to an empty composer.
+   * Takes a queued message back from the CLI (W2-10's cancel); its row goes when the events say so.
+   * Its files as they were sent, while this run has them.
    */
-  async takeBack(id: SessionId, item: UserItem): Promise<boolean> {
-    if (!item.itemId || item.withdrawing) return false;
+  async #takeBack(id: SessionId, item: UserItem): Promise<readonly DraftAttachment[] | null> {
+    if (!item.itemId || item.withdrawing) return null;
     item.withdrawing = 'takeBack';
     try {
       const r = await call(() => this.#d.cancelQueued(id, item.itemId as string));
       if (r.status === 'error') {
         this.#failed(r.error, id);
-        return false;
+        return null;
       }
-      const live = this.#d.live(id);
-      if (live && live.draft.trim() === '' && live.attachments.length === 0) live.draft = item.text;
-      return true;
+      return this.#d.live(id)?.parts.view.files.get(item) ?? [];
     } finally {
       item.withdrawing = null;
     }
   }
 
+  /** Puts a message that came back before what the composer holds, and the focus into the box. */
+  #intoComposer(id: SessionId, message: { text: string; attachments: readonly DraftAttachment[] }): void {
+    const live = this.#d.live(id);
+    if (!live) return;
+    const merged = mergeDraft({ text: live.draft, attachments: live.attachments }, message);
+    live.draft = merged.text;
+    live.attachments = merged.attachments;
+    live.parts.view.focusBox(editCaret(message));
+  }
+
   /**
-   * Send now on a queued bubble (one click): taken back, then the same message with
-   * `priority: "now"`; the events move the bubble.
+   * Edit on a queued message (or Up in an empty box): taken back, its text and files before what
+   * the composer holds, the focus in the box. Nothing typed is lost.
+   */
+  async editQueued(id: SessionId, item: UserItem): Promise<boolean> {
+    const files = await this.#takeBack(id, item);
+    if (files === null) return false;
+    this.#intoComposer(id, { text: item.text, attachments: files });
+    return true;
+  }
+
+  /** Remove on a queued message: taken back and dropped; the notice's Undo puts it into the composer. */
+  async removeQueued(id: SessionId, item: UserItem): Promise<boolean> {
+    const files = await this.#takeBack(id, item);
+    if (files === null) return false;
+    const message = { text: item.text, attachments: files };
+    this.#d.notify('info', this.#d.t('queue.removed'), {
+      action: { label: this.#d.t('queue.undo'), run: () => this.#intoComposer(id, message) },
+    });
+    return true;
+  }
+
+  /**
+   * Send now on a queued message (one click): taken back, then the same message with
+   * `priority: "now"`, which interrupts the turn; the events move it into the transcript.
    */
   async sendNow(id: SessionId, item: UserItem): Promise<boolean> {
     if (!item.itemId || item.withdrawing) return false;

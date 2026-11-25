@@ -200,7 +200,6 @@ function worktreeRuntime(over: Partial<Runtime['worktrees']> = {}) {
 
 function deps() {
   return {
-    start: vi.fn(async () => 's1' as string | null),
     askTrust: vi.fn(),
     notify: vi.fn(),
     t: i18n.t,
@@ -216,41 +215,48 @@ const request = (extra = {}) => ({
   ...extra,
 });
 
-describe('WorktreesStore (W2-11)', () => {
-  it('the toggle reads the plan; a project with no repository turns it off again', async () => {
+describe('WorktreesStore (W2-11; chat.md 2.10)', () => {
+  it('lists the worktrees a new chat of a project can start in', async () => {
     const rt = worktreeRuntime({
-      plan: vi.fn(async (projectId: string) =>
-        ok(projectId === 'p2' ? planOf({ problem: 'notARepository' }) : planOf()),
+      list: vi.fn(async () =>
+        ok([
+          worktreeOf(),
+          worktreeOf({ id: 'w2', createdAt: 0 }),
+          worktreeOf({ id: 'w3', removedAt: 9 }),
+          worktreeOf({ id: 'w4', projectId: 'p2' }),
+        ]),
       ),
     });
     const store = new WorktreesStore(() => rt, deps());
-    expect(store.wants('p1')).toBe(false);
-    await store.setOn('p1', true);
-    expect(store.wants('p1')).toBe(true);
-    expect(store.baseFor('p1')).toBe('main');
-    store.setBase('p1', 'feature');
-    expect(store.baseFor('p1')).toBe('feature');
-    await store.setOn('p2', true);
-    expect(store.wants('p2')).toBe(false);
-    expect(store.plans.get('p2')?.problem).toBe('notARepository');
+    await store.ensure();
+    expect(store.of('p1').map((w) => w.id)).toEqual(['w2', 'w1']);
+    expect(store.of(null)).toEqual([]);
   });
 
-  it('Create makes the worktree, then starts the chat in it, all from the one click', async () => {
+  it('Create makes the worktree on the click and hands it back; nothing starts', async () => {
     const rt = worktreeRuntime();
-    const d = deps();
-    const store = new WorktreesStore(() => rt, d);
-    const onStarted = vi.fn();
-    await store.begin(request({ onStarted }));
+    const store = new WorktreesStore(() => rt, deps());
+    const created = vi.fn();
+    await store.askCreate('p1', created);
     expect(store.create?.plan?.branch).toBe('monolith/cedar-3f2');
     expect(store.create?.base).toBe('main');
-    // Nothing is created or started before the click.
+    // Nothing is created before the click.
     expect(rt.worktrees.create).not.toHaveBeenCalled();
-    expect(d.start).not.toHaveBeenCalled();
+    store.pickBase('feature');
+    expect(store.create?.base).toBe('feature');
     expect(await store.confirmCreate()).toBe(true);
-    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'monolith/cedar-3f2');
-    expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'feature', 'monolith/cedar-3f2');
+    expect(created).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1' }));
     expect(store.create).toBeNull();
     expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
+  });
+
+  it('a project without a repository says why and cannot create', async () => {
+    const rt = worktreeRuntime({ plan: vi.fn(async () => ok(planOf({ problem: 'notARepository' }))) });
+    const store = new WorktreesStore(() => rt, deps());
+    await store.askCreate('p2', vi.fn());
+    expect(store.create?.plan?.problem).toBe('notARepository');
+    expect(store.canCreate()).toBe(false);
   });
 
   it('refuses Create before the project trust and offers the trust gate, which reads the plan again', async () => {
@@ -261,7 +267,7 @@ describe('WorktreesStore (W2-11)', () => {
     const rt = worktreeRuntime({ plan });
     const d = deps();
     const store = new WorktreesStore(() => rt, d);
-    await store.begin(request());
+    await store.askCreate('p1', vi.fn());
     expect(store.canCreate()).toBe(false);
     expect(await store.confirmCreate()).toBe(false);
     expect(rt.worktrees.create).not.toHaveBeenCalled();
@@ -273,29 +279,14 @@ describe('WorktreesStore (W2-11)', () => {
     expect(store.create?.plan?.name).toBe('oak-001');
   });
 
-  it('a worktree made for a refused start is used by the next Send, without the dialog', async () => {
-    const rt = worktreeRuntime();
-    const d = deps();
-    d.start.mockResolvedValueOnce(null);
-    const store = new WorktreesStore(() => rt, d);
-    await store.begin(request());
-    await store.confirmCreate();
-    expect(store.homeOf('p1').ready).toBe('w1');
-    await store.begin(request());
-    expect(store.create).toBeNull();
-    expect(rt.worktrees.create).toHaveBeenCalledTimes(1);
-    expect(d.start).toHaveBeenCalledTimes(2);
-    expect(store.homeOf('p1').ready).toBeNull();
-  });
-
   it('a create refused for trust keeps the dialog with the reason', async () => {
     const rt = worktreeRuntime({ create: vi.fn(async () => refused('trustRequired', 'not trusted')) });
-    const d = deps();
-    const store = new WorktreesStore(() => rt, d);
-    await store.begin(request());
+    const store = new WorktreesStore(() => rt, deps());
+    const created = vi.fn();
+    await store.askCreate('p1', created);
     expect(await store.confirmCreate()).toBe(false);
     expect(store.create?.error?.code).toBe('trustRequired');
-    expect(d.start).not.toHaveBeenCalled();
+    expect(created).not.toHaveBeenCalled();
   });
 
   it('Remove waits for the ticks, passes them, and shows fresh checks when refused', async () => {

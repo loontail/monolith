@@ -1,4 +1,4 @@
-// English UI strings for the home screen and its first steps.
+// English UI strings for New chat (docs/design/redesign/chat.md 2.1).
 
 import { area } from './area';
 
@@ -6,17 +6,21 @@ import { area } from './area';
 export const home = area(['home.'], {
   'home.title': 'What should we build?',
   'home.placeholder': 'Describe a task, or ask anything…',
-  'home.composer': 'Task description',
-  'home.send': 'Start chat',
-  'home.sendUnavailable': 'Choose a project and an account first',
+  'home.composer': 'Task',
+  'home.send': 'Send',
   'home.project': 'Project',
-  'home.chooseFolder': 'Choose folder…',
-  'home.account': 'Account',
-  'home.noAccount': 'No account',
-  'home.step.account.title': 'Add an account to start',
-  'home.step.account.body': 'Chats run under accounts you sign in to yourself, each with its own history.',
-  'home.step.account.action': 'Add account',
-  'home.step.project.title': 'Choose a project folder',
-  'home.step.project.body': 'Chats run in a folder on this computer. Monolith never moves or changes it.',
-  'home.step.project.action': 'Choose folder',
+  'home.project.chip': 'Project: {project}',
+  'home.project.find': 'Find a project',
+  'home.project.missing': 'Missing',
+  'home.project.newWorktree': 'New worktree',
+  'home.project.add': 'Add project',
+  'home.why.project': 'Choose a project first',
+  'home.why.missing': 'The project’s folder is missing',
+  'home.why.account': 'Link an AI account first',
+  'home.missing': 'The folder of {project} was moved or deleted',
+  'home.modelDropped': '{account} has no {model}',
+  'home.step.account': 'Chats run under AI accounts you sign in to yourself',
+  'home.step.account.action': 'Link an AI account',
+  'home.step.project': 'Chats run in a project folder on this computer',
+  'home.step.project.action': 'Add project',
 });

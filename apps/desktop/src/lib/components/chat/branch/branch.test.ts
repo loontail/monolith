@@ -1,6 +1,6 @@
-// W3-12: the parts of Branch chat that render (the lineage dividers, Branch from here in a
-// bubble's menu), and C5 for all of it: a branch runs under the chat's own account,
-// and nothing in its UI offers, picks or names another one (source scan and markup).
+// W3-12: the parts of Branch that render (the lineage dividers, Branch from here in a bubble's
+// menu), and C5 for all of it: a branch runs under the chat's own account, and nothing in its UI
+// offers, picks or names another one (source scan and markup). It runs on the click (chat.md H12).
 
 import type { Component } from 'svelte';
 import { render } from 'svelte/server';
@@ -10,13 +10,12 @@ import UserBubble from '$lib/components/chat/rows/UserBubble.svelte';
 import ChatDivider from '$lib/components/chat/rows/ChatDivider.svelte';
 import { chat as chatWords } from '$lib/i18n/en/chat';
 import { branch } from '$lib/i18n/en/branch';
-import { REFUSAL_CODES, refusalOf } from '$lib/sessions/state';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import dialogSource from './BranchDialog.svelte?raw';
 import itemSource from './BranchItem.svelte?raw';
 import dividerSource from '../rows/ChatDivider.svelte?raw';
 import bubbleSource from '../rows/UserBubble.svelte?raw';
 import storeSource from '$lib/stores/branch.svelte.ts?raw';
+import actionsSource from '$lib/stores/chatActions.svelte.ts?raw';
 import lineageSource from '$lib/chat/lineage.ts?raw';
 import lineageStoreSource from '$lib/stores/lineage.svelte.ts?raw';
 
@@ -74,11 +73,11 @@ describe('Branch from here (W3-12)', () => {
 
 describe('C5: Branch chat offers no account (W3-12)', () => {
   const sources: Record<string, string> = {
-    'BranchDialog.svelte': dialogSource,
     'BranchItem.svelte': itemSource,
     'ChatDivider.svelte': dividerSource,
     'UserBubble.svelte': bubbleSource,
     'stores/branch.svelte.ts': storeSource,
+    'stores/chatActions.svelte.ts': actionsSource,
     'stores/lineage.svelte.ts': lineageStoreSource,
     'chat/lineage.ts': lineageSource,
   };
@@ -91,22 +90,18 @@ describe('C5: Branch chat offers no account (W3-12)', () => {
     expect(storeSource).toMatch(/sessions\.branch\(request\.sourceId, request\.fromItem, onEvents\)/u);
   });
 
-  it('its words offer no account; the dialog names the chat’s own as text', () => {
+  it('its words offer no account', () => {
     for (const [key, value] of Object.entries(branch.strings))
       expect(value, key).not.toMatch(ACCOUNT_ACTIONS);
     for (const key of ['divider.branched', 'user.branch'] as const)
       expect(chatWords.strings[key], key).not.toMatch(ACCOUNT_ACTIONS);
-    expect(branch.strings['branch.dialog.account']).toBe('It runs under {account}, this chat’s account.');
-    expect(dialogSource).toContain("t('branch.dialog.account', { account: prompt.account })");
   });
 
-  it('its refusals are worded and act on nothing but the chat', () => {
-    for (const code of ['sourceBusy', 'noTranscript', 'forkFailed', 'branchPointUnavailable']) {
-      expect(REFUSAL_CODES).toContain(code);
-      const r = refusalOf({ kind: 'refused', code, message: 'detail' });
-      expect(r.kind, code).not.toBe('other');
-      expect(r.action, code).toBeNull();
-      expect(r.title.startsWith('branch.refusal.'), code).toBe(true);
-    }
+  it('runs on the click, without a dialog or a first message, and a refusal is a notice', () => {
+    expect(actionsSource).toMatch(/text: '',/u);
+    expect(actionsSource).toContain(
+      "this.#d.notify('error', this.#d.t('branch.failed', { message: r.error.message }))",
+    );
+    expect(branch.strings['branch.failed']).toBe('The chat could not be branched: {message}');
   });
 });

@@ -1,11 +1,11 @@
 <script lang="ts">
-  // "New chat in a worktree" (W2-11; brief 6.7, 8.3; docs/design/worktrees.md): what the
+  // "New worktree" from New chat's project menu (W2-11; docs/design/redesign/chat.md 2.10): what the
   // Create click will do before it does it. The branch and folder, the hooks "git worktree
   // add" runs with their resolved paths, the .worktreeinclude files it copies, the ports and
   // the git it runs, and the worktrees the CLI made itself (listed, never touched). Create
   // stays disabled until the project folder is trusted, because git runs the repository's
-  // hooks (C10); "Review folder…" opens the trust gate. Create makes the worktree and starts
-  // the chat in it as part of that one click (C4).
+  // hooks (C10); "Review folder…" opens the trust gate. Create makes the worktree and New chat
+  // picks it (C4); git.md's dialog takes its place when the Git area lands it.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import FolderLock from '@lucide/svelte/icons/folder-lock';

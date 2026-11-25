@@ -46,7 +46,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.copied': 'Session id copied.',
   'lifecycle.copyFailed': 'The session id could not be copied.',
   'lifecycle.failed': 'That did not work: {message}',
-  'goal.chip': 'Goal: {goal}',
-  'goal.hint': 'Claude Code keeps working until this holds. Clear sends /goal clear.',
-  'goal.clear': 'Clear the goal',
+  'goal.title': 'Goal',
+  'goal.clear': 'Clear',
 });

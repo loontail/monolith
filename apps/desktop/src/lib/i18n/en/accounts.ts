@@ -16,8 +16,6 @@ export const accounts = area(['account.', 'link.account.', 'limit.'], {
   'account.programOld': '{program} is too old',
   'account.wasRemoved': '{account} was removed',
   'account.link': 'Link an AI account',
-  'account.modelDropped':
-    'The model you picked is not offered for {account}, so this chat starts on the account’s default model.',
 
   // Settings, AI accounts.
   'account.add': 'Link account',

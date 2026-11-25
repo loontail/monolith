@@ -1,8 +1,9 @@
 // W3-08: the chat menu's and the sidebar rows' actions, each on the click (C4): archive,
 // delete after the dialog, export, copy id, compact and recap as visible messages, the
-// goal chip's Clear, and the queued bubble's Take back (W2-10's cancel) and Send now.
+// goal line's Clear, the queue's Send now, Edit and Remove (chat.md 2.11), and Branch (H12).
 
 import { describe, expect, it, vi } from 'vitest';
+import type { DraftAttachment } from '$lib/chat/composer';
 import { UserItem } from '$lib/chat/timeline.svelte';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
@@ -58,7 +59,7 @@ function setup(opts: { open?: string | null } = {}) {
   };
   const rt = { available: true, sessions } as unknown as Runtime;
   const sent: string[] = [];
-  const notices: [string, string][] = [];
+  const notices: [string, string, (() => void) | undefined][] = [];
   const left: [string, string | null][] = [];
   const opened: [string, string][] = [];
   const deps: ChatActionsDeps = {
@@ -80,7 +81,7 @@ function setup(opts: { open?: string | null } = {}) {
     leave: (id, projectId) => void left.push([id, projectId]),
     openFolder: vi.fn(async () => true),
     copy: vi.fn(async () => true),
-    notify: (kind, text) => void notices.push([kind, text]),
+    notify: (kind, text, options) => void notices.push([kind, text, options?.action?.run]),
     t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
     branch: vi.fn(async (request: BranchRequest): Promise<Result<string> | null> => {
       request.onBranched?.('s9');
@@ -186,24 +187,53 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(sent.length).toBe(4);
   });
 
-  it('Take back goes through W2-10’s cancel and returns the text to an empty box', async () => {
+  const file = (id: string): DraftAttachment => ({
+    id,
+    name: `${id}.png`,
+    mediaType: 'image/png',
+    size: 3,
+    dataBase64: 'AAA',
+    url: 'data:image/png;base64,AAA',
+  });
+
+  it('Edit takes a queued message back before what the composer holds, with its files', async () => {
     const { store, deps, live } = setup();
     const queued = new UserItem('k1', 1, 'and then this', [], false);
-    expect(await store.takeBack('s1', queued)).toBe(false);
+    // Not confirmed by the runtime yet: nothing to take back.
+    expect(await store.editQueued('s1', queued)).toBe(false);
     expect(deps.cancelQueued).not.toHaveBeenCalled();
     queued.itemId = 'u2';
-    expect(await store.takeBack('s1', queued)).toBe(true);
-    expect(deps.cancelQueued).toHaveBeenCalledWith('s1', 'u2');
-    expect(live.draft).toBe('and then this');
-    expect(queued.withdrawing).toBeNull();
-    // A draft the user is writing stays.
+    live.parts.view.files.set(queued, [file('shot')]);
     live.draft = 'my next thought';
-    await store.takeBack('s1', queued);
-    expect(live.draft).toBe('my next thought');
+    live.attachments = [file('mine')];
+    expect(await store.editQueued('s1', queued)).toBe(true);
+    expect(deps.cancelQueued).toHaveBeenCalledWith('s1', 'u2');
+    // Nothing typed is lost (bug N3): the message first, a blank line, then the draft.
+    expect(live.draft).toBe('and then this\n\nmy next thought');
+    expect(live.attachments.map((a) => a.id)).toEqual(['shot', 'mine']);
+    expect(live.parts.view.focus).toEqual({ caret: 'and then this'.length, n: 1 });
+    expect(queued.withdrawing).toBeNull();
     // The CLI read it first: the refusal shows; nothing else changes.
     (deps.cancelQueued as ReturnType<typeof vi.fn>).mockResolvedValueOnce(refused('notQueued'));
-    expect(await store.takeBack('s1', queued)).toBe(false);
+    live.draft = 'kept';
+    expect(await store.editQueued('s1', queued)).toBe(false);
     expect(live.actionError?.code).toBe('notQueued');
+    expect(live.draft).toBe('kept');
+  });
+
+  it('Remove drops a queued message; Undo puts it into the composer', async () => {
+    const { store, live, notices } = setup();
+    const queued = new UserItem('k1', 1, 'never mind', [], false);
+    queued.itemId = 'u3';
+    live.parts.view.files.set(queued, [file('log')]);
+    live.draft = 'other';
+    expect(await store.removeQueued('s1', queued)).toBe(true);
+    expect(live.draft).toBe('other');
+    const [kind, text, undo] = notices.at(-1) ?? [];
+    expect([kind, text]).toEqual(['info', 'queue.removed']);
+    undo?.();
+    expect(live.draft).toBe('never mind\n\nother');
+    expect(live.attachments.map((a) => a.id)).toEqual(['log']);
   });
 
   it('Send now is one call with the bubble’s id', async () => {
@@ -219,28 +249,9 @@ describe('chat lifecycle actions (W3-08)', () => {
     expect(sessions.sendNow).toHaveBeenCalledTimes(1);
   });
 
-  it('Branch chat opens its dialog; nothing branches before its button (W3-12)', async () => {
+  it('Branch runs on the click, with nothing sent, and opens the new chat (H12)', async () => {
     const { store, deps, opened } = setup();
-    store.askBranch('s1');
-    expect(deps.branch).not.toHaveBeenCalled();
-    // The chat's own account, as text: nothing to pick (C5).
-    expect(store.branching).toMatchObject({
-      id: 's1',
-      account: 'Work',
-      fromItem: null,
-      text: '',
-    });
-    store.cancelBranch();
-    expect(store.branching).toBeNull();
-    expect(deps.branch).not.toHaveBeenCalled();
-    expect(opened).toEqual([]);
-  });
-
-  it('the dialog’s Branch starts it once, with the typed message, and opens the new chat', async () => {
-    const { store, deps, opened } = setup();
-    store.askBranch('s1', 'u-latest');
-    store.editBranch('try the other fix');
-    expect(await store.confirmBranch()).toBe(true);
+    expect(await store.branch('s1', 'u-latest')).toBe(true);
     expect(deps.branch).toHaveBeenCalledTimes(1);
     expect(deps.branch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -248,34 +259,22 @@ describe('chat lifecycle actions (W3-08)', () => {
         projectId: 'proj',
         worktreeId: null,
         fromItem: 'u-latest',
-        text: 'try the other fix',
+        text: '',
       }),
     );
     expect(opened).toEqual([['s9', 'proj']]);
-    expect(store.branching).toBeNull();
+    expect(store.branching.has('s1')).toBe(false);
   });
 
-  it('a refused branch stays in the dialog; the trust gate takes it over', async () => {
-    const { store, deps } = setup();
+  it('a refused branch is a notice; the trust gate takes it over; an unknown chat does nothing', async () => {
+    const { store, deps, notices } = setup();
     const branch = deps.branch as ReturnType<typeof vi.fn>;
     branch.mockResolvedValueOnce(refused('sourceBusy'));
-    store.askBranch('s1');
-    expect(await store.confirmBranch()).toBe(false);
-    expect(store.branching?.error?.code).toBe('sourceBusy');
-    expect(store.branching?.busy).toBe(false);
-    // Editing clears the refusal; the next click asks again.
-    store.editBranch('x');
-    expect(store.branching?.error).toBeNull();
+    expect(await store.branch('s1')).toBe(false);
+    expect(notices.at(-1)?.slice(0, 2)).toEqual(['error', 'branch.failed {"message":"sourceBusy message"}']);
     branch.mockResolvedValueOnce(null);
-    expect(await store.confirmBranch()).toBe(false);
-    expect(store.branching).toBeNull();
+    expect(await store.branch('s1')).toBe(false);
+    expect(await store.branch('nope')).toBe(false);
     expect(branch).toHaveBeenCalledTimes(2);
-  });
-
-  it('an unknown chat opens no dialog', () => {
-    const { store } = setup();
-    store.askBranch('s1');
-    store.askBranch('nope');
-    expect(store.branching?.id).toBe('s1');
   });
 });

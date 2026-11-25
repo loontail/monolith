@@ -1,184 +1,208 @@
 <script lang="ts">
-  // The chat's composer: the prompt box with the model, mode and effort chips. Enter sends
-  // (while a turn runs the CLI queues it); Stop and Esc interrupt. A chat that is not
-  // running resumes when the user sends (the runtime does that, on this send). Model, mode,
-  // effort and Ultracode apply live where the CLI takes them, else from the next start.
-  // Further chips come from the composer chip slot (../composer/slots.ts). Auto is off where
-  // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
-  // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03,
-  // W3-03b) is offered in any folder where policy allows it, behind its dialog.
-  //
-  // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
-  // pick for the next start says so under the box; the first Fable pick asks once (L18);
-  // a runtime warning that needs Stop shows a banner above the box (BT-05).
+  // A chat's composer (docs/design/redesign/chat.md 2.9, 2.10, 2.12): the box with Attach, the model,
+  // permission and effort chips, the context figure, Stop and Send. While a turn runs Send queues and
+  // Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that nothing
+  // ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI takes
+  // them, else with the next message (the chip's tooltip says so). Every send and stop is the user's
+  // click or key.
   import { untrack } from 'svelte';
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
-  import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { chatMentions } from '$lib/chat/mentionSource';
-  import { modelLabel } from '$lib/chat/models';
+  import { findModel, modelLabel } from '$lib/chat/models';
+  import { isAgentWork } from '$lib/chat/events/tasks';
+  import { ConfirmDialog, IconButton } from '$lib/components/ui';
+  import { ArrowUp, Stop } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, policy, sessions, worktrees } from '$lib/stores';
-  import { chipView, type NextStart } from '$lib/stores/options.svelte';
-  import BypassDialog from '../bypass/BypassDialog.svelte';
+  import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
+  import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import FableConfirm from '../composer/FableConfirm.svelte';
-  import OptionChips from '../composer/OptionChips.svelte';
+  import BypassDialog from '../bypass/BypassDialog.svelte';
+  import EffortMenu from '../composer/EffortMenu.svelte';
+  import ModelMenu from '../composer/ModelMenu.svelte';
+  import PermissionMenu from '../composer/PermissionMenu.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
-  import WarningBanner from '../composer/WarningBanner.svelte';
-  import { CHAT_COMPOSER_CHIPS, type ChatChipProps } from '../composer/slots';
-  import type { Slot } from '$lib/slots';
+  import ContextLeft from './dock/ContextLeft.svelte';
 
-  let {
-    session,
-    compact = false,
-    autofocus = true,
-    chips: extraChips = CHAT_COMPOSER_CHIPS,
-  }: {
-    session: LiveSession;
-    compact?: boolean;
-    /** The box takes the focus when it comes. */
-    autofocus?: boolean;
-    chips?: Slot<ChatChipProps>;
-  } = $props();
+  let { session, autofocus = true }: { session: LiveSession; autofocus?: boolean } = $props();
   const t = i18n.t;
 
-  const takesFocus = untrack(() => autofocus);
+  /** After this long without an end, Stop ends the process. */
+  const STOP_NOW_MS = 8000;
 
-  let removed = $derived(!session.running && worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
-  let canSend = $derived(
-    sessions.available && !removed && (session.draft.trim() !== '' || session.attachments.length > 0),
-  );
-  let placeholder = $derived(
-    removed
-      ? t('worktree.chat.removed')
-      : session.running && session.state === 'needsYou'
-        ? t('composer.placeholderNeedsYou')
-        : session.working
-          ? t('composer.placeholderWorking')
-          : session.running
-            ? t('composer.placeholder')
-            : t('composer.placeholderResume'),
-  );
-  let profileId = $derived(app.chat(session.id)?.session.profileId ?? null);
-  // W3-06b: the `@` picker asks this chat's CLI while it runs, else lists its folder.
-  let mentions = $derived(chatMentions(session.id));
-  let projectId = $derived(app.chat(session.id)?.session.projectId ?? null);
+  const takesFocus = untrack(() => autofocus);
+  let chat = $derived(app.chat(session.id));
+  let profileId = $derived(chat?.session.profileId ?? null);
+  let projectId = $derived(chat?.session.projectId ?? null);
+
+  // ---- Send and Stop ----
+
+  let agents = $derived(session.parts.activity.stoppable.some((task) => isAgentWork(task.kind)));
+  let stoppable = $derived(session.running && (session.working || agents));
+  let stopAt = $derived(session.parts.view.stopAt);
+  // Nothing runs any more: the next Stop is a new one.
   $effect(() => {
-    void policy.ensure(profileId, projectId);
+    if (!stoppable && stopAt !== null) session.parts.view.stopAt = null;
   });
-  let autoPolicy = $derived(policy.autoOff(profileId, projectId));
-  // What runs now while the process runs, else what the next start uses (bugs-reported E6:
-  // a reported mode shows as reported); Auto under policy runs as Manual, and so does Bypass
-  // where the chat cannot use it (W3-03).
-  let view = $derived(chipView(session));
-  let bypass = $derived(
-    bypassRow(
-      bypassBlock({
-        removed: worktrees.isRemoved(app.chat(session.id)?.session.worktreeId),
-        views: [policy.view(profileId, projectId), policy.view(profileId)],
-      }),
-      session.parts.bypass.optIn,
-    ),
+  let late = $state(false);
+  $effect(() => {
+    late = false;
+    if (stopAt === null) return;
+    const timer = setTimeout(() => (late = true), Math.max(0, stopAt + STOP_NOW_MS - Date.now()));
+    return () => clearTimeout(timer);
+  });
+
+  let hasDraft = $derived(session.draft.trim() !== '' || session.attachments.length > 0);
+  let why = $derived(
+    !sessions.available
+      ? t('composer.why.runtime')
+      : sessions.trust !== null
+        ? t('composer.why.trust')
+        : null,
   );
-  let mode = $derived(shownMode(view.mode, bypass, autoPolicy));
+  let canSend = $derived(why === null && hasDraft && !session.sending);
+
+  function send(): void {
+    if (canSend) void sessions.send(session.id);
+  }
+
+  function stop(): void {
+    if (late) void sessions.stopNow(session.id);
+    else if (stopAt === null) void sessions.stopWork(session.id);
+  }
+
+  // ---- The chips ----
+
+  let view = $derived(chipView(session));
   let catalog = $derived(sessions.catalog(session, profileId));
-  // A chat whose CLI has not reported its catalog in this run (not running since the app
-  // started) shows its account's last one (a read).
+  let catalogState = $derived(profileId ? sessions.options.catalogState(profileId) : null);
+  // A chat whose CLI has not reported its catalog in this run shows its account's last one (a read).
   $effect(() => {
     if (profileId && session.models.length === 0 && !sessions.profileModels.has(profileId))
       void sessions.loadProfileModels(profileId);
   });
-  let busy = $derived(
-    session.pending === 'model' || session.pending === 'mode' || session.pending === 'effort',
+  $effect(() => {
+    void policy.ensure(profileId, projectId);
+  });
+  let autoPolicy = $derived(policy.autoOff(profileId, projectId));
+  let bypass = $derived(
+    bypassRow(
+      bypassBlock({ removed: false, views: [policy.view(profileId, projectId), policy.view(profileId)] }),
+      session.parts.bypass.optIn,
+    ),
   );
-  let part = $derived(session.parts.options);
-  let banner = $derived(session.parts.alerts.banner);
-  let note = $derived(nextStartNote(part.nextStart));
+  let mode = $derived(shownMode(view.mode, bypass, autoPolicy));
+  let info = $derived(findModel(catalog, view.model, session.init?.model ?? null));
+  let later = $derived(session.parts.options.nextStart);
+  let picking = $derived(!sessions.available || session.pending !== null);
+  let fableAsk = $derived(session.parts.options.fableAsk);
 
-  function nextStartNote(next: NextStart): string | null {
-    const changes: string[] = [];
-    if ('model' in next) changes.push(modelLabel(catalog, next.model ?? null, null) ?? t('model.default'));
-    if (next.mode) changes.push(modeName(next.mode, t));
-    if (next.effort) {
-      const level = next.effort.effort ? t(EFFORT_LABEL[next.effort.effort]) : t('effort.default');
-      changes.push(
-        `${t('effort.label')} ${level}${next.effort.ultracode ? ` · ${t('effort.ultracode')}` : ''}`,
-      );
-    }
-    return changes.length > 0 ? t('composer.nextStart', { changes: changes.join(' · ') }) : null;
-  }
+  // ---- The lists ----
+
+  let mentions = $derived(chatMentions(session.id));
+  let commands = $derived({
+    items: session.init?.commands ?? [],
+    hidden: session.parts.extensions.loaded?.terminalCommands ?? [],
+    skills: session.parts.extensions.loaded?.skills ?? [],
+    loading: session.state === 'starting' && (session.init?.commands.length ?? 0) === 0,
+  });
+  let queued = $derived(session.timeline.queued.findLast((item) => item.itemId !== null && !item.pending));
 </script>
 
-{#if banner}
-  <WarningBanner
-    code={banner}
-    running={session.running}
-    stopping={session.pending === 'stop'}
-    onStop={() => void sessions.stop(session.id)}
-  />
-{/if}
-{#if part.fableAsk}
-  <FableConfirm
-    model={modelLabel(catalog, part.fableAsk.model, null) ?? 'Fable'}
-    onConfirm={() => void sessions.options.confirmFable(session.id)}
-    onCancel={() => sessions.options.cancelFable(session.id)}
-  />
-{/if}
 <PromptBox
   value={session.draft}
-  attachments={session.attachments}
-  commands={session.init?.commands ?? []}
-  {mentions}
-  hiddenCommands={session.parts.extensions.loaded?.terminalCommands ?? []}
-  skills={session.parts.extensions.loaded?.skills ?? []}
-  {placeholder}
+  files={session.attachments}
+  placeholder={session.working ? t('composer.placeholder.queue') : t('composer.placeholder')}
   label={t('composer.label')}
-  disabled={!sessions.available || removed}
-  working={session.working}
-  {canSend}
-  busy={session.sending}
-  stopping={session.pending === 'interrupt'}
+  disabled={!sessions.available}
   autofocus={takesFocus}
+  focus={session.parts.view.focus}
+  {commands}
+  {mentions}
+  queued={queued !== undefined && session.running}
   onInput={(text) => sessions.editDraft(session.id, text)}
   onAttach={(added) => sessions.addAttachments(session.id, added)}
-  onRemove={(id) => sessions.removeAttachment(session.id, id)}
-  onSend={() => void sessions.send(session.id)}
-  onStop={() => void sessions.interrupt(session.id)}
+  onRemoveFile={(id) => sessions.removeAttachment(session.id, id)}
+  onProblem={(text) => (session.parts.view.problem = { text })}
+  onSend={send}
+  onEditQueued={() => queued && void chatActions.editQueued(session.id, queued)}
 >
   {#snippet chips()}
-    <OptionChips
-      model={view.model}
-      reportedModel={session.init?.model ?? null}
-      runningModel={view.runningModel}
+    <ModelMenu
       {catalog}
+      model={view.model}
+      reported={session.init?.model ?? null}
+      running={view.runningModel}
+      pending={view.pending === 'model'}
+      later={'model' in later}
+      loading={catalogState === 'loading'}
+      failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
+      disabled={picking}
+      onpick={(model) => sessions.options.pickModel(session.id, model, catalog)}
+      onretry={() => profileId && void sessions.loadProfileModels(profileId)}
+    />
+    <PermissionMenu
       {mode}
-      effort={view.effort}
-      ultracode={view.ultracode}
-      ultracodeOff={view.ultracodeOff}
-      effective={session.effective}
-      tools={session.init ? session.init.tools : null}
-      disabled={!sessions.available || busy || removed}
-      pending={view.pending}
-      {compact}
+      model={info}
       {autoPolicy}
       {bypass}
-      bypassOptIn={bypass.kind === 'on'}
-      bypassPending={session.parts.bypass.restartPending}
-      onModel={(m) => sessions.options.pickModel(session.id, m, catalog)}
-      onMode={(m) => void sessions.setPermissionMode(session.id, m)}
-      onEffort={(settings) => void sessions.applySettings(session.id, settings)}
-      onBypassSetup={() => sessions.bypass.ask(session.id)}
-      onBypassOff={() => void sessions.bypass.turnOff(session.id)}
+      pending={view.pending === 'mode'}
+      later={'mode' in later || session.parts.bypass.restartPending}
+      disabled={picking}
+      onpick={(m) => void sessions.setPermissionMode(session.id, m)}
+      onbypass={() => sessions.bypass.ask(session.id)}
     />
-    {#each extraChips as chip (chip.id)}
-      <chip.component {session} {compact} />
-    {/each}
+    <EffortMenu
+      model={info}
+      effort={view.effort}
+      ultracode={view.ultracode}
+      effective={session.effective}
+      tools={session.init ? session.init.tools : null}
+      pending={view.pending === 'effort'}
+      later={'effort' in later}
+      disabled={picking}
+      onpick={(settings) => void sessions.applySettings(session.id, settings)}
+    />
+  {/snippet}
+  {#snippet end()}
+    <ContextLeft {session} />
+    {#if stoppable || stopAt !== null}
+      <IconButton
+        variant="outline"
+        size="lg"
+        icon={Stop}
+        iconSize={14}
+        label={late ? t('composer.stopNow') : t('composer.stop')}
+        keys={late ? undefined : keymap.caps('chat.stop')}
+        tip="top"
+        busy={stopAt !== null && !late}
+        data-stop
+        data-measure="stop"
+        onclick={stop}
+      />
+    {/if}
+    <IconButton
+      variant="primary"
+      size="lg"
+      icon={ArrowUp}
+      label={session.working ? t('composer.queue') : t('composer.send')}
+      tip="top"
+      why={why ?? undefined}
+      disabled={!hasDraft && why === null}
+      busy={session.sending}
+      data-send
+      data-measure="send"
+      onclick={send}
+    />
   {/snippet}
 </PromptBox>
-{#if note}
-  <p class="mt-1.5 px-4 text-caption leading-4 text-muted" role="status" data-next-start>
-    {note}
-  </p>
-{/if}
 
+<ConfirmDialog
+  open={fableAsk !== null}
+  title={t('model.credits.title', {
+    model: (fableAsk && modelLabel(catalog, fableAsk.model, null)) ?? t('model.default'),
+  })}
+  confirm={{ label: t('model.credits.use') }}
+  onconfirm={() => void sessions.options.confirmFable(session.id)}
+  oncancel={() => sessions.options.cancelFable(session.id)}
+/>
 <BypassDialog sessionId={session.id} />

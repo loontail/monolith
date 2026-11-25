@@ -92,6 +92,8 @@ export class LiveSession {
   sending = $state(false);
   /** A control request failed (interrupt, model, mode, rename). */
   actionError = $state.raw<CommandError | null>(null);
+  /** Which control failed, when it was one of the chat's own (the composer words its notice). */
+  failedAction = $state<SessionAction | null>(null);
   pending = $state<SessionAction | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
@@ -536,6 +538,7 @@ export class SessionsStore {
     if (!retry && session.draft === text) session.draft = '';
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
     session.parts.view.lastSent = { text, attachments };
+    session.parts.view.files.set(local, attachments);
     session.parts.view.release();
     try {
       const result = await call(() => this.#rt().sessions.send(session.id, outgoing(text, attachments)));
@@ -667,11 +670,24 @@ export class SessionsStore {
   async stopWork(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;
+    session.parts.view.stopAt ??= Date.now();
     if (session.working) return this.interrupt(id);
     let stopped = false;
     for (const task of session.parts.activity.stoppable)
       if (isAgentWork(task.kind) && (await this.stopTask(id, task.taskId))) stopped = true;
     return stopped;
+  }
+
+  /**
+   * "Stop now": Stop was pressed and nothing ended for a while. The chat's process ends; its next
+   * message resumes it.
+   */
+  async stopNow(id: SessionId): Promise<boolean> {
+    const session = this.live.get(id);
+    if (!session?.running) return false;
+    const ok = await this.#stopNow(session, true);
+    if (ok) session.parts.view.stopAt = null;
+    return ok;
   }
 
   /**
@@ -849,9 +865,13 @@ export class SessionsStore {
     if (session.pending) return null;
     session.pending = action;
     session.actionError = null;
+    session.failedAction = null;
     try {
       const result = await call(run);
-      if (result.status === 'error') session.actionError = result.error;
+      if (result.status === 'error') {
+        session.actionError = result.error;
+        session.failedAction = action;
+      }
       return result;
     } finally {
       session.pending = null;
@@ -860,7 +880,9 @@ export class SessionsStore {
 
   dismissActionError(id: SessionId): void {
     const session = this.live.get(id);
-    if (session) session.actionError = null;
+    if (!session) return;
+    session.actionError = null;
+    session.failedAction = null;
   }
 
   // -------------------------------------------------------------------------------------

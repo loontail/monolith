@@ -28,6 +28,19 @@ export class SessionView {
   typedAt = 0;
   /** The last message that was sent, with its files ("Try again" sends them again). */
   lastSent: { text: string; attachments: readonly DraftAttachment[] } | null = null;
+  /** The files of each message sent in this run, by its bubble: Edit of a queued one keeps them. */
+  readonly files = new WeakMap<object, readonly DraftAttachment[]>();
+  /** When Stop was pressed and the turn or the agents have not ended since; null: not pressed. */
+  stopAt = $state<number | null>(null);
+  /** Why a file the user gave could not be attached (the dock's notice, until it is closed). */
+  problem = $state.raw<{ text: string } | null>(null);
+  /** Asks the composer's box for the focus, the caret at this place (a new request each time). */
+  focus = $state.raw<{ caret: number; n: number } | null>(null);
+
+  /** The composer's box takes the focus, the caret at `caret`. */
+  focusBox(caret: number): void {
+    this.focus = { caret, n: (this.focus?.n ?? 0) + 1 };
+  }
 
   show(key: string): void {
     this.reveal = { key, n: (this.reveal?.n ?? 0) + 1 };

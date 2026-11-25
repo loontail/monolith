@@ -243,11 +243,14 @@ describe('lines and the foot', () => {
 });
 
 describe('a chat switch (CU-11)', () => {
-  const source = import.meta.glob(['../../shell/views/ChatTab.svelte', '../../composer/PromptBox.svelte'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }) as Record<string, string>;
+  const source = import.meta.glob(
+    ['../../shell/views/ChatTab.svelte', '../../composer/PromptBox.svelte', '../dock/ComposerNotice.svelte'],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    },
+  ) as Record<string, string>;
 
   it('mounts a fresh chat view per chat, so scroll, row heights and the composer start over', () => {
     const view = source['../../shell/views/ChatTab.svelte'] ?? '';
@@ -255,8 +258,9 @@ describe('a chat switch (CU-11)', () => {
     expect(own).toContain('<ChatView {chat} {visible} />');
     // Its header too: a title that is being renamed is this chat's.
     expect(own).toContain('<ChatHeader {chat}');
-    // The attachment error and a pending paste are the prompt box's own state: a remount
-    // clears them.
-    expect(source['../../composer/PromptBox.svelte']).toMatch(/let problem = \$state/u);
+    // A drag over the box and a pending paste are the prompt box's own state: a remount clears
+    // them. A refused file is the chat's own notice (its view), not the box's.
+    expect(source['../../composer/PromptBox.svelte']).toMatch(/let dragging = \$state/u);
+    expect(source['../dock/ComposerNotice.svelte']).toContain('session.parts.view.problem');
   });
 });

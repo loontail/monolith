@@ -270,7 +270,7 @@
         {@const item = r.item}
         <UserBubble
           {item}
-          onBranch={branchFrom?.key === r.key ? () => chatActions.askBranch(id, item.itemId) : undefined}
+          onBranch={branchFrom?.key === r.key ? () => void chatActions.branch(id, item.itemId) : undefined}
           onRetry={idle && session.timeline.lastUserMessage() === item
             ? () => void sessions.retry(id)
             : undefined}

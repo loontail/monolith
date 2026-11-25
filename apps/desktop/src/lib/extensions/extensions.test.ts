@@ -8,7 +8,6 @@ import { render } from 'svelte/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatEvent, type ChatEvent, type McpServerView } from '$lib/chat/events';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
-import ExtensionsChip from '$lib/components/extensions/ExtensionsChip.svelte';
 import ExtensionsTab from '$lib/components/extensions/ExtensionsTab.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { PolicyView, SessionEvent } from '$lib/runtime/types';
@@ -316,9 +315,6 @@ describe('MCP status reads of an open Extensions view (D1)', () => {
     // The popover's section is a view only while the popover is open.
     const details = sources['../components/chat/SessionDetails.svelte'] ?? '';
     expect(details).toContain('<ExtensionsSummary {session} {open} />');
-    const chip = sources['../components/extensions/ExtensionsChip.svelte'] ?? '';
-    for (const needle of ['viewRead', 'trackMcpReads', 'toggle(', 'reconnect(', 'signIn(', 'runtime'])
-      expect(chip).not.toContain(needle);
     // The MCP actions only from their buttons.
     expect(calls('extensions.toggle(')).toEqual([
       '../components/extensions/ServerRow.svelte',
@@ -518,7 +514,7 @@ describe('plugins, skills and the composer chip', () => {
     expect(notListed(null)).toBeNull();
   });
 
-  it('the chip counts failed and needs-sign-in servers and failed plugins from what arrived, and is absent otherwise', () => {
+  it('counts failed and needs-sign-in servers and failed plugins from what arrived', () => {
     const s = chat([
       ev('vendorSessionStarted', INIT(true)),
       ev('mcpStatusChanged', { servers: STATUS, trigger: 'view' }),
@@ -526,9 +522,6 @@ describe('plugins, skills and the composer chip', () => {
     const rows = serverRows(s.init?.mcpServers ?? [], s.parts.extensions);
     // docs and the connector need sign-in, broken failed, broken-kit failed to load.
     expect(problemCount(rows, s.parts.extensions.loaded)).toBe(4);
-    const html = render(ExtensionsChip, { props: { session: s, compact: false } }).body;
-    expect(html).toContain('data-extensions-chip');
-    expect(html).toContain('4 extension problems');
     const fine = chat([
       ev('vendorSessionStarted', {
         ...INIT(true),
@@ -536,9 +529,8 @@ describe('plugins, skills and the composer chip', () => {
         mcpServers: [{ name: 'issues', status: 'connected' }],
       }),
     ]);
-    expect(render(ExtensionsChip, { props: { session: fine, compact: false } }).body).not.toContain(
-      'data-extensions-chip',
-    );
+    const fineRows = serverRows(fine.init?.mcpServers ?? [], fine.parts.extensions);
+    expect(problemCount(fineRows, fine.parts.extensions.loaded)).toBe(0);
   });
 
   it('the tab shows the policy notes and locks a managed server (read-only)', () => {

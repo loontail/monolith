@@ -1,45 +1,39 @@
-// The composer (docs/design/chat-structured.md 5, brief 8.7): what a key does, the `/`
-// command menu, attachments, and the model / permission mode / effort choices. Nothing
-// here sends on its own: every send is the user's Enter or click.
+// The composer (docs/design/redesign/chat.md 2.9 to 2.11): what a key does in the box, the `/`
+// list, attachments, and the words of the model, permission and effort choices. Nothing here sends
+// on its own: every send is the user's key or click.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from '$lib/runtime/types';
 import type { SlashCommand } from './events';
 
-export type ComposerKey =
-  'send' | 'newline' | 'interrupt' | 'menuUp' | 'menuDown' | 'menuPick' | 'menuClose' | null;
+/** What a key in the box does; the open `/` and `@` lists take their own keys first. */
+export type ComposerKey = 'send' | 'newline' | 'editQueued' | null;
 
 export type ComposerKeyLike = Pick<
   KeyboardEvent,
-  'key' | 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'isComposing'
+  'key' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'isComposing' | 'keyCode'
 >;
 
 export interface KeyContext {
-  /** A turn runs: Esc interrupts it. */
-  working: boolean;
-  /** The `/` menu is open with at least one match. */
-  menu: boolean;
+  /** What the keymap makes of the key in the chat's column (`keymap.match`). */
+  action: string | null;
+  /** The box holds no text and no file. */
+  empty: boolean;
+  /** A message waits in the queue that Edit can take back. */
+  queued: boolean;
 }
 
 /**
- * Enter sends; Shift+Enter adds a newline; Esc interrupts only while a turn
- * runs. With the `/` menu open, arrows move, Enter or Tab picks, Esc closes it. Keys
- * during IME composition belong to the IME.
+ * Send and New line are the keymap's (`chat.send`, `chat.newLine`); Up in an empty box edits the
+ * last queued message. An open IME composition owns its keys (AltGr never reaches the keymap as a
+ * chord). Esc does nothing here: it closes an open list, and never stops a turn (chat.md H10).
  */
 export function composerKey(e: ComposerKeyLike, ctx: KeyContext): ComposerKey {
-  if (e.isComposing || e.altKey || e.metaKey) return null;
-  if (ctx.menu && !e.ctrlKey && !e.shiftKey) {
-    if (e.key === 'ArrowUp') return 'menuUp';
-    if (e.key === 'ArrowDown') return 'menuDown';
-    if (e.key === 'Enter' || e.key === 'Tab') return 'menuPick';
-    if (e.key === 'Escape') return 'menuClose';
-  }
-  if (e.key === 'Enter') {
-    if (e.shiftKey) return 'newline';
-    if (e.ctrlKey) return null;
-    return 'send';
-  }
-  if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && ctx.working) return 'interrupt';
+  if (e.isComposing || e.keyCode === 229) return null;
+  if (ctx.action === 'chat.send') return 'send';
+  if (ctx.action === 'chat.newLine') return 'newline';
+  const bare = !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+  if (bare && e.key === 'ArrowUp' && ctx.empty && ctx.queued) return 'editQueued';
   return null;
 }
 
@@ -335,6 +329,29 @@ export function sentCommand(text: string, commands: readonly SlashCommand[]): st
 /** The recently used list with `name` first (at most `max`, no repeats). */
 export function noteRecent(list: readonly string[], name: string, max = 20): string[] {
   return [name, ...list.filter((n) => n !== name)].slice(0, max);
+}
+
+/**
+ * Where `query` stands in `text`, [start, end) in `text`, ignoring case: the run itself, else its
+ * letters in order (the fuzzy match of the `/` list). Empty when it does not.
+ */
+export function matchRanges(text: string, query: string): [number, number][] {
+  const q = query.toLowerCase();
+  if (q === '') return [];
+  const lower = text.toLowerCase();
+  const at = lower.indexOf(q);
+  if (at >= 0) return [[at, at + q.length]];
+  const out: [number, number][] = [];
+  let from = 0;
+  for (const ch of q) {
+    const i = lower.indexOf(ch, from);
+    if (i < 0) return [];
+    const last = out.at(-1);
+    if (last && last[1] === i) last[1] = i + 1;
+    else out.push([i, i + 1]);
+    from = i + 1;
+  }
+  return out;
 }
 
 /** The draft with the picked command in place of the typed word (nothing is sent). */

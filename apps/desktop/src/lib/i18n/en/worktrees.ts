@@ -1,18 +1,12 @@
-// English UI strings for worktree chats (W2-11; docs/design/worktrees.md): the home
-// composer's Worktree chip, the create dialog, the branch in the header and the sidebar, and
-// the removal dialog with its checks (BG-56).
+// English UI strings for worktree chats (W2-11; docs/design/worktrees.md): the dialog of a new
+// worktree (New chat's project menu), the branch in the header and the sidebar, and the removal
+// dialog with its checks (BG-56).
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const worktrees = area(['worktree.'], {
-  'worktree.chip': 'Worktree',
-  'worktree.chip.on': 'New chat in a worktree: on',
-  'worktree.chip.off': 'New chat in a worktree: off',
-  'worktree.chip.hint': 'Runs the chat on a new branch in its own git worktree',
-  'worktree.chip.loading': 'Reading the repository…',
   'worktree.chip.unavailable': 'Worktree unavailable: {reason}',
-  'worktree.chip.ready': 'Starts in {branch}, made for the last refused start',
   'worktree.base': 'Base branch',
   'worktree.base.label': 'Base branch: {base}',
   'worktree.base.current': 'checked out',
@@ -24,9 +18,9 @@ export const worktrees = area(['worktree.'], {
   'worktree.problem.gitTooOld': 'the installed git is too old',
   'worktree.problem.other': 'git could not read the repository',
 
-  'worktree.create.title': 'New chat in a worktree',
+  'worktree.create.title': 'New worktree',
   'worktree.create.body':
-    'Monolith makes a git worktree on a new branch and starts the chat there. The chat is not allowed to edit the project’s own checkout.',
+    'Monolith makes a git worktree on a new branch. A chat that starts in it works there, not in the project’s own checkout.',
   'worktree.create.loading': 'Reading the repository…',
   'worktree.create.branch': 'Branch',
   'worktree.create.fromBase': 'from',
@@ -51,8 +45,8 @@ export const worktrees = area(['worktree.'], {
   'worktree.create.untrusted':
     'Trust the project folder first: creating the worktree runs the repository’s hooks, so nothing runs before you have reviewed the folder.',
   'worktree.create.review': 'Review folder…',
-  'worktree.create.ownTrust': 'The new worktree’s folder asks for its own trust before the chat starts.',
-  'worktree.create.confirm': 'Create and start',
+  'worktree.create.ownTrust': 'A chat in it asks for the folder’s trust first, unless it runs exactly what this project does.',
+  'worktree.create.confirm': 'Create',
   'worktree.create.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',
 
@@ -60,7 +54,6 @@ export const worktrees = area(['worktree.'], {
   'worktree.openFolderHint': 'The worktree in Explorer',
   'worktree.openFailed': 'The worktree folder could not be opened: {message}',
   'worktree.remove': 'Remove worktree…',
-  'worktree.chat.removed': 'This chat’s worktree was removed',
   'worktree.removeHint': 'Checks for unsaved work first',
 
   'worktree.remove.title': 'Remove worktree {branch}?',

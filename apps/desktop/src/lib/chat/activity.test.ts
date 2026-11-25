@@ -270,7 +270,7 @@ describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
     expect(refusal).toMatchObject({
       kind: 'backgroundWork',
       action: 'stop',
-      title: 'refusal.backgroundWork.title',
+      text: 'refusal.backgroundWork',
     });
     const { store, session, calls } = await opened();
     session.refusal = { kind: 'refused', code: 'backgroundWork', message: 'finishing' };
