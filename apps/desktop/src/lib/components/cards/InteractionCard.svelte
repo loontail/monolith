@@ -57,7 +57,8 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { accounts, app, links, permissions, policy, sessions, ui } from '$lib/stores';
+  import { scrollBehavior } from '$lib/motion';
+  import { accounts, app, layout, links, permissions, policy, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -163,7 +164,7 @@
   let article: HTMLElement | undefined = $state();
   $effect(() => {
     if (!focus || !article) return;
-    article.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    article.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
     // A card that opens on Deny puts the focus there (BT-06, P23).
     const deny = guard.denyFirst ? article.querySelector<HTMLElement>('[data-default-option]') : null;
     (deny ?? article).focus({ preventScroll: true });
@@ -192,8 +193,8 @@
     const server = elicitation.displayName ?? elicitation.server;
     return { done, text: t(done ? 'card.elicitation.confirmed' : 'card.elicitation.waiting', { server }) };
   });
-  // With a sentence as the title, the eyebrow names the tool.
-  let eyebrowTool = $derived(
+  // With a sentence as the title, the label names the tool.
+  let labelTool = $derived(
     kind === 'permission' && (perm.displayTitle || asks) && cardVariant(request) === 'permission'
       ? perm.tool
       : null,
@@ -337,8 +338,7 @@
   }
 
   function openPlanTab(): void {
-    ui.panelTab = 'plan';
-    ui.panelOpen = true;
+    layout.openDoc(request.sessionId, 'plan', t('shell.tab.plan'));
   }
 
   const Icon = $derived(variant.icon);
@@ -348,10 +348,8 @@
   {#if s}
     <span
       class={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-px text-[11.5px] leading-[18px]',
-        s.shared
-          ? 'border-state-attention/40 text-state-attention'
-          : 'border-border-strong text-muted-foreground',
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-px text-caption leading-[18px]',
+        s.shared ? 'border-attention-fill/40 text-attention' : 'border-line-strong text-muted',
       )}
     >
       {#if s.shared}<Users class="size-3" />{/if}
@@ -362,7 +360,7 @@
 
 {#snippet kbd(text: string | null)}
   {#if text}<kbd
-      class="ml-0.5 rounded-[4px] border border-current/25 px-1 font-sans text-[10.5px] leading-4 font-normal opacity-70"
+      class="ml-0.5 rounded-xs border border-current/25 px-1 font-sans text-caption leading-4 font-normal opacity-85"
     >
       {text}
     </kbd>{/if}
@@ -380,32 +378,30 @@
   data-opens-on={guard.denyFirst ? 'deny' : 'card'}
   title={readOnly ? undefined : t('card.keys')}
   class={cn(
-    'rounded-xl border bg-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-    readOnly
-      ? 'border-border'
-      : 'border-state-attention/35 shadow-[inset_0_1px_0_0_color-mix(in_srgb,var(--state-attention)_22%,transparent)]',
+    'rounded-xl border surface-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+    readOnly ? 'border-line' : 'border-attention-fill',
   )}
   {onkeydown}
 >
   <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
-    <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-state-attention')} />
-    <span class={cn('eyebrow shrink-0', readOnly ? 'text-faint' : 'text-state-attention')}>
-      {t(variant.label)}{#if eyebrowTool}<span class="mx-1.5 text-faint">·</span><span class="normal-case">
-          {eyebrowTool}
+    <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-attention')} />
+    <span class={cn('text-label shrink-0', readOnly ? 'text-faint' : 'text-attention')}>
+      {t(variant.label)}{#if labelTool}<span class="mx-1.5 text-faint">·</span><span data-card-tool>
+          {labelTool}
         </span>{/if}
     </span>
     <h3
       id={`card-${request.id}-title`}
       class={cn(
-        'min-w-0 truncate text-[13.5px] font-semibold select-text',
-        readOnly ? 'shrink text-muted-foreground' : 'flex-1 text-foreground',
+        'min-w-0 truncate text-base font-semibold select-text',
+        readOnly ? 'shrink text-muted' : 'flex-1 text-fg',
       )}
     >
       <VisibleText text={title} />
     </h3>
     {#if readOnly}
       <!-- A closed card is one line: what it was and how it ended. -->
-      <span class="min-w-0 flex-1 truncate text-right text-[12.5px] text-muted-foreground">
+      <span class="min-w-0 flex-1 truncate text-right text-label text-muted">
         {shownStatus === 'answered'
           ? t('card.status.answered', { option: answeredLabel ?? '' })
           : t(statusText[shownStatus as keyof typeof statusText])}
@@ -413,8 +409,8 @@
       {#if urlConfirm}
         <span
           class={cn(
-            'flex shrink-0 items-center gap-1 text-[12px]',
-            urlConfirm.done ? 'text-state-done' : 'text-muted-foreground',
+            'flex shrink-0 items-center gap-1 text-caption',
+            urlConfirm.done ? 'text-ok' : 'text-muted',
           )}
           data-elicitation-confirm={urlConfirm.done ? 'done' : 'waiting'}
         >
@@ -426,13 +422,10 @@
       {/if}
     {:else}
       {#if stack.length > 1 && place >= 0}
-        <span
-          class="flex shrink-0 items-center gap-0.5 text-[11.5px] text-muted-foreground tabular-nums"
-          data-card-pager
-        >
+        <span class="flex shrink-0 items-center gap-0.5 text-caption text-muted tabular-nums" data-card-pager>
           <button
             type="button"
-            class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-30"
+            class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-30"
             aria-label={t('card.pager.prev')}
             disabled={place === 0}
             onclick={() => {
@@ -445,7 +438,7 @@
           {t('card.pager', { n: place + 1, count: stack.length })}
           <button
             type="button"
-            class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-30"
+            class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-30"
             aria-label={t('card.pager.next')}
             disabled={place === stack.length - 1}
             onclick={() => {
@@ -459,7 +452,7 @@
       {/if}
       {#if left !== null}
         <span
-          class="shrink-0 text-[11.5px] text-muted-foreground tabular-nums"
+          class="shrink-0 text-caption text-muted tabular-nums"
           title={t('card.timeLeft')}
           data-card-countdown
         >
@@ -474,26 +467,22 @@
       <div class="flex items-center gap-4 px-4 pb-2.5">
         <button
           type="button"
-          class="flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+          class="flex items-center gap-1 rounded-sm py-0.5 pr-1.5 text-caption text-muted hover:text-fg"
           aria-expanded={planOpen}
           onclick={() => (planOpen = !planOpen)}
         >
-          <ChevronRight class={cn('size-3.5 transition-transform duration-150', planOpen && 'rotate-90')} />
+          <ChevronRight class={cn('size-3.5 transition-transform', planOpen && 'rotate-90')} />
           {t('card.plan.show')}
         </button>
-        <button
-          type="button"
-          class="text-[12px] text-muted-foreground hover:text-foreground"
-          onclick={openPlanTab}
-        >
+        <button type="button" class="text-caption text-muted hover:text-fg" onclick={openPlanTab}>
           {t('card.plan.openTab')}
         </button>
       </div>
       {#if planOpen}
         <div
-          class="mx-4 mb-3 max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3"
+          class="mx-4 mb-3 max-h-96 overflow-y-auto rounded-md border border-line surface-ground px-4 py-3"
         >
-          <Markdown text={plan} compact />
+          <Markdown text={plan} />
         </div>
       {/if}
     {/if}
@@ -501,14 +490,14 @@
     <div class="flex flex-col gap-3 px-4 pb-3">
       {#if guard.why === 'hidden'}
         <p
-          class="flex items-start gap-2 rounded-md border border-state-attention/35 bg-state-attention/[0.06] px-3 py-2 text-[12.5px] leading-[18px] text-body"
+          class="flex items-start gap-2 rounded-sm border border-attention-fill/35 bg-attention-fill/[0.06] px-3 py-2 text-label leading-[18px] text-nav"
           role="note"
           data-card-hidden
         >
-          <TriangleAlert class="mt-px size-3.5 shrink-0 text-state-attention" />{t('card.hidden')}
+          <TriangleAlert class="mt-px size-3.5 shrink-0 text-attention" />{t('card.hidden')}
         </p>
       {:else if guard.why && kind === 'permission'}
-        <p class="text-[12px] leading-[18px] text-muted-foreground" data-card-guard={guard.why}>
+        <p class="text-caption leading-[18px] text-muted" data-card-guard={guard.why}>
           {t(guard.why === 'interaction' ? 'card.guard.interaction' : 'card.guard.defaultToNo')}
         </p>
       {/if}
@@ -524,21 +513,18 @@
           )}
         >
           {#if elicitation?.message}
-            <p class="text-[13px] leading-5 text-body select-text">
+            <p class="text-base leading-5 text-nav select-text">
               <VisibleText text={elicitation.message} />
             </p>
           {/if}
           {#if elicitation?.description}
-            <p
-              class="text-[12.5px] leading-[18px] text-muted-foreground select-text"
-              data-elicitation-description
-            >
+            <p class="text-label leading-[18px] text-muted select-text" data-elicitation-description>
               <VisibleText text={elicitation.description} />
             </p>
           {/if}
           {#if elicitation?.mode === 'url'}
             <div class="flex flex-col gap-1.5">
-              <p class="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              <p class="flex items-center gap-1.5 text-caption text-muted">
                 <Globe class="size-3.5" />{t('card.elicitation.url')}
               </p>
               <CodeBlock text={elicitation.url ?? ''} class="max-h-24 break-all" />
@@ -554,20 +540,20 @@
               idPrefix={`card-${request.id}`}
             />
             {#if !form.supported}
-              <p class="text-[12.5px] text-muted-foreground">{t('card.form.unsupported')}</p>
+              <p class="text-label text-muted">{t('card.form.unsupported')}</p>
             {/if}
           {:else if kind === 'question'}
             <CodeBlock text={prettyJson(perm.input)} label={t('card.fullInput')} />
           {/if}
         </div>
       {:else}
-        <p class="text-[12.5px] text-muted-foreground">{t('card.other.body')}</p>
+        <p class="text-label text-muted">{t('card.other.body')}</p>
         <CodeBlock text={prettyJson(request.payload)} label={t('card.fullInput')} />
       {/if}
 
       {#if noteOption && (kind === 'plan' || (kind === 'question' && !ownWords) || draft.reasonOpen)}
         <label class="flex flex-col gap-1">
-          <span class="text-[12px] text-muted-foreground">
+          <span class="text-caption text-muted">
             {kind === 'plan'
               ? t('card.message.plan', { option: noteOption.option.label })
               : kind === 'question'
@@ -575,7 +561,7 @@
                 : t('card.message.deny', { option: noteOption.option.label })}
           </span>
           <textarea
-            class="min-h-[52px] w-full resize-y rounded-md border border-border-strong bg-input px-2.5 py-1.5 text-[13px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50 focus-visible:outline-none"
+            class="min-h-[52px] w-full resize-y rounded-sm border border-line-strong surface-card px-2.5 py-1.5 text-base text-fg outline-none placeholder:text-faint focus-visible:border-fg focus-visible:outline-none"
             style="field-sizing: content"
             disabled={sending}
             data-card-note
@@ -584,13 +570,13 @@
       {/if}
 
       {#if entry.error}
-        <p class="text-[12.5px] text-state-error select-text" role="alert">
+        <p class="text-label text-error select-text" role="alert">
           {t('card.error', { message: entry.error.message })}
         </p>
       {/if}
 
       {#if groups.hidden > 0 && !unanswerable && !readOnly}
-        <p class="text-[12px] leading-4 text-muted-foreground" data-rules-off>{t('policy.card.rulesOff')}</p>
+        <p class="text-caption leading-4 text-muted" data-rules-off>{t('policy.card.rulesOff')}</p>
       {/if}
 
       <!-- The main actions first (ux-audit P0-4): Allow once and Deny, then the remembered ones. -->
@@ -612,7 +598,7 @@
         {/if}
         <span class="flex-1"></span>
         {#if sending}<LoaderCircle
-            class="size-4 animate-spin text-muted-foreground"
+            class="size-4 animate-spin text-muted"
             aria-label={t('card.sending')}
           />{/if}
       </div>
@@ -627,15 +613,15 @@
               <button
                 type="button"
                 disabled={!answerable || sending}
-                class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-strong px-3 py-1 text-left text-[12.5px] text-foreground transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+                class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm border border-line-strong px-3 py-1 text-left text-label text-fg transition-colors hover:bg-hover disabled:opacity-40"
                 onclick={() => chooseAlways(view)}
               >
                 <span class="flex min-w-0 flex-1 flex-col select-text [overflow-wrap:anywhere]">
                   <span><VisibleText text={alwaysLabel(view, chosen)} /></span>
                   {#if folders}
-                    <span class="text-[11.5px] leading-4 text-muted-foreground" data-folder-suggestion>
+                    <span class="text-caption leading-4 text-muted" data-folder-suggestion>
                       {t('card.folder.add')}
-                      <code class="font-mono text-body"><VisibleText text={folders.join(', ')} /></code>
+                      <code class="font-mono text-nav"><VisibleText text={folders.join(', ')} /></code>
                     </span>
                   {/if}
                 </span>
@@ -652,10 +638,10 @@
                         type="button"
                         {...props}
                         class={cn(
-                          'flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover disabled:opacity-40',
+                          'flex shrink-0 items-center gap-1.5 rounded-sm border px-2.5 text-caption transition-colors hover:bg-hover aria-expanded:bg-hover disabled:opacity-40',
                           chosenView.shared
-                            ? 'border-state-attention/40 text-state-attention'
-                            : 'border-border-strong text-muted-foreground hover:text-foreground',
+                            ? 'border-attention-fill/40 text-attention'
+                            : 'border-line-strong text-muted hover:text-fg',
                         )}
                         aria-label={t('card.scope.pickLabel', { scope: scopeName(chosenView) })}
                         data-scope-picker
@@ -679,21 +665,21 @@
                             if (confirming === view.option.id) confirming = null;
                           }}
                         >
-                          {#if s.shared}<Users class="mt-0.5 text-state-attention" />{/if}
+                          {#if s.shared}<Users class="mt-0.5 text-attention" />{/if}
                           <span class="flex min-w-0 flex-1 flex-col">
                             <span class="flex items-center gap-2">
-                              <span class={cn(s.shared && 'text-state-attention')}>
+                              <span class={cn(s.shared && 'text-attention')}>
                                 {s.label ? t(SCOPE_LABELS[s.raw] ?? s.label) : s.raw}
                               </span>
                               {#if s.raw === view.scope?.raw}
-                                <span class="text-[10.5px] text-faint">{t('card.scope.suggested')}</span>
+                                <span class="text-caption text-faint">{t('card.scope.suggested')}</span>
                               {/if}
                             </span>
-                            <span class="text-[11.5px] leading-4 text-muted-foreground">
+                            <span class="text-caption leading-4 text-muted">
                               {scopeWhere(s.raw)}
                             </span>
                           </span>
-                          {#if s.raw === chosen}<Check class="mt-0.5 text-foreground" />{/if}
+                          {#if s.raw === chosen}<Check class="mt-0.5 text-fg" />{/if}
                         </DropdownMenu.Item>
                       {/each}
                     </DropdownMenu.Group>
@@ -703,12 +689,12 @@
             </div>
             {#if confirming === view.option.id}
               <div
-                class="flex flex-wrap items-center gap-2 rounded-md border border-state-attention/35 bg-state-attention/[0.06] px-3 py-2"
+                class="flex flex-wrap items-center gap-2 rounded-sm border border-attention-fill/35 bg-attention-fill/[0.06] px-3 py-2"
                 role="alert"
                 data-scope-confirm
               >
-                <Users class="size-3.5 shrink-0 text-state-attention" />
-                <p class="min-w-0 flex-1 text-[12.5px] leading-[18px] text-body">{t('card.scope.confirm')}</p>
+                <Users class="size-3.5 shrink-0 text-attention" />
+                <p class="min-w-0 flex-1 text-label leading-[18px] text-nav">{t('card.scope.confirm')}</p>
                 <Button size="sm" disabled={!answerable || sending} onclick={() => chooseAlways(view)}>
                   {t('card.scope.confirmYes')}
                 </Button>
@@ -724,11 +710,11 @@
       {#if kind === 'permission' && !unanswerable}
         <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. W3-07:
              the chat's rules for this tool, read-only. -->
-        <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+        <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption">
           {#if noteOption && !draft.reasonOpen}
             <button
               type="button"
-              class="text-muted-foreground hover:text-foreground disabled:opacity-40"
+              class="text-muted hover:text-fg disabled:opacity-40"
               disabled={!answerable || sending}
               onclick={() => (draft.reasonOpen = true)}
               data-card-deny-note
@@ -739,7 +725,7 @@
           {#if canStop && denyOption}
             <button
               type="button"
-              class="text-muted-foreground hover:text-state-error disabled:opacity-40"
+              class="text-muted hover:text-error disabled:opacity-40"
               disabled={!answerable || sending}
               title={t('card.denyStop.title')}
               onclick={() => denyOption && void choose(denyOption, null, true)}
@@ -751,9 +737,9 @@
           <span class="flex-1"></span>
           <button
             type="button"
-            class="text-muted-foreground hover:text-foreground"
+            class="text-muted hover:text-fg"
             title={t('card.viewRules.title', { tool: perm.tool })}
-            onclick={() => permissions.openFor(request.sessionId, perm.tool)}
+            onclick={() => permissions.openFor(perm.tool)}
             data-card-view-rules
           >
             {t('card.viewRules')}

@@ -22,7 +22,7 @@
   import { rowState } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { app, layout, sessions, ui } from '$lib/stores';
+  import { app, sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import StateIcon from '../StateIcon.svelte';
@@ -80,11 +80,7 @@
 
   /** The chat on its Activity tab: the click on a chat's line (a view change). */
   function showChat(chat: SessionListItem): void {
-    layout.use(chat.session.projectId);
-    ui.openChat(chat.session.id, chat.session.projectId);
-    ui.panelTab = 'activity';
-    ui.panelOpen = true;
-    if (layout.panel.chatFolded) layout.patchPanel({ chatFolded: false });
+    ui.openAgents(chat.session.id);
     onclose?.();
   }
 
@@ -105,8 +101,8 @@
 </script>
 
 <div class="flex items-baseline justify-between gap-2 px-3.5 pt-3 pb-1.5">
-  <h2 class="text-[13px] font-semibold text-foreground">{t('activity.running.title')}</h2>
-  <span class="text-[12px] text-muted-foreground tabular-nums" data-running-summary>{summary}</span>
+  <h2 class="text-base font-semibold text-fg">{t('activity.running.title')}</h2>
+  <span class="text-caption text-muted tabular-nums" data-running-summary>{summary}</span>
 </div>
 <div class="max-h-96 overflow-y-auto px-1 pb-1">
   {#each entries as entry (entry.chat.session.id)}
@@ -121,15 +117,15 @@
     >
       <button
         type="button"
-        class="flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-hover"
+        class="flex w-full min-w-0 items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
         aria-label={t('activity.running.openChat', { title })}
         title={t('activity.running.openChat', { title })}
         data-running-open
         onclick={() => showChat(entry.chat)}
       >
         <StateIcon state={chatState} background={showsBackground(chatState, entry.background)} />
-        <span class="min-w-0 flex-1 truncate text-[12.5px] text-foreground">{title}</span>
-        <span class="max-w-[40%] shrink-0 truncate text-[11.5px] text-faint">
+        <span class="min-w-0 flex-1 truncate text-label text-fg">{title}</span>
+        <span class="max-w-[40%] shrink-0 truncate text-caption text-faint">
           {app.project(entry.chat.session.projectId)?.name ?? ''}
         </span>
       </button>
@@ -144,40 +140,37 @@
           {@const confirming = canStop && activity.rowConfirm === task.taskId}
           <li data-running-task={task.taskId} data-kind={task.kind} data-level={row.node.level}>
             <div
-              class="flex h-7 min-w-0 items-center gap-1.5 pr-1 text-[12px]"
+              class="flex h-7 min-w-0 items-center gap-1.5 pr-1 text-caption"
               style:padding-left="{30 + row.node.level * 12}px"
             >
-              <Icon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Icon class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
               <span
                 class="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
                 title={full}
               >
-                <span class="shrink-0 text-body">{name.kind}</span>
-                {#if name.type}<span class="shrink-0 text-muted-foreground">{name.type}</span>{/if}
+                <span class="shrink-0 text-nav">{name.kind}</span>
+                {#if name.type}<span class="shrink-0 text-muted">{name.type}</span>{/if}
                 <span
-                  class={cn(
-                    'min-w-0 truncate text-muted-foreground',
-                    task.kind === 'shell' && 'font-mono text-[11.5px]',
-                  )}
+                  class={cn('min-w-0 truncate text-muted', task.kind === 'shell' && 'font-mono text-caption')}
                 >
                   {name.title}
                 </span>
               </span>
               {#if stopping}
-                <span class="shrink-0 text-[11px] text-muted-foreground" data-running-stopping>
+                <span class="shrink-0 text-caption text-muted" data-running-stopping>
                   {t('activity.row.stopping')}
                 </span>
               {:else if row.known}
                 {@const elapsed = taskFacts(task, now).elapsedMs}
                 {#if elapsed >= 1000}
-                  <span class="shrink-0 text-[11px] text-faint tabular-nums">{formatElapsed(elapsed)}</span>
+                  <span class="shrink-0 text-caption text-faint tabular-nums">{formatElapsed(elapsed)}</span>
                 {/if}
               {/if}
               {#if row.known && task.toolUseId}
                 {@const key = task.toolUseId}
                 <button
                   type="button"
-                  class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover hover:text-foreground"
+                  class="grid size-5 shrink-0 place-items-center rounded-xs text-muted hover:bg-hover hover:text-fg"
                   aria-label={t('activity.row.showInChat')}
                   title={t('activity.row.showInChat')}
                   data-running-show
@@ -189,7 +182,7 @@
               {#if canStop}
                 <button
                   type="button"
-                  class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-40"
+                  class="grid size-5 shrink-0 place-items-center rounded-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
                   aria-label={t('activity.row.stop.hint', { name: full })}
                   title={stopping ? t('activity.row.stopping') : t('activity.row.stop.hint', { name: full })}
                   disabled={stopping}
@@ -202,16 +195,16 @@
             </div>
             {#if confirming}
               <div
-                class="mx-1 mb-1.5 ml-[30px] rounded-md border border-state-error/35 bg-card px-2.5 py-2"
+                class="mx-1 mb-1.5 ml-[30px] rounded-sm border border-error/35 surface-card px-2.5 py-2"
                 role="alertdialog"
                 aria-label={t('activity.row.stop.hint', { name: full })}
                 data-running-confirm
               >
-                <p class="text-[12px] leading-4 text-body">
+                <p class="text-caption leading-4 text-nav">
                   {t(CONFIRM[task.kind] ?? 'activity.row.confirm.agent')}
                 </p>
                 {#if row.node.descendants > 0}
-                  <p class="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">
+                  <p class="mt-0.5 text-caption leading-4 text-muted">
                     {row.node.descendants === 1
                       ? t('activity.row.confirm.children.one')
                       : t('activity.row.confirm.children', { count: row.node.descendants })}
@@ -220,14 +213,14 @@
                 <div class="mt-2 flex justify-end gap-1.5">
                   <button
                     type="button"
-                    class="h-6 rounded-md px-2 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+                    class="h-6 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
                     onclick={() => sessions.activity.cancelRowStop(session)}
                   >
                     {t('activity.row.confirm.cancel')}
                   </button>
                   <button
                     type="button"
-                    class="flex h-6 items-center gap-1 rounded-md bg-destructive px-2 text-[11.5px] text-white hover:opacity-90"
+                    class="flex h-6 items-center gap-1 rounded-sm border border-line-strong px-2 text-caption text-error hover:bg-error/10"
                     data-running-confirm-stop
                     onclick={() => stop(session, row, true)}
                   >
@@ -241,12 +234,12 @@
         {#each activity.schedule as job (job.id)}
           {@const next = jobNext(job)}
           <li
-            class="flex h-7 min-w-0 items-center gap-1.5 pr-2 pl-[30px] text-[12px]"
+            class="flex h-7 min-w-0 items-center gap-1.5 pr-2 pl-[30px] text-caption"
             data-running-job={job.id}
           >
-            <SCHEDULE_ICON class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span class="min-w-0 truncate text-body">{jobName(job)}</span>
-            {#if next}<span class="shrink-0 text-[11px] text-faint tabular-nums">{next}</span>{/if}
+            <SCHEDULE_ICON class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <span class="min-w-0 truncate text-nav">{jobName(job)}</span>
+            {#if next}<span class="shrink-0 text-caption text-faint tabular-nums">{next}</span>{/if}
           </li>
         {/each}
       </ul>

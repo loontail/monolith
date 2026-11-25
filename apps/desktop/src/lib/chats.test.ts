@@ -5,14 +5,10 @@ import {
   chatState,
   composerProject,
   defaultProfile,
-  inkOn,
-  initials,
+  LISTED_CHATS,
+  listedChats,
   projectChatCount,
   rowState,
-  safeColor,
-  visibleChats,
-  VISIBLE_CHATS,
-  waitingProjects,
 } from './chats';
 import { viewFromProfile } from './accounts/model';
 import type { ProfileView } from './runtime/types';
@@ -36,12 +32,33 @@ describe('chatsByProject', () => {
     expect(chatsByProject([]).size).toBe(0);
   });
 
-  it('shows five chats, then the rest on request', () => {
-    const many = Array.from({ length: 8 }, (_, i) => i);
-    expect(VISIBLE_CHATS).toBe(5);
-    expect(visibleChats(many, false)).toEqual({ shown: [0, 1, 2, 3, 4], hidden: 3 });
-    expect(visibleChats(many, true)).toEqual({ shown: many, hidden: 0 });
-    expect(visibleChats([1, 2], false)).toEqual({ shown: [1, 2], hidden: 0 });
+  it('lists the five most recent chats, and every one that waits, works or is open', () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      chat(`c${i}`, 'p', { status: { state: 'idle' } }, 100 - i),
+    );
+    const waiting = chat('old-wait', 'p', { status: { state: 'blocked', kind: 'permission' } }, 2);
+    const working = chat('old-work', 'p', { status: { state: 'working' } }, 1);
+    const chats = [...many, waiting, working];
+    const marks = (c: (typeof chats)[number]) =>
+      c === waiting ? ('needsYou' as const) : c === working ? ('working' as const) : null;
+    expect(LISTED_CHATS).toBe(5);
+    const listed = listedChats(chats, { all: false, openId: 'c8', marks });
+    expect(listed.shown.map((c) => c.session.id)).toEqual([
+      'c0',
+      'c1',
+      'c2',
+      'c3',
+      'c4',
+      'c8',
+      'old-wait',
+      'old-work',
+    ]);
+    expect(listed.hidden).toBe(6);
+    // A new result or a failure is no reason to list an old chat.
+    const failed = listedChats(chats, { all: false, openId: null, marks: () => 'failed' });
+    expect(failed).toEqual({ shown: chats.slice(0, 5), hidden: 9 });
+    expect(listedChats(chats, { all: true, openId: null, marks })).toEqual({ shown: chats, hidden: 0 });
+    expect(listedChats(many.slice(0, 2), { all: false, openId: null, marks }).hidden).toBe(0);
   });
 
   it('counts the inbox, background and archived chats', () => {
@@ -91,38 +108,9 @@ describe('chatState', () => {
     expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
   });
-
-  it('lists the projects with a waiting chat', () => {
-    const items = [
-      chat('a', 'p1', { status: { state: 'blocked', kind: 'question' } }),
-      chat('b', 'p2', {}, 0, { openInteractions: 2 }),
-      chat('c', 'p3', { status: { state: 'blocked', kind: 'question' }, archived: true }),
-      chat('d', 'p4', { status: { state: 'working' } }),
-    ];
-    expect([...waitingProjects(items)].sort()).toEqual(['p1', 'p2']);
-    expect(waitingProjects([]).size).toBe(0);
-  });
 });
 
 describe('profiles', () => {
-  it('derives initials for avatars', () => {
-    expect(initials('Work')).toBe('W');
-    expect(initials('home lab')).toBe('HL');
-    expect(initials('  side-project  x ')).toBe('SP');
-    expect(initials('Серёжа')).toBe('С');
-    expect(initials('   ')).toBe('?');
-  });
-
-  it('only lets #rrggbb colours through and picks readable ink', () => {
-    expect(safeColor('#4F9FD5')).toBe('#4F9FD5');
-    expect(safeColor('red; background: url(https://x)')).toBe('var(--faint)');
-    expect(safeColor('url(x)', '#000000')).toBe('#000000');
-    expect(inkOn('#ffffff')).toBe('#0a0a0a');
-    expect(inkOn('#f5a524')).toBe('#0a0a0a');
-    expect(inkOn('#1f2937')).toBe('#fafafa');
-    expect(inkOn('nope')).toBe('#fafafa');
-  });
-
   it('starts new chats with the saved account unless it was removed (T4)', () => {
     const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
       ...viewFromProfile(profile(id, id)),

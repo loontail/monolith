@@ -3,7 +3,6 @@
 
 import type { TrustApplies, TrustItem, TrustStatus } from '$lib/runtime/types';
 import { fail, ok, wait, type MockArea } from './registry';
-import { PROJECTS } from './sidebar';
 import type { MockWorld } from './world';
 
 const TRUST_FLAGS = [
@@ -148,7 +147,7 @@ function trustStatus(
     changed: (world.flags.has('trust-changed') || world.flags.has('trust-updated')) && !trusted,
     gateUpdated: world.flags.has('trust-updated') && !trusted,
     blocking,
-    folder: world.folders.get(key) ?? PROJECTS.find((p) => p.id === projectId)?.path ?? null,
+    folder: world.folders.get(key) ?? world.project(projectId)?.path ?? null,
     items,
   };
 }
@@ -164,7 +163,7 @@ export const trust: MockArea = {
     'trust-mods': 'a send in a chat whose resume loads session mods',
   },
   init: (world) => {
-    if (!TRUST_FLAGS.some((f) => world.flags.has(f))) for (const p of PROJECTS) world.trusted.add(p.id);
+    if (!TRUST_FLAGS.some((f) => world.flags.has(f))) for (const p of world.projects) world.trusted.add(p.id);
   },
   gate: (world, projectId) =>
     world.trusted.has(projectId) ? null : fail('trustRequired', 'The folder is not trusted yet.'),

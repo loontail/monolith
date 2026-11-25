@@ -200,7 +200,7 @@
     // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
     // must not stop a hidden chat).
     if (!visible) return;
-    if (!live?.working || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || sessions.trust) return;
+    if (!live?.working || ui.search.open || ui.settings.open || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
     if (
@@ -232,10 +232,10 @@
       >
         {#snippet row(r)}
           {#if r.kind === 'queued'}
-            <div style:padding-top="{spacePx(r.space)}px" class="opacity-75" data-queued>
+            <div style:padding-top="{spacePx(r.space)}px" data-queued>
               {#if r.first}
                 <p
-                  class="mb-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-faint"
+                  class="mb-1.5 flex items-center justify-end gap-1.5 text-caption text-faint"
                   title={t('chat.queuedHint')}
                 >
                   <Clock class="size-3" />{t('chat.queued')}
@@ -283,15 +283,15 @@
     {#if live}
       <div class="relative mx-auto w-full max-w-[820px] shrink-0 px-6 pb-4 @max-[560px]/chat:px-4">
         <div
-          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-background to-transparent"
+          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-ground to-transparent"
           aria-hidden="true"
         ></div>
         <!-- At the column's edge, not over the text in its middle (ux-audit P2-10). -->
-        <div class="absolute -top-12 right-6 z-10 flex items-center gap-2 @max-[560px]/chat:right-4">
+        <div class="absolute -top-12 right-6 z-sticky flex items-center gap-2 @max-[560px]/chat:right-4">
           {#if waiting.length > 0 && !atEnd}
             <button
               type="button"
-              class="flex h-8 items-center gap-1.5 rounded-full border border-state-attention/40 bg-popover px-3 text-[12.5px] text-state-attention shadow-popover transition-colors hover:bg-hover"
+              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention transition-colors hover:bg-hover"
               onclick={jumpToCard}
             >
               <CircleAlert class="size-3.5" />
@@ -301,7 +301,7 @@
           {#if !atEnd}
             <button
               type="button"
-              class="grid size-8 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-popover transition-colors hover:text-foreground"
+              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
               aria-label={t('chat.jumpToLatest')}
               title={t('chat.jumpToLatest')}
               onclick={() => list?.scrollToBottom()}
@@ -318,16 +318,16 @@
 
         {#if live.actionError}
           <div
-            class="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-[12.5px] text-body"
+            class="mb-2 flex items-center gap-2.5 rounded-md border border-line surface-card px-3 py-2 text-label text-nav"
             role="alert"
           >
-            <CircleAlert class="size-3.5 shrink-0 text-state-error" />
+            <CircleAlert class="size-3.5 shrink-0 text-error" />
             <span class="min-w-0 flex-1 select-text">
               {t('chat.actionError', { message: live.actionError.message })}
             </span>
             <button
               type="button"
-              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
               aria-label={t('common.dismiss')}
               onclick={() => sessions.dismissActionError(id)}
             >
@@ -343,13 +343,13 @@
         {#if readOnly}
           <!-- A chat from the terminal days: readable, but it cannot continue as a chat. -->
           <div
-            class="flex items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3.5"
+            class="flex items-center gap-3.5 rounded-xl border border-line surface-card px-4 py-3.5"
             data-read-only
           >
-            <SquareTerminal class="size-[18px] shrink-0 text-muted-foreground" />
+            <SquareTerminal class="size-[18px] shrink-0 text-muted" />
             <div class="min-w-0 flex-1">
-              <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.readOnly.title')}</p>
-              <p class="text-[12.5px] leading-5 text-muted-foreground">{t('chat.readOnly.body')}</p>
+              <p class="text-base leading-5 font-medium text-fg">{t('chat.readOnly.title')}</p>
+              <p class="text-label leading-5 text-muted">{t('chat.readOnly.body')}</p>
             </div>
             <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
               <SquarePen />{t('sidebar.newChat')}

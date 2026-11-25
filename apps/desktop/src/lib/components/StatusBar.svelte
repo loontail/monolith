@@ -20,7 +20,7 @@
 <footer
   data-status-bar
   aria-label={t('attention.bar.label')}
-  class="flex h-[var(--statusbar-h)] shrink-0 items-center gap-2 border-t border-border bg-background px-1.5 text-[11.5px] leading-none text-muted-foreground select-none"
+  class="flex h-5.5 shrink-0 items-center gap-2 border-t border-line surface-ground px-1.5 text-caption leading-none text-muted select-none"
 >
   <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
     {#each start as item (item.id)}

@@ -95,10 +95,7 @@
   }
 </script>
 
-<div
-  class="flex h-8 shrink-0 items-center gap-0.5 border-b border-border px-1.5 text-[12px]"
-  data-browser-bar
->
+<div class="flex h-8 shrink-0 items-center gap-0.5 border-b border-line px-1.5 text-caption" data-browser-bar>
   <IconButton
     label={t('browser.bar.back')}
     size="icon-xs"
@@ -139,22 +136,19 @@
   {/if}
 
   <form
-    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-input px-2 ring-1 ring-border focus-within:ring-border-strong"
+    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm surface-card px-2 ring-1 ring-line focus-within:ring-line-strong"
     onsubmit={submit}
     data-browser-connection={connection}
   >
     {#if mark}
       {@const Icon = mark.icon}
       <span
-        class={cn(
-          'flex shrink-0 items-center gap-1 text-faint',
-          connection === 'plain' && 'text-state-attention',
-        )}
+        class={cn('flex shrink-0 items-center gap-1 text-faint', connection === 'plain' && 'text-attention')}
         title={info?.error === 'certificate' ? t('browser.bar.certificate') : t(mark.label)}
       >
         <Icon class="size-3" />
         {#if connection === 'plain' && info?.error !== 'certificate'}
-          <span class="text-[11px]">{t('browser.bar.plainMark')}</span>
+          <span class="text-caption">{t('browser.bar.plainMark')}</span>
         {/if}
       </span>
     {:else}
@@ -166,7 +160,7 @@
         value={draft ?? shown}
         oninput={(e) => (draft = e.currentTarget.value)}
         class={cn(
-          'h-5 w-full min-w-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint',
+          'h-5 w-full min-w-0 bg-transparent text-caption text-fg outline-none placeholder:text-faint',
           siteShown && 'text-transparent',
         )}
         placeholder={t('browser.bar.placeholder')}
@@ -184,11 +178,11 @@
       {#if siteShown}
         <!-- The site stands out from the rest of the address. -->
         <span
-          class="pointer-events-none absolute inset-0 truncate text-[12px] leading-5 text-faint"
+          class="pointer-events-none absolute inset-0 truncate text-caption leading-5 text-faint"
           aria-hidden="true"
           data-browser-shown-address
         >
-          {parts.before}<span class="text-foreground">{parts.host}</span>{parts.after}
+          {parts.before}<span class="text-fg">{parts.host}</span>{parts.after}
         </span>
       {/if}
     </span>
@@ -206,27 +200,27 @@
   {#if blocked > 0}
     <Popover.Root>
       <Popover.Trigger
-        class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
         data-browser-blocked={blocked}
       >
         <Ban class="size-3" />
         {blocked === 1 ? t('browser.blocked.one') : t('browser.blocked.count', { count: blocked })}
       </Popover.Trigger>
       <Popover.Content align="end" class="w-80 p-3">
-        <p class="mb-2 text-[12px] font-medium text-foreground">{t('browser.blocked.title')}</p>
-        <ul class="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-[12px]">
+        <p class="mb-2 text-caption font-medium text-fg">{t('browser.blocked.title')}</p>
+        <ul class="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-caption">
           {#each page.blocked as b (`${b.what}|${b.reason}|${b.host}`)}
             <li class="flex flex-col">
-              <span class="flex items-baseline gap-1.5 text-body">
+              <span class="flex items-baseline gap-1.5 text-nav">
                 <span>{t(REFUSED_LABEL[b.what])}</span>
-                {#if b.host}<span class="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">
+                {#if b.host}<span class="min-w-0 truncate font-mono text-caption text-muted">
                     {b.host}
                   </span>{/if}
                 {#if b.count > 1}<span class="text-faint">
                     {t('browser.blocked.times', { count: b.count })}
                   </span>{/if}
               </span>
-              {#if b.reason}<span class="text-[11.5px] text-faint">{t(REASON_LABEL[b.reason])}</span>{/if}
+              {#if b.reason}<span class="text-caption text-faint">{t(REASON_LABEL[b.reason])}</span>{/if}
             </li>
           {/each}
         </ul>
@@ -245,7 +239,7 @@
         <button
           type="button"
           {...props}
-          class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
           aria-label={t('browser.bar.more')}
           data-browser-menu
         >

@@ -7,20 +7,18 @@
   let {
     text = '',
     blocks,
-    compact = false,
     streaming = false,
     class: className,
   }: {
     text?: string;
     blocks?: Block[];
-    compact?: boolean;
     streaming?: boolean;
     class?: string;
   } = $props();
   let nodes = $derived(blocks ?? parseMarkdown(text));
 </script>
 
-<div class={['md select-text', compact && 'md-compact', className]}>
+<div class={['md select-text', className]}>
   {#if streaming && nodes.length === 0}
     <p><span class="md-caret" aria-hidden="true"></span></p>
   {:else}

@@ -6,7 +6,7 @@
   import { onMount } from 'svelte';
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import type { ViewerProps } from './types';
@@ -94,7 +94,7 @@
   {#if installed}
     <button
       type="button"
-      class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-[12.5px] text-body hover:bg-hover disabled:opacity-60"
+      class="flex h-7 items-center gap-1.5 rounded-sm border border-line px-2.5 text-label text-nav hover:bg-hover disabled:opacity-60"
       disabled={working}
       title={t('preview.office.hint')}
       data-office-convert
@@ -103,7 +103,7 @@
       <FileType class="size-3.5" />{working ? t('preview.office.working') : t('preview.office.show')}
     </button>
   {:else if installed === false}
-    <span class="text-[12px] text-faint">{t('preview.office.notInstalled')}</span>
+    <span class="text-caption text-faint">{t('preview.office.notInstalled')}</span>
   {/if}
-  {#if error}<span class="text-[12px] text-state-attention" role="status">{words(error)}</span>{/if}
+  {#if error}<span class="text-caption text-attention" role="status">{words(error)}</span>{/if}
 </div>

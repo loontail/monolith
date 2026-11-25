@@ -90,7 +90,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
   - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).
   - `accounts/FolderRules.svelte` is the rules editor: folder, account (removed ones marked), warn, remove, and Save with inline problems.
-- **Colours (T8):** the swatches `#e0a94a`, `#4fb39c` and `#e07a55` are replaced by `#c26fd6`, `#3fb6b6` and `#7c86e8`. Every chromatic swatch stays at least 30° from the needs-you, done and error hues (test). Stored profile colours are not changed.
+- **Colours (T8):** the swatches `#e0a94a`, `#4fb39c` and `#e07a55` are replaced by `#c26fd6`, `#3fb6b6` and `#7c86e8`. Every chromatic swatch stays at least 30° from the needs-you, done and error hues (test). Stored profile colours are not changed. Since DS-1 the swatches are `lib/identity.ts` `ACCOUNT_COLORS` (white letters at 4.5:1, at least 20° from the state hues of both themes); a colour stored before shows as its new one (`identityColor`), the database keeps what it has.
 - **`chatIdentityChanged`:** the refusal names the chat's own account: "This chat started under another sign-in of <account>". It still has no action.
 
 ## Dev mocks

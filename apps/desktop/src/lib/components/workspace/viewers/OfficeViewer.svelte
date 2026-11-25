@@ -3,7 +3,7 @@
   // LibreOffice shows their pages on a click, or their own app opens them.
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import OfficePages from './OfficePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
@@ -15,7 +15,7 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-office-viewer>
-  <div class={['flex min-h-9 shrink-0 items-center gap-3 border-b border-border px-4 py-1', pdf && 'hidden']}>
+  <div class={['flex min-h-9 shrink-0 items-center gap-3 border-b border-line px-4 py-1', pdf && 'hidden']}>
     <OfficePages {props} onpages={(p) => (pdf = p)} />
   </div>
   <div class="min-h-0 flex-1">

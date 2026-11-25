@@ -54,7 +54,7 @@
     <span class="flex min-w-0 flex-col">
       <span>{t(action.label)}</span>
       {#if action.hint}
-        <span class="text-[11.5px] leading-4 text-muted-foreground">{t(action.hint)}</span>
+        <span class="text-caption leading-4 text-muted">{t(action.hint)}</span>
       {/if}
     </span>
   </DropdownMenu.Item>

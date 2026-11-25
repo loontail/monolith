@@ -70,10 +70,10 @@
           aria-hidden="true"
         ></span>
       {/if}
-      <p class="text-[13px] leading-5 text-muted-foreground" role="status">{t(view.text)}</p>
+      <p class="text-base leading-5 text-muted" role="status">{t(view.text)}</p>
       {#if view.detail}
         <p
-          class="max-h-32 overflow-y-auto font-mono text-[11.5px] leading-5 break-words text-faint select-text"
+          class="max-h-32 overflow-y-auto font-mono text-caption leading-5 break-words text-faint select-text"
         >
           {view.detail}
         </p>
@@ -86,10 +86,10 @@
     </div>
   {:else}
     <div class="flex max-w-md flex-col items-center gap-1.5 text-center">
-      <p class="text-[13px] font-medium text-foreground">{t('browser.start.title')}</p>
-      <p class="text-[12.5px] leading-5 text-muted-foreground">{t('browser.start.body')}</p>
+      <p class="text-base font-medium text-fg">{t('browser.start.title')}</p>
+      <p class="text-label leading-5 text-muted">{t('browser.start.body')}</p>
       {#if browser.status?.managed.blockExternal}
-        <p class="text-[12px] text-state-attention">{t('browser.state.managed')}</p>
+        <p class="text-caption text-attention">{t('browser.state.managed')}</p>
       {/if}
     </div>
   {/if}

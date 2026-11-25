@@ -63,11 +63,9 @@
     {#if sessions}
       <ul class="flex max-h-56 flex-col gap-1 overflow-y-auto">
         {#each sessions as s (s.sessionId)}
-          <li
-            class="flex items-center gap-2 rounded-md border border-border bg-hover px-2.5 py-1.5 text-[12.5px]"
-          >
+          <li class="flex items-center gap-2 rounded-sm border border-line bg-hover px-2.5 py-1.5 text-label">
             <span class="min-w-0 flex-1 truncate">{s.title || t('quit.untitled')}</span>
-            <span class="shrink-0 text-muted-foreground">
+            <span class="shrink-0 text-muted">
               {t(PILL_LABEL[sessionPill({ status: s.status, running: true, exitCode: null })])}
             </span>
           </li>

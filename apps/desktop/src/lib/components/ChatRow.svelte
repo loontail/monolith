@@ -11,7 +11,6 @@
   import Archive from '@lucide/svelte/icons/archive';
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { showsBackground } from '$lib/activity/aggregates';
   import { rowState, type ChatState } from '$lib/chats';
@@ -36,7 +35,7 @@
     result: 'chat.state.result',
     idle: 'chat.state.idle',
   };
-  let selected = $derived(ui.chatId === item.session.id);
+  let selected = $derived(layout.chatOnScreen === item.session.id);
   let chatState = $derived(rowState(item, ui.unseen.has(item.session.id)));
   let background = $derived(showsBackground(chatState, sessions.activity.backgroundOf(item.session.id)));
   let name = $derived(
@@ -53,44 +52,31 @@
   let busy = $derived(chatActions.busy.has(item.session.id));
   let actions = $derived(menuOpen ? lifecycleActions(item, null, 'row', sessions.available, busy) : []);
   let title = $derived(item.session.title || t('lifecycle.delete.untitled'));
-
-  /** Keeps the chat as a tab of its own in its project's set (W3-13 phase B). */
-  function openInTab(): void {
-    layout.use(item.session.projectId);
-    layout.openChatTab(item.session.id);
-    ui.openChat(item.session.id, item.session.projectId);
-  }
 </script>
 
 <div
   class={cn(
-    'group/chat relative flex h-[30px] items-center rounded-md transition-colors duration-150 hover:bg-hover',
-    selected && 'bg-selected',
-    menuOpen && 'bg-hover',
+    'group/chat relative flex h-[30px] items-center rounded-sm transition-colors',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    menuOpen && !selected && 'bg-hover',
   )}
   data-chat-row-wrap={item.session.id}
 >
   <button
     type="button"
     class={cn(
-      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-md pr-2 pl-1.5 text-left text-[12.5px] text-muted-foreground transition-colors duration-150 group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-foreground',
-      selected && 'text-foreground',
+      'group relative flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-sm pr-2 pl-1.5 text-left text-label text-muted transition-colors group-focus-within/chat:pr-[60px] group-hover/chat:pr-[60px] group-hover/chat:text-fg',
+      selected && 'text-fg',
       menuOpen && 'pr-[60px]',
     )}
     aria-current={selected ? 'page' : undefined}
     aria-labelledby="{uid}-name {uid}-glyphs {uid}-trailing"
     data-chat-row={item.session.id}
     onclick={() => ui.openChat(item.session.id, item.session.projectId)}
-    onauxclick={(e) => {
-      if (e.button === 1) {
-        e.preventDefault();
-        openInTab();
-      }
-    }}
   >
     {#if selected}
       <span
-        class="absolute top-[7px] bottom-[7px] -left-[7.5px] w-[2px] rounded-full bg-foreground"
+        class="absolute top-[7px] bottom-[7px] -left-[7.5px] w-[2px] rounded-full bg-fg"
         aria-hidden="true"
       ></span>
     {/if}
@@ -115,7 +101,7 @@
   {#if sessions.available}
     <div
       class={cn(
-        'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/chat:opacity-100 group-hover/chat:opacity-100',
+        'absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/chat:opacity-100 group-hover/chat:opacity-100',
         menuOpen && 'opacity-100',
       )}
       data-chat-row-actions
@@ -137,10 +123,6 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="start" side="right" sideOffset={8} class="w-64">
-          <DropdownMenu.Item onSelect={openInTab}>
-            <SquareArrowOutUpRight />{t('layout.chatTab.openInTab')}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
           <LifecycleMenuItems {actions} onRun={(id) => chatActions.run(id, item.session.id)} />
         </DropdownMenu.Content>
       </DropdownMenu.Root>

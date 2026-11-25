@@ -38,8 +38,8 @@
         {/snippet}
       </Popover.Trigger>
       <Popover.Content side="top" align="end" class="w-80 p-3.5">
-        <p class="text-[13px] font-semibold text-foreground">{t('attention.cli.updatedTitle')}</p>
-        <p class="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">
+        <p class="text-base font-semibold text-fg">{t('attention.cli.updatedTitle')}</p>
+        <p class="mt-1.5 text-label leading-5 text-muted">
           {t('attention.cli.updatedBody', { version: notice.version, verified: notice.verified })}
         </p>
         <div class="mt-3 flex justify-end gap-2">

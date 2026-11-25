@@ -36,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, Interface, PCWSTR, w};
 
 use super::*;
-use crate::engine::{Chord, LoadError, Refused, SharedPolicy, WindowHandle};
+use crate::engine::{LoadError, Refused, SharedChords, SharedPolicy, WindowHandle};
 use crate::grant::GuardProof;
 use crate::local::{LocalFile, LocalFiles};
 use crate::policy::{BlockReason, ManagedBrowser, UrlPolicy};
@@ -335,7 +335,7 @@ impl Live {
             events: Arc::new(move |e| lock(&sink).push(e)),
             policy: SharedPolicy::new(policy),
             language: "en-US".into(),
-            chords: vec![CHORD],
+            chords: SharedChords::new([CHORD]),
             sites: sites.clone(),
             downloads,
         });
@@ -1555,6 +1555,19 @@ fn tabs_navigate_hide_and_stop() {
     press(0x74);
     live.wait("F5 reached the page", || (live.eval(other, "keys") == json!(["F9", "F5"])).then_some(()));
     assert_eq!(server.total(), hits);
+    // Other chords, while the tab runs: the new one is kept, the old one is the page's.
+    live.engine.set_chords(vec![Chord { key: 0x78, ..CHORD }]);
+    press(0x78);
+    live.wait("the new chord", || {
+        lock(&live.events)
+            .iter()
+            .any(|e| matches!(e, EngineEvent::Accelerator { tab, chord } if *tab == other && chord.key == 0x78))
+            .then_some(())
+    });
+    press(CHORD.key);
+    live.wait("the old chord reached the page", || {
+        (live.eval(other, "keys") == json!(["F9", "F5", "F6"])).then_some(())
+    });
 
     // At most MAX_TABS.
     let more: Vec<TabId> = (2..MAX_TABS).map(|_| live.open(Identity::Private, "about:blank").id).collect();

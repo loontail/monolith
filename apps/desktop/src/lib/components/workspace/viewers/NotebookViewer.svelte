@@ -11,7 +11,7 @@
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import type { NotebookPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { viewerStatus } from '$lib/viewers/files';
   import { appTheme } from '$lib/viewers/frames.svelte';
@@ -106,28 +106,28 @@
   <div class="flex h-full min-h-0 flex-col" data-notebook-viewer={nb ? 'ok' : 'loading'}>
     <div class="min-h-0 flex-1 overflow-auto">
       {#if !nb}
-        <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+        <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
       {:else if nb.cells.length === 0}
-        <p class="p-6 text-[13px] text-muted-foreground" role="status">{t('preview.notebook.empty')}</p>
+        <p class="p-6 text-base text-muted" role="status">{t('preview.notebook.empty')}</p>
       {:else}
         <div class="mx-auto max-w-[920px] px-6 py-5">
           {#each nb.cells.slice(0, limit) as cell, i (i)}
             <div class="mb-4 flex gap-3" data-notebook-cell={cell.kind}>
-              <span class="w-14 shrink-0 pt-1.5 text-right font-mono text-[11.5px] text-faint tabular-nums">
+              <span class="w-14 shrink-0 pt-1.5 text-right font-mono text-caption text-faint tabular-nums">
                 {#if cell.kind === 'code'}
                   {t('preview.notebook.in', { n: cell.executionCount ?? ' ' })}
                 {/if}
               </span>
               <div class="min-w-0 flex-1">
                 {#if cell.kind === 'markdown'}
-                  <div class="text-[14.5px] leading-[1.7]">
+                  <div class="text-base leading-[1.7]">
                     <Markdown text={cell.source} />
                     {#each cell.attachments as image (image.name)}
                       <img
                         src={`data:${image.mime};base64,${image.data}`}
                         alt={image.name}
                         title={image.name}
-                        class="my-2 max-w-full rounded"
+                        class="my-2 max-w-full rounded-xs"
                       />
                     {/each}
                   </div>
@@ -139,7 +139,7 @@
                   />
                 {:else}
                   <pre
-                    class="overflow-x-auto rounded-md border border-border px-3 py-2 font-mono text-[12.5px] text-muted-foreground select-text">{cell.source}</pre>
+                    class="overflow-x-auto rounded-sm border border-line px-3 py-2 font-mono text-code text-muted select-text">{cell.source}</pre>
                 {/if}
               </div>
             </div>
@@ -148,7 +148,7 @@
             <button
               bind:this={more}
               type="button"
-              class="my-4 text-[12.5px] text-muted-foreground hover:text-foreground"
+              class="my-4 text-label text-muted hover:text-fg"
               onclick={() => (limit += STEP)}
             >
               {t('preview.notebook.more')}
@@ -158,8 +158,8 @@
       {/if}
     </div>
     {#if html && frames}
-      <div class="flex h-[45%] min-h-32 shrink-0 flex-col border-t border-border" data-notebook-html-pane>
-        <div class="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-[12px] text-faint">
+      <div class="flex h-[45%] min-h-32 shrink-0 flex-col border-t border-line" data-notebook-html-pane>
+        <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-caption text-faint">
           <span class="flex-1 truncate">
             {html.count === null
               ? t('preview.notebook.htmlTitleNoCount')
@@ -167,14 +167,14 @@
           </span>
           <button
             type="button"
-            class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground"
+            class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
             aria-label={t('preview.notebook.htmlClose')}
             onclick={() => (html = null)}
           >
             <X class="size-3.5" />
           </button>
         </div>
-        <div class="min-h-0 flex-1 bg-white">
+        <div class="min-h-0 flex-1 bg-paper">
           <ViewerFrame
             page="html"
             {owner}
@@ -185,7 +185,7 @@
       </div>
     {/if}
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
     >
       {#if nb}
         <span>

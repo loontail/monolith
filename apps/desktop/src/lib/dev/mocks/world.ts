@@ -2,7 +2,7 @@
 // trusted folders, and one MockSession per chat that stores and plays events. What each part
 // of the app does lives in the area files (registry.ts); this file only joins them.
 
-import type { Api, Value } from '$lib/ipc/client';
+import type { Api, ProjectItem, Value } from '$lib/ipc/client';
 import { bindings } from '$lib/ipc/client';
 import { workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { EventKind } from '$lib/ipc/bindings';
@@ -10,6 +10,7 @@ import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type {
   ChatOptions,
   InteractionRequest,
+  PlanWindow,
   ProfileView,
   Result,
   SessionEvent,
@@ -172,9 +173,12 @@ export class MockSession {
 export class MockWorld {
   readonly flags: Set<string>;
   readonly now = Date.now();
+  projects: ProjectItem[] = [];
   views: ProfileView[] = [];
   chats: MockChat[] = [];
   readonly sessions = new Map<SessionId, MockSession>();
+  /** The plan windows each account reported last; an account without any has the demo's. */
+  readonly limits = new Map<string, PlanWindow[]>();
   /** Trusted folders, by project id or (a worktree's own folder) worktree id. */
   trusted = new Set<string>();
   /** Folders other than the projects' (worktrees), by the same key. */
@@ -187,7 +191,9 @@ export class MockWorld {
   ) {
     this.flags = flags;
     for (const area of areas) area.init?.(this);
-    if (!flags.has('empty')) for (const area of areas) area.seed?.(this);
+    if (flags.has('empty')) return;
+    if (flags.has('ref')) for (const area of areas) area.reference?.(this);
+    else for (const area of areas) area.seed?.(this);
   }
 
   /** A fresh number for new ids (accounts, chats, live messages). */
@@ -207,6 +213,10 @@ export class MockWorld {
 
   chat(id: string): MockChat {
     return this.chats.find((c) => c.id === id) as MockChat;
+  }
+
+  project(id: string): ProjectItem | undefined {
+    return this.projects.find((p) => p.id === id);
   }
 
   viewOf(profileId: string): ProfileView | undefined {

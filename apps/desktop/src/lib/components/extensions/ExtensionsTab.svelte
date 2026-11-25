@@ -28,7 +28,7 @@
   import { SKILL_STATES, type SkillState } from '$lib/chat/events';
   import { formatWhen } from '$lib/chat/usage';
   import PanelEmpty from '$lib/components/chat/panel/PanelEmpty.svelte';
-  import type { PanelTabProps } from '$lib/components/chat/panel/tabs';
+  import type { PanelTabProps } from '$lib/components/shell/panels/state.svelte';
   import {
     addedSince,
     agentRows,
@@ -53,7 +53,7 @@
   } from '$lib/extensions/model';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { ReloadWhat } from '$lib/runtime';
-  import { app, policy, sessions, ui } from '$lib/stores';
+  import { app, layout, policy, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChoiceDialogs from './ChoiceDialogs.svelte';
   import ChoiceSwitch from './ChoiceSwitch.svelte';
@@ -65,8 +65,8 @@
   let { session }: PanelTabProps = $props();
   const t = i18n.t;
 
-  // Mounted with the panel whatever tab shows: open only while it is the shown tab.
-  let open = $derived(ui.panelOpen && ui.panelTab === 'extensions' && !!session && ui.chatId === session.id);
+  // Mounted while its panel shows it: open only while that is the chat's own.
+  let open = $derived(layout.panelShown === 'context' && !!session && layout.chatId === session.id);
   const reads = trackMcpReads(() => ({ session, open }));
 
   let chat = $derived(session ? app.chat(session.id) : undefined);
@@ -152,7 +152,7 @@
 
 {#snippet group(title: string, aside: string | null, body: Snippet, data: string, tools?: Snippet)}
   <section class="mb-4" data-extensions-group={data}>
-    <h3 class="eyebrow mb-1 flex items-baseline gap-2 text-faint">
+    <h3 class="text-label mb-1 flex items-baseline gap-2 text-faint">
       {title}
       {#if aside}<span class="font-normal tracking-normal normal-case">{aside}</span>{/if}
       {#if tools}<span class="ml-auto flex items-center gap-1 font-normal tracking-normal normal-case">
@@ -167,8 +167,8 @@
   {@const Icon = icon}
   <p
     class={cn(
-      'mb-1.5 flex items-start gap-1.5 text-[11.5px] leading-4',
-      tone === 'policy' ? 'text-state-attention' : 'text-faint',
+      'mb-1.5 flex items-start gap-1.5 text-caption leading-4',
+      tone === 'policy' ? 'text-attention' : 'text-faint',
     )}
     data-extensions-note={tone}
   >
@@ -180,7 +180,7 @@
   {#if running}
     <button
       type="button"
-      class="flex h-5 items-center gap-1 rounded px-1 text-[11px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-50"
+      class="flex h-5 items-center gap-1 rounded-xs px-1 text-caption text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
       title={label}
       aria-label={label}
       disabled={part?.working !== null}
@@ -196,7 +196,7 @@
 
 {#snippet newMark(key: string)}
   {#if added.has(key)}<span
-      class="ml-1.5 rounded border border-state-attention/40 px-1 text-[10.5px] text-state-attention"
+      class="ml-1.5 rounded-xs border border-attention-fill/40 px-1 text-caption text-attention"
       title={t('extensions.new.title')}
       data-new
     >
@@ -213,14 +213,14 @@
     {/if}
     {#if part.pending && session.running}
       <div
-        class="mb-3 flex items-center gap-2 rounded-md border border-border bg-hover/40 px-2.5 py-1.5 text-[12px] text-body"
+        class="mb-3 flex items-center gap-2 rounded-sm border border-line bg-hover/40 px-2.5 py-1.5 text-caption text-nav"
         data-choices-pending
       >
-        <Info class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <Info class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
         <span class="min-w-0 flex-1">{t('extensions.choices.pending')}</span>
         <button
           type="button"
-          class="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11.5px] text-foreground hover:bg-hover"
+          class="shrink-0 rounded-sm border border-line px-2 py-0.5 text-caption text-fg hover:bg-hover"
           data-apply-now
           onclick={() => (part.restartAsk = true)}
         >
@@ -230,7 +230,7 @@
     {/if}
     {#if part.choiceError && !part.held && !part.restartAsk}
       <p
-        class="mb-2 flex items-start gap-1.5 text-[12px] leading-4 text-state-error"
+        class="mb-2 flex items-start gap-1.5 text-caption leading-4 text-error"
         role="alert"
         data-choice-error
       >
@@ -243,12 +243,12 @@
     {#snippet servers()}
       {#if marks.mcpRestricted}{@render note(t('extensions.policy.mcpRestricted'), Lock, 'policy')}{/if}
       {#if rows.length === 0}
-        <p class="text-[12.5px] text-muted-foreground">{t('extensions.servers.none')}</p>
+        <p class="text-label text-muted">{t('extensions.servers.none')}</p>
       {:else}
         {#if part && part.servers === null && session.running}
           {@render note(t('extensions.fromInit'), Info)}
         {/if}
-        <ul class="flex flex-col divide-y divide-border" data-servers>
+        <ul class="flex flex-col divide-y divide-line" data-servers>
           {#each rows as row (row.name)}
             <ServerRow
               {session}
@@ -262,10 +262,10 @@
         </ul>
       {/if}
       {#if connectors.length > 0 || choices.connectorsOff}
-        <div class="mt-2 flex items-start gap-2 text-[12.5px]" data-connectors-choice>
+        <div class="mt-2 flex items-start gap-2 text-label" data-connectors-choice>
           <div class="min-w-0 flex-1">
-            <p class="text-body">{t('extensions.connectors')}</p>
-            <p class="text-[11.5px] leading-4 text-faint">{t('extensions.connectors.hint')}</p>
+            <p class="text-nav">{t('extensions.connectors')}</p>
+            <p class="text-caption leading-4 text-faint">{t('extensions.connectors.hint')}</p>
           </div>
           <ChoiceSwitch
             on={!choices.connectorsOff}
@@ -295,12 +295,12 @@
         )}
       {/if}
       {#if plugins.length === 0}
-        <p class="text-[12.5px] text-muted-foreground">{t('extensions.plugins.none')}</p>
+        <p class="text-label text-muted">{t('extensions.plugins.none')}</p>
       {:else}
         <ul class="flex flex-col gap-1.5" data-plugins>
           {#each plugins as p (p.name)}
             <li
-              class="text-[12.5px]"
+              class="text-label"
               data-plugin={p.name}
               data-own={p.own ? '' : undefined}
               data-plugin-on={p.on ? '' : undefined}
@@ -309,27 +309,19 @@
                 <span
                   class={cn(
                     'min-w-0 flex-1 truncate',
-                    !p.loaded && p.errors.length > 0
-                      ? 'text-state-error'
-                      : p.on
-                        ? 'text-body'
-                        : 'text-muted-foreground',
+                    !p.loaded && p.errors.length > 0 ? 'text-error' : p.on ? 'text-nav' : 'text-muted',
                   )}
                   title={p.id ?? p.path ?? p.name}
                 >
                   {p.own ? t('extensions.plugin.bridge') : p.name}{@render newMark(`plugins:${p.name}`)}
                 </span>
-                {#if !p.loaded && p.errors.length > 0}<span class="shrink-0 text-[12px] text-state-error">
+                {#if !p.loaded && p.errors.length > 0}<span class="shrink-0 text-caption text-error">
                     {t('extensions.plugin.failed')}
-                  </span>{:else if p.chosen === false}<span
-                    class="shrink-0 text-[11.5px] text-muted-foreground"
-                  >
+                  </span>{:else if p.chosen === false}<span class="shrink-0 text-caption text-muted">
                     {t('extensions.offInChat')}
-                  </span>{:else if p.chosen === true}<span
-                    class="shrink-0 text-[11.5px] text-muted-foreground"
-                  >
+                  </span>{:else if p.chosen === true}<span class="shrink-0 text-caption text-muted">
                     {t('extensions.onInChat')}
-                  </span>{:else if !p.on && !p.own}<span class="shrink-0 text-[11.5px] text-faint">
+                  </span>{:else if !p.on && !p.own}<span class="shrink-0 text-caption text-faint">
                     {t('extensions.offInSettings')}
                   </span>{/if}
                 {#if p.switchable}
@@ -348,18 +340,18 @@
                 {/if}
               </div>
               {#if p.own}
-                <p class="text-[11.5px] leading-4 text-faint">{t('extensions.plugin.bridgeHint')}</p>
+                <p class="text-caption leading-4 text-faint">{t('extensions.plugin.bridgeHint')}</p>
               {:else if !p.switchable && !marks.extensionsReadOnly && part.installed !== null}
-                <p class="text-[11.5px] leading-4 text-faint">{t('extensions.choice.noId')}</p>
+                <p class="text-caption leading-4 text-faint">{t('extensions.choice.noId')}</p>
               {/if}
               {#if p.id && part.choices.plugins[p.id] === true && !part.installed?.some((i) => i.id === p.id) && part.installed !== null}
-                <p class="text-[11.5px] leading-4 text-state-attention">
+                <p class="text-caption leading-4 text-attention">
                   {t('extensions.choice.skipped', { name: p.name })}
                 </p>
               {/if}
               {#each p.errors as e, i (i)}
                 <p
-                  class="mt-0.5 flex items-start gap-1 text-[11.5px] leading-4 break-words text-state-error select-text"
+                  class="mt-0.5 flex items-start gap-1 text-caption leading-4 break-words text-error select-text"
                   data-plugin-error
                 >
                   <TriangleAlert class="mt-px size-3 shrink-0" aria-hidden="true" />{e.message ??
@@ -372,7 +364,7 @@
         </ul>
       {/if}
       {#if part.installed === null && !part.installedError && open}
-        <p class="mt-1 flex items-center gap-1.5 text-[11.5px] text-faint">
+        <p class="mt-1 flex items-center gap-1.5 text-caption text-faint">
           <LoaderCircle class="size-3 animate-spin" />{t('extensions.plugins.loading')}
         </p>
       {/if}
@@ -390,36 +382,31 @@
 
     {#snippet skillList()}
       {#if skills.length === 0}
-        <p class="text-[12.5px] text-muted-foreground">{t('extensions.skills.none')}</p>
+        <p class="text-label text-muted">{t('extensions.skills.none')}</p>
       {:else}
         {#each skills as g (g.source)}
-          <p class="mt-1 text-[11.5px] text-muted-foreground" data-skill-group={g.source}>
+          <p class="mt-1 text-caption text-muted" data-skill-group={g.source}>
             {t(SKILL_SOURCE[g.source])}
           </p>
           <ul class="flex flex-col">
             {#each g.skills as s (s.name)}
               {@const state = skillState(s.name, choices)}
               <li
-                class="flex items-center gap-3 py-0.5 text-[12.5px]"
+                class="flex items-center gap-3 py-0.5 text-label"
                 data-skill={s.name}
                 data-skill-state={state}
               >
-                <span
-                  class={cn(
-                    'min-w-0 flex-1 truncate',
-                    state === 'off' ? 'text-muted-foreground' : 'text-body',
-                  )}
-                >
+                <span class={cn('min-w-0 flex-1 truncate', state === 'off' ? 'text-muted' : 'text-nav')}>
                   {s.name}{#if (named.skills.get(s.name) ?? 0) > 0}<span class="ml-1.5 text-faint">
                       {t('extensions.used', { count: named.skills.get(s.name) ?? 0 })}
                     </span>{/if}{@render newMark(`skills:${s.name}`)}
                 </span>
-                {#if s.tokens !== null}<span class="font-mono text-muted-foreground tabular-nums">
+                {#if s.tokens !== null}<span class="font-mono text-muted tabular-nums">
                     {formatTokens(s.tokens)}
                   </span>{/if}
                 {#if skillSwitchable(s.name, marks)}
                   <select
-                    class="h-6 shrink-0 rounded-md border border-border bg-input px-1.5 text-[11.5px] text-foreground outline-none focus-visible:border-foreground/50 disabled:opacity-50"
+                    class="h-6 shrink-0 rounded-sm border border-line surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
                     aria-label={t('extensions.skill.state', { name: s.name })}
                     value={state}
                     disabled={busy(`skill:${s.name}`)}
@@ -437,12 +424,12 @@
           </ul>
         {/each}
         {#if hidden !== null}
-          <p class="mt-1 text-[11.5px] text-state-attention" data-skills-not-listed>
+          <p class="mt-1 text-caption text-attention" data-skills-not-listed>
             {t('extensions.skills.notListed', { count: hidden })}
           </p>
         {/if}
         {#if !marks.extensionsReadOnly && listedSkills.some((n) => n.includes(':'))}
-          <p class="mt-1 text-[11.5px] text-faint">{t('extensions.skills.pluginHint')}</p>
+          <p class="mt-1 text-caption text-faint">{t('extensions.skills.pluginHint')}</p>
         {/if}
       {/if}
     {/snippet}
@@ -462,23 +449,23 @@
         {@render note(t('extensions.agents.policy'), Lock, 'policy')}
       {/if}
       {#if agents.length === 0}
-        <p class="text-[12.5px] text-muted-foreground">{t('extensions.agents.none')}</p>
+        <p class="text-label text-muted">{t('extensions.agents.none')}</p>
       {:else}
         <ul class="flex flex-col">
           {#each agents as a (a.name)}
             <li
-              class="flex items-center gap-3 py-0.5 text-[12.5px]"
+              class="flex items-center gap-3 py-0.5 text-label"
               data-agent={a.name}
               data-agent-off={a.off ? '' : undefined}
             >
-              <span class={cn('min-w-0 flex-1 truncate', a.off ? 'text-muted-foreground' : 'text-body')}>
+              <span class={cn('min-w-0 flex-1 truncate', a.off ? 'text-muted' : 'text-nav')}>
                 {a.name}{#if (named.agents.get(a.name) ?? 0) > 0}<span class="ml-1.5 text-faint">
                     {t('extensions.used', { count: named.agents.get(a.name) ?? 0 })}
                   </span>{/if}{@render newMark(`agents:${a.name}`)}
               </span>
-              {#if a.off}<span class="shrink-0 text-[11.5px] text-muted-foreground">
+              {#if a.off}<span class="shrink-0 text-caption text-muted">
                   {t('extensions.offInChat')}
-                </span>{:else if a.model}<span class="text-[11.5px] text-muted-foreground">
+                </span>{:else if a.model}<span class="text-caption text-muted">
                   {a.model}
                 </span>{/if}
               {#if agentsSwitchable(marks)}
@@ -504,8 +491,8 @@
     )}
 
     {#snippet styleLine()}
-      <div class="flex items-center gap-2 text-[12.5px]" data-output-style>
-        <span class="min-w-0 flex-1 truncate text-body">
+      <div class="flex items-center gap-2 text-label" data-output-style>
+        <span class="min-w-0 flex-1 truncate text-nav">
           {!style || style === 'default' ? t('extensions.outputStyle.default') : style}
           {#if (catalog?.outputStyles.length ?? 0) > 1}
             <span class="ml-1.5 text-faint">
@@ -515,7 +502,7 @@
         </span>
         {#if styles.length > 0}
           <select
-            class="h-6 max-w-40 shrink-0 rounded-md border border-border bg-input px-1.5 text-[11.5px] text-foreground outline-none focus-visible:border-foreground/50 disabled:opacity-50"
+            class="h-6 max-w-40 shrink-0 rounded-sm border border-line surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg disabled:opacity-50"
             aria-label={t('extensions.outputStyle.pick')}
             value={choices.outputStyle ?? ''}
             disabled={busy('outputStyle')}
@@ -533,7 +520,7 @@
         {/if}
       </div>
       {#if choices.outputStyle !== null}
-        <p class="mt-0.5 text-[11.5px] leading-4 text-faint">{t('extensions.outputStyle.nextStart')}</p>
+        <p class="mt-0.5 text-caption leading-4 text-faint">{t('extensions.outputStyle.nextStart')}</p>
       {/if}
     {/snippet}
     {#snippet styleTools()}

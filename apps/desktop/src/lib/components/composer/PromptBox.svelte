@@ -362,8 +362,8 @@
 
   <div
     class={cn(
-      'relative rounded-[22px] border border-border bg-composer shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_32px_-12px_rgb(0_0_0/0.7)] transition-colors duration-150 focus-within:border-border-strong',
-      dragging && 'border-foreground/40',
+      'relative rounded-md border border-line-strong surface-card transition-colors focus-within:border-fg',
+      dragging && 'border-fg/40',
       disabled && 'opacity-60',
     )}
     role="group"
@@ -379,7 +379,7 @@
     <textarea
       bind:this={box}
       class={cn(
-        'block w-full resize-none bg-transparent px-[18px] text-[14.5px] leading-6 text-foreground outline-none placeholder:text-faint focus-visible:outline-none disabled:cursor-not-allowed',
+        'block w-full resize-none bg-transparent px-[18px] text-base leading-6 text-fg outline-none placeholder:text-faint focus-visible:outline-none disabled:cursor-not-allowed',
         large ? 'min-h-[84px] pt-4 pb-1' : 'min-h-[52px] pt-3.5 pb-1',
       )}
       style:max-height="{maxHeight}px"
@@ -419,7 +419,7 @@
               <button
                 type="button"
                 {...props}
-                class="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+                class="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
                 aria-label={t('composer.attach')}
                 {disabled}
                 onclick={() => fileInput?.click()}
@@ -448,7 +448,7 @@
       {#if working && onStop}
         <button
           type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-40"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-40"
           aria-label={t('composer.stop')}
           title={t('composer.stop')}
           disabled={stopping}
@@ -461,7 +461,7 @@
       {:else if sendAction}
         <button
           type="button"
-          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
+          class="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-label font-medium text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
           disabled={busy || disabled}
           data-send-action
           onclick={sendAction.run}
@@ -471,7 +471,7 @@
       {:else}
         <button
           type="button"
-          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-on-primary transition-[background-color,opacity] enabled:hover:bg-primary-hover enabled:active:bg-primary-hover disabled:opacity-25"
           aria-label={sendLabel ?? t('composer.send')}
           title={sendLabel ?? t('composer.send')}
           disabled={!canSend || busy || disabled}
@@ -487,15 +487,15 @@
 
     {#if dragging}
       <div
-        class="pointer-events-none absolute inset-0 grid place-items-center rounded-[22px] bg-background/70 text-[13px] text-foreground"
+        class="pointer-events-none absolute inset-0 grid place-items-center rounded-md bg-ground/70 text-base text-fg"
       >
         {t('composer.dropHint')}
       </div>
     {/if}
   </div>
   {#if problem}
-    <p class="mt-1.5 px-4 text-[12px] text-state-attention" role="status">{problem}</p>
+    <p class="mt-1.5 px-4 text-caption text-attention" role="status">{problem}</p>
   {:else if hint}
-    <p class="mt-1.5 px-4 text-[12px] text-muted-foreground" role="status" data-paste-hint>{hint}</p>
+    <p class="mt-1.5 px-4 text-caption text-muted" role="status" data-paste-hint>{hint}</p>
   {/if}
 </div>

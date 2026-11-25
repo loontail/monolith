@@ -25,7 +25,7 @@
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import StopConfirm from '../chat/StopConfirm.svelte';
   import PanelEmpty from '../chat/panel/PanelEmpty.svelte';
-  import type { PanelTabProps } from '../chat/panel/tabs';
+  import type { PanelTabProps } from '../shell/panels/state.svelte';
   import ChecklistSection from './ChecklistSection.svelte';
   import { COUNT_LABEL, KIND_ICON } from './kinds';
   import { lineText } from './lineText';
@@ -105,11 +105,8 @@
   {/if}
 {:else}
   <div class="flex min-h-0 flex-1 flex-col" data-activity-tab>
-    <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-      <span
-        class="min-w-0 flex-1 truncate text-[12px] text-muted-foreground tabular-nums"
-        data-activity-summary
-      >
+    <div class="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
+      <span class="min-w-0 flex-1 truncate text-caption text-muted tabular-nums" data-activity-summary>
         {counts.length > 0
           ? counts.map((c) => t(COUNT_LABEL[c.kind][c.count === 1 ? 0 : 1], { count: c.count })).join(' · ')
           : t('activity.tab.idle')}
@@ -117,7 +114,7 @@
       {#if stopAllCount > 0 && session.running}
         <button
           type="button"
-          class="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[12px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+          class="flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2.5 text-caption text-muted transition-colors hover:bg-hover hover:text-fg"
           title={t('activity.tab.stopAll.hint')}
           data-activity-stop-all
           onclick={() => sessions.stopAll(session.id, 'panel')}
@@ -132,15 +129,15 @@
         <StopConfirm {session} place="panel" />
         {#if activity.stopError}
           <div
-            class="mb-2 flex items-start gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-[12px]"
+            class="mb-2 flex items-start gap-2 rounded-md border border-line surface-card px-2.5 py-2 text-caption"
             role="alert"
           >
-            <span class="min-w-0 flex-1 text-body select-text">
+            <span class="min-w-0 flex-1 text-nav select-text">
               {t('activity.stop.failed', { message: activity.stopError.message })}
             </span>
             <button
               type="button"
-              class="grid size-5 place-items-center rounded text-muted-foreground hover:bg-hover"
+              class="grid size-5 place-items-center rounded-xs text-muted hover:bg-hover"
               aria-label={t('common.dismiss')}
               onclick={() => {
                 if (activity) activity.stopError = null;
@@ -154,22 +151,17 @@
 
       {#if line && nowText}
         <section aria-labelledby="activity-now" data-activity-now={line.kind}>
-          <h3
-            id="activity-now"
-            class="px-4 pt-2 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-          >
+          <h3 id="activity-now" class="px-4 pt-2 pb-1 text-label text-faint">
             {t('activity.tab.now')}
           </h3>
-          <p class="flex min-h-8 min-w-0 items-center gap-1.5 px-4 text-[12.5px]">
+          <p class="flex min-h-8 min-w-0 items-center gap-1.5 px-4 text-label">
             <span
-              class="size-2 shrink-0 rounded-full {line.kind === 'waiting'
-                ? 'bg-state-attention'
-                : 'bg-state-working'}"
+              class="size-2 shrink-0 rounded-full {line.kind === 'waiting' ? 'dot-attention' : 'bg-fg'}"
               aria-hidden="true"
             ></span>
-            <span class="shrink-0 font-medium text-foreground">{nowText.label}</span>
+            <span class="shrink-0 font-medium text-fg">{nowText.label}</span>
             {#if nowText.target}
-              <span class="min-w-0 truncate text-body" title={nowText.title}>{nowText.target}</span>
+              <span class="min-w-0 truncate text-nav" title={nowText.title}>{nowText.target}</span>
             {/if}
             {#each nowText.facts as fact (fact)}
               <span class="shrink-0 text-faint" aria-hidden="true">·</span>
@@ -181,37 +173,34 @@
 
       {#if rows.length > 0 || calls.length > 0}
         <section aria-labelledby="activity-running" data-activity-running>
-          <h3
-            id="activity-running"
-            class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-          >
+          <h3 id="activity-running" class="px-4 pt-3 pb-1 text-label text-faint">
             {t('activity.tab.running')}
           </h3>
           <ul class="flex flex-col">
             {#each calls as call (call.toolUseId)}
               {@const Icon = KIND_ICON[call.kind]}
               <li
-                class="flex min-h-8 min-w-0 items-center gap-2 px-3 text-[12.5px]"
+                class="flex min-h-8 min-w-0 items-center gap-2 px-3 text-label"
                 data-foreground-call={call.toolUseId}
               >
                 <span class="grid size-4 shrink-0 place-items-center" aria-hidden="true">
-                  <span class="size-2 rounded-full bg-state-working"></span>
+                  <span class="size-2 rounded-full bg-fg"></span>
                 </span>
-                <Icon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span class="shrink-0 font-medium text-foreground">
+                <Icon class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <span class="shrink-0 font-medium text-fg">
                   {t(call.kind === 'agent' ? 'activity.kind.agent' : 'activity.kind.shell')}
                 </span>
-                <span class="min-w-0 truncate font-mono text-[12px] text-muted-foreground">
+                <span class="min-w-0 truncate font-mono text-caption text-muted">
                   {callName(call)}
                 </span>
-                <span class="shrink-0 text-[11.5px] text-faint tabular-nums">
+                <span class="shrink-0 text-caption text-faint tabular-nums">
                   {formatElapsed(now - call.since)}
                 </span>
                 <span class="min-w-1 flex-1"></span>
                 {#if session.running && canMoveToBackground(call.since, now)}
                   <button
                     type="button"
-                    class="h-6 shrink-0 rounded-md border border-border-strong px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground disabled:opacity-40"
+                    class="h-6 shrink-0 rounded-sm border border-line-strong px-1.5 text-caption text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
                     title={t('activity.line.runInBackground.hint')}
                     disabled={moving !== null}
                     data-run-in-background
@@ -237,12 +226,9 @@
 
       {#if finished.length > 0}
         <section aria-labelledby="activity-finished" data-activity-finished>
-          <h3
-            id="activity-finished"
-            class="flex items-baseline gap-1.5 px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-          >
+          <h3 id="activity-finished" class="flex items-baseline gap-1.5 px-4 pt-3 pb-1 text-label text-faint">
             {t('activity.tab.finished')}
-            <span class="font-normal tracking-normal normal-case tabular-nums">({finished.length})</span>
+            <span class="tabular-nums">({finished.length})</span>
           </h3>
           <ul class="flex flex-col">
             {#each finished as task (task.taskId)}

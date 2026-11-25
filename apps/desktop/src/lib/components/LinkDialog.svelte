@@ -47,9 +47,9 @@
     <Dialog.Header>
       <Dialog.Title class="flex items-center gap-2.5">
         {#if links.pending}
-          <Globe class="size-4 text-muted-foreground" />
+          <Globe class="size-4 text-muted" />
         {:else}
-          <TriangleAlert class="size-4 text-state-attention" />
+          <TriangleAlert class="size-4 text-attention" />
         {/if}
         {t('link.title')}
       </Dialog.Title>
@@ -60,14 +60,14 @@
 
     {#if links.pending}
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5 select-text">
-        <dt class="text-[12.5px] text-muted-foreground">{t('link.site')}</dt>
-        <dd class="font-semibold text-foreground">
+        <dt class="text-label text-muted">{t('link.site')}</dt>
+        <dd class="font-semibold text-fg">
           {links.pending.host}
-          {#if !links.pending.secure}<span class="font-normal text-state-attention"> (http)</span>{/if}
+          {#if !links.pending.secure}<span class="font-normal text-attention"> (http)</span>{/if}
         </dd>
-        <dt class="text-[12.5px] text-muted-foreground">{t('link.address')}</dt>
+        <dt class="text-label text-muted">{t('link.address')}</dt>
         <dd
-          class="max-h-36 overflow-y-auto rounded-md border border-border bg-background px-2.5 py-2 font-mono text-[12px] break-all text-body"
+          class="max-h-36 overflow-y-auto rounded-sm border border-line surface-ground px-2.5 py-2 font-mono text-caption break-all text-nav"
         >
           {links.pending.url}
         </dd>
@@ -75,7 +75,7 @@
     {/if}
 
     {#if problemText}
-      <p class="text-[13px] text-state-attention select-text" role="alert">{problemText}</p>
+      <p class="text-base text-attention select-text" role="alert">{problemText}</p>
     {/if}
 
     <Dialog.Footer>

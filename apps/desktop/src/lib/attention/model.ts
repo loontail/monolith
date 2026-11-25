@@ -4,7 +4,6 @@
 
 import type { RateLimit } from '$lib/chat/events';
 import { isPast } from '$lib/chat/usage';
-import type { SessionListItem } from '$lib/ipc/client';
 import type { CliInfo, ProfileView } from '$lib/runtime/types';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,20 +11,6 @@ const DAY = 24 * 60 * 60 * 1000;
 export const LOGIN_EARLY_MS = 3 * DAY;
 /** The warning starts this long before `loginExpiresAt` (B2 CLN-13, brief 5.2). */
 export const LOGIN_WARN_MS = 10 * DAY;
-
-/** The cards that wait for the user: the Inbox's count, the taskbar's and the title bar's. */
-export function needsYouCount(
-  cards: readonly { request: { sessionId: string } }[],
-  chats: readonly Pick<SessionListItem, 'session' | 'openInteractions'>[],
-): number {
-  // Chats with open cards this run has not read yet (not attached) count their stored number.
-  const withCards = new Set(cards.map((c) => c.request.sessionId));
-  let waiting = 0;
-  for (const chat of chats)
-    if (!chat.session.archived && chat.openInteractions > 0 && !withCards.has(chat.session.id))
-      waiting += chat.openInteractions;
-  return cards.length + waiting;
-}
 
 /**
  * Where a login is (B2 CLN-13): `unknown` without a value (null or absent) or while not

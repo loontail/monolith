@@ -42,7 +42,7 @@
 </script>
 
 <div
-  class="absolute top-2 right-3 z-10 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 pl-2 shadow-lg"
+  class="absolute top-2 right-3 z-sticky flex items-center gap-1 rounded-md border border-line surface-card p-1 pl-2"
 >
   <input
     bind:this={input}
@@ -51,10 +51,10 @@
     {onkeydown}
     aria-label={t('terminal.findPlaceholder')}
     placeholder={t('terminal.findPlaceholder')}
-    class="h-6 w-48 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-faint"
+    class="h-6 w-48 bg-transparent text-label text-fg outline-none placeholder:text-faint"
   />
   {#if missing}
-    <span class="px-1 text-[11.5px] text-muted-foreground">{t('terminal.findNone')}</span>
+    <span class="px-1 text-caption text-muted">{t('terminal.findNone')}</span>
   {/if}
   <IconButton label={t('terminal.findPrevious')} size="icon-xs" onclick={() => go(true)}>
     <ArrowUp />

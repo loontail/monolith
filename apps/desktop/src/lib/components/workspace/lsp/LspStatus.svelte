@@ -5,7 +5,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { layout, ui } from '$lib/stores';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { problems } from '$lib/workspace/lsp/problems.svelte';
@@ -40,22 +40,21 @@
   });
   let dot = $derived(
     server?.status === 'running'
-      ? 'bg-[var(--state-done)]'
+      ? 'dot-ok'
       : server?.status === 'crashed' || server?.status === 'failed' || folder?.kind === 'error'
-        ? 'bg-[var(--state-error)]'
-        : 'bg-[var(--faint)]',
+        ? 'dot-error'
+        : 'bg-faint',
   );
 
   function showProblems(): void {
-    ui.bottomPanel = 'problems';
-    ui.bottomOpen = true;
+    layout.openPanel('files', { list: 'problems' });
   }
 </script>
 
 {#if label && key}
   <button
     type="button"
-    class="flex items-center gap-1.5 rounded px-1 tabular-nums hover:bg-hover hover:text-body"
+    class="flex items-center gap-1.5 rounded-xs px-1 tabular-nums hover:bg-hover hover:text-nav"
     title={t('intel.status.problems')}
     onclick={showProblems}
     data-footer-problems
@@ -65,7 +64,7 @@
   </button>
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
-      class="flex max-w-[220px] min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-body"
+      class="flex max-w-[220px] min-w-0 items-center gap-1.5 rounded-xs px-1 hover:bg-hover hover:text-nav"
       aria-label={t('intel.menu.label')}
       data-footer-lsp={server?.status ?? folder?.kind}
     >

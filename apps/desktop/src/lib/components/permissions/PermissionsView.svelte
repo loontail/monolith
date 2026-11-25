@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Permissions view (W3-07; docs/design/permissions.md; cli-features B8): the rules this
   // chat's Claude Code applies, as `list_permission_rules` reported them, grouped Allow, Ask
-  // and Deny, each by where the rule comes from, and the folders of its permission scope.
-  // Shared by the panel's Permissions tab and Settings › Permissions.
+  // and Deny, each by where the rule comes from, and the folders of its permission scope
+  // (Settings › Permissions).
   //
   // Read-only (roadmap L2): no control here changes a rule. Organization and session rules
   // say why (managed, until Claude Code restarts); file rules name their file. The owner
@@ -83,7 +83,7 @@
 
 <div class={cn('flex flex-col gap-3', wide ? '' : 'px-4 py-3.5')} data-permissions-view>
   <div class="flex items-center gap-2">
-    <p class="min-w-0 flex-1 truncate text-[11.5px] text-faint" data-permissions-read-at>
+    <p class="min-w-0 flex-1 truncate text-caption text-faint" data-permissions-read-at>
       {#if entry.loading && !rules}
         {t('permissions.loading')}
       {:else if rules}
@@ -92,7 +92,7 @@
     </p>
     <button
       type="button"
-      class="flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-[12px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-50"
+      class="flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-line px-2.5 text-caption text-nav transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
       disabled={!ready || entry.loading}
       title={t('permissions.refresh.hint')}
       data-permissions-refresh
@@ -107,14 +107,14 @@
 
   {#if !ready}
     <p
-      class="flex items-start gap-1.5 text-[12px] leading-[18px] text-muted-foreground"
+      class="flex items-start gap-1.5 text-caption leading-[18px] text-muted"
       data-permissions-note="notRunning"
     >
       <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('permissions.notRunning')}
     </p>
   {/if}
   {#if entry.error}
-    <p class="text-[12px] leading-[18px] text-state-error select-text" role="alert" data-permissions-error>
+    <p class="text-caption leading-[18px] text-error select-text" role="alert" data-permissions-error>
       {t('permissions.error', { message: entry.error.message })}
     </p>
   {/if}
@@ -123,7 +123,7 @@
     <label class="relative flex items-center">
       <ListFilter class="pointer-events-none absolute left-2.5 size-3.5 text-faint" aria-hidden="true" />
       <input
-        class="h-8 w-full min-w-0 rounded-md border border-border-strong bg-input pr-8 pl-8 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50"
+        class="h-8 w-full min-w-0 rounded-sm border border-line-strong surface-card pr-8 pl-8 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg"
         aria-label={t('permissions.filter.label')}
         placeholder={t('permissions.filter.placeholder')}
         spellcheck="false"
@@ -134,7 +134,7 @@
       {#if permissions.filter}
         <button
           type="button"
-          class="absolute right-1 grid size-6 place-items-center rounded text-faint hover:bg-hover hover:text-foreground"
+          class="absolute right-1 grid size-6 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg"
           aria-label={t('permissions.filter.clear')}
           onclick={() => (permissions.filter = '')}
         >
@@ -143,51 +143,48 @@
       {/if}
     </label>
     {#if permissions.filter.trim()}
-      <p class="-mt-1.5 text-[11.5px] text-faint" data-permissions-matching>
+      <p class="-mt-1.5 text-caption text-faint" data-permissions-matching>
         {t('permissions.filter.shown', { shown: counts.shown, total: counts.total })}
       </p>
     {/if}
 
     {#if rules.managedOnly}
       <p
-        class="flex items-start gap-1.5 rounded-md border border-state-attention/35 bg-state-attention/[0.06] px-2.5 py-2 text-[12px] leading-[18px] text-body"
+        class="flex items-start gap-1.5 rounded-sm border border-attention-fill/35 bg-attention-fill/[0.06] px-2.5 py-2 text-caption leading-[18px] text-nav"
         role="note"
         data-permissions-note="managedOnly"
       >
-        <Lock class="mt-0.5 size-3.5 shrink-0 text-state-attention" aria-hidden="true" />
+        <Lock class="mt-0.5 size-3.5 shrink-0 text-attention" aria-hidden="true" />
         {t('permissions.managedOnly')}
       </p>
     {/if}
     {#if rules.withheld}
-      <p class="flex items-start gap-1.5 text-[11.5px] leading-4 text-faint" data-permissions-note="withheld">
+      <p class="flex items-start gap-1.5 text-caption leading-4 text-faint" data-permissions-note="withheld">
         <Info class="mt-px size-3 shrink-0" aria-hidden="true" />{t('permissions.withheld')}
       </p>
     {/if}
     {#if rules.truncated}
-      <p
-        class="flex items-start gap-1.5 text-[11.5px] leading-4 text-faint"
-        data-permissions-note="truncated"
-      >
+      <p class="flex items-start gap-1.5 text-caption leading-4 text-faint" data-permissions-note="truncated">
         <Info class="mt-px size-3 shrink-0" aria-hidden="true" />{t('permissions.truncated')}
       </p>
     {/if}
 
     {#if rules.errors.length > 0}
-      <section class="rounded-md border border-state-error/30 px-2.5 py-2" data-permissions-errors>
-        <h3 class="flex items-center gap-1.5 text-[12px] font-medium text-state-error">
+      <section class="rounded-sm border border-error/30 px-2.5 py-2" data-permissions-errors>
+        <h3 class="flex items-center gap-1.5 text-caption font-medium text-error">
           <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />{t('permissions.errors.title')}
         </h3>
-        <p class="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">{t('permissions.errors.body')}</p>
+        <p class="mt-0.5 text-caption leading-4 text-muted">{t('permissions.errors.body')}</p>
         <ul class="mt-1.5 flex flex-col gap-1.5">
           {#each rules.errors as e, i (i)}
-            <li class="text-[12px] leading-[17px] break-words select-text">
+            <li class="text-caption leading-[17px] break-words select-text">
               {#if e.file}
-                <span class="font-mono text-[11.5px] break-all text-body"><VisibleText text={e.file} /></span>
+                <span class="font-mono text-caption break-all text-nav"><VisibleText text={e.file} /></span>
               {:else}
-                <span class="text-body">{t('permissions.errors.unknownFile')}</span>
+                <span class="text-nav">{t('permissions.errors.unknownFile')}</span>
               {/if}
               <span class="text-faint"> · {e.path ? e.path : t('permissions.errors.wholeFile')}</span>
-              <span class="block text-muted-foreground"><VisibleText text={e.message} /></span>
+              <span class="block text-muted"><VisibleText text={e.message} /></span>
             </li>
           {/each}
         </ul>
@@ -196,15 +193,15 @@
 
     {#each sections as section (section.behavior)}
       <section data-permissions-behavior={section.behavior}>
-        <h3 class="eyebrow mb-0.5 flex items-baseline gap-2 text-faint">
+        <h3 class="text-label mb-0.5 flex items-baseline gap-2 text-faint">
           {t(BEHAVIOR_LABELS[section.behavior])}
           <span class="font-normal tracking-normal normal-case tabular-nums">{section.count}</span>
         </h3>
-        <p class="mb-1.5 text-[11.5px] leading-4 text-faint">
+        <p class="mb-1.5 text-caption leading-4 text-faint">
           {t(`permissions.behavior.${section.behavior}.hint`)}
         </p>
         {#if section.groups.length === 0}
-          <p class="text-[12.5px] text-muted-foreground">
+          <p class="text-label text-muted">
             {permissions.filter.trim() && counts.total > 0
               ? t('permissions.noneMatch')
               : t('permissions.none')}
@@ -214,31 +211,31 @@
             {#each section.groups as group (group.source)}
               {@const where = group.rules[0] ? ruleWhere(group.rules[0]) : 'other'}
               <div
-                class="rounded-md border border-border bg-card"
+                class="rounded-sm border border-line surface-card"
                 data-permissions-group={group.source}
                 data-where={where}
               >
-                <div class="flex items-start gap-1.5 border-b border-border px-2.5 py-1.5">
+                <div class="flex items-start gap-1.5 border-b border-line px-2.5 py-1.5">
                   {#if where === 'session'}
-                    <Hourglass class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <Hourglass class="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
                   {:else if where === 'file'}
-                    <FileText class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <FileText class="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
                   {:else}
                     <Lock
                       class={cn(
                         'mt-0.5 size-3.5 shrink-0',
-                        where === 'managed' ? 'text-state-attention' : 'text-muted-foreground',
+                        where === 'managed' ? 'text-attention' : 'text-muted',
                       )}
                       aria-label={t('permissions.readOnly')}
                     />
                   {/if}
                   <span class={cn('flex min-w-0 flex-1', wide ? 'items-baseline gap-2' : 'flex-col')}>
-                    <span class="min-w-0 text-[12px] leading-[18px] font-medium text-body">
+                    <span class="min-w-0 text-caption leading-[18px] font-medium text-nav">
                       {sourceName(group.source)}
                     </span>
                     <span
                       class={cn(
-                        'min-w-0 text-[11.5px] leading-4 break-words text-faint',
+                        'min-w-0 text-caption leading-4 break-words text-faint',
                         wide && 'flex-1 text-right',
                       )}
                       data-permissions-where
@@ -247,18 +244,21 @@
                     </span>
                   </span>
                 </div>
-                <ul class="flex flex-col divide-y divide-border">
+                <ul class="flex flex-col divide-y divide-line">
                   {#each group.rules as rule, i (i)}
-                    <li class={cn('px-2.5 py-1.5', rule.notInEffect && 'opacity-60')} data-permission-rule>
+                    <li class="px-2.5 py-1.5" data-permission-rule>
                       <div class="flex items-baseline gap-2">
                         <code
-                          class="min-w-0 flex-1 font-mono text-[12px] leading-[18px] break-all text-foreground select-text"
+                          class={cn(
+                            'min-w-0 flex-1 font-mono text-caption leading-[18px] break-all select-text',
+                            rule.notInEffect ? 'text-faint' : 'text-fg',
+                          )}
                         >
                           <VisibleText text={rule.rule} />
                         </code>
                         {#if rule.notInEffect}
                           <span
-                            class="shrink-0 rounded-full border border-border-strong px-1.5 text-[10.5px] leading-4 text-muted-foreground"
+                            class="shrink-0 rounded-full border border-line-strong px-1.5 text-caption leading-4 text-muted"
                             title={t('permissions.notInEffect.hint')}
                             data-not-in-effect
                           >
@@ -268,8 +268,8 @@
                       </div>
                       {#if rule.description}
                         {@const reading = readingParts(rule.description)}
-                        <p class="text-[11.5px] leading-4 text-muted-foreground" data-rule-reading>
-                          {reading.before}{#if reading.own}<strong class="font-semibold text-body">
+                        <p class="text-caption leading-4 text-muted" data-rule-reading>
+                          {reading.before}{#if reading.own}<strong class="font-semibold text-nav">
                               <VisibleText text={reading.own} />
                             </strong>{/if}{reading.after}
                         </p>
@@ -287,46 +287,46 @@
 
   {#if rules || folders.length > 0}
     <section data-permissions-folders>
-      <h3 class="eyebrow mb-0.5 text-faint">{t('permissions.folders.title')}</h3>
-      <p class="mb-1.5 text-[11.5px] leading-4 text-faint">{t('permissions.folders.body')}</p>
+      <h3 class="text-label mb-0.5 text-faint">{t('permissions.folders.title')}</h3>
+      <p class="mb-1.5 text-caption leading-4 text-faint">{t('permissions.folders.body')}</p>
       <ul class="flex flex-col gap-1">
         {#if rules?.originalCwd}
           <li
-            class="flex items-start gap-2 rounded-md border border-border px-2.5 py-1.5"
+            class="flex items-start gap-2 rounded-sm border border-line px-2.5 py-1.5"
             data-folder-row="cwd"
           >
-            <FolderOpen class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <FolderOpen class="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <span class="min-w-0 flex-1">
-              <span class="block font-mono text-[12px] break-all text-body select-text">
+              <span class="block font-mono text-caption break-all text-nav select-text">
                 <VisibleText text={rules.originalCwd} />
               </span>
-              <span class="text-[11px] text-faint">{t('permissions.folders.cwd')}</span>
+              <span class="text-caption text-faint">{t('permissions.folders.cwd')}</span>
             </span>
           </li>
         {/if}
         {#each folders as folder (folder.path)}
           <li
-            class="flex items-start gap-2 rounded-md border border-border px-2.5 py-1.5"
+            class="flex items-start gap-2 rounded-sm border border-line px-2.5 py-1.5"
             data-folder-row={folder.source ?? 'nextStart'}
           >
-            <FolderOpen class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <FolderOpen class="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <span class="min-w-0 flex-1">
-              <span class="block font-mono text-[12px] break-all text-body select-text">
+              <span class="block font-mono text-caption break-all text-nav select-text">
                 <VisibleText text={folder.path} />
               </span>
-              <span class="text-[11px] text-faint">{folderSource(folder.source)}</span>
+              <span class="text-caption text-faint">{folderSource(folder.source)}</span>
             </span>
           </li>
         {/each}
         {#if folders.length === 0}
-          <li class="text-[12.5px] text-muted-foreground">{t('permissions.folders.none')}</li>
+          <li class="text-label text-muted">{t('permissions.folders.none')}</li>
         {/if}
       </ul>
     </section>
   {/if}
 
   {#if rules}
-    <p class="border-t border-border pt-2.5 text-[11.5px] leading-4 text-faint" data-permissions-footnote>
+    <p class="border-t border-line pt-2.5 text-caption leading-4 text-faint" data-permissions-footnote>
       {t('permissions.footnote')}
     </p>
   {/if}

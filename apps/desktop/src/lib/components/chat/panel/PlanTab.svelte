@@ -14,7 +14,7 @@
   import Markdown from '../../markdown/Markdown.svelte';
   import { exportMarkdown, planFileName } from './plan';
   import PanelEmpty from './PanelEmpty.svelte';
-  import type { PanelTabProps } from './tabs';
+  import type { PanelTabProps } from '../../shell/panels/state.svelte';
 
   let { session }: PanelTabProps = $props();
   const t = i18n.t;
@@ -57,9 +57,9 @@
   <PanelEmpty icon={ClipboardList} text={t('panel.plan.empty')} />
 {:else}
   <div class="flex min-h-0 flex-1 flex-col" data-plan-tab>
-    <div class="flex shrink-0 flex-col gap-2 border-b border-border px-4 pt-2.5 pb-3">
-      <p class="flex items-center gap-1.5 text-[12px] text-muted-foreground" data-plan-status>
-        {#if status}<span class={status === 'panel.plan.status.open' ? 'text-state-attention' : 'text-body'}>
+    <div class="flex shrink-0 flex-col gap-2 border-b border-line px-4 pt-2.5 pb-3">
+      <p class="flex items-center gap-1.5 text-caption text-muted" data-plan-status>
+        {#if status}<span class={status === 'panel.plan.status.open' ? 'text-attention' : 'text-nav'}>
             {t(status)}
           </span><span class="text-faint">·</span>{/if}<span>
           {t('panel.plan.asOf', { time: formatClock(plan.ts) })}
@@ -75,10 +75,10 @@
       </div>
     </div>
     {#if saved === 'failed'}
-      <p class="px-4 pt-2 text-[12px] text-state-error" role="alert">{t('panel.plan.exportFailed')}</p>
+      <p class="px-4 pt-2 text-caption text-error" role="alert">{t('panel.plan.exportFailed')}</p>
     {/if}
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 select-text">
-      <Markdown text={plan.text} compact />
+      <Markdown text={plan.text} />
     </div>
   </div>
 {/if}

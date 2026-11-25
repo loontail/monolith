@@ -1,6 +1,7 @@
 // Pure helpers for chats (sessions) in the sidebar, the title bar and the palette.
 
 import { matchRule } from '$lib/accounts/rules';
+import type { ChatMark } from '$lib/attention/marks';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { FolderRule, ProfileId, ProfileView, ProjectDefault } from '$lib/runtime/types';
 
@@ -54,14 +55,6 @@ export function rowState(
   return unseen ? 'result' : 'idle';
 }
 
-/** The projects with a live (not archived) chat that needs the user. */
-export function waitingProjects(items: readonly SessionListItem[]): Set<ProjectId> {
-  const out = new Set<ProjectId>();
-  for (const item of items)
-    if (!item.session.archived && rowState(item) === 'attention') out.add(item.session.projectId);
-  return out;
-}
-
 /** Most recent activity first. */
 export function lastActivity(item: SessionListItem): number {
   return item.lastEventAt ?? item.session.createdAt;
@@ -87,12 +80,32 @@ export function archivedChats(items: readonly SessionListItem[]): SessionListIte
   return items.filter((item) => item.session.archived).sort(byActivity);
 }
 
-/** How many chats an expanded project shows before "Show all (N)". */
-export const VISIBLE_CHATS = 5;
+/** How many of a project's chats are always listed. */
+export const LISTED_CHATS = 5;
 
-export function visibleChats<T>(chats: readonly T[], showAll: boolean): { shown: T[]; hidden: number } {
-  if (showAll || chats.length <= VISIBLE_CHATS) return { shown: [...chats], hidden: 0 };
-  return { shown: chats.slice(0, VISIBLE_CHATS), hidden: chats.length - VISIBLE_CHATS };
+export interface ListedOptions {
+  /** "Show all". */
+  all: boolean;
+  /** The open chat. */
+  openId: string | null;
+  marks(chat: SessionListItem): ChatMark | null;
+}
+
+/**
+ * The chats an expanded project lists: its most recent ones, and every chat that needs the user,
+ * works or is the open one, however old it is. `chats` and the result come most recent first.
+ */
+export function listedChats(
+  chats: readonly SessionListItem[],
+  { all, openId, marks }: ListedOptions,
+): { shown: SessionListItem[]; hidden: number } {
+  const listed = (chat: SessionListItem, i: number): boolean => {
+    if (all || i < LISTED_CHATS || chat.session.id === openId) return true;
+    const mark = marks(chat);
+    return mark === 'needsYou' || mark === 'working';
+  };
+  const shown = chats.filter(listed);
+  return { shown, hidden: chats.length - shown.length };
 }
 
 export interface ChatCounts {
@@ -120,33 +133,8 @@ export function projectChatCount(items: readonly SessionListItem[], projectId: P
   return items.filter((item) => item.session.projectId === projectId).length;
 }
 
-/** Profile colours come from the database: only #rrggbb reaches a style property. */
-export function safeColor(value: string, fallback = 'var(--faint)'): string {
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
-}
-
-/** Black or white text, whichever reads better on a #rrggbb background. */
-export function inkOn(color: string): '#0a0a0a' | '#fafafa' {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
-  if (!match) return '#fafafa';
-  const [r, g, b] = match.slice(1).map((h) => {
-    const c = parseInt(h, 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.3 ? '#0a0a0a' : '#fafafa';
-}
-
-/** One or two letters for an avatar: the first letters of the first two words. */
-export function initials(label: string): string {
-  const words = label
-    .trim()
-    .split(/[\s._-]+/u)
-    .filter(Boolean);
-  const letters = words.slice(0, 2).map((w) => [...w][0] ?? '');
-  const text = letters.join('').toLocaleUpperCase();
-  return text === '' ? '?' : text;
-}
+// Colours and letters live in ./identity; here until the last importer moved.
+export { initials, inkOn, safeColor } from './identity';
 
 /**
  * The project a new chat starts in: the one chosen for the composer, else the project of

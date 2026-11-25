@@ -29,6 +29,7 @@
     MAX_LABEL,
     planLabel,
   } from '$lib/accounts/model';
+  import { identityColor } from '$lib/identity';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import type { Slot } from '$lib/slots';
@@ -103,7 +104,7 @@
   function startEdit(view: ProfileView): void {
     editing = view;
     editLabel = view.profile.label;
-    editColor = view.profile.color;
+    editColor = identityColor(view.profile.color);
   }
 
   async function saveEdit(): Promise<void> {
@@ -132,23 +133,25 @@
 {:else}
   {#if list.length > 0}
     <ul
-      class="mb-4 divide-y divide-border overflow-hidden rounded-xl border border-border"
+      class="mb-4 divide-y divide-line overflow-hidden rounded-md border border-line"
       aria-label={t('settings.accounts')}
     >
       {#each list as view (view.profile.id)}
         {@const state = accountState(view)}
         {@const soon = expiresSoon(view, Date.now())}
-        <li
-          class={cn('flex items-center gap-3 py-2.5 pr-2 pl-3.5', view.removed && 'opacity-60')}
-          data-account-state={state}
-        >
+        <li class="flex items-center gap-3 py-2.5 pr-2 pl-3.5" data-account-state={state}>
           <ProfileAvatar label={view.profile.label} color={view.profile.color} size={28} />
           <div class="min-w-0 flex-1">
-            <p class="flex items-center gap-2 truncate text-[13px] font-medium text-foreground">
+            <p
+              class={cn(
+                'flex items-center gap-2 truncate text-base font-medium',
+                view.removed ? 'text-faint' : 'text-fg',
+              )}
+            >
               <span class="truncate">{view.profile.label}</span>
               {#if current?.id === view.profile.id}
                 <span
-                  class="shrink-0 rounded-full border border-border px-1.5 py-px text-[11px] font-normal text-muted-foreground"
+                  class="shrink-0 rounded-full border border-line px-1.5 py-px text-caption font-normal text-muted"
                 >
                   {t('settings.accounts.default')}
                 </span>
@@ -159,10 +162,10 @@
             </p>
             <p
               class={cn(
-                'flex items-center gap-1 truncate text-[12px]',
-                state === 'signedIn' && !soon ? 'text-muted-foreground' : '',
-                (state === 'needsSignIn' || state === 'expired' || soon) && 'text-state-attention',
-                state === 'mismatch' && 'text-state-error',
+                'flex items-center gap-1 truncate text-caption',
+                state === 'signedIn' && !soon ? 'text-muted' : '',
+                (state === 'needsSignIn' || state === 'expired' || soon) && 'text-attention',
+                state === 'mismatch' && 'text-error',
                 state === 'removed' && 'text-faint',
               )}
             >
@@ -170,15 +173,15 @@
               <span class="truncate">{stateLine(view)}</span>
             </p>
             {#if view.message && (state === 'mismatch' || state === 'expired')}
-              <p class="mt-0.5 truncate text-[11.5px] text-muted-foreground select-text" title={view.message}>
+              <p class="mt-0.5 truncate text-caption text-muted select-text" title={view.message}>
                 {view.message}
               </p>
             {/if}
             {#if !view.removed}
               <p
                 class={cn(
-                  'mt-0.5 flex items-center gap-1 truncate text-[11.5px]',
-                  view.account.kind ? 'text-muted-foreground' : 'text-faint',
+                  'mt-0.5 flex items-center gap-1 truncate text-caption',
+                  view.account.kind ? 'text-muted' : 'text-faint',
                 )}
                 data-account-kind={view.account.kind ?? 'unknown'}
               >
@@ -187,7 +190,7 @@
               </p>
             {/if}
             {#if view.sameAccountAs.length > 0}
-              <p class="mt-0.5 truncate text-[11.5px] text-state-attention">
+              <p class="mt-0.5 truncate text-caption text-attention">
                 {t('account.sameAs', {
                   labels: view.sameAccountAs.map((id) => accounts.view(id)?.profile.label ?? id).join(', '),
                 })}
@@ -241,11 +244,11 @@
                   <span class="min-w-0 flex-1">
                     <span class="block">{t('account.signOut')}</span>
                     {#if view.isDefault}
-                      <span class="block text-[11.5px] text-muted-foreground">
+                      <span class="block text-caption text-muted">
                         {t('account.signOutDefault')}
                       </span>
                     {:else if view.runningSessions > 0}
-                      <span class="block text-[11.5px] text-muted-foreground">
+                      <span class="block text-caption text-muted">
                         {t('account.busyRunning', { count: view.runningSessions })}
                       </span>
                     {/if}
@@ -266,7 +269,7 @@
     </ul>
   {:else}
     <p
-      class="mb-4 rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-[13px] text-muted-foreground"
+      class="mb-4 rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-base text-muted"
     >
       {t('settings.accounts.empty')}
     </p>
@@ -284,7 +287,7 @@
         </Tooltip.Trigger>
         <Tooltip.Content side="top">{t('settings.accounts.addNote')}</Tooltip.Content>
       </Tooltip.Root>
-      <p class="text-[12.5px] text-faint">{t('settings.accounts.addNote')}</p>
+      <p class="text-label text-faint">{t('settings.accounts.addNote')}</p>
     {/if}
   </div>
 
@@ -309,7 +312,7 @@
     <div class="flex items-center gap-2.5">
       <ProfileAvatar label={editLabel || '?'} color={editColor} size={32} />
       <input
-        class="h-9 min-w-0 flex-1 rounded-md border border-border-strong bg-input px-3 text-[13.5px] text-foreground outline-none focus-visible:border-foreground/50 focus-visible:outline-none"
+        class="h-9 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-3 text-base text-fg outline-none focus-visible:border-fg focus-visible:outline-none"
         aria-label={t('addAccount.label')}
         maxlength={MAX_LABEL + 10}
         spellcheck="false"
@@ -328,9 +331,7 @@
           aria-label={t('addAccount.colorN', { n: i + 1 })}
           class={cn(
             'grid size-8 place-items-center rounded-full border-2',
-            editColor.toLowerCase() === color
-              ? 'border-foreground'
-              : 'border-transparent hover:border-border-strong',
+            editColor.toLowerCase() === color ? 'border-fg' : 'border-transparent hover:border-line-strong',
           )}
           onclick={() => (editColor = color)}
         >

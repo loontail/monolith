@@ -1,7 +1,7 @@
 // W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
-// no text for a notification (the core builds it from ids); the taskbar count matches the
-// cards that wait; "finished" is not sent while an agent runs, and is sent while a dev server
-// does; the sign-in warning
+// no text for a notification (the core builds it from ids); the taskbar count is the chats
+// that wait; "finished" is not sent while an agent runs, and is sent while a dev server does;
+// the sign-in warning
 // starts 10 days before `loginExpiresAt` and escalates after the earlier date; a version
 // change shows once. Plus the W3-01b follow-up: after a reload the chats that still run are
 // attached, with reads only.
@@ -15,13 +15,13 @@ import type { NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
 import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
+import { needsYouChats } from './inbox';
 import {
   LOGIN_EARLY_MS,
   LOGIN_WARN_MS,
   cliNotice,
   headlineWindow,
   loginExpiry,
-  needsYouCount,
   warns,
   windowShort,
 } from './model';
@@ -147,6 +147,8 @@ function world(over: Partial<AttentionDeps> = {}) {
     agentsRunning: (id) => store.activity.agentsRunning(id),
     openChat: (id) => opened.push(id),
     showCard: (id) => shown.push(id),
+    nextWaiting: () => null,
+    openInbox: () => opened.push('the Inbox'),
     ...over,
   };
   const attention = new AttentionStore(deps);
@@ -372,20 +374,8 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
   });
 });
 
-describe('the taskbar count (W3-11)', () => {
-  it('matches the cards that wait, as the Inbox counts them', () => {
-    const cards = [{ request: { sessionId: 's1' } }, { request: { sessionId: 's1' } }];
-    const chats = [
-      chat('s1', 'p1', {}, 0, { openInteractions: 2 }),
-      chat('s2', 'p1', {}, 0, { openInteractions: 3 }),
-      chat('s3', 'p1', { archived: true }, 0, { openInteractions: 4 }),
-    ];
-    // s1's cards are known; s2 counts its stored number; an archived chat does not count.
-    expect(needsYouCount(cards, chats)).toBe(5);
-    expect(needsYouCount([], [])).toBe(0);
-  });
-
-  it('follows the open cards; 0 while its switch is off; unchanged counts send nothing', async () => {
+describe('the taskbar count', () => {
+  it('is the number of chats that need the user: the rows of the Inbox', async () => {
     const w = world();
     await running(w, 's1');
     w.emit(
@@ -393,18 +383,47 @@ describe('the taskbar count (W3-11)', () => {
       ev('s1', 'interactionOpened', card('s1', 'r1')),
       ev('s1', 'interactionOpened', card('s1', 'r2')),
     );
-    const count = () => needsYouCount(w.store.inbox, []);
-    w.attention.syncBadge(count(), true);
-    w.attention.syncBadge(count(), true);
-    w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r1', optionId: 'allow-once' }));
-    w.attention.syncBadge(count(), true);
-    w.attention.syncBadge(count(), false);
+    const chats = [
+      chat('s1', 'p1', {}, 0, { openInteractions: 2 }),
+      chat('s2', 'p1', { status: { state: 'blocked', kind: 'question' } }),
+      chat('s3', 'p1', { archived: true }, 0, { openInteractions: 4 }),
+      chat('s4', 'p1', { status: { state: 'working' } }),
+    ];
+    // Two cards of one chat are one chat; an archived chat never counts.
+    expect(needsYouChats(chats, (id) => w.store.get(id)).map((c) => c.session.id)).toEqual(['s2', 's1']);
+  });
+
+  it('is 0 while its switch is off; unchanged counts send nothing', async () => {
+    const w = world();
+    w.attention.syncBadge(2, true);
+    w.attention.syncBadge(2, true);
+    w.attention.syncBadge(1, true);
+    w.attention.syncBadge(1, false);
     await Promise.resolve();
     expect(w.calls.filter((c) => c.startsWith('attention.badge'))).toEqual([
       'attention.badge:2',
       'attention.badge:1',
       'attention.badge:0',
     ]);
+  });
+});
+
+describe('the next chat that needs you (Ctrl+J)', () => {
+  it('opens the chat and shows its card, or the Inbox when none waits; it answers nothing', () => {
+    let next: { id: string; requestId: string | null } | null = { id: 's1', requestId: 'r1' };
+    const w = world({ nextWaiting: () => next });
+    w.attention.openNext();
+    expect(w.opened).toEqual(['s1']);
+    expect(w.shown).toEqual(['r1']);
+    // Its card is not known here yet: the chat opens.
+    next = { id: 's2', requestId: null };
+    w.attention.openNext();
+    expect(w.opened).toEqual(['s1', 's2']);
+    expect(w.shown).toEqual(['r1']);
+    next = null;
+    w.attention.openNext();
+    expect(w.opened.at(-1)).toBe('the Inbox');
+    expect(w.calls).toEqual([]);
   });
 });
 

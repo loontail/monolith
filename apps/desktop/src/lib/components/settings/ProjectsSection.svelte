@@ -7,35 +7,35 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { projectChatCount } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, projects, ui } from '$lib/stores';
+  import { app, layout, projects, ui } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
 
   const t = i18n.t;
 
   function renameFromSettings(id: string): void {
-    ui.sidebarOpen = true;
+    layout.setSideBar(true);
     ui.closeSettings();
-    ui.renaming = id;
+    projects.renaming = id;
   }
 </script>
 
 {#if app.projects.length > 0}
-  <ul class="mb-4 divide-y divide-border overflow-hidden rounded-xl border border-border">
+  <ul class="mb-4 divide-y divide-line overflow-hidden rounded-md border border-line">
     {#each app.projects as project (project.id)}
       {@const chats = projectChatCount(app.sessions, project.id)}
       <li class="group flex items-center gap-3 py-2.5 pr-2 pl-3.5">
-        <FolderOpen class="size-4 shrink-0 text-muted-foreground" />
+        <FolderOpen class="size-4 shrink-0 text-muted" />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-[13px] font-medium text-foreground">{project.name}</p>
+          <p class="truncate text-base font-medium text-fg">{project.name}</p>
           <p
-            class="truncate text-left font-mono text-[11.5px] text-muted-foreground select-text [direction:rtl]"
+            class="truncate text-left font-mono text-caption text-muted select-text [direction:rtl]"
             title={project.path}
           >
             <bdi>{project.path}</bdi>
           </p>
         </div>
         {#if project.missing}
-          <span class="text-[11.5px] text-state-attention">{t('project.missing')}</span>
+          <span class="text-caption text-attention">{t('project.missing')}</span>
         {/if}
         <div class="flex items-center gap-0.5">
           <IconButton
@@ -51,9 +51,9 @@
           <IconButton
             label={chats > 0 ? t('project.removeBlocked', { count: chats }) : t('project.remove')}
             aria-disabled={chats > 0}
-            class="hover:text-destructive aria-disabled:hover:text-muted-foreground"
+            class="hover:text-error aria-disabled:hover:text-muted"
             onclick={() => {
-              if (chats === 0) ui.removing = project.id;
+              if (chats === 0) projects.removing = project.id;
             }}
           >
             <Trash />
@@ -64,7 +64,7 @@
   </ul>
 {:else}
   <p
-    class="mb-4 rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-[13px] text-muted-foreground"
+    class="mb-4 rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-base text-muted"
   >
     {t('settings.projects.empty')}
   </p>
@@ -73,4 +73,4 @@
   <FolderPlus />
   {t('settings.projects.add')}
 </Button>
-<p class="mt-6 text-[12.5px] text-faint">{t('settings.projects.rulesNote')}</p>
+<p class="mt-6 text-label text-faint">{t('settings.projects.rulesNote')}</p>

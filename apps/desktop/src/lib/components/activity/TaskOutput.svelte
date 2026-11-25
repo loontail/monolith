@@ -9,7 +9,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import { untrack } from 'svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions, ui } from '$lib/stores';
+  import { layout, sessions } from '$lib/stores';
   import type { BackgroundTask } from '$lib/stores/activity.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
@@ -20,7 +20,7 @@
   const REFRESH_MS = 2_000;
 
   let out = $derived(session.parts.activity.outputs.get(task.taskId) ?? null);
-  let shown = $derived(ui.panelOpen && ui.panelTab === 'activity' && ui.chatId === session.id);
+  let shown = $derived(layout.panelShown === 'agents' && layout.chatId === session.id);
   let running = $derived(task.status === 'running');
 
   // While it shows: a read when it shows again (another tab, chat or section before) or
@@ -53,22 +53,22 @@
   }
 </script>
 
-<div class="mt-1 rounded-md border border-border bg-code" data-task-output={task.taskId}>
+<div class="mt-1 rounded-sm border border-line surface-card" data-task-output={task.taskId}>
   {#if out?.error}
-    <p class="px-2.5 py-2 text-[11.5px] text-state-error" role="alert">
+    <p class="px-2.5 py-2 text-caption text-error" role="alert">
       {t('activity.row.output.failed', { message: out.error.message })}
     </p>
   {:else if !out?.view}
-    <p class="px-2.5 py-2 text-[11.5px] text-faint">{t('activity.row.output.loading')}</p>
+    <p class="px-2.5 py-2 text-caption text-faint">{t('activity.row.output.loading')}</p>
   {:else if text.trim() === ''}
-    <p class="px-2.5 py-2 text-[11.5px] text-faint">{t('activity.row.output.empty')}</p>
+    <p class="px-2.5 py-2 text-caption text-faint">{t('activity.row.output.empty')}</p>
   {:else}
     <div class="relative">
       <pre
-        class="max-h-56 overflow-auto px-2.5 py-2 font-mono text-[11.5px] leading-[1.5] break-words whitespace-pre-wrap text-body select-text">{text}</pre>
+        class="max-h-56 overflow-auto px-2.5 py-2 font-mono text-code break-words whitespace-pre-wrap text-fg select-text">{text}</pre>
       <button
         type="button"
-        class="absolute top-1 right-1 grid size-6 place-items-center rounded-md bg-code text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="absolute top-1 right-1 grid size-6 place-items-center rounded-sm surface-card text-muted hover:bg-hover hover:text-fg"
         aria-label={t('panel.plan.copy')}
         title={t('panel.plan.copy')}
         onclick={() => void copy()}
@@ -77,7 +77,7 @@
       </button>
     </div>
     {#if out.view.truncated}
-      <p class="border-t border-border px-2.5 py-1 text-[11px] text-faint">
+      <p class="border-t border-line px-2.5 py-1 text-caption text-faint">
         {t('activity.row.output.truncated', {
           size: kb(new TextEncoder().encode(text).length),
           total: kb(out.view.totalBytes),

@@ -7,7 +7,7 @@
   import { paneKey } from '$lib/browser/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, browserPane } from '$lib/stores';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
   import BrowserBar from './BrowserBar.svelte';
   import BrowserStrips from './BrowserStrips.svelte';
   import PageState from './PageState.svelte';
@@ -56,7 +56,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-browser-view={tab.id}>
+<div class="flex h-full min-h-0 flex-col surface-ground" data-browser-view={tab.id}>
   {#if page}
     <BrowserBar {page} />
     <BrowserStrips {page} />
@@ -73,7 +73,7 @@
         data-browser-frozen
       />
     {:else if browserPane.covered}
-      <p class="grid h-full place-items-center p-8 text-center text-[12.5px] text-faint" role="status">
+      <p class="grid h-full place-items-center p-8 text-center text-label text-faint" role="status">
         {t('browser.state.covered')}
       </p>
     {/if}

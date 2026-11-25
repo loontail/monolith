@@ -7,7 +7,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import type { DocBlock, DocumentPreview, FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import DocBlocks from './DocBlocks.svelte';
@@ -87,15 +87,15 @@
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-document-viewer={doc ? 'ok' : 'loading'}>
-    <div class="flex min-h-9 shrink-0 items-center gap-3 border-b border-border px-4 py-1">
-      <span class="min-w-0 flex-1 truncate text-[12px] text-faint">
-        {#if doc?.title}<span class="text-muted-foreground">{doc.title}</span>{/if}
+    <div class="flex min-h-9 shrink-0 items-center gap-3 border-b border-line px-4 py-1">
+      <span class="min-w-0 flex-1 truncate text-caption text-faint">
+        {#if doc?.title}<span class="text-muted">{doc.title}</span>{/if}
         {#if doc?.author}{t('preview.document.by', { name: doc.author })}{/if}
       </span>
       {#if pdf}
         <button
           type="button"
-          class="h-7 rounded-md border border-border px-2.5 text-[12.5px] text-body hover:bg-hover"
+          class="h-7 rounded-sm border border-line px-2.5 text-label text-nav hover:bg-hover"
           onclick={back}
         >
           {t('preview.office.back')}
@@ -117,34 +117,31 @@
         />
       </div>
     {:else if !doc}
-      <p class="flex-1 p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+      <p class="flex-1 p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
     {:else if empty}
-      <p class="flex-1 p-6 text-[13px] text-muted-foreground" role="status">{t('preview.document.empty')}</p>
+      <p class="flex-1 p-6 text-base text-muted" role="status">{t('preview.document.empty')}</p>
     {:else}
       <div class="min-h-0 flex-1 overflow-auto">
-        <div class="mx-auto max-w-[860px] px-8 py-6 text-[14.5px] leading-[1.65] text-body select-text">
+        <div class="mx-auto max-w-[860px] px-8 py-6 text-base leading-[1.65] text-nav select-text">
           {#each shown as part (part.index)}
             {@const section = doc.sections[part.index]}
             {#if slides}
-              <section
-                class="mb-5 overflow-hidden rounded-[12px] border border-border"
-                data-slide={part.index + 1}
-              >
+              <section class="mb-5 overflow-hidden rounded-md border border-line" data-slide={part.index + 1}>
                 <div
-                  class="flex items-center gap-2 border-b border-border bg-code-head px-4 py-1.5 text-[12px] text-faint"
+                  class="flex items-center gap-2 border-b border-line surface-card px-4 py-1.5 text-caption text-faint"
                 >
                   <span>{t('preview.document.slide', { n: part.index + 1 })}</span>
                   {#if section.hidden}<span>{t('preview.document.hiddenSlide')}</span>{/if}
                 </div>
                 <div class="px-6 py-4">
                   {#if section.title}
-                    <h2 class="mb-2 text-[20px] font-semibold text-foreground">{section.title}</h2>
+                    <h2 class="mb-2 text-page text-fg">{section.title}</h2>
                   {/if}
                   <DocBlocks blocks={part.blocks} {root} path={target.path} />
                 </div>
                 {#if section.footnotes.length > 0 && !part.cut}
-                  <div class="border-t border-border px-6 py-3 text-[13px] text-muted-foreground">
-                    <p class="text-[11.5px] text-faint">{t('preview.document.notes')}</p>
+                  <div class="border-t border-line px-6 py-3 text-base text-muted">
+                    <p class="text-caption text-faint">{t('preview.document.notes')}</p>
                     <DocBlocks blocks={section.footnotes} {root} path={target.path} />
                   </div>
                 {/if}
@@ -152,8 +149,8 @@
             {:else}
               <DocBlocks blocks={part.blocks} {root} path={target.path} />
               {#if section.footnotes.length > 0 && !part.cut}
-                <div class="mt-8 border-t border-border pt-3 text-[13px] text-muted-foreground">
-                  <p class="text-[11.5px] text-faint">{t('preview.document.footnotes')}</p>
+                <div class="mt-8 border-t border-line pt-3 text-base text-muted">
+                  <p class="text-caption text-faint">{t('preview.document.footnotes')}</p>
                   {#each section.footnotes as note, n (n)}
                     <div class="flex gap-2">
                       <span class="pt-2 text-faint tabular-nums">[{n + 1}]</span>
@@ -168,7 +165,7 @@
             <button
               bind:this={more}
               type="button"
-              class="my-4 text-[12.5px] text-muted-foreground hover:text-foreground"
+              class="my-4 text-label text-muted hover:text-fg"
               onclick={() => (limit += STEP)}
             >
               {t('preview.document.more')}
@@ -179,7 +176,7 @@
     {/if}
     {#if !pdf}
       <footer
-        class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+        class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
       >
         {#if doc}
           <span>

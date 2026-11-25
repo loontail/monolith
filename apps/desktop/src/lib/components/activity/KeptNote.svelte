@@ -24,29 +24,28 @@
   });
 
   function show(): void {
-    ui.panelTab = 'activity';
-    ui.panelOpen = true;
+    ui.openAgents(session.id);
   }
 </script>
 
 {#if shown}
   <div
-    class="mb-2 flex min-h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-[12.5px]"
+    class="mb-2 flex min-h-9 items-center gap-2 rounded-md border border-line surface-card px-3 py-1.5 text-label"
     role="status"
     data-kept-note
   >
-    <Layers class="size-3.5 shrink-0 text-muted-foreground" />
-    <span class="min-w-0 flex-1 text-body">{title}</span>
+    <Layers class="size-3.5 shrink-0 text-muted" />
+    <span class="min-w-0 flex-1 text-nav">{title}</span>
     <button
       type="button"
-      class="h-6 shrink-0 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="h-6 shrink-0 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
       onclick={show}
     >
       {t('activity.kept.show')}
     </button>
     <button
       type="button"
-      class="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border-strong px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="flex h-6 shrink-0 items-center gap-1 rounded-sm border border-line-strong px-2 text-caption text-muted hover:bg-hover hover:text-fg"
       data-kept-stop-all
       onclick={() => sessions.stopAll(session.id, 'chat')}
     >
@@ -54,7 +53,7 @@
     </button>
     <button
       type="button"
-      class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+      class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
       aria-label={t('activity.kept.dismiss')}
       title={t('activity.kept.dismiss')}
       onclick={() => sessions.activity.dismissKept(session)}

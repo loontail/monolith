@@ -80,7 +80,7 @@
 </script>
 
 <div
-  class="relative overflow-hidden rounded-xl border border-border bg-card/60"
+  class="relative overflow-hidden rounded-md border border-line bg-card/60"
   data-subagent
   data-phase={item.phase}
   data-background={item.background ? (item.taskStatus ?? 'running') : undefined}
@@ -88,7 +88,7 @@
   <button
     type="button"
     class={cn(
-      'group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-[13px] transition-colors duration-150 hover:bg-hover',
+      'group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-base transition-colors hover:bg-hover',
       canStop && 'pr-[76px]',
     )}
     aria-expanded={open}
@@ -96,21 +96,21 @@
   >
     <span class="grid size-4 shrink-0 place-items-center">
       {#if item.phase === 'running'}
-        <LoaderCircle class="size-[15px] animate-spin text-muted-foreground" />
+        <LoaderCircle class="size-[15px] animate-spin text-muted" />
       {:else if item.phase === 'failed'}
-        <CircleX class="size-[15px] text-state-error" strokeWidth={2.25} />
+        <CircleX class="size-[15px] text-error" strokeWidth={2.25} />
       {:else}
-        <Bot class="size-[15px] text-muted-foreground" />
+        <Bot class="size-[15px] text-muted" />
       {/if}
     </span>
     <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
-      <span class="shrink-0 font-medium text-foreground">{t('agent.label')}</span>
+      <span class="shrink-0 font-medium text-fg">{t('agent.label')}</span>
       {#if item.agentType}
         <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-        <span class="shrink-0 text-body" title={item.agentType}>{agent.name}</span>
+        <span class="shrink-0 text-nav" title={item.agentType}>{agent.name}</span>
         {#if agentSource}
           <span
-            class="shrink-0 self-center rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+            class="shrink-0 self-center rounded-full border border-line px-1.5 text-caption leading-[18px] text-muted"
             title={t('extensions.chip.agentFrom', { name: item.agentType, source: agentSource })}
             data-agent-chip
           >
@@ -120,37 +120,29 @@
       {/if}
       {#if item.description}
         <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-        <span class="min-w-0 truncate text-muted-foreground">{item.description}</span>
+        <span class="min-w-0 truncate text-muted">{item.description}</span>
       {/if}
     </span>
     <span class="flex-1"></span>
     {#if item.backgrounded}
       <span
-        class="shrink-0 rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+        class="shrink-0 rounded-full border border-line px-1.5 text-caption leading-[18px] text-muted"
         title={t('agent.background.hint')}
       >
         {t('agent.background')}
       </span>
     {:else if item.taskStatus === 'failed' || item.taskStatus === 'stopped'}
-      <span
-        class={cn(
-          'shrink-0 text-[11.5px]',
-          item.taskStatus === 'failed' ? 'text-state-error' : 'text-muted-foreground',
-        )}
-      >
+      <span class={cn('shrink-0 text-caption', item.taskStatus === 'failed' ? 'text-error' : 'text-muted')}>
         {t(item.taskStatus === 'failed' ? 'agent.background.failed' : 'agent.background.stopped')}
       </span>
     {/if}
     <span
-      class={cn(
-        'shrink-0 text-[11.5px] tabular-nums',
-        item.phase === 'running' ? 'text-muted-foreground' : 'text-faint',
-      )}
+      class={cn('shrink-0 text-caption tabular-nums', item.phase === 'running' ? 'text-muted' : 'text-faint')}
     >
       {t(item.toolCount === 1 ? 'agent.tools.one' : 'agent.tools', { count: item.toolCount })}
     </span>
     {#if facts && (facts.tokens !== null || facts.elapsedMs >= 1000)}
-      <span class="shrink-0 text-[11.5px] text-faint tabular-nums" data-agent-usage>
+      <span class="shrink-0 text-caption text-faint tabular-nums" data-agent-usage>
         · {[
           facts.tokens !== null ? formatTokens(facts.tokens) : '',
           facts.elapsedMs >= 1000 ? formatElapsed(facts.elapsedMs) : '',
@@ -159,14 +151,12 @@
           .join(' · ')}
       </span>
     {/if}
-    <ChevronRight
-      class={cn('size-3.5 shrink-0 text-faint transition-transform duration-150', open && 'rotate-90')}
-    />
+    <ChevronRight class={cn('size-3.5 shrink-0 text-faint transition-transform', open && 'rotate-90')} />
   </button>
   {#if canStop}
     <button
       type="button"
-      class="absolute top-2 right-2.5 flex h-6 items-center gap-1 rounded-md border border-border-strong px-2 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+      class="absolute top-2 right-2.5 flex h-6 items-center gap-1 rounded-sm border border-line-strong px-2 text-caption text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
       title={t('activity.stop.hint')}
       aria-label={t('activity.stop.hint')}
       disabled={stopping}
@@ -177,9 +167,9 @@
     </button>
   {/if}
   {#if open}
-    <div class="border-t border-border px-3 pt-1.5 pb-2.5">
+    <div class="border-t border-line px-3 pt-1.5 pb-2.5">
       {#if rows.length === 0 && item.phase === 'running'}
-        <p class="shimmer px-0.5 py-1.5 text-[12.5px]">
+        <p class="shimmer px-0.5 py-1.5 text-label">
           {t(item.background ? 'agent.background.waiting' : 'agent.running')}
         </p>
       {/if}
@@ -187,33 +177,31 @@
         <ChatRowView {row} {cwd} nested />
       {/each}
       {#if done.length > 0}
-        <p class="mt-1 px-0.5 text-[11.5px] text-faint tabular-nums" data-agent-facts>{done.join(' · ')}</p>
+        <p class="mt-1 px-0.5 text-caption text-faint tabular-nums" data-agent-facts>{done.join(' · ')}</p>
       {/if}
       {#if note}
-        <p class="mt-1.5 px-0.5 text-[12.5px] leading-5 text-muted-foreground select-text">{note}</p>
+        <p class="mt-1.5 px-0.5 text-label leading-5 text-muted select-text">{note}</p>
       {/if}
       {#if report}
-        <div class="mt-2 rounded-lg border border-border bg-code">
+        <div class="mt-2 rounded-md border border-line surface-card">
           <button
             type="button"
-            class="flex h-8 w-full items-center gap-2 px-3 text-left text-[12px] text-muted-foreground hover:text-foreground"
+            class="flex h-8 w-full items-center gap-2 px-3 text-left text-caption text-muted hover:text-fg"
             aria-expanded={reportOpen}
             onclick={() => (reportOpen = !reportOpen)}
           >
-            <ChevronRight
-              class={cn('size-3.5 transition-transform duration-150', reportOpen && 'rotate-90')}
-            />
+            <ChevronRight class={cn('size-3.5 transition-transform', reportOpen && 'rotate-90')} />
             {t('agent.report')}
           </button>
           {#if reportOpen}
-            <div class="border-t border-border px-3.5 py-2.5">
-              <Markdown text={report} compact />
+            <div class="border-t border-line px-3.5 py-2.5">
+              <Markdown text={report} />
             </div>
           {/if}
         </div>
       {/if}
       {#if item.error}
-        <p class="mt-2 font-mono text-[12px] text-state-error select-text">{item.error}</p>
+        <p class="mt-2 font-mono text-caption text-error select-text">{item.error}</p>
       {/if}
     </div>
   {/if}

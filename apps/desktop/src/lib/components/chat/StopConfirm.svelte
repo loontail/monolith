@@ -115,7 +115,7 @@
 
 {#if confirm}
   <div
-    class="mb-2 rounded-xl border border-state-error/35 bg-card px-4 py-3"
+    class="mb-2 rounded-md border border-error/35 surface-card px-4 py-3"
     role="alertdialog"
     aria-modal="false"
     aria-labelledby="stop-confirm-title-{place}"
@@ -124,25 +124,25 @@
     data-stop-confirm={confirm.action}
     {onkeydown}
   >
-    <p id="stop-confirm-title-{place}" class="text-[13.5px] leading-5 font-medium text-foreground">{title}</p>
-    <p id="stop-confirm-body-{place}" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p id="stop-confirm-title-{place}" class="text-base leading-5 font-medium text-fg">{title}</p>
+    <p id="stop-confirm-body-{place}" class="mt-0.5 text-label leading-5 text-muted">
       {t(BODY[confirm.action])}
     </p>
     <ul class="mt-2 flex flex-col gap-1">
       {#each rows.slice(0, SHOWN) as row (row.key)}
-        <li class="flex h-6 min-w-0 items-center gap-2 text-[12.5px]">
-          <row.icon class="size-3.5 shrink-0 text-muted-foreground" />
-          <span class="shrink-0 text-body">{row.kind}</span>
+        <li class="flex h-6 min-w-0 items-center gap-2 text-label">
+          <row.icon class="size-3.5 shrink-0 text-muted" />
+          <span class="shrink-0 text-nav">{row.kind}</span>
           <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-          <span class="min-w-0 truncate text-muted-foreground">{row.title}</span>
+          <span class="min-w-0 truncate text-muted">{row.title}</span>
         </li>
       {/each}
       {#if rows.length > SHOWN}
-        <li class="text-[12px] text-faint">+{rows.length - SHOWN}</li>
+        <li class="text-caption text-faint">+{rows.length - SHOWN}</li>
       {/if}
     </ul>
     {#if confirm.action === 'stop' || confirm.action === 'end'}
-      <p class="mt-2 text-[12px] text-faint">{t('activity.confirm.approvals')}</p>
+      <p class="mt-2 text-caption text-faint">{t('activity.confirm.approvals')}</p>
     {/if}
     <div class="mt-3 flex justify-end gap-2">
       <Button

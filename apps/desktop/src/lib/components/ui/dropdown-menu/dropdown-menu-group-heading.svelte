@@ -17,6 +17,6 @@
   bind:ref
   data-slot="dropdown-menu-group-heading"
   data-inset={inset}
-  class={cn('eyebrow px-2 pt-2 pb-1 text-faint data-inset:pl-8', className)}
+  class={cn('text-label px-2 pt-2 pb-1 text-faint data-inset:pl-8', className)}
   {...restProps}
 />

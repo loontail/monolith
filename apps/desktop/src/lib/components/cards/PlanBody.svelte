@@ -8,7 +8,7 @@
   import { PLAN_MODES, planText, type PlanMode } from '$lib/cards/model';
   import { autoAvailable, findModel } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { app, policy, sessions, ui } from '$lib/stores';
+  import { app, layout, policy, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardBodyProps } from './variants';
@@ -49,27 +49,26 @@
   }
 
   function openTab(): void {
-    ui.panelTab = 'plan';
-    ui.panelOpen = true;
+    layout.openDoc(request.sessionId, 'plan', t('shell.tab.plan'));
   }
 </script>
 
 <div
-  class="max-h-[min(26rem,52vh)] overflow-y-auto rounded-lg border border-border bg-background px-4 py-3"
+  class="max-h-[min(26rem,52vh)] overflow-y-auto rounded-md border border-line surface-ground px-4 py-3"
   data-plan-document
 >
-  {#if plan}<Markdown text={plan} compact />{:else}<p class="text-[12.5px] text-muted-foreground">
+  {#if plan}<Markdown text={plan} />{:else}<p class="text-label text-muted">
       {t('card.plan.empty')}
     </p>{/if}
 </div>
 <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
   {#if open}
     <div class="flex items-center gap-2" data-plan-modes>
-      <span class="text-[12px] text-muted-foreground" id={`card-${request.id}-mode`}>
+      <span class="text-caption text-muted" id={`card-${request.id}-mode`}>
         {t('card.plan.continueIn')}
       </span>
       <div
-        class="flex items-center gap-0.5 rounded-md border border-border p-0.5"
+        class="flex items-center gap-0.5 rounded-sm border border-line p-0.5"
         role="radiogroup"
         aria-labelledby={`card-${request.id}-mode`}
       >
@@ -83,8 +82,8 @@
             disabled={entry.status === 'sending'}
             title={off && autoWhy ? t(autoWhy) : undefined}
             class={cn(
-              'flex h-6 items-center rounded-[5px] px-2.5 text-[12px] text-muted-foreground aria-checked:bg-selected aria-checked:text-foreground',
-              off ? 'cursor-not-allowed opacity-40' : 'hover:text-foreground',
+              'flex h-6 items-center rounded-xs px-2.5 text-caption text-muted aria-checked:bg-selected aria-checked:text-fg',
+              off ? 'cursor-not-allowed opacity-40' : 'hover:text-fg',
             )}
             data-plan-mode={mode}
             onclick={() => pick(mode)}
@@ -97,7 +96,7 @@
   {/if}
   <button
     type="button"
-    class="flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+    class="flex items-center gap-1.5 text-caption text-muted hover:text-fg"
     onclick={openTab}
   >
     <PanelRight class="size-3.5" />{t('card.plan.openTab')}

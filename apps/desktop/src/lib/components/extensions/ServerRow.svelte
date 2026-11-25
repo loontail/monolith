@@ -63,10 +63,10 @@
   let status = $derived(statusKey(row.status));
 
   const DOT: Readonly<Record<string, string>> = {
-    ok: 'bg-state-done',
-    pending: 'bg-muted-foreground',
-    attention: 'bg-state-attention',
-    error: 'bg-state-error',
+    ok: 'dot-ok',
+    pending: 'bg-muted',
+    attention: 'dot-attention',
+    error: 'dot-error',
     off: 'bg-faint',
   };
 
@@ -93,7 +93,7 @@
   {@const Icon = icon}
   <button
     type="button"
-    class="flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11.5px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-50"
+    class="flex h-6 items-center gap-1 rounded-sm border border-line px-2 text-caption text-nav transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
     disabled={busy}
     {title}
     data-server-action={data}
@@ -116,30 +116,26 @@
     ></span>
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 items-baseline gap-2">
-        <span class="min-w-0 truncate text-[13px] text-foreground" title={row.name}>{row.name}</span>
+        <span class="min-w-0 truncate text-base text-fg" title={row.name}>{row.name}</span>
         <span
           class={cn(
-            'shrink-0 text-[12px]',
-            tone === 'error'
-              ? 'text-state-error'
-              : tone === 'attention'
-                ? 'text-state-attention'
-                : 'text-muted-foreground',
+            'shrink-0 text-caption',
+            tone === 'error' ? 'text-error' : tone === 'attention' ? 'text-attention' : 'text-muted',
           )}
           data-server-status
         >
           {row.offInChat ? t('extensions.offInChat') : status ? t(status) : row.status}
         </span>
         {#if isNew}<span
-            class="shrink-0 rounded border border-state-attention/40 px-1 text-[10.5px] text-state-attention"
+            class="shrink-0 rounded-xs border border-attention-fill/40 px-1 text-caption text-attention"
             title={t('extensions.new.title')}
             data-new
           >
             {t('extensions.new')}
           </span>{/if}
       </div>
-      <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-faint">
-        {#if source}<span class="rounded border border-border px-1 text-muted-foreground" data-server-source>
+      <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-faint">
+        {#if source}<span class="rounded-xs border border-line px-1 text-muted" data-server-source>
             {t(source)}
           </span>{/if}
         {#if locked}<span class="flex items-center gap-1" data-server-locked>
@@ -153,18 +149,18 @@
         {#if uses > 0}<span data-server-uses>{t('extensions.used', { count: uses })}</span>{/if}
       </div>
       {#if row.view?.error}
-        <p class="mt-1 text-[12px] leading-4 break-words text-state-error select-text" data-server-error>
+        <p class="mt-1 text-caption leading-4 break-words text-error select-text" data-server-error>
           {row.view.error}
         </p>
       {/if}
       {#if error}
-        <p class="mt-1 text-[12px] leading-4 text-state-error" role="alert">
+        <p class="mt-1 text-caption leading-4 text-error" role="alert">
           {t('extensions.action.failed', { message: error.message || error.code || error.kind })}
         </p>
       {/if}
       {#if actions.signIn || actions.connectorSettings || actions.reconnect || actions.turnOff || actions.turnOn}
         <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {#if busy}<LoaderCircle class="size-3.5 animate-spin text-muted-foreground" />{/if}
+          {#if busy}<LoaderCircle class="size-3.5 animate-spin text-muted" />{/if}
           {#if actions.signIn}
             {@render action(
               t('extensions.action.signIn'),
@@ -208,7 +204,7 @@
       {#if row.view}
         <button
           type="button"
-          class="mt-1 flex items-center gap-0.5 text-[11.5px] text-muted-foreground hover:text-foreground"
+          class="mt-1 flex items-center gap-0.5 text-caption text-muted hover:text-fg"
           aria-expanded={open}
           data-server-details-toggle
           onclick={() => (open = !open)}
@@ -219,7 +215,7 @@
         {#if open}
           {@const v = row.view}
           <div
-            class="mt-1 flex flex-col gap-1 rounded-md border border-border px-2.5 py-2 text-[11.5px] text-body"
+            class="mt-1 flex flex-col gap-1 rounded-sm border border-line px-2.5 py-2 text-caption text-nav"
             data-server-details
           >
             {#if v.serverInfo?.version}
@@ -247,9 +243,9 @@
               <ul class="mt-0.5 flex flex-col gap-0.5" data-server-tools>
                 {#each tools as tool (tool.qualified)}
                   <li class="flex flex-wrap items-baseline gap-x-1.5" title={tool.qualified}>
-                    <span class="font-mono text-foreground">{tool.name}</span>
+                    <span class="font-mono text-fg">{tool.name}</span>
                     {#if tool.readOnly}<span class="text-faint">{t('extensions.tool.readOnly')}</span>{/if}
-                    {#if tool.destructive}<span class="text-state-attention">
+                    {#if tool.destructive}<span class="text-attention">
                         {t('extensions.tool.destructive')}
                       </span>{/if}
                     {#if tool.openWorld}<span class="text-faint">{t('extensions.tool.openWorld')}</span>{/if}

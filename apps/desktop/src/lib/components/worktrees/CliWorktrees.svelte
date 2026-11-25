@@ -11,18 +11,18 @@
 <ul class="mt-1.5 flex flex-col gap-1">
   {#each items as cli (cli.path)}
     <li
-      class="flex items-baseline gap-2 rounded-lg border border-border bg-card px-3 py-1.5"
+      class="flex items-baseline gap-2 rounded-md border border-line surface-card px-3 py-1.5"
       data-cli-worktree
       data-locked={cli.locked ? '' : undefined}
     >
-      <span class="min-w-0 flex-1 font-mono text-[12px] break-all text-muted-foreground select-text">
+      <span class="min-w-0 flex-1 font-mono text-caption break-all text-muted select-text">
         {cli.path}
       </span>
       {#if cli.branch}
-        <span class="shrink-0 font-mono text-[11.5px] text-faint">{cli.branch}</span>
+        <span class="shrink-0 font-mono text-caption text-faint">{cli.branch}</span>
       {/if}
       {#if cli.locked}
-        <span class="shrink-0 text-[11px] text-faint">{t('worktree.cli.locked')}</span>
+        <span class="shrink-0 text-caption text-faint">{t('worktree.cli.locked')}</span>
       {/if}
     </li>
   {/each}

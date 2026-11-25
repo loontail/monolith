@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import inputKinds from '../../../../../fixtures/browser/input-kinds.json';
-import { shortcutFor } from '$lib/keys';
 import { en } from '$lib/i18n/en';
+import { KeymapStore } from '$lib/stores/keymap.svelte';
 import {
   addBlocked,
   addressParts,
@@ -116,28 +116,38 @@ describe('what was blocked', () => {
 });
 
 describe('keys in a page', () => {
-  it('turns every chord the engine reports into the key the app knows', () => {
-    const at = (ctrl: boolean, shift: boolean, alt: boolean, key: number) =>
-      chordEvent({ ctrl, shift, alt, key });
-    const asShortcut = (init: KeyboardEventInit | null) =>
-      shortcutFor({
+  const keymap = new KeymapStore({ read: async () => null, write: async () => true, hand: () => {} });
+  const action = (init: KeyboardEventInit | null) =>
+    keymap.match(
+      {
         key: init?.key ?? '',
         code: init?.code ?? '',
         ctrlKey: init?.ctrlKey ?? false,
         shiftKey: init?.shiftKey ?? false,
         altKey: init?.altKey ?? false,
         metaKey: false,
-      });
-    expect(asShortcut(at(true, false, false, 0x4b))).toBe('palette');
-    expect(asShortcut(at(true, true, false, 0x42))).toBe('browser');
-    expect(asShortcut(at(true, false, false, 0x57))).toBe('closeTab');
-    expect(asShortcut(at(true, false, false, 0x09))).toBe('nextRecent');
-    expect(asShortcut(at(true, false, false, 0x21))).toBe('prevTab');
-    expect(asShortcut(at(true, false, false, 0x32))).toBe('tab2');
-    expect(asShortcut(at(true, false, false, 0xbc))).toBe('settings');
-    expect(asShortcut(at(true, false, false, 0xc0))).toBe('terminal');
-    expect(asShortcut(at(true, false, true, 0x42))).toBe('panel');
+      },
+      { terminal: false, modal: false, chat: false },
+    );
+
+  it('turns every chord the engine reports into the key the app knows', () => {
+    const at = (ctrl: boolean, shift: boolean, alt: boolean, key: number) =>
+      chordEvent({ ctrl, shift, alt, key });
+    expect(action(at(true, false, false, 0x4b))).toBe('search');
+    expect(action(at(true, false, false, 0x4e))).toBe('newChat');
+    expect(action(at(true, false, false, 0x4a))).toBe('nextNeedsYou');
+    expect(action(at(true, true, false, 0x42))).toBe('browser');
+    expect(action(at(true, false, false, 0x57))).toBe('closeTab');
+    expect(action(at(true, false, false, 0x09))).toBe('nextRecent');
+    expect(action(at(true, false, false, 0x21))).toBe('prevTab');
+    expect(action(at(true, false, false, 0x32))).toBe('tab2');
+    expect(action(at(true, false, false, 0xbc))).toBe('settings');
+    expect(action(at(true, false, false, 0xc0))).toBe('terminal');
+    expect(action(at(true, false, true, 0x42))).toBe('rightSide');
     expect(at(false, false, false, 0x7f)).toBeNull();
+    // Every chord the app hands to the engine comes back as a key the app acts on.
+    for (const chord of keymap.engineChords())
+      expect(action(chordEvent(chord)), JSON.stringify(chord)).not.toBeNull();
   });
 
   it('keeps the browser keys to the pane and out of the app table', () => {
@@ -160,7 +170,7 @@ describe('keys in a page', () => {
     ];
     for (const [event, what] of cases) {
       expect(paneKey(event)).toBe(what);
-      expect(shortcutFor({ ...event, key: '' }), what).toBeNull();
+      expect(action(event), what).toBeNull();
     }
     expect(paneKey(key('KeyT', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(paneKey(key('ArrowLeft'))).toBeNull();

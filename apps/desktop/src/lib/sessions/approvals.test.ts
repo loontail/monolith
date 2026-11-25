@@ -4,7 +4,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import PlanTab from '$lib/components/chat/panel/PlanTab.svelte';
-import { PANEL_TAB_SHOWN, shownTabs } from '$lib/components/chat/panel/tabs';
 import { planFileName } from '$lib/components/chat/panel/plan';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
@@ -12,7 +11,6 @@ import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import { PANEL_TABS } from '$lib/stores/ui.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 
@@ -99,7 +97,6 @@ describe('the Plan tab (brief 8.1)', () => {
     await store.open('s1');
     const live = store.get('s1');
     expect(live?.timeline.plan).toMatchObject({ text: PLAN, toolUseId: 'plan1', requestId: 'r-plan' });
-    expect(shownTabs(PANEL_TABS, live).map((t) => t.id)).toContain('plan');
 
     // The user approves; the plan stays.
     const answered = [
@@ -125,7 +122,7 @@ describe('the Plan tab (brief 8.1)', () => {
     expect(reloaded.card('r-plan')?.status).toBe('answered');
   });
 
-  it('renders the plan with Copy and Export as Markdown, and hides while there is none', async () => {
+  it('renders the plan with Copy and Export as Markdown', async () => {
     const { rt } = runtime(events);
     const store = new SessionsStore(
       () => rt,
@@ -140,7 +137,6 @@ describe('the Plan tab (brief 8.1)', () => {
     expect(out).toContain('Move the lexer');
     expect(out).toContain('Copy');
     expect(out).toContain('Export as Markdown');
-    expect(PANEL_TAB_SHOWN.plan?.(undefined)).toBe(false);
     expect(planFileName(PLAN)).toBe('split-the-parser.md');
     expect(planFileName('')).toBe('plan.md');
   });
@@ -156,10 +152,8 @@ describe('the chat’s Folders (B10)', () => {
     );
     await store.open('s1');
     const live = store.get('s1');
-    expect(shownTabs(PANEL_TABS, live).map((t) => t.id)).not.toContain('folders');
     emit('s1', [ev('foldersChanged', { folders: ['C:\\a', 'C:\\b'] })]);
     expect(live?.options.addDirs).toEqual(['C:\\a', 'C:\\b']);
-    expect(shownTabs(PANEL_TABS, live).map((t) => t.id)).toContain('folders');
     expect(await store.removeFolder('s1', 'C:\\a')).toBe(true);
     expect(removeFolder).toHaveBeenCalledWith('s1', 'C:\\a');
     expect(live?.options.addDirs).toEqual(['C:\\b']);

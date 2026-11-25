@@ -59,7 +59,7 @@
   style:min-height={url || failed ? undefined : `${Math.min(height || 80, 400)}px`}
 >
   {#if failed}
-    <span class="rounded border border-border px-2 py-1 text-[12px] text-faint">
+    <span class="rounded-xs border border-line px-2 py-1 text-caption text-faint">
       {alt || t('preview.document.imageFailed')}
     </span>
   {:else if url}

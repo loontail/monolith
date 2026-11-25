@@ -36,7 +36,7 @@
         aria-label={label}
         class={cn(
           buttonVariants({ variant: 'ghost', size }),
-          'aria-pressed:bg-selected aria-pressed:text-foreground',
+          'aria-pressed:bg-selected aria-pressed:text-fg',
           className,
         )}
       >

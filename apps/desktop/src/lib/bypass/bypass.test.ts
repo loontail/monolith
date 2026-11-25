@@ -25,7 +25,7 @@ import {
   type SessionEvent,
 } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { app, ui } from '$lib/stores';
+import { app, layout } from '$lib/stores';
 import { liveBypass } from '$lib/stores/bypass.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
@@ -341,7 +341,7 @@ describe('the bypass badges (W3-03)', () => {
     expect(header).toContain('data-bypass-badge');
     expect(header).toContain('>Bypass<');
     expect(header).toContain('lucide-shield-off');
-    expect(header).toContain('border-state-error');
+    expect(header).toContain('border-error');
     expect(show(HeaderBypassBadge, { chat: chat('c1', 'p1'), session: undefined })).not.toContain(
       'data-bypass-badge',
     );
@@ -354,11 +354,11 @@ describe('the bypass badges (W3-03)', () => {
 
   it('the title bar marks the open chat', () => {
     app.sessions = [chat('c4', 'p1', {}, 0, { bypass: true }), chat('c5', 'p1')];
-    ui.chatId = 'c4';
+    layout.showChat('c4', 'p1');
     expect(show(TitleBarBypassBadge)).toContain('data-bypass-badge');
-    ui.chatId = 'c5';
+    layout.showChat('c5', 'p1');
     expect(show(TitleBarBypassBadge)).not.toContain('data-bypass-badge');
-    ui.chatId = null;
+    layout.dropChat('c5');
     app.sessions = [];
   });
 });

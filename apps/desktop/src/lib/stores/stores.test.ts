@@ -2,15 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IpcError, ProjectItem, SettingKey, Value } from '$lib/ipc/client';
 import { project } from '$lib/testing';
 import { AppStore, sortProjects, type AppApi } from './app.svelte';
-import { NoticeStore } from './notices.svelte';
+import { LayoutStore } from './layout.svelte';
+import { MAX_NOTICES, NoticeStore } from './notices.svelte';
 import { ProjectActions, type ProjectApi } from './projects.svelte';
-import {
-  DEFAULT_THEME,
-  effectiveTheme,
-  parseTheme,
-  SettingsStore,
-  type SettingsApi,
-} from './settings.svelte';
+import { parseCodeFont, parseTextSize, parseTheme, SettingsStore, type SettingsApi } from './settings.svelte';
+import { DEFAULT_THEME } from '$lib/theme.svelte';
 import { UiStore } from './ui.svelte';
 
 function settingsApi(stored: Partial<Record<SettingKey, Value>> = {}) {
@@ -30,21 +26,39 @@ describe('SettingsStore', () => {
   it('starts on the default: the dark (black) theme', () => {
     const store = new SettingsStore(settingsApi().api);
     expect(store.theme).toBe('dark');
+    expect(store.textSize).toBe('normal');
+    expect(store.codeFont).toBe('geistMono');
     expect(store.defaultProfile).toBeNull();
     expect(DEFAULT_THEME).toBe('dark');
   });
 
   it('loads stored values and ignores invalid ones', async () => {
     const light = new SettingsStore(
-      settingsApi({ 'ui.theme': 'light', 'ui.defaultProfile': 'home1234' }).api,
+      settingsApi({
+        'ui.theme': 'light',
+        'ui.textSize': 'large',
+        'ui.codeFont': 'consolas',
+        'ui.defaultProfile': 'home1234',
+      }).api,
     );
     await light.load();
     expect(light.theme).toBe('light');
+    expect(light.textSize).toBe('large');
+    expect(light.codeFont).toBe('consolas');
     expect(light.defaultProfile).toBe('home1234');
     expect(light.loaded).toBe(true);
-    const neon = new SettingsStore(settingsApi({ 'ui.theme': 'neon', 'ui.defaultProfile': 3 }).api);
+    const neon = new SettingsStore(
+      settingsApi({
+        'ui.theme': 'neon',
+        'ui.textSize': 'Large',
+        'ui.codeFont': 'Comic Sans',
+        'ui.defaultProfile': 3,
+      }).api,
+    );
     await neon.load();
     expect(neon.theme).toBe('dark');
+    expect(neon.textSize).toBe('normal');
+    expect(neon.codeFont).toBe('geistMono');
     expect(neon.defaultProfile).toBeNull();
   });
 
@@ -52,8 +66,13 @@ describe('SettingsStore', () => {
     const { api, values, settingsSet } = settingsApi();
     const store = new SettingsStore(api);
     expect(await store.setTheme('system')).toBe(true);
+    expect(await store.setTextSize('small')).toBe(true);
+    expect(await store.setCodeFont('firaCode')).toBe(true);
     expect(await store.setDefaultProfile('work1234')).toBe(true);
     expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
+    expect(settingsSet).toHaveBeenCalledWith('ui.textSize', 'small');
+    expect(settingsSet).toHaveBeenCalledWith('ui.codeFont', 'firaCode');
+    expect([store.textSize, store.codeFont]).toEqual(['small', 'firaCode']);
     expect(values.get('ui.defaultProfile')).toBe('work1234');
     expect(store.saveError).toBeNull();
   });
@@ -75,13 +94,10 @@ describe('SettingsStore', () => {
     expect(parseTheme('neon')).toBeNull();
     expect(parseTheme(1)).toBeNull();
     expect(parseTheme(null)).toBeNull();
-  });
-
-  it('resolves the effective theme', () => {
-    expect(effectiveTheme('dark', false)).toBe('dark');
-    expect(effectiveTheme('light', true)).toBe('light');
-    expect(effectiveTheme('system', true)).toBe('dark');
-    expect(effectiveTheme('system', false)).toBe('light');
+    expect(parseTextSize('large')).toBe('large');
+    expect(parseTextSize('11px')).toBeNull();
+    expect(parseCodeFont('jetBrainsMono')).toBe('jetBrainsMono');
+    expect(parseCodeFont("x', serif")).toBeNull();
   });
 });
 
@@ -233,7 +249,7 @@ describe('ProjectActions', () => {
 });
 
 describe('NoticeStore', () => {
-  it('keeps the last three and folds repeats', () => {
+  it('folds repeats and keeps at most four, the oldest info leaving first, an error never', () => {
     const notices = new NoticeStore();
     notices.push('info', 'a');
     notices.push('info', 'b');
@@ -241,49 +257,152 @@ describe('NoticeStore', () => {
     expect(notices.items.map((n) => n.text)).toEqual(['b', 'a']);
     notices.push('info', 'c');
     notices.push('info', 'd');
-    expect(notices.items.map((n) => n.text)).toEqual(['a', 'c', 'd']);
+    notices.push('info', 'e');
+    expect(notices.items.map((n) => n.text)).toEqual(['a', 'c', 'd', 'e']);
+    for (const text of ['f', 'g', 'h', 'i']) notices.push('error', text);
+    expect(notices.items.map((n) => n.text)).toEqual(['a', 'f', 'g', 'h', 'i']);
+    expect(MAX_NOTICES).toBe(4);
     notices.dismiss(notices.items[0]?.id ?? 0);
-    expect(notices.items.map((n) => n.text)).toEqual(['c', 'd']);
+    expect(notices.items.map((n) => n.text)).toEqual(['f', 'g', 'h', 'i']);
+  });
+
+  it('errors stay until they are closed, an info only when it is asked to', () => {
+    const notices = new NoticeStore();
+    notices.push('info', 'goes');
+    notices.push('error', 'stays');
+    notices.push('info', 'stays too', { sticky: true });
+    expect(notices.items.map((n) => n.sticky)).toEqual([false, true, true]);
+  });
+
+  it('runs a notice’s action once, and the notice goes', () => {
+    const notices = new NoticeStore();
+    const run = vi.fn();
+    const id = notices.push('info', 'Archived "Fix the build"', { action: { label: 'Undo', run } });
+    notices.act(id);
+    notices.act(id);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(notices.items).toEqual([]);
   });
 });
 
 describe('UiStore', () => {
-  it('opens settings on a section and closes the palette', () => {
+  it('shows one of Settings, Search and the + menu at a time', () => {
     const ui = new UiStore();
-    ui.paletteOpen = true;
+    ui.openSearch();
     ui.openSettings('about');
-    expect(ui.settingsOpen).toBe(true);
-    expect(ui.section).toBe('about');
-    expect(ui.paletteOpen).toBe(false);
+    expect(ui.settings).toEqual({ open: true, section: 'about', focus: null });
+    expect(ui.search.open).toBe(false);
     ui.closeSettings();
-    expect(ui.settingsOpen).toBe(false);
+    expect(ui.settings.open).toBe(false);
+    // The section stays for the next time.
+    ui.openSettings();
+    expect(ui.settings.section).toBe('about');
+    ui.openSettings('accounts', { account: 'work1234' });
+    expect(ui.settings.focus).toEqual({ account: 'work1234' });
+    ui.closeSettings();
+
+    ui.openSearch('is:archived ', 'chats');
+    expect(ui.search).toEqual({ open: true, query: 'is:archived ', scope: 'chats' });
+    ui.openPlus('file', 'p1', 'main');
+    expect(ui.search.open).toBe(false);
+    expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p1', query: 'main' });
+    ui.toggleSearch();
+    expect(ui.plus.open).toBe(false);
+    expect(ui.search).toEqual({ open: true, query: '', scope: 'all' });
+    ui.toggleSearch();
+    expect(ui.search.open).toBe(false);
   });
 
-  it('opens the palette with a query and toggles it', () => {
-    const ui = new UiStore();
-    ui.openPalette('is:archived ');
-    expect(ui.paletteOpen).toBe(true);
-    expect(ui.paletteQuery).toBe('is:archived ');
-    ui.togglePalette();
-    expect(ui.paletteOpen).toBe(false);
-    ui.togglePalette();
-    expect(ui.paletteQuery).toBe('');
-  });
-
-  it('opens a chat in its expanded project and returns home for a new chat', () => {
-    const ui = new UiStore();
+  it('opens a chat in its expanded project, and New chat in the project asked for', () => {
+    const layout = new LayoutStore({ storage: null });
+    const ui = new UiStore(layout);
     ui.openChat('s1', 'p1');
-    ui.panelOpen = true;
+    layout.openPanel('files');
     expect(ui.chatId).toBe('s1');
+    expect(layout.active.kind).toBe('chat');
     expect(ui.expanded.has('p1')).toBe(true);
     ui.newChat('p2');
-    expect(ui.chatId).toBeNull();
-    // The context panel stays open: its project section belongs to the project (W3-13).
-    expect(ui.panelOpen).toBe(true);
+    // New chat stands beside the chat; the panel waits for it.
+    expect(layout.active.kind).toBe('new');
+    expect(ui.chatId).toBe('s1');
+    expect(layout.panel).toBe('files');
     expect(ui.composerProjectId).toBe('p2');
     ui.newChat();
     expect(ui.composerProjectId).toBe('p2');
     ui.toggleExpanded('p1');
     expect(ui.expanded.has('p1')).toBe(false);
+    ui.toggleAllShown('p1');
+    expect(ui.allShown.has('p1')).toBe(true);
+    ui.toggleAllShown('p1');
+    expect(ui.allShown.has('p1')).toBe(false);
+  });
+
+  it('opens the Inbox over whatever is on screen', () => {
+    const layout = new LayoutStore({ storage: null });
+    const ui = new UiStore(layout);
+    ui.openChat('s1', 'p1');
+    ui.openSettings();
+    ui.openInbox();
+    expect(ui.settings.open).toBe(false);
+    expect(layout.active.kind).toBe('inbox');
+    expect(ui.chatId).toBe('s1');
+  });
+
+  it('shows the agents of a chat: the chat opens first, one agent opens its own view', () => {
+    const layout = new LayoutStore({
+      storage: null,
+      chatProject: (id) => (id === 'gone' ? null : `project of ${id}`),
+    });
+    const ui = new UiStore(layout);
+    ui.openAgents('s1');
+    expect(layout.chatOnScreen).toBe('s1');
+    expect(layout.panelShown).toBe('agents');
+    expect(ui.agentKey).toBeNull();
+    ui.openAgents('s1', ['toolu_1']);
+    expect(ui.agentKey).toEqual({ chatId: 's1', key: 'toolu_1' });
+    ui.openAgents('s2', ['toolu_2', 'toolu_3']);
+    expect(layout.chatOnScreen).toBe('s2');
+    expect(ui.agentKey).toBeNull();
+    expect(ui.agentsAsked).toEqual({ chatId: 's2', keys: ['toolu_2', 'toolu_3'] });
+    // A chat that is gone opens nothing.
+    layout.closePanel();
+    ui.openAgents('gone');
+    expect(layout.chatId).toBe('s2');
+    expect(layout.panel).toBeNull();
+  });
+
+  it('opens the Context panel at a tab and a thing in it', () => {
+    const layout = new LayoutStore({ storage: null });
+    const ui = new UiStore(layout);
+    ui.openChat('s1', 'p1');
+    ui.openContext('usage', 'server:tracker');
+    expect(layout.panelShown).toBe('context');
+    expect(layout.context.tab).toBe('usage');
+    expect(layout.takePanelFocus('context')).toEqual({ tab: 'usage', item: 'server:tracker' });
+    expect(layout.takePanelFocus('context')).toBeNull();
+    ui.openContext();
+    expect(layout.context.tab).toBe('usage');
+  });
+
+  it('marks a finished answer unless the user looks at the chat', () => {
+    const layout = new LayoutStore({ storage: null });
+    let focused = true;
+    const ui = new UiStore(layout, () => focused);
+    ui.openChat('u1', 'p1');
+    ui.resultArrived('u1');
+    expect(ui.unseen.has('u1')).toBe(false);
+    // On screen, but the window is not looked at.
+    focused = false;
+    ui.resultArrived('u1');
+    expect(ui.unseen.has('u1')).toBe(true);
+    focused = true;
+    ui.seen('u1');
+    expect(ui.unseen.has('u1')).toBe(false);
+    // Behind another tab.
+    layout.showInbox();
+    ui.resultArrived('u1');
+    expect(ui.unseen.has('u1')).toBe(true);
+    ui.openChat('u1', 'p1');
+    expect(ui.unseen.has('u1')).toBe(false);
   });
 });

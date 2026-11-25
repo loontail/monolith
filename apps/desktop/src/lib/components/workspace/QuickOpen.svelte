@@ -1,32 +1,32 @@
 <script lang="ts">
-  // Quick open (W4-05; Ctrl+P, ide §4.3): files of the project's folder from the core's index
-  // (`ws_quick_open`: protected files never indexed, `.gitignore` respected, ranked by
-  // frizbee), the file on screen's lines with `:line` and definitions with `@name` (its Lezer
+  // The steps of the + menu in the old chrome (SH-2 draws the menu itself): find a file (Ctrl+P),
+  // and the choice of a project for it or for Git. Files of the project's folder come from the
+  // core's index (`ws_quick_open`: protected files never indexed, `.gitignore` respected, ranked
+  // by frizbee), the file on screen's lines with `:line` and definitions with `@name` (its Lezer
   // tree), and `name:line` to open at a line.
-  // With nothing typed it lists the open files and the ones picked here before. The folder
-  // is the one Files starts on (the chat's worktree, else the project). Picking opens a kept
-  // tab; nothing is written to a chat (C4).
+  // With nothing typed it lists the open files and the ones picked here before. The folder is
+  // the chat's worktree when its project is the one asked for, else the project's. Picking
+  // opens a kept tab; nothing is written to a chat (C4).
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import FileText from '@lucide/svelte/icons/file-text';
+  import Folder from '@lucide/svelte/icons/folder';
   import Hash from '@lucide/svelte/icons/hash';
   import Search from '@lucide/svelte/icons/search';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import { untrack } from 'svelte';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { ProjectId, SessionListItem } from '$lib/ipc/client';
+  import type { ProjectId } from '$lib/ipc/client';
   import type { QuickOpenItem, QuickOpenResult, RootInfo } from '$lib/ipc/bindings';
-  import type { TabTarget } from '$lib/layout/tabs';
-  import { layout, worktrees } from '$lib/stores';
+  import type { TabTarget } from '$lib/layout/strip';
+  import { app, layout, ui, worktrees } from '$lib/stores';
   import { workspace } from '$lib/workspace';
   import { files } from '$lib/workspace/files';
   import { defaultRoot, openAt } from '$lib/workspace/goto';
   import { filterOutline, type OutlineItem } from '$lib/workspace/outline';
   import { parseQuickQuery, recentFiles, rememberFile, segments, splitPath } from '$lib/workspace/quickOpen';
-  import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import Shortcut from '../Shortcut.svelte';
 
-  let { projectId, chat }: { projectId: ProjectId | null; chat: SessionListItem | undefined } = $props();
   const t = i18n.t;
   /** Answers listed at most. */
   const LIMIT = 50;
@@ -38,8 +38,16 @@
   let result = $state.raw<QuickOpenResult | null>(null);
   let failed = $state(false);
 
+  let projectId = $derived(
+    ui.plus.projectId ?? layout.projectId ?? (app.projects.length === 1 ? app.projects[0]?.id : null) ?? null,
+  );
+  /** A project is asked for first: for Git, or because none is in view. */
+  let picking = $derived(ui.plus.step === 'git' || ui.plus.step === 'project' || projectId === null);
+  let chat = $derived(layout.chatId ? app.chat(layout.chatId) : undefined);
   let chatWorktree = $derived(
-    chat?.session.worktreeId ? worktrees.get(chat.session.worktreeId)?.path : undefined,
+    chat?.session.worktreeId && chat.session.projectId === projectId
+      ? worktrees.get(chat.session.worktreeId)?.path
+      : undefined,
   );
   let root = $derived(roots ? defaultRoot(roots, chatWorktree) : null);
   let parsed = $derived(parseQuickQuery(text, root?.path ?? null));
@@ -47,13 +55,15 @@
 
   // Opening takes the requested text and the project's folders (asked again: ids last a run).
   $effect(() => {
-    if (!quickOpen.open) return;
+    if (!ui.plus.open) return;
+    const query = ui.plus.query;
+    const id = picking ? null : projectId;
     untrack(() => {
-      text = quickOpen.text;
+      text = query;
       result = null;
       failed = false;
-      if (!projectId) return;
-      const id = projectId;
+      roots = null;
+      if (!id) return;
       void files.roots({ kind: 'project', id }).then((list) => {
         if (projectId === id) roots = list;
       });
@@ -64,7 +74,7 @@
   $effect(() => {
     const q = parsed;
     const r = root;
-    if (!quickOpen.open || !r || q.kind !== 'files' || !q.text) {
+    if (!ui.plus.open || !r || q.kind !== 'files' || !q.text) {
       result = null;
       return;
     }
@@ -99,7 +109,7 @@
 
   /** With nothing typed: the open files, most recent first, then the earlier picks. */
   let recent = $derived.by((): Row[] => {
-    if (!quickOpen.open || !projectId) return [];
+    if (!ui.plus.open || !projectId) return [];
     const seen: Record<string, true> = {};
     const out: Row[] = [];
     const add = (base: string, path: string) => {
@@ -130,6 +140,9 @@
   );
 
   let rows = $derived(parsed.kind === 'files' && parsed.text ? found : parsed.kind === 'files' ? recent : []);
+  let picks = $derived(
+    app.projects.filter((p) => p.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())),
+  );
 
   // The file on screen's outline, read when `@` is typed.
   let outline = $derived.by((): OutlineItem[] => {
@@ -140,18 +153,24 @@
   const symbolValue = (item: OutlineItem, i: number) => `s:${item.line}:${i}`;
 
   // The first row is highlighted as the answers change (the arrow keys move it).
-  let selected = $derived(
-    parsed.kind === 'line'
-      ? 'line'
-      : parsed.kind === 'symbols'
-        ? symbols[0]
-          ? symbolValue(symbols[0], 0)
-          : ''
-        : (rows[0]?.value ?? ''),
-  );
+  let selected = $derived.by((): string => {
+    if (picking) return picks[0]?.id ?? '';
+    if (parsed.kind === 'line') return 'line';
+    if (parsed.kind === 'symbols') return symbols[0] ? symbolValue(symbols[0], 0) : '';
+    return rows[0]?.value ?? '';
+  });
 
   function close(): void {
-    quickOpen.open = false;
+    ui.closePlus();
+  }
+
+  function pickProject(id: ProjectId): void {
+    if (ui.plus.step !== 'git') {
+      ui.openPlus('file', id);
+      return;
+    }
+    close();
+    layout.openGit(id);
   }
 
   function pick(row: Row): void {
@@ -178,8 +197,8 @@
   }
 
   const item =
-    "flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[13px] text-body outline-none select-none data-[selected]:bg-hover data-[selected]:text-foreground [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
-  const heading = 'eyebrow px-2.5 pt-2.5 pb-1 text-faint';
+    "flex h-8 cursor-default items-center gap-2.5 rounded-sm px-2.5 text-base text-nav outline-none select-none data-[selected]:bg-hover data-[selected]:text-fg [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:shrink-0";
+  const heading = 'text-label px-2.5 pt-2.5 pb-1 text-faint';
 </script>
 
 {#snippet path(row: Row)}
@@ -187,16 +206,16 @@
   <FileText class="text-faint" />
   <span class="shrink-0 truncate" data-quick-name>
     {#each segments(parts.name, row.positions, parts.dir.length) as s, i (i)}<span
-        class={s.hit ? 'font-semibold text-foreground' : ''}
+        class={s.hit ? 'font-semibold text-fg' : ''}
       >
         {s.text}
       </span>{/each}
   </span>
   {#if parts.dir}
-    <span class="min-w-0 truncate text-[12px] text-faint [direction:rtl]">
+    <span class="min-w-0 truncate text-caption text-faint [direction:rtl]">
       <bdi>
         {#each segments(parts.dir.replace(/\/$/u, ''), row.positions) as s, i (i)}<span
-            class={s.hit ? 'text-muted-foreground' : ''}
+            class={s.hit ? 'text-muted' : ''}
           >
             {s.text}
           </span>{/each}
@@ -205,34 +224,60 @@
   {/if}
 {/snippet}
 
-<Dialog.Root bind:open={quickOpen.open}>
+<Dialog.Root bind:open={ui.plus.open}>
   <Dialog.Portal>
     <Dialog.Overlay />
     <DialogPrimitive.Content
-      class="fixed top-[14vh] left-1/2 z-50 flex max-h-[min(520px,70vh)] w-[min(600px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-popover text-popover-foreground shadow-popover outline-none duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
+      class="fixed top-[14vh] left-1/2 z-dialog flex max-h-[min(520px,70vh)] w-[min(600px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong surface-card text-fg shadow-window outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
       data-quick-open
+      data-plus-step={picking ? (ui.plus.step === 'git' ? 'git' : 'project') : 'file'}
     >
-      <DialogPrimitive.Title class="sr-only">{t('quickOpen.title')}</DialogPrimitive.Title>
+      <DialogPrimitive.Title class="sr-only">
+        {ui.plus.step === 'git' ? t('shell.key.git') : t('quickOpen.title')}
+      </DialogPrimitive.Title>
       <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
-        <div class="flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-3.5">
-          <Search class="size-4 shrink-0 text-muted-foreground" />
+        <div class="flex h-11 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
+          <Search class="size-4 shrink-0 text-muted" />
           <Command.Input
             bind:value={text}
-            placeholder={t('quickOpen.placeholder')}
+            placeholder={picking ? t('shell.plus.project') : t('quickOpen.placeholder')}
             spellcheck="false"
             autocomplete="off"
-            class="h-full min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-faint focus-visible:outline-none"
+            class="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-faint focus-visible:outline-none"
           />
         </div>
         <Command.List class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
           <Command.Viewport>
-            {#if roots && !root}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+            {#if picking}
+              {#if picks.length > 0}
+                <Command.Group>
+                  <Command.GroupHeading class={heading}>{t('shell.plus.project')}</Command.GroupHeading>
+                  <Command.GroupItems>
+                    {#each picks as project (project.id)}
+                      <Command.Item
+                        value={project.id}
+                        class={item}
+                        onSelect={() => pickProject(project.id)}
+                        data-quick-project={project.id}
+                      >
+                        <Folder class="text-faint" />
+                        <span class="min-w-0 flex-1 truncate">{project.name}</span>
+                      </Command.Item>
+                    {/each}
+                  </Command.GroupItems>
+                </Command.Group>
+              {:else}
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
+                  {t('palette.empty')}
+                </p>
+              {/if}
+            {:else if roots && !root}
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.noFolder')}
               </p>
             {:else if parsed.kind === 'line'}
               {#if !screen}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {t('quickOpen.noFile')}
                 </p>
               {:else if parsed.line}
@@ -243,12 +288,12 @@
                       <span class="min-w-0 flex-1 truncate">
                         {t('quickOpen.goToLine', { line: parsed.line })}
                       </span>
-                      <span class="truncate text-[12px] text-faint">{screen.title}</span>
+                      <span class="truncate text-caption text-faint">{screen.title}</span>
                     </Command.Item>
                   </Command.GroupItems>
                 </Command.Group>
               {:else}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {t('quickOpen.typeLine')}
                 </p>
               {/if}
@@ -269,18 +314,18 @@
                           style="margin-left: {parsed.text ? 0 : symbol.depth * 14}px"
                         />
                         <span class="min-w-0 flex-1 truncate">{symbol.name}</span>
-                        <span class="shrink-0 text-[11.5px] text-faint tabular-nums">{symbol.line}</span>
+                        <span class="shrink-0 text-caption text-faint tabular-nums">{symbol.line}</span>
                       </Command.Item>
                     {/each}
                   </Command.GroupItems>
                 </Command.Group>
               {:else}
-                <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+                <p class="px-3 py-6 text-center text-label text-muted" role="status">
                   {screen ? t('quickOpen.noSymbols') : t('quickOpen.noFileSymbols')}
                 </p>
               {/if}
             {:else if failed}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.failed')}
               </p>
             {:else if rows.length > 0}
@@ -298,7 +343,7 @@
                     >
                       {@render path(row)}
                       {#if parsed.line}
-                        <span class="ml-auto shrink-0 text-[11.5px] text-faint">
+                        <span class="ml-auto shrink-0 text-caption text-faint">
                           {t('quickOpen.atLine', { line: parsed.line })}
                         </span>
                       {/if}
@@ -307,7 +352,7 @@
                 </Command.GroupItems>
               </Command.Group>
             {:else if parsed.text && result?.complete}
-              <p class="px-3 py-6 text-center text-[12.5px] text-muted-foreground" role="status">
+              <p class="px-3 py-6 text-center text-label text-muted" role="status">
                 {t('quickOpen.empty')}
               </p>
             {/if}
@@ -315,11 +360,13 @@
         </Command.List>
       </Command.Root>
       <footer
-        class="flex h-8 shrink-0 items-center gap-4 border-t border-border px-3.5 text-[11.5px] text-faint"
+        class="flex h-8 shrink-0 items-center gap-4 border-t border-line px-3.5 text-caption text-faint"
       >
         <span class="flex items-center gap-1.5"><Shortcut keys={['Enter']} />{t('quickOpen.hintOpen')}</span>
-        <span class="flex items-center gap-1.5"><Shortcut keys={[':']} />{t('quickOpen.hintLine')}</span>
-        <span class="flex items-center gap-1.5"><Shortcut keys={['@']} />{t('quickOpen.hintSymbol')}</span>
+        {#if !picking}
+          <span class="flex items-center gap-1.5"><Shortcut keys={[':']} />{t('quickOpen.hintLine')}</span>
+          <span class="flex items-center gap-1.5"><Shortcut keys={['@']} />{t('quickOpen.hintSymbol')}</span>
+        {/if}
         <span class="ml-auto truncate" role="status" data-quick-status>
           {#if result && !result.complete}
             {t('quickOpen.indexing', { count: result.indexed.toLocaleString() })}

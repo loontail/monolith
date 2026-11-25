@@ -19,7 +19,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { cn } from '$lib/utils';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { readResource, readWhole, viewerStatus } from '$lib/viewers/files';
@@ -196,12 +196,12 @@
 
 {#snippet elsewhere(message: string)}
   <div class="flex max-w-md flex-col items-center gap-3 text-center" role="status" data-model-message>
-    <p class="text-[13px] text-muted-foreground">{message}</p>
+    <p class="text-base text-muted">{message}</p>
     <div class="flex flex-wrap justify-center gap-2">
       {#if large && !refused && !allowed}
         <button
           type="button"
-          class="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
+          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"
           onclick={showAnyway}
           data-model-show-anyway
         >
@@ -210,7 +210,7 @@
       {/if}
       <button
         type="button"
-        class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
         onclick={() => void openWith(root, target.path, 'default')}
         data-model-open-with
       >
@@ -218,14 +218,14 @@
       </button>
       <button
         type="button"
-        class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
         onclick={() => void openWith(root, target.path, 'explorer')}
       >
         {t('paths.menu.explorer')}
       </button>
       <button
         type="button"
-        class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+        class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
         onclick={() => (bytes = true)}
       >
         {t('preview.external.bytes')}
@@ -238,8 +238,8 @@
   <button
     type="button"
     class={cn(
-      'grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40',
-      on && !off && 'bg-hover text-foreground',
+      'grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40',
+      on && !off && 'bg-hover text-fg',
     )}
     aria-label={label}
     title={label}
@@ -277,13 +277,13 @@
       </div>
     {:else}
       <div
-        class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2 text-[12px] text-muted-foreground tabular-nums"
+        class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-2 text-caption text-muted tabular-nums"
         role="toolbar"
         aria-label={t('model3d.title')}
       >
         <button
           type="button"
-          class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
           aria-label={t('model3d.reset')}
           title={t('model3d.reset')}
           disabled={off}
@@ -294,7 +294,7 @@
         </button>
         <button
           type="button"
-          class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
           aria-label={t('model3d.zoomOut')}
           title={t('model3d.zoomOut')}
           disabled={off}
@@ -304,7 +304,7 @@
         </button>
         <button
           type="button"
-          class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+          class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
           aria-label={t('model3d.zoomIn')}
           title={t('model3d.zoomIn')}
           disabled={off}
@@ -312,7 +312,7 @@
         >
           <Plus class="size-3.5" />
         </button>
-        <span class="mx-1 h-4 w-px bg-border"></span>
+        <span class="mx-1 h-4 w-px bg-line"></span>
         {@render toggle(
           t('model3d.wireframe'),
           view.wireframe,
@@ -322,9 +322,9 @@
         )}
         {@render toggle(t('model3d.grid'), view.grid, Grid3x3, { name: 'grid', on: !view.grid }, 'grid')}
         {@render toggle(t('model3d.axes'), view.axes, Axis3d, { name: 'axes', on: !view.axes }, 'axes')}
-        <span class="mx-1 h-4 w-px bg-border"></span>
+        <span class="mx-1 h-4 w-px bg-line"></span>
         <select
-          class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
+          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.up')}
           title={t('model3d.up')}
           disabled={off}
@@ -336,7 +336,7 @@
           <option value="z">{t('model3d.upZ')}</option>
         </select>
         <select
-          class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
+          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.background')}
           title={t('model3d.background')}
           disabled={off}
@@ -352,7 +352,7 @@
           <option value="dark">{t('model3d.backgroundDark')}</option>
         </select>
         <select
-          class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
+          class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg disabled:opacity-40"
           aria-label={t('model3d.units')}
           title={facts && facts.metersPerUnit === null ? t('model3d.unitsUnknown') : t('model3d.units')}
           disabled={!facts}
@@ -369,7 +369,7 @@
           <button
             type="button"
             class={cn(
-              'flex h-6 items-center gap-1 rounded px-1.5 text-[11.5px] text-state-attention hover:bg-hover',
+              'flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption text-attention hover:bg-hover',
               view.notes && 'bg-hover',
             )}
             aria-pressed={view.notes}
@@ -381,20 +381,20 @@
           </button>
         {/if}
       </div>
-      <div class="relative min-h-0 flex-1 bg-code">
+      <div class="relative min-h-0 flex-1 surface-card">
         {#if available}
           <ViewerFrame page="model" {owner} onmessage={(m) => frame.message(m)} {onlease} />
         {/if}
         {#if status === 'loading'}
           <div
-            class="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-code"
+            class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
             role="status"
           >
-            <p class="text-[13px] text-muted-foreground">{t('frame.loading')}</p>
+            <p class="text-base text-muted">{t('frame.loading')}</p>
           </div>
         {:else if status === 'failed'}
           <div
-            class="absolute inset-0 z-[2] grid place-items-center bg-code p-8"
+            class="absolute inset-0 z-sticky grid place-items-center surface-card p-8"
             data-model-error={error ?? 'render'}
           >
             {@render elsewhere(errorText(error))}
@@ -402,7 +402,7 @@
         {/if}
       </div>
       <footer
-        class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+        class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
         data-model-facts
       >
         {#if facts}
@@ -428,7 +428,7 @@
           {/if}
           {#if facts.dropped > 0}
             <span>·</span>
-            <span class="text-state-attention" data-model-dropped={facts.dropped}>
+            <span class="text-attention" data-model-dropped={facts.dropped}>
               {t('model3d.dropped', { count: facts.dropped.toLocaleString('en') })}
             </span>
           {/if}
@@ -437,7 +437,7 @@
         {#if textual && !hasSource('model', name)}
           <button
             type="button"
-            class="rounded px-1 hover:bg-hover hover:text-foreground"
+            class="rounded-xs px-1 hover:bg-hover hover:text-fg"
             onclick={() => openTarget(target, stat, { asText: true, keep: true })}
           >
             {t('preview.openAsText')}

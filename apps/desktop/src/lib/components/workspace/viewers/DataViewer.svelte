@@ -8,7 +8,7 @@
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import { columnWidths } from '$lib/workspace/table';
@@ -128,7 +128,7 @@
   <div class="flex h-full min-h-0 flex-col" data-data-viewer={first || failed ? 'ok' : 'loading'}>
     {#if tables && tables.tables.length > 1}
       <div
-        class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border px-2 py-1"
+        class="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line px-2 py-1"
         role="tablist"
       >
         {#each tables.tables as item, i (i)}
@@ -137,38 +137,38 @@
             role="tab"
             aria-selected={i === current}
             class={cn(
-              'flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] hover:bg-hover',
-              i === current ? 'bg-hover text-foreground' : 'text-muted-foreground',
+              'flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption hover:bg-hover',
+              i === current ? 'bg-hover text-fg' : 'text-muted',
             )}
             onclick={() => select(i)}
           >
             <span class="max-w-52 truncate">{item.name}</span>
-            {#if item.hidden}<span class="text-[11px] text-faint">{t('preview.data.hidden')}</span>{/if}
-            {#if item.kind === 'view'}<span class="text-[11px] text-faint">
+            {#if item.hidden}<span class="text-caption text-faint">{t('preview.data.hidden')}</span>{/if}
+            {#if item.kind === 'view'}<span class="text-caption text-faint">
                 {t('preview.data.view')}
               </span>{/if}
             {#if item.rows !== null && item.rows !== undefined}
-              <span class="text-[11px] text-faint tabular-nums">{Number(item.rows).toLocaleString()}</span>
+              <span class="text-caption text-faint tabular-nums">{Number(item.rows).toLocaleString()}</span>
             {/if}
           </button>
         {/each}
       </div>
     {/if}
     {#if failed}
-      <p class="flex-1 p-6 text-[13px] text-muted-foreground" role="status">{t('preview.data.pageFailed')}</p>
+      <p class="flex-1 p-6 text-base text-muted" role="status">{t('preview.data.pageFailed')}</p>
     {:else if tables && tables.tables.length === 0}
-      <p class="flex-1 p-6 text-[13px] text-muted-foreground" role="status">{t('preview.data.none')}</p>
+      <p class="flex-1 p-6 text-base text-muted" role="status">{t('preview.data.none')}</p>
     {:else if !first}
-      <p class="flex-1 p-6 text-[13px] text-faint">{t('preview.data.loading')}</p>
+      <p class="flex-1 p-6 text-base text-faint">{t('preview.data.loading')}</p>
     {:else if total === 0 && columns.length === 0}
-      <p class="flex-1 p-6 text-[13px] text-muted-foreground" role="status">{t('preview.data.empty')}</p>
+      <p class="flex-1 p-6 text-base text-muted" role="status">{t('preview.data.empty')}</p>
     {:else}
       {#key `${current}`}
         <DataGrid {columns} {widths} {total} {row} {want} />
       {/key}
     {/if}
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
     >
       {#if first}
         <span>

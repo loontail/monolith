@@ -16,14 +16,14 @@
 
 <span
   class={cn(
-    'flex min-w-0 items-center gap-1 text-[11.5px] leading-4',
-    state === 'signedIn' ? 'text-muted-foreground' : 'text-state-attention',
+    'flex min-w-0 items-center gap-1 text-caption leading-4',
+    state === 'signedIn' ? 'text-muted' : 'text-attention',
     className,
   )}
   data-sign-in={state}
 >
   {#if state === 'signIn'}
-    <CircleAlert class="size-3 shrink-0 text-state-attention" strokeWidth={2.25} aria-hidden="true" />
+    <CircleAlert class="size-3 shrink-0 text-attention" strokeWidth={2.25} aria-hidden="true" />
   {/if}
   <span class="truncate">{state === 'signedIn' ? i18n.t('account.signedIn') : i18n.t('account.signIn')}</span>
 </span>

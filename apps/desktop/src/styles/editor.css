@@ -1,0 +1,45 @@
+/*
+ * What an editor or a terminal needs outside its own theme object: the box xterm.js fills (its
+ * colours come from `lib/palette.ts`, xterm takes no CSS variables) and the arrows between the
+ * two sides of a compare view.
+ */
+
+.monolith-terminal {
+  position: absolute;
+  inset: 0;
+  background: var(--side);
+  user-select: none;
+}
+/* 12px of padding inside the frame (FitAddon subtracts the .xterm padding). */
+.monolith-terminal .xterm {
+  height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  font-variant-ligatures: none;
+}
+.monolith-terminal .xterm-viewport {
+  background-color: var(--side) !important;
+}
+.monolith-terminal .xterm:focus-within {
+  outline: none;
+}
+/* xterm.js draws its own scroll bar: the app's (theme.css), with find's matches under it. */
+.monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box !important;
+}
+.monolith-terminal .xterm .xterm-decoration-overview-ruler {
+  top: 12px;
+  right: 12px;
+}
+
+/* Compare: the arrows that take a change from the disk stand between the two editors. */
+.cm-merge-revert button {
+  border-radius: 4px;
+  color: var(--fg-muted);
+}
+.cm-merge-revert button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}

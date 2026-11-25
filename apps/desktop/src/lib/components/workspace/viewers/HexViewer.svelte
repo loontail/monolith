@@ -83,11 +83,11 @@
 
 <div class="flex h-full min-h-0" data-hex-viewer>
   {#if failed}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{failed}</p>
+    <p class="p-6 text-base text-muted" role="status">{failed}</p>
   {:else}
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
-        class="relative min-h-0 flex-1 overflow-auto font-mono text-[12.5px]"
+        class="relative min-h-0 flex-1 overflow-auto font-mono text-code"
         bind:clientHeight={height}
         onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
       >
@@ -110,8 +110,8 @@
                     class={cn(
                       'w-[2.4ch] text-center',
                       k === 8 && 'ml-[1ch]',
-                      b === null ? 'text-faint' : b === 0 ? 'text-faint' : 'text-body',
-                      selected === offset + k && 'rounded-sm bg-foreground/20 text-foreground',
+                      b === null ? 'text-faint' : b === 0 ? 'text-faint' : 'text-nav',
+                      selected === offset + k && 'rounded-sm bg-fg/20 text-fg',
                     )}
                     disabled={k >= count}
                     onclick={() => (selected = offset + k)}
@@ -120,14 +120,10 @@
                   </button>
                 {/each}
               </span>
-              <span class="leading-5 text-muted-foreground">
+              <span class="leading-5 text-muted">
                 {#each Array.from({ length: count }, (_, k) => k) as k (k)}{@const b = byteAt(
                     offset + k,
-                  )}<span
-                    class={selected === offset + k
-                      ? 'rounded-sm bg-foreground/20 text-foreground'
-                      : undefined}
-                  >
+                  )}<span class={selected === offset + k ? 'rounded-sm bg-fg/20 text-fg' : undefined}>
                     {b === null ? ' ' : asciiOf(b)}
                   </span>{/each}
               </span>
@@ -136,19 +132,19 @@
         </div>
       </div>
       <footer
-        class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+        class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
       >
         {#if selected !== null}<span>{t('preview.hex.offset', { offset: hex(selected, width) })}</span>{/if}
         <span class="flex-1"></span>
         <span>{formatBytes(size)}</span>
       </footer>
     </div>
-    <aside class="flex w-56 shrink-0 flex-col border-l border-border text-[12px]" data-hex-inspector>
-      <div class="flex h-8 items-center justify-between border-b border-border px-3 text-faint">
+    <aside class="flex w-56 shrink-0 flex-col border-l border-line text-caption" data-hex-inspector>
+      <div class="flex h-8 items-center justify-between border-b border-line px-3 text-faint">
         <span>{t('preview.hex.inspector')}</span>
         <button
           type="button"
-          class="rounded px-1.5 py-0.5 text-[11px] hover:bg-hover hover:text-foreground"
+          class="rounded-xs px-1.5 py-0.5 text-caption hover:bg-hover hover:text-fg"
           onclick={() => (little = !little)}
         >
           {little ? t('preview.hex.little') : t('preview.hex.big')}
@@ -157,10 +153,10 @@
       {#if selected === null}
         <p class="px-3 py-2 text-faint">{t('preview.hex.pick')}</p>
       {:else}
-        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-2 font-mono text-[11.5px]">
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-2 font-mono text-caption">
           {#each readings as r (r.label)}
             <dt class="text-faint">{r.label}</dt>
-            <dd class="truncate text-body select-text" title={r.value}>{r.value}</dd>
+            <dd class="truncate text-nav select-text" title={r.value}>{r.value}</dd>
           {/each}
         </dl>
       {/if}

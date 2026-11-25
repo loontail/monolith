@@ -6,18 +6,19 @@
 
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
-import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
+import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xterm/xterm';
 import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
+import { onLook } from '$lib/theme.svelte';
 import { OutputBatcher } from './batch';
 import type { InputGate } from './input';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
 import { findLinks } from './links';
 import { osc52Text } from './osc52';
-import { RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS } from './theme';
+import { findOptions, RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS, terminalLook } from './theme';
 
 export interface ControllerHooks {
   /** A link the user activated; the caller shows the confirm dialog. */
@@ -38,16 +39,9 @@ export interface ControllerOptions {
   webLinks?: boolean;
   /** OSC 52: the program may set the clipboard; it is never read back. */
   osc52?: boolean;
+  /** One of the app's actions has this chord in a terminal; without it every key is the PTY's. */
+  bound?(event: KeyboardEvent): boolean;
 }
-
-const FIND_OPTIONS: ISearchOptions = {
-  decorations: {
-    matchBackground: '#5a4a1a',
-    matchOverviewRuler: '#e5b45a',
-    activeMatchBackground: '#8a6d1f',
-    activeMatchColorOverviewRuler: '#f5d08a',
-  },
-};
 
 export class TerminalController {
   readonly source: TerminalSource;
@@ -57,7 +51,10 @@ export class TerminalController {
   #hooks: ControllerHooks;
   #gate: InputGate | null;
   #unlisten: (() => void) | null = null;
+  #unlook: () => void;
   #search: SearchAddon | null = null;
+  /** What find looks for now, empty when it is closed. */
+  #query = '';
   #fit = new FitAddon();
   #opened = false;
   #mounted = false;
@@ -76,6 +73,7 @@ export class TerminalController {
     this.#gate = options.gate ?? null;
     this.term = new Terminal({
       ...TERMINAL_OPTIONS,
+      ...terminalLook(),
       // OSC 8 hyperlinks go through the same confirm dialog as detected addresses.
       linkHandler: {
         activate: (_event, uri) => this.#hooks.onLink(uri),
@@ -106,7 +104,11 @@ export class TerminalController {
     this.host.addEventListener('contextmenu', this.#onContextMenu);
 
     this.term.attachCustomKeyEventHandler((event) => {
-      const action = terminalKeyAction(event, this.term.hasSelection());
+      const action = terminalKeyAction(
+        event,
+        this.term.hasSelection(),
+        () => options.bound?.(event) ?? false,
+      );
       if (action === 'copy' && event.type === 'keydown') {
         event.preventDefault();
         this.#copySelection();
@@ -140,6 +142,28 @@ export class TerminalController {
       (data) => this.term.write(data),
       (run) => requestAnimationFrame(run),
     );
+    this.#unlook = onLook(() => this.#relook());
+  }
+
+  /** The app's theme, text size or code font changed: the open terminal follows. */
+  #relook(): void {
+    if (this.#disposed) return;
+    const next = terminalLook(this.#query !== '');
+    const { fontFamily, fontSize } = this.term.options;
+    Object.assign(this.term.options, next);
+    if (next.fontFamily !== fontFamily || next.fontSize !== fontSize) this.#measureAgain();
+    if (this.#query) {
+      // The matches' marks carry their colours: they are made again, at the match find is at.
+      this.#search?.clearDecorations();
+      this.#search?.findNext(this.#query, findOptions());
+    }
+    this.fit();
+  }
+
+  #setQuery(query: string): void {
+    const toggled = (query !== '') !== (this.#query !== '');
+    this.#query = query;
+    if (toggled) this.term.options.theme = terminalLook(query !== '').theme;
   }
 
   /**
@@ -152,6 +176,26 @@ export class TerminalController {
       (chunk, replay) => (replay ? this.#writeReplay(chunk) : this.#batcher.push(chunk)),
       (event) => this.#hooks.onEvent?.(event),
     );
+  }
+
+  /**
+   * Measures the cells once the code font is in: the app's own font loads when it is first used,
+   * so the first measure may be a fallback's. xterm.js measures when the family changes.
+   */
+  #measureAgain(): void {
+    if (!this.#opened) return;
+    const { fontFamily, fontSize } = terminalLook();
+    void document.fonts
+      ?.load(`${fontSize}px ${fontFamily}`)
+      .then(() => {
+        if (this.#disposed) return;
+        this.term.options.fontFamily = 'monospace';
+        this.term.options.fontFamily = terminalLook().fontFamily;
+        this.fit();
+      })
+      .catch(() => {
+        // The fallback that was measured stays.
+      });
   }
 
   setHooks(hooks: ControllerHooks): void {
@@ -174,12 +218,7 @@ export class TerminalController {
       // Capture listeners on the host see each user event before xterm.js handles it.
       if (this.#gate) this.#unlisten = this.#gate.listen(this.host, document);
       this.#attachSource();
-      // Measured again once the bundled fonts are in (the first measure may use a fallback).
-      void document.fonts?.ready.then(() => {
-        if (this.#disposed) return;
-        this.term.options.fontFamily = TERMINAL_OPTIONS.fontFamily;
-        this.fit();
-      });
+      this.#measureAgain();
     }
     this.#observer = new ResizeObserver(() => this.#scheduleFit());
     this.#observer.observe(container);
@@ -218,12 +257,15 @@ export class TerminalController {
   /** Finds `query` in the scrollback, forwards or backwards; false when it is not there. */
   find(query: string, backwards = false): boolean {
     if (!this.#search || this.#disposed || query === '') return false;
+    this.#setQuery(query);
     return backwards
-      ? this.#search.findPrevious(query, FIND_OPTIONS)
-      : this.#search.findNext(query, FIND_OPTIONS);
+      ? this.#search.findPrevious(query, findOptions())
+      : this.#search.findNext(query, findOptions());
   }
 
   clearFind(): void {
+    if (this.#disposed) return;
+    this.#setQuery('');
     this.#search?.clearDecorations();
     this.term.clearSelection();
   }
@@ -234,6 +276,7 @@ export class TerminalController {
     this.#disposed = true;
     this.#unlisten?.();
     this.#unlisten = null;
+    this.#unlook();
     this.#detach();
     this.#batcher.dispose();
     for (const d of this.#disposables) d.dispose();

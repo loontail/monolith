@@ -5,7 +5,7 @@
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import { ui } from '$lib/stores';
+import { layout } from '$lib/stores';
 import {
   useShellPort,
   type ShellInfo,
@@ -167,6 +167,6 @@ export const terminal: MockArea = {
   init: (world) => {
     if (!import.meta.env.DEV) return;
     useShellPort(mockShells(() => `${HOME}\\src\\monolith`));
-    if (world.flags.has('terminal')) queueMicrotask(() => ui.toggleBottom('terminal'));
+    if (world.flags.has('terminal')) queueMicrotask(() => layout.toggleTerminal());
   },
 };

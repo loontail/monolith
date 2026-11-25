@@ -1,8 +1,8 @@
 <script lang="ts" module>
-  import { tv, type VariantProps } from 'tailwind-variants';
+  import { tv, type VariantProps } from '$lib/components/ui/tv';
 
   export const tabsListVariants = tv({
-    base: 'inline-flex w-full items-center gap-1 text-muted-foreground',
+    base: 'inline-flex w-full items-center gap-1 text-muted',
     variants: {
       variant: {
         default: '',

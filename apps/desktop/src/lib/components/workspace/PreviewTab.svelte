@@ -7,7 +7,7 @@
 <script lang="ts">
   // The `preview` tab kind's entry in CENTER_TAB_VIEWS (W3-06b): a stand-in that loads the
   // real view, so the window's first load carries none of it.
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
 
   let props: TabViewProps = $props();
 </script>

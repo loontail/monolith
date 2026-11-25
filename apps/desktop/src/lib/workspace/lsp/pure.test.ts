@@ -1,7 +1,7 @@
 import { Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import { applyPlan, bufferChanges, type EditHost, type Resolved, planEdit } from './edits';
 import { servedLanguage } from './languages';
 import { displayOf, itemOf, ProblemsStore } from './problems.svelte';
