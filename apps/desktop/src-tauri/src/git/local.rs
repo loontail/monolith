@@ -2,14 +2,14 @@
 //! the user's click. Each is one or a few git commands; what can be taken back is recorded for Undo
 //! ([`journal`]). A question (`need`) comes back before anything changed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use monolith_core::workspace::{FileVersion, FsErrorCode, SaveEncoding};
 use monolith_git::commit::NewCommit;
 use monolith_git::conflicts::Conflict;
 use monolith_git::diff::Source;
-use monolith_git::errors::FailureCode;
+use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::links::{EntryKind, kind_of};
 use monolith_git::patch::{LinesError, Picks};
 use monolith_git::programs::Act;
@@ -69,6 +69,37 @@ impl From<CommandError> for Fail {
 }
 
 type Res = Result<Outcome, Fail>;
+
+/// What the user answered to the questions an operation asked so far, one of each kind, the
+/// newest last: an operation that asked which parent of a merge stays and then about the changes
+/// in its way has both answers.
+#[derive(Clone, Copy, Default)]
+pub struct Answers<'a>(pub &'a [OpAnswer]);
+
+impl Answers<'_> {
+    /// Yes to the operation's own question.
+    fn yes(self) -> bool {
+        self.0.iter().any(|a| matches!(a, OpAnswer::Yes))
+    }
+
+    /// The changes in the way are put aside: `Some(true)` to bring them along, `Some(false)` to
+    /// leave them in a stash.
+    pub fn carry(self) -> Option<bool> {
+        self.0.iter().rev().find_map(|a| match a {
+            OpAnswer::Carry => Some(true),
+            OpAnswer::Stash => Some(false),
+            _ => None,
+        })
+    }
+
+    /// The parent of a merge that stays.
+    fn mainline(self) -> Option<u32> {
+        self.0.iter().rev().find_map(|a| match a {
+            OpAnswer::Mainline { parent } => Some(*parent),
+            _ => None,
+        })
+    }
+}
 
 fn done() -> Res {
     Ok(Outcome::Done { note: None })
@@ -135,9 +166,16 @@ impl Ctx<'_> {
 
     /// Files and the index's entries of `paths`, as they are.
     fn keep(&self, paths: &[String]) -> Result<(Snapshot, Vec<monolith_git::index::IndexEntry>), GitError> {
-        let snapshot = self.run(false, |r| self.git().keep_files(&self.o.checkout, paths, r))?;
-        let tracked: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).cloned().collect();
-        Ok((snapshot, self.git().index_entries(self.dir(), &tracked)?))
+        let paths = plain_paths(paths);
+        let snapshot = self.run(false, |r| self.git().keep_files(&self.o.checkout, &paths, r))?;
+        Ok((snapshot, self.git().index_entries(self.dir(), &paths)?))
+    }
+
+    /// [`Ctx::keep`] after the operation stopped, cancelled or not: what it left is kept for Undo.
+    fn keep_left(&self, paths: &[String]) -> Result<(Snapshot, Vec<monolith_git::index::IndexEntry>), GitError> {
+        let paths = plain_paths(paths);
+        let snapshot = self.rescue(|r| self.git().keep_files(&self.o.checkout, &paths, r))?;
+        Ok((snapshot, self.git().index_entries(self.dir(), &paths)?))
     }
 
     fn writer(&self) -> Writer<'_> {
@@ -173,43 +211,86 @@ impl Ctx<'_> {
 
 // ---- The changes of a checkout ----
 
+/// A changed file of a checkout.
+struct Change {
+    /// Without the `/` git gives an untracked folder.
+    path: String,
+    /// The old name of a rename.
+    from: Option<String>,
+    staged: bool,
+    /// The work tree has a change of it the index has not.
+    work: bool,
+    untracked: bool,
+}
+
 /// What `stage all`, `discard all` and a stash of everything take: every change but conflicts and
-/// the repositories inside, and what is kept out.
+/// the repositories inside, and what is kept out; from one status read.
 struct Changes {
-    /// Path, the old one of a rename, staged, untracked.
-    files: Vec<(String, Option<String>, bool, bool)>,
-    kept_out: Vec<String>,
+    files: Vec<Change>,
+    kept: Vec<Change>,
+    status: Status,
+}
+
+impl Changes {
+    /// The names of what is kept out.
+    fn kept_out(&self, staged_only: bool) -> Vec<String> {
+        let mut names: Vec<String> =
+            self.kept.iter().filter(|c| !staged_only || c.staged).map(|c| c.path.clone()).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
 }
 
 fn changes(ctx: &Ctx<'_>) -> Result<Changes, GitError> {
     let status = ctx.status()?;
     let (hidden, inner) = (ctx.hidden(), ctx.o.entry.inner());
-    let inside = |p: &str| inner.iter().any(|i| i.eq_ignore_ascii_case(p.trim_end_matches('/')));
-    let mut out = Changes { files: Vec::new(), kept_out: Vec::new() };
-    let mut take = |path: &str, from: Option<&String>, staged: bool, untracked: bool| {
-        if hidden.on_disk(path) || from.is_some_and(|f| hidden.named(f)) {
-            out.kept_out.push(path.to_string());
+    let inside = |p: &str| inner.iter().any(|i| i.eq_ignore_ascii_case(p));
+    let (mut files, mut kept) = (Vec::new(), Vec::new());
+    let mut take = |change: Change| {
+        if hidden.on_disk(&change.path) || change.from.as_deref().is_some_and(|f| hidden.named(f)) {
+            kept.push(change);
         } else {
-            out.files.push((path.to_string(), from.cloned(), staged, untracked));
+            files.push(change);
         }
     };
     for c in &status.changed {
         if ConflictKind::parse(&c.code).is_some() {
             continue;
         }
-        let staged = !c.code.starts_with('.');
-        take(&c.path, c.from.as_ref(), staged, false);
+        let (staged, work) = (!c.code.starts_with('.'), !c.code.ends_with('.'));
+        take(Change { path: c.path.clone(), from: c.from.clone(), staged, work, untracked: false });
     }
-    for p in status.untracked.iter().filter(|p| !inside(p)) {
-        take(p, None, false, true);
+    for p in status.untracked.iter().map(|p| p.trim_end_matches('/')).filter(|p| !inside(p)) {
+        take(Change { path: p.to_string(), from: None, staged: false, work: true, untracked: true });
     }
-    out.kept_out.sort();
-    out.kept_out.dedup();
-    Ok(out)
+    Ok(Changes { files, kept, status })
 }
 
 fn kept_out(files: Vec<String>) -> Option<OpNote> {
     (!files.is_empty()).then_some(OpNote::KeptOut { files })
+}
+
+/// What a stash that is to take every change (or, with `staged`, every staged one) is given:
+/// `None` when it takes them all, else every file by its name but those Monolith never touches,
+/// which stay where they are (the second list). An empty list: nothing is left to take. Git names
+/// no files of a stash of what is staged: with such a file staged it is refused, as a commit is.
+fn stash_paths(ctx: &Ctx<'_>, staged: bool) -> Result<(Option<Vec<String>>, Vec<String>), Fail> {
+    let all = changes(ctx)?;
+    let kept = all.kept_out(staged);
+    if kept.is_empty() {
+        return Ok((None, kept));
+    }
+    if staged {
+        let words = "a file that holds an AI sign-in is staged; unstage it first";
+        return Err(CommandError::refused("protected", words).into());
+    }
+    let mut files: Vec<String> = Vec::new();
+    for c in all.files {
+        files.push(c.path);
+        files.extend(c.from);
+    }
+    Ok((Some(files), kept))
 }
 
 /// What a stage takes: files, files that became folders and are staged as gone, and what is kept
@@ -222,41 +303,51 @@ struct Staging {
 }
 
 /// The files a stage of `paths` takes: an untracked folder is the files in it, a file that became
-/// a folder is staged as gone.
-fn staging(ctx: &Ctx<'_>, paths: &[String]) -> Result<Staging, Fail> {
-    let Staging { mut files, mut gone, mut kept } = Staging::default();
-    let hidden = ctx.hidden();
-    let mut status: Option<Status> = None;
-    for p in paths {
-        let path = p.trim_end_matches('/');
+/// a folder is staged as gone. `known`: the status, when it was read just now.
+fn staging(ctx: &Ctx<'_>, paths: &[String], known: Option<&Status>) -> Result<Staging, Fail> {
+    let mut out = Staging::default();
+    let plain: Vec<&str> = paths.iter().map(|p| p.trim_end_matches('/')).collect();
+    let folder = |path: &str| {
         let full = ctx.dir().join(native_path(path));
-        let folder = std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) && !discover::has_git(&full);
-        if !folder || kind_of(&full).is_ok_and(|k| k == EntryKind::DirLink) {
-            files.push(path.to_string());
-            continue;
+        std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir())
+            && !discover::has_git(&full)
+            && !kind_of(&full).is_ok_and(|k| k == EntryKind::DirLink)
+    };
+    let folders: Vec<bool> = plain.iter().map(|p| folder(p)).collect();
+    if !folders.contains(&true) {
+        out.files = plain.iter().map(|p| (*p).to_string()).collect();
+        return Ok(out);
+    }
+    let read;
+    let status = match known {
+        Some(status) => status,
+        None => {
+            read = ctx.status()?;
+            &read
         }
-        let status = match &mut status {
-            Some(s) => s,
-            None => status.insert(ctx.status()?),
-        };
-        let tracked = status.changed.iter().find(|c| c.path == path);
-        if tracked.is_some_and(|c| c.code.ends_with(['D', 'T'])) {
-            gone.push(path.to_string());
+    };
+    let codes: HashMap<&str, &str> = status.changed.iter().map(|c| (c.path.as_str(), c.code.as_str())).collect();
+    let hidden = ctx.hidden();
+    for (path, folder) in plain.into_iter().zip(folders) {
+        if !folder {
+            out.files.push(path.to_string());
+        } else if codes.get(path).is_some_and(|code| code.ends_with(['D', 'T'])) {
+            out.gone.push(path.to_string());
         } else if status.untracked.iter().any(|u| u.trim_end_matches('/') == path || u.starts_with(&format!("{path}/")))
         {
             for inner in ctx.git().untracked_in(ctx.dir(), path)? {
-                if hidden.on_disk(&inner) { kept.push(inner) } else { files.push(inner) }
+                if hidden.on_disk(&inner) { out.kept.push(inner) } else { out.files.push(inner) }
             }
         } else {
             return Err(invalid("not a file of the repository").into());
         }
     }
-    Ok(Staging { files, gone, kept })
+    Ok(out)
 }
 
 fn stage_paths(ctx: &Ctx<'_>, paths: &[String]) -> Res {
     ctx.refuse_hidden(paths)?;
-    let Staging { files, gone, kept } = staging(ctx, paths)?;
+    let Staging { files, gone, kept } = staging(ctx, paths, None)?;
     if !gone.is_empty() {
         ctx.run(true, |r| ctx.git().stage_removed(ctx.dir(), &gone, r))?;
     }
@@ -268,22 +359,18 @@ fn stage_paths(ctx: &Ctx<'_>, paths: &[String]) -> Res {
 
 fn stage_all(ctx: &Ctx<'_>) -> Res {
     let all = changes(ctx)?;
-    let unstaged: Vec<String> = {
-        let status = ctx.status()?;
-        let work_side = |p: &str| status.changed.iter().any(|c| c.path == p && !c.code.ends_with('.'));
-        all.files.iter().filter(|(p, _, _, u)| *u || work_side(p)).map(|(p, ..)| p.clone()).collect()
-    };
+    let unstaged: Vec<String> = all.files.iter().filter(|c| c.work).map(|c| c.path.clone()).collect();
     if unstaged.is_empty() {
-        return noted(kept_out(all.kept_out));
+        return noted(kept_out(all.kept_out(false)));
     }
-    let Staging { files, gone, mut kept } = staging(ctx, &unstaged)?;
+    let Staging { files, gone, mut kept } = staging(ctx, &unstaged, Some(&all.status))?;
     if !gone.is_empty() {
         ctx.run(true, |r| ctx.git().stage_removed(ctx.dir(), &gone, r))?;
     }
     if !files.is_empty() {
         ctx.run(true, |r| ctx.git().stage(ctx.dir(), &files, r))?;
     }
-    kept.extend(all.kept_out);
+    kept.extend(all.kept_out(false));
     noted(kept_out(kept))
 }
 
@@ -390,18 +477,19 @@ fn discard_lines(ctx: &Ctx<'_>, src: &Source<'_>, rev: &str, picks: &Picks) -> R
 
 // ---- Files ----
 
-fn discard(ctx: &Ctx<'_>, files: &[DiscardFile], answer: Option<&OpAnswer>) -> Res {
+/// Each once, in their order, without the `/` of a folder.
+fn plain_paths<'a>(paths: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    paths.into_iter().map(|p| p.trim_end_matches('/').to_string()).filter(|p| seen.insert(p.clone())).collect()
+}
+
+fn discard(ctx: &Ctx<'_>, files: &[DiscardFile], answers: Answers<'_>) -> Res {
     if files.iter().any(|f| f.group == ChangeGroup::Conflict) {
         return Err(invalid("a file in conflict is resolved, not discarded").into());
     }
-    let mut paths: Vec<String> = Vec::new();
-    for f in files {
-        paths.push(f.path.clone());
-        paths.extend(f.from.clone());
-    }
-    paths.dedup();
+    let paths = plain_paths(files.iter().flat_map(|f| std::iter::once(&f.path).chain(&f.from)));
     ctx.refuse_hidden(&paths)?;
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+    if !answers.yes() {
         let missing =
             paths.iter().filter(|p| !matches!(at(ctx.dir(), p), At::File(_) | At::Nothing)).cloned().collect();
         let (untracked, tracked): (Vec<&DiscardFile>, Vec<&DiscardFile>) = files.iter().partition(|f| f.untracked);
@@ -412,61 +500,83 @@ fn discard(ctx: &Ctx<'_>, files: &[DiscardFile], answer: Option<&OpAnswer>) -> R
         }));
     }
     let head = ctx.head()?;
-    let born = head.oid.is_some();
     let before = ctx.keep(&paths)?;
-    let in_head = |p: &str| -> Result<bool, GitError> {
-        Ok(born && ctx.git().commit_of(ctx.dir(), "HEAD")?.is_some() && ctx.git().in_tree(ctx.dir(), "HEAD", p)?)
+    // Which of the staged ones HEAD holds, in one read.
+    let staged = plain_paths(
+        files
+            .iter()
+            .filter(|f| !f.untracked && f.group != ChangeGroup::Unstaged)
+            .flat_map(|f| std::iter::once(&f.path).chain(&f.from)),
+    );
+    let in_head = match &head.oid {
+        Some(oid) => ctx.git().in_tree_all(ctx.dir(), oid, &staged)?,
+        None => HashSet::new(),
     };
     let (mut work, mut both, mut forget, mut trash) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for f in files {
+        let path = f.path.trim_end_matches('/').to_string();
         if f.untracked {
-            trash.push(f.path.clone());
+            trash.push(path);
         } else if f.group == ChangeGroup::Unstaged {
-            work.push(f.path.clone());
+            work.push(path);
         } else {
-            for p in std::iter::once(&f.path).chain(&f.from) {
-                if in_head(p)? {
-                    both.push(p.clone());
+            for p in std::iter::once(path).chain(f.from.clone()) {
+                if in_head.contains(&p) {
+                    both.push(p);
                 } else {
                     forget.push(p.clone());
-                    trash.push(p.clone());
+                    trash.push(p);
                 }
             }
         }
     }
-    if !work.is_empty() {
-        ctx.run(true, |r| ctx.git().restore_files(ctx.dir(), &work, r))?;
+    // The Recycle Bin first: when it refuses a file nothing is lost yet.
+    let steps = || -> Result<(), Fail> {
+        ctx.trash(&trash)?;
+        if !work.is_empty() {
+            ctx.run(true, |r| ctx.git().restore_files(ctx.dir(), &work, r))?;
+        }
+        if !both.is_empty() {
+            ctx.run(true, |r| ctx.git().restore_both(ctx.dir(), &both, r))?;
+        }
+        if !forget.is_empty() {
+            ctx.run(true, |r| ctx.git().forget(ctx.dir(), &forget, r))?;
+        }
+        Ok(())
+    };
+    let stepped = steps();
+    // What it did is kept also when a step did not go, cancelled or refused: Undo brings it back
+    // (a folder, which no snapshot keeps, it does not).
+    match ctx.keep_left(&paths) {
+        Ok(after) if after != before && (!before.0.files.is_empty() || after.1 != before.1) => {
+            let label = paths.first().cloned().unwrap_or_default();
+            ctx.record(Kind::Discard, &Entry::files(label, head, before, after));
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!(code = e.code(), "what a discard did cannot be kept for Undo"),
     }
-    if !both.is_empty() {
-        ctx.run(true, |r| ctx.git().restore_both(ctx.dir(), &both, r))?;
-    }
-    if !forget.is_empty() {
-        ctx.run(true, |r| ctx.git().forget(ctx.dir(), &forget, r))?;
-    }
-    ctx.trash(&trash)?;
-    let after = ctx.keep(&paths)?;
-    let label = paths.first().cloned().unwrap_or_default();
-    ctx.record(Kind::Discard, &Entry::files(label, head, before, after));
+    stepped?;
     done()
 }
 
-fn discard_all(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
+fn discard_all(ctx: &Ctx<'_>, answers: Answers<'_>) -> Res {
     let all = changes(ctx)?;
+    let kept = all.kept_out(false);
     let files: Vec<DiscardFile> = all
         .files
         .into_iter()
-        .map(|(path, from, staged, untracked)| DiscardFile {
-            path,
-            from,
-            group: if staged { ChangeGroup::Staged } else { ChangeGroup::Unstaged },
-            untracked,
+        .map(|c| DiscardFile {
+            path: c.path,
+            from: c.from,
+            group: if c.staged { ChangeGroup::Staged } else { ChangeGroup::Unstaged },
+            untracked: c.untracked,
         })
         .collect();
     if files.is_empty() {
-        return noted(kept_out(all.kept_out));
+        return noted(kept_out(kept));
     }
-    match discard(ctx, &files, answer)? {
-        Outcome::Done { .. } => noted(kept_out(all.kept_out)),
+    match discard(ctx, &files, answers)? {
+        Outcome::Done { .. } => noted(kept_out(kept)),
         need => Ok(need),
     }
 }
@@ -619,43 +729,64 @@ fn gone_fail(what: &str) -> Fail {
 }
 
 /// Runs `f` with the changes put aside first when the user said so: for Carry they come back
-/// after it, whatever it did.
-fn carried(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, label: &str, f: impl FnOnce() -> Res) -> Res {
-    let (carry, keep) = match answer {
-        Some(OpAnswer::Carry) => (true, false),
-        Some(OpAnswer::Stash) => (false, true),
-        _ => return f(),
-    };
+/// after it, whatever it did. Files that hold an AI sign-in, and files in places Monolith does
+/// not open, never go into the stash: they stay where they are.
+fn carried(ctx: &Ctx<'_>, answers: Answers<'_>, label: &str, f: impl FnOnce() -> Res) -> Res {
+    let Some(carry) = answers.carry() else { return f() };
     let message = format!("Before {label}");
     let before = ctx.head()?;
-    let new = NewStash { message: Some(&message), paths: None, staged: false };
-    let stash = ctx.run(true, |r| ctx.git().stash_push(ctx.dir(), &new, r))?;
-    if keep && let Some(oid) = &stash {
+    let (named, kept) = stash_paths(ctx, false)?;
+    let stash = match &named {
+        Some(files) if files.is_empty() => None,
+        _ => {
+            let new = NewStash { message: Some(&message), paths: named.as_deref(), staged: false };
+            ctx.run(true, |r| ctx.git().stash_push(ctx.dir(), &new, r))?
+        }
+    };
+    if !carry && let Some(oid) = &stash {
         let entry = Entry {
             stash: Some(oid.clone()),
             message: Some(message.clone()),
+            stashed: named.clone(),
             ..Entry::moved(&message, before.clone(), before)
         };
         ctx.record(Kind::StashPush, &entry);
     }
     let out = f();
-    let Some(oid) = stash.filter(|_| carry) else { return out };
-    let conflicts = ctx.rescue(|r| ctx.git().stash_apply(&ctx.o.checkout.roots, &oid, true, r));
-    let note = match conflicts {
-        Ok(false) => None,
-        Ok(true) => Some(OpNote::CarryConflict),
-        Err(e) => {
-            tracing::warn!(code = e.code(), "changes that were carried along did not come back");
-            Some(OpNote::CarryConflict)
-        }
+    // What stopped on conflicts finishes first; the changes wait in the stash until then.
+    let stopped = matches!(in_progress(ctx), Ok(Some(_)));
+    let back = match stash.filter(|_| carry) {
+        Some(_) if stopped => Some(OpNote::CarryConflict),
+        Some(oid) => match ctx.rescue(|r| ctx.git().stash_apply(&ctx.o.checkout.roots, &oid, true, r)) {
+            Ok(false) => None,
+            Ok(true) => Some(OpNote::CarryConflict),
+            Err(e) => {
+                tracing::warn!(code = e.code(), "changes that were carried along did not come back");
+                Some(OpNote::CarryConflict)
+            }
+        },
+        None => None,
     };
     match out {
-        Ok(Outcome::Done { note: own }) => Ok(Outcome::Done { note: note.or(own) }),
+        Ok(Outcome::Done { note: own }) => Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)) }),
         other => other,
     }
 }
 
-fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Option<&OpAnswer>) -> Res {
+/// Something git does not know is in the way of a move of HEAD. Files a stash takes are asked
+/// about once; ignored ones, which no stash takes, and what is still there after the changes were
+/// put aside, are a failure that names them.
+fn in_the_way(ctx: &Ctx<'_>, answers: Answers<'_>, paths: Vec<String>) -> Res {
+    let ignored = ctx.git().ignored(ctx.dir(), &paths)?;
+    if answers.carry().is_some() || !ignored.is_empty() {
+        let first = ignored.first().or(paths.first()).cloned().unwrap_or_default();
+        let line = format!("{first} is in the way and is not a file git keeps");
+        return Err(Fail::Code { code: FailureCode::Failed, files: paths, line });
+    }
+    Ok(Outcome::Need(OpNeed::Overwritten { files: Vec::new(), untracked: paths }))
+}
+
+fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let (git, dir) = (ctx.git(), ctx.dir());
     let label = match to {
@@ -684,7 +815,7 @@ fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Option<&OpAnswer>) -> Res {
     })
 }
 
-fn branch_create(ctx: &Ctx<'_>, name: &str, start: Option<&str>, answer: Option<&OpAnswer>) -> Res {
+fn branch_create(ctx: &Ctx<'_>, name: &str, start: Option<&str>, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let start = match start {
         Some(oid) => oid.to_string(),
@@ -713,10 +844,10 @@ fn branch_rename(ctx: &Ctx<'_>, from: &str, to: &str) -> Res {
     done()
 }
 
-fn branch_delete(ctx: &Ctx<'_>, name: &str, answer: Option<&OpAnswer>) -> Res {
+fn branch_delete(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     let full = format!("refs/heads/{name}");
     let oid = ctx.git().ref_oid(ctx.dir(), &full)?.ok_or_else(|| gone_fail(name))?;
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+    if !answer.yes() {
         let (subjects, more) = ctx.git().only_on(ctx.dir(), name, LISTED)?;
         return Ok(Outcome::Need(OpNeed::Unmerged { branch: name.to_string(), subjects, more }));
     }
@@ -730,14 +861,14 @@ fn branch_delete(ctx: &Ctx<'_>, name: &str, answer: Option<&OpAnswer>) -> Res {
     done()
 }
 
-fn branch_forward(ctx: &Ctx<'_>, name: &str, answer: Option<&OpAnswer>) -> Res {
+fn branch_forward(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     let Some((at, to)) = ctx.git().forward_of(ctx.dir(), name)? else { return done() };
     let before = ctx.head()?;
     if before.branch.as_deref() == Some(name) {
         return carried(ctx, answer, name, || {
             let blocked = ctx.run(true, |r| ctx.git().keep_move(&ctx.o.checkout, &to, r))?;
             if !blocked.is_empty() {
-                return Ok(Outcome::Need(OpNeed::Overwritten { files: Vec::new(), untracked: blocked }));
+                return in_the_way(ctx, answer, blocked);
             }
             ctx.record(Kind::Merge, &Entry::moved(name, before.clone(), ctx.head()?));
             done()
@@ -790,7 +921,7 @@ fn ended(ctx: &Ctx<'_>, kind: Kind, label: &str, before: Head, end: Ended) -> Re
     noted(note)
 }
 
-fn merge(ctx: &Ctx<'_>, name: &str, answer: Option<&OpAnswer>) -> Res {
+fn merge(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     let full = ctx.git().full_ref(ctx.dir(), name)?.ok_or_else(|| gone_fail(name))?;
     let before = ctx.head()?;
     carried(ctx, answer, name, || {
@@ -799,17 +930,21 @@ fn merge(ctx: &Ctx<'_>, name: &str, answer: Option<&OpAnswer>) -> Res {
     })
 }
 
-fn rebase(ctx: &Ctx<'_>, onto: &str) -> Res {
+/// Git's own autostash takes the changed files along; what is in the way untracked a stash of the
+/// user's answer takes.
+fn rebase(ctx: &Ctx<'_>, onto: &str, answer: Answers<'_>) -> Res {
     let full = ctx.git().full_ref(ctx.dir(), onto)?.ok_or_else(|| gone_fail(onto))?;
     let before = ctx.head()?;
-    let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &full, r))?;
-    ended(ctx, Kind::Rebase, onto, before, end)
+    carried(ctx, answer, onto, || {
+        let end = ctx.run(false, |r| ctx.git().rebase(&ctx.o.checkout.roots, &full, r))?;
+        ended(ctx, Kind::Rebase, onto, before.clone(), end)
+    })
 }
 
 /// The parents of a merge, when `commit` is one and the user did not say which one stays.
-fn parents_of(ctx: &Ctx<'_>, commit: &str, answer: Option<&OpAnswer>) -> Result<Result<Option<u32>, OpNeed>, Fail> {
-    if let Some(OpAnswer::Mainline { parent }) = answer {
-        return Ok(Ok(Some(*parent)));
+fn parents_of(ctx: &Ctx<'_>, commit: &str, answer: Answers<'_>) -> Result<Result<Option<u32>, OpNeed>, Fail> {
+    if let Some(parent) = answer.mainline() {
+        return Ok(Ok(Some(parent)));
     }
     let mut parents = Vec::new();
     while let Some(id) = ctx.git().parent(ctx.dir(), commit, u32::try_from(parents.len() + 1).unwrap_or(u32::MAX))? {
@@ -819,14 +954,13 @@ fn parents_of(ctx: &Ctx<'_>, commit: &str, answer: Option<&OpAnswer>) -> Result<
     Ok(if parents.len() > 1 { Err(OpNeed::MergeParent { parents }) } else { Ok(None) })
 }
 
-fn cherry_pick(ctx: &Ctx<'_>, commit: &str, onto: Option<&str>, answer: Option<&OpAnswer>) -> Res {
+fn cherry_pick(ctx: &Ctx<'_>, commit: &str, onto: Option<&str>, answer: Answers<'_>) -> Res {
     let mainline = match parents_of(ctx, commit, answer)? {
         Ok(m) => m,
         Err(need) => return Ok(Outcome::Need(need)),
     };
     let label = ctx.git().subject(ctx.dir(), commit)?.ok_or_else(|| gone_fail(&short(commit)))?;
-    let carry = answer.filter(|a| matches!(a, OpAnswer::Carry | OpAnswer::Stash));
-    carried(ctx, carry, &label, || {
+    carried(ctx, answer, &label, || {
         let before = ctx.head()?;
         if let Some(branch) = onto.filter(|b| before.branch.as_deref() != Some(*b)) {
             ctx.run(true, |r| ctx.git().switch_branch(ctx.dir(), branch, r))?;
@@ -838,7 +972,7 @@ fn cherry_pick(ctx: &Ctx<'_>, commit: &str, onto: Option<&str>, answer: Option<&
     })
 }
 
-fn revert(ctx: &Ctx<'_>, commit: &str, answer: Option<&OpAnswer>) -> Res {
+fn revert(ctx: &Ctx<'_>, commit: &str, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let head = before.oid.clone().ok_or_else(|| CommandError::refused("noCommits", "there is no commit yet"))?;
     if !ctx.git().is_ancestor(ctx.dir(), commit, &head)? {
@@ -849,14 +983,13 @@ fn revert(ctx: &Ctx<'_>, commit: &str, answer: Option<&OpAnswer>) -> Res {
         Err(need) => return Ok(Outcome::Need(need)),
     };
     let label = ctx.git().subject(ctx.dir(), commit)?.unwrap_or_default();
-    let carry = answer.filter(|a| matches!(a, OpAnswer::Carry | OpAnswer::Stash));
-    carried(ctx, carry, &label, || {
+    carried(ctx, answer, &label, || {
         let end = ctx.run(false, |r| ctx.git().revert(&ctx.o.checkout.roots, commit, mainline, r))?;
         ended(ctx, Kind::Revert, &label, before.clone(), end)
     })
 }
 
-fn reset(ctx: &Ctx<'_>, commit: &str, mode: ResetMode, answer: Option<&OpAnswer>) -> Res {
+fn reset(ctx: &Ctx<'_>, commit: &str, mode: ResetMode, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     let label = short(commit);
     let index_before = ctx.run(false, |r| ctx.git().index_tree(ctx.dir(), r))?;
@@ -880,18 +1013,38 @@ fn reset(ctx: &Ctx<'_>, commit: &str, mode: ResetMode, answer: Option<&OpAnswer>
     files.extend(ctx.git().in_the_way(&ctx.o.checkout, commit)?);
     let files: Vec<String> = files.into_iter().collect();
     ctx.refuse_hidden(&files)?;
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+    if !answer.yes() {
         return Ok(Outcome::Need(OpNeed::ResetHard { files }));
     }
     let kept = ctx.keep(&files)?;
-    ctx.run(true, |r| ctx.git().reset(ctx.dir(), Reset::Hard, commit, r))?;
-    let after = ctx.keep(&files)?;
-    let mut entry = Entry::moved(label, before, ctx.head()?);
-    entry.files_before = kept.0.files;
-    entry.files_after = after.0.files;
-    entry.index_before = index_before;
-    entry.index_after = ctx.run(false, |r| ctx.git().index_tree(ctx.dir(), r))?;
-    ctx.record(Kind::HardReset, &entry);
+    // Kept before git runs: an app that ends half way leaves the files for Undo.
+    let target = Head { branch: before.branch.clone(), oid: Some(commit.to_string()) };
+    let ahead = Entry { files_before: kept.0.files.clone(), ..Entry::moved(label.clone(), before.clone(), target) };
+    let row = journal::record(ctx.rt, &ctx.o.checkout, Kind::HardReset, &ahead);
+    let reset = ctx.run(true, |r| ctx.git().reset(ctx.dir(), Reset::Hard, commit, r));
+    // What it did, also when git stopped half way (cancelled): Undo brings the files back.
+    let left = (|| -> Result<Entry, GitError> {
+        let after = ctx.keep_left(&files)?;
+        let mut entry = Entry::moved(label, before, ctx.head()?);
+        entry.files_before = kept.0.files;
+        entry.files_after = after.0.files;
+        entry.index_before = index_before;
+        entry.index_after = ctx.rescue(|r| ctx.git().index_tree(ctx.dir(), r))?;
+        Ok(entry)
+    })();
+    match (left, row) {
+        (Ok(entry), row) => {
+            let did = reset.is_ok() || entry.before != entry.after || entry.files_before != entry.files_after;
+            match row {
+                Some(row) => journal::settle(ctx.rt, row, did.then_some(&entry)),
+                None if did => ctx.record(Kind::HardReset, &entry),
+                None => {}
+            }
+        }
+        // What was kept before it ran stays: its files come back over whatever git left.
+        (Err(e), _) => tracing::warn!(code = e.code(), "what a hard reset left cannot be read"),
+    }
+    reset?;
     done()
 }
 
@@ -929,13 +1082,13 @@ fn went_on(ctx: &Ctx<'_>, state: &InProgress, before: Head, end: Ended) -> Res {
     noted(end.autostash_conflict.then_some(OpNote::AutostashConflict))
 }
 
-fn proceed(ctx: &Ctx<'_>, answer: Option<&OpAnswer>) -> Res {
+fn proceed(ctx: &Ctx<'_>, answer: Answers<'_>) -> Res {
     let state = the_state(ctx)?;
     let left = ctx.git().unmerged(ctx.dir())?;
     if !left.is_empty() {
         return Err(Fail::Code { code: FailureCode::ConflictsLeft, line: "conflicts are left".into(), files: left });
     }
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+    if !answer.yes() {
         let mut marked = Vec::new();
         for path in ctx.git().resolved(ctx.dir())? {
             if ctx.git().has_markers(ctx.dir(), &path, false)? {
@@ -1025,8 +1178,23 @@ fn resolve(ctx: &Ctx<'_>, path: &str, how: &ResolveHow) -> Res {
     done()
 }
 
-fn mark_resolved(ctx: &Ctx<'_>, paths: &[String], answer: Option<&OpAnswer>) -> Res {
-    if !matches!(answer, Some(OpAnswer::Yes)) {
+/// Every one of `paths` is a file git holds in conflict, or, with `resolved`, held in one before it
+/// was staged: never a folder, which would take every file in it along.
+fn in_conflict(ctx: &Ctx<'_>, paths: &[String], resolved: bool) -> Result<(), Fail> {
+    ctx.refuse_hidden(paths)?;
+    let mut known: HashSet<String> = ctx.git().unmerged(ctx.dir())?.into_iter().collect();
+    if resolved {
+        known.extend(ctx.git().resolved(ctx.dir())?);
+    }
+    match paths.iter().find(|p| !known.contains(p.as_str())) {
+        Some(_) => Err(invalid("not a file in conflict").into()),
+        None => Ok(()),
+    }
+}
+
+fn mark_resolved(ctx: &Ctx<'_>, paths: &[String], answer: Answers<'_>) -> Res {
+    in_conflict(ctx, paths, false)?;
+    if !answer.yes() {
         let mut marked = Vec::new();
         for p in paths {
             if ctx.git().has_markers(ctx.dir(), p, true)? {
@@ -1051,25 +1219,17 @@ fn mark_resolved(ctx: &Ctx<'_>, paths: &[String], answer: Option<&OpAnswer>) -> 
 // ---- The stash ----
 
 fn stash_push(ctx: &Ctx<'_>, message: Option<&str>, paths: Option<&[String]>, staged: bool) -> Res {
-    let mut kept = Vec::new();
-    let mut named: Option<Vec<String>> = paths.map(<[String]>::to_vec);
-    if let Some(paths) = paths {
-        ctx.refuse_hidden(paths)?;
-    } else if !staged {
-        // Everything, but what Monolith never touches: then every other file by its name.
-        let all = changes(ctx)?;
-        if !all.kept_out.is_empty() {
-            let mut files: Vec<String> = Vec::new();
-            for (path, from, ..) in all.files {
-                files.push(path);
-                files.extend(from);
-            }
-            if files.is_empty() {
-                return noted(kept_out(all.kept_out));
-            }
-            named = Some(files);
-            kept = all.kept_out;
+    let (named, kept) = match paths {
+        Some(paths) => {
+            ctx.refuse_hidden(paths)?;
+            (Some(plain_paths(paths)), Vec::new())
         }
+        // Everything (or all that is staged), but what Monolith never touches: then every other
+        // file by its name.
+        None => stash_paths(ctx, staged)?,
+    };
+    if named.as_ref().is_some_and(Vec::is_empty) {
+        return noted(kept_out(kept));
     }
     let before = ctx.head()?;
     let new = NewStash { message, paths: named.as_deref(), staged };
@@ -1079,11 +1239,12 @@ fn stash_push(ctx: &Ctx<'_>, message: Option<&str>, paths: Option<&[String]>, st
     entry.stash = Some(oid);
     entry.message = message.map(str::to_string);
     entry.stashed = named;
+    entry.staged = staged;
     ctx.record(Kind::StashPush, &entry);
     noted(kept_out(kept))
 }
 
-fn stash_apply(ctx: &Ctx<'_>, oid: &str, drop: bool, answer: Option<&OpAnswer>) -> Res {
+fn stash_apply(ctx: &Ctx<'_>, oid: &str, drop: bool, answer: Answers<'_>) -> Res {
     let roots = &ctx.o.checkout.roots;
     let found = ctx.git().stash_of(roots, oid)?;
     let hidden = ctx.hidden();
@@ -1181,7 +1342,24 @@ fn off(why: &str) -> Fail {
     CommandError::refused("stale", why.to_string()).into()
 }
 
-fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
+/// Git's refusal to write over files somebody changed: those files.
+fn overwritten(e: &GitError) -> Option<Vec<String>> {
+    let GitError::Failed { stderr, .. } = e else { return None };
+    match classify(&Ran { stdout: "", stderr, hooks: &[], lock_age: None }) {
+        Verdict::Overwritten { mut files, untracked } => {
+            files.extend(untracked);
+            Some(files)
+        }
+        Verdict::Failed(_) => None,
+    }
+}
+
+fn in_the_way_of_redo(files: Vec<String>) -> Fail {
+    let line = format!("{} changed since; the reset would write over it", files.first().cloned().unwrap_or_default());
+    Fail::Code { code: FailureCode::Failed, files, line }
+}
+
+fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Answers<'_>) -> Res {
     let (rt, git, c) = (ctx.rt, ctx.git(), &ctx.o.checkout);
     if let Some(state) = in_progress(ctx)? {
         return Err(unfinished(&state).into());
@@ -1191,7 +1369,7 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
         Way::Undo => journal::undo_candidate(rt, git, c, &head)?,
         Way::Redo => journal::redo_candidate(rt, git, c, &head),
     };
-    let Some(cand) = cand else {
+    let Some(mut cand) = cand else {
         return Err(off(if way == Way::Undo { "nothing to undo" } else { "nothing to redo" }));
     };
     let pushed = match head.oid.as_deref() {
@@ -1201,7 +1379,7 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
         }
         _ => false,
     };
-    if let Some(why) = journal::blocked(git, c, &cand, way, pushed)? {
+    if let Some(why) = journal::blocked(git, c, &cand, way, pushed, true)? {
         return Err(off(match why {
             super::views::UndoOff::Pushed => "this commit is already pushed",
             super::views::UndoOff::Unfinished => "something is unfinished",
@@ -1209,21 +1387,37 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
             super::views::UndoOff::Nothing => "nothing to undo",
         }));
     }
+    // A stash of everything is pushed again without what Monolith never touches.
+    let mut kept = Vec::new();
+    if (cand.kind, way) == (Kind::StashPush, Way::Redo) && cand.entry.stashed.is_none() {
+        let (named, out) = stash_paths(ctx, cand.entry.staged)?;
+        if named.as_ref().is_some_and(Vec::is_empty) {
+            return Err(off("there is nothing to put aside"));
+        }
+        (cand.entry.stashed, kept) = (named, out);
+    }
+    // Redo of a hard reset writes over what the reset kept, and nothing else: whatever else is in
+    // its way stays, and the redo does not go.
+    let again_hard = (cand.kind, way) == (Kind::HardReset, Way::Redo);
     let label = format!("{} {}", if way == Way::Undo { "undo" } else { "redo" }, cand.kind.as_str());
-    carried(ctx, answer, &label, || {
+    let carry = if again_hard { Answers::default() } else { answer };
+    carried(ctx, carry, &label, || {
         let runner = |f: &mut dyn FnMut(&monolith_git::WriteRun<'_>) -> Result<(), GitError>| ctx.run(true, f);
-        let stepped = journal::step(&ctx.writer(), &cand, way, &runner);
+        let rescue = |f: &mut dyn FnMut(&monolith_git::WriteRun<'_>) -> Result<(), GitError>| ctx.rescue(f);
+        let stepped = journal::step(&ctx.writer(), &cand, way, &runner, &rescue);
         let changed = match stepped {
             Ok(Stepped::Done(changed)) => changed,
-            Ok(Stepped::InTheWay(paths)) => {
-                return Ok(Outcome::Need(OpNeed::Overwritten { files: Vec::new(), untracked: paths }));
-            }
+            Ok(Stepped::InTheWay(paths)) if again_hard => return Err(in_the_way_of_redo(paths)),
+            Ok(Stepped::InTheWay(paths)) => return in_the_way(ctx, answer, paths),
             Err(journal::StepError::Moved) => return Err(off("HEAD moved meanwhile")),
             Err(journal::StepError::Conflicts) => {
                 journal::stepped(rt, c, &cand, way, None);
                 return noted(Some(OpNote::Stopped));
             }
-            Err(journal::StepError::Git(e)) => return Err(Fail::Git(e)),
+            Err(journal::StepError::Git(e)) => match overwritten(&e) {
+                Some(files) if again_hard => return Err(in_the_way_of_redo(files)),
+                _ => return Err(Fail::Git(e)),
+            },
             Err(journal::StepError::Command(e)) => return Err(Fail::Command(e)),
         };
         journal::stepped(rt, c, &cand, way, changed.as_deref());
@@ -1233,7 +1427,7 @@ fn undo_redo(ctx: &Ctx<'_>, way: Way, answer: Option<&OpAnswer>) -> Res {
             Some(oid) => git.message_of(ctx.dir(), oid)?,
             None => None,
         };
-        noted(draft.map(|message| OpNote::Draft { message }))
+        noted(draft.map(|message| OpNote::Draft { message }).or(kept_out(kept)))
     })
 }
 
@@ -1311,7 +1505,7 @@ pub fn skips_hooks(op: &GitOp) -> bool {
 }
 
 /// Runs a local operation.
-pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
+pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Answers<'_>) -> Res {
     match op {
         GitOp::Stage { paths } => stage_paths(ctx, paths),
         GitOp::StageAll => stage_all(ctx),
@@ -1350,7 +1544,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
             done()
         }
         GitOp::Merge { name } => merge(ctx, name, answer),
-        GitOp::Rebase { onto } => rebase(ctx, onto),
+        GitOp::Rebase { onto } => rebase(ctx, onto, answer),
         GitOp::CherryPick { commit, onto } => cherry_pick(ctx, commit, onto.as_deref(), answer),
         GitOp::Revert { commit } => revert(ctx, commit, answer),
         GitOp::Reset { commit, mode } => reset(ctx, commit, *mode, answer),
@@ -1359,7 +1553,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
         GitOp::Abort => abort(ctx),
         GitOp::Resolve { path, how } => resolve(ctx, path, how),
         GitOp::ResolveReset { path } => {
-            ctx.refuse_hidden(std::slice::from_ref(path))?;
+            in_conflict(ctx, std::slice::from_ref(path), true)?;
             ctx.run(true, |r| ctx.git().conflict_again(ctx.dir(), path, r))?;
             done()
         }

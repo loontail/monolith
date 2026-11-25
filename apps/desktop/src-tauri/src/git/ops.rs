@@ -15,7 +15,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{GitProfileId, ProjectId};
 use monolith_git::checks::{is_commit_id, plain_path, plain_ref_name};
-use monolith_git::errors::{Ran, Verdict, classify};
+use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::progress::Progress;
 use monolith_git::remote_url::{AddressProblem, check_address};
 use monolith_git::{GitError, Listener, ProcessUse, RunOut, locks};
@@ -356,6 +356,25 @@ impl GitOp {
         )
     }
 
+    /// "Bring them along" and "Stash them" can clear what is in its way: it does not run in the
+    /// middle of something unfinished, whose staged files a stash would take.
+    pub fn carries(&self) -> bool {
+        matches!(
+            self,
+            GitOp::Switch { .. }
+                | GitOp::BranchCreate { .. }
+                | GitOp::BranchForward { .. }
+                | GitOp::Merge { .. }
+                | GitOp::Rebase { .. }
+                | GitOp::CherryPick { .. }
+                | GitOp::Revert { .. }
+                | GitOp::StashPop { .. }
+                | GitOp::StashApply { .. }
+                | GitOp::Undo
+                | GitOp::Redo
+        )
+    }
+
     /// Who it acts as: what makes commits has to be somebody.
     fn process_use(&self) -> ProcessUse {
         match self {
@@ -551,28 +570,40 @@ pub(super) fn run_op(
         return worktree_remove(rt, view, repo, op, path, confirmed, answer);
     }
     let _busy = rt.git.begin(&o.checkout.roots, op.classes())?;
-    // An answer is one to the question this operation asked, a short while ago.
+    // An answer is one to the question this operation asked, a short while ago; it comes with
+    // the answers to the questions it asked before that one.
+    let mut given: Vec<OpAnswer> = Vec::new();
+    let mut asked: Option<OpNeed> = None;
     if let Some(answer) = answer {
-        let asked = rt.git.answered(repo, op).filter(|open| answers(answer, &open.need));
-        if asked.is_none() {
-            return Err(invalid("this answer is to no question"));
-        }
+        let open = rt.git.answered(repo, op).filter(|open| answers(answer, &open.need));
+        let open = open.ok_or_else(|| invalid("this answer is to no question"))?;
+        given = open.answers;
+        given.retain(|a| std::mem::discriminant(a) != std::mem::discriminant(answer));
+        given.push(answer.clone());
+        asked = Some(open.need);
     }
     let running = rt.git.ops().start();
     events(OpEvent::Started { id: running.id, cancellable: true });
     let ask = |need: OpNeed| {
-        rt.git.ask(repo, op, &need);
+        rt.git.ask(repo, op, &need, &given);
         Ok(OpResult::Need { need })
     };
     if let Some(act) = local::act_of(op) {
         let missing = programs::unaccepted(rt, &o, act, local::skips_hooks(op))?;
+        // Allow accepts what its dialog showed: a program that is new or another one since is
+        // asked about again, never run unseen.
+        let shown = match (answer, &asked) {
+            (Some(OpAnswer::Programs { .. }), Some(OpNeed::Programs { items })) => {
+                items.iter().map(|i| (i.name.as_str(), i.sha.as_str())).collect()
+            }
+            _ => BTreeSet::new(),
+        };
         if !missing.is_empty() {
-            match answer {
-                Some(OpAnswer::Programs { .. }) => programs::accept(rt, &o.checkout, &missing)?,
-                _ => {
-                    let known = programs::accepted(rt, &o.checkout);
-                    return ask(OpNeed::Programs { items: programs::shown(&missing, &known) });
-                }
+            if missing.iter().all(|p| shown.contains(&(p.name.as_str(), p.sha.as_str()))) {
+                programs::accept(rt, &o.checkout, &missing)?;
+            } else {
+                let known = programs::accepted(rt, &o.checkout);
+                return ask(OpNeed::Programs { items: programs::shown(&missing, &known) });
             }
         }
     }
@@ -580,9 +611,9 @@ pub(super) fn run_op(
     let listener = Events(events);
     let ctx =
         Ctx { rt, view, o: &o, repo, name: op.name(), running: &running, identity: &identity, listener: &listener };
-    let carried = matches!(answer, Some(OpAnswer::Carry | OpAnswer::Stash));
+    let carried = local::Answers(&given).carry().is_some();
     let head = o.git.commit_of(o.dir(), "HEAD").map_err(super::git_error)?;
-    let result = match local::run(&ctx, op, answer) {
+    let result = match local::run(&ctx, op, local::Answers(&given)) {
         Ok(Outcome::Need(need)) => return ask(need),
         Ok(Outcome::Done { note }) => {
             rt.git.upkeep_later(&o.git, &o.checkout.roots);
@@ -598,12 +629,13 @@ pub(super) fn run_op(
         Err(Fail::Git(GitError::Cancelled { .. })) => OpResult::Cancelled { detail: fresh(rt, view, repo)? },
         Err(Fail::Git(e)) => match failure(&o, op, &running, &e) {
             Ok(failure) => OpResult::Failed { failure, detail: fresh(rt, view, repo).ok() },
-            // In the way once more after the changes were put aside: what is there no stash takes.
-            Err(OpNeed::Overwritten { files, untracked }) if carried => {
+            // In the way once more after the changes were put aside (what is there no stash
+            // takes), or in the way of what cannot take them along: the files are named.
+            Err(OpNeed::Overwritten { files, untracked }) if carried || !op.carries() => {
                 let mut all = files;
                 all.extend(untracked);
                 let failure = GitFailure {
-                    code: "failed".into(),
+                    code: FailureCode::Failed.as_str().into(),
                     subject: all.first().cloned(),
                     line: e.line(),
                     files: all,
@@ -654,7 +686,7 @@ fn worktree_remove(
             None => crate::worktrees::check_listed(rt, view, repo, path)?,
         };
         let need = OpNeed::WorktreeChecks(Box::new(check));
-        rt.git.ask(repo, op, &need);
+        rt.git.ask(repo, op, &need, &[]);
         return Ok(OpResult::Need { need });
     }
     match &row {
@@ -819,6 +851,21 @@ mod tests {
             GitOp::StashRename { oid: id(), message: String::new() },
             GitOp::WorktreeRemove { path: "-f".into(), confirmed: vec![] },
             GitOp::RestoreFrom { commit: id(), path: "C:/x".into() },
+            // The top folder itself, which would stage everything in it, and git's own folder.
+            GitOp::Stage { paths: vec![".".into()] },
+            GitOp::Stage { paths: vec!["./".into()] },
+            GitOp::MarkResolved { paths: vec!["src/.".into()] },
+            GitOp::RestoreFrom { commit: id(), path: ".git/config".into() },
+            GitOp::RestoreFrom { commit: id(), path: "sub/.GIT./config".into() },
+            GitOp::Discard {
+                files: vec![DiscardFile {
+                    path: ".git".into(),
+                    from: None,
+                    group: ChangeGroup::Unstaged,
+                    untracked: true,
+                }],
+            },
+            GitOp::Ignore { what: IgnoreWhat::Folder { path: "git~1/".into() } },
         ] {
             assert_eq!(code(op.clone()).as_deref(), Some("invalid"), "{op:?}");
         }

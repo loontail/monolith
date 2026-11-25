@@ -10,8 +10,8 @@
 use std::time::Duration;
 
 use monolith_adapter_claude::session::now;
-use monolith_core::Timestamp;
 use monolith_core::workspace::{FileVersion, FsErrorCode};
+use monolith_core::{RootId, Timestamp};
 use monolith_git::checks::is_commit_id;
 use monolith_git::index::IndexEntry;
 use monolith_git::sequence::Reset;
@@ -19,7 +19,7 @@ use monolith_git::snapshot::{FileState, Snapshot};
 use monolith_git::stash::NewStash;
 use monolith_git::state::short;
 use monolith_git::undo::{Head, OutsideKind};
-use monolith_git::{Checkout, Git, GitError};
+use monolith_git::{Checkout, Git, GitError, native_path};
 use monolith_store::{JournalRow, path_key};
 use serde::{Deserialize, Serialize};
 
@@ -127,14 +127,6 @@ impl Kind {
         KINDS.into_iter().find(|k| k.as_str() == text)
     }
 
-    /// It makes HEAD point elsewhere: it can only be taken back while nobody has it.
-    fn moves_commits(self) -> bool {
-        matches!(
-            self,
-            Kind::Commit | Kind::Amend | Kind::Merge | Kind::Rebase | Kind::CherryPick | Kind::Revert | Kind::HardReset
-        )
-    }
-
     /// It brings files back that were written over.
     fn has_files(self) -> bool {
         matches!(
@@ -196,6 +188,8 @@ pub struct Entry {
     pub title: Option<String>,
     /// What a stash took: `None` everything.
     pub stashed: Option<Vec<String>>,
+    /// The stash took what was staged only.
+    pub staged: bool,
     /// A deleted branch's settings.
     pub settings: Vec<(String, String)>,
 }
@@ -294,8 +288,8 @@ fn ago(span: Duration) -> Timestamp {
     Timestamp(now().0 - i64::try_from(span.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// Keeps what an operation did; what was taken back before cannot be done again now.
-pub fn record(rt: &Runtime, c: &Checkout, kind: Kind, entry: &Entry) {
+/// Keeps what an operation did; what was taken back before cannot be done again now. Its row.
+pub fn record(rt: &Runtime, c: &Checkout, kind: Kind, entry: &Entry) -> Option<i64> {
     let key = checkout_key(c);
     let mut entry = entry.clone();
     if kind.named_by_commit() {
@@ -304,10 +298,23 @@ pub fn record(rt: &Runtime, c: &Checkout, kind: Kind, entry: &Entry) {
     let kept = serde_json::to_string(&entry).map_err(|e| e.to_string()).and_then(|data| {
         let store = &rt.store;
         store.forget_undone(&key).map_err(|e| e.to_string())?;
-        store.add_git_journal(&key, kind.as_str(), now(), true, &data).map_err(|e| e.to_string())?;
-        store.trim_git_journal(&key, KEPT, ago(KEPT_FOR)).map_err(|e| e.to_string())
+        let row = store.add_git_journal(&key, kind.as_str(), now(), true, &data).map_err(|e| e.to_string())?;
+        store.trim_git_journal(&key, KEPT, ago(KEPT_FOR)).map_err(|e| e.to_string())?;
+        Ok(row)
     });
-    if let Err(e) = kept {
+    kept.map_err(|e| tracing::warn!(error = %e, "what an operation did cannot be kept for Undo")).ok()
+}
+
+/// What an operation that was kept before it ran ([`record`], so that an app that ends half way
+/// leaves it for Undo) did in the end; `None`: nothing, it is forgotten.
+pub fn settle(rt: &Runtime, row: i64, entry: Option<&Entry>) {
+    let settled = match entry {
+        Some(entry) => serde_json::to_string(entry)
+            .map_err(|e| e.to_string())
+            .and_then(|data| rt.store.move_git_journal(row, true, Some(&data)).map_err(|e| e.to_string())),
+        None => rt.store.delete_git_journal(row).map_err(|e| e.to_string()),
+    };
+    if let Err(e) = settled {
         tracing::warn!(error = %e, "what an operation did cannot be kept for Undo");
     }
 }
@@ -360,6 +367,13 @@ pub fn undo_candidate(rt: &Runtime, git: &Git, c: &Checkout, head: &Head) -> Res
     {
         return Ok(Some(cand));
     }
+    // HEAD is where Monolith's own Undo moved it: the reflog's newest line is that step, which is
+    // nothing done outside (taking it back would be the Redo).
+    if top(rt, git, c, false)
+        .is_some_and(|undone| undone.entry.before == *head && undone.entry.before != undone.entry.after)
+    {
+        return Ok(None);
+    }
     let Some(outside) = git.outside(c, head)? else { return Ok(None) };
     let kind = Kind::of(outside.kind);
     let label = match kind {
@@ -383,18 +397,39 @@ pub fn redo_candidate(rt: &Runtime, git: &Git, c: &Checkout, head: &Head) -> Opt
     None
 }
 
+/// Undo takes commits off the branch that this operation made: they may be somebody else's by
+/// now. A fast-forward, a reset and what moved HEAD outside to a commit that was there brought
+/// nothing of their own; taking them back rewrites nothing that was published.
+fn takes_back_made(git: &Git, dir: &std::path::Path, cand: &Candidate) -> Result<bool, GitError> {
+    Ok(match cand.kind {
+        Kind::Commit | Kind::Amend | Kind::Rebase | Kind::CherryPick | Kind::Revert => true,
+        // A merge commit of its own: two parents, the first where HEAD was.
+        Kind::Merge => match (&cand.entry.after.oid, &cand.entry.before.oid) {
+            (Some(after), Some(before)) => {
+                git.parent(dir, after, 2)?.is_some() && git.parent(dir, after, 1)?.as_deref() == Some(before.as_str())
+            }
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
 /// Why a step cannot be taken now; `None` when it can. The candidate's HEAD is where it is now.
+/// `thorough`: every kept file is read again (right before the step); otherwise a file whose size
+/// and write time did not change since it was last read counts as it was, which the buttons of a
+/// view that refreshes often use.
 pub fn blocked(
     git: &Git,
     c: &Checkout,
     cand: &Candidate,
     way: Way,
     pushed_head: bool,
+    thorough: bool,
 ) -> Result<Option<UndoOff>, GitError> {
     let dir = &c.roots.top_level;
     let e = &cand.entry;
     let undo = way == Way::Undo;
-    if undo && cand.kind.moves_commits() && pushed_head {
+    if undo && pushed_head && takes_back_made(git, dir, cand)? {
         return Ok(Some(UndoOff::Pushed));
     }
     let changed = Ok(Some(UndoOff::Changed));
@@ -404,7 +439,8 @@ pub fn blocked(
     } else {
         (&e.files_before, &e.entries_before, &e.index_before)
     };
-    if !files.iter().all(|f| f.holds(dir)) || git.index_entries(dir, &e.paths)? != *entries {
+    let holds = |f: &FileState| if thorough { f.holds(dir) } else { f.holds_as_seen(dir) };
+    if !files.iter().all(holds) || git.index_entries(dir, &e.paths)? != *entries {
         return changed;
     }
     if let Some(tree) = index
@@ -425,7 +461,8 @@ pub fn blocked(
         (Kind::Commit | Kind::Amend, Way::Redo) => {
             e.after.oid.as_deref().is_none_or(|oid| git.index_is(dir, oid).unwrap_or(false))
         }
-        // The stash is on top and nothing it holds was touched since.
+        // The stash is on top (and, right before the step, nothing it holds was touched since).
+        (Kind::StashPush, Way::Undo) if !thorough => git.stash_top(dir)?.as_deref() == Some(stash),
         (Kind::StashPush, Way::Undo) => {
             let top = git.stash_top(dir)?;
             let held: std::collections::HashSet<String> = match &e.stashed {
@@ -460,7 +497,7 @@ pub fn state(
             return (cand.map(|cand| cand.view(git, c)), Some(UndoOff::Unfinished));
         }
         let Some(cand) = cand else { return (None, Some(UndoOff::Nothing)) };
-        let off = blocked(git, c, &cand, way, pushed_head).unwrap_or_else(|e| {
+        let off = blocked(git, c, &cand, way, pushed_head, false).unwrap_or_else(|e| {
             tracing::info!(code = e.code(), "whether Undo can go is not known");
             Some(UndoOff::Changed)
         });
@@ -483,11 +520,36 @@ pub struct Writer<'a> {
 }
 
 impl Writer<'_> {
-    /// Files become what `to` says, where they are what `from` says (the caller looked).
+    /// Files become what `to` says, where they are what `from` says (the caller looked). When one
+    /// of them cannot be written, those written before go back to what `from` says: the files are
+    /// all as they were, or all as `to` says.
     pub fn restore(&self, from: &[FileState], to: &[FileState]) -> Result<(), CommandError> {
         let root = self.view.write_root(&self.o.entry)?;
+        let mut written: Vec<&FileState> = Vec::new();
+        let Err(e) = self.write_files(&root, from, to, &mut written) else { return Ok(()) };
+        let back_from: Vec<FileState> = written.iter().map(|s| (*s).clone()).collect();
+        let back_to: Vec<FileState> = written
+            .iter()
+            .map(|s| {
+                let was = from.iter().find(|f| f.path == s.path);
+                was.cloned().unwrap_or_else(|| FileState { path: s.path.clone(), content: None })
+            })
+            .collect();
+        if let Err(again) = self.write_files(&root, &back_from, &back_to, &mut Vec::new()) {
+            tracing::warn!(code = again.code.as_deref().unwrap_or_default(), "files written half way stay so");
+        }
+        Err(e)
+    }
+
+    fn write_files<'s>(
+        &self,
+        root: &RootId,
+        from: &[FileState],
+        to: &'s [FileState],
+        written: &mut Vec<&'s FileState>,
+    ) -> Result<(), CommandError> {
         let ws = &self.view.ws;
-        let mut gone: Vec<String> = Vec::new();
+        let mut gone: Vec<&'s FileState> = Vec::new();
         for state in to {
             let was = from.iter().find(|f| f.path == state.path).and_then(|f| f.content.as_ref());
             let expected =
@@ -501,24 +563,38 @@ impl Writer<'_> {
                         .map_err(super::git_error)?
                         .ok_or_else(|| CommandError::refused("gone", "git let go of what was kept"))?;
                     if expected.is_none() {
-                        ws.create_parents(&root, &state.path).map_err(crate::workspace::fs_error)?;
+                        ws.create_parents(root, &state.path).map_err(crate::workspace::fs_error)?;
                     }
-                    match ws.write_bytes(&root, &state.path, &bytes, expected.as_ref(), true) {
-                        Ok(_) => {}
+                    match ws.write_bytes(root, &state.path, &bytes, expected.as_ref(), true) {
+                        Ok(_) => written.push(state),
                         Err(FsErrorCode::Conflict) => {
                             return Err(CommandError::refused("stale", "the file changed meanwhile"));
                         }
                         Err(code) => return Err(crate::workspace::fs_error(code)),
                     }
                 }
-                None if was.is_some() => gone.push(state.path.clone()),
+                None if was.is_some() => gone.push(state),
                 None => {}
             }
         }
         if !gone.is_empty() {
-            ws.trash(&root, &gone, 0).map_err(crate::workspace::fs_error)?;
+            let paths: Vec<String> = gone.iter().map(|s| s.path.clone()).collect();
+            ws.trash(root, &paths, 0).map_err(crate::workspace::fs_error)?;
+            written.extend(gone);
         }
         Ok(())
+    }
+
+    /// Paths of the checkout that are there go to the Recycle Bin.
+    fn trash(&self, paths: &[String]) -> Result<(), CommandError> {
+        let top = self.o.dir();
+        let there: Vec<String> =
+            paths.iter().filter(|p| std::fs::symlink_metadata(top.join(native_path(p))).is_ok()).cloned().collect();
+        if there.is_empty() {
+            return Ok(());
+        }
+        let root = self.view.write_root(&self.o.entry)?;
+        self.view.ws.trash(&root, &there, 0).map_err(crate::workspace::fs_error)
     }
 }
 
@@ -535,8 +611,15 @@ pub enum Stepped {
 }
 
 /// Takes `cand` back, or does it again. The caller looked that it can ([`blocked`]) and holds the
-/// repository; HEAD is compared again right before each command.
-pub fn step(w: &Writer<'_>, cand: &Candidate, way: Way, run: &Runner<'_>) -> Result<Stepped, StepError> {
+/// repository; HEAD is compared again right before each command. `rescue` runs what puts a step
+/// that did not go back where it began, which no Cancel stops.
+pub fn step(
+    w: &Writer<'_>,
+    cand: &Candidate,
+    way: Way,
+    run: &Runner<'_>,
+    rescue: &Runner<'_>,
+) -> Result<Stepped, StepError> {
     let (o, git) = (w.o, &w.o.git);
     let dir = o.dir();
     let e = &cand.entry;
@@ -637,25 +720,8 @@ pub fn step(w: &Writer<'_>, cand: &Candidate, way: Way, run: &Runner<'_>) -> Res
                 }
             })?;
         }
-        Kind::HardReset => {
-            let oid = to.oid.clone().ok_or_else(|| GitError::Invalid("no commit".into()))?;
-            if undo {
-                let mut blocked = Vec::new();
-                run(&mut |r| {
-                    blocked = git.keep_move(&o.checkout, &oid, r)?;
-                    Ok(())
-                })?;
-                if !blocked.is_empty() {
-                    return Ok(Stepped::InTheWay(blocked));
-                }
-                w.restore(&e.files_after, &e.files_before)?;
-                if let Some(tree) = &e.index_before {
-                    run(&mut |r| git.put_index_tree(dir, tree, r))?;
-                }
-            } else {
-                run(&mut |r| git.reset(dir, Reset::Hard, &oid, r))?;
-            }
-        }
+        Kind::HardReset if undo => return undo_hard(w, e, run, rescue),
+        Kind::HardReset => return redo_hard(w, e, run, rescue),
         Kind::StashPush => {
             let oid = e.stash.clone().ok_or_else(|| GitError::Invalid("no stash".into()))?;
             if undo {
@@ -669,7 +735,7 @@ pub fn step(w: &Writer<'_>, cand: &Candidate, way: Way, run: &Runner<'_>) -> Res
                 }
             } else {
                 let paths = e.stashed.clone();
-                let new = NewStash { message: e.message.as_deref(), paths: paths.as_deref(), staged: false };
+                let new = NewStash { message: e.message.as_deref(), paths: paths.as_deref(), staged: e.staged };
                 let mut made = None;
                 run(&mut |r| {
                     made = git.stash_push(dir, &new, r)?;
@@ -725,6 +791,95 @@ pub fn step(w: &Writer<'_>, cand: &Candidate, way: Way, run: &Runner<'_>) -> Res
 }
 
 fn drop_bool(_: bool) {}
+
+/// Undo of a hard reset, never with `--hard`: HEAD goes back with `reset --keep`, which takes
+/// along every file that differs between the two commits and that nobody changed since (also
+/// those the reset wrote over, which it left as the commit has them), and refuses where somebody
+/// did. Then the files the reset wrote over get their bytes back, over what the move left at their
+/// paths, and the index is as it was. When a file cannot be written, the files written go back
+/// and so does HEAD: the step can be taken again.
+fn undo_hard(w: &Writer<'_>, e: &Entry, run: &Runner<'_>, rescue: &Runner<'_>) -> Result<Stepped, StepError> {
+    let (o, git) = (w.o, &w.o.git);
+    let dir = o.dir();
+    let (Some(back), Some(at)) = (e.before.oid.clone(), e.after.oid.clone()) else {
+        return Err(GitError::Invalid("no commit".into()).into());
+    };
+    let mut blocked = Vec::new();
+    run(&mut |r| {
+        blocked = git.keep_move(&o.checkout, &back, r)?;
+        Ok(())
+    })?;
+    if !blocked.is_empty() {
+        return Ok(Stepped::InTheWay(blocked));
+    }
+    let paths: Vec<String> = e.files_before.iter().map(|f| f.path.clone()).collect();
+    let mut moved = Snapshot::default();
+    let restored = run(&mut |r| {
+        moved = git.keep_files(&o.checkout, &paths, r)?;
+        Ok(())
+    })
+    .map_err(StepError::from)
+    .and_then(|()| w.restore(&moved.files, &e.files_before).map_err(StepError::from));
+    if let Err(err) = restored {
+        if let Err(again) = rescue(&mut |r| git.keep_move(&o.checkout, &at, r).map(drop)) {
+            tracing::warn!(code = again.code(), "an undo of a hard reset stopped half way");
+        }
+        return Err(err);
+    }
+    if let Some(tree) = &e.index_before {
+        run(&mut |r| git.put_index_tree(dir, tree, r))?;
+    }
+    Ok(Stepped::Done(None))
+}
+
+/// Redo of a hard reset, never with `--hard`: what the reset wrote over (and kept, as the
+/// snapshot shows it holds still) goes first, the way Discard takes it: HEAD's version, or out of
+/// the index and to the Recycle Bin. Then HEAD moves with `reset --keep`, which refuses where
+/// anything else would be written over. When it does not go, the files the step took get their
+/// bytes back and the index is as it was.
+fn redo_hard(w: &Writer<'_>, e: &Entry, run: &Runner<'_>, rescue: &Runner<'_>) -> Result<Stepped, StepError> {
+    let (o, git) = (w.o, &w.o.git);
+    let dir = o.dir();
+    let (Some(at), Some(to)) = (e.before.oid.clone(), e.after.oid.clone()) else {
+        return Err(GitError::Invalid("no commit".into()).into());
+    };
+    let paths: Vec<String> = e.files_before.iter().map(|f| f.path.clone()).collect();
+    let held = git.in_tree_all(dir, &at, &paths)?;
+    let (both, out): (Vec<String>, Vec<String>) = paths.iter().cloned().partition(|p| held.contains(p));
+    let mut blocked = Vec::new();
+    let moved = (|| -> Result<(), StepError> {
+        w.trash(&out)?;
+        if !out.is_empty() {
+            run(&mut |r| git.forget(dir, &out, r))?;
+        }
+        if !both.is_empty() {
+            run(&mut |r| git.restore_both(dir, &both, r))?;
+        }
+        run(&mut |r| {
+            blocked = git.keep_move(&o.checkout, &to, r)?;
+            Ok(())
+        })?;
+        Ok(())
+    })();
+    if matches!(moved, Ok(())) && blocked.is_empty() {
+        return Ok(Stepped::Done(None));
+    }
+    let mut left = Snapshot::default();
+    let back = rescue(&mut |r| {
+        left = git.keep_files(&o.checkout, &paths, r)?;
+        Ok(())
+    })
+    .map_err(StepError::from)
+    .and_then(|()| w.restore(&left.files, &e.files_before).map_err(StepError::from))
+    .and_then(|()| match &e.index_before {
+        Some(tree) => rescue(&mut |r| git.put_index_tree(dir, tree, r)).map_err(StepError::from),
+        None => Ok(()),
+    });
+    if back.is_err() {
+        tracing::warn!("a redo of a hard reset stopped half way");
+    }
+    moved.map(|()| Stepped::InTheWay(blocked))
+}
 
 /// Why a step did not go.
 pub enum StepError {
