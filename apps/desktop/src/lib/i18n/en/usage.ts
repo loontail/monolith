@@ -80,7 +80,4 @@ export const usage = area(['usage.'], {
   'usage.report.noLimits': 'Claude Code could not get the plan’s usage for this session.',
   'usage.report.session': 'This session',
   'usage.report.lines': '+{added} −{removed} lines',
-  'usage.setting.cost': 'Show cost estimates',
-  'usage.setting.costHint':
-    'The turn footer shows an API-equivalent estimate of each turn. A subscription does not bill it.',
 });

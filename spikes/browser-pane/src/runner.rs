@@ -176,6 +176,9 @@ pub fn run(steps: &str) {
     if want("airspace") {
         step("airspace", &mut res, &mut || step_airspace(&ctx));
     }
+    if want("cutouts") {
+        step("cutouts", &mut res, &mut || step_cutouts(&ctx));
+    }
     if want("focus") {
         step("focus", &mut res, &mut || step_focus(&ctx));
     }
@@ -1088,6 +1091,133 @@ fn step_airspace(ctx: &Ctx) -> Value {
     sleep(500);
     out.insert("4-live-again".into(), sample("overlay closed, live pane again"));
     out.insert("backToLiveMs".into(), json!(back_ms));
+    let _ = win.set_always_on_top(std::env::var_os("S8_ON_TOP").is_some());
+    Value::Object(out)
+}
+
+/// Row 5.14 (BR-2): a hole in the pane's window (`SetWindowRgn`) with the UI's overlay in it.
+fn step_cutouts(ctx: &Ctx) -> Value {
+    let a = ctx.a;
+    let win = main_window();
+    let _ = win.set_always_on_top(true);
+    on_main_sync(move || pane::show_only(a));
+    cdp::navigate(a, &ctx.url("127.0.0.1", "anim.html"));
+    apply_layout();
+    sleep(900);
+    let main = on_main_sync(pane::main_hwnd);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let rect = shared().pane_rect.lock().unwrap().unwrap_or_default();
+    let px = |v: f64| (v * scale).round() as i32;
+    let (px0, py0) = (px(rect.x), px(rect.y));
+    // The hole in CSS px of the window, off the page's own text; outward to whole pixels.
+    let (hx, hy, hw, hh, r) = (rect.x + 300.5, rect.y + 60.25, 330.0, 185.0, 12.0);
+    let (x0, y0) = ((hx * scale).floor() as i32, (hy * scale).floor() as i32);
+    let (x1, y1) = (((hx + hw) * scale).ceil() as i32, ((hy + hh) * scale).ceil() as i32);
+    let hole = (x0 - px0, y0 - py0, x1 - x0, y1 - y0, px(r));
+    let (w, h) = (px(rect.w), px(rect.h));
+    let mid = ((x0 + x1) / 2, (y0 + y1) / 2);
+    let inside = [(x0 + 3, mid.1), (x1 - 4, mid.1), (mid.0, y0 + 3), (mid.0, y1 - 4), mid];
+    let outside = [(x0 - 3, mid.1), (x1 + 3, mid.1), (mid.0, y0 - 3), (mid.0, y1 + 3)];
+    let corners = [(x0 + 1, y0 + 1), (x1 - 2, y0 + 1), (x0 + 1, y1 - 2), (x1 - 2, y1 - 2)];
+    let of = |points: &[(i32, i32)]| -> Vec<Value> {
+        points
+            .iter()
+            .map(|p| {
+                let c = screen::pixel(main, p.0, p.1);
+                let pane = on_main_sync({
+                    let p = *p;
+                    move || pane::pane_at(p.0, p.1)
+                });
+                json!([screen::hex(c), screen::class(c), if pane { "pane" } else { "below" }])
+            })
+            .collect()
+    };
+    let open = |on: bool| {
+        let t = shared().ms();
+        let r = if on { json!({ "x": hx, "y": hy, "w": hw, "h": hh }) } else { Value::Null };
+        ui(format!("s8.overlayAt({r})"));
+        wait_ui_report(t, "overlayAt", 3000)
+    };
+    let raf = || cdp::eval(a, "window.__anim().raf").ok().and_then(|v| v.as_i64()).unwrap_or(0);
+    let rate = || {
+        let (n, t) = (raf(), Instant::now());
+        sleep(2000);
+        ((raf() - n) as f64 / t.elapsed().as_secs_f64()).round()
+    };
+    let mut out = serde_json::Map::new();
+    out.insert("scale".into(), json!(scale));
+    out.insert("holePhysical".into(), json!([hole.0, hole.1, hole.2, hole.3, hole.4]));
+    out.insert("1-live".into(), json!({ "inside": of(&inside), "outside": of(&outside), "rafPerSec": rate() }));
+    let reported = open(true);
+    sleep(300);
+    out.insert("2-overlay-without-a-hole".into(), json!({ "inside": of(&inside), "overlay": reported }));
+    let t = Instant::now();
+    let set = on_main_sync(move || pane::set_holes(w, h, &[hole]));
+    let set_ms = t.elapsed().as_secs_f64() * 1000.0;
+    sleep(120);
+    let soon = of(&inside);
+    sleep(400);
+    out.insert(
+        "3-hole".into(),
+        json!({ "set": set, "setMs": set_ms, "insideAfter120ms": soon, "inside": of(&inside), "outside": of(&outside), "corners": of(&corners), "rafPerSec": rate() }),
+    );
+    // A resize keeps the region in the window's own coordinates; a new one follows the size.
+    let smaller = (w - 200, h - 120);
+    on_main_sync(move || pane::layout(px0, py0, smaller.0, smaller.1));
+    sleep(400);
+    let kept = json!({ "inside": of(&inside), "outside": of(&outside) });
+    let again = on_main_sync(move || pane::set_holes(smaller.0, smaller.1, &[hole]));
+    sleep(400);
+    let right_of_pane = [(px0 + smaller.0 + 40, mid.1)];
+    out.insert(
+        "4-resized".into(),
+        json!({ "regionKept": kept, "setAgain": again, "inside": of(&inside), "outside": of(&outside), "outsideThePane": of(&right_of_pane) }),
+    );
+    on_main_sync(move || pane::layout(px0, py0, w, h));
+    on_main_sync(move || pane::set_holes(w, h, &[]));
+    open(false);
+    sleep(400);
+    out.insert("5-closed".into(), json!({ "inside": of(&inside), "outside": of(&outside) }));
+    // Twenty times open and closed: does a point of the page that is in no hole ever change?
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sampler = {
+        let stop = stop.clone();
+        let points = [outside[1], (px0 + w - 60, py0 + h - 60)];
+        std::thread::spawn(move || {
+            let (mut all, mut other) = (0u32, Vec::new());
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                for p in points {
+                    let c = screen::pixel(main, p.0, p.1);
+                    all += 1;
+                    if screen::class(c) != "pane-green" {
+                        other.push(screen::hex(c));
+                    }
+                }
+            }
+            (all, other)
+        })
+    };
+    let (mut opened, mut closed, mut frames) = (0, 0, Vec::new());
+    for _ in 0..20 {
+        open(true);
+        let n = raf();
+        on_main_sync(move || pane::set_holes(w, h, &[hole]));
+        sleep(150);
+        let shown = screen::class(screen::pixel(main, mid.0, mid.1)) == "overlay-magenta";
+        opened += i32::from(shown && !on_main_sync(move || pane::pane_at(mid.0, mid.1)));
+        on_main_sync(move || pane::set_holes(w, h, &[]));
+        open(false);
+        sleep(150);
+        let live = screen::class(screen::pixel(main, mid.0, mid.1)) == "pane-green";
+        closed += i32::from(live && on_main_sync(move || pane::pane_at(mid.0, mid.1)));
+        frames.push(raf() - n);
+    }
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (samples, other) = sampler.join().unwrap_or_default();
+    out.insert(
+        "6-twenty-cycles".into(),
+        json!({ "openedShowedTheOverlay": opened, "closedShowedThePage": closed, "pageSamples": samples, "pageSamplesNotGreen": other.len(), "colours": other.iter().take(8).collect::<Vec<_>>(), "rafPerCycle": frames }),
+    );
     let _ = win.set_always_on_top(std::env::var_os("S8_ON_TOP").is_some());
     Value::Object(out)
 }

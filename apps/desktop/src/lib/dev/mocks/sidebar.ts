@@ -159,6 +159,12 @@ function many(): { projects: ProjectItem[]; chats: MockChat[] } {
   return { projects, chats };
 }
 
+/** The core's order: by folder, compared as on Windows (`path_key` of crates/monolith-store). */
+function byFolder(projects: readonly ProjectItem[]): ProjectItem[] {
+  const key = (p: ProjectItem) => p.path.replaceAll('/', '\\').toLowerCase();
+  return [...projects].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
 export const sidebar: MockArea = {
   flags: {
     many: '60 projects with 2,000 chats besides the demo ones, every project expanded',
@@ -194,7 +200,7 @@ export const sidebar: MockArea = {
           ) as SessionListItem_Serialize[],
         );
       },
-      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+      projectsList: async () => (refuses.delete('projects') ? locked() : okData(byFolder(world.projects))),
     };
   },
 };

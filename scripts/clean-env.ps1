@@ -50,9 +50,17 @@
     fake-claude); without it they are refused. FAKE_CLAUDE_* names in the user's
     environment are never passed on.
 
+    MONOLITH_DEV_GIT_TOOLS=<folder> makes a debug build of the dev app take the programs beside
+    git (Git Credential Manager, gh, glab, SSH, GPG) from the workspace-built stand-ins
+    (crates/fake-git-tools) in <repo>\target\debug or <repo>\target\release and from nowhere
+    else, and keep the user's git settings out (its global ones are
+    <MONOLITH_HOME>\dev-gitconfig). Without it a debug build never starts the real Git
+    Credential Manager. It cannot be combined with -Harness, -ProfileId or a claude command.
+
 .NOTES
     Usage (options first; NAME=VALUE pairs right before the command add allowlisted
-    variables, Appendix B.3, or the checked MONOLITH_DEV_CLAUDE_EXE and FAKE_CLAUDE_* knobs):
+    variables, Appendix B.3, or the checked MONOLITH_DEV_CLAUDE_EXE, FAKE_CLAUDE_* knobs and
+    MONOLITH_DEV_GIT_TOOLS):
 
       powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-env.ps1
           [-ProfileId <id>] [-Harness] [-WorkingDirectory <dir>] [-AllowBelowGate]
@@ -82,6 +90,9 @@
 
 .EXAMPLE
     scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe FAKE_CLAUDE_EXTENSIONS=rich FAKE_CLAUDE_MCP=mixed pnpm dev
+
+.EXAMPLE
+    scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe MONOLITH_DEV_GIT_TOOLS=target\debug pnpm dev
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -116,11 +127,15 @@ while ($i -lt $argv.Count) {
 
 $assignments = New-Object 'System.Collections.Generic.List[string]'
 $fakeClaudeValue = $null
+$gitToolsValue = $null
 while ($i -lt $argv.Count -and $argv[$i] -match '^[A-Za-z_][A-Za-z0-9_]*=') {
     $eq = $argv[$i].IndexOf('=')
     if ($argv[$i].Substring(0, $eq) -ieq 'MONOLITH_DEV_CLAUDE_EXE') {
         if ($null -ne $fakeClaudeValue) { throw 'Pass MONOLITH_DEV_CLAUDE_EXE at most once.' }
         $fakeClaudeValue = $argv[$i].Substring($eq + 1)
+    } elseif ($argv[$i].Substring(0, $eq) -ieq 'MONOLITH_DEV_GIT_TOOLS') {
+        if ($null -ne $gitToolsValue) { throw 'Pass MONOLITH_DEV_GIT_TOOLS at most once.' }
+        $gitToolsValue = $argv[$i].Substring($eq + 1)
     } else {
         $assignments.Add($argv[$i])
     }
@@ -141,6 +156,13 @@ if ($null -ne $fakeClaudeValue) {
     if ($command -and (Test-IsClaudeCommand $command)) { throw 'MONOLITH_DEV_CLAUDE_EXE is for the dev app (pnpm dev), not for claude.' }
     $fakeClaude = Resolve-DevFakeClaudeExe -Path $fakeClaudeValue -BaseDirectory $callerDirectory
 }
+$gitTools = $null
+if ($null -ne $gitToolsValue) {
+    if ($harness -or $profileId -or ($command -and (Test-IsClaudeCommand $command))) {
+        throw 'MONOLITH_DEV_GIT_TOOLS is for the dev app (pnpm dev) in the sandbox profile.'
+    }
+    $gitTools = Resolve-DevGitToolsFolder -Path $gitToolsValue -BaseDirectory $callerDirectory
+}
 # FAKE_CLAUDE_* knobs only next to the checked fake-claude above (so never with -Harness,
 # -ProfileId or a claude command, which that check already refuses).
 $split = Split-FakeClaudeKnobs -Assignments $assignments.ToArray() -FakeClaudeAccepted:([bool]$fakeClaude)
@@ -148,6 +170,7 @@ $split = Split-FakeClaudeKnobs -Assignments $assignments.ToArray() -FakeClaudeAc
 if ($profileId) { Assert-DevProfileId $profileId }
 $child = New-MonolithChildEnvironment -ProfileId $profileId -Assignments $split.Assignments
 if ($fakeClaude) { $child.Variables['MONOLITH_DEV_CLAUDE_EXE'] = $fakeClaude }
+if ($gitTools) { $child.Variables['MONOLITH_DEV_GIT_TOOLS'] = $gitTools }
 foreach ($knob in $split.Knobs.Keys) { $child.Variables[$knob] = $split.Knobs[$knob] }
 Write-ProviderVariableNotice $child.Removed
 

@@ -62,11 +62,16 @@ const UNREAD_WAIT: Duration = Duration::from_secs(1);
 /// `CreateEnvironmentBlock`; tests pass a fixed block).
 pub type BaseEnv = Box<dyn Fn() -> Result<Vec<(String, String)>, String> + Send + Sync>;
 
+/// What the folder a shell starts in adds to its block: where the command lines of Git hosts keep
+/// what they know (docs/design/redesign/git-profiles.md 6.14). Two names at most, no secret.
+pub type FolderEnv = Box<dyn Fn(&Path) -> Vec<(String, String)> + Send + Sync>;
+
 pub struct ShellHostConfig {
     /// The bundled `conpty.dll` (absolute) when its files are in place; `None` uses the
     /// inbox ConPTY.
     pub bundled_conpty: Option<PathBuf>,
     pub base_env: BaseEnv,
+    pub tool_env: FolderEnv,
     /// A debug build's webview accepts CDP without the fake CLI override: no shell starts.
     pub cdp_blocked: bool,
 }
@@ -307,6 +312,15 @@ impl Shell {
         lock(&self.pty).as_ref().map(|p| p.pid())
     }
 
+    /// The shell and what was started in it, as far as it still runs.
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Ok(pty) = self.pty() else { return Vec::new() };
+        pty.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(shell = %self.id, error = %e, "the processes of a shell cannot be listed");
+            Vec::new()
+        })
+    }
+
     pub fn ended(&self) -> bool {
         lock(&self.state).ended.is_some()
     }
@@ -425,7 +439,8 @@ impl ShellHost {
             .find(|s| Some(s.kind) == kind)
             .ok_or_else(|| CommandError::refused("shellMissing", "that shell is not installed"))?;
         let (cwd, fallback) = resolve_cwd(cwd, &base)?;
-        self.open_program(program, shell_env(&base), cwd, fallback, (cols, rows), output, events)
+        let env = shell_env(&base, &(self.config.tool_env)(&cwd));
+        self.open_program(program, env, cwd, fallback, (cols, rows), output, events)
     }
 
     /// Starts `program` with exactly `env` in `cwd` (blocking; [`ShellHost::open`] and tests).

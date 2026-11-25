@@ -12,9 +12,11 @@
 //! | [`guard`] | the request filter and the resolver rules made from the policy |
 //! | [`approvals`] | site approvals for agents, in every permission mode |
 //! | [`local`] | local pages: own host, CSP, offline |
+//! | [`listen`] | what listens on this machine, for the list of local servers |
 //! | [`data`] | the data folders: wiped at exit and after a crash unless kept |
 //! | [`prompts`] | what pages ask the user, the answers, downloads |
 //! | [`sites`] | what the user allowed a site to use, per identity |
+//! | [`zoom`] | how large the pages of a site are shown, per identity |
 //! | [`grant`] | proofs: the user's click, the start guard |
 //! | [`engine`] | the [`engine::BrowserEngine`] trait, its capabilities and events |
 //! | `windows` | own WebView2 controllers (every WebView2 and Win32 call of the crate) |
@@ -26,6 +28,7 @@ pub mod engine;
 pub mod grant;
 pub mod guard;
 pub mod identity;
+pub mod listen;
 pub mod local;
 pub mod policy;
 pub mod prompts;
@@ -33,23 +36,26 @@ pub mod sites;
 pub mod unsupported;
 #[cfg(windows)]
 mod windows;
+pub mod zoom;
 
 use std::sync::Arc;
 
 pub use crate::approvals::SiteOrigin;
 pub use crate::engine::{
-    BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
-    EngineResult, HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedChords, SharedPolicy, TabContent, TabId,
-    TabInfo, WindowHandle,
+    BrowserEngine, Chord, CloseReason, ColorScheme, EngineCapabilities, EngineChoices, EngineConfig, EngineError,
+    EngineEvent, EngineResult, FindRequest, HistoryAction, LoadError, OpenTab, PixelHole, PixelRect, Refused,
+    SharedChords, SharedPolicy, TabContent, TabId, TabInfo, WindowHandle,
 };
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
-pub use crate::identity::{Identity, IdentityPrefs};
+pub use crate::identity::Identity;
+pub use crate::listen::{Listener, ProcessFacts, listeners, process_facts, process_started};
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
 pub use crate::policy::{
     BlockReason, InputKind, ManagedBrowser, SearchEngine, SiteClass, UrlPolicy, input_kind, parse_address, parse_input,
 };
 pub use crate::prompts::{Answer, Ask, DialogKind, DownloadInfo, DownloadState, Prompt, PromptId};
 pub use crate::sites::{SiteBook, SiteFeature, SiteRule};
+pub use crate::zoom::ZoomBook;
 
 /// This platform's engine. Cheap: nothing starts before the first tab.
 #[cfg(windows)]

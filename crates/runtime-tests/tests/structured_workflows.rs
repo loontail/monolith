@@ -1,9 +1,9 @@
 //! W3-01c's Accept lines that need the runtime (docs/design/activity.md): a Workflow run
 //! appears and its approval card answers only on a click, it runs in the background and
 //! ends (or stops on its own Stop); a session cron appears in the schedule; Claude's
-//! checklist fills from the task tools while the profile's "Show Claude's checklist" switch
-//! is on (D7 (3): the `--settings` env, never the process env), and a switch flipped while
-//! a chat runs applies from its next start. fake-claude in `-p` stream-json mode.
+//! checklist fills from the task tools while the setting "Checklist" is on (the `--settings`
+//! env, never the process env), and a switch flipped while a chat runs applies from its next
+//! start. fake-claude in `-p` stream-json mode.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -235,7 +235,7 @@ fn checklist(rec: &Recorder, from: usize) -> Vec<(String, String)> {
 async fn the_checklist_fills_with_task_tools_on() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    h.adapter.set_checklist(&profile.id, true);
+    h.adapter.set_checklist(true);
     let (chat, mut rec) = h.started_chat(&profile).await;
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
     assert_eq!(started.payload["checklist"], true);
@@ -278,7 +278,7 @@ async fn the_checklist_fills_with_task_tools_on() {
 async fn with_the_switch_off_there_is_no_env_variable_and_no_settings_entry() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    assert!(!h.adapter.checklist(&profile.id), "off by default");
+    assert!(!h.adapter.checklist());
     let (chat, mut rec) = h.started_chat(&profile).await;
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
     assert_eq!(started.payload["checklist"], false);
@@ -307,7 +307,7 @@ async fn the_switch_applies_from_the_next_start() {
     assert!(settings.get("env").and_then(|e| e.get(TODO_TOOLS)).is_none());
 
     // Switched on while the chat runs: the running process stays as it is.
-    h.adapter.set_checklist(&profile.id, true);
+    h.adapter.set_checklist(true);
     let from = rec.mark();
     chat.send(text("todo please")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;

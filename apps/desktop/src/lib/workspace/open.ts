@@ -3,7 +3,7 @@
 // from its kind (modes.ts). An HTML file opens as a page in the browser, offline (plan.md R6).
 // Opening is a tab only: nothing is written to a chat (C4).
 
-import type { FsStat } from '$lib/ipc/bindings';
+import type { FsStat, ProjectId, RootInfo } from '$lib/ipc/bindings';
 import { targetId, type FileMode, type Reveal, type TabTarget } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
 import { editorFocus } from './editorFocus.svelte';
@@ -13,6 +13,7 @@ import type { Resolved } from './links';
 import { defaultMode, modesOf } from './modes';
 import { isPage } from './preview';
 import { rememberFile } from './quickOpen';
+import { pickedFile } from './roots';
 
 export { defaultMode, modesOf };
 
@@ -105,6 +106,11 @@ export function openResolved(r: Resolved, line: number | null, o: OpenOptions = 
   if (r.isDir) return;
   const source = isPage(nameOf(r.target)) ? { mode: 'edit' as const } : {};
   openFile(r.target, r.stat, { ...source, ...o, line });
+}
+
+/** Opens a file the core made a read-only root (the app's licences), beside the project in view. */
+export function openPicked(root: RootInfo, projectId: ProjectId | null): void {
+  openFile(pickedFile({ kind: 'project', id: projectId ?? '' }, root), null, { keep: true });
 }
 
 /** The file on screen at its caret; null: no text is on screen. */

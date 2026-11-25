@@ -9,7 +9,8 @@ The contract of this area goes here: the IPC commands and the events, the settin
 - **Notifications and the tray only open.** A click brings the window forward and opens the chat, shows the card or opens the Inbox; the tray's menu can also ask to quit, which goes through the quit dialog. Nothing reachable from a notification or the tray answers a card, writes to a CLI or changes a setting (brief §8.4; C4; C11).
 - **Text from ids.** The UI asks with a kind and ids; the core builds the text from the store. It names the chat and, for a card, its kind and tool (the card's title), never a tool input, command, path or prompt (brief §8.8).
 - **Only while away.** A notification is shown only while the main window is not in front, and only with its switch on. The core alone decides that the user is at the window (`notifications.rs` `in_front`, `platform::in_front`): it is on screen, and the foreground is it or something of it (the page, a preview's frame, the browser pane, a dialog it owns). The note about the tray is the one that has no switch; it is shown once ever.
-- **Limits inform (C5).** A limit's reset and its notice name each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › Accounts. Nothing goes on by itself when a limit resets.
+- **Limits inform (C5).** A limit's reset and its notice name each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › AI accounts. Nothing goes on by itself when a limit resets.
+- **No update checks (C12).** Settings › About shows the Claude Code version Monolith finds; nothing of this area asks the network.
 
 ## IPC
 
@@ -109,7 +110,7 @@ The value `Monolith` (`Monolith (dev)` in debug builds) under `HKCU\Software\Mic
 | `window.keepInTray` | bool; applied at once | on; off in a development instance (a debug build with `MONOLITH_DEV_PORT`) |
 | `window.trayNoticed` | the core's own (not in the whitelist): the note about the tray was shown | unset |
 
-`settings_get` answers an unset switch with its default, so the defaults live in one place (`settings.rs` `default_flag`).
+`settings_get` and `settings_get_all` answer an unset switch with its default, so the defaults live in one place (`settings.rs` `default_flag`).
 
 Settings › General has two groups (`components/settings/general/`):
 

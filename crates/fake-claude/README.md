@@ -396,7 +396,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 | Variable | Effect |
 |---|---|
-| `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also records the session, every hook call (status, header names, no values) and turn events. |
+| `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM`, `TERM_PROGRAM_VERSION`, `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR`. It also records the session, every hook call (status, header names, no values) and turn events. |
 | `FAKE_CLAUDE_VERSION` | Version number for `--version` and init (default `2.1.331`). |
 | `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. |
 | `FAKE_CLAUDE_AUTH_DELAY_MS` | `auth status` sleeps this long before it answers (at most 120 s; a slow token refresh). |

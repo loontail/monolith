@@ -1,8 +1,9 @@
 // DEV ONLY. What git says of one file (flag `file-git`): its changes and who wrote its lines, for the
-// Diff and Blame of a file's tab while the Git area's own mocks do not stand behind them.
+// Diff and Blame of a file's tab, on top of the world's repositories (./git.ts; after it in the order).
 
 import { useGitApi, type DiffLine, type DiffLineKind } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok, refused } from '$lib/git/fake';
+import { fileDiff, ok, refused } from '$lib/git/fake';
+import { worldGitApi } from './git';
 import type { MockArea } from './registry';
 
 const DAY = 86_400_000;
@@ -59,7 +60,7 @@ export const fileGit: MockArea = {
     if (!world.flags.has('file-git')) return;
     const drawn = (path: string) => path.endsWith('session.rs');
     useGitApi(
-      fakeGitApi({
+      worldGitApi(world, {
         gitDiff: (_repo, source) =>
           drawn(source.path)
             ? ok(

@@ -17,6 +17,7 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
 import { fileGit } from './fileGit';
+import { gitMocks } from './git';
 import { library } from './library';
 import { lsp } from './lsp';
 import { mcpLibrary } from './mcpLibrary';
@@ -69,8 +70,11 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
   permissions,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
-  fileGit,
   workspace,
+  // Git: one repository per project (its own port, $lib/git/api).
+  git: gitMocks,
+  // After git: one file's changes and authors in those repositories.
+  fileGit,
   // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
   previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.

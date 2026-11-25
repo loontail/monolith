@@ -10,7 +10,7 @@
   // scripts/ui/design.mjs forces on an element (hover, active, focus-visible), or on what
   // `data-force-on` finds in it.
   import { Tooltip } from '$lib/components/ui';
-  import { parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
+  import { readSetting } from '$lib/stores/settings.svelte';
   import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
   import { SECTIONS } from './sections';
 
@@ -23,8 +23,8 @@
     applyLook(
       document.documentElement,
       {
-        theme: parseTheme(flag('theme')) ?? DEFAULT_THEME,
-        textSize: parseTextSize(flag('text')) ?? DEFAULT_TEXT_SIZE,
+        theme: readSetting('ui.theme', flag('theme')) ?? DEFAULT_THEME,
+        textSize: readSetting('ui.textSize', flag('text')) ?? DEFAULT_TEXT_SIZE,
         codeFont: DEFAULT_CODE_FONT,
       },
       true,
