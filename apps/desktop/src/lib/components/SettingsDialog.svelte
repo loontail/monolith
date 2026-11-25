@@ -9,6 +9,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { library, ui } from '$lib/stores';
   import { SETTINGS_SECTIONS } from '$lib/stores/ui.svelte';
+  import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
   import SectionHeading from './settings/SectionHeading.svelte';
@@ -23,7 +24,12 @@
 <Dialog.Root bind:open={ui.settings.open}>
   <Dialog.Portal>
     <!-- The settings window comes and goes without motion, its scrim too. -->
-    <DialogPrimitive.Overlay class="fixed inset-0 isolate z-dialog bg-scrim" />
+    <!-- In the registry of what floats: the browser pane freezes under it. -->
+    <DialogPrimitive.Overlay
+      class="fixed inset-0 isolate z-dialog bg-scrim"
+      data-overlay="sheet"
+      {@attach overlay('sheet', 0)}
+    />
     <DialogPrimitive.Content
       bind:ref={content}
       onOpenAutoFocus={(event) => {
