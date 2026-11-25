@@ -27,6 +27,8 @@ monolith-workspace.workspace = true
 monolith-lsp-manager = { workspace = true, features = ["specta"] }
 monolith-browser = { workspace = true, features = ["specta"] }
 monolith-hosts.workspace = true
+# The wire format of SSH's prompt (git/prompts.rs).
+monolith-relay.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
 tauri.workspace = true

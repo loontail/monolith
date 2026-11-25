@@ -2753,6 +2753,7 @@ dependencies = [
  "monolith-hosts",
  "monolith-lsp-manager",
  "monolith-pty",
+ "monolith-relay",
  "monolith-store",
  "monolith-workspace",
  "serde",

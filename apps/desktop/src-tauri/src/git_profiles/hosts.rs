@@ -105,10 +105,9 @@ struct FakeHostLine {
 }
 
 /// What a way to a host's interface hands its caller (GT-3: pull requests, a new repository).
-#[cfg_attr(not(test), expect(dead_code, reason = "pull requests and publishing ask it (GT-3)"))]
 pub enum HostApi<'a> {
     /// The interface over HTTPS, with the sign-in for this one call.
-    Https { client: &'a Client, base: String, auth: Auth<'a> },
+    Https { client: &'a Client, auth: Auth<'a> },
     /// The user's own command line, signed in as the profile's folder.
     Cli { cli: monolith_git::clis::Cli<'a>, host: String },
 }
@@ -159,8 +158,9 @@ impl GitIdentities {
         }
     }
 
-    /// Where an SSH passphrase is asked: git's own window until Monolith's own prompt exists
-    /// (GT-3), a stand-in in a development run.
+    /// Where an SSH passphrase of a sign-in or a key's check is asked: git's own window, a stand-in
+    /// in a development run. (An operation on a repository asks in Monolith's own prompt,
+    /// `Tools::prompt`.)
     pub(super) fn askpass(&self, git: &Git) -> Option<PathBuf> {
         let stand_in =
             self.stand_ins.as_ref().map(|d| d.join(if cfg!(windows) { "fake-askpass.exe" } else { "fake-askpass" }));
@@ -176,6 +176,11 @@ impl GitIdentities {
             }
         }
         Err(CommandError::not_found(format!("no Git host {id}")))
+    }
+
+    /// A host of a profile (it names its profile).
+    pub(crate) fn host(&self, id: &GitHostId) -> Result<GitHost, CommandError> {
+        self.host_of(id).map(|(_, host)| host)
     }
 
     /// What signs in, connects and looks.
@@ -465,7 +470,6 @@ impl GitIdentities {
     /// The one way to a host's interface: `f` gets it for one call, with the sign-in the
     /// profile has there (read without a question, nothing kept). Hosts that sign in with gh or
     /// glab are asked through them.
-    #[cfg_attr(not(test), expect(dead_code, reason = "pull requests and publishing ask it (GT-3)"))]
     pub fn api<T>(&self, git: &Git, id: &GitHostId, f: impl FnOnce(HostApi<'_>) -> T) -> Result<T, CommandError> {
         let (act, host) = self.host_of(id)?;
         let tools = self.tools(git);
@@ -494,8 +498,9 @@ impl GitIdentities {
                 if matches!(host.api, monolith_core::ApiAccess::GitOnly | monolith_core::ApiAccess::None) {
                     return Err(refused("hostScope", "this sign-in cannot list pull requests"));
                 }
-                let base = monolith_hosts::api_base(host.kind, &host.address)
-                    .ok_or_else(|| refused("hostScope", "this host has no interface Monolith knows"))?;
+                if monolith_hosts::api_base(host.kind, &host.address).is_none() {
+                    return Err(refused("hostScope", "this host has no interface Monolith knows"));
+                }
                 let user = self.user_config(git)?;
                 let identity = chain(&user, &act, &host, &tools, false);
                 let found = git.credential_fill(&cwd, &CredentialAsk::for_host(&host), &identity).map_err(git_error)?;
@@ -508,7 +513,7 @@ impl GitIdentities {
                     }
                     _ => Auth::Bearer(&credential.password),
                 };
-                Ok(f(HostApi::Https { client: &client, base, auth }))
+                Ok(f(HostApi::Https { client: &client, auth }))
             }
         }
     }

@@ -101,6 +101,10 @@ pub struct GitState {
     needs: Mutex<HashMap<String, OpenNeed>>,
     /// What stopped and waits, by checkout.
     begun: Mutex<HashMap<String, Begun>>,
+    /// What SSH asks the user for an operation (plan R7a).
+    prompts: super::prompts::Prompts,
+    /// The open pull requests the hosts listed.
+    prs: super::prs::PrCache,
 }
 
 impl Default for GitState {
@@ -114,6 +118,8 @@ impl Default for GitState {
             kept_up: Mutex::default(),
             needs: Mutex::default(),
             begun: Mutex::default(),
+            prompts: super::prompts::Prompts::default(),
+            prs: super::prs::PrCache::default(),
         }
     }
 }
@@ -222,6 +228,14 @@ impl GitState {
 
     pub fn ops(&self) -> &Ops {
         &self.ops
+    }
+
+    pub fn prompts(&self) -> &super::prompts::Prompts {
+        &self.prompts
+    }
+
+    pub fn prs(&self) -> &super::prs::PrCache {
+        &self.prs
     }
 
     /// Keeps the question an operation asked in a repository; an older one there is void.

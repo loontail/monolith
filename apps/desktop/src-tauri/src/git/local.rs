@@ -54,6 +54,12 @@ pub enum Fail {
         line: String,
     },
     Command(CommandError),
+    /// What a host's interface said, in a code the strip and the Publish dialog know.
+    Host {
+        code: &'static str,
+        subject: Option<String>,
+        line: String,
+    },
 }
 
 impl From<GitError> for Fail {
@@ -68,13 +74,13 @@ impl From<CommandError> for Fail {
     }
 }
 
-type Res = Result<Outcome, Fail>;
+pub(super) type Res = Result<Outcome, Fail>;
 
-fn done() -> Res {
+pub(super) fn done() -> Res {
     Ok(Outcome::Done { note: None })
 }
 
-fn noted(note: Option<OpNote>) -> Res {
+pub(super) fn noted(note: Option<OpNote>) -> Res {
     Ok(Outcome::Done { note })
 }
 
@@ -91,16 +97,16 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn git(&self) -> &Git {
+    pub(super) fn git(&self) -> &Git {
         &self.o.git
     }
 
-    fn dir(&self) -> &Path {
+    pub(super) fn dir(&self) -> &Path {
         self.o.dir()
     }
 
     /// One git step of the operation; `own_locks`: what it locks it holds until it is done.
-    fn run<T>(
+    pub(super) fn run<T>(
         &self,
         own_locks: bool,
         f: impl FnOnce(&monolith_git::WriteRun<'_>) -> Result<T, GitError>,
@@ -117,7 +123,7 @@ impl Ctx<'_> {
         self.rt.git.step(self.git(), &op, &running, self.identity, None, f)
     }
 
-    fn head(&self) -> Result<Head, GitError> {
+    pub(super) fn head(&self) -> Result<Head, GitError> {
         self.git().head_of(self.dir())
     }
 
@@ -125,7 +131,7 @@ impl Ctx<'_> {
         Hidden::of(&self.view.ws, self.dir())
     }
 
-    fn record(&self, kind: Kind, entry: &Entry) {
+    pub(super) fn record(&self, kind: Kind, entry: &Entry) {
         journal::record(self.rt, &self.o.checkout, kind, entry);
     }
 
@@ -159,7 +165,7 @@ impl Ctx<'_> {
     }
 
     /// Files Monolith never touches among `paths`: refused.
-    fn refuse_hidden(&self, paths: &[String]) -> Result<(), CommandError> {
+    pub(super) fn refuse_hidden(&self, paths: &[String]) -> Result<(), CommandError> {
         let hidden = self.hidden();
         if let Some(p) = paths.iter().find(|p| hidden.on_disk(p.trim_end_matches('/'))) {
             if super::protected(p) {
@@ -553,11 +559,11 @@ fn restore_from(ctx: &Ctx<'_>, commit: &str, path: &str) -> Res {
 
 // ---- Commits ----
 
-fn in_progress(ctx: &Ctx<'_>) -> Result<Option<InProgress>, GitError> {
+pub(super) fn in_progress(ctx: &Ctx<'_>) -> Result<Option<InProgress>, GitError> {
     ctx.git().in_progress(&ctx.o.checkout.roots)
 }
 
-fn unfinished(what: &InProgress) -> CommandError {
+pub(super) fn unfinished(what: &InProgress) -> CommandError {
     let name = match what {
         InProgress::Merge { .. } => "merge",
         InProgress::Rebase { .. } => "rebase",
@@ -614,13 +620,13 @@ fn commit_named(ctx: &Ctx<'_>, full: &str) -> Result<String, Fail> {
     ctx.git().commit_of(ctx.dir(), full)?.ok_or_else(|| gone_fail(full))
 }
 
-fn gone_fail(what: &str) -> Fail {
+pub(super) fn gone_fail(what: &str) -> Fail {
     Fail::Code { code: FailureCode::Gone, files: Vec::new(), line: format!("{what} is not there") }
 }
 
 /// Runs `f` with the changes put aside first when the user said so: for Carry they come back
 /// after it, whatever it did.
-fn carried(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, label: &str, f: impl FnOnce() -> Res) -> Res {
+pub(super) fn carried(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, label: &str, f: impl FnOnce() -> Res) -> Res {
     let (carry, keep) = match answer {
         Some(OpAnswer::Carry) => (true, false),
         Some(OpAnswer::Stash) => (false, true),
@@ -655,14 +661,14 @@ fn carried(ctx: &Ctx<'_>, answer: Option<&OpAnswer>, label: &str, f: impl FnOnce
     }
 }
 
-fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Option<&OpAnswer>) -> Res {
+pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Option<&OpAnswer>) -> Res {
     let before = ctx.head()?;
     let (git, dir) = (ctx.git(), ctx.dir());
     let label = match to {
         SwitchTarget::Local { name } | SwitchTarget::Tag { name } => name.clone(),
         SwitchTarget::Remote { remote, name } => format!("{remote}/{name}"),
         SwitchTarget::Commit { id } => short(id),
-        SwitchTarget::Pr { .. } => return Err(super::ops::not_built().into()),
+        SwitchTarget::Pr { .. } => return Err(invalid("a pull request is fetched first").into()),
     };
     let tag = match to {
         SwitchTarget::Tag { name } => Some(commit_named(ctx, &format!("refs/tags/{name}"))?),
@@ -776,7 +782,7 @@ fn tag_delete(ctx: &Ctx<'_>, name: &str) -> Res {
 // ---- What takes commits from elsewhere ----
 
 /// A sequence ended: what it did can be taken back; one that stopped waits.
-fn ended(ctx: &Ctx<'_>, kind: Kind, label: &str, before: Head, end: Ended) -> Res {
+pub(super) fn ended(ctx: &Ctx<'_>, kind: Kind, label: &str, before: Head, end: Ended) -> Res {
     let note = end.autostash_conflict.then_some(OpNote::AutostashConflict);
     if end.stopped {
         let begun = Begun { kind: kind.as_str(), before, label: label.to_string() };
@@ -1326,6 +1332,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
         GitOp::Ignore { what } => ignore(ctx, what),
         GitOp::RestoreFrom { commit, path } => restore_from(ctx, commit, path),
         GitOp::Commit { message, amend, skip_hooks } => commit(ctx, message, *amend, *skip_hooks),
+        GitOp::Switch { to: SwitchTarget::Pr { .. } } => super::net::run(ctx, op, answer),
         GitOp::Switch { to } => switch(ctx, to, answer),
         GitOp::BranchCreate { name, start } => branch_create(ctx, name, start.as_deref(), answer),
         GitOp::BranchRename { from, to } => branch_rename(ctx, from, to),
@@ -1382,8 +1389,7 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
         GitOp::AllowLongPaths => allow_long_paths(ctx),
         GitOp::Undo => undo_redo(ctx, Way::Undo, answer),
         GitOp::Redo => undo_redo(ctx, Way::Redo, answer),
-        GitOp::WorktreeRemove { .. }
-        | GitOp::Fetch { .. }
+        GitOp::Fetch { .. }
         | GitOp::Prune { .. }
         | GitOp::Pull
         | GitOp::Push
@@ -1393,6 +1399,8 @@ pub fn run(ctx: &Ctx<'_>, op: &GitOp, answer: Option<&OpAnswer>) -> Res {
         | GitOp::TagPush { .. }
         | GitOp::RemoteTagDelete { .. }
         | GitOp::SubmoduleUpdate { .. }
-        | GitOp::Download { .. } => Err(super::ops::not_built().into()),
+        | GitOp::Download { .. } => super::net::run(ctx, op, answer),
+        // The removal takes its classes itself (`ops::worktree_remove`).
+        GitOp::WorktreeRemove { .. } => Err(invalid("a worktree is removed after its checks").into()),
     }
 }

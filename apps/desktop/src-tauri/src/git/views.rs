@@ -707,7 +707,6 @@ pub enum Located {
 
 // ---- Pull requests ----
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the pull requests (gt-3)"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PrState {
@@ -733,7 +732,6 @@ pub enum PrLabel {
     MergeRequests,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "made by the pull requests (gt-3)"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PrItemState {
@@ -1045,8 +1043,37 @@ pub enum GitOp {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpEvent {
-    Started { id: OpId, cancellable: bool },
-    Progress { phase: Option<String>, percent: Option<u8>, line: Option<String> },
+    Started {
+        id: OpId,
+        cancellable: bool,
+    },
+    Progress {
+        phase: Option<String>,
+        percent: Option<u8>,
+        line: Option<String>,
+    },
+    /// SSH asks the user something for this operation (the Prompt dialog, plan R7a); the answer
+    /// is `git_prompt_answer(id, …)`.
+    Prompt {
+        id: u64,
+        prompt: PromptKind,
+    },
+    /// The question went: answered, or its operation ended.
+    PromptEnded {
+        id: u64,
+    },
+}
+
+/// What SSH asks, as Monolith shows it. Names are SSH's, shortened; never an answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PromptKind {
+    /// The passphrase of an SSH key (its file name).
+    Passphrase { key: Option<String> },
+    /// The PIN of a security key.
+    Pin { key: Option<String> },
+    /// A host SSH does not know: trust it from now on? `key`: its type and fingerprint.
+    HostKey { host: String, key: Option<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -1070,7 +1097,6 @@ pub struct RepoProgram {
 }
 
 /// A question; nothing has changed yet.
-#[cfg_attr(not(test), expect(dead_code, reason = "the questions of the network are asked by gt-3"))]
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OpNeed {
@@ -1403,6 +1429,22 @@ mod tests {
         assert_eq!(
             value(&OpEvent::Progress { phase: Some("Receiving objects".into()), percent: Some(45), line: None }),
             json!({ "kind": "progress", "phase": "Receiving objects", "percent": 45, "line": null })
+        );
+        assert_eq!(
+            value(&OpEvent::Prompt { id: 2, prompt: PromptKind::HostKey { host: "h".into(), key: None } }),
+            json!({ "kind": "prompt", "id": 2, "prompt": { "kind": "hostKey", "host": "h", "key": null } })
+        );
+        assert_eq!(value(&OpEvent::PromptEnded { id: 2 }), json!({ "kind": "promptEnded", "id": 2 }));
+        assert_eq!(
+            tags(
+                "kind",
+                &[
+                    PromptKind::Passphrase { key: None },
+                    PromptKind::Pin { key: None },
+                    PromptKind::HostKey { host: String::new(), key: None },
+                ]
+            ),
+            ["passphrase", "pin", "hostKey"]
         );
     }
 

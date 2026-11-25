@@ -599,30 +599,24 @@ fn a_lock_nobody_holds_is_removed_on_a_click_and_long_paths_are_allowed() {
 }
 
 #[test]
-fn what_reaches_a_remote_is_not_built_here_and_changes_nothing() {
+fn what_reaches_a_remote_refuses_without_one_and_changes_nothing() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     f.write("x.txt", "x\n");
     let before = snapshot(&f.repo.join(".git"));
-    let source = || DiffSource::Unstaged { path: "src/lib.rs".into(), from: None };
-    for op in [
-        GitOp::Fetch { remote: None },
-        GitOp::Prune { remote: "origin".into() },
-        GitOp::Pull,
-        GitOp::Push,
-        GitOp::Publish,
-        GitOp::ForcePush,
-        GitOp::RemoteBranchDelete { remote: "origin".into(), name: "x".into() },
-        GitOp::TagPush { remote: "origin".into(), name: "x".into() },
-        GitOp::RemoteTagDelete { remote: "origin".into(), name: "x".into() },
-        GitOp::SubmoduleUpdate { paths: vec!["libs/a".into()] },
-        GitOp::Download { source: source() },
-        GitOp::Switch { to: SwitchTarget::Pr { number: 5 } },
+    for (op, expected) in [
+        (GitOp::Pull, "invalid"),
+        (GitOp::Push, "invalid"),
+        (GitOp::ForcePush, "invalid"),
+        (GitOp::RemoteBranchDelete { remote: "origin".into(), name: "x".into() }, "invalid"),
+        (GitOp::TagPush { remote: "origin".into(), name: "x".into() }, "invalid"),
+        (GitOp::RemoteTagDelete { remote: "origin".into(), name: "x".into() }, "invalid"),
+        (GitOp::Switch { to: SwitchTarget::Pr { number: 5 } }, "gone"),
     ] {
-        assert_eq!(code(f.op(&id, op.clone())).as_deref(), Some("notBuilt"), "{op:?}");
+        assert_eq!(code(f.op(&id, op.clone())).as_deref(), Some(expected), "{op:?}");
     }
-    let clone = crate::git::ops::clone(&f.rt, &f.project.id, "https://h/o/r.git", None);
-    assert_eq!(code(clone).as_deref(), Some("notBuilt"));
+    // Publish asks where to first.
+    assert!(matches!(f.op(&id, GitOp::Publish).unwrap(), OpResult::Need { need: OpNeed::Publish }));
     assert_eq!(snapshot(&f.repo.join(".git")), before);
     // What is refused is refused before anything.
     assert_eq!(code(f.op(&id, GitOp::Stage { paths: vec!["../x".into()] })).as_deref(), Some("invalid"));

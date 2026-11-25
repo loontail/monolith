@@ -183,7 +183,7 @@ impl Git {
     }
 
     /// Clones `url` into `into` of `parent` (`.` for `parent` itself, which is empty).
-    pub fn clone_into(&self, parent: &Path, url: &str, into: &str, run: &WriteRun<'_>) -> Result<(), GitError> {
+    pub fn clone_repo(&self, parent: &Path, url: &str, into: &str, run: &WriteRun<'_>) -> Result<(), GitError> {
         crate::remote_url::check_address(url)
             .map_err(|_| GitError::Invalid("not an address of a repository".into()))?;
         if into != "." && !plain_path(into) {
@@ -200,6 +200,33 @@ impl Git {
         let mut args: Vec<&str> = vec!["submodule", "update", "--init", "--recursive", "--progress", "--"];
         args.extend(paths.iter().map(String::as_str));
         self.reached(dir, &args, run).map(drop)
+    }
+
+    /// The branch a remote's HEAD names (its default branch, as the last fetch saw it).
+    pub fn remote_head(&self, dir: &Path, remote: &str) -> Result<Option<String>, GitError> {
+        name(remote)?;
+        let full = format!("refs/remotes/{remote}/HEAD");
+        let out = self.run(dir, &["symbolic-ref", "-q", &full], Kind::Read)?;
+        let prefix = format!("refs/remotes/{remote}/");
+        Ok(out.success().then(|| out.text()).and_then(|t| t.strip_prefix(&prefix).map(str::to_string)))
+    }
+
+    /// Fetches what a partial clone left on the remote for `objects` (`<rev>:<path>`, `:<path>`):
+    /// each is read once, which brings it.
+    pub fn download(&self, dir: &Path, objects: &[String], run: &WriteRun<'_>) -> Result<(), GitError> {
+        for object in objects {
+            let (rev, path) = object.split_once(':').ok_or_else(|| GitError::Invalid("not an object".into()))?;
+            let base = rev.strip_suffix('^').unwrap_or(rev);
+            let known = rev.is_empty() || is_commit_id(base) || base == "HEAD";
+            if !known || !plain_path(path) {
+                return Err(GitError::Invalid("not an object".into()));
+            }
+            let id = self.run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", object], Kind::Read)?;
+            // What is not there at that place has nothing to bring.
+            let Some(id) = id.success().then(|| id.text()).filter(|i| is_commit_id(i)) else { continue };
+            self.reached(dir, &["cat-file", "-s", &id], run)?;
+        }
+        Ok(())
     }
 
     /// The subjects of the commits `theirs` has and `mine` has not: what a force push replaces.
@@ -432,18 +459,18 @@ mod tests {
             ("GIT_CONFIG_VALUE_0", "always"),
         ])
         .unwrap();
-        allowed.clone_into(&into, url, "atlas", &go().run()).unwrap();
+        allowed.clone_repo(&into, url, "atlas", &go().run()).unwrap();
         assert!(into.join("atlas").join("lib").join("sub").join("README.md").is_file());
         let empty = r.repo.parent().unwrap().join("empty");
         std::fs::create_dir(&empty).unwrap();
-        allowed.clone_into(&empty, url, ".", &go().run()).unwrap();
+        allowed.clone_repo(&empty, url, ".", &go().run()).unwrap();
         assert!(empty.join(".git").is_dir() && empty.join("README.md").is_file());
         // Its submodules, on a click of their own.
         git_ok(&allowed, &empty, &["submodule", "deinit", "-q", "--all", "-f"]);
         allowed.submodule_update(&empty, &["lib/sub".to_string()], &go().run()).unwrap();
         assert!(empty.join("lib").join("sub").join("README.md").is_file());
         for (bad, into) in [("ext::sh -c x", "x"), (url, "../away"), (url, "-x")] {
-            assert_eq!(r.git.clone_into(&into_dir(&r), bad, into, &go().run()).unwrap_err().code(), "invalid");
+            assert_eq!(r.git.clone_repo(&into_dir(&r), bad, into, &go().run()).unwrap_err().code(), "invalid");
         }
         assert_eq!(r.git.submodule_update(&empty, &["../x".into()], &go().run()).unwrap_err().code(), "invalid");
     }

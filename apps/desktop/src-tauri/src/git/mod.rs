@@ -10,6 +10,7 @@
 //! - [`ops`]: operations, as data, on the user's click (hard constraint 4). [`legacy`] is the
 //!   W4-04 view's way to write until they are built.
 //! - [`folders`]: making a folder a repository, trusting one of another Windows user.
+//! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).
 //! - [`watch`]: what changes, while a view looks.
 //!
 //! Nothing here is reachable from a bridge endpoint or an agent.
@@ -19,8 +20,11 @@ mod journal;
 mod launcher;
 pub mod legacy;
 mod local;
+mod net;
 pub mod ops;
 pub(crate) mod programs;
+pub mod prompts;
+pub mod prs;
 pub mod read;
 pub mod registry;
 pub mod state;

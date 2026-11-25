@@ -49,6 +49,8 @@ pub enum Kind {
     TagCreate,
     TagDelete,
     Merge,
+    /// The upstream brought in by Pull, merged or rebased onto.
+    Pull,
     Rebase,
     CherryPick,
     Revert,
@@ -66,7 +68,7 @@ pub enum Kind {
     Ignore,
 }
 
-const KINDS: [Kind; 24] = [
+const KINDS: [Kind; 25] = [
     Kind::Commit,
     Kind::Amend,
     Kind::Switch,
@@ -77,6 +79,7 @@ const KINDS: [Kind; 24] = [
     Kind::TagCreate,
     Kind::TagDelete,
     Kind::Merge,
+    Kind::Pull,
     Kind::Rebase,
     Kind::CherryPick,
     Kind::Revert,
@@ -106,6 +109,7 @@ impl Kind {
             Kind::TagCreate => "tagCreate",
             Kind::TagDelete => "tagDelete",
             Kind::Merge => "merge",
+            Kind::Pull => "pull",
             Kind::Rebase => "rebase",
             Kind::CherryPick => "cherryPick",
             Kind::Revert => "revert",
@@ -131,7 +135,14 @@ impl Kind {
     fn moves_commits(self) -> bool {
         matches!(
             self,
-            Kind::Commit | Kind::Amend | Kind::Merge | Kind::Rebase | Kind::CherryPick | Kind::Revert | Kind::HardReset
+            Kind::Commit
+                | Kind::Amend
+                | Kind::Merge
+                | Kind::Pull
+                | Kind::Rebase
+                | Kind::CherryPick
+                | Kind::Revert
+                | Kind::HardReset
         )
     }
 
@@ -617,7 +628,7 @@ pub fn step(w: &Writer<'_>, cand: &Candidate, way: Way, run: &Runner<'_>) -> Res
                 })?;
             }
         }
-        Kind::Merge | Kind::Rebase | Kind::CherryPick | Kind::Revert => {
+        Kind::Merge | Kind::Pull | Kind::Rebase | Kind::CherryPick | Kind::Revert => {
             let oid = to.oid.clone().ok_or_else(|| GitError::Invalid("no commit".into()))?;
             let mut blocked = Vec::new();
             run(&mut |r| {

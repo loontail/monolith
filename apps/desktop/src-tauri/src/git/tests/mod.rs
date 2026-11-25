@@ -5,6 +5,7 @@
 
 mod guard;
 mod list;
+mod net;
 mod ops;
 mod reads;
 mod undo;
@@ -258,12 +259,12 @@ impl Fixture {
 
     /// An operation on the user's click.
     pub fn op(&self, id: &str, op: GitOp) -> Result<OpResult, CommandError> {
-        super::ops::run_op(&self.rt, &self.view, id, &op, None, &|_| {})
+        super::ops::run_op(&self.rt, &self.view, id, &op, None, &quiet())
     }
 
     /// The same operation with the user's answer to its question.
     pub fn answer(&self, id: &str, op: GitOp, answer: OpAnswer) -> Result<OpResult, CommandError> {
-        super::ops::run_op(&self.rt, &self.view, id, &op, Some(&answer), &|_| {})
+        super::ops::run_op(&self.rt, &self.view, id, &op, Some(&answer), &quiet())
     }
 
     /// The version of a file of the project's repository, as a read gives it.
@@ -355,6 +356,11 @@ impl Fixture {
         assert!(child.wait().unwrap().success());
         self.git(dir, &["reset", "-q", "--hard", "main"]);
     }
+}
+
+/// What hears no event of an operation.
+pub fn quiet() -> super::ops::Sink {
+    Arc::new(|_| {})
 }
 
 /// `None` when the machine has no usable git.

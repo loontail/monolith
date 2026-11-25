@@ -233,7 +233,6 @@ pub struct PushPlan {
     pub connected: bool,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "push and publish ask it (GT-3)"))]
 impl PushPlan {
     /// Why the push must not start.
     pub fn refusal(&self) -> Option<IdentityRefusal> {
@@ -516,6 +515,12 @@ impl GitIdentities {
     /// remote.
     pub fn push_plan(&self, git: &Git, c: &Checkout, branch: Option<&str>) -> Option<PushPlan> {
         let name = remote_url::push_remote(&c.config, branch)?;
+        self.push_plan_to(git, c, &name)
+    }
+
+    /// [`GitIdentities::push_plan`] of a push to the remote `name`, which the user chose.
+    pub fn push_plan_to(&self, git: &Git, c: &Checkout, name: &str) -> Option<PushPlan> {
+        let name = name.to_string();
         let remote = remote_url::remotes(&c.config).into_iter().find(|r| r.name == name)?;
         let (fetch, push) = (RemoteUrl::parse(&remote.fetch.url), RemoteUrl::parse(&remote.push.url));
         let who = self.who(git, c);
@@ -539,7 +544,6 @@ impl GitIdentities {
     }
 
     /// A run could not sign in: the repository says so, and the host counts as signed out.
-    #[cfg_attr(not(test), expect(dead_code, reason = "network runs tell it (GT-3)"))]
     pub fn note_failure(&self, git: &Git, c: &Checkout, branch: Option<&str>, code: FailureCode) {
         if !matches!(code, FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied) {
             return;
@@ -563,8 +567,35 @@ impl GitIdentities {
         self.changed(true, Touched::Keys(vec![path_key(&c.roots.common_dir)]));
     }
 
+    /// Who a clone of `url` runs as, before there is a repository: `act`'s sign-in for the host of
+    /// `url` (or git's own answer without one), over the user's own settings only.
+    pub(crate) fn for_clone(
+        &self,
+        git: &Git,
+        act: Option<&ActAs>,
+        url: &str,
+    ) -> Result<ProcessIdentity, crate::runtime::CommandError> {
+        let user = self.user_config(git)?.with_remote("origin", url);
+        let dir = self.paths.git();
+        let roots = RepoRoots { top_level: dir.clone(), git_dir: dir.join(".git"), common_dir: dir.join(".git") };
+        let acts: Vec<ActAs> = act.into_iter().cloned().collect();
+        let resolve = self.resolve(git, &acts);
+        let run = Run {
+            git,
+            roots: &roots,
+            config: &user,
+            written: &Written::default(),
+            branch: None,
+            tools: &self.tools(git),
+            programs: &BTreeMap::new(),
+            resolve: &resolve,
+        };
+        let mut identity = run.identity(act, ProcessUse::Network);
+        identity.profile = act.map(|a| a.profile.id.clone());
+        Ok(identity)
+    }
+
     /// A run signed in.
-    #[cfg_attr(not(test), expect(dead_code, reason = "network runs tell it (GT-3)"))]
     pub fn note_success(&self, git: &Git, c: &Checkout, branch: Option<&str>) {
         let key = path_key(&c.roots.common_dir);
         if lock(&self.needs).remove(&key).is_none() {

@@ -1,0 +1,384 @@
+//! What reaches a remote, through `git_op`, against a bare repository on disk: fetch, pull by
+//! rebase and by merge, push and its questions, replacing a rewritten branch, publish, names on a
+//! remote, a refused sign-in, and clone.
+
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+use crate::git::views::{GitFailure, OpAnswer, OpNeed, OpNote, PublishTo, SwitchTarget};
+
+fn done(r: Result<OpResult, CommandError>) -> (RepoDetail, Option<OpNote>) {
+    match r.unwrap() {
+        OpResult::Done { detail, note, .. } => (detail, note),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn need(r: Result<OpResult, CommandError>) -> OpNeed {
+    match r.unwrap() {
+        OpResult::Need { need } => need,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn failed(r: Result<OpResult, CommandError>) -> GitFailure {
+    match r.unwrap() {
+        OpResult::Failed { failure, .. } => failure,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The project's repository with a bare remote it pushed `main` to, and another clone of that.
+struct Remote {
+    f: Fixture,
+    id: String,
+    bare: PathBuf,
+    other: PathBuf,
+}
+
+impl Remote {
+    fn new() -> Option<Remote> {
+        let f = fixture()?;
+        let bare = f.tmp.path().join("remote.git");
+        f.git(f.tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+        f.git(&f.repo, &["remote", "add", "origin", bare.to_str().unwrap()]);
+        f.git(&f.repo, &["push", "-q", "-u", "origin", "main"]);
+        let other = f.tmp.path().join("other");
+        f.git(f.tmp.path(), &["clone", "-q", bare.to_str().unwrap(), other.to_str().unwrap()]);
+        let id = f.root_id();
+        Some(Remote { f, id, bare, other })
+    }
+
+    fn theirs(&self, file: &str, text: &str) -> String {
+        self.f.git(&self.other, &["pull", "-q", "--rebase"]);
+        std::fs::write(self.other.join(file), text).unwrap();
+        let oid = self.f.commit(&self.other, &format!("theirs {file}"));
+        self.f.git(&self.other, &["push", "-q", "origin", "HEAD"]);
+        oid
+    }
+
+    fn there(&self, rev: &str) -> String {
+        self.f.git(&self.bare, &["rev-parse", rev])
+    }
+
+    fn op(&self, op: GitOp) -> Result<OpResult, CommandError> {
+        self.f.op(&self.id, op)
+    }
+
+    fn answer(&self, op: GitOp, answer: OpAnswer) -> Result<OpResult, CommandError> {
+        self.f.answer(&self.id, op, answer)
+    }
+}
+
+#[test]
+fn fetch_brings_their_commits_and_pull_rebases_mine_on_top_with_my_merges_kept() {
+    let Some(r) = Remote::new() else { return };
+    let theirs = r.theirs("theirs.txt", "theirs\n");
+    let (d, _) = done(r.op(GitOp::Fetch { remote: None }));
+    assert_eq!(d.brief.behind, 1);
+    assert_eq!(r.f.git(&r.f.repo, &["rev-parse", "origin/main"]), theirs);
+    // A merge of my own, and a change not committed: both stay.
+    r.f.git(&r.f.repo, &["switch", "-q", "-c", "side"]);
+    r.f.write("side.txt", "side\n");
+    r.f.commit(&r.f.repo, "side");
+    r.f.git(&r.f.repo, &["switch", "-q", "main"]);
+    r.f.git(&r.f.repo, &["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
+    r.f.write("src/lib.rs", "pub fn g() {}\n");
+    let (d, note) = done(r.op(GitOp::Pull));
+    assert_eq!(note, None);
+    assert_eq!((d.brief.ahead, d.brief.behind), (2, 0));
+    assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%s"]), "Merge side");
+    assert_eq!(r.f.git(&r.f.repo, &["rev-parse", "HEAD^2^"]).len(), 40, "the merge is a merge still");
+    assert_eq!(std::fs::read_to_string(r.f.repo.join("src/lib.rs")).unwrap(), "pub fn g() {}\n");
+    assert_eq!(d.undo.map(|u| (u.kind, u.label)), Some(("pull".to_string(), "origin/main".to_string())));
+    // Undo takes the pull back and keeps the change in the file.
+    done(r.op(GitOp::Undo));
+    assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%s"]), "Merge side");
+    assert_ne!(r.f.git(&r.f.repo, &["rev-parse", "HEAD~1"]), theirs);
+}
+
+#[test]
+fn pull_by_merge_follows_the_setting_and_says_when_put_aside_changes_did_not_fit_back() {
+    let Some(r) = Remote::new() else { return };
+    r.f.rt.store.setting_set("git.pull", &serde_json::json!("merge")).unwrap();
+    r.f.write("mine.txt", "mine\n");
+    r.f.commit(&r.f.repo, "mine");
+    r.theirs("theirs.txt", "theirs\n");
+    done(r.op(GitOp::Pull));
+    assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%P"]).split(' ').count(), 2, "a merge commit");
+    // The branch's own rule wins over the setting.
+    r.f.git(&r.f.repo, &["config", "branch.main.rebase", "true"]);
+    r.f.write("mine2.txt", "mine\n");
+    r.f.commit(&r.f.repo, "mine 2");
+    r.theirs("theirs2.txt", "theirs\n");
+    done(r.op(GitOp::Pull));
+    assert_eq!(r.f.git(&r.f.repo, &["log", "-1", "--format=%P"]).split(' ').count(), 1, "rebased");
+    r.f.git(&r.f.repo, &["config", "--unset", "branch.main.rebase"]);
+    // A change not committed that does not fit back waits in a stash.
+    r.theirs("README.md", "# theirs\n");
+    done(r.op(GitOp::Pull));
+    r.f.write("README.md", "# mine, not committed\n");
+    r.theirs("README.md", "# theirs again\n");
+    let (_, note) = done(r.op(GitOp::Pull));
+    assert_eq!(note, Some(OpNote::AutostashConflict));
+    assert!(!r.f.git(&r.f.repo, &["stash", "list"]).is_empty(), "the change waits in a stash");
+}
+
+#[test]
+fn a_push_goes_where_the_branch_goes_and_asks_what_it_cannot_know() {
+    let Some(r) = Remote::new() else { return };
+    r.f.write("a.txt", "a\n");
+    r.f.commit(&r.f.repo, "a");
+    let (d, _) = done(r.op(GitOp::Push));
+    assert_eq!((d.brief.ahead, r.there("main")), (0, r.f.head()));
+    // A new branch is made there and followed.
+    r.f.git(&r.f.repo, &["switch", "-q", "-c", "topic"]);
+    let (d, _) = done(r.op(GitOp::Push));
+    assert_eq!(r.there("topic"), r.f.head());
+    assert_eq!(d.upstream.map(|u| u.name), Some("origin/topic".to_string()));
+    // An upstream of another name asks where to, once.
+    r.f.git(&r.f.repo, &["switch", "-q", "-c", "fix", "--track", "origin/main"]);
+    r.f.write("b.txt", "b\n");
+    r.f.commit(&r.f.repo, "b");
+    let asked = need(r.op(GitOp::Push));
+    let OpNeed::PushTarget { options } = &asked else { panic!("{asked:?}") };
+    assert_eq!(options, &["origin/fix".to_string(), "origin/main".to_string()]);
+    let refused = r.answer(GitOp::Push, OpAnswer::Target { name: "origin/x".into() });
+    assert_eq!(code(refused).as_deref(), Some("invalid"), "an answer to no question");
+    need(r.op(GitOp::Push));
+    done(r.answer(GitOp::Push, OpAnswer::Target { name: "origin/fix".into() }));
+    assert_eq!(r.there("fix"), r.f.head());
+    assert_ne!(r.there("main"), r.f.head(), "main stays");
+    r.f.write("c.txt", "c\n");
+    r.f.commit(&r.f.repo, "c");
+    done(r.op(GitOp::Push));
+    assert_eq!(r.there("fix"), r.f.head(), "the answer is kept for the branch");
+    // Several remotes and none named: the user chooses, then it is followed.
+    let second = r.f.tmp.path().join("second.git");
+    r.f.git(r.f.tmp.path(), &["init", "-q", "--bare", "-b", "main", second.to_str().unwrap()]);
+    r.f.git(&r.f.repo, &["remote", "add", "second", second.to_str().unwrap()]);
+    r.f.git(&r.f.repo, &["switch", "-q", "-c", "lonely", "main"]);
+    let asked = need(r.op(GitOp::Push));
+    assert!(matches!(&asked, OpNeed::ChooseRemote { remotes } if remotes.len() == 2), "{asked:?}");
+    done(r.answer(GitOp::Push, OpAnswer::Remote { name: "second".into() }));
+    assert_eq!(r.f.git(&second, &["rev-parse", "lonely"]), r.f.head());
+    assert_eq!(r.f.git(&r.f.repo, &["config", "branch.lonely.remote"]), "second");
+}
+
+#[test]
+fn a_push_to_another_host_asks_once_and_one_behind_says_so() {
+    let Some(r) = Remote::new() else { return };
+    // Fetched from one host, pushed to another: asked, and remembered for that host.
+    let url = r.bare.to_str().unwrap().replace('\\', "/");
+    r.f.git(&r.f.repo, &["config", "remote.origin.url", "https://fetch.invalid/o/r.git"]);
+    r.f.git(&r.f.repo, &["config", "remote.origin.pushurl", "https://push.invalid/o/r.git"]);
+    r.f.write("a.txt", "a\n");
+    r.f.commit(&r.f.repo, "a");
+    let asked = need(r.op(GitOp::Push));
+    let OpNeed::PushHost { host, fetch_host, rewritten, .. } = &asked else { panic!("{asked:?}") };
+    assert_eq!((host.as_str(), fetch_host.as_deref(), *rewritten), ("push.invalid", Some("fetch.invalid"), false));
+    let unreachable = failed(r.answer(GitOp::Push, OpAnswer::Host { host: "push.invalid".into() }));
+    assert_eq!(unreachable.code, "hostUnreachable");
+    assert_eq!(code(r.answer(GitOp::Push, OpAnswer::Host { host: "push.invalid".into() })).as_deref(), Some("invalid"));
+    // Asked once: the next push goes there without a question.
+    assert_eq!(failed(r.op(GitOp::Push)).code, "hostUnreachable");
+    r.f.git(&r.f.repo, &["config", "remote.origin.url", &url]);
+    r.f.git(&r.f.repo, &["config", "--unset", "remote.origin.pushurl"]);
+    // Theirs first: the push is refused as behind, and replacing is not offered.
+    r.theirs("t.txt", "t\n");
+    r.f.git(&r.f.repo, &["fetch", "-q"]);
+    let behind = failed(r.op(GitOp::Push));
+    assert_eq!(behind.code, "behind");
+    assert_eq!(failed(r.op(GitOp::ForcePush)).code, "behind");
+}
+
+#[test]
+fn a_rewritten_branch_is_replaced_only_after_the_question_and_never_on_a_stale_lease() {
+    let Some(r) = Remote::new() else { return };
+    r.f.write("a.txt", "a\n");
+    r.f.commit(&r.f.repo, "First try");
+    done(r.op(GitOp::Push));
+    r.f.write("a.txt", "a, better\n");
+    r.f.git(&r.f.repo, &["add", "-A"]);
+    r.f.git(&r.f.repo, &["commit", "-q", "--amend", "-m", "Second try"]);
+    let (d, _) = done(r.op(GitOp::Fetch { remote: None }));
+    assert!(d.push.as_ref().is_some_and(|p| p.rewritten), "{:?}", d.push);
+    let pushed = r.there("main");
+    let asked = need(r.op(GitOp::ForcePush));
+    let OpNeed::ForcePush { upstream, expected, theirs, more, is_default } = asked.clone() else { panic!("{asked:?}") };
+    assert_eq!((upstream.as_str(), expected.as_str(), more), ("origin/main", pushed.as_str(), false));
+    assert_eq!(theirs, ["First try"]);
+    assert!(is_default, "main is the remote's default branch");
+    assert_eq!(r.there("main"), pushed, "nothing changed before the answer");
+    done(r.answer(GitOp::ForcePush, OpAnswer::Force { expected: expected.clone() }));
+    assert_eq!(r.there("main"), r.f.head());
+    // Somebody pushed after the question: the lease is stale and nothing is replaced.
+    r.f.git(&r.f.repo, &["commit", "-q", "--amend", "-m", "Third try"]);
+    let asked = need(r.op(GitOp::ForcePush));
+    let OpNeed::ForcePush { expected, .. } = asked else { panic!() };
+    let theirs = r.theirs("x.txt", "x\n");
+    let stale = failed(r.answer(GitOp::ForcePush, OpAnswer::Force { expected }));
+    assert_eq!(stale.code, "staleLease");
+    assert_eq!(r.there("main"), theirs);
+}
+
+#[test]
+fn publish_adds_origin_and_pushes_with_an_upstream() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let bare = f.tmp.path().join("new.git");
+    f.git(f.tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+    assert!(matches!(need(f.op(&id, GitOp::Publish)), OpNeed::Publish));
+    let to = PublishTo::Address { address: bare.to_str().unwrap().into() };
+    let (d, _) = done(f.answer(&id, GitOp::Publish, OpAnswer::Publish { to }));
+    assert_eq!(d.upstream.map(|u| u.name), Some("origin/main".to_string()));
+    assert_eq!(f.git(&bare, &["rev-parse", "main"]), f.head());
+    assert_eq!(code(f.op(&id, GitOp::Publish)).as_deref(), Some("invalid"), "it has a remote now");
+    // A host of no profile of the repository's is refused before anything.
+    f.git(&f.repo, &["remote", "remove", "origin"]);
+    need(f.op(&id, GitOp::Publish));
+    let host = PublishTo::Host {
+        host_id: monolith_core::GitHostId::new("h-1"),
+        owner: "sam".into(),
+        name: "proj".into(),
+        private: true,
+    };
+    assert_eq!(code(f.answer(&id, GitOp::Publish, OpAnswer::Publish { to: host })).as_deref(), Some("invalid"));
+    assert_eq!(f.git(&f.repo, &["remote"]), "");
+}
+
+#[test]
+fn names_are_pushed_and_deleted_there_after_the_question() {
+    let Some(r) = Remote::new() else { return };
+    r.f.git(&r.f.repo, &["tag", "v1"]);
+    done(r.op(GitOp::TagPush { remote: "origin".into(), name: "v1".into() }));
+    assert_eq!(r.there("v1"), r.f.head());
+    let delete = GitOp::RemoteTagDelete { remote: "origin".into(), name: "v1".into() };
+    assert!(matches!(need(r.op(delete.clone())), OpNeed::RemoteDelete { .. }));
+    assert_eq!(r.there("v1"), r.f.head(), "nothing changed before the answer");
+    done(r.answer(delete, OpAnswer::Yes));
+    assert!(!r.f.git_try(&r.bare, &["rev-parse", "--verify", "-q", "refs/tags/v1"]));
+    r.f.git(&r.f.repo, &["push", "-q", "origin", "main:old"]);
+    let delete = GitOp::RemoteBranchDelete { remote: "origin".into(), name: "old".into() };
+    need(r.op(delete.clone()));
+    done(r.answer(delete, OpAnswer::Yes));
+    assert!(!r.f.git_try(&r.bare, &["rev-parse", "--verify", "-q", "refs/heads/old"]));
+    assert!(!r.f.git_try(&r.f.repo, &["rev-parse", "--verify", "-q", "refs/remotes/origin/old"]));
+    // Pruning takes away what is gone there.
+    r.f.git(&r.other, &["push", "-q", "origin", "main:gone"]);
+    done(r.op(GitOp::Fetch { remote: Some("origin".into()) }));
+    r.f.git(&r.other, &["push", "-q", "origin", "--delete", "gone"]);
+    done(r.op(GitOp::Prune { remote: "origin".into() }));
+    assert!(!r.f.git_try(&r.f.repo, &["rev-parse", "--verify", "-q", "refs/remotes/origin/gone"]));
+}
+
+/// A host that refuses every request without a sign-in, counting them.
+fn refusing_host() -> (u16, std::sync::Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let count = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&count);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut stream = stream;
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            seen.fetch_add(1, Ordering::SeqCst);
+            let _ = stream.write_all(
+                b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        }
+    });
+    (port, count)
+}
+
+#[test]
+fn a_missing_sign_in_asks_nothing_and_nothing_tries_again() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (port, requests) = refusing_host();
+    // The user's own helper notes how it is asked.
+    let log = f.tmp.path().join("helper.log");
+    let helper = format!(
+        "!f() {{ echo \"$1 interactive=$GCM_INTERACTIVE\" >> '{}'; }}; f",
+        log.display().to_string().replace('\\', "/")
+    );
+    let config = f.tmp.path().join("gitconfig");
+    let mut own = std::fs::read_to_string(&config).unwrap();
+    own.push_str(&format!("[credential]\n\thelper = \"{}\"\n", helper.replace('"', "\\\"")));
+    std::fs::write(&config, own).unwrap();
+    f.git(&f.repo, &["remote", "add", "origin", &format!("http://127.0.0.1:{port}/o/r.git")]);
+    let refused = failed(f.op(&id, GitOp::Fetch { remote: None }));
+    assert_eq!(refused.code, "authNeeded", "{refused:?}");
+    let asked = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(asked.lines().collect::<Vec<_>>(), ["get interactive=never"], "one question, never interactive");
+    assert!(requests.load(Ordering::SeqCst) <= 2, "nothing tried again: {}", requests.load(Ordering::SeqCst));
+    // The failure names the sign-in that is missing, and no other account.
+    assert!(refused.subject.is_none() || refused.subject.as_deref() == Some(&format!("127.0.0.1:{port}")[..]));
+}
+
+#[test]
+fn a_clone_goes_into_the_empty_folder_or_a_new_one_and_a_stopped_one_leaves_nothing() {
+    let Some(r) = Remote::new() else { return };
+    let url = r.bare.to_str().unwrap().to_string();
+    // An empty project folder takes the clone itself.
+    let empty = r.f.tmp.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    let project = r.f.store_project("p2", &empty);
+    let events = quiet();
+    let made = crate::git::net::clone(&r.f.rt, &r.f.view, &project.id, &url, None, &events).unwrap();
+    let OpResult::Done { detail, .. } = made else { panic!("{made:?}") };
+    assert_eq!(detail.brief.head.branch.as_deref(), Some("main"));
+    assert!(empty.join(".git").is_dir() && empty.join("src/lib.rs").is_file());
+    // A folder with files gets a new folder named after the repository; one of that name is taken.
+    let made = crate::git::net::clone(&r.f.rt, &r.f.view, &r.f.project.id, &url, None, &events).unwrap();
+    assert!(matches!(made, OpResult::Done { .. }));
+    assert!(r.f.repo.join("remote").join(".git").is_dir());
+    let taken = crate::git::net::clone(&r.f.rt, &r.f.view, &r.f.project.id, &url, None, &events);
+    assert_eq!(code(taken).as_deref(), Some("nameTaken"));
+    // One that cannot be reached leaves nothing behind.
+    let gone = r.f.tmp.path().join("nowhere.git");
+    let failed = crate::git::net::clone(&r.f.rt, &r.f.view, &r.f.project.id, gone.to_str().unwrap(), None, &events);
+    assert!(matches!(failed.unwrap(), OpResult::Failed { .. }));
+    assert!(!r.f.repo.join("nowhere").exists());
+    // A stopped one leaves nothing either.
+    let stopped_in = r.f.tmp.path().join("stopped");
+    std::fs::create_dir(&stopped_in).unwrap();
+    let project = r.f.store_project("p3", &stopped_in);
+    let rt = std::sync::Arc::clone(&r.f.rt);
+    let stop: crate::git::ops::Sink = std::sync::Arc::new(move |e| {
+        if let crate::git::views::OpEvent::Started { id, .. } = e {
+            rt.git.ops().cancel(id);
+        }
+    });
+    let stopped = crate::git::net::clone(&r.f.rt, &r.f.view, &project.id, &url, None, &stop);
+    assert_eq!(code(stopped).as_deref(), Some("cancelled"));
+    assert_eq!(std::fs::read_dir(&stopped_in).unwrap().count(), 0);
+}
+
+#[test]
+fn a_pull_requests_head_is_checked_out_from_the_list() {
+    let Some(r) = Remote::new() else { return };
+    let head = r.theirs("pr.txt", "pr\n");
+    r.f.git(&r.bare, &["update-ref", "refs/pull/57/head", &head]);
+    r.f.git(&r.other, &["reset", "-q", "--hard", "HEAD~1"]);
+    r.f.git(&r.other, &["push", "-q", "-f", "origin", "main"]);
+    // Not listed: nothing to check out.
+    let pr = GitOp::Switch { to: SwitchTarget::Pr { number: 57 } };
+    assert_eq!(code(r.op(pr.clone())).as_deref(), Some("gone"));
+    let checkout = r.f.open(&r.id).unwrap().checkout;
+    crate::git::prs::keep_for_tests(
+        &r.f.rt,
+        &checkout,
+        57,
+        "origin",
+        "feature",
+        false,
+        monolith_core::HostKind::Github,
+    );
+    done(r.op(pr.clone()));
+    assert_eq!((r.f.git(&r.f.repo, &["branch", "--show-current"]), r.f.head()), ("pr/57".to_string(), head));
+    assert_eq!(r.f.git(&r.f.repo, &["config", "branch.pr/57.merge"]), "refs/pull/57/head");
+}

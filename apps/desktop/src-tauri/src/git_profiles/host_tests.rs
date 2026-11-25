@@ -364,7 +364,8 @@ fn the_hosts_interface_gets_the_sign_in_for_one_call() {
     let login = h
         .ids
         .api(&git, &host.host.id, |api| match api {
-            HostApi::Https { client, base, auth } => {
+            HostApi::Https { client, auth } => {
+                let base = monolith_hosts::api_base(host.host.kind, &host.host.address).unwrap();
                 client.get(&format!("{base}/user"), &auth).unwrap().json().unwrap()["login"]
                     .as_str()
                     .unwrap()

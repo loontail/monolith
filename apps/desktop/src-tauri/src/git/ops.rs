@@ -7,7 +7,8 @@
 //! found. Then [`super::local`] runs it, and the answer carries the fresh state. A question comes
 //! back before anything changed; a failure is a result in git's words, not an error.
 //!
-//! What reaches a remote arrives with gt-3; until then it answers `notBuilt`.
+//! What reaches a remote ([`super::net`]) runs with Monolith's own prompt for what SSH asks
+//! ([`super::prompts`]), and tells the repository's Git profile whether its sign-in worked.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{GitProfileId, ProjectId};
 use monolith_git::checks::{is_commit_id, plain_path, plain_ref_name};
-use monolith_git::errors::{Ran, Verdict, classify};
+use monolith_git::errors::{FailureCode, Ran, Verdict, classify};
 use monolith_git::progress::Progress;
 use monolith_git::remote_url::{AddressProblem, check_address};
 use monolith_git::{GitError, Listener, ProcessUse, RunOut, locks};
@@ -30,7 +31,7 @@ use super::views::{
     GitFailure, GitOp, IgnoreWhat, OpAnswer, OpEvent, OpId, OpNeed, OpNote, OpResult, Picks, PublishTo, RepoDetail,
     RepoLevel, ResolveHow, SwitchTarget,
 };
-use super::{blocking, invalid, programs, project_of, protected};
+use super::{blocking, invalid, programs, protected};
 use crate::runtime::{CommandError, Runtime};
 
 /// Files one operation may name.
@@ -332,10 +333,6 @@ impl OpAnswer {
     }
 }
 
-pub(super) fn not_built() -> CommandError {
-    CommandError::refused("notBuilt", "this operation reaches a remote; it arrives with the network operations")
-}
-
 impl GitOp {
     /// It reaches a remote.
     pub fn network(&self) -> bool {
@@ -356,8 +353,11 @@ impl GitOp {
         )
     }
 
-    /// Who it acts as: what makes commits has to be somebody.
+    /// Who it acts as: what makes commits has to be somebody, what reaches a remote signs in.
     fn process_use(&self) -> ProcessUse {
+        if self.network() {
+            return ProcessUse::Network;
+        }
         match self {
             GitOp::Commit { .. }
             | GitOp::Merge { .. }
@@ -483,9 +483,16 @@ fn answers(answer: &OpAnswer, need: &OpNeed) -> bool {
             | OpNeed::WorktreeChecks(_),
         ) => true,
         (OpAnswer::Mainline { parent }, OpNeed::MergeParent { parents }) => (*parent as usize) <= parents.len(),
+        (OpAnswer::Remote { name }, OpNeed::ChooseRemote { remotes }) => remotes.contains(name),
+        (OpAnswer::Target { name }, OpNeed::PushTarget { options }) => options.contains(name),
+        (OpAnswer::Host { host }, OpNeed::PushHost { host: asked, .. }) => host.eq_ignore_ascii_case(asked),
+        (OpAnswer::Force { expected }, OpNeed::ForcePush { expected: seen, .. }) => expected == seen,
+        (OpAnswer::Publish { .. }, OpNeed::Publish) | (OpAnswer::Yes, OpNeed::RemoteDelete { .. }) => true,
         _ => false,
     }
 }
+
+pub use super::prompts::Sink;
 
 /// Hands what the runs of an operation say about their progress to the view.
 struct Events<'a>(&'a (dyn Fn(OpEvent) + Sync));
@@ -533,20 +540,30 @@ fn failure(o: &Opened, op: &GitOp, running: &RunningOp<'_>, e: &GitError) -> Res
     Ok(GitFailure { code, subject, files, line, output: running.has_output(), op: running.id })
 }
 
+/// Tells the repository's Git profile whether a run that reached a remote could sign in.
+fn note_sign_in(rt: &Runtime, o: &Opened, code: Option<&str>) {
+    let branch = monolith_git::identity::branch_of(&o.checkout.roots);
+    match code.and_then(|c| FailureCode::ALL.into_iter().find(|f| f.as_str() == c)) {
+        Some(code @ (FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied)) => {
+            rt.git_identities.note_failure(&o.git, &o.checkout, branch.as_deref(), code);
+        }
+        // What could not even be asked says nothing of the sign-in.
+        Some(_) => {}
+        None => rt.git_identities.note_success(&o.git, &o.checkout, branch.as_deref()),
+    }
+}
+
 pub(super) fn run_op(
     rt: &Runtime,
     view: &GitView,
     repo: &str,
     op: &GitOp,
     answer: Option<&OpAnswer>,
-    events: &(dyn Fn(OpEvent) + Sync),
+    events: &Sink,
 ) -> Result<OpResult, CommandError> {
     op.check()?;
     answer.map_or(Ok(()), OpAnswer::check)?;
     let o = view.open(rt, repo)?;
-    if op.network() {
-        return Err(not_built());
-    }
     if let GitOp::WorktreeRemove { path, confirmed } = op {
         return worktree_remove(rt, view, repo, op, path, confirmed, answer);
     }
@@ -576,8 +593,22 @@ pub(super) fn run_op(
             }
         }
     }
-    let identity = rt.git.identity(&o.git, &o.checkout.roots, op.process_use())?;
-    let listener = Events(events);
+    let mut identity = rt.git.identity(&o.git, &o.checkout.roots, op.process_use())?;
+    // What SSH asks for an operation the user started is asked in the window that started it.
+    let _prompt = match op.network() {
+        true => match rt.git.prompts().open(running.id, Arc::clone(events)) {
+            Ok(session) => {
+                identity.env.push(session.env());
+                Some(session)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "SSH asks nothing for this operation");
+                None
+            }
+        },
+        false => None,
+    };
+    let listener = Events(&**events);
     let ctx =
         Ctx { rt, view, o: &o, repo, name: op.name(), running: &running, identity: &identity, listener: &listener };
     let carried = matches!(answer, Some(OpAnswer::Carry | OpAnswer::Stash));
@@ -585,6 +616,9 @@ pub(super) fn run_op(
     let result = match local::run(&ctx, op, answer) {
         Ok(Outcome::Need(need)) => return ask(need),
         Ok(Outcome::Done { note }) => {
+            if op.network() {
+                note_sign_in(rt, &o, None);
+            }
             rt.git.upkeep_later(&o.git, &o.checkout.roots);
             let detail = fresh(rt, view, repo)?;
             let refs_moved = op.moves_refs();
@@ -597,7 +631,12 @@ pub(super) fn run_op(
         Err(Fail::Command(e)) => return Err(e),
         Err(Fail::Git(GitError::Cancelled { .. })) => OpResult::Cancelled { detail: fresh(rt, view, repo)? },
         Err(Fail::Git(e)) => match failure(&o, op, &running, &e) {
-            Ok(failure) => OpResult::Failed { failure, detail: fresh(rt, view, repo).ok() },
+            Ok(failure) => {
+                if op.network() {
+                    note_sign_in(rt, &o, Some(&failure.code));
+                }
+                OpResult::Failed { failure, detail: fresh(rt, view, repo).ok() }
+            }
             // In the way once more after the changes were put aside: what is there no stash takes.
             Err(OpNeed::Overwritten { files, untracked }) if carried => {
                 let mut all = files;
@@ -625,10 +664,14 @@ pub(super) fn run_op(
             };
             OpResult::Failed { failure, detail: fresh(rt, view, repo).ok() }
         }
+        Err(Fail::Host { code, subject, line }) => {
+            let failure =
+                GitFailure { code: code.to_string(), subject, files: Vec::new(), line, output: false, op: running.id };
+            OpResult::Failed { failure, detail: fresh(rt, view, repo).ok() }
+        }
     };
     Ok(result)
 }
-
 /// A worktree goes, after the dialog of its checks; the removal takes the classes itself.
 fn worktree_remove(
     rt: &Runtime,
@@ -678,14 +721,12 @@ pub async fn git_op(
     on_event: Channel<OpEvent>,
 ) -> Result<OpResult, CommandError> {
     let by = UserAction::clicked("git_op");
-    let commits = op.process_use() == ProcessUse::Commit;
+    // Both may give a repository the profile its e-mail is of.
+    let assigns = matches!(op.process_use(), ProcessUse::Commit | ProcessUse::Network);
     let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
-    let done = blocking(move || {
-        let events = |event: OpEvent| drop(on_event.send(event));
-        run_op(&held, &view, &repo, &op, answer.as_ref(), &events)
-    })
-    .await;
-    if commits {
+    let events: Sink = Arc::new(move |event: OpEvent| drop(on_event.send(event)));
+    let done = blocking(move || run_op(&held, &view, &repo, &op, answer.as_ref(), &events)).await;
+    if assigns {
         // The first commit of a repository may give it the profile its e-mail is of.
         let chats = rt.sessions.all();
         // A chat that is starting lets this wait.
@@ -716,33 +757,47 @@ pub async fn git_output(rt: State<'_, Arc<Runtime>>, op: OpId) -> Result<String,
         .ok_or_else(|| CommandError::refused("gone", "the output of this operation is not kept any more"))
 }
 
+/// The user's answer to what SSH asks for an operation (`None`: Cancel), on the user's click.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_prompt_answer(
+    rt: State<'_, Arc<Runtime>>,
+    id: u64,
+    answer: Option<String>,
+) -> Result<(), CommandError> {
+    rt.git.prompts().answer(id, answer)
+}
+
 /// Clones a repository into the project's folder, on the user's click.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_clone(
     rt: State<'_, Arc<Runtime>>,
+    view: State<'_, Arc<GitView>>,
     project: ProjectId,
     url: String,
     profile: Option<GitProfileId>,
     on_event: Channel<OpEvent>,
 ) -> Result<OpResult, CommandError> {
-    let rt = Arc::clone(&rt);
-    drop(on_event);
-    blocking(move || clone(&rt, &project, &url, profile.as_ref())).await
-}
-
-pub(super) fn clone(
-    rt: &Runtime,
-    project: &ProjectId,
-    url: &str,
-    profile: Option<&GitProfileId>,
-) -> Result<OpResult, CommandError> {
-    address(url)?;
-    if profile.is_some_and(|p| !p.is_valid()) {
-        return Err(invalid("not a Git profile"));
-    }
-    project_of(rt, project)?;
-    Err(not_built())
+    let by = UserAction::clicked("git_clone");
+    let (held, view) = (Arc::clone(&rt), Arc::clone(&view));
+    let events: Sink = Arc::new(move |event: OpEvent| drop(on_event.send(event)));
+    let done = blocking(move || {
+        address(&url)?;
+        if profile.as_ref().is_some_and(|p| !p.is_valid()) {
+            return Err(invalid("not a Git profile"));
+        }
+        super::net::clone(&held, &view, &project, &url, profile.as_ref(), &events)
+    })
+    .await;
+    // The new repository has its Git profile at once.
+    let chats = rt.sessions.all();
+    tauri::async_runtime::spawn(async move {
+        for live in chats {
+            live.chat.follow_tool_env(&by).await;
+        }
+    });
+    done
 }
 
 #[cfg(test)]
@@ -871,7 +926,43 @@ mod tests {
         let in_the_way = OpNeed::Overwritten { files: vec!["a".into()], untracked: vec![] };
         assert!(answers(&OpAnswer::Carry, &in_the_way) && answers(&OpAnswer::Stash, &in_the_way));
         assert!(!answers(&OpAnswer::Yes, &in_the_way));
-        assert!(!answers(&OpAnswer::Carry, &OpNeed::Publish), "a question of the network is not answered here");
+        assert!(!answers(&OpAnswer::Carry, &OpNeed::Publish), "a question of the network is not answered by a carry");
+        // The network's questions take their own answers, of what was asked.
+        let remotes = OpNeed::ChooseRemote { remotes: vec!["origin".into(), "fork".into()] };
+        assert!(answers(&OpAnswer::Remote { name: "fork".into() }, &remotes));
+        assert!(!answers(&OpAnswer::Remote { name: "elsewhere".into() }, &remotes));
+        let target = OpNeed::PushTarget { options: vec!["origin/fix".into(), "origin/main".into()] };
+        assert!(answers(&OpAnswer::Target { name: "origin/main".into() }, &target));
+        assert!(!answers(&OpAnswer::Target { name: "origin/other".into() }, &target));
+        let host =
+            OpNeed::PushHost { host: "h.example".into(), fetch_host: None, address: String::new(), rewritten: true };
+        assert!(answers(&OpAnswer::Host { host: "H.example".into() }, &host));
+        assert!(!answers(&OpAnswer::Host { host: "other.example".into() }, &host));
+        let force = OpNeed::ForcePush {
+            upstream: "origin/main".into(),
+            expected: id(),
+            theirs: vec![],
+            more: false,
+            is_default: true,
+        };
+        assert!(answers(&OpAnswer::Force { expected: id() }, &force));
+        assert!(!answers(&OpAnswer::Force { expected: "b".repeat(40) }, &force), "a lease of what was seen only");
+        let publish = OpAnswer::Publish { to: PublishTo::Address { address: "https://h/o/r".into() } };
+        assert!(answers(&publish, &OpNeed::Publish) && !answers(&publish, &host));
+        assert!(answers(&OpAnswer::Yes, &OpNeed::RemoteDelete { remote: "o".into(), name: "x".into() }));
+    }
+
+    #[test]
+    fn what_reaches_a_remote_signs_in_as_a_network_run() {
+        for op in [GitOp::Fetch { remote: None }, GitOp::Pull, GitOp::Push, GitOp::Publish, GitOp::ForcePush] {
+            assert_eq!(op.process_use(), ProcessUse::Network, "{op:?}");
+        }
+        assert_eq!(GitOp::Switch { to: SwitchTarget::Pr { number: 1 } }.process_use(), ProcessUse::Network);
+        assert_eq!(
+            GitOp::Commit { message: "x".into(), amend: false, skip_hooks: false }.process_use(),
+            ProcessUse::Commit
+        );
+        assert_eq!(GitOp::StageAll.process_use(), ProcessUse::Write);
     }
 
     #[test]
