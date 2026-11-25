@@ -45,14 +45,14 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use monolith_core::GitProfileId;
+    use monolith_core::BrowserProfileId;
 
     use super::*;
 
     #[test]
     fn the_arguments_are_fixed_and_carry_no_debugging_switch() {
         let policy = UrlPolicy { app_ports: BTreeSet::from([50123]), ..UrlPolicy::default() };
-        let profile = Identity::Git(GitProfileId::new("ab12cd34"));
+        let profile = Identity::Profile(BrowserProfileId::new("ab12cd34"));
         let web = ["cdn.example".to_string()];
         for identity in [&profile, &Identity::Private, &Identity::LocalPages, &Identity::LocalWeb(2)] {
             for (smart_screen, runtime_services) in [(false, true), (true, true), (false, false)] {
@@ -83,6 +83,6 @@ mod tests {
         ] {
             assert!(foreign_switch(line).is_some(), "{line}");
         }
-        assert_eq!(foreign_switch(r#"x --user-data-dir="C:\b\git-ab12cd34" --lang=en-US"#), None);
+        assert_eq!(foreign_switch(r#"x --user-data-dir="C:\b\profile-ab12cd34" --lang=en-US"#), None);
     }
 }

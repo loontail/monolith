@@ -977,7 +977,7 @@ export const commands = {
 	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
-	 *  What the pane can do here, why it would not start, its identities and its open tabs.
+	 *  What the pane can do here, why it would not start, its profiles and its open tabs.
 	 *  Starts nothing.
 	 */
 	browserStatus: (options?: InvokeOptions) => typedError<BrowserStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_status", undefined, options)),
@@ -1036,8 +1036,21 @@ export const commands = {
 	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
 	/**  Changes the pane's settings. */
 	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
-	/**  "Stay signed in". */
-	browserSetPrefs: (identity: Identity, prefs: IdentityPrefs_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_prefs", { identity, prefs }, options)),
+	/**  A new profile, the last of the list. */
+	browserProfileCreate: (label: string, color: string, options?: InvokeOptions) => typedError<BrowserProfileView, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_create", { label, color }, options)),
+	/**  A profile's name, its colour, or whether it stays signed in. */
+	browserProfileUpdate: (id: BrowserProfileId, change: BrowserProfileChange_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_update", { id, change }, options)),
+	/**  The order of the profiles: the first is the one a new tab takes when nothing else says. */
+	browserProfileReorder: (ids: BrowserProfileId[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_reorder", { ids }, options)),
+	/**
+	 *  Removes a profile: its pages close, and its sign-ins, its storage and what its sites were given
+	 *  are deleted. Never the last one.
+	 */
+	browserProfileRemove: (id: BrowserProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_profile_remove", { id }, options)),
+	/**  The projects whose new tabs open as a profile of their own. */
+	browserProjectProfiles: (options?: InvokeOptions) => typedError<ProjectBrowserProfile[], CommandError_Serialize>(__TAURI_INVOKE("browser_project_profiles", undefined, options)),
+	/**  The profile a project's new tabs open as; without one, the profile used last. */
+	browserSetProjectProfile: (project: ProjectId, profile: BrowserProfileId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_project_profile", { project, profile }, options)),
 	/**  What the sites of an identity may use (the user's remembered answers). */
 	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
 	/**  Forgets one answer: the site is asked about again. */
@@ -1053,6 +1066,7 @@ export const commands = {
 export const events = {
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
+	browserProfilesChanged: makeEvent<BrowserProfilesChanged, BrowserProfilesChanged>("browser-profiles-changed"),
 	gitProfilesChanged: makeEvent<GitProfilesChanged, GitProfilesChanged>("git-profiles-changed"),
 	limitReset: makeEvent<LimitReset_Serialize, LimitReset_Deserialize>("limit-reset"),
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
@@ -1512,6 +1526,45 @@ export type BrowserChanged_Serialize = {
 	dropped: number,
 };
 
+/**  What of a profile changes; what is left out stays. */
+export type BrowserProfileChange = BrowserProfileChange_Serialize | BrowserProfileChange_Deserialize;
+
+/**  What of a profile changes; what is left out stays. */
+export type BrowserProfileChange_Deserialize = {
+	label?: string | null,
+	color?: string | null,
+	keepData?: boolean | null,
+};
+
+/**  What of a profile changes; what is left out stays. */
+export type BrowserProfileChange_Serialize = {
+	label: string | null,
+	color: string | null,
+	keepData: boolean | null,
+};
+
+/**
+ *  A browser profile: whose sign-ins a page of the browser uses. It names a browser data
+ *  folder, so an id is never used again after its profile was removed.
+ */
+export type BrowserProfileId = string;
+
+/**  A profile as the UI shows it. */
+export type BrowserProfileView = {
+	id: BrowserProfileId,
+	label: string,
+	/**  #rrggbb */
+	color: string,
+	/**  "Stay signed in". */
+	keepData: boolean,
+};
+
+/**
+ *  Emitted (event name `browser-profiles-changed`) to every window: the list of profiles, or the
+ *  choice of a project, is another now.
+ */
+export type BrowserProfilesChanged = null;
+
 /**  Settings › Browser. */
 export type BrowserSettings = BrowserSettings_Serialize | BrowserSettings_Deserialize;
 
@@ -1549,8 +1602,8 @@ export type BrowserStatus_Deserialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per Git profile, then Private. */
-	identities: IdentityView[],
+	/**  The browser profiles, in their order; null: not known now, so only Private opens. */
+	profiles?: BrowserProfileView[] | null,
 	tabs: TabInfo_Deserialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Deserialize[],
@@ -1572,8 +1625,8 @@ export type BrowserStatus_Serialize = {
 	capabilities: EngineCapabilities,
 	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
 	refusals: string[],
-	/**  One per Git profile, then Private. */
-	identities: IdentityView[],
+	/**  The browser profiles, in their order; null: not known now, so only Private opens. */
+	profiles: BrowserProfileView[] | null,
 	tabs: TabInfo_Serialize[],
 	/**  What pages ask and nobody answered yet. */
 	prompts: Prompt_Serialize[],
@@ -3463,8 +3516,8 @@ export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll
 export type GitProfile = GitProfile_Serialize | GitProfile_Deserialize;
 
 /**
- *  A Git profile: who commits and pushes, and whose sign-ins the browser uses. It names a
- *  browser data folder, so an id is never used again after its profile was removed.
+ *  A Git profile: who commits and pushes. An id is never used again after its profile was
+ *  removed.
  */
 export type GitProfileId = string;
 
@@ -3802,11 +3855,11 @@ export type Hunk_Serialize = {
 /**  Who a tab browses as. */
 export type Identity = 
 /**
- *  The identity of a Git profile: a normal profile. Its data goes when Monolith closes
- *  unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
+ *  A browser profile. Its data goes when Monolith closes unless the user chose that it stays
+ *  signed in.
  */
-{ kind: "git"; id: GitProfileId } | 
-/**  No Git profile: InPrivate, one environment for all Private tabs, never kept. */
+{ kind: "profile"; id: BrowserProfileId } | 
+/**  No profile: InPrivate, one environment for all Private tabs, never kept. */
 { kind: "private" } | 
 /**
  *  Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
@@ -3876,27 +3929,6 @@ export type IdentityPin_Serialize = {
 	pinnedAt: Timestamp,
 };
 
-/**  The user's choices for one identity. */
-export type IdentityPrefs = IdentityPrefs_Serialize | IdentityPrefs_Deserialize;
-
-/**  The user's choices for one identity. */
-export type IdentityPrefs_Deserialize = {
-	/**
-	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
-	 *  the InPrivate identities.
-	 */
-	keepData?: boolean,
-};
-
-/**  The user's choices for one identity. */
-export type IdentityPrefs_Serialize = {
-	/**
-	 *  "Stay signed in": its data stays when Monolith closes. Off by default (D4). Ignored for
-	 *  the InPrivate identities.
-	 */
-	keepData: boolean,
-};
-
 /**  Where a repository's identity comes from. */
 export type IdentitySource = 
 /**  The user gave the repository a profile. */
@@ -3912,17 +3944,6 @@ export type IdentitySource =
 "own" | 
 /**  Git has no identity here. */
 "none";
-
-/**  One identity the user can pick. */
-export type IdentityView = {
-	identity: Identity,
-	/**  InPrivate: nothing is written to disk. */
-	inPrivate: boolean,
-	/**  "Stay signed in". */
-	keepData: boolean,
-	/**  Its browser runs. */
-	running: boolean,
-};
 
 /**  One chat the cap refusal offers to stop. */
 export type IdleChat = {
@@ -6019,6 +6040,12 @@ export type Progress = {
 	phase: Phase,
 	received: number,
 	total: number,
+};
+
+/**  The profile a project's new tabs open as. */
+export type ProjectBrowserProfile = {
+	project: ProjectId,
+	profile: BrowserProfileId,
 };
 
 /**  A project's own default account for new chats. */

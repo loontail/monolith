@@ -137,19 +137,19 @@ mod tests {
     #[test]
     fn many_use_a_folder_together_and_one_alone() {
         let folders = Folders::default();
-        let (a, b) = (folders.together("git-a"), folders.together("git-a"));
+        let (a, b) = (folders.together("profile-a"), folders.together("profile-a"));
         // Not while it is used; another folder is never waited for.
-        assert!(folders.alone_within("git-a", SOON).is_none());
-        assert!(!folders.is_claimed("git-a"), "given up whole");
-        drop(folders.alone("git-b"));
+        assert!(folders.alone_within("profile-a", SOON).is_none());
+        assert!(!folders.is_claimed("profile-a"), "given up whole");
+        drop(folders.alone("profile-b"));
         drop(a);
-        assert!(folders.alone_within("git-a", SOON).is_none());
+        assert!(folders.alone_within("profile-a", SOON).is_none());
         drop(b);
-        let alone = folders.alone("git-a");
-        assert!(folders.is_claimed("git-a") && !folders.is_claimed("git-b"));
-        assert!(folders.alone_within("git-a", Duration::ZERO).is_none());
-        assert!(folders.is_claimed("git-a"), "who gives up takes nothing away");
-        drop(folders.together("git-b"));
+        let alone = folders.alone("profile-a");
+        assert!(folders.is_claimed("profile-a") && !folders.is_claimed("profile-b"));
+        assert!(folders.alone_within("profile-a", Duration::ZERO).is_none());
+        assert!(folders.is_claimed("profile-a"), "who gives up takes nothing away");
+        drop(folders.together("profile-b"));
         drop(alone);
         assert!(lock(&folders.uses).is_empty(), "nothing is left");
     }
@@ -166,12 +166,12 @@ mod tests {
             threads.push(std::thread::spawn(move || {
                 for _ in 0..40 {
                     if n < 6 {
-                        let _alone = folders.alone("git-a");
+                        let _alone = folders.alone("profile-a");
                         assert_eq!(inside.fetch_add(100, Ordering::SeqCst), 0, "someone else is there");
                         std::thread::yield_now();
                         inside.fetch_sub(100, Ordering::SeqCst);
                     } else {
-                        let _together = folders.together("git-a");
+                        let _together = folders.together("profile-a");
                         assert!(inside.fetch_add(1, Ordering::SeqCst) < 100, "someone has it alone");
                         std::thread::yield_now();
                         inside.fetch_sub(1, Ordering::SeqCst);
@@ -189,22 +189,22 @@ mod tests {
     #[test]
     fn who_comes_later_does_not_pass() {
         let folders = Arc::new(Folders::default());
-        let first = folders.together("git-a");
+        let first = folders.together("profile-a");
         let order = Arc::new(Mutex::new(Vec::new()));
         let spawn = |name: &'static str, alone: bool| {
             let (folders, order) = (Arc::clone(&folders), Arc::clone(&order));
             std::thread::spawn(move || {
                 if alone {
-                    let _used = folders.alone("git-a");
+                    let _used = folders.alone("profile-a");
                     lock(&order).push(name);
                 } else {
-                    let _used = folders.together("git-a");
+                    let _used = folders.together("profile-a");
                     lock(&order).push(name);
                 }
             })
         };
         let alone = spawn("alone", true);
-        while !folders.is_claimed("git-a") {
+        while !folders.is_claimed("profile-a") {
             std::thread::yield_now();
         }
         let late = spawn("late", false);
