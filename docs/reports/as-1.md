@@ -41,6 +41,29 @@ Date: 2026-11-25. Branch `task/as-1` on `main` bfe83dc8 (DS-1 to DS-3, AI-4, CT-
 | `ref:set slook skeys sdata` and `ref-light:` (looked at beside the pictures), every `settings*` and `quit*` scene, `design:gallery` (`--launch=build`) | 63 of 63, no console error |
 | `account*`, `library*`, `mcp*`, `policy*`, `limit-notice` over the hosted sections | 53 of 53 |
 
+### After the review
+
+`main` 664ff14d (BP-1) and 2aaf6e1b (GP-1) merged. Twelve findings; eleven fixed, one rejected.
+
+- **Programs.** Claude Code that is new enough but that the launches cannot start (`--version` timed out, the environment could not be read, a refused override) was "too old" with "How to update". The adapter's `CliStatus` carries the code of its problem; `programs.rs` reads it: such an install is `failed`, "Not usable: <reason>"; a search that could not run is no "How to install"; a refused install says why under "Version unknown". The page of an AI vendor (Claude Code's) is offered to the system browser only (`ProgramRow.pane`, from the browser's `is_vendor_host`; `links.request(url, { pane })`): Monolith's browser refuses it, and opening it there closed Settings for nothing.
+- **About.** The non-affiliation notice stands at all times (hard constraint 6); the update check's result has a line of its own. "Open the download page" takes the focus from the button it replaces; "Try again" of the programs hands it to the first program.
+- **Settings store.** A read that failed is made again when the core answers (after a load or a "Try again"), and the keys are read with it; a change reads first, and while the settings cannot be read it is not saved and says why, so the keymap is never written from the defaults over the user's.
+- **Keys of the core.** `SettingKey`, `ALL` and `as_str` come from one macro list: no key can be left out of `settings_get_all`.
+- **Keyboard.** "Shortcuts reset" with Undo stands under the title until the next change, inside the window's focus trap (it was a corner notice the keyboard could not reach, gone after 6 s); Undo takes the focus from Reset and gives it back; a reset that was not stored offers no Undo. Replace and Cancel hand the focus to their row's keys.
+- **Tools.** Loading until the accounts are known, "AI accounts could not be read" with "Try again" where they could not be (`AccountsStore.failed`), the empty state only for a list that was read. "Try again" of a `RowState` stays, busy, while it reads; "Open when Windows starts" hands the focus to its switch after it.
+- **Page.** The scroller reaches 3 px into the window's head with 3 px of padding: a focus ring at the top is whole, nothing moved.
+- **Composer.** Its autofocus call is untracked and not made behind a modal window or dialog: the focus no longer bounces between the hidden message box and Settings.
+- **Scenes.** `settings-refused-light` renders in Fog (the refusing mock takes the look flags' own writes); new `settings-about-unusable` in both themes; `settings-rebind` resets and undoes with the keyboard and checks where the focus is.
+- **Rejected:** "Monolith 0.1.0" without the title's tracking. design-system.md's type table gives `text-title` (17/1.3, 600, -0.01em) to "About name", and `monolith/ui-classes` refuses `tracking-*` in a component; the reference's 2.4 px come from an inline `font-size` of its own.
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop -p monolith-adapter-claude -p runtime-tests` | 983 passed, 0 failed after the merge of GP-1 (before it, `git::launcher`'s background-hook test failed once under load and passed alone) |
+| `pnpm -C apps/desktop exec vitest run` | 2045 passed (the first run after the merge timed out once in `sections.test.ts`, which imports every page, on a cold transform cache; it passed alone and in the next full run) |
+| `node --test scripts/*.test.mjs` | 78 passed |
+| `ref:sdata`, `ref-light:sdata`, `ref:skeys`, `settings-refused(-light)`, `settings-rebind`, `settings-keys(-refused)`, `settings-about-*` (states, missing, offline, unusable, reading), `settings-link`, `settings-tools`, `settings-narrow-tools`, `settings-narrow-keyboard`, `settings-general` with `--focus` (`--launch=build`) | 20 of 20, no focus that cannot be seen, no console error |
+
 ## Deviations
 
 1. Git profiles is not in the menu until GP-3 (there is nothing to host); "Archive after", "Pull", "Fetch in the background" are not registered until their effect lands (spec 2.2). Their keys are in the core.
@@ -53,11 +76,16 @@ Date: 2026-11-25. Branch `task/as-1` on `main` bfe83dc8 (DS-1 to DS-3, AI-4, CT-
 8. A failed keymap save shows on the row that was changed, after Reset under the title.
 9. gh and glab are asked with an empty settings folder of their own and their update checks off.
 10. The message of an earlier merge commit was amended seconds after it was made; nothing had used it. The message of the merge of `main` bfe83dc8 starts with a byte-order mark (a pipe of PowerShell); it was left as it is, not rewritten.
+11. `ProgramRow` has `problem` and `pane`, and the state `failed` (spec 6.10 names four states): a found install that cannot be used for a reason other than its version needs words of its own.
+12. "Shortcuts reset" with Undo is a line under the Keyboard title, not a notice in the corner (spec 2.4 says "notice"): the window's focus trap keeps the keyboard from the corner.
+13. About's head has a third line for the update check's result; spec 2.9 lets the result replace the notice, which hard constraint 6 does not allow.
 
 ## Follow-ups
 
 1. GP-3 adds the Git profiles line (`components/settings/sections.ts`); CH-4 ("Archive after") and the Git area (Pull, Fetch in the background, once `git_op` does them) their rows (`lib/settings/general.ts`); SH-3 takes `stores/problems` and `SETTINGS_INDEX`.
 2. CH-3: the composer says "Manual", Settings says "Ask first".
+3. GP-1 landed `monolith_git::Tools`, the finder spec 6.10 names for gh and glab. It needs a git that was found, so `programs.rs` keeps its own search for them (a computer without Git still has its GitHub CLI); taking `Tools` where git is there is for whoever changes the row next.
+4. A link to an AI vendor's page from elsewhere (a chat's Markdown, a terminal) still offers "Open in Monolith", which the browser then refuses. Only the core knows the vendor list (`monolith_browser::policy`); the link dialog could ask it for every link.
 
 ## Not verified
 
