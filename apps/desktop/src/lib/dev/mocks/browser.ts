@@ -7,11 +7,11 @@
 // `browser-dialog` (a page's prompt), `browser-download` (a download asks, one is done),
 // `browser-file` (an HTML file, offline), `browser-web` (with web access), `browser-error` (a page
 // that did not load), `browser-guard` (the start guard refuses), `browser-two` (a second tab as a
-// Git profile), `browser-search` (words wait for a search engine), `browser-none` (no Git
-// profile), `browser-stale` (open pages keep an old setting), `browser-slow` (the Git profiles are
-// read for a while, and clearing takes its time), `browser-refuse` (no choice can be stored, no
-// site answer read), `browser-unread` (the status cannot be read), `browser-silent` (no site
-// answers).
+// profile), `browser-search` (words wait for a search engine), `browser-none` (the profiles are not
+// known), `browser-first` (the first profile alone), `browser-stale` (open pages keep an old
+// setting), `browser-slow` (the profiles are read for a while, and clearing takes its time),
+// `browser-refuse` (no choice can be stored, no site answer read), `browser-unread` (the status
+// cannot be read), `browser-silent` (no site answers).
 
 import {
   identityKey,
@@ -27,14 +27,15 @@ import {
 import {
   useBrowserPort,
   type BrowserPort,
+  type BrowserProfile,
   type BrowserResult,
   type BrowserSettings,
   type PaneHole,
   type PaneRect,
 } from '$lib/browser/port';
-import { useBrowserProfiles, type BrowserProfile } from '$lib/browser/profiles.svelte';
 import { targetId } from '$lib/layout/strip';
 import { browser, layout } from '$lib/stores';
+import { ATLAS } from './reference';
 import { later, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -44,13 +45,15 @@ const refuse = (code: string, message: string): BrowserResult<never> => ({
   error: { kind: 'refused', code, message },
 });
 
-/** The Git profiles of the pictures. */
+/** The profiles of the pictures. */
 const PROFILES: readonly BrowserProfile[] = [
-  { id: 'g1', label: 'Personal', color: '#8457c9' },
-  { id: 'g2', label: 'Work', color: '#2f6fd0' },
-  { id: 'g3', label: 'Open source', color: '#12877d' },
+  { id: 'b1', label: 'Personal', color: '#8457c9', keepData: true },
+  { id: 'b2', label: 'Work', color: '#2f6fd0', keepData: false },
+  { id: 'b3', label: 'Open source', color: '#12877d', keepData: false },
 ];
-const WORK: Identity = { kind: 'git', id: 'g2' };
+/** The list of an app that starts for the first time. */
+const FIRST: readonly BrowserProfile[] = [{ id: 'b0', label: 'Default', color: '#8457c9', keepData: false }];
+const WORK: Identity = { kind: 'profile', id: 'b2' };
 const SEARCHES: Readonly<Record<SearchEngine, string | null>> = {
   ask: null,
   duckduckgo: 'https://duckduckgo.com/?q=',
@@ -99,7 +102,14 @@ function mockPort(world: MockWorld): BrowserPort {
   const tabs = new Map<number, TabInfo>();
   const emit = (...events: EngineEvent[]) => later(30, () => listener?.(events, 0));
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
-  const kept = new Set(['git:g1']);
+  /** How often the status was read. */
+  let read = 0;
+  let profiles = flags.has('browser-none') ? null : flags.has('browser-first') ? FIRST : PROFILES;
+  // In the reference's world the pages of its project open as Work.
+  const choices = new Map<string, string>(flags.has('ref') ? [[ATLAS, 'b2']] : []);
+  let changed: () => void = () => {};
+  const told = () => later(30, () => changed());
+  let made = 0;
   const slow = () => new Promise<void>((done) => later(flags.has('browser-slow') ? 4000 : 0, done));
   const full = () => refuse('browserFailed', 'the choice cannot be stored');
   const answers = new Map<string, { origin: string; feature: 'camera' | 'location'; allow: boolean }[]>([
@@ -111,8 +121,13 @@ function mockPort(world: MockWorld): BrowserPort {
       ],
     ],
   ]);
-  const profiles = flags.has('browser-none') ? [] : PROFILES;
-  const identities: Identity[] = [...profiles.map((p): Identity => ({ kind: 'git', id: p.id })), PRIVATE];
+  /** What is wrong with a name, as the core says it. */
+  function badLabel(label: string, but?: string): BrowserResult<never> | null {
+    if (!label.trim() || label.trim().length > 40)
+      return refuse('profileLabel', 'a name has 1 to 40 characters');
+    const same = (p: BrowserProfile) => p.id !== but && p.label.toLowerCase() === label.trim().toLowerCase();
+    return profiles?.some(same) ? refuse('profileLabelTaken', 'another profile has this name') : null;
+  }
 
   /** What is looked for in a tab, and which of the matches is marked. */
   const finds = new Map<number, { text: string; active: number }>();
@@ -345,6 +360,7 @@ function mockPort(world: MockWorld): BrowserPort {
   return {
     available: true,
     status: async () => {
+      if (read++ === 0) await slow();
       if (flags.has('browser-unread')) return refuse('browserFailed', 'the status cannot be read');
       return ok({
         capabilities: {
@@ -372,12 +388,7 @@ function mockPort(world: MockWorld): BrowserPort {
           isolatedWorld: false,
         },
         refusals: [],
-        identities: identities.map((identity) => ({
-          identity,
-          inPrivate: identity.kind !== 'git',
-          keepData: kept.has(identityKey(identity)),
-          running: [...tabs.values()].some((x) => identityKey(x.identity) === identityKey(identity)),
-        })),
+        profiles: profiles && [...profiles],
         tabs: [...tabs.values()],
         prompts: [],
         downloads: [],
@@ -518,12 +529,6 @@ function mockPort(world: MockWorld): BrowserPort {
       settings = value;
       return ok(null);
     },
-    setPrefs: async (identity, { keepData }) => {
-      if (flags.has('browser-refuse')) return full();
-      if (keepData) kept.add(identityKey(identity));
-      else kept.delete(identityKey(identity));
-      return ok(null);
-    },
     sites: async (identity) =>
       flags.has('browser-refuse') ? full() : ok(answers.get(identityKey(identity)) ?? []),
     forgetSite: async (identity, origin, feature) => {
@@ -540,6 +545,62 @@ function mockPort(world: MockWorld): BrowserPort {
       await slow();
       answers.delete(key);
       return ok(null);
+    },
+    createProfile: async (label, color) => {
+      if (!profiles || flags.has('browser-refuse')) return full();
+      const bad = badLabel(label);
+      if (bad) return bad;
+      made += 1;
+      const profile = { id: `new${made}`, label: label.trim(), color, keepData: false };
+      profiles = [...profiles, profile];
+      told();
+      return ok(profile);
+    },
+    updateProfile: async (id, change) => {
+      if (!profiles || flags.has('browser-refuse')) return full();
+      const before = profiles.find((p) => p.id === id);
+      if (!before) return refuse('profileGone', 'there is no such browser profile');
+      const bad = change.label == null ? null : badLabel(change.label, id);
+      if (bad) return bad;
+      const after = {
+        ...before,
+        label: change.label?.trim() ?? before.label,
+        color: change.color ?? before.color,
+        keepData: change.keepData ?? before.keepData,
+      };
+      profiles = profiles.map((p) => (p.id === id ? after : p));
+      told();
+      return ok(null);
+    },
+    reorderProfiles: async (ids) => {
+      if (!profiles || flags.has('browser-refuse')) return full();
+      const place = (p: BrowserProfile) => (ids.includes(p.id) ? ids.indexOf(p.id) : ids.length);
+      profiles = [...profiles].sort((a, b) => place(a) - place(b));
+      told();
+      return ok(null);
+    },
+    removeProfile: async (id) => {
+      if (!profiles || flags.has('browser-refuse')) return full();
+      if (profiles.length < 2) return refuse('profileLast', 'the last browser profile stays');
+      profiles = profiles.filter((p) => p.id !== id);
+      for (const [project, profile] of [...choices]) if (profile === id) choices.delete(project);
+      told();
+      end(`profile:${id}`);
+      await slow();
+      answers.delete(`profile:${id}`);
+      return ok(null);
+    },
+    projectProfiles: async () => ok([...choices].map(([project, profile]) => ({ project, profile }))),
+    setProjectProfile: async (project, profile) => {
+      if (!profiles || flags.has('browser-refuse')) return full();
+      if (profile === null) choices.delete(project);
+      else choices.set(project, profile);
+      told();
+      return ok(null);
+    },
+    listenProfiles: (on) => {
+      changed = on;
+      return () => (changed = () => {});
     },
     listen: (on) => {
       listener = on;
@@ -576,9 +637,10 @@ export const browserMocks: MockArea = {
     'browser-ask': 'a page asks for the camera',
     'browser-dialog': "a page's own prompt",
     'browser-download': 'a download asks; one runs and one is done',
-    'browser-none': 'no Git profile: only Private',
+    'browser-none': 'the profiles are not known: only Private',
+    'browser-first': 'the first profile alone',
     'browser-stale': 'open pages keep a setting that was changed',
-    'browser-slow': 'the Git profiles are read for a while; clearing takes its time',
+    'browser-slow': 'the profiles are read for a while; clearing takes its time',
     'browser-refuse': 'no choice can be stored, no site answer read',
     'browser-unread': 'the status cannot be read',
     'browser-silent': 'no site answers',
@@ -586,19 +648,13 @@ export const browserMocks: MockArea = {
     'browser-web': 'an HTML file with web access',
     'browser-error': 'a page that did not load',
     'browser-guard': 'the start guard refuses',
-    'browser-two': 'a second browser tab as a Git profile',
+    'browser-two': 'a second browser tab as a profile',
   },
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;
     useBrowserPort(mockPort(world));
     const flags = world.flags;
-    useBrowserProfiles({
-      ensure: () => new Promise((done) => later(flags.has('browser-slow') ? 4000 : 0, done)),
-      list: () => (flags.has('browser-none') ? [] : PROFILES),
-      ofProject: () => 'g1',
-      ofHost: (host) => (host === 'git.example.com' ? 'g2' : null),
-    });
     later(500, () => {
       if (PAGES.some((f) => flags.has(f))) browser.newTab('localhost:3000', PRIVATE);
       if (flags.has('browser-search')) browser.newTab('svelte runes');

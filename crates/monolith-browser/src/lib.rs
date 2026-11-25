@@ -47,7 +47,7 @@ pub use crate::engine::{
     SharedChords, SharedPolicy, TabContent, TabId, TabInfo, WindowHandle,
 };
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
-pub use crate::identity::{Identity, IdentityPrefs};
+pub use crate::identity::Identity;
 pub use crate::listen::{Listener, ProcessFacts, listeners, process_facts, process_started};
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
 pub use crate::policy::{
