@@ -328,6 +328,11 @@ export const commands = {
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
 	/**
+	 *  The chats in which every word of `query` occurs in one text (as the start of a word), best first,
+	 *  each once. `limit` is 1 to 50; a long query is cut.
+	 */
+	chatsSearch: (query: string, limit: number, options?: InvokeOptions) => typedError<ChatHit_Serialize[], IpcError>(__TAURI_INVOKE("chats_search", { query, limit }, options)),
+	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
 	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
@@ -1640,6 +1645,31 @@ export type CatalogEntry_Serialize = {
 	sourceKind: string,
 	/**  Marked deprecated by its marketplace (hidden by default). */
 	deprecated: boolean,
+};
+
+/**  The best text of one chat. */
+export type ChatHit = ChatHit_Serialize | ChatHit_Deserialize;
+
+/**  The best text of one chat. */
+export type ChatHit_Deserialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId?: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
+};
+
+/**  The best text of one chat. */
+export type ChatHit_Serialize = {
+	sessionId: SessionId,
+	/**  Of the stored event: a prompt, or the end of the turn the answer ended. */
+	seq: number,
+	itemId: ItemId | null,
+	from: HitFrom,
+	ts: Timestamp,
+	parts: HitPart[],
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -3106,6 +3136,16 @@ export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "br
 
 /**  Back, forward, reload, stop. */
 export type HistoryAction = "back" | "forward" | "reload" | "stop";
+
+/**  Who wrote the text that matches. */
+export type HitFrom = "user" | "answer";
+
+/**  A piece of the text around a match, in its order. */
+export type HitPart = {
+	text: string,
+	/**  It matches what was searched for. */
+	hit: boolean,
+};
 
 /**  Hooks a settings file declares, per event. */
 export type HookGroup = HookGroup_Serialize | HookGroup_Deserialize;

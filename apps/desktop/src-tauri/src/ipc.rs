@@ -248,6 +248,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
+            // ---- Search (chats_search.rs) ----
+            crate::chats_search::chats_search,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
