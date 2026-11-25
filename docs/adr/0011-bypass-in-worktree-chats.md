@@ -134,7 +134,7 @@ Title: "Bypass permissions for this chat?". Lead: "Claude Code stops asking befo
 * "Deny rules, ask rules and the actions Claude Code always asks about still ask, and Monolith's browser site approvals still apply."
 * "This chat only, until you turn it off. It is never a default for other chats."
 
-Outside a worktree, one line follows the points: "Safer: a worktree chat works on a copy of the project. Start one with the Worktree chip in a new chat."
+Outside a worktree, one line follows the points: "Safer: a worktree chat works on a copy of the project. Pick a worktree in New chat’s project list." (CH-3: New chat's project list replaced the Worktree chip.)
 
 The dialog ends with "Turning it on restarts the chat at your next message. Approvals you gave in this chat will be asked again."
 
