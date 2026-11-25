@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcError, ProjectItem, SettingKey, Value } from '$lib/ipc/client';
 import { project } from '$lib/testing';
-import { AppStore, sortProjects, type AppApi } from './app.svelte';
+import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
 import { MAX_NOTICES, NoticeStore } from './notices.svelte';
 import { ProjectActions, type ProjectApi } from './projects.svelte';
@@ -150,13 +150,13 @@ function appApi(projects: ProjectItem[] = []): AppApi {
 }
 
 describe('AppStore', () => {
-  it('loads info, lists and projects sorted by name', async () => {
+  it('loads info, lists and projects in the core’s order (by folder)', async () => {
     const store = new AppStore(appApi([project('b', 'zeta'), project('a', 'Alpha'), project('c', 'beta')]));
     await store.load();
     expect(store.info?.version).toBe('0.1.0');
     expect(store.warnings).toHaveLength(1);
     expect(store.sessions).toEqual([]);
-    expect(store.projects.map((p) => p.name)).toEqual(['Alpha', 'beta', 'zeta']);
+    expect(store.projects.map((p) => p.name)).toEqual(['zeta', 'Alpha', 'beta']);
     expect(store.project('c')?.name).toBe('beta');
     expect(store.unreachable).toBe(false);
   });
@@ -220,15 +220,6 @@ describe('AppStore', () => {
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists?.projects).toHaveLength(2);
-  });
-
-  it('sorts projects naturally and keeps folders apart', () => {
-    const sorted = sortProjects([
-      project('x', 'app 10'),
-      project('y', 'app 9'),
-      project('z', 'App 9', { path: 'D:\\a' }),
-    ]);
-    expect(sorted.map((p) => p.id)).toEqual(['y', 'z', 'x']);
   });
 });
 
