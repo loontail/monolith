@@ -118,6 +118,9 @@ function say(
           });
     return { detail: { text, tone: 'error' }, button: 'restart' };
   }
+  // What several languages share goes when none of them uses it; one nobody uses is not updated.
+  if (view.state === 'installed' && !on && sharedOff)
+    return { detail: { text: sizeLabel(view.sizeOnDisk), tone: 'muted' }, button: 'remove' };
   if (view.available)
     return {
       detail: { text: t('settings.editor.available', { version: view.available }), tone: 'muted' },
@@ -125,9 +128,6 @@ function say(
     };
   if (view.state === 'found' && view.found)
     return { detail: { text: foundText(t, view.name, view.found), tone: 'muted' }, button: null };
-  // What several languages share goes when none of them uses it.
-  if (view.state === 'installed' && !on && sharedOff)
-    return { detail: { text: sizeLabel(view.sizeOnDisk), tone: 'muted' }, button: 'remove' };
   return { detail: null, button: there ? null : 'install' };
 }
 

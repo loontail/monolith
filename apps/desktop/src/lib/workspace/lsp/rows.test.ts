@@ -85,6 +85,14 @@ describe('a language’s row', () => {
     expect(seen(row(off, {}, [shared]))).toEqual([null, null, false]);
     // The other one is on its way off.
     expect(row(off, { switching: { html: false } }, [shared]).button).toBe('remove');
+    // A server nobody uses is removed, not updated; one that a language still uses is updated.
+    const old = { ...off, available: '2026-12-01' };
+    expect(seen(row(old))).toEqual(['48 MB', 'remove', false]);
+    expect(seen(row(old, {}, [{ ...shared, available: '2026-12-01' }]))).toEqual([
+      '2026-12-01 is available',
+      'update',
+      false,
+    ]);
   });
 
   it('on its way: how far it is, for every language of the server', () => {

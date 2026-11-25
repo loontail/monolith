@@ -439,7 +439,15 @@ fn a_switch_holds_for_what_it_was_made_for() {
     let m = manager(&fx, dir.path(), &toml);
     assert!(!language(&m, "mark-lang", &other).on);
     assert_eq!(m.resolve("mark-lang", dir.path(), &other).unwrap_err().code(), "switchedOff");
-    // An install is the user's word that it runs.
+    // A repair is no word that it runs: it stays off until its switch is clicked.
+    m.install(&click(), "mark-lang", &progress(), &other).unwrap();
+    assert!(!language(&m, "mark-lang", &other).on);
+    assert_eq!(
+        monolith_lsp_manager::state::State::load(&m.store().state_file()).switch("mark-lang"),
+        Switch { on: Some(false), found: None }
+    );
+    // A first install is: removed, and installed again, it is on.
+    m.remove(&click(), "mark-lang").unwrap();
     m.install(&click(), "mark-lang", &progress(), &other).unwrap();
     assert!(language(&m, "mark-lang", &other).on);
     assert_eq!(
@@ -472,6 +480,27 @@ fn an_update_brings_the_catalog_s_version_and_removes_the_old_one() {
     let requests = fx.requests();
     m.install(&click(), "alpha-lang", &progress(), &[]).unwrap();
     assert_eq!(fx.requests(), requests);
+}
+
+/// An update of a language the user switched off brings the new version and leaves it off.
+#[test]
+fn an_update_keeps_the_switch() {
+    let fx = Fixture::https();
+    let dir = tempfile::tempdir().unwrap();
+    let old = Entry::zip("alpha", &[("alpha.exe", b"MZ 1.0.0")], "alpha.exe");
+    let mut new = Entry::zip("alpha", &[("alpha.exe", b"MZ 1.1.0")], "alpha.exe");
+    new.version = "1.1.0".into();
+    serve(&fx, &[&old, &new]);
+    let before = manager(&fx, dir.path(), &catalog_toml(&fx, &[&old]));
+    before.install(&click(), "alpha-lang", &progress(), &[]).unwrap();
+    before.set_on(&click(), "alpha-lang", false, &[]).unwrap();
+
+    let m = manager(&fx, dir.path(), &catalog_toml(&fx, &[&new]));
+    m.install(&click(), "alpha-lang", &progress(), &[]).unwrap();
+    assert_eq!(installed(dir.path()), ["alpha/1.1.0"]);
+    let view = language(&m, "alpha-lang", &[]);
+    assert_eq!((view.version.as_deref(), view.on), (Some("1.1.0"), false));
+    assert_eq!(m.resolve("alpha-lang", dir.path(), &[]).unwrap_err().code(), "switchedOff");
 }
 
 // ---- Node.js ----

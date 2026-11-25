@@ -478,8 +478,9 @@ impl Manager {
         Ok(())
     }
 
-    /// Installs (or updates, or repairs) the server of `language` with what it needs, and switches
-    /// the language on: the click on Install is the consent to run it.
+    /// Installs (or updates, or repairs) the server of `language` with what it needs. A first install
+    /// switches the language on (the click on Install is the consent to run it); an update or a
+    /// repair leaves its switch as the user set it.
     pub fn install(
         &self,
         click: &UserClick,
@@ -504,6 +505,8 @@ impl Manager {
             return Err(ManagerError::NotAvailable(server.name.clone()));
         }
         let job = self.begin(&server.id)?;
+        // An update or a repair keeps what the user said of the language.
+        let first = self.latest(&server.id).is_none();
         let need = server.runtime.as_ref();
         let bring = need.filter(|n| n.id == "node" && !self.runtime_ready(n, env, files));
         if let Some(need) = need.filter(|n| n.id != "node" && !self.runtime_ready(n, env, files)) {
@@ -551,9 +554,11 @@ impl Manager {
         if !self.intact(server) {
             self.run_install(click, server, go, &job.cancel, &part(before))?;
         }
-        self.change(|s| {
-            s.switches.insert(language.to_string(), Switch { on: Some(true), found: None });
-        })?;
+        if first {
+            self.change(|s| {
+                s.switches.insert(language.to_string(), Switch { on: Some(true), found: None });
+            })?;
+        }
         progress(Progress { phase: Phase::Done, received: before + own, total: before + own });
         Ok(())
     }
