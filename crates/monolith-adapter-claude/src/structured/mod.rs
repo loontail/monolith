@@ -753,6 +753,18 @@ impl ChatSession {
     pub fn pid(&self) -> Option<u32> {
         self.shared.current().map(|p| p.pid)
     }
+
+    /// What the chat's CLI started, and what that started, as far as it still runs (without the
+    /// CLI itself).
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Some(proc) = self.shared.current() else { return Vec::new() };
+        let mut pids = proc.child.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(session = %self.id, error = %e, "the processes of a chat cannot be listed");
+            Vec::new()
+        });
+        pids.retain(|pid| *pid != proc.pid);
+        pids
+    }
 }
 
 #[async_trait::async_trait]
