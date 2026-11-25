@@ -1,6 +1,7 @@
 <script lang="ts">
   // Find in page (docs/design/redesign/browser.md 2.7): a strip under the bar, so it never lies over
   // the page. The engine searches; nothing is put into the page.
+  import { untrack } from 'svelte';
   import { browserPort } from '$lib/browser/port';
   import type { Find, Page } from '$lib/browser/store.svelte';
   import { IconButton, Input } from '$lib/components/ui';
@@ -13,9 +14,10 @@
 
   let input = $state<HTMLInputElement | null>(null);
 
-  // It opens with the focus, which may be in the page.
+  // It opens with the focus, which may be in the page; once: a click in the page goes there.
   $effect(() => {
-    if (input) void take(input);
+    const field = input;
+    if (field) untrack(() => void take(field));
   });
 
   async function take(field: HTMLInputElement): Promise<void> {
