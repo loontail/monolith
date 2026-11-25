@@ -1,6 +1,6 @@
 # BR-1: browser identities by Git profile (report)
 
-Date: 2026-11-25. Branch `task/br-1`, forked from `main` at 48c382d, `main` merged at dcfe656. Spec: [redesign/browser.md](../design/redesign/browser.md) 6.1, 6.2, 3, 8, with plan R10 and R20 (no migration). Decision: ADR 0023, amended.
+Date: 2026-11-25. Branch `task/br-1`, forked from `main` at 48c382d, `main` merged at 9608287 (DS-1, AI-4 in it). Spec: [redesign/browser.md](../design/redesign/browser.md) 6.1, 6.2, 3, 8, with plan R10 and R20 (no migration). Decision: ADR 0023, amended.
 
 ## Built
 
@@ -35,7 +35,7 @@ Date: 2026-11-25. Branch `task/br-1`, forked from `main` at 48c382d, `main` merg
 
 ## Checked
 
-- `scripts\check.ps1 -Fast`: all PASS. `cargo test`: monolith-browser 85 (live tests with the installed runtime, 158.0.4370.33), monolith-core 30, monolith-store 43, monolith-desktop 275. `pnpm -C apps/desktop test`: 1183 + 92.
+- `scripts\check.ps1 -Fast`: all PASS. `cargo test`: monolith-browser 85 (live tests with the installed runtime, 158.0.4370.33), monolith-core 30, monolith-store 43, monolith-desktop 331. `pnpm -C apps/desktop test`: 1327 + 92.
 - Real app with fake-claude on port 1540, home `Monolith-dev\br-1`, three profiles and a driver from a temporary patch (reverted), two runs with a normal exit between: cookies apart; clear while a page opens; two clears at once; an unlisted profile refused; `stale` on and off; Private empty after its last tab; after the restart only the kept profile was signed in, and not after its clear; nothing left running.
 - Real app again after the second round (port 1550, two profiles from a temporary patch, reverted): two profiles kept, one switched off, none opened, a normal exit: only the other one's data was left.
 - Pictures of every changed state looked at in the black and the light theme (mocks; `browser-silent` is a site that does not answer).
