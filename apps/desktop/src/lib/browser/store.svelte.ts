@@ -31,6 +31,7 @@ import {
   type Prompt,
   type SearchEngine,
   type TabInfo,
+  zoomStep,
 } from './model';
 import type { TabInput } from '$lib/stores/layout.svelte';
 import { browserPort, type Answer, type BrowserResult, type BrowserSettings, type SiteRule } from './port';
@@ -40,6 +41,13 @@ import type { BrowserProfile } from './profiles.svelte';
 export interface PageError {
   code: string | null;
   message: string;
+}
+
+/** A search in a page: what is looked for and what was found (`active`: 1 is the first). */
+export interface Find {
+  text: string;
+  active: number;
+  count: number;
 }
 
 /** One `browser` tab of the strip. */
@@ -77,6 +85,12 @@ export class Page {
   search = $state<string | null>(null);
   /** What is typed in the address bar and not entered: it stays until the page moves, or Esc. */
   draft = $state<string | null>(null);
+  /** The Find strip; null: closed. */
+  find = $state.raw<Find | null>(null);
+  /** What was looked for last: the strip opens with it. */
+  lastFind = '';
+  /** The size that is on its way. */
+  zooming = $state<number | null>(null);
 
   constructor(id: string, identity: Identity, target: TabTarget | null) {
     this.id = id;
@@ -96,6 +110,16 @@ export class Page {
   /** Where it opens again: at what was entered last, else where it is. */
   get goal(): string {
     return editable(this.pending ?? this.going) || this.address;
+  }
+
+  /** How large it is shown, in percent. */
+  get zoom(): number {
+    return this.zooming ?? this.info?.zoom ?? 100;
+  }
+
+  /** Something of a page has arrived: the engine shows it. */
+  get ready(): boolean {
+    return this.info?.ready === true;
   }
 }
 
@@ -129,6 +153,8 @@ type Remembered = Pick<Page, 'identity' | 'last' | 'target'>;
 
 /** A hidden tab is paused after this long. */
 export const SUSPEND_AFTER = 60_000;
+/** A search starts this long after the last key. */
+export const FIND_AFTER = 120;
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
 const OPENED_KEY = 'monolith.browser.opened';
 
@@ -150,6 +176,8 @@ export class BrowserStore {
   readonly #clearing = new SvelteSet<string>();
   /** Key events that came from a page: never the chat's keys (browser.md 2.12). */
   readonly pageKeys = new WeakSet<Event>();
+  /** The engine tab whose page has the keyboard focus. */
+  focusedTab = $state<number | null>(null);
 
   readonly #deps: BrowserDeps;
   #ready: Promise<void> | null = null;
@@ -175,6 +203,9 @@ export class BrowserStore {
   #leaving = new Set<number>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   #timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** Searches that are about to start, by page. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
+  #finding = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(deps: BrowserDeps) {
     this.#deps = deps;
@@ -565,6 +596,7 @@ export class BrowserStore {
         target: page.target,
       });
       const engine = page.tab;
+      this.#hold(page);
       this.pages.delete(tab.id);
       if (engine !== null) void this.#end(engine);
     }
@@ -590,6 +622,8 @@ export class BrowserStore {
     page.fresh = false;
     page.blocked = [];
     page.search = null;
+    page.zooming = null;
+    this.#endFind(page);
   }
 
   /** `page` goes nowhere any more. Where nothing has been yet, the address stands as it is. */
@@ -602,11 +636,14 @@ export class BrowserStore {
     const before = page.info;
     const blank = isBlank(info.url);
     const moved = before ? before.url !== info.url : !blank;
-    if (moved || (info.loading && !before?.loading)) {
+    const starts = info.loading && !before?.loading;
+    if (moved || starts) {
       // What was blocked on the page, and what was entered over it, is of the last one.
       page.blocked = [];
       page.search = null;
     }
+    // A search ends with its document; moving within one is no start.
+    if (starts) this.#endFind(page);
     if (moved) {
       page.going = null;
       page.draft = null;
@@ -637,6 +674,14 @@ export class BrowserStore {
     }
     if (event.kind === 'tab') return this.#tabChanged(event.tab);
     if (event.kind === 'closed') return this.#closed(event.tab, event.reason);
+    if (event.kind === 'focused') {
+      this.focusedTab = event.tab;
+      return;
+    }
+    if (event.kind === 'blurred') {
+      if (this.focusedTab === event.tab) this.focusedTab = null;
+      return;
+    }
     const page = this.#byTab(event.tab);
     if (event.kind === 'accelerator') {
       const key = chordEvent(event.chord);
@@ -648,6 +693,8 @@ export class BrowserStore {
       page.blocked = addBlocked(page.blocked, event.what, event.reason as BlockReason | null, event.host);
     } else if (event.kind === 'link') {
       this.#deps.askLink(event.url);
+    } else if (event.kind === 'find') {
+      if (page.find) page.find = { ...page.find, active: event.active, count: event.count };
     } else if (event.kind === 'focusLeaves') {
       this.#deps.focusLeft(page.id, event.forward);
     }
@@ -672,6 +719,7 @@ export class BrowserStore {
 
   #closed(tab: number, reason: CloseReason): void {
     this.#wake(tab);
+    if (this.focusedTab === tab) this.focusedTab = null;
     this.#unclaimed.delete(tab);
     this.prompts = this.prompts.filter((p) => p.tab !== tab);
     const ours = this.#leaving.delete(tab);
@@ -819,6 +867,103 @@ export class BrowserStore {
   async devTools(id: string): Promise<void> {
     const tab = this.pages.get(id)?.tab;
     if (tab !== null && tab !== undefined) await browserPort().devTools(tab);
+  }
+
+  // ---- Find ----
+
+  /** A page can be searched, and its size changed. */
+  shows(page: Page): boolean {
+    return page.tab !== null && page.ready && !page.info?.error && !page.info?.crashed;
+  }
+
+  /** Opens the Find strip, with what was looked for last. */
+  openFind(id: string): void {
+    const page = this.pages.get(id);
+    if (!page || page.find || !this.shows(page)) return;
+    page.find = { text: page.lastFind, active: 0, count: 0 };
+    if (page.lastFind) this.#search(page);
+  }
+
+  /** What is typed in the Find strip: it is looked for a moment after the last key. */
+  find(id: string, text: string): void {
+    const page = this.pages.get(id);
+    if (!page?.find) return;
+    page.lastFind = text;
+    // Nothing is known of it yet.
+    page.find = { text, active: 0, count: 0 };
+    this.#hold(page);
+    this.#finding.set(
+      id,
+      setTimeout(() => this.#search(page), FIND_AFTER),
+    );
+  }
+
+  /** The next match, or the one before; what was just typed is looked for at once. */
+  findStep(id: string, step: 1 | -1): void {
+    const page = this.pages.get(id);
+    if (!page) return;
+    if (!page.find) return this.openFind(id);
+    if (this.#finding.has(id)) return this.#search(page);
+    if (page.tab !== null && page.find.text)
+      void browserPort().find(page.tab, { kind: step > 0 ? 'next' : 'previous' });
+  }
+
+  /** Closes the Find strip; nothing stays marked. */
+  closeFind(id: string): void {
+    const page = this.pages.get(id);
+    if (!page?.find) return;
+    this.#endFind(page);
+    if (page.tab !== null) void browserPort().find(page.tab, { kind: 'stop' });
+  }
+
+  #search(page: Page): void {
+    this.#hold(page);
+    if (page.tab === null || !page.find) return;
+    const { text } = page.find;
+    void browserPort()
+      .find(page.tab, text ? { kind: 'start', text } : { kind: 'stop' })
+      .then((r) => {
+        if (!isError(r) || r.error.code === 'noTab') return;
+        // An engine that cannot: the strip would stay empty.
+        this.#endFind(page);
+        page.note = r.error;
+      });
+  }
+
+  #hold(page: Page): void {
+    clearTimeout(this.#finding.get(page.id));
+    this.#finding.delete(page.id);
+  }
+
+  #endFind(page: Page): void {
+    this.#hold(page);
+    page.find = null;
+  }
+
+  // ---- Zoom ----
+
+  /** One size larger or smaller, or as it was. The last one that was asked for counts. */
+  async zoom(id: string, step: 'in' | 'out' | 'reset'): Promise<void> {
+    const page = this.pages.get(id);
+    if (!page || !this.shows(page)) return;
+    const wanted = zoomStep(page.zoom, step);
+    if (wanted === page.zoom) return;
+    const under = page.zooming !== null;
+    page.zooming = wanted;
+    // One call at a time: they must not pass each other.
+    if (!under) await this.#zoomTo(page, page.tab);
+  }
+
+  async #zoomTo(page: Page, tab: number | null): Promise<void> {
+    while (tab !== null && page.tab === tab && page.zooming !== null) {
+      const wanted = page.zooming;
+      const r = await browserPort().zoom(tab, wanted);
+      // Closed, or opened again as another identity, meanwhile.
+      if (page.tab !== tab) return;
+      if (isError(r)) page.note = r.error;
+      else if (page.info) page.info = { ...page.info, zoom: r.data };
+      if (isError(r) || page.zooming === wanted) page.zooming = null;
+    }
   }
 
   dismissNote(id: string): void {
