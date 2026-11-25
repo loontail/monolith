@@ -30,8 +30,16 @@
         {@render children()}
       {:else}
         {#each items as item (item.value)}
+          {@const Icon = item.icon}
           <Radio value={item.value} detail={item.detail} disabled={item.disabled} why={item.why}>
-            {item.label}
+            <span class="inline-flex items-center gap-2">
+              {#if item.leading}
+                {@render item.leading()}
+              {:else if Icon}
+                <Icon size={14} class="shrink-0" />
+              {/if}
+              {item.label}
+            </span>
           </Radio>
         {/each}
       {/if}

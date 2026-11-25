@@ -31,7 +31,7 @@
         {#if !isExecutable(name)}
           <button
             type="button"
-            class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary"
+            class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-hover"
             onclick={() => void openWith(props.root, props.target.path, 'default')}
           >
             {t('paths.menu.defaultApp')}

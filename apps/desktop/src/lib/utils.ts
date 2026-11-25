@@ -5,8 +5,8 @@ import { extendTailwindMerge, type ClassNameValue, type ConfigExtension } from '
 
 /**
  * What tailwind-merge must know of our scales (styles/theme.css). Without it a named text size
- * such as `text-caption` reads as a colour and is dropped beside `text-muted`, and a surface
- * does not replace a ground. `ui/tv.ts` gives tailwind-variants the same.
+ * such as `text-caption` reads as a colour and is dropped beside `text-muted`, and a surface or a
+ * dot does not replace a ground. `ui/tv.ts` gives tailwind-variants the same.
  */
 export const twMergeExtension = {
   extend: {
@@ -22,6 +22,9 @@ export const twMergeExtension = {
         'surface-detail',
         'surface-paper',
         'surface-own',
+        'dot-attention',
+        'dot-ok',
+        'dot-error',
       ],
       z: ['z-sticky', 'z-bar', 'z-resize', 'z-float', 'z-window', 'z-dialog', 'z-pop', 'z-notice', 'z-tip'],
     },

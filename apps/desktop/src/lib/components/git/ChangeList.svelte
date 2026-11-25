@@ -94,8 +94,8 @@
       {@const key = `${kind}:${change.path}`}
       <div
         class={cn(
-          'group/row flex h-[22px] items-center gap-1.5 pr-1 text-caption hover:bg-hover',
-          selected === key && 'bg-selected',
+          'group/row flex h-[22px] items-center gap-1.5 pr-1 text-caption',
+          selected === key ? 'bg-selected' : 'hover:bg-hover',
         )}
         style:padding-left="{14 + indent}px"
         data-git-change={change.path}

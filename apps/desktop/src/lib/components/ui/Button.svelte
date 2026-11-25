@@ -4,7 +4,8 @@
   // Every button with words (design-system.md 2.10). The 1 px border is always there, clear where a
   // look has none, so every button has an edge under forced colours.
   const look = tv({
-    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors',
+    // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
+    base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
     variants: {
       size: {
         md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium',

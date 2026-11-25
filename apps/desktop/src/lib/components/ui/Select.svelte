@@ -4,6 +4,7 @@
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import * as Menu from './menu/menu';
+  import { fullText } from './text';
   import type { Choice, SelectProps } from './types';
 
   let {
@@ -76,6 +77,7 @@
             width !== undefined && 'flex-1 text-left',
             !current && 'text-faint',
           )}
+          use:fullText
         >
           {current?.label ?? placeholder}
         </span>

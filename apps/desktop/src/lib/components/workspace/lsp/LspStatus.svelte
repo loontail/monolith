@@ -40,9 +40,9 @@
   });
   let dot = $derived(
     server?.status === 'running'
-      ? 'bg-ok-fill'
+      ? 'dot-ok'
       : server?.status === 'crashed' || server?.status === 'failed' || folder?.kind === 'error'
-        ? 'bg-error-fill'
+        ? 'dot-error'
         : 'bg-faint',
   );
 

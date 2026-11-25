@@ -6,6 +6,7 @@
   import { Check, ChevronRight } from '../icons';
   import Spinner from '../Spinner.svelte';
   import StateMark from '../StateMark.svelte';
+  import { fullText } from '../text';
   import type { IconComponent, MarkState, Tone } from '../types';
   import { menuDetail } from './look';
 
@@ -46,8 +47,8 @@
   <Icon size={iconSize} class="shrink-0 text-muted" />
 {/if}
 <span class="grid min-w-0 flex-1 gap-0.5">
-  <span class="truncate">{@render children()}</span>
-  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])}>{detail}</span>{/if}
+  <span class="truncate" use:fullText>{@render children()}</span>
+  {#if detail}<span class={cn('truncate text-label', menuDetail[tone])} use:fullText>{detail}</span>{/if}
 </span>
 {#if busy && leading}<Spinner />{/if}
 {#if mark && mark !== 'none'}<StateMark state={mark} />{/if}

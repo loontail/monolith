@@ -22,7 +22,8 @@
 
 <Dialog.Root bind:open={ui.settingsOpen}>
   <Dialog.Portal>
-    <Dialog.Overlay />
+    <!-- The settings window comes and goes without motion, its scrim too. -->
+    <DialogPrimitive.Overlay class="fixed inset-0 isolate z-dialog bg-scrim" />
     <DialogPrimitive.Content
       bind:ref={content}
       onOpenAutoFocus={(event) => {
@@ -30,7 +31,7 @@
         event.preventDefault();
         content?.focus();
       }}
-      class="fixed top-1/2 left-1/2 z-dialog flex h-[min(600px,calc(100vh-88px))] w-[min(880px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line-strong surface-ground text-fg shadow-window outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
+      class="fixed top-1/2 left-1/2 z-dialog flex h-[min(600px,calc(100vh-88px))] w-[min(880px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line-strong surface-ground text-fg shadow-window outline-none"
     >
       <nav
         aria-label={t('settings.sections')}
@@ -45,8 +46,8 @@
             type="button"
             aria-current={ui.section === section.id ? 'page' : undefined}
             class={cn(
-              'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors hover:bg-hover hover:text-fg',
-              ui.section === section.id && 'bg-selected text-fg',
+              'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors',
+              ui.section === section.id ? 'bg-selected text-fg' : 'hover:bg-hover hover:text-fg',
             )}
             onclick={() => (ui.section = section.id)}
           >

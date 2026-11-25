@@ -27,8 +27,8 @@
   {...rest}
   aria-current={active ? 'page' : undefined}
   class={cn(
-    'flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors hover:bg-hover hover:text-fg',
-    active && 'bg-selected text-fg',
+    'flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors',
+    active ? 'bg-selected text-fg' : 'hover:bg-hover hover:text-fg',
     className,
   )}
 >
