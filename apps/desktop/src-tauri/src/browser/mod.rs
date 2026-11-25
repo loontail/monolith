@@ -121,9 +121,12 @@ fn app_chords() -> Vec<Chord> {
     let mut out: Vec<Chord> =
         ['K', 'B', 'W', 'P', 'N', 'J'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
     out.extend([VK_TAB, VK_PRIOR, VK_NEXT, VK_F4, VK_OEM_COMMA, VK_OEM_3].map(ctrl));
-    out.extend(['P', 'N', 'E', 'G', 'F', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
+    out.extend(['P', 'N', 'E', 'G', 'F', 'H', 'M', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
     out.push(ctrl_shift(VK_TAB));
     out.push(Chord { alt: true, ..ctrl(letter('B')) });
+    // The next and the previous result of find in files.
+    let f4 = Chord { ctrl: false, shift: false, alt: false, key: VK_F4 };
+    out.extend([f4, Chord { shift: true, ..f4 }]);
     out
 }
 
