@@ -20,6 +20,7 @@ import { PANEL_IDS, type ContextTab } from '$lib/stores/layout.svelte';
 import { parseCodeFont, parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
 import { SETTINGS_SECTIONS, type PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
+import { gitMockValues } from './git';
 import { MockWorld } from './world';
 import { mockFileUrls } from './workspace';
 
@@ -98,6 +99,16 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   plus: (step) => queueMicrotask(() => ui.openPlus(step as PlusStep)),
   /** `search:<text>`. */
   search: (text) => queueMicrotask(() => ui.openSearch(text)),
+  /** `git-error:behind`: every operation fails so; `git-need:publish`: it asks; `git-prs:error`. */
+  'git-error': (code) => {
+    gitMockValues.error = code;
+  },
+  'git-need': (kind) => {
+    gitMockValues.need = kind;
+  },
+  'git-prs': (state) => {
+    gitMockValues.prs = state;
+  },
   /** `settings:<section>`. */
   settings: (id) =>
     queueMicrotask(() => ui.openSettings(SETTINGS_SECTIONS.find((section) => section.id === id)?.id)),
