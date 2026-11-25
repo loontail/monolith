@@ -14,12 +14,11 @@
 
   // Each body is a chunk of its own, asked for by the first tab that shows it; the main chunk has
   // the header and the strips.
-  const LOAD: Readonly<Record<FileMode, (() => Body) | null>> = {
+  const LOAD: Readonly<Record<FileMode, () => Body>> = {
     preview: () => import('./FilePreview.svelte'),
     edit: () => import('./FileEdit.svelte'),
     diff: () => import('./FileDiff.svelte'),
-    // FE-3 mounts the Git area's.
-    blame: null,
+    blame: () => import('./FileBlame.svelte'),
   };
   // Bookkeeping, not state.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -28,8 +27,7 @@
   function body(mode: FileMode): Body {
     const known = loaded.get(mode);
     if (known) return known;
-    const load = LOAD[mode];
-    const chunk = load ? load() : Promise.reject(new Error(`no view for ${mode}`));
+    const chunk = LOAD[mode]();
     loaded.set(mode, chunk);
     // One that could not be loaded is asked for again.
     chunk.catch(() => loaded.delete(mode));
@@ -71,8 +69,8 @@
   let view = $derived(
     doc ? fileView({ name: doc.name, stat: doc.stat, status: doc.status, asked: tab.mode }) : null,
   );
-  let modes = $derived(view?.modes.filter((mode) => LOAD[mode] !== null) ?? []);
-  let mode = $derived(view && modes.includes(view.mode) ? view.mode : 'edit');
+  let modes = $derived(view?.modes ?? []);
+  let mode = $derived(view?.mode ?? 'edit');
   let attempt = $state(0);
   let late = $state(false);
   let frame: HTMLElement | undefined = $state();

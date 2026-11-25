@@ -1,73 +1,60 @@
 <script lang="ts">
-  // A file's uncommitted changes (files-editor.md 2.9), drawn by the Git view's diff until FE-3 mounts
-  // the Git area's `DiffView`: of the repository the file lies in, the deepest one. Edits that are not
-  // on disk are not in it.
-  import { untrack } from 'svelte';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
-  import { git } from '$lib/git';
-  import type { DiffSource } from '$lib/git/api';
+  // A file against the last commit (files-editor.md 2.9), as it is on disk: what was added and removed,
+  // unified, between a few lines that stayed. Until FE-3 mounts the Git area's `DiffView`, which has
+  // the line actions. Double click on a line opens it in Edit.
+  import { DiffRows, EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { files } from '$lib/workspace/files';
-  import GitDiff from '../git/GitDiff.svelte';
-  import RefusedFolder from '../workspace/RefusedFolder.svelte';
+  import { layout } from '$lib/stores';
+  import { diffLines, lineAt } from '$lib/workspace/diffLines';
+  import { GitFile, workDiff } from '$lib/workspace/gitFile.svelte';
+  import { openFile } from '$lib/workspace/open';
   import type { FileBodyProps } from './FileTab.svelte';
+  import GitState from './GitState.svelte';
 
   let { tab, doc, visible }: FileBodyProps = $props();
   const t = i18n.t;
 
-  let projectId = $derived(tab.projectId ?? '');
-  $effect(() => {
-    if (!visible || !projectId) return;
-    void git.ensure(projectId);
-    return git.attach(projectId);
-  });
-  $effect(() => {
-    if (visible) untrack(() => void files.place(doc));
+  /** Rows drawn before "Show all". */
+  const CAP = 2000;
+
+  const found = new GitFile(() => ({ doc, projectId: tab.projectId, visible }), workDiff);
+  let diff = $derived(found.view.kind === 'ok' ? found.view.data : null);
+  let rows = $derived(diff ? diffLines(diff) : []);
+  /** What stands in place of the rows. */
+  let instead = $derived.by(() => {
+    switch (diff?.what) {
+      case 'binary':
+        return t('file.git.binary');
+      case 'protected':
+        return t('file.state.refused');
+      case 'notDownloaded':
+        return t('file.git.notDownloaded');
+      case 'submodule':
+        return t('file.git.submodule');
+      default:
+        return diff && rows.length === 0 ? t('file.diff.clean') : null;
+    }
   });
 
-  let found = $derived(git.state(projectId));
-  let list = $derived(found?.list ?? null);
-  /** With `/`, as git spells paths. */
-  const spelled = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/u, '');
-  let path = $derived(spelled(doc.path));
-  let repo = $derived.by(() => {
-    const inside = (list?.repos ?? []).filter((r) =>
-      path.toLowerCase().startsWith(`${spelled(r.path).toLowerCase()}/`),
-    );
-    return inside.sort((a, b) => b.path.length - a.path.length)[0] ?? null;
-  });
-  let relative = $derived(repo ? path.slice(spelled(repo.path).length + 1) : '');
-
-  let source = $derived.by((): DiffSource | null => {
-    const key = relative.toLowerCase();
-    const changed = repo?.status?.files ?? [];
-    const file = changed.find((f) => f.path.toLowerCase() === key);
-    // A new folder is one entry.
-    const inNew = changed.some(
-      (f) => f.code === '??' && f.path.endsWith('/') && key.startsWith(f.path.toLowerCase()),
-    );
-    if (inNew || file?.code === '??') return { kind: 'untracked', path: relative };
-    if (!file) return null;
-    const kind = file.code[1] === '.' ? 'staged' : 'unstaged';
-    return { kind, path: file.path, from: file.from };
-  });
-  let again = $derived([{ label: t('file.do.retry'), onclick: () => void git.refresh(projectId) }]);
+  function ondblclick(event: MouseEvent & { currentTarget: HTMLElement }): void {
+    const row = event.target instanceof Element ? event.target.closest('[data-diff]') : null;
+    const all = [...event.currentTarget.querySelectorAll('[data-diff]')];
+    const line = row ? lineAt(rows, all.indexOf(row)) : null;
+    if (line !== null && tab.target)
+      openFile(tab.target, null, { mode: 'edit', line, keep: !layout.active.preview, focus: 'editor' });
+  }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col" data-file-diff={source?.kind}>
-  {#if found?.error}
-    <ErrorState scale="page" text={t('file.diff.failed')} details={found.error.message} actions={again} />
-  {:else if list?.refused}
-    <div class="p-4"><RefusedFolder reason={list.refused} /></div>
-  {:else if !list && projectId}
-    <LoadingState scale="page" text={t('file.diff.reading')} />
-  {:else if !repo}
-    <EmptyState scale="page" text={t('file.diff.none')} />
-  {:else if !source}
-    <EmptyState scale="page" text={t('file.diff.clean')} />
-  {:else}
-    {#key doc.touched}
-      <GitDiff repoId={repo.id} {source} title={relative} />
-    {/key}
-  {/if}
-</div>
+{#if instead !== null}
+  <EmptyState scale="page" text={instead} />
+{:else if diff}
+  <!-- svelte-ignore a11y_no_static_element_interactions (a shortcut of the pointer: Edit is a chip) -->
+  <div class="min-h-0 flex-1 overflow-y-auto py-2.5" {ondblclick} data-file-diff={rows.length}>
+    <DiffRows {rows} label={t('file.mode.diff')} cap={CAP} data-measure="diff" />
+    {#if diff.truncated}
+      <p class="px-[18px] py-2 text-label text-muted">{t('file.diff.truncated')}</p>
+    {/if}
+  </div>
+{:else}
+  <GitState view={found.view} reading={t('file.diff.reading')} onretry={() => void found.read()} />
+{/if}
