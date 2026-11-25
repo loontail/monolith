@@ -28,7 +28,7 @@ Alternatives considered: an identity by AI account (a chat's account says nothin
 
 The redesign draws menus and popovers over the page, one of which changes the page while it is open, and gives the pane find, zoom, a context menu and a list of local servers. Design: [redesign/browser.md](../design/redesign/browser.md) 2.0, 6.3-6.5.
 
-* **Airspace: a hole.** What the app draws over a live page is seen through a hole in the pane's window (`SetWindowRgn`, at most eight rounded rectangles). Spike row 5.14 measured it first: the app's overlay and its mouse inside, the page outside, at full frame rate, over twenty openings and a resize. The picture stays for what dims the page (dialogs, the settings window) and for an engine without `cutouts`. Rejected: the engine below a transparent main webview (windowed WebView2 does not blend siblings), visual hosting (all input and accessibility would be ours), popovers in a second Tauri window or in child webviews (more privileged webviews).
+* **Airspace: a hole.** What the app draws over a live page is seen through a hole in the pane's window (`SetWindowRgn`, at most eight rounded rectangles). Spike row 5.14 measured it first: the app's overlay and its mouse inside, the page outside, at full frame rate, over twenty openings and a resize. The picture stays for what dims the page (dialogs, the settings window) and for an engine without `cutouts`. Rejected: the engine below a transparent main webview (windowed WebView2 does not blend siblings), visual hosting (all input and accessibility would be ours), popovers in a second Tauri window or in child webviews (more privileged webviews). BR-3 reads one list for it, the overlay registry of the design system, and nothing of the document: a menu is a hole the moment it is mounted, and a page under a dialog is not paused while its picture stands in.
 * **Nothing is injected** for find and zoom: the engine's own search and the controller's zoom factor. Zoom is per identity and site, kept like the sites' answers.
 * **A context menu** is the engine's, filtered by a fixed list of names: an item a later runtime adds is removed. "Open link in new tab" goes through the policy and opens as the same identity.
 * **One DevTools method** is called by the engine itself, with a constant argument: `Emulation.setEmulatedMedia` for the colours of InPrivate tabs, whose profile ignores its own setting (runtime 158). The trait still takes no method name.
@@ -130,7 +130,7 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 * `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`, `live/functions.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
 * `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, the list of profiles, removed ones (also after a crash in between), a project's choice, what a clear left, and source scans (one guard proof, one environment, the commands that make a click).
 * `apps/desktop/src/lib/browser/*.test.ts` (W4-08b, BR-1, BP-1): no page before a click, answers, whose sign-ins a new tab uses, nothing sent before an engine is picked, storage, C5.
-* Real-app checks in docs/reports/w4-08a.md, w4-08b.md, br-1.md, bp-1.md and br-2.md. R1-R8 of S8 before W5-01.
+* Real-app checks in docs/reports/w4-08a.md, w4-08b.md, br-1.md, bp-1.md, br-2.md and br-3.md. R1-R8 of S8 before W5-01.
 
 ## Pros and Cons of the Options
 

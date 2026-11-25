@@ -1,0 +1,73 @@
+<script lang="ts">
+  // The terminal panel's place under the centre (shell.md 2.8; SH-4 draws the panel itself): sized
+  // at its top edge, hidden at every start. It is mounted when it is first shown and keeps its state
+  // while it is hidden. Opening it focuses its shell; hiding it gives the focus back.
+  import { ResizeHandle } from '$lib/components/ui';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
+  import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
+  import { cn } from '$lib/utils';
+  import TerminalPanel from '../terminal/TerminalPanel.svelte';
+
+  /** `centre`: the height the panel shares with the tab, px. */
+  let { centre }: { centre: number } = $props();
+  const t = i18n.t;
+
+  let section: HTMLElement | undefined = $state();
+  let shown = $derived(clampTerminal(layout.terminalHeight, centre));
+  let max = $derived(Math.max(TERMINAL_HEIGHT.min, Math.floor(centre * TERMINAL_SHARE)));
+  let mounted = $state(false);
+  /** What had the focus before the panel was opened. */
+  let before: HTMLElement | null = null;
+
+  $effect.pre(() => {
+    if (!layout.terminalOpen) return;
+    const now = document.activeElement;
+    if (now instanceof HTMLElement && now !== document.body && !section?.contains(now)) before = now;
+    mounted = true;
+  });
+
+  // Hidden, its shells run on; the keyboard goes back to where it was, else to the composer.
+  $effect(() => {
+    if (layout.terminalOpen) return;
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || !section?.contains(focused)) return;
+    focused.blur();
+    const back = before?.isConnected && !before.closest('[inert]') ? before : null;
+    const composer = document.querySelector<HTMLElement>(
+      '[data-tab-view]:not([inert]) [data-composer] textarea',
+    );
+    (back ?? composer)?.focus({ preventScroll: true });
+  });
+</script>
+
+{#if mounted}
+  <section
+    bind:this={section}
+    aria-label={t('shell.window.terminal')}
+    class={cn(
+      'relative flex shrink-0 flex-col border-t border-line surface-side',
+      !layout.terminalOpen && 'hidden',
+    )}
+    style:height="{shown}px"
+    data-measure="terminal"
+    data-terminal-place
+    data-own-esc
+  >
+    <ResizeHandle
+      axis="y"
+      reverse
+      class="absolute inset-x-0 -top-[3px]"
+      label={t('shell.window.terminalSize')}
+      value={shown}
+      min={TERMINAL_HEIGHT.min}
+      {max}
+      default={TERMINAL_HEIGHT.default}
+      onchange={(height) => layout.setTerminalHeight(height, false)}
+      onend={(height) => layout.setTerminalHeight(height)}
+    />
+    <div class="min-h-0 flex-1">
+      <TerminalPanel visible={layout.terminalOpen} />
+    </div>
+  </section>
+{/if}

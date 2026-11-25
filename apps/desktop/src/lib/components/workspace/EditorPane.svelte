@@ -1,8 +1,8 @@
 <script lang="ts">
   // A file tab's editor (W3-14), in the lazily loaded editor chunk: the toolbar (the path,
   // the "edited by" mark, read-only and dirty state), the banners, and the editor or Compare.
-  // Its footer items (line and column, encoding, line breaks, ...) show in the window's
-  // status bar while the tab is active (W3-11, `activeEditor`). The buffer lives in the
+  // Its footer (line and column, encoding, line breaks, the language server) stands under it until
+  // the Files area has its own places for these (FE-1). The buffer lives in the
   // open-files store, so hiding the tab (the strip unmounts it) keeps the text, the undo
   // history and the scroll position.
   //
@@ -20,7 +20,6 @@
   import { modalOpen } from '$lib/keys/modal';
   import { CHAT_TAB } from '$lib/layout/strip';
   import { app, keymap, layout, notices, sessions, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { loadDoc } from '$lib/workspace/editor/buffer';
@@ -28,15 +27,17 @@
   import { REVIEW_EVENT, type ReviewAction, type ReviewMark, setReview } from '$lib/workspace/editor/review';
   import { files, review, reviewChatsOf } from '$lib/workspace/files';
   import { openReview, openTarget } from '$lib/workspace/open';
+  import HeaderBar from '../shell/HeaderBar.svelte';
   import type { TabViewProps } from '../shell/registry';
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import CodeActionMenu from './lsp/CodeActionMenu.svelte';
+  import EditorFooter from './EditorFooter.svelte';
   import EditPreviewDialog from './lsp/EditPreviewDialog.svelte';
   import LspCard from './lsp/LspCard.svelte';
+  import LspStatus from './lsp/LspStatus.svelte';
   import OutputDialog from './lsp/OutputDialog.svelte';
-  import { activeEditor } from '$lib/workspace/editor/active.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -153,14 +154,6 @@
     });
   });
 
-  // The status bar shows this file's footer items while the tab is on screen (W3-11).
-  $effect(() => {
-    const d = doc;
-    const b = buffer;
-    if (!visible || !d || !b) return;
-    return activeEditor.show({ doc: d, buffer: b, reopen: (encoding) => void reopen(encoding) });
-  });
-
   /** The line a link asked for (or the Edit's text), once per request. */
   let revealed = '';
   function reveal(): void {
@@ -248,65 +241,67 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full min-h-0 flex-col surface-ground" data-file-view data-editor-pane bind:this={pane}>
-  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-4 text-caption text-faint">
-    {#each crumbs as crumb, i (i)}
-      {#if i > 0}<span aria-hidden="true">›</span>{/if}
-      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted')}>{crumb}</span>
-    {/each}
-    <span class="ml-auto flex shrink-0 items-center gap-2">
-      {#if edited}
-        <span
-          class="flex max-w-[360px] min-w-0 items-center gap-1 text-caption text-muted"
-          title={t('editor.editedBy', { chat: edited.title })}
-          data-edited-by
-        >
-          <Bot class="size-3 shrink-0" />
-          <span class="truncate">{t('editor.editedByAgo', { chat: edited.title, ago: ago(edited.at) })}</span>
-        </span>
-      {/if}
-      {#if target && buffer}
-        {#if selected}
+  <HeaderBar pad={18}>
+    <span class="min-w-0 truncate font-semibold">{crumbs.at(-1)}</span>
+    <span class="min-w-0 shrink-[999] truncate text-muted">{crumbs.slice(0, -1).join('/')}</span>
+    {#snippet end()}
+      <span class="flex min-w-0 shrink items-center gap-2 text-caption text-faint">
+        {#if edited}
+          <span
+            class="flex max-w-[360px] min-w-0 items-center gap-1 text-caption text-muted"
+            title={t('editor.editedBy', { chat: edited.title })}
+            data-edited-by
+          >
+            <Bot class="size-3 shrink-0" />
+            <span class="truncate">
+              {t('editor.editedByAgo', { chat: edited.title, ago: ago(edited.at) })}
+            </span>
+          </span>
+        {/if}
+        {#if target && buffer}
+          {#if selected}
+            <button
+              type="button"
+              class="h-5 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
+              title={t('review.editWith.title')}
+              data-edit-with-claude
+              onclick={editWithClaude}
+            >
+              {t('review.editWith')}
+            </button>
+          {/if}
           <button
             type="button"
             class="h-5 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
-            title={t('review.editWith.title')}
-            data-edit-with-claude
-            onclick={editWithClaude}
+            title={t('review.addToChat.title')}
+            data-add-to-chat
+            onclick={addToChat}
           >
-            {t('review.editWith')}
+            {t('review.addToChat')}
           </button>
         {/if}
-        <button
-          type="button"
-          class="h-5 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
-          title={t('review.addToChat.title')}
-          data-add-to-chat
-          onclick={addToChat}
-        >
-          {t('review.addToChat')}
-        </button>
-      {/if}
-      {#if pending.length > 0}
-        <button
-          type="button"
-          class="h-5 rounded-xs border border-line-strong px-1.5 text-caption text-fg hover:bg-hover"
-          title={t('review.openFile')}
-          data-review-open={pending.length}
-          onclick={openTheReview}
-        >
-          {t('review.open', { count: pending.length })}
-        </button>
-      {/if}
-      {#if doc?.saving}
-        <span class="text-caption">{t('editor.saving')}</span>
-      {:else if doc?.isDirty && doc.blocker() === 'agent'}
-        <span class="text-caption" data-autosave-waiting>{t('editor.waitingAgent')}</span>
-      {/if}
-      {#if readOnly}
-        <span class="rounded-xs px-1.5 text-caption ring-1 ring-line">{t('editor.readOnly')}</span>
-      {/if}
-    </span>
-  </div>
+        {#if pending.length > 0}
+          <button
+            type="button"
+            class="h-5 rounded-xs border border-line-strong px-1.5 text-caption text-fg hover:bg-hover"
+            title={t('review.openFile')}
+            data-review-open={pending.length}
+            onclick={openTheReview}
+          >
+            {t('review.open', { count: pending.length })}
+          </button>
+        {/if}
+        {#if doc?.saving}
+          <span class="text-caption">{t('editor.saving')}</span>
+        {:else if doc?.isDirty && doc.blocker() === 'agent'}
+          <span class="text-caption" data-autosave-waiting>{t('editor.waitingAgent')}</span>
+        {/if}
+        {#if readOnly}
+          <span class="rounded-xs px-1.5 text-caption ring-1 ring-line">{t('editor.readOnly')}</span>
+        {/if}
+      </span>
+    {/snippet}
+  </HeaderBar>
 
   {#if !doc || doc.status === 'loading'}
     <p class="p-6 text-base text-faint">{t('editor.loading')}</p>
@@ -360,6 +355,13 @@
           <CodeEditor {buffer} focus={visible} onattach={reveal} />
         {/key}
       {/if}
+    </div>
+    <div
+      class="flex h-7 shrink-0 items-center justify-end gap-1 overflow-hidden border-t border-line px-3 text-caption text-muted"
+      data-editor-bar
+    >
+      <LspStatus {doc} />
+      <EditorFooter {doc} {buffer} onreopen={(encoding) => void reopen(encoding)} />
     </div>
   {/if}
 </div>

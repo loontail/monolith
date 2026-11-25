@@ -1,366 +1,650 @@
-// Scenes of the browser pane on the dev mocks (docs/design/browser.md). The real engine needs a
-// desktop.
+// Scenes of the browser pane on the dev mocks (docs/design/redesign/browser.md 2.14, 5.5): its part of
+// every browser screen of the reference, and the states the pictures do not draw. The mock page is a box
+// over the app, as the engine's window is: it is frozen under a dialog and has holes for menus. The real
+// engine needs a desktop.
 
-import { mock, openFiles, openSettings, pause, ref } from "./lib.mjs";
+import { mock, openFiles, openSettings, pause, ref } from './lib.mjs';
 
 /** "Manage profiles" from a new tab's chip: the settings have the focus and show the profiles. */
 async function manage(page) {
   await pause(page, 600);
-  await page.keyboard.press("Control+Shift+KeyB");
+  await page.keyboard.press('Control+Shift+KeyB');
   await pause(page, 600);
-  await page.locator("[data-browser-identity]").first().click();
-  await page.locator("[data-browser-manage]").click();
-  await page.locator("[data-browser-profiles]").waitFor();
+  await page.locator('[data-browser-identity]').first().click();
+  await page.getByRole('menuitem', { name: 'Manage profiles' }).click();
+  await page.locator('[data-browser-profiles]').waitFor();
   await pause(page, 500);
-  if (
-    !(await page.evaluate(() =>
-      document.activeElement?.closest('[role="dialog"]'),
-    ))
-  )
-    throw new Error("the settings do not have the focus");
+  if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))))
+    throw new Error('the settings do not have the focus');
   const seen = await page.evaluate(() => {
-    const list = document
-      .querySelector("[data-browser-profiles]")
-      ?.getBoundingClientRect();
+    const list = document.querySelector('[data-browser-profiles]')?.getBoundingClientRect();
     const view = document
-      .querySelector("[data-browser-profiles]")
-      ?.closest(".overflow-y-auto")
+      .querySelector('[data-browser-profiles]')
+      ?.closest('.overflow-y-auto')
       ?.getBoundingClientRect();
-    return list && view
-      ? Math.min(list.bottom, view.bottom) - Math.max(list.top, view.top)
-      : 0;
+    return list && view ? Math.min(list.bottom, view.bottom) - Math.max(list.top, view.top) : 0;
   });
   // Its first rows at least.
-  if (seen < 100)
-    throw new Error(`the profiles are out of view (${seen} px seen)`);
+  if (seen < 100) throw new Error(`the profiles are out of view (${seen} px seen)`);
 }
 
+// ---- What the pictures measure (browser.md 2.1-2.6) ----
+
+const BAR = {
+  'browser-bar': { h: 46 },
+  'browser-field': { h: 32, radius: 8 },
+  'a button of the bar': {
+    at: '[data-browser-bar] > button:not([data-browser-identity])',
+    w: 30,
+    h: 30,
+    radius: 6,
+  },
+};
+const IDENTITY = { 'browser-identity': { h: 30, radius: 8 } };
+const SITE_BUTTON = {
+  'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 6 },
+};
+const LIST = {
+  'browser-list': { w: 855, radius: 12 },
+  'a row of the list': {
+    at: '[data-browser-list] [data-pick-row]',
+    h: 36,
+    radius: 6,
+  },
+};
+const STRIP = { 'browser-strip': { h: 48 } };
+const SITE = {
+  'browser-site': { w: 330, radius: 12 },
+  'a row of the site': { at: '[data-browser-site-row]', h: 38 },
+};
+const MORE = {
+  'the More menu': {
+    at: '[data-overlay="menu"]:has([data-browser-more])',
+    w: 250,
+    radius: 12,
+  },
+  'a row of More': {
+    at: '[data-browser-more] [role="menuitem"]:not([aria-label])',
+    h: 36,
+    radius: 6,
+  },
+  'the zoom row': {
+    at: '[data-browser-more] [role="menuitem"][aria-label]',
+    h: 38,
+    radius: 6,
+  },
+};
+const PROFILES = {
+  'the identity menu': {
+    at: '[data-overlay="menu"]:has([data-browser-identities])',
+    w: 230,
+    radius: 12,
+  },
+  'a profile': {
+    at: '[data-browser-identities] [role="menuitemradio"]',
+    h: 40,
+    radius: 6,
+  },
+};
+
+// ---- Steps ----
+
+/** The page of the tab on screen has come. */
+const arrived = (page) => page.locator('[data-mock-page]').waitFor({ state: 'visible', timeout: 10_000 });
+/** Whose sign-ins the page uses, by the identity menu. */
+const signInAs = async (page, name) => {
+  await page.locator('[data-browser-identity]').click();
+  await page.getByRole('menuitemradio', { name }).click();
+  await page.locator('[data-browser-identity="profile:b2"]').waitFor();
+  await arrived(page);
+  await pause(page, 300);
+};
+
+// ---- Checks ----
+
+/** A scene that must get there: what it finds wrong fails the run. */
+const checked = (name, mocks, run) =>
+  mock(mocks, async (page, tools) => {
+    try {
+      await run(page, tools);
+    } catch (e) {
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${name}`);
+      console.log(
+        `    ${String(e?.message ?? e)
+          .split('\n')
+          .slice(0, 4)
+          .join('\n    ')}`,
+      );
+    }
+  });
+
+function same(what, is, should) {
+  const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
+  if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
+}
+
+/** What has the focus, by its hook or name. */
+const focused = (page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return 'nothing';
+    if (el.hasAttribute('data-browser-address')) return 'address';
+    if (el.hasAttribute('data-browser-find-text')) return 'find';
+    return el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName;
+  });
+const highlighted = (page) =>
+  page.locator('[data-browser-list] [data-pick-row][aria-selected="true"]').textContent();
+
 export const scenes = {
-  // W4-08b: the browser pane on the dev mocks (the mock page is a box over the app, as the
-  // engine's window is). The real engine needs a desktop: docs/reports/w4-08b.md.
-  "browser-page": mock("demo,open:m1,browser,browser-two", (page) =>
-    pause(page, 1600),
-  ),
-  "browser-start": mock("demo,open:m1", async (page) => {
-    await pause(page, 600);
-    await page.keyboard.press("Control+Shift+KeyB");
-    await pause(page, 900);
-  }),
-  // Words that are no address: nothing is sent before an engine is picked. Over a page the bar
-  // keeps the page's own address (writes browser-search-1-page.png).
-  "browser-search": mock(
-    "demo,open:m1,browser,browser-search",
-    async (page, { shot }) => {
-      await pause(page, 1600);
-      await page.getByRole("tab", { name: "Issue tracker" }).click();
-      await pause(page, 500);
-      await page
-        .locator("[data-browser-address]")
-        .fill("accounts.example.com secure sign-in");
-      await page.keyboard.press("Enter");
-      await pause(page, 500);
-      await shot("browser-search-1-page");
-      await page.getByRole("tab", { name: "New tab" }).click();
-      await pause(page, 500);
+  // ---- The screens of the reference ----
+
+  // A blank tab: the address has the focus, the projects' servers are under it.
+  ...ref('web0', {
+    run: async (page) => {
+      await page.locator('[data-browser-list] [data-pick-row]').first().waitFor();
+      await pause(page, 300);
     },
-  ),
-  // What was typed stays while the profiles are read.
-  "browser-pending": mock("demo,open:m1,browser-slow", async (page) => {
-    await pause(page, 600);
-    await page.keyboard.press("Control+Shift+KeyB");
-    await pause(page, 600);
-    await page.locator("[data-browser-address]").fill("localhost:3000/issues");
-    await page.keyboard.press("Enter");
-    await pause(page, 500);
+    sizes: { ...BAR, ...LIST, ...IDENTITY },
   }),
-  // A site that does not answer: the address stays, and can be copied.
-  "browser-silent": mock("demo,open:m1,browser-silent", async (page) => {
-    await pause(page, 600);
-    await page.keyboard.press("Control+Shift+KeyB");
-    await pause(page, 600);
-    await page
-      .locator("[data-browser-address]")
-      .fill("https://slow.example.org/report");
-    await page.keyboard.press("Enter");
-    await pause(page, 900);
-    await page.locator("[data-browser-menu]").click();
+  // Words: the engines, and nothing sent.
+  ...ref('webq', {
+    run: async (page) => {
+      await page.locator('[data-browser-list] [data-pick-row]').first().waitFor();
+      await page.keyboard.type('svelte runes');
+      await page.getByRole('group', { name: 'Search with' }).waitFor();
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...LIST },
+  }),
+  ...ref('web', {
+    run: arrived,
+    sizes: { ...BAR, ...IDENTITY, ...SITE_BUTTON },
+  }),
+  ...ref('webs', { run: arrived, sizes: BAR }),
+  // What is known of the site: what the page was refused.
+  ...ref('webi', {
+    run: async (page) => {
+      await arrived(page);
+      await signInAs(page, 'Work');
+      await page.locator('[data-browser-blocked]').click();
+      await page.locator('[data-browser-site-popover]').waitFor();
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...SITE, ...SITE_BUTTON },
+  }),
+  // Whose sign-ins.
+  ...ref('webp', {
+    run: async (page) => {
+      await arrived(page);
+      await signInAs(page, 'Work');
+      await page.locator('[data-browser-identity]').click();
+      await page.getByRole('menuitemradio', { name: 'Work', checked: true }).waitFor();
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...PROFILES },
+  }),
+  ...ref('webm', {
+    run: async (page) => {
+      await arrived(page);
+      await page.locator('[data-browser-menu]').click();
+      await page.locator('[data-browser-more]').waitFor();
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...MORE },
+  }),
+  ...ref('weba', {
+    flags: 'browser-ask',
+    run: async (page) => {
+      await page.locator('[data-browser-prompt="feature"]').waitFor();
+      await pause(page, 700);
+    },
+    sizes: { ...BAR, ...STRIP },
+  }),
+  ...ref('webd', {
+    flags: 'browser-save',
+    run: async (page) => {
+      await page.locator('[data-browser-prompt="download"]').waitFor();
+      await pause(page, 700);
+    },
+    sizes: { ...BAR, ...STRIP },
+  }),
+  ...ref('webx', {
+    flags: 'browser-runs',
+    run: async (page) => {
+      await page.locator('[data-download-runs]').waitFor();
+      await pause(page, 700);
+    },
+    sizes: { ...BAR, ...STRIP },
+  }),
+  ...ref('weby', {
+    flags: 'browser-confirm',
+    run: async (page) => {
+      await page.locator('[data-browser-prompt="confirm"]').waitFor();
+      await pause(page, 700);
+    },
+    sizes: { ...BAR, ...STRIP },
+  }),
+  // A file of the project: offline, without whose sign-ins.
+  ...ref('webl', {
+    run: async (page) => {
+      await page.locator('[data-browser-web="offline"]').waitFor();
+      await arrived(page);
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...SITE_BUTTON },
+  }),
+  // What it wants from the web (writes ref-webn-1-on.png: allowed, and what it loads from).
+  ...ref('webn', {
+    run: async (page) => {
+      await page.locator('[data-browser-web="offline"]').waitFor();
+      await arrived(page);
+      await page.locator('[data-browser-web]').click();
+      await page.locator('[data-browser-site-group="wants"]').waitFor();
+      await pause(page, 300);
+    },
+    sizes: { ...BAR, ...SITE },
+  }),
+  ...ref('webe', {
+    run: async (page) => {
+      await page.locator('[data-browser-state="load-refused"]').waitFor();
+      await pause(page, 300);
+    },
+    sizes: BAR,
+  }),
+
+  // ---- What the pictures do not draw ----
+
+  // The file is let onto the web, and the popover says what it loads from.
+  'browser-web-on': mock('ref,open:done,tabs:git=atlas+page=atlas/docs/report.html', async (page) => {
+    await page.locator('[data-browser-web="offline"]').waitFor();
+    await arrived(page);
+    await page.locator('[data-browser-web]').click();
+    await page.locator('[data-browser-allow-web]').click();
+    // The popover stays, and says what the page loads from now.
+    await page.locator('[data-browser-web="web"]').waitFor();
+    await page.locator('[data-browser-site-group="loads"]').waitFor();
+    await arrived(page);
     await pause(page, 300);
   }),
   // Find in page: the strip under the bar, the matches in the page, and the next one. `Next` from
   // the keyboard, then nothing found (writes browser-find-1-found.png).
-  "browser-find": mock("demo,open:m1,browser", async (page, { shot }) => {
-    await pause(page, 1600);
-    await page.keyboard.press("Control+KeyF");
-    await page.locator("[data-browser-find-text]").waitFor();
-    await page.keyboard.type("is");
-    await pause(page, 500);
-    await page.keyboard.press("Enter");
+  'browser-find': checked(
+    'browser-find',
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173',
+    async (page, { shot }) => {
+      await arrived(page);
+      await page.keyboard.press('Control+KeyF');
+      await page.locator('[data-browser-find-text]').waitFor();
+      same('the focus', await focused(page), 'find');
+      await page.keyboard.type('running');
+      await pause(page, 500);
+      await page.keyboard.press('Enter');
+      await pause(page, 400);
+      same('found', await page.locator('[data-browser-find-count]').textContent(), '2 of 2');
+      await shot('browser-find-1-found');
+      await page.keyboard.type(' not there');
+      await pause(page, 500);
+      same('nothing', await page.locator('[data-browser-find-count]').textContent(), 'No results');
+    },
+  ),
+  // The page's own prompt: an answer to type, and OK.
+  'browser-prompt': mock(
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-dialog',
+    async (page) => {
+      await page.locator('[data-browser-prompt="prompt"]').waitFor();
+      await pause(page, 700);
+    },
+  ),
+  // A page asks before it is left.
+  'browser-leave': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-leave', async (page) => {
+    await page.locator('[data-browser-prompt="beforeUnload"]').waitFor();
+    await pause(page, 700);
+  }),
+  // A download is saved, with its hairline; one is done, one failed. Three at most, newest first.
+  'browser-saving': mock(
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-download',
+    async (page) => {
+      await page.locator('[data-browser-download="running"]').waitFor();
+      await pause(page, 500);
+    },
+  ),
+  // The start guard: its reasons, each on a line of its own.
+  'browser-guard': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-guard', async (page) => {
+    await page.locator('[data-browser-state="browserGuard"]').waitFor();
+    await pause(page, 300);
+  }),
+  // A window too narrow for the page beside the chat: the page alone, the button says why.
+  'browser-narrow-split': mock(
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
+    async (page, { resize }) => {
+      await resize(900, 560);
+      await arrived(page);
+      await page.locator('[data-browser-beside="narrow"]').waitFor();
+      await pause(page, 500);
+    },
+  ),
+  // More over a live page: it is a hole, and Larger makes the page grow while the menu stays.
+  'browser-holes': checked(
+    'browser-holes',
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173',
+    async (page, { shot }) => {
+      await arrived(page);
+      await page.locator('[data-browser-menu]').click();
+      await page.locator('[data-browser-more]').waitFor();
+      await pause(page, 300);
+      const clip = () => page.locator('[data-mock-page]').evaluate((el) => el.style.clipPath);
+      if (!(await clip()).startsWith('path(')) throw new Error('the menu is no hole in the page');
+      await shot('browser-holes-1-menu');
+      await page.getByRole('button', { name: 'Larger' }).click();
+      await page.getByRole('button', { name: 'Larger' }).click();
+      await pause(page, 300);
+      same(
+        'the zoom',
+        await page.locator('[data-browser-more] [role="menuitem"][aria-label]').getAttribute('aria-label'),
+        'Zoom 125%',
+      );
+      same('the page', await page.locator('[data-mock-page] > div').evaluate((el) => el.style.zoom), '125%');
+      if (!(await page.locator('[data-browser-more]').isVisible())) throw new Error('the menu closed');
+    },
+  ),
+  // The same without holes: a picture of the page under the menu, with the menu's shadow.
+  'browser-flat': mock('ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-flat', async (page) => {
+    await arrived(page);
+    await page.locator('[data-browser-menu]').click();
+    await page.locator('[data-browser-frozen]').waitFor();
     await pause(page, 400);
-    await shot("browser-find-1-found");
-    await page.keyboard.type(" not there");
-    await pause(page, 500);
   }),
-  // Larger by the keys; the page alone changes.
-  "browser-zoom": mock("demo,open:m1,browser", async (page) => {
-    await pause(page, 1600);
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Control+Equal");
-    await pause(page, 500);
-  }),
-  "browser-ask": mock("demo,open:m1,browser-ask", (page) => pause(page, 1600)),
-  "browser-dialog": mock("demo,open:m1,browser-dialog", (page) =>
-    pause(page, 1600),
-  ),
-  "browser-download": mock("demo,open:m1,browser-download", (page) =>
-    pause(page, 1600),
-  ),
-  "browser-error": mock("demo,open:m1,browser-error", (page) =>
-    pause(page, 1600),
-  ),
-  "browser-guard": mock("demo,open:m1,browser-guard", (page) =>
-    pause(page, 1600),
+  // The address, the menus and a strip by the keyboard alone.
+  'browser-keys': checked(
+    'browser-keys',
+    'ref,open:done,tabs:git=atlas+browser=localhost:5173,browser-ask',
+    async (page) => {
+      await arrived(page);
+      // Ctrl+L: the address, selected; words show the engines, Enter highlights the first, Down the next.
+      await page.keyboard.press('Control+KeyL');
+      same('the focus', await focused(page), 'address');
+      await page.keyboard.type('svelte runes');
+      await page.getByRole('group', { name: 'Search with' }).waitFor();
+      await page.keyboard.press('Enter');
+      same('after Enter', (await highlighted(page))?.trim(), 'DuckDuckGo');
+      await page.keyboard.press('ArrowDown');
+      same('after Down', (await highlighted(page))?.trim(), 'Google');
+      // Esc closes the list, the next one puts the address back.
+      await page.keyboard.press('Escape');
+      await page.locator('[data-browser-list]').waitFor({ state: 'detached' });
+      same('still typed', await page.locator('[data-browser-address]').inputValue(), 'svelte runes');
+      await page.keyboard.press('Escape');
+      same(
+        'back',
+        await page.locator('[data-browser-address]').inputValue(),
+        'http://localhost:5173/sessions',
+      );
+      // More: Enter opens it, Down to the zoom, Right makes it larger, Esc closes it.
+      await page.locator('[data-browser-menu]').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('[data-browser-more]').waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowRight');
+      await pause(page, 200);
+      same('the zoom', await page.locator('[data-mock-page] > div').evaluate((el) => el.style.zoom), '110%');
+      await page.keyboard.press('Escape');
+      same('back on More', await focused(page), 'More');
+      // The strip: Tab reaches its buttons; Allow takes the keys once it settled.
+      await page.locator('[data-browser-more]').waitFor({ state: 'detached' });
+      await pause(page, 200);
+      await page.locator('[data-browser-prompt="feature"] [data-answer="refuse"]').focus();
+      same('on Block', await focused(page), 'Block');
+      await page.keyboard.press('Tab');
+      await pause(page, 600);
+      same('the focus', await focused(page), 'Allow');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-browser-prompt]').waitFor({ state: 'detached' });
+    },
   ),
 
-  // An HTML file: offline with the popover open (the page is frozen under it).
-  "browser-file": mock("demo,open:m1,browser-file", async (page) => {
+  // ---- The pane's states and ways ----
+
+  // A page in a tab of its own, and a second as a profile.
+  'browser-page': mock('demo,open:m1,browser,browser-two', (page) => pause(page, 1600)),
+  'browser-start': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 900);
+  }),
+  // Words over a page: the bar holds them with the engines under it (writes browser-search-1-page.png).
+  'browser-search': mock('demo,open:m1,browser,browser-search', async (page, { shot }) => {
     await pause(page, 1600);
-    await page.locator("[data-browser-web]").click();
+    await page.getByRole('tab', { name: 'Issue tracker' }).click();
+    await pause(page, 500);
+    await page.locator('[data-browser-address]').fill('accounts.example.com secure sign-in');
+    await page.keyboard.press('Enter');
+    await pause(page, 500);
+    await shot('browser-search-1-page');
+    await page.getByRole('tab', { name: 'New tab' }).click();
     await pause(page, 500);
   }),
-  "browser-web": mock("demo,open:m1,browser-web", async (page) => {
-    await pause(page, 2200);
-    await page.locator("[data-browser-web]").click();
+  // What was typed stays while the profiles are read.
+  'browser-pending': mock('demo,open:m1,browser-slow', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('localhost:3000/issues');
+    await page.keyboard.press('Enter');
     await pause(page, 500);
   }),
-  // Whose sign-ins: the profiles, Work (its project's) the one of the page.
-  ...ref("webp", {
-    run: async (page) => {
-      await page.locator('[data-browser-identity="profile:b2"]').click();
-      await page
-        .locator('[data-browser-pick="profile:b2"][data-state="checked"]')
-        .waitFor();
-    },
+  // A site that does not answer: the address stays, and can be copied.
+  'browser-silent': mock('demo,open:m1,browser-silent', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('https://slow.example.org/report');
+    await page.keyboard.press('Enter');
+    await pause(page, 900);
+    await page.locator('[data-browser-menu]').click();
+    await pause(page, 300);
   }),
-  "browser-identity": mock("demo,open:m1,browser", async (page) => {
+  // Larger by the keys; the page alone changes.
+  'browser-zoom': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
-    await page.locator("[data-browser-identity]").first().click();
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Control+Equal');
+    await pause(page, 500);
+  }),
+  'browser-error': mock('demo,open:m1,browser-error', (page) => pause(page, 1600)),
+  // An address of an AI vendor, typed over a page: a note, with the system browser.
+  'browser-vendor': mock('demo,open:m1,browser', async (page) => {
+    await arrived(page);
+    await page.locator('[data-browser-address]').fill('claude.ai');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-browser-note="blockedVendor"]').waitFor();
+    await pause(page, 300);
+  }),
+  // The browser did not answer.
+  'browser-unread': mock('demo,open:m1,browser-unread', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await page.locator('[data-browser-state="unread"]').waitFor({ timeout: 15_000 });
+    await pause(page, 300);
+  }),
+  // The profiles are not known: Private is all there is to pick.
+  'browser-private': mock('demo,open:m1,browser,browser-none', async (page) => {
+    await pause(page, 1600);
+    await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
   // "Manage profiles", also from a new tab, whose address does not take the focus then; the
   // settings open at the profiles, also in the smallest window.
-  "browser-manage": mock("demo,open:m1", async (page) => manage(page)),
-  "browser-manage-narrow": mock("demo,open:m1", async (page, { resize }) => {
+  'browser-manage': mock('demo,open:m1', async (page) => manage(page)),
+  'browser-manage-narrow': mock('demo,open:m1', async (page, { resize }) => {
     await resize(900, 560);
     await manage(page);
   }),
   // A profile with a page open goes: its tab closes, and the focus is on the next row (writes
   // browser-remove-1-question.png).
-  "browser-remove": mock(
-    "demo,open:m1,browser,browser-two",
-    async (page, { shot }) => {
-      await pause(page, 1600);
-      await page.getByRole("tab", { name: /Conpty notes/u }).waitFor();
-      await openSettings(page, "Browser");
-      await pause(page, 600);
-      await page.locator("[data-browser-profiles]").scrollIntoViewIfNeeded();
-      await page.locator('[data-profile-menu="b2"]').click();
-      await page.locator("[data-profile-remove]").click();
-      await pause(page, 400);
-      await shot("browser-remove-1-question");
-      await page.locator('[data-browser-confirm="remove"]').click();
-      await pause(page, 700);
-      const focused = await page.evaluate(() =>
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement.dataset.profileMenu
-          : null,
-      );
-      if (focused !== "b3")
-        throw new Error(`the focus is on ${focused ?? "nothing of the list"}`);
-      await page.keyboard.press("Escape");
-      await pause(page, 500);
-      if ((await page.getByRole("tab", { name: /Conpty notes/u }).count()) > 0)
-        throw new Error("its page stayed");
-    },
-  ),
-  // A name of 40 letters in one word: the question breaks it and keeps its buttons in its box.
-  "browser-profiles-long": mock("demo,open:m1", async (page, { resize }) => {
-    await resize(900, 560);
-    await openSettings(page, "Browser");
+  'browser-remove': mock('demo,open:m1,browser,browser-two', async (page, { shot }) => {
+    await pause(page, 1600);
+    await page.getByRole('tab', { name: /Conpty notes/u }).waitFor();
+    await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator("[data-profile-add]").scrollIntoViewIfNeeded();
-    await page.locator("[data-profile-add]").click();
-    await page.keyboard.type("W".repeat(40));
-    await page.keyboard.press("Enter");
+    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-menu="b2"]').click();
+    await page.locator('[data-profile-remove]').click();
+    await pause(page, 400);
+    await shot('browser-remove-1-question');
+    await page.locator('[data-browser-confirm="remove"]').click();
+    await pause(page, 700);
+    const focused = await page.evaluate(() =>
+      document.activeElement instanceof HTMLElement ? document.activeElement.dataset.profileMenu : null,
+    );
+    if (focused !== 'b3') throw new Error(`the focus is on ${focused ?? 'nothing of the list'}`);
+    await page.keyboard.press('Escape');
+    await pause(page, 500);
+    if ((await page.getByRole('tab', { name: /Conpty notes/u }).count()) > 0)
+      throw new Error('its page stayed');
+  }),
+  // A name of 40 letters in one word: the question breaks it and keeps its buttons in its box.
+  'browser-profiles-long': mock('demo,open:m1', async (page, { resize }) => {
+    await resize(900, 560);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-profile-add]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-add]').click();
+    await page.keyboard.type('W'.repeat(40));
+    await page.keyboard.press('Enter');
     await pause(page, 400);
     await page.locator('[data-profile-menu^="new"]').click();
-    await page.locator("[data-profile-remove]").click();
+    await page.locator('[data-profile-remove]').click();
     await pause(page, 400);
     const dialog = await page.locator('[role="alertdialog"]').boundingBox();
-    for (const button of await page
-      .locator('[role="alertdialog"] button')
-      .all()) {
+    for (const button of await page.locator('[role="alertdialog"] button').all()) {
       const box = await button.boundingBox();
-      if (
-        !dialog ||
-        !box ||
-        box.x < dialog.x ||
-        box.x + box.width > dialog.x + dialog.width
-      )
-        throw new Error("a button stands outside the question");
+      if (!dialog || !box || box.x < dialog.x || box.x + box.width > dialog.x + dialog.width)
+        throw new Error('a button stands outside the question');
     }
   }),
-  // The profiles are not known: Private is all there is to pick.
-  "browser-private": mock("demo,open:m1,browser,browser-none", async (page) => {
+  'browser-link': mock('demo,open:m1,browser', async (page) => {
     await pause(page, 1600);
-    await page.locator("[data-browser-identity]").first().click();
-    await pause(page, 500);
-  }),
-  "browser-link": mock("demo,open:m1,browser", async (page) => {
-    await pause(page, 1600);
-    await page.locator("[data-browser-menu]").click();
+    await page.locator('[data-browser-menu]').click();
     await pause(page, 300);
-    await page
-      .getByRole("menuitem", { name: "Open in system browser…" })
-      .click();
+    await page.getByRole('menuitem', { name: 'Open in system browser' }).click();
     await pause(page, 600);
   }),
-  "browser-settings": mock("demo,open:m1,browser-stale", async (page) => {
+  'browser-settings': mock('demo,open:m1,browser-stale', async (page) => {
     await pause(page, 600);
-    await openSettings(page, "Browser");
+    await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator("[data-browser-sites]").scrollIntoViewIfNeeded();
+    await page.locator('[data-browser-sites]').scrollIntoViewIfNeeded();
     await pause(page, 400);
   }),
   // The browser profiles: a row with its menu, a row that is edited, and one that is made with a name
   // another has (writes browser-profiles-1-menu.png, -2-edit.png).
-  "browser-profiles": mock("demo,open:m1", async (page, { shot }) => {
+  'browser-profiles': mock('demo,open:m1', async (page, { shot }) => {
     await pause(page, 600);
-    await openSettings(page, "Browser");
+    await openSettings(page, 'Browser');
     await pause(page, 600);
-    const list = page.locator("[data-browser-profiles]");
+    const list = page.locator('[data-browser-profiles]');
     await list.scrollIntoViewIfNeeded();
     await page.locator('[data-profile-row="b2"]').hover();
     await page.locator('[data-profile-menu="b2"]').click();
     await pause(page, 400);
-    await shot("browser-profiles-1-menu");
-    await page.locator("[data-profile-edit]").click();
+    await shot('browser-profiles-1-menu');
+    await page.locator('[data-profile-edit]').click();
     await pause(page, 400);
-    await shot("browser-profiles-2-edit");
-    await page.keyboard.press("Escape");
+    await shot('browser-profiles-2-edit');
+    await page.keyboard.press('Escape');
     await pause(page, 300);
     // Escape closed the form alone.
-    if (!(await list.isVisible())) throw new Error("the settings closed");
-    if (await page.locator("[data-profile-form]").isVisible())
-      throw new Error("the form stayed");
-    await page.locator("[data-profile-add]").click();
-    await page.keyboard.type("work");
-    await page.keyboard.press("Enter");
-    await page.getByText("Another profile has this name.").waitFor();
+    if (!(await list.isVisible())) throw new Error('the settings closed');
+    if (await page.locator('[data-profile-form]').isVisible()) throw new Error('the form stayed');
+    await page.locator('[data-profile-add]').click();
+    await page.keyboard.type('work');
+    await page.keyboard.press('Enter');
+    await page.getByText('Another profile has this name.').waitFor();
     await pause(page, 300);
   }),
   // A row that is dragged, then moved with the arrows (browser-profiles-order-1-drag.png); the
   // identity menu has the same order.
-  "browser-profiles-order": mock(
-    "demo,open:m1,browser",
-    async (page, { shot }) => {
-      await pause(page, 1600);
-      await openSettings(page, "Browser");
-      await pause(page, 600);
-      const order = () =>
-        page
-          .locator("[data-profile-row]")
-          .evaluateAll((rows) => rows.map((r) => r.dataset.profileRow).join());
-      const handle = page.locator('[data-profile-handle="b1"]');
-      await page.locator("[data-browser-profiles]").scrollIntoViewIfNeeded();
-      await page.locator('[data-profile-row="b1"]').hover();
-      const from = await handle.boundingBox();
-      const to = await page.locator('[data-profile-row="b3"]').boundingBox();
-      if (!from || !to) throw new Error("no handle");
-      await page.mouse.move(from.x + 8, from.y + 12);
-      await page.mouse.down();
-      await page.mouse.move(from.x + 8, to.y + to.height - 4, { steps: 12 });
-      await pause(page, 200);
-      await shot("browser-profiles-order-1-drag");
-      await page.mouse.up();
-      await pause(page, 300);
-      if ((await order()) !== "b2,b3,b1")
-        throw new Error(`dragged: ${await order()}`);
-      await handle.focus();
-      await page.keyboard.press("ArrowUp");
-      await pause(page, 300);
-      if ((await order()) !== "b2,b1,b3")
-        throw new Error(`moved: ${await order()}`);
-      if (!(await handle.evaluate((el) => el === document.activeElement)))
-        throw new Error("the handle lost the focus");
-      await page.keyboard.press("Escape");
-      await pause(page, 400);
-      await page.locator("[data-browser-identity]").first().click();
-      await pause(page, 500);
-    },
-  ),
+  'browser-profiles-order': mock('demo,open:m1,browser', async (page, { shot }) => {
+    await pause(page, 1600);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    const order = () =>
+      page.locator('[data-profile-row]').evaluateAll((rows) => rows.map((r) => r.dataset.profileRow).join());
+    const handle = page.locator('[data-profile-handle="b1"]');
+    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-row="b1"]').hover();
+    const from = await handle.boundingBox();
+    const to = await page.locator('[data-profile-row="b3"]').boundingBox();
+    if (!from || !to) throw new Error('no handle');
+    await page.mouse.move(from.x + 8, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 8, to.y + to.height - 4, { steps: 12 });
+    await pause(page, 200);
+    await shot('browser-profiles-order-1-drag');
+    await page.mouse.up();
+    await pause(page, 300);
+    if ((await order()) !== 'b2,b3,b1') throw new Error(`dragged: ${await order()}`);
+    await handle.focus();
+    await page.keyboard.press('ArrowUp');
+    await pause(page, 300);
+    if ((await order()) !== 'b2,b1,b3') throw new Error(`moved: ${await order()}`);
+    if (!(await handle.evaluate((el) => el === document.activeElement)))
+      throw new Error('the handle lost the focus');
+    await page.keyboard.press('Escape');
+    await pause(page, 400);
+    await page.locator('[data-browser-identity]').first().click();
+    await pause(page, 500);
+  }),
   // The first profile alone: it stays, and has nothing to be moved among.
-  "browser-profiles-first": mock("demo,open:m1,browser-first", async (page) => {
+  'browser-profiles-first': mock('demo,open:m1,browser-first', async (page) => {
     await pause(page, 600);
-    await openSettings(page, "Browser");
+    await openSettings(page, 'Browser');
     await pause(page, 600);
-    await page.locator("[data-browser-profiles]").scrollIntoViewIfNeeded();
-    await page.locator("[data-profile-menu]").click();
+    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
+    await page.locator('[data-profile-menu]').click();
     await pause(page, 400);
   }),
   // Without the database they are not known.
-  "browser-profiles-unknown": mock(
-    "demo,open:m1,browser-none",
-    async (page) => {
-      await pause(page, 600);
-      await openSettings(page, "Browser");
-      await pause(page, 600);
-      await page.locator("[data-browser-profiles]").scrollIntoViewIfNeeded();
-      await pause(page, 300);
-    },
-  ),
+  'browser-profiles-unknown': mock('demo,open:m1,browser-none', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Browser');
+    await pause(page, 600);
+    await page.locator('[data-browser-profiles]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
   // The questions before a profile is removed and before its data is cleared, and the row while its
   // data goes (writes browser-clear-1-remove.png, -2-question.png).
-  "browser-clear": mock("demo,open:m1,browser-slow", async (page, { shot }) => {
+  'browser-clear': mock('demo,open:m1,browser-slow', async (page, { shot }) => {
     await pause(page, 600);
-    await openSettings(page, "Browser");
+    await openSettings(page, 'Browser');
     await pause(page, 5200);
     await page.locator('[data-profile-menu="b2"]').click();
-    await page.locator("[data-profile-remove]").click();
+    await page.locator('[data-profile-remove]').click();
     await pause(page, 400);
-    await shot("browser-clear-1-remove");
-    await page.keyboard.press("Escape");
+    await shot('browser-clear-1-remove');
+    await page.keyboard.press('Escape');
     await pause(page, 300);
     await page.locator('[data-profile-menu="b2"]').click();
-    await page.locator("[data-profile-clear]").click();
+    await page.locator('[data-profile-clear]').click();
     await pause(page, 400);
-    await shot("browser-clear-2-question");
+    await shot('browser-clear-2-question');
     await page.locator('[data-browser-confirm="clear"]').click();
     await pause(page, 500);
   }),
 
   // Writes browser-file-entry-1-tree.png; the screenshot is the preview tab's own button.
-  "browser-file-entry": mock("demo,open:m1", async (page, { shot }) => {
+  'browser-file-entry': mock('demo,open:m1', async (page, { shot }) => {
     await pause(page, 600);
     await openFiles(page);
-    for (const dir of ["docs", "docs/previews"]) {
+    for (const dir of ['docs', 'docs/previews']) {
       await page.locator(`[data-file-row="${dir}"]`).click();
       await pause(page, 300);
     }
-    await page
-      .locator('[data-file-row="docs/previews/page.html"]')
-      .click({ button: "right" });
+    await page.locator('[data-file-row="docs/previews/page.html"]').click({ button: 'right' });
     await pause(page, 500);
-    await shot("browser-file-entry-1-tree");
-    await page.keyboard.press("Escape");
+    await shot('browser-file-entry-1-tree');
+    await page.keyboard.press('Escape');
     await page.locator('[data-file-row="docs/previews/page.html"]').click();
     await pause(page, 900);
   }),
-
-  // 900 × 560: the context panel floats and the pane makes room for it.
-  "browser-narrow": mock(
-    "demo,open:m1,browser,panel:changes",
-    async (page, { resize }) => {
-      await resize(900, 560);
-      await pause(page, 1800);
-    },
-  ),
 };

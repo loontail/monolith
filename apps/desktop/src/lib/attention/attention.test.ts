@@ -286,7 +286,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     );
     await Promise.resolve();
     expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'finished']);
-    expect(w.store.activity.backgroundOf('s1').running).toBe(2);
+    expect(w.store.get('s1')?.parts.activity.liveTasks).toHaveLength(2);
   });
 
   it('"finished" waits for every other kind of work', async () => {
@@ -642,11 +642,10 @@ describe('after a reload the chats that still run are attached (W3-01b follow-up
     expect(await w.store.attachRunning(chats, 'c')).toEqual([]);
   });
 
-  it('a background count shows for a chat that was not opened', async () => {
+  it('what runs is known of a chat that was not opened', async () => {
     const w = world();
     await w.store.attachRunning([chat('b', 'p1', { status: { state: 'idle' } })]);
     w.emit('b', taskStarted('b', 'a1'), liveSet('b', ['a1']));
-    expect(w.store.activity.backgroundOf('b').running).toBe(1);
-    expect(w.store.activity.appWide.total.total).toBe(1);
+    expect(w.store.activity.agentsRunning('b')).toBe(1);
   });
 });

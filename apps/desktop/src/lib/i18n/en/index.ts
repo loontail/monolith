@@ -8,7 +8,6 @@
 import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
-import { attention } from './attention';
 import { attachments } from './attachments';
 import { branch } from './branch';
 import { browser } from './browser';
@@ -77,7 +76,6 @@ export const EN_AREAS = {
   previews,
   documents,
   permissions,
-  attention,
   lifetime,
   review,
   git,

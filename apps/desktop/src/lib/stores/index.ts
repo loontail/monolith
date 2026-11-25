@@ -11,6 +11,7 @@ import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
+import { overlays } from '$lib/overlays.svelte';
 import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
@@ -24,6 +25,7 @@ import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
+import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -70,6 +72,14 @@ export function waitingChats(): SessionListItem[] {
 }
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+export const problems = new ProblemsStore(() => ({
+  warnings: app.warnings,
+  runtime: cli.runtime?.warnings ?? [],
+  unreachable: app.unreachable,
+  saveError: settings.saveError?.message ?? null,
+  debugBuild: app.info?.debug === true,
+}));
 /** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
 export const windowOptions = new WindowOptionsStore(runtime, settings);
 /**
@@ -147,11 +157,15 @@ export const browser = new BrowserStore({
         to?.focus();
       });
   },
+  pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
 links.pane = { open: (url) => void browser.open(url) };
 /** Where the pane's window is (the engine's, over the app's own). */
-export const browserPane = new PaneController((tab) => browser.shown(tab));
+export const browserPane = new PaneController({
+  shown: (tab) => browser.shown(tab),
+  cutouts: () => browser.status?.capabilities.cutouts === true,
+});
 /** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
 export const library = new LibraryStore({
   port: libraryPort,

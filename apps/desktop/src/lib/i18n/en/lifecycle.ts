@@ -1,13 +1,13 @@
-// English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15):
-// the chat menu's actions, the sidebar row's hover actions and its Archived section, the
-// Delete and Compact dialogs, the goal chip and the queued bubble's Take back and Send now.
+// English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15): the chat
+// menu's actions, the Delete and Compact dialogs, the goal chip and the queued bubble's Take back
+// and Send now.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.archive': 'Archive',
-  'lifecycle.archiveHint': 'Moves it to Archived in the sidebar.',
+  'lifecycle.archiveHint': 'Hides it from the sidebar; Search finds it.',
   'lifecycle.unarchive': 'Unarchive',
   'lifecycle.unarchiveHint': 'Back under its project.',
   'lifecycle.delete': 'Delete…',
@@ -23,13 +23,6 @@ export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.recap': 'Recap',
   'lifecycle.recapHint': 'A one-line summary of this session.',
   'lifecycle.afterTurn': 'After the current turn ends.',
-  'lifecycle.archived': 'Archived',
-  'lifecycle.archivedHint': 'This chat is archived',
-  'lifecycle.row.actions': 'Actions for {title}',
-  'lifecycle.row.archive': 'Archive {title}',
-  'lifecycle.row.unarchive': 'Unarchive {title}',
-  'lifecycle.section.show': 'Show archived chats',
-  'lifecycle.section.hide': 'Hide archived chats',
   'lifecycle.cancel': 'Cancel',
   'lifecycle.delete.title': 'Delete “{title}”?',
   'lifecycle.delete.untitled': 'this chat',
