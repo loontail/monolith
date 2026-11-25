@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use monolith_adapter_claude::adapter::normalize_cwd;
+pub(crate) use monolith_adapter_claude::settings_edit::Known;
 use monolith_adapter_claude::settings_edit::{Applied, NO_FILE, SettingsError, SettingsFile, SettingsOp};
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::workspace::{RootInfo, RootKind};
@@ -101,16 +102,21 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(run).await.map_err(CommandError::join)?
 }
 
-/// The state of a file an edit is for.
-pub(crate) enum Known<'a> {
-    /// What the page saw; anything else is `settingsChanged`.
-    Etag(&'a str),
-    /// What it is now: the operation says all there is to know.
-    Now,
+/// Whether the file is not there yet, as far as the edit knows (for [`Known::Now`] it is looked at;
+/// the writer looks again under the file's lock).
+async fn is_new(file: &SettingsFile, known: Known<'_>) -> Result<bool, CommandError> {
+    match known {
+        Known::Etag(etag) => Ok(etag == NO_FILE),
+        Known::Now => {
+            let file = file.clone();
+            blocking(move || file.read().map(|t| t.etag == NO_FILE).map_err(refused)).await
+        }
+    }
 }
 
 /// One edit, the user's click: the account is there, its own setup was asked about, the file is the
-/// one that was seen; then the file, Git's exclude line and the trust record.
+/// one that was seen (or, for [`Known::Now`], whatever it is when the edit's turn comes); then the
+/// file, Git's exclude line and the trust record.
 pub(crate) async fn edit(
     rt: &Arc<Runtime>,
     by: &UserAction,
@@ -133,16 +139,13 @@ pub(crate) async fn edit(
     };
     // Its folder must not go meanwhile.
     let _op = if of_account { Some(rt.profile_ops.begin(profile_id, ProfileOp::Library)?) } else { None };
-    let etag = match known {
-        Known::Etag(etag) => etag.to_string(),
-        Known::Now => {
-            let file = target.file.clone();
-            blocking(move || file.read().map(|t| t.etag).map_err(refused)).await?
-        }
-    };
     // A file that comes or goes is part of what the folder is trusted for.
+    let comes = match &target.project {
+        Some(_) if !op.touches_trust() => is_new(&target.file, known).await?,
+        _ => false,
+    };
     let trusted = match &target.project {
-        Some((project, _)) if op.touches_trust() || etag == NO_FILE => {
+        Some((project, _)) if op.touches_trust() || comes => {
             let project = project.clone();
             Some(blocking(move || Ok((inspect_project(&project)?, project))).await?)
         }
@@ -150,7 +153,7 @@ pub(crate) async fn edit(
     };
     let applied = rt
         .adapter
-        .settings_apply(by, &profile, target.file.clone(), &etag, op, own_setup_confirmed)
+        .settings_apply(by, &profile, target.file.clone(), known, op, own_setup_confirmed)
         .await
         .map_err(refused)?;
     if applied.created

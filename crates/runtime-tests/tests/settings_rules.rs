@@ -8,7 +8,7 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use monolith_adapter_claude::settings_edit::{SettingsFile, SettingsOp};
+use monolith_adapter_claude::settings_edit::{Known, SettingsFile, SettingsOp};
 use monolith_adapter_claude::structured::{ChatSession, UserAction};
 use monolith_core::{EventKind, RuleBehavior, SessionHandle};
 
@@ -53,12 +53,12 @@ async fn a_running_chat_follows_a_rule_that_is_removed_and_put_back() {
         let raw = "Bash(echo fake-claude)".to_string();
         let op = SettingsOp::RemoveRule { list: RuleBehavior::Allow, index: 0, raw };
         let by = UserAction::clicked("test");
-        let done = h.adapter.settings_apply(&by, &profile, file.clone(), &etag, op, false).await.unwrap();
+        let done = h.adapter.settings_apply(&by, &profile, file.clone(), Known::Etag(&etag), op, false).await.unwrap();
         assert!(asked(&chat, &mut rec).await, "nothing allows it any more");
         assert_eq!(h.trusted(), trusted, "the folder is not asked about again");
 
         let undo = done.undo.unwrap();
-        h.adapter.settings_apply(&by, &profile, file.clone(), &done.etag, undo, false).await.unwrap();
+        h.adapter.settings_apply(&by, &profile, file.clone(), Known::Now, undo, false).await.unwrap();
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), RULES, "byte for byte");
         assert!(!asked(&chat, &mut rec).await, "the rule allows it again");
         let asked_of_it: Vec<String> = h

@@ -953,11 +953,32 @@ impl std::fmt::Debug for Applied {
     }
 }
 
-/// One operation on one file, if it is still what `etag` says (blocking).
-pub fn apply(file: &SettingsFile, etag: &str, op: &SettingsOp) -> Result<Applied, SettingsError> {
+/// What a change knows of its file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Known<'a> {
+    /// What the page saw (its `etag`); anything else is [`SettingsError::Changed`].
+    Etag(&'a str),
+    /// Whatever it is when the change runs, read under the file's lock: the operation says all there
+    /// is to know (an Undo that puts back what this run took out).
+    Now,
+}
+
+impl Known<'_> {
+    fn owned(self) -> Option<String> {
+        match self {
+            Known::Etag(etag) => Some(etag.to_string()),
+            Known::Now => None,
+        }
+    }
+}
+
+/// One operation on one file, if it is still what `known` says (blocking).
+pub fn apply(file: &SettingsFile, known: Known<'_>, op: &SettingsOp) -> Result<Applied, SettingsError> {
     let held = held::open(&file.folder, file.rel(), MAX_BYTES)?;
     let was = SettingsText::of(held.bytes())?;
-    if was.etag != etag {
+    if let Known::Etag(etag) = known
+        && was.etag != etag
+    {
         return Err(SettingsError::Changed);
     }
     if held.is_read_only() {
@@ -1000,13 +1021,14 @@ impl ClaudeAdapter {
     }
 
     /// A change the user clicked. On the user's own setup (the adopted default login) only once
-    /// they confirmed that. A change of the account's file waits for the account's CLI commands.
+    /// they confirmed that. A change of the account's file waits for the account's CLI commands;
+    /// [`Known::Now`] reads the file once it is this change's turn.
     pub async fn settings_apply(
         self: &Arc<Self>,
         by: &UserAction,
         profile: &Profile,
         file: SettingsFile,
-        etag: &str,
+        known: Known<'_>,
         op: SettingsOp,
         own_setup_confirmed: bool,
     ) -> Result<Applied, SettingsError> {
@@ -1019,9 +1041,13 @@ impl ClaudeAdapter {
         };
         let lock = self.settings_locks.of(&file.path());
         let _one = lock.lock().await;
-        let (kind, etag) = (op.kind(), etag.to_string());
-        let done =
-            tokio::task::spawn_blocking(move || apply(&file, &etag, &op)).await.unwrap_or(Err(SettingsError::Verify));
+        let (kind, etag) = (op.kind(), known.owned());
+        let done = tokio::task::spawn_blocking(move || {
+            let known = etag.as_deref().map_or(Known::Now, Known::Etag);
+            apply(&file, known, &op)
+        })
+        .await
+        .unwrap_or(Err(SettingsError::Verify));
         match &done {
             Ok(_) => tracing::info!(profile = %profile.id, by = by.command(), kind, "a settings file was changed"),
             Err(e) => {

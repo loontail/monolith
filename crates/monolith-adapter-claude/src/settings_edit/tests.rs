@@ -707,12 +707,12 @@ fn a_removal_and_its_undo_leave_the_file_as_it_was() {
         let file = account(&tmp, &text);
         let read = file.read().unwrap();
         assert_eq!(read.text, FILE, "without its BOM");
-        let done = apply(&file, &read.etag, &remove(0, "a")).unwrap();
+        let done = apply(&file, Known::Etag(&read.etag), &remove(0, "a")).unwrap();
         assert!(!done.created);
         let now = std::fs::read_to_string(file.path()).unwrap();
         assert_eq!(now, text.replace("\"a\", ", ""));
         assert_eq!(done.etag, file.read().unwrap().etag);
-        let back = apply(&file, &done.etag, &done.undo.unwrap()).unwrap();
+        let back = apply(&file, Known::Etag(&done.etag), &done.undo.unwrap()).unwrap();
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text, "byte for byte");
         assert_eq!(back.etag, read.etag);
     }
@@ -726,11 +726,25 @@ fn a_file_that_changed_is_not_written() {
     let etag = file.read().unwrap().etag;
     let theirs = FILE.replace("\"b\"", "\"b\", \"c\"");
     std::fs::write(file.path(), &theirs).unwrap();
-    assert_eq!(apply(&file, &etag, &remove(0, "a")).unwrap_err(), SettingsError::Changed);
+    assert_eq!(apply(&file, Known::Etag(&etag), &remove(0, "a")).unwrap_err(), SettingsError::Changed);
     assert_eq!(std::fs::read_to_string(file.path()).unwrap(), theirs);
     std::fs::remove_file(file.path()).unwrap();
-    assert_eq!(apply(&file, &etag, &remove(0, "a")).unwrap_err(), SettingsError::Changed);
+    assert_eq!(apply(&file, Known::Etag(&etag), &remove(0, "a")).unwrap_err(), SettingsError::Changed);
     assert!(!file.path().exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn an_undo_takes_the_file_as_it_is_now() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = account(&tmp, FILE);
+    let theirs = FILE.replace("\"b\"", "\"b\", \"c\"");
+    std::fs::write(file.path(), &theirs).unwrap();
+    let put = SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 1, raw: "x".into(), cut: None };
+    let done = apply(&file, Known::Now, &put).unwrap();
+    assert_eq!(done.was, etag_of(theirs.as_bytes()), "what it was when its turn came");
+    let now: Value = serde_json::from_str(&std::fs::read_to_string(file.path()).unwrap()).unwrap();
+    assert_eq!(now["permissions"]["allow"], serde_json::json!(["a", "x", "b", "c"]));
 }
 
 #[cfg(windows)]
@@ -744,7 +758,7 @@ fn links_read_only_files_and_broken_files_are_refused() {
     perms.set_readonly(true);
     std::fs::set_permissions(file.path(), perms.clone()).unwrap();
     assert_eq!(file.read().unwrap().etag, etag, "it is read");
-    assert_eq!(apply(&file, &etag, &remove(0, "a")).unwrap_err(), SettingsError::ReadOnly);
+    assert_eq!(apply(&file, Known::Etag(&etag), &remove(0, "a")).unwrap_err(), SettingsError::ReadOnly);
     #[allow(clippy::permissions_set_readonly_false)]
     perms.set_readonly(false);
     std::fs::set_permissions(file.path(), perms).unwrap();
@@ -752,7 +766,7 @@ fn links_read_only_files_and_broken_files_are_refused() {
     let second = tmp.path().join("second.json");
     std::fs::hard_link(file.path(), &second).unwrap();
     assert_eq!(file.read().unwrap_err(), SettingsError::Link);
-    assert_eq!(apply(&file, &etag, &remove(0, "a")).unwrap_err(), SettingsError::Link);
+    assert_eq!(apply(&file, Known::Etag(&etag), &remove(0, "a")).unwrap_err(), SettingsError::Link);
     std::fs::remove_file(second).unwrap();
 
     // A project whose .claude is a junction to the account's folder.
@@ -763,7 +777,7 @@ fn links_read_only_files_and_broken_files_are_refused() {
     assert!(made.status.success());
     for file in [SettingsFile::shared(project.path().into()), SettingsFile::local(project.path().into())] {
         assert_eq!(file.read().unwrap_err(), SettingsError::Link);
-        assert_eq!(apply(&file, &etag, &remove(0, "a")).unwrap_err(), SettingsError::Link);
+        assert_eq!(apply(&file, Known::Etag(&etag), &remove(0, "a")).unwrap_err(), SettingsError::Link);
     }
     assert_eq!(std::fs::read_to_string(file.path()).unwrap(), FILE);
 
@@ -776,7 +790,7 @@ fn links_read_only_files_and_broken_files_are_refused() {
         std::fs::write(file.path(), text).unwrap();
         let read = file.read().unwrap();
         assert_eq!(read.parse().unwrap_err(), want, "{text}");
-        assert_eq!(apply(&file, &read.etag, &remove(0, "a")).unwrap_err(), want, "{text}");
+        assert_eq!(apply(&file, Known::Etag(&read.etag), &remove(0, "a")).unwrap_err(), want, "{text}");
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text);
     }
     std::fs::write(file.path(), b"{\n\"a\": \"\xff\"}").unwrap();
@@ -796,12 +810,12 @@ fn a_file_is_a_mebibyte_at_most() {
     let file = account(&tmp, &body(max - fixed));
     let etag = file.read().unwrap().etag;
     let op = SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 0, raw: "a".into(), cut: None };
-    assert_eq!(apply(&file, &etag, &op).unwrap_err(), SettingsError::TooLarge, "it would become too large");
+    assert_eq!(apply(&file, Known::Etag(&etag), &op).unwrap_err(), SettingsError::TooLarge, "it would become too large");
     std::fs::write(file.path(), body(max - fixed + 1)).unwrap();
     assert_eq!(file.read().unwrap_err(), SettingsError::TooLarge);
     std::fs::write(file.path(), body(max - fixed - 3)).unwrap();
     let etag = file.read().unwrap().etag;
-    apply(&file, &etag, &op).unwrap();
+    apply(&file, Known::Etag(&etag), &op).unwrap();
 }
 
 #[cfg(windows)]
@@ -813,20 +827,20 @@ fn a_missing_local_file_is_made_and_an_empty_one_is_an_empty_object() {
     assert_eq!((read.text.as_str(), read.etag.as_str()), ("{}", NO_FILE));
     let off = SettingsOp::SkillOverride { name: "review".into(), off: true };
     let on = SettingsOp::SkillOverride { name: "review".into(), off: false };
-    let nothing = apply(&file, NO_FILE, &on).unwrap();
+    let nothing = apply(&file, Known::Etag(NO_FILE), &on).unwrap();
     assert!(!nothing.created && nothing.undo.is_none() && !file.path().exists(), "nothing to do");
-    let done = apply(&file, NO_FILE, &off).unwrap();
+    let done = apply(&file, Known::Etag(NO_FILE), &off).unwrap();
     assert!(done.created);
     let text = "{\n  \"skillOverrides\": {\n    \"review\": \"off\"\n  }\n}";
     assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text);
-    assert_eq!(apply(&file, NO_FILE, &on).unwrap_err(), SettingsError::Changed);
+    assert_eq!(apply(&file, Known::Etag(NO_FILE), &on).unwrap_err(), SettingsError::Changed);
     std::fs::write(file.path(), " \n").unwrap();
     let etag = file.read().unwrap().etag;
-    apply(&file, &etag, &off).unwrap();
+    apply(&file, Known::Etag(&etag), &off).unwrap();
     assert_eq!(std::fs::read_to_string(file.path()).unwrap(), text);
     let gone = SettingsFile::local(project.path().join("gone"));
     assert_eq!(gone.read().unwrap().etag, NO_FILE);
-    assert_eq!(apply(&gone, NO_FILE, &off).unwrap_err(), SettingsError::NotFound);
+    assert_eq!(apply(&gone, Known::Etag(NO_FILE), &off).unwrap_err(), SettingsError::NotFound);
 }
 
 #[test]
@@ -905,7 +919,7 @@ mod clicks {
         let a = adapter(&tmp);
         let own = profile(&tmp, "default");
         let by = clicked();
-        let run = |ok| a.settings_apply(&by, &own, file.clone(), &etag, remove(0, "a"), ok);
+        let run = |ok| a.settings_apply(&by, &own, file.clone(), Known::Etag(&etag), remove(0, "a"), ok);
         assert_eq!(run(false).await.unwrap_err(), SettingsError::OwnSetup);
         assert_eq!(std::fs::read_to_string(file.path()).unwrap(), FILE);
         assert!(run(true).await.unwrap().undo.is_some());
@@ -913,7 +927,7 @@ mod clicks {
         // Another account is asked nothing.
         std::fs::write(file.path(), FILE).unwrap();
         let other = profile(&tmp, "ab12cd34");
-        a.settings_apply(&clicked(), &other, file.clone(), &etag, remove(0, "a"), false).await.unwrap();
+        a.settings_apply(&clicked(), &other, file.clone(), Known::Etag(&etag), remove(0, "a"), false).await.unwrap();
     }
 
     #[tokio::test]
@@ -924,14 +938,14 @@ mod clicks {
         let a = adapter(&tmp);
         let p = profile(&tmp, "ab12cd34");
         let hold = a.cli_lock(&p.id).await.unwrap();
-        let busy = a.settings_apply(&clicked(), &p, file.clone(), &etag, remove(0, "a"), false).await;
+        let busy = a.settings_apply(&clicked(), &p, file.clone(), Known::Etag(&etag), remove(0, "a"), false).await;
         assert_eq!(busy.unwrap_err(), SettingsError::Busy);
         let project = tempfile::tempdir().unwrap();
         let local = SettingsFile::local(project.path().into());
         let off = SettingsOp::SkillOverride { name: "review".into(), off: true };
-        a.settings_apply(&clicked(), &p, local, NO_FILE, off, false).await.unwrap();
+        a.settings_apply(&clicked(), &p, local, Known::Etag(NO_FILE), off, false).await.unwrap();
         drop(hold);
-        a.settings_apply(&clicked(), &p, file, &etag, remove(0, "a"), false).await.unwrap();
+        a.settings_apply(&clicked(), &p, file, Known::Etag(&etag), remove(0, "a"), false).await.unwrap();
     }
 
     #[tokio::test]
@@ -943,10 +957,32 @@ mod clicks {
         let p = profile(&tmp, "ab12cd34");
         let by = clicked();
         let (one, two) = tokio::join!(
-            a.settings_apply(&by, &p, file.clone(), &etag, remove(0, "a"), false),
-            a.settings_apply(&by, &p, file.clone(), &etag, remove(1, "b"), false),
+            a.settings_apply(&by, &p, file.clone(), Known::Etag(&etag), remove(0, "a"), false),
+            a.settings_apply(&by, &p, file.clone(), Known::Etag(&etag), remove(1, "b"), false),
         );
         let failed = [one.err(), two.err()];
         assert!(failed.contains(&None) && failed.contains(&Some(SettingsError::Changed)), "{failed:?}");
+    }
+
+    /// Review finding: two Undos of one file close together both land; the later one reads the file
+    /// under the lock, after the earlier one wrote it.
+    #[tokio::test]
+    async fn of_two_undos_on_one_file_both_land() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = account(&tmp, FILE);
+        let a = adapter(&tmp);
+        let p = profile(&tmp, "ab12cd34");
+        let by = clicked();
+        let put = |raw: &str| SettingsOp::InsertRule { list: RuleBehavior::Allow, index: 0, raw: raw.into(), cut: None };
+        let (one, two) = tokio::join!(
+            a.settings_apply(&by, &p, file.clone(), Known::Now, put("x"), false),
+            a.settings_apply(&by, &p, file.clone(), Known::Now, put("y"), false),
+        );
+        let (one, two) = (one.unwrap(), two.unwrap());
+        assert!(one.etag == two.was || two.etag == one.was, "one after the other");
+        let now: Value = serde_json::from_str(&std::fs::read_to_string(file.path()).unwrap()).unwrap();
+        let allow = now["permissions"]["allow"].as_array().unwrap().clone();
+        assert_eq!(allow.len(), 4);
+        assert!(allow.contains(&serde_json::json!("x")) && allow.contains(&serde_json::json!("y")));
     }
 }
