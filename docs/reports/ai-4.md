@@ -14,7 +14,7 @@ Branch `task/ai-4`; main was still cf29ba1 at the end (nothing to merge). Spec: 
 | Quit | `quit.rs` (`Busy` per close fact, 3 s without an answer, quiet quit), `app_quit_request`; `lib/quit/`, `QuitDialog`, `files.flushForQuit`/`saveForQuit`; palette "Quit Monolith" |
 | Settings | `window.keepInTray`, `notifications.limitResets`; "finished" off; rows `WindowRows`, `NotifyRows` in General |
 | Capability | `core:default` replaced by the seven sets without tray and menu; ACL test |
-| Removed (grep empty) | `attention_badge`, `notifications.badge`, `attention.cliVersionSeen`, the Notifications section, the "re-verify" note, `RunningSession`, scenes `status-bar-cli`, `settings-notifications` |
+| Removed (grep empty but for the test that refuses the two keys) | `attention_badge`, `notifications.badge`, `attention.cliVersionSeen`, the Notifications section, the "re-verify" note, `RunningSession`, scenes `status-bar-cli`, `settings-notifications` |
 
 ## Acceptance
 
@@ -51,4 +51,4 @@ Branch `task/ai-4`; main was still cf29ba1 at the end (nothing to merge). Spec: 
 ## Follow-ups
 
 - Merge with AI-1: its `sessions.activity.agentsRunning(id)` replaces `agentsIn` in `AppShell` and `attention/model.ts`; AI-1 owns B2.
-- AS-1 draws the rows and the dialog; FE-3: `flushForQuit` and `files.unsafe` leave out texts a draft holds; PC-2 drops `verifiedVersion` from `cli_status`.
+- After DS-1: its codemod over `components/settings/general/`, `QuitDialog.svelte`. AS-1 draws the rows and the dialog; FE-3: `flushForQuit` and `files.unsafe` leave out texts a draft holds; PC-2 drops `verifiedVersion` from `cli_status`.
