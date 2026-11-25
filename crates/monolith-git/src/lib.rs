@@ -76,6 +76,7 @@ mod repo;
 pub mod risky;
 mod run;
 pub mod settings_file;
+pub mod signing;
 pub mod ssh;
 pub mod state;
 pub mod status;
