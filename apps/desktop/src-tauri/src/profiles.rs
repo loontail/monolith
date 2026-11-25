@@ -561,7 +561,7 @@ async fn logout_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<Prof
     let profile = get_profile(rt, &profile_id)?;
     if profile.id.is_default() {
         return Err(CommandError::refused(
-            "defaultLogin",
+            "sharedLogin",
             "the existing login is shared with your terminal and editor; log out there with `claude auth logout`",
         ));
     }
@@ -832,7 +832,7 @@ mod tests {
 
         tauri::async_runtime::block_on(async {
             let err = logout_profile(&rt, default.clone()).await.unwrap_err();
-            assert_eq!(err.code.as_deref(), Some("defaultLogin"));
+            assert_eq!(err.code.as_deref(), Some("sharedLogin"));
             // A running check blocks the removal.
             let check = rt.profile_ops.begin(&default, ProfileOp::Check).unwrap();
             let err = remove_profile(&rt, default.clone()).await.unwrap_err();
