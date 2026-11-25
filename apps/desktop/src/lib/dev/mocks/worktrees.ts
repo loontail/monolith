@@ -197,7 +197,7 @@ export const worktrees: MockArea = {
         await wait(150);
         return ok(plan(world, projectId));
       },
-      create: async (projectId, base, branch) => {
+      create: async (projectId, _repo, { name: branch }, base) => {
         await wait(400);
         if (!world.trusted.has(projectId))
           return fail('trustRequired', 'The project folder is not trusted yet; git would run its hooks.');
