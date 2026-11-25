@@ -330,6 +330,8 @@ export class BrowserStore {
 
   /** Opens an engine tab for `page`. */
   async #claim(page: Page, open: () => Promise<BrowserResult<TabInfo>>): Promise<void> {
+    const as = identityKey(page.identity);
+    const address = page.last;
     page.busy = true;
     page.error = null;
     page.note = null;
@@ -339,6 +341,9 @@ export class BrowserStore {
     const r = await open();
     this.#opening -= 1;
     const now = this.pages.get(page.id);
+    const same = now !== undefined && identityKey(now.identity) === as;
+    // Picked back, or entered again, while it opened: this is its answer.
+    if (same && now.pending === address) now.pending = null;
     if (isError(r)) {
       if (now) {
         now.busy = false;
@@ -347,6 +352,10 @@ export class BrowserStore {
     } else if (!now) {
       // Closed while it opened.
       void this.#end(r.data.id);
+    } else if (!same) {
+      // Another identity was picked while it opened: it opens again as that one.
+      await this.#end(r.data.id);
+      now.busy = false;
     } else {
       now.busy = false;
       now.tab = r.data.id;
@@ -355,7 +364,7 @@ export class BrowserStore {
       void this.refreshIdentities();
     }
     if (this.#opening === 0) this.#unclaimed.clear();
-    // Entered while it opened.
+    // Entered, or picked another identity for, while it opened.
     if (now && !now.target && now.pending !== null) void this.go(now.id, now.pending);
   }
 
@@ -453,18 +462,23 @@ export class BrowserStore {
   }
 
   /**
-   * Another identity for the tab: its page opens again as that one, also one that failed or ended
-   * (the pick is the user's). On a blank tab nothing opens.
+   * Another identity for the tab: its page opens again as that one, also one that failed, ended or
+   * is being opened (the pick is the user's). On a blank tab nothing opens.
    */
   async setIdentity(id: string, identity: Identity): Promise<void> {
     const page = this.pages.get(id);
-    if (!page || page.target || page.busy || identityKey(page.identity) === identityKey(identity)) return;
+    if (!page || page.target || identityKey(page.identity) === identityKey(identity)) return;
     const address = editable(page.info?.url ?? page.last);
     page.identity = identity;
     page.picked = true;
     page.error = null;
     page.ended = null;
     this.#last = identity;
+    if (page.busy) {
+      // When it is open; what was entered meanwhile is where it goes.
+      if (address) page.pending ??= address;
+      return;
+    }
     const tab = page.tab;
     if (address) page.pending = address;
     if (tab !== null) {

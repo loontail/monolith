@@ -8,6 +8,7 @@ import {
   notConnectedBrowser,
   useBrowserPort,
   type BrowserPort,
+  type BrowserResult,
   type BrowserSettings,
 } from './port';
 import { noProfiles, type BrowserProfile } from './profiles.svelte';
@@ -534,6 +535,72 @@ describe('whose sign-ins a new tab uses', () => {
     await Promise.all([third, typed]);
     expect(e.calls.slice(2)).toEqual(['open home other.example']);
     expect(store.page(id)).toMatchObject({ tab: 3, identity: home, pending: null });
+  });
+
+  it('are the last that was picked while the page opens', async () => {
+    const opens: ((answer: BrowserResult<TabInfo>) => void)[] = [];
+    let next = 1;
+    const e = engine({
+      open: (identity, address) => {
+        e.calls.push(`open ${identityKey(identity)} ${address}`);
+        return new Promise((done) => opens.push(done));
+      },
+    });
+    const open = async (identity: Identity, url: string) => {
+      opens.shift()?.({ status: 'ok', data: info(next++, { identity, url }) });
+      await tick();
+    };
+    const { store } = make({ profiles: both, ofProject: 'work' });
+    const id = store.newTab('example.org');
+    await tick();
+    expect(e.calls).toEqual(['open git:work example.org']);
+    await store.setIdentity(id, home);
+    await store.setIdentity(id, incognito);
+    // Nothing opens beside it; the chip shows the pick.
+    expect(e.calls).toHaveLength(1);
+    expect(store.page(id)).toMatchObject({ busy: true, identity: incognito });
+    await open(work, 'https://example.org/');
+    expect(e.calls.slice(1)).toEqual(['close 1', 'open private example.org']);
+    expect(store.page(id)).toMatchObject({ busy: true, tab: null, identity: incognito });
+    // Its own events come late: they are no news of the page.
+    e.emit({ kind: 'tab', tab: info(1, { identity: work }) });
+    e.emit({ kind: 'closed', tab: 1, reason: 'host' });
+    expect(store.page(id)).toMatchObject({ tab: null, ended: null });
+    // Picked away and back, with an address entered meanwhile: one page, which goes there.
+    await store.setIdentity(id, work);
+    await store.go(id, 'other.example');
+    await store.setIdentity(id, incognito);
+    await open(incognito, 'https://example.org/');
+    expect(e.calls.slice(3)).toEqual(['navigate 2 other.example']);
+    expect(store.page(id)).toMatchObject({ busy: false, tab: 2, identity: incognito, ended: null });
+
+    // Away and back alone: the page that opened is the one.
+    const back = store.newTab('docs.example.org', work);
+    await tick();
+    await store.setIdentity(back, home);
+    await store.setIdentity(back, work);
+    const before = e.calls.length;
+    await open(work, 'https://docs.example.org/');
+    expect(e.calls).toHaveLength(before);
+    expect(store.page(back)).toMatchObject({ busy: false, tab: 3, identity: work, pending: null });
+    // It does not open as the first: it is tried as the one that was picked.
+    const failed = store.newTab('docs.example.org', work);
+    await tick();
+    await store.setIdentity(failed, home);
+    const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
+    opens.shift()?.({ status: 'error', error });
+    await tick();
+    expect(e.calls.at(-1)).toBe('open git:home docs.example.org');
+    await open(home, 'https://docs.example.org/');
+    expect(store.page(failed)).toMatchObject({ tab: 4, error: null, identity: home });
+    // Its tab is closed meanwhile: nothing opens as anything.
+    const closed = store.newTab('x.example', work);
+    await tick();
+    const calls = e.calls.length;
+    await store.setIdentity(closed, home);
+    store.removed([{ id: closed, kind: 'browser', title: '' }]);
+    await open(work, 'https://x.example/');
+    expect(e.calls.slice(calls)).toEqual(['close 5']);
   });
 });
 
