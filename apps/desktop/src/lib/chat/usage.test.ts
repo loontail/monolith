@@ -9,15 +9,15 @@ import { en } from '$lib/i18n/en';
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import TurnFooter from '$lib/components/chat/rows/TurnFooter.svelte';
-import AssistantText from '$lib/components/chat/rows/AssistantText.svelte';
+import WorkEnd from '$lib/components/chat/rows/WorkEnd.svelte';
+import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageTab from '$lib/components/chat/panel/UsageTab.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextRing from '$lib/components/usage/ContextRing.svelte';
 import { sessions, settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chatEvent, contextReportOf, type ChatEvent, type RateLimit } from './events';
-import { ChatTimeline, TextItem, TurnItem } from './timeline.svelte';
+import { ChatTimeline, TextItem } from './timeline.svelte';
 import {
   contextFill,
   CONTEXT_WARN,
@@ -358,32 +358,18 @@ describe('the Usage tab breakdown', () => {
   });
 });
 
-describe('turn footer', () => {
-  const item = () =>
-    new TurnItem(
-      'turn:1',
-      900,
-      1,
-      0.31,
-      { input: 100, output: 300, cacheRead: 40, cacheWrite: 0, thinking: 120 },
-      140,
-      'ok',
-    );
-
-  it('shows tokens in, out and thinking; the cost is hidden by default', () => {
-    expect(settings.showCostEstimate).toBe(false);
-    const html = render(TurnFooter, { props: { item: item() } }).body;
-    expect(html).toContain('140 in · 300 out');
-    expect(html).toContain('120 thinking');
-    expect(html).not.toContain('$0.31');
-    expect(html).not.toContain('data-turn-cost');
-  });
-
-  it('shows the cost with its label when the setting is on', () => {
-    settings.showCostEstimate = true;
-    const html = render(TurnFooter, { props: { item: item() } }).body;
-    settings.showCostEstimate = false;
-    expect(html).toContain('$0.31 API estimate');
+describe('the end of a turn’s opened work', () => {
+  it('says how long it took and its tokens; no cost, and no setting for one', () => {
+    const html = render(WorkEnd, {
+      props: { durationMs: 14_200, tokens: 12_400, first: false, last: true },
+    }).body;
+    expect(html).toContain('data-work-end');
+    expect(html).toContain('14s');
+    expect(html).toContain('12k tokens');
+    expect(html).not.toContain('$');
+    expect('showCostEstimate' in settings).toBe(false);
+    const quiet = render(WorkEnd, { props: { durationMs: null, tokens: 0, first: true, last: true } }).body;
+    expect(quiet).not.toContain('tokens');
   });
 });
 
@@ -432,7 +418,7 @@ describe('/context and /usage answers', () => {
     ]);
     const texts = t.items.filter((i): i is TextItem => i instanceof TextItem);
     expect(texts.map((x) => x.report?.kind ?? null)).toEqual(['context', 'usage', null]);
-    const context = render(AssistantText, { props: { item: texts[0] as TextItem } }).body;
+    const context = render(AnswerText, { props: { item: texts[0] as TextItem } }).body;
     expect(context).toContain('data-usage-answer="context"');
     expect(context).toContain('<table');
     expect(context).toContain('Messages');
@@ -441,7 +427,7 @@ describe('/context and /usage answers', () => {
     expect(usage).toContain('Weekly scoped · Fable');
     expect(usage).toContain('91%');
     expect(usage).not.toMatch(/another account|switch|continue in/iu);
-    const plain = render(AssistantText, { props: { item: texts[2] as TextItem } }).body;
+    const plain = render(AnswerText, { props: { item: texts[2] as TextItem } }).body;
     expect(plain).not.toContain('data-usage-answer');
   });
 });

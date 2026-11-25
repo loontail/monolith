@@ -192,6 +192,7 @@
         {...props}
         class={chip}
         aria-label={`${t('model.label')}: ${modelText}`}
+        data-chip="model"
         aria-busy={pending === 'model'}
         data-pending={pending === 'model' ? '' : undefined}
       >

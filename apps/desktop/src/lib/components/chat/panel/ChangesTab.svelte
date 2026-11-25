@@ -1,6 +1,7 @@
 <script lang="ts">
   // The panel's Changes tab (docs/design/chat-structured.md 5): this chat's edits per file,
   // newest first, each with its diffs.
+  import { Button, Pressable } from '$lib/components/ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FileDiff from '@lucide/svelte/icons/file-diff';
   import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
@@ -72,23 +73,22 @@
     </span>
     {#if session}
       {@const id = session.id}
-      <button
-        type="button"
-        class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-hover"
-        title={t('review.openTitle')}
+      <Button
+        variant="quiet"
+        size="sm"
         data-changes-review={waiting}
         onclick={() => openReview(id, t('review.title'))}
       >
         {waiting > 0 ? t('review.open', { count: waiting }) : t('review.title')}
-      </button>
+      </Button>
     {/if}
   </p>
   <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
     {#each files as file (file.path)}
       <li>
-        <button
-          type="button"
-          class="group flex h-9 w-full items-center gap-2 rounded-sm px-2 text-left text-label focus-inset hover:bg-hover"
+        <Pressable
+          inset
+          class="group flex h-9 w-full items-center gap-2 rounded-sm px-2 text-left text-label over:bg-hover"
           aria-expanded={openFile === file.path}
           title={file.path}
           onclick={() => (openFile = openFile === file.path ? null : file.path)}
@@ -109,17 +109,16 @@
             <span class="text-ok">+{file.added}</span>
             <span class="text-error">−{file.removed}</span>
           </span>
-        </button>
+        </Pressable>
         {#if openFile === file.path}
           <div class="flex flex-col gap-2 px-1 pt-1 pb-3">
-            <button
-              type="button"
-              class="ml-1 flex items-center gap-1.5 self-start text-caption text-muted hover:text-fg"
+            <Pressable
+              class="ml-1 flex items-center gap-1.5 self-start text-caption text-muted over:text-fg"
               onclick={() => openDiff(file.path)}
               data-open-diff
             >
               <SquareArrowOutUpRight class="size-3" />{t('layout.diff.open')}
-            </button>
+            </Pressable>
             {#each file.tools as tool (tool.key)}
               {#if tool.diffs}<DiffView
                   diffs={tool.diffs.map((d) => ({ ...d, file: relativePath(d.file, cwd) }))}

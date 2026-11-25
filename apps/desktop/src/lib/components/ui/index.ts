@@ -56,6 +56,7 @@ export { PickControl, type PickOptions } from './pick.svelte';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';
+export { default as Lightbox } from './Lightbox.svelte';
 export { default as Window } from './Window.svelte';
 
 export { default as AddRow } from './AddRow.svelte';

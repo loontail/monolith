@@ -3,16 +3,7 @@ import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, chatStateOf, kindName, storedStatus, type ChatEvent } from './events';
 import { MarkdownStream } from './markdownStream';
-import {
-  ChatTimeline,
-  chatRows,
-  groupSummary,
-  SubagentItem,
-  TextItem,
-  ThinkingItem,
-  ToolItem,
-  UserItem,
-} from './timeline.svelte';
+import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
 import { preview, relativePath, resultFileCount, toolView } from './tools';
 
 let seq = 0;
@@ -81,9 +72,12 @@ describe('turns of edits (W4-03)', () => {
       ['c', 1],
       ['d', 2],
     ]);
-    const turns = timeline.items.filter((i) => i.kind === 'turn');
-    expect(turns.map((x) => x.turn)).toEqual([0, 2]);
-    expect(turns.every((x) => x.owner === timeline)).toBe(true);
+    const ends = timeline.items.filter((i) => i.kind === 'turn' || i.kind === 'failed');
+    expect(ends.map((x) => [x.turn, x.edits.map((e) => e.key)])).toEqual([
+      [0, ['a']],
+      [1, ['b', 'c']],
+      [2, ['d']],
+    ]);
   });
 });
 
@@ -349,7 +343,7 @@ describe('ChatTimeline', () => {
     expect((timeline.items[0] as SubagentItem).children[0]?.key).toBe('r');
   });
 
-  it('settles tools, keeps edits, totals usage and adds the footer', () => {
+  it('settles tools, keeps edits, totals usage and ends the turn', () => {
     const { timeline } = manual();
     timeline.apply(
       events(
@@ -378,7 +372,7 @@ describe('ChatTimeline', () => {
     expect(edit.diffs?.[0]?.lines.map((l) => l.kind)).toEqual(['del', 'add', 'add']);
     expect((timeline.get('b1') as ToolItem).phase).toBe('done');
     const footer = timeline.items.at(-1);
-    expect(footer).toMatchObject({ kind: 'turn', durationMs: 4000, costUsd: 0.5, answer: 'Done.' });
+    expect(footer).toMatchObject({ kind: 'turn', durationMs: 4000, edits: [edit] });
     expect(timeline.usage).toMatchObject({ input: 100, output: 20, cacheRead: 1000, turns: 1, costUsd: 0.5 });
     expect(timeline.turnOpen).toBe(false);
   });
@@ -390,16 +384,25 @@ describe('ChatTimeline', () => {
         ev('toolCallStarted', { toolUseId: 'b', name: 'Bash', input: { command: 'cargo test' } }),
         ev('toolCallFailed', { toolUseId: 'b', error: 'exit code 101' }),
         ev('toolCallStarted', { toolUseId: 'c', name: 'Bash', input: { command: 'sleep' } }),
-        ev('turnFailed', { subtype: 'interrupted', message: 'Interrupted by the user' }),
+        ev('turnFailed', { subtype: 'error_during_execution', interrupted: true, message: '' }),
       ),
     );
     expect(timeline.get('b')).toMatchObject({ phase: 'failed', error: 'exit code 101' });
     expect(timeline.get('c')).toMatchObject({ phase: 'failed' });
-    expect(timeline.items.at(-1)).toMatchObject({ kind: 'notice', notice: 'interrupted' });
+    expect(timeline.items.at(-1)).toMatchObject({ kind: 'stopped' });
     timeline.apply(
-      events(ev('turnFailed', { subtype: 'error_max_turns', message: 'Reached the turn limit' })),
+      events(
+        ev('turnFailed', {
+          subtype: 'error_max_turns',
+          cause: 'maxTurns',
+          message: 'Reached the turn limit',
+        }),
+      ),
     );
-    expect(timeline.items.at(-1)).toMatchObject({ kind: 'failed', subtype: 'error_max_turns' });
+    expect(timeline.items.at(-1)).toMatchObject({
+      kind: 'failed',
+      failure: { cause: 'maxTurns', subtype: 'error_max_turns', message: 'Reached the turn limit' },
+    });
   });
 
   it('takes todos from the task list and from TodoWrite input', () => {
@@ -433,44 +436,6 @@ describe('ChatTimeline', () => {
   });
 });
 
-describe('rows', () => {
-  it('groups consecutive reads and searches and spaces turns', () => {
-    const { timeline } = manual();
-    timeline.apply(
-      events(
-        ev('userPrompt', { text: 'q' }),
-        ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', kind: 'read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'r2', name: 'Read', kind: 'read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'g1', name: 'Grep', kind: 'search', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'r3', name: 'Read', kind: 'read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'q1', name: 'AskUserQuestion', kind: 'question', input: {} }),
-        ev('agentText', { messageId: 'm', blockIndex: 0, text: 'ok' }),
-        ev('userPrompt', { text: 'next' }),
-      ),
-    );
-    const rows = chatRows(timeline.items);
-    // The plan/question tool is shown by its card, not as a row.
-    expect(rows.map((r) => `${r.kind}:${r.space}`)).toEqual([
-      'item:none',
-      'group:lead',
-      'item:tight',
-      'item:tight',
-      'item:block',
-      'item:turn',
-    ]);
-    expect(rows.slice(1, 5).map((r) => r.key)).toEqual(['r1', 'b1', 'r3', 't:m:0']);
-    const group = rows[1];
-    expect(group?.kind === 'group' && groupSummary(group.tools)).toEqual({
-      reads: 2,
-      searches: 1,
-      running: true,
-      failed: 0,
-    });
-    expect(rows[0]?.kind === 'item' && rows[0].item).toBeInstanceOf(UserItem);
-  });
-});
-
 describe('tool rows', () => {
   const tool = (
     name: string,
@@ -492,11 +457,12 @@ describe('tool rows', () => {
       toolView(tool('Read', 'read', { file_path: 'C:\\src\\monolith\\src\\lib.rs' }), cwd),
     ).toMatchObject({
       verb: 'tool.read.done',
-      target: 'src/lib.rs',
+      target: 'lib.rs',
+      title: 'C:\\src\\monolith\\src\\lib.rs',
     });
     expect(toolView(tool('Read', 'read', { file_path: 'C:\\other\\a.rs' }, 'running'), cwd)).toMatchObject({
       verb: 'tool.read.running',
-      target: 'C:/other/a.rs',
+      target: 'a.rs',
     });
     expect(toolView(tool('Bash', 'bash', { command: 'cargo test\n--nocapture' }), cwd)).toMatchObject({
       verb: 'tool.bash.done',
@@ -516,9 +482,15 @@ describe('tool rows', () => {
       target: 'example.com',
       title: 'https://example.com/a?b',
     });
+    // The server stands beside it, with its source (StepRow).
     expect(toolView(tool('mcp__tracker__create_issue', 'mcp', {}), cwd)).toMatchObject({
+      verb: 'tool.use.done',
       target: 'create_issue',
-      note: { key: 'tool.note.mcp', name: 'tracker' },
+      note: null,
+    });
+    expect(toolView(tool('TodoWrite', 'todo', { todos: [] }), cwd)).toMatchObject({
+      verb: 'tool.plan.done',
+      target: '',
     });
   });
 
@@ -582,53 +554,5 @@ describe('highlighting', () => {
     const runs = highlight('typescript', 'class Foo { m() { return this; } }') ?? [];
     expect(runs.find((r) => r.text === 'this')?.token).toBe('keyword');
     expect(runs.find((r) => r.text.includes('Foo'))?.token).toBeNull();
-  });
-});
-
-describe('todo rows', () => {
-  it('keeps only the last todo update of a turn as a row, with its progress', () => {
-    const { timeline } = manual();
-    const todo = (id: string, status: string) =>
-      ev('toolCallStarted', {
-        toolUseId: id,
-        name: 'TodoWrite',
-        kind: 'todo',
-        input: {
-          todos: [
-            { content: 'A', status },
-            { content: 'B', status: 'pending' },
-          ],
-        },
-      });
-    timeline.apply(
-      events(
-        ev('userPrompt', { text: 'one' }),
-        todo('a', 'pending'),
-        todo('b', 'completed'),
-        ev('userPrompt', { text: 'two' }),
-        todo('c', 'pending'),
-      ),
-    );
-    const keys = chatRows(timeline.items).map((r) => r.key);
-    expect(keys).not.toContain('a');
-    expect(keys).toContain('b');
-    expect(keys).toContain('c');
-    expect(
-      toolView(
-        {
-          name: 'TodoWrite',
-          kind: 'todo',
-          input: (timeline.get('b') as ToolItem).input,
-          phase: 'done',
-          result: null,
-          mcpServer: null,
-        },
-        null,
-      ).note,
-    ).toEqual({
-      key: 'tool.note.todos',
-      count: 1,
-      total: 2,
-    });
   });
 });

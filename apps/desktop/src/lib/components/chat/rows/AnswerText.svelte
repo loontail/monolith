@@ -1,0 +1,45 @@
+<script lang="ts">
+  // A text of the conversation: Markdown, with a soft caret while its block streams. The item parses
+  // its own blocks (complete ones once), so a frame only touches the growing tail. A typed
+  // `/context` or `/usage` answer shows its structured copy (W3-05).
+  import { ContextMenu } from '$lib/components/ui';
+  import Markdown from '$lib/components/markdown/Markdown.svelte';
+  import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
+  import type { TextItem } from '$lib/chat/timeline.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { copyText } from '$lib/workspace/external';
+  import { selectionIn } from '../selection';
+
+  let { item }: { item: TextItem } = $props();
+  const t = i18n.t;
+
+  let el = $state<HTMLElement | null>(null);
+  let open = $state(false);
+  /** What was selected in it when the menu opened. */
+  let selected = $state('');
+  $effect(() => {
+    if (open) selected = selectionIn(el);
+  });
+</script>
+
+{#if item.report}
+  <UsageAnswer report={item.report} />
+{:else}
+  <ContextMenu.Root bind:open>
+    <ContextMenu.Trigger disabled={item.streaming}>
+      {#snippet child({ props })}
+        <div {...props} bind:this={el} data-answer>
+          <Markdown blocks={item.blocks} streaming={item.streaming} />
+        </div>
+      {/snippet}
+    </ContextMenu.Trigger>
+    <ContextMenu.Content>
+      <ContextMenu.Item onselect={() => void copyText(item.text)}>{t('work.copyAnswer')}</ContextMenu.Item>
+      {#if selected}
+        <ContextMenu.Item onselect={() => void copyText(selected)}>
+          {t('work.copySelection')}
+        </ContextMenu.Item>
+      {/if}
+    </ContextMenu.Content>
+  </ContextMenu.Root>
+{/if}

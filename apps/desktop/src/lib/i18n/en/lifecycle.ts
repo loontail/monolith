@@ -1,11 +1,11 @@
 // English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15):
 // the chat menu's actions, the sidebar row's hover actions and its Archived section, the
-// Delete and Compact dialogs, the goal chip and the queued bubble's Take back and Send now.
+// Delete and Compact dialogs, the goal chip.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
+export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.archive': 'Archive',
   'lifecycle.archiveHint': 'Moves it to Archived in the sidebar.',
   'lifecycle.unarchive': 'Unarchive',
@@ -49,9 +49,4 @@ export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'goal.chip': 'Goal: {goal}',
   'goal.hint': 'Claude Code keeps working until this holds. Clear sends /goal clear.',
   'goal.clear': 'Clear the goal',
-  'queue.takeBack': 'Take back',
-  'queue.takeBackHint': 'Withdraws it before Claude Code reads it; its text returns to the box.',
-  'queue.sendNow': 'Send now',
-  'queue.sendNowHint':
-    'Claude Code reads it now: work that can move goes to the background, otherwise the turn stops.',
 });

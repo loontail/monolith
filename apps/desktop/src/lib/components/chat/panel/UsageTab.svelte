@@ -8,10 +8,9 @@
   // Code for the breakdown and the applied effort when it opens and at most once after each
   // finished turn. "Check plan usage" sends `get_usage` only on its click. Limits only
   // inform: nothing here offers another account (C5).
+  import { Button } from '$lib/components/ui';
   import type { Snippet } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
   import { contextFill, formatWhen, isPast, sortWindows, windowLabel } from '$lib/chat/usage';
   import type { ContextReport, RateLimit } from '$lib/chat/events';
@@ -326,19 +325,17 @@
         </ul>
       {/if}
       <div class="mt-3 flex flex-col gap-1.5">
-        <button
-          type="button"
-          class="flex h-7 w-fit items-center gap-1.5 rounded-sm border border-line px-2.5 text-caption text-nav transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-          disabled={!session.running || checking}
-          title={t('usage.limitsCheckHint')}
+        <Button
+          variant="outline"
+          size="sm"
+          class="w-fit"
+          disabled={!session.running}
+          busy={checking}
           data-check-plan-usage
           onclick={() => void sessions.usage.checkPlanUsage(session.id)}
         >
-          {#if checking}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw
-              class="size-3.5"
-            />{/if}
           {checking ? t('usage.limitsChecking') : t('usage.limitsCheck')}
-        </button>
+        </Button>
         <p class="text-caption leading-4 text-faint">
           {#if checkError}
             {t('usage.limitsCheckFailed', { message: checkError.message })}

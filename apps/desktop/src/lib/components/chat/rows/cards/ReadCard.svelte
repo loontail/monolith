@@ -10,24 +10,23 @@
 </script>
 
 <script lang="ts">
-  // What a Read showed (W3-06b; ide §8.1): the excerpt with the file's own line numbers and
-  // syntax colours, which lines of how many, and "Open at line" (a preview tab of the
-  // source at the first line shown). A click on a line number opens the file there.
+  // What a Read showed (W3-06b): the excerpt with the file's own line numbers and syntax colours. The
+  // file's name opens it at the first line shown.
+  import { Pressable } from '$lib/components/ui';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
+  import { baseName } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import { languageFor } from '$lib/workspace/languages';
-  import { chatPaths, clickOptions } from '../../paths';
+  import PathLink from '../../PathLink.svelte';
 
   let { text, facts, path }: { text: string; facts: ReadFacts; path: string } = $props();
   const t = i18n.t;
-  const paths = chatPaths();
 
   let lines = $derived(readExcerpt(text));
   let all = $state(false);
   let shown = $derived(all ? lines : lines.slice(0, EXCERPT_LINES));
   let first = $derived(lines[0]?.n ?? facts.start ?? 1);
-  let last = $derived(lines.at(-1)?.n ?? first);
   let runs = $state.raw<Run[][] | null>(null);
 
   $effect(() => {
@@ -49,64 +48,42 @@
           });
         runs = out;
       })
-      .catch(() => {});
+      .catch(() => {
+        // Plain: the text is all there.
+      });
     return () => {
       gone = true;
     };
   });
-
-  async function openAt(event: MouseEvent, line: number): Promise<void> {
-    if (!paths) return;
-    event.stopPropagation();
-    const resolved = await paths.resolve(path);
-    if (resolved) paths.open(resolved, line, clickOptions(event));
-  }
-
-  let range = $derived(
-    facts.total !== null
-      ? t('toolCard.read.rangeOf', { from: first, to: last, total: facts.total })
-      : t('toolCard.read.range', { from: first, to: last }),
-  );
 </script>
 
-<div class="overflow-hidden rounded-md border border-line surface-card" data-read-card={lines.length}>
-  <div class="flex h-7 items-center gap-2 border-b border-line px-3 text-caption text-faint">
-    <span class="tabular-nums">{range}</span>
-    {#if facts.capped}<span class="text-attention">· {t('toolCard.read.capped')}</span>{/if}
-    <span class="flex-1"></span>
-    {#if paths}
-      <button
-        type="button"
-        class="rounded-xs px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
-        data-read-open
-        onclick={(e) => void openAt(e, first)}
-      >
-        {t('toolCard.read.openAt', { line: first })}
-      </button>
-    {/if}
-  </div>
+<section class="overflow-hidden rounded-md border border-line surface-ground" data-read-card={lines.length}>
+  <header class="flex h-[30px] items-center gap-2 border-b border-line px-[13px] text-label">
+    <span class="min-w-0 truncate font-mono text-caption">
+      <PathLink {path} line={first > 1 ? first : null} text={baseName(path)} />
+    </span>
+    {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
+  </header>
   <div class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text">
     {#each shown as line, i (line.n)}
       <div class="flex w-max min-w-full">
-        <button
-          type="button"
-          tabindex="-1"
-          class="sticky left-0 w-12 shrink-0 surface-card pr-3 text-right text-faint tabular-nums select-none hover:text-fg"
-          title={t('toolCard.read.openAt', { line: line.n })}
-          onclick={(e) => void openAt(e, line.n)}
+        <span
+          class="sticky left-0 w-12 shrink-0 surface-own pr-3 text-right text-faint tabular-nums select-none"
         >
           {line.n}
-        </button>
+        </span>
         <!-- prettier-ignore -->
-        <span class="pr-4 whitespace-pre text-fg">{#if runs?.[i]}{#each runs[i] as run, j (j)}<span class={run.token ? `syn-${run.token}` : undefined}>{run.text}</span>{/each}{:else}{line.text}{/if}</span>
+        <span class="pr-4 whitespace-pre">{#if runs?.[i]}{#each runs[i] as run, j (j)}<span class={run.token ? `syn-${run.token}` : undefined}>{run.text}</span>{/each}{:else}{line.text}{/if}</span>
       </div>
     {/each}
   </div>
-  {#if lines.length > EXCERPT_LINES}
-    <div class="border-t border-line px-3 py-1 text-caption">
-      <button type="button" class="text-muted hover:text-fg" onclick={() => (all = !all)}>
-        {all ? t('tool.showLess') : t('toolCard.read.all', { count: lines.length })}
-      </button>
-    </div>
+  {#if lines.length > EXCERPT_LINES && !all}
+    <Pressable
+      inset
+      class="flex h-7 w-full items-center border-t border-line px-[13px] text-left text-label text-faint over:bg-hover over:text-fg"
+      onclick={() => (all = true)}
+    >
+      {t('ui.showAll')}
+    </Pressable>
   {/if}
-</div>
+</section>

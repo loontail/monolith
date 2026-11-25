@@ -1,0 +1,108 @@
+<script lang="ts">
+  // A change of one file (docs/design/redesign/chat.md 2.8): its name, which opens it at the first
+  // changed line, the lines it gained and lost, the rows. A finished edit is the CLI's own patch with
+  // the file's line numbers; a proposed one is built from the request's strings alone, with unchanged
+  // stretches folded. An edit too big to compare here is shown plain until a worker has compared it.
+  import { Button, DiffRows, type DiffLine } from '$lib/components/ui';
+  import { firstChangedLine, patchCounts, type Hunk } from '$lib/chat/cards';
+  import { DIFF_ROW_CAP, diffCounts, foldContext, type EditDiff } from '$lib/cards/diff';
+  import { relativePath } from '$lib/chat/tools';
+  import { refine } from '$lib/diff/refine';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+  import { openChatDiff } from '$lib/workspace/open';
+  import VisibleText from '../cards/VisibleText.svelte';
+  import PathLink from './PathLink.svelte';
+  import { chatPaths } from './paths';
+  import { patchLines, proposedLines } from './diffLines';
+
+  interface Props {
+    path: string;
+    cwd?: string | null;
+    /** The CLI's own patch of a finished edit. */
+    hunks?: readonly Hunk[] | null;
+    /** A proposed edit. */
+    diff?: EditDiff | null;
+    /** It was made: "Diff" shows what the chat changed in the file. */
+    finished?: boolean;
+    /** The patch is only the start of it. */
+    cut?: boolean;
+    /** It scrolls from this height, px. */
+    max?: number;
+  }
+
+  let { path, cwd = null, hunks = null, diff = null, finished = false, cut = false, max }: Props = $props();
+  const t = i18n.t;
+  const paths = chatPaths();
+
+  /** The worker's comparison of a large edit. */
+  let better = $state.raw<EditDiff['lines'] | null>(null);
+  $effect(() => {
+    const source = diff;
+    better = null;
+    if (!source?.refine) return;
+    let gone = false;
+    void refine(source).then((lines) => {
+      if (!gone) better = lines;
+    });
+    return () => {
+      gone = true;
+    };
+  });
+
+  let lines = $derived(better ?? diff?.lines ?? []);
+  /** Folds that were opened, by their place. */
+  let unfolded = $state.raw<ReadonlySet<number>>(new Set());
+  let rows = $derived<DiffLine[]>(
+    hunks ? patchLines(hunks) : proposedLines(foldContext(lines), lines, unfolded, t),
+  );
+  let counts = $derived(hunks ? patchCounts(hunks) : diffCounts(lines));
+  let line = $derived(hunks ? firstChangedLine(hunks) : null);
+
+  function unfold(row: number): void {
+    const at = rows[row];
+    if (at?.kind === 'fold') unfolded = new Set([...unfolded, at.from]);
+  }
+
+  async function showDiff(): Promise<void> {
+    const found = await paths?.resolve(path);
+    if (paths && found) openChatDiff(paths.chatId, found);
+  }
+</script>
+
+<section class="overflow-hidden rounded-md border border-line surface-ground" data-diff-block={rows.length}>
+  <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
+    <span class="min-w-0 flex-1 truncate font-mono text-caption">
+      <PathLink {path} {line} text={relativePath(path, cwd) || t('work.noFile')} />
+    </span>
+    {#if diff?.replaceAll}<span class="shrink-0 text-attention">{t('work.replaceAll')}</span>{/if}
+    <span class="shrink-0 whitespace-nowrap tabular-nums">
+      {#if counts.added}<span class="text-ok">+{counts.added}</span>{/if}
+      {#if counts.removed}<span class="text-error">−{counts.removed}</span>{/if}
+    </span>
+    {#if finished && paths}
+      <Button variant="ghost" size="sm" onclick={() => void showDiff()} data-diff-open>
+        {t('work.diff')}
+      </Button>
+    {:else}
+      <span class="w-2 shrink-0"></span>
+    {/if}
+  </header>
+  <div
+    class={cn('py-1', max !== undefined && 'overflow-y-auto')}
+    style={max ? `max-height: ${max}px` : undefined}
+  >
+    <DiffRows
+      {rows}
+      label={t('work.changesOf', { path })}
+      gutter={hunks ? 'both' : 'none'}
+      cap={DIFF_ROW_CAP}
+      onunfold={unfold}
+    >
+      {#snippet text(content)}<VisibleText text={content} />{/snippet}
+    </DiffRows>
+  </div>
+  {#if cut}
+    <p class="border-t border-line px-[13px] py-1.5 text-label text-muted">{t('work.patchCut')}</p>
+  {/if}
+</section>

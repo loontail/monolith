@@ -1,6 +1,7 @@
-// A chat's conversation built from its events (docs/design/chat-structured.md 2, 5): user
-// messages, text and thinking blocks, tool calls, subagents with their own rows, cards,
-// turn footers. Structure changes (a new item) publish a new list once per batch; streamed
+// A chat's conversation built from its events (docs/design/chat-structured.md 2, 5): messages of
+// the user and from outside, text and thinking blocks, tool calls, subagents with their own items,
+// cards, the ends of turns, what changes the meaning of the conversation. What the transcript shows
+// of it is turns.ts. Structure changes (a new item) publish a new list once per batch; streamed
 // text lands in its item's own state once per animation frame, so only that item's view
 // updates while a block streams. Markdown is parsed lazily, by the view that shows the
 // item, and each complete block only once.
@@ -13,6 +14,8 @@ import type {
   ChatEvent,
   ContextReport,
   Denial,
+  FailCause,
+  FailLimit,
   MessageAttachment,
   StructuredResult,
   TaskEndStatus,
@@ -27,7 +30,8 @@ import { ChatTokens, type AgentStand } from '$lib/usage/chatTokens.svelte';
 import type { ModelUsage } from '$lib/usage/tokens';
 import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
-import { groupKind, toolDiffs, totalCounts, type ToolPhase } from './tools';
+import { toolDiffs, type ToolPhase } from './tools';
+import { turnFiles, type TurnFile } from './turnFiles';
 
 /** Runs a flush later: one animation frame in the app, by hand in tests. */
 export type Schedule = (run: () => void) => void;
@@ -67,6 +71,18 @@ export class UserItem {
   }
 }
 
+/** A message another session or a channel put into the conversation. */
+export class InjectedItem {
+  readonly kind = 'injected';
+  constructor(
+    readonly key: string,
+    readonly ts: number,
+    readonly text: string,
+    /** `peer`, `channel`, or another word of the CLI. */
+    readonly origin: string | null,
+  ) {}
+}
+
 /** Shared by text and thinking: text that streams, then completes. */
 abstract class StreamedItem {
   readonly key: string;
@@ -94,6 +110,8 @@ export class TextItem extends StreamedItem {
   interrupted = $state(false);
   /** The structured copy of a typed `/context` or `/usage` answer: shown as a table. */
   report = $state.raw<AnswerReport | null>(null);
+  /** The code of the error it is the CLI's own sentence about; null for an answer. */
+  apiError = $state<string | null>(null);
   #md = new MarkdownStream();
   #finished: string | null = null;
   #final: Block[] = [];
@@ -114,8 +132,8 @@ export class ThinkingItem extends StreamedItem {
   readonly kind = 'thinking';
   redacted = $state(false);
   endedAt = $state<number | null>(null);
-  /** The CLI's token estimate for the block (live), or null when it reported none. */
-  tokens = $state<number | null>(null);
+  /** There is something to read in it. */
+  readonly readable: boolean = $derived(!this.redacted && this.text.trim() !== '');
 }
 
 export class ToolItem {
@@ -150,7 +168,7 @@ export class ToolItem {
   readonly list: ChatItem[] = [];
   /** Tool calls inside it, nested ones included. */
   toolCount = $state(0);
-  /** The chat's turn it was called in, 0 for the first (W4-03's review queue). */
+  /** The chat's turn it was called in, 0 for the first. */
   turn = 0;
   #diffs: EditDiff[] | null | undefined;
 
@@ -249,63 +267,112 @@ export class CardItem {
   }
 }
 
-export class TurnItem {
-  readonly kind = 'turn';
-  readonly key: string;
-  /** Which turn of its timeline it ends, 0 for the first (W4-03's review queue). */
+/** The end of a turn of the CLI, and the files it changed. */
+abstract class TurnEnd {
+  /** Which turn of its timeline it ends, 0 for the first. */
   turn = 0;
-  /** The timeline it belongs to: a branch also shows its parents' turns. */
-  owner: ChatTimeline | null = null;
-  constructor(
-    key: string,
-    readonly durationMs: number | null,
-    readonly numTurns: number | null,
-    readonly costUsd: number | null,
-    readonly usage: TokenUsage,
-    readonly contextTokens: number | null,
-    /** The text of the turn's answer, for Copy. */
-    readonly answer: string,
-    /** What started the turn, when the CLI said (W3-01a labels the CLI's own turns). */
-    readonly origin: TurnOrigin | null = null,
-  ) {
-    this.key = key;
-  }
-}
-
-export class FailedItem {
-  readonly kind = 'failed';
+  /** What the turn's finished edits and writes are (its agents' too). */
+  edits = $state.raw<readonly ToolItem[]>([]);
+  readonly files: readonly TurnFile[] = $derived(turnFiles(this.edits));
   constructor(
     readonly key: string,
-    readonly subtype: string,
-    readonly message: string,
-    /** The process refused to start: why, when it is known (F14). */
-    readonly start: { reason: string | null } | null = null,
+    readonly ts: number,
+    /** What started the turn, when the CLI said. */
+    readonly origin: TurnOrigin | null,
   ) {}
 }
 
+/** A turn that ended with its answer. */
+export class TurnItem extends TurnEnd {
+  readonly kind = 'turn';
+  constructor(
+    key: string,
+    ts: number,
+    origin: TurnOrigin | null,
+    readonly durationMs: number | null,
+    readonly usage: TokenUsage,
+  ) {
+    super(key, ts, origin);
+  }
+}
+
+/** Why a turn failed (chat/failure.ts has the line for it). */
+export interface Failure {
+  cause: FailCause;
+  /** The provider's own word, for the log. */
+  subtype: string;
+  /** The CLI's sentence, or ''. */
+  message: string;
+  limit: FailLimit | null;
+  /** Why the start was refused, when the CLI said. */
+  reason: string | null;
+  /** What a process that ended printed last, with its exit code, or ''. */
+  details: string;
+}
+
+export class FailedItem extends TurnEnd {
+  readonly kind = 'failed';
+  constructor(
+    key: string,
+    ts: number,
+    origin: TurnOrigin | null,
+    readonly failure: Failure,
+  ) {
+    super(key, ts, origin);
+  }
+}
+
+/** A turn the user stopped, or that ended with its process. */
+export class StoppedItem extends TurnEnd {
+  readonly kind = 'stopped';
+}
+
+export type TurnEndItem = TurnItem | FailedItem | StoppedItem;
+
 export type NoticeKind =
-  | 'compacting'
   | 'compacted'
-  | 'interrupted'
-  | 'notification'
+  /** The model refused; with `model`, that one answered instead. */
   | 'refusal'
-  /** A runtime warning (BT-05): one row per code and process, repeats counted on it. */
-  | 'warning'
-  /** Auto mode's classifier-charges notice, once per chat (ux-patterns 3 item 1). */
-  | 'classifier';
+  /** What the runtime did to the chat: approvals are asked again. */
+  | 'restart';
+
+/** The notices of the runtime that are lines of the conversation; all others are rows of the log. */
+const RESTARTS: ReadonlySet<string> = new Set(['toolsRestart', 'bypassRestart', 'chatEvicted']);
 
 export class NoticeItem {
   readonly kind = 'notice';
-  /** How often it came (warnings: the same code again in the same process). */
-  count = $state(1);
   constructor(
     readonly key: string,
     readonly notice: NoticeKind,
-    /** The text of a notification, a refusal notice or a warning. */
+    /** The sentence of a refusal or of the runtime. */
     readonly text: string = '',
-    readonly level: 'info' | 'notice' | 'warning' = 'info',
-    /** A warning's code. */
-    readonly code: string | null = null,
+    /** The model that answered instead. */
+    readonly model: string | null = null,
+  ) {}
+}
+
+/** The chat goes on in another account from here. */
+export class AccountMoveItem {
+  readonly kind = 'accountMove';
+  /** It is the last one, and no message followed: it can be undone. */
+  undoable = $state(true);
+  constructor(
+    readonly key: string,
+    readonly seq: number,
+    readonly from: string,
+    readonly to: string,
+    readonly at: number,
+  ) {}
+}
+
+/** A summary of this chat started another one. */
+export class HandOffItem {
+  readonly kind = 'handOff';
+  constructor(
+    readonly key: string,
+    readonly sessionId: string,
+    readonly title: string,
+    readonly at: number,
   ) {}
 }
 
@@ -321,15 +388,17 @@ export class DenialItem {
 
 export type ChatItem =
   | UserItem
+  | InjectedItem
   | TextItem
   | ThinkingItem
   | ToolItem
   | SubagentItem
   | CardItem
-  | TurnItem
-  | FailedItem
+  | TurnEndItem
   | NoticeItem
-  | DenialItem;
+  | DenialItem
+  | AccountMoveItem
+  | HandOffItem;
 
 /** The latest ExitPlanMode plan of a chat (the Plan tab, brief 8.1). */
 export interface PlanDoc {
@@ -389,12 +458,13 @@ export class ChatTimeline {
   edits = $state.raw<ToolItem[]>([]);
   /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
   plan = $state.raw<PlanDoc | null>(null);
-  /** A turn is in progress since the last user message (for the Working row). */
+  /** A turn is in progress since the last user message. */
   turnOpen = $state(false);
-  /** When the open turn began (its user message), for the Working row's timer. */
-  turnStartedAt = $state<number | null>(null);
-  /** Output tokens of the open turn so far (live `outputProgress`, all its API calls). */
-  turnOutput = $state(0);
+  /** The CLI compacts the context now. */
+  compacting = $state(false);
+  /** The turn the checklist last changed in, and how many turns ended. */
+  #todosTurn = $state(-2);
+  #ended = $state(0);
   /**
    * Messages sent while a turn ran: shown after the conversation until that turn ends, so
    * the turn's own text keeps streaming above them (CU-06).
@@ -422,13 +492,11 @@ export class ChatTimeline {
   readonly #cardTool = new Map<string, string>();
   /** Calls a card asks about before their row came. */
   readonly #waitingFor = new Set<string>();
-  /** This process's warning rows by code: a repeat counts on the first (BT-05). */
-  readonly #warned = new Map<string, NoticeItem>();
-  /** Notices shown once per chat, by code (the classifier-charges notice). */
-  readonly #once = new Set<string>();
+  /** What this process warned of, by code: the sentence of a refusal that ended it. */
+  readonly #warned = new Map<string, string>();
+  /** The ends of turns, by their number (an edit may finish after its turn did). */
+  readonly #ends = new Map<number, TurnEndItem>();
   readonly #pending = new Map<StreamedItem, string>();
-  /** The latest output count per API response of the open turn. */
-  readonly #output = new Map<string, number>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
   readonly #queued: UserItem[] = [];
   #queuedDirty = false;
@@ -437,13 +505,13 @@ export class ChatTimeline {
   /** The time of the main conversation's last visible step (thinking is timed from it). */
   #lastStep = 0;
   #local = 0;
-  /** Text items of the current turn, for the footer's Copy. */
-  #turnText: TextItem[] = [];
   /** Turns that ended so far. */
   #turns = 0;
-  /** The text shown last per notification key (a repeat is not shown again). */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  readonly #noticed = new Map<string, string>();
+  /** The CLI works, whoever started it (its last status). */
+  #working = false;
+  /** The running process came as far as its first init. */
+  #initialized = false;
+  #lastMove: AccountMoveItem | null = null;
 
   constructor(schedule: Schedule = defaultSchedule) {
     this.#schedule = schedule;
@@ -544,7 +612,6 @@ export class ChatTimeline {
     this.#byKey.delete(item.key);
     this.#dirty.add(null);
     this.turnOpen = false;
-    this.turnStartedAt = null;
     this.#publish();
   }
 
@@ -597,23 +664,39 @@ export class ChatTimeline {
     return undefined;
   }
 
-  /** A turn begins with its user message: the timer and the live counter start. */
+  /** A turn begins with its user message. */
   #beginTurn(ts: number): void {
-    if (!this.turnOpen || this.turnStartedAt === null) {
-      this.turnStartedAt = ts;
-      this.#output.clear();
-      this.turnOutput = 0;
-    }
     this.turnOpen = true;
     this.#lastStep = ts;
+    // A message answers for the move before it.
+    if (this.#lastMove) this.#lastMove.undoable = false;
+  }
+
+  #setTodos(todos: Todo[]): void {
+    this.todos = todos;
+    this.#todosTurn = this.#turns;
+  }
+
+  /** The checklist moved in the turn that runs or the one before it. */
+  get todosMoved(): boolean {
+    return this.#todosTurn >= this.#ended - 1;
+  }
+
+  /** What ends the turn that runs, at its place in the conversation. */
+  #end(item: TurnEndItem): void {
+    item.turn = this.#turns;
+    item.edits = this.edits.filter((edit) => edit.turn === this.#turns);
+    this.#ends.set(item.turn, item);
+    this.#append(null, item);
   }
 
   /** The turn ended: messages that waited for it join the transcript (they come next). */
   #endTurn(reported = false): void {
     // A turn the CLI started itself opens without a user message: its report counts it.
     if (reported || this.turnOpen) this.#turns += 1;
+    this.#ended = this.#turns;
     this.turnOpen = false;
-    this.turnStartedAt = null;
+    this.compacting = false;
     if (this.#queued.length === 0) return;
     for (const item of this.#queued.splice(0)) this.#append(null, item);
     this.#queuedDirty = true;
@@ -663,7 +746,6 @@ export class ChatTimeline {
       } else this.#append(null, item);
     }
     if (queued) return;
-    this.#turnText = [];
     this.#beginTurn(e.ts);
   }
 
@@ -674,32 +756,25 @@ export class ChatTimeline {
       case 'userPrompt':
         this.#userPrompt(e);
         break;
+      case 'injected':
+        this.#finishStreaming();
+        this.#append(null, new InjectedItem(`user:${e.itemId ?? e.seq}`, e.ts, e.text, e.origin));
+        this.#lastStep = e.ts;
+        break;
+      case 'status':
+        this.#working = e.state === 'working' || e.state === 'needsYou';
+        break;
       case 'thinkingProgress': {
         if (e.messageId !== null && e.blockIndex !== null) {
-          const known = this.#byKey.get(`th:${e.messageId}:${e.blockIndex}`);
-          if (known instanceof ThinkingItem) {
-            if (known.streaming) known.tokens = e.estimatedTokens;
-            break;
-          }
+          if (this.#byKey.has(`th:${e.messageId}:${e.blockIndex}`)) break;
           // The block began now: it shows at once, timed from here.
-          const item = this.#streamed(
+          this.#streamed(
             'thinking',
             { messageId: e.messageId, blockIndex: e.blockIndex, parent: null, ts: e.ts },
             e.ts,
             true,
-          ) as ThinkingItem;
-          item.tokens = e.estimatedTokens;
-          break;
+          );
         }
-        const open = this.#root.findLast((x) => x instanceof ThinkingItem && x.streaming);
-        if (open instanceof ThinkingItem) open.tokens = e.estimatedTokens;
-        break;
-      }
-      case 'outputProgress': {
-        this.#output.set(e.messageId, e.outputTokens);
-        let sum = 0;
-        for (const n of this.#output.values()) sum += n;
-        this.turnOutput = sum;
         break;
       }
       case 'textDelta':
@@ -724,7 +799,10 @@ export class ChatTimeline {
         item.text = e.text;
         item.streaming = false;
         if (item instanceof TextItem && e.type === 'text' && e.interrupted) item.interrupted = true;
-        if (item instanceof TextItem && e.type === 'text' && e.report) item.report = e.report;
+        if (item instanceof TextItem && e.type === 'text') {
+          if (e.report) item.report = e.report;
+          item.apiError = e.apiError;
+        }
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
@@ -737,26 +815,19 @@ export class ChatTimeline {
         if (e.parent === null) this.#lastStep = e.ts;
         break;
       }
-      case 'notice': {
-        // Auto mode's classifier-charges notice: once per chat, whatever its processes.
-        if (e.code === 'classifierCharges') {
-          if (this.#once.has(e.code)) break;
-          this.#once.add(e.code);
-          this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'classifier', e.message, 'notice'));
-          break;
-        }
-        // The same text again under its key is no news.
-        if (e.key !== null) {
-          if (this.#noticed.get(e.key) === e.message) break;
-          this.#noticed.set(e.key, e.message);
-        }
-        this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'notification', e.message, e.level));
+      case 'notice':
+        if (e.code !== null && RESTARTS.has(e.code))
+          this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'restart', e.message));
         break;
-      }
       case 'refusal':
         this.#append(
           null,
-          new NoticeItem(`refusal:${e.seq || e.ts}`, 'refusal', e.message, e.fallback ? 'notice' : 'warning'),
+          new NoticeItem(
+            `refusal:${e.seq || e.ts}`,
+            'refusal',
+            e.message,
+            e.fallback ? (e.fallbackModel ?? null) : null,
+          ),
         );
         break;
       case 'cancelled':
@@ -860,7 +931,7 @@ export class ChatTimeline {
         }
         if (e.kind === 'todo') {
           const todos = todosOf((e.input as Record<string, Value> | null)?.todos);
-          if (todos.length > 0) this.todos = todos;
+          if (todos.length > 0) this.#setTodos(todos);
         }
         break;
       }
@@ -872,7 +943,11 @@ export class ChatTimeline {
           item.waiting = false;
           item.result = e.result;
           item.durationMs = e.durationMs ?? Math.max(0, e.ts - item.startedAt);
-          if (item.toolKind === 'edit' || item.toolKind === 'write') this.edits = [...this.edits, item];
+          if (item.toolKind === 'edit' || item.toolKind === 'write') {
+            this.edits = [...this.edits, item];
+            const end = this.#ends.get(item.turn);
+            if (end) end.edits = [...end.edits, item];
+          }
         } else if (item instanceof SubagentItem) {
           if (e.background) {
             // Only launched: the result is the CLI's placeholder; the task's end closes it.
@@ -943,7 +1018,7 @@ export class ChatTimeline {
         break;
       }
       case 'todos':
-        this.todos = e.todos;
+        this.#setTodos(e.todos);
         break;
       case 'cardOpened': {
         const key = `card:${e.request.id}`;
@@ -970,23 +1045,7 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('done', true);
-        const answer = this.#turnText
-          .filter((t) => t.retracted === null)
-          .map((t) => t.text)
-          .join('\n\n');
-        const turn = new TurnItem(
-          `turn:${e.seq || e.ts}`,
-          e.durationMs,
-          e.numTurns,
-          e.costUsd,
-          e.usage,
-          e.contextTokens,
-          answer,
-          e.origin,
-        );
-        turn.turn = this.#turns;
-        turn.owner = this;
-        this.#append(null, turn);
+        this.#end(new TurnItem(`turn:${e.seq || e.ts}`, e.ts, e.origin, e.durationMs, e.usage));
         const u = this.usage;
         this.usage = {
           input: u.input + e.usage.input,
@@ -1001,7 +1060,6 @@ export class ChatTimeline {
           contextWindow: e.contextWindow ?? u.contextWindow,
         };
         this.#totals(e.modelUsage, false);
-        this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
         // A queued message runs next: the chat keeps working (BT-09).
@@ -1012,30 +1070,48 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('failed', true);
-        const interrupted = e.interrupted || /interrupt/iu.test(e.subtype);
-        this.#append(
-          null,
-          interrupted
-            ? new NoticeItem(`notice:${e.seq || e.ts}`, 'interrupted')
-            : new FailedItem(
-                `fail:${e.seq || e.ts}`,
-                e.subtype,
-                e.message,
-                e.startFailed ? { reason: e.startReason } : null,
-              ),
+        const key = `turn:${e.seq || e.ts}`;
+        this.#end(
+          e.interrupted
+            ? new StoppedItem(key, e.ts, e.origin)
+            : new FailedItem(key, e.ts, e.origin, {
+                cause: e.cause,
+                subtype: e.subtype,
+                message: e.message,
+                limit: e.limit,
+                reason: e.startReason,
+                details: '',
+              }),
         );
         this.#totals(e.modelUsage, true);
-        this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
         if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
       }
       case 'compaction':
-        this.#append(
-          null,
-          new NoticeItem(`notice:${e.seq || e.ts}`, e.phase === 'started' ? 'compacting' : 'compacted'),
-        );
+        this.compacting = e.phase === 'started';
+        if (e.phase === 'finished' && !e.failed)
+          this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'compacted'));
+        break;
+      case 'accountMoved': {
+        if (this.#lastMove) this.#lastMove.undoable = false;
+        this.#lastMove = new AccountMoveItem(`move:${e.seq}`, e.seq, e.from, e.to, e.ts);
+        this.#append(null, this.#lastMove);
+        break;
+      }
+      case 'accountMoveUndone': {
+        const move = this.#byKey.get(`move:${e.of}`);
+        const at = move ? this.#root.indexOf(move) : -1;
+        if (!move || at < 0) break;
+        this.#root.splice(at, 1);
+        this.#byKey.delete(move.key);
+        this.#dirty.add(null);
+        if (this.#lastMove === move) this.#lastMove = null;
+        break;
+      }
+      case 'handedOff':
+        this.#append(null, new HandOffItem(`handoff:${e.seq || e.ts}`, e.sessionId, e.title, e.ts));
         break;
       case 'usage':
         // Each API response of the main conversation: the context ring's figure.
@@ -1046,6 +1122,7 @@ export class ChatTimeline {
         this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage, e.agentId);
         break;
       case 'init':
+        this.#initialized = true;
         if (e.reset) this.tokens.reset();
         break;
       case 'contextReport':
@@ -1058,26 +1135,13 @@ export class ChatTimeline {
           if (item) item.notSent = true;
           break;
         }
-        // One note per code and process; a repeat counts on it (BT-05).
-        const known = this.#warned.get(e.code);
-        if (known) {
-          known.count += 1;
-          break;
-        }
-        const note = new NoticeItem(
-          `warning:${e.seq || e.ts}:${e.code}`,
-          'warning',
-          e.message ?? '',
-          e.code === 'unknownMessage' ? 'info' : 'warning',
-          e.code,
-        );
-        this.#warned.set(e.code, note);
-        this.#append(null, note);
+        this.#warned.set(e.code, e.message ?? '');
         break;
       }
       case 'processStarted':
         // A new process may warn again, lists its own tasks and counts its tokens anew.
         this.#warned.clear();
+        this.#initialized = false;
         this.tokens.processStarted({ agent: (call, agent) => this.#stand(call, agent) });
         this.#live = [];
         break;
@@ -1085,7 +1149,12 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('failed');
-        this.#endTurn();
+        if (this.turnOpen || this.#working) {
+          this.#cut(e);
+          this.#endTurn(true);
+        }
+        this.#working = false;
+        this.compacting = false;
         break;
       case 'replayDone':
         // The replay ended without a process: nothing it showed runs on (CU-04).
@@ -1094,11 +1163,33 @@ export class ChatTimeline {
           this.#finishStreaming();
           this.#settleRunning('failed');
           this.#endTurn();
+          this.#working = false;
         }
         break;
       default:
         break;
     }
+  }
+
+  /** The process ended in a turn, which has no end of its own. */
+  #cut(e: Extract<ChatEvent, { type: 'processExited' }>): void {
+    const key = `turn:${e.seq || e.ts}`;
+    if (e.refused === null && (e.stopRequested || e.idleExit || e.appExit)) {
+      this.#end(new StoppedItem(key, e.ts, null));
+      return;
+    }
+    const printed = e.error?.trim() ?? '';
+    const message = e.refused !== null ? (this.#warned.get(e.refused) ?? '') : (printed.split('\n')[0] ?? '');
+    this.#end(
+      new FailedItem(key, e.ts, null, {
+        cause: this.#initialized && e.refused === null ? 'exit' : 'start',
+        subtype: e.refused ?? 'processExited',
+        message,
+        limit: null,
+        reason: null,
+        details: [e.exitCode !== null ? `exit ${e.exitCode}` : '', printed].filter(Boolean).join('\n'),
+      }),
+    );
   }
 
   /**
@@ -1124,14 +1215,13 @@ export class ChatTimeline {
     const item =
       kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, thinkingStart);
     this.#append(e.parent, item);
-    if (item instanceof TextItem && e.parent === null) this.#turnText.push(item);
     return item;
   }
 
   /**
-   * The final text of a block an interrupt cut (`aborted`). It belongs above the turn's
-   * "Interrupted" mark: a block first seen after that mark (its deltas never reached this
-   * view) goes in before it, so the mark always follows the text it ended.
+   * The final text of a block an interrupt cut (`aborted`). It belongs above the turn's end: a
+   * block first seen after it (its deltas never reached this view) goes in before it, so the end
+   * always follows the text it ended.
    */
   #interruptedText(
     e: { messageId: string; blockIndex: number; parent: string | null; ts: number },
@@ -1142,7 +1232,7 @@ export class ChatTimeline {
     if (known instanceof TextItem) return known;
     const last = this.#root.at(-1);
     const item = this.#streamed('text', e, prevTs) as TextItem;
-    if (e.parent === null && last instanceof NoticeItem && last.notice === 'interrupted') {
+    if (e.parent === null && last instanceof StoppedItem) {
       const at = this.#root.indexOf(item);
       this.#root.splice(at, 1);
       this.#root.splice(this.#root.indexOf(last), 0, item);
@@ -1300,166 +1390,4 @@ export class ChatTimeline {
       this.#queuedDirty = false;
     }
   }
-}
-
-// ---------------------------------------------------------------------------------------
-// Rows: what the list shows, with consecutive reads and searches, and consecutive edits,
-// folded into groups
-
-/** The space above a row: between turns, after a user message, between blocks or compact rows. */
-export type RowSpace = 'none' | 'tight' | 'block' | 'lead' | 'turn';
-
-/** What a group row folds: reads and searches ("Explored"), or edits and writes ("Edited"). */
-export type GroupKind = 'explore' | 'edit';
-
-export type ChatRow =
-  | { kind: 'item'; key: string; item: ChatItem; space: RowSpace }
-  | { kind: 'group'; key: string; tools: ToolItem[]; space: RowSpace; group: GroupKind };
-
-/** Plan and question tools are shown by their cards, not as rows. */
-function hidden(item: ChatItem): boolean {
-  return item instanceof ToolItem && (item.toolKind === 'plan' || item.toolKind === 'question');
-}
-
-/** The group a row may join, or null: a call that waits, was denied or still streams its
- * input stands alone, so what it says is not folded away. */
-function groupOf(item: ChatItem): GroupKind | null {
-  if (!(item instanceof ToolItem) || item.provisional || item.waiting || item.denial) return null;
-  return groupKind(item.toolKind);
-}
-
-const todoList = (item: ToolItem): string =>
-  JSON.stringify(todosOf((item.input as Record<string, Value> | null)?.todos));
-
-/**
- * Todo updates that are not rows: one that a later one of the same turn replaces (only the
- * turn's last update is a row), and one that leaves the list as the row before it showed
- * it (ux-audit P2-2: a row only when the list changes; the sticky card and the side panel
- * show the list as it changes).
- */
-function hiddenTodos(items: readonly ChatItem[]): Set<ChatItem> {
-  // A local set while the rows are built, not state.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const out = new Set<ChatItem>();
-  let later = false;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i] as ChatItem;
-    if (item.kind === 'user') later = false;
-    else if (item instanceof ToolItem && item.toolKind === 'todo') {
-      if (later) out.add(item);
-      later = true;
-    }
-  }
-  let shown: string | null = null;
-  for (const item of items) {
-    if (!(item instanceof ToolItem) || item.toolKind !== 'todo' || out.has(item)) continue;
-    const list = todoList(item);
-    if (list === shown) out.add(item);
-    shown = list;
-  }
-  return out;
-}
-
-const compact = (row: { kind: string; item?: ChatItem }): boolean =>
-  row.kind === 'group' ||
-  (row.item !== undefined &&
-    (row.item.kind === 'tool' ||
-      row.item.kind === 'thinking' ||
-      row.item.kind === 'subagent' ||
-      row.item.kind === 'denial' ||
-      (row.item.kind === 'notice' && row.item.notice === 'warning')));
-
-/**
- * The rows of a list of items. `folded` leaves out more items: an answered card that its
- * tool row stands for (ux-audit P0-4).
- */
-export function chatRows(items: readonly ChatItem[], folded?: (item: ChatItem) => boolean): ChatRow[] {
-  const replaced = hiddenTodos(items);
-  const visible = items.filter((item) => !hidden(item) && !replaced.has(item) && !folded?.(item));
-  const rows: ChatRow[] = [];
-  let prev: ChatRow | null = null;
-  const space = (kind: 'item' | 'group', item?: ChatItem): RowSpace => {
-    if (!prev) return 'none';
-    if (item?.kind === 'user') return 'turn';
-    if (prev.kind === 'item' && prev.item.kind === 'user') return 'lead';
-    if (item?.kind === 'turn') return 'tight';
-    if (compact({ kind, item }) && compact(prev)) return 'tight';
-    return 'block';
-  };
-  for (let i = 0; i < visible.length; i++) {
-    const item = visible[i] as ChatItem;
-    const group = groupOf(item);
-    if (item instanceof ToolItem && group) {
-      const run: ToolItem[] = [item];
-      while (i + 1 < visible.length) {
-        const next = visible[i + 1] as ChatItem;
-        if (!(next instanceof ToolItem) || groupOf(next) !== group) break;
-        run.push(next);
-        i++;
-      }
-      if (run.length > 1) {
-        const row: ChatRow = { kind: 'group', key: item.key, tools: run, space: space('group'), group };
-        rows.push(row);
-        prev = row;
-        continue;
-      }
-    }
-    const row: ChatRow = { kind: 'item', key: item.key, item, space: space('item', item) };
-    rows.push(row);
-    prev = row;
-  }
-  return rows;
-}
-
-/** What an "Explored" group row says: how many reads and searches, and whether one still runs. */
-export function groupSummary(tools: readonly ToolItem[]): {
-  reads: number;
-  searches: number;
-  running: boolean;
-  failed: number;
-} {
-  let reads = 0;
-  let searches = 0;
-  let failed = 0;
-  let running = false;
-  for (const tool of tools) {
-    if (tool.toolKind === 'read') reads++;
-    else searches++;
-    if (tool.phase === 'running') running = true;
-    if (tool.phase === 'failed') failed++;
-  }
-  return { reads, searches, running, failed };
-}
-
-/**
- * What an "Edited" group row says (ux-audit P1-7): the files edited or written (each once),
- * the lines added and removed in all, and whether one still runs.
- */
-export function editSummary(tools: readonly ToolItem[]): {
-  files: number;
-  added: number;
-  removed: number;
-  running: boolean;
-  failed: number;
-} {
-  // A local set while the summary is built, not state.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const files = new Set<string>();
-  let added = 0;
-  let removed = 0;
-  let failed = 0;
-  let running = false;
-  for (const tool of tools) {
-    const f = tool.input as Record<string, Value> | null;
-    const path = f && typeof f === 'object' && !Array.isArray(f) ? (f.file_path ?? f.notebook_path) : null;
-    files.add(typeof path === 'string' ? path.replace(/\\/gu, '/').toLowerCase() : tool.key);
-    const counts = tool.diffs ? totalCounts(tool.diffs) : null;
-    if (counts) {
-      added += counts.added;
-      removed += counts.removed;
-    }
-    if (tool.phase === 'running') running = true;
-    if (tool.phase === 'failed') failed++;
-  }
-  return { files: files.size, added, removed, running, failed };
 }

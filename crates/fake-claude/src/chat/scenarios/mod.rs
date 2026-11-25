@@ -14,6 +14,7 @@ mod commands;
 mod denials;
 mod edit;
 mod elicit;
+mod failures;
 mod hooks;
 mod mcpcall;
 mod notices;
