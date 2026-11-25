@@ -6,6 +6,7 @@
   import FileCode from '@lucide/svelte/icons/file-code';
   import { identityKey, isLocalIdentity, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
+  import { fullText, Tip } from '$lib/components/ui';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { Settings } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -22,21 +23,27 @@
   /** Settings open: they take the focus. */
   let managing = false;
 
+  /** The one picked: the page opens again as it (a pick of the one it has is nothing). */
+  function choose(key: string): void {
+    const identity = [...profiles, PRIVATE].find((i) => identityKey(i) === key);
+    if (identity) void browser.setIdentity(page.id, identity);
+  }
+
   function manage(): void {
     managing = true;
-    ui.openSettings('browser');
+    ui.openSettings('browser', { row: 'browserProfiles' });
   }
 </script>
 
 {#snippet pick(identity: Identity)}
-  <DropdownMenu.CheckboxItem
-    checked={identityKey(identity) === identityKey(page.identity)}
-    onCheckedChange={() => void browser.setIdentity(page.id, identity)}
+  <DropdownMenu.RadioItem
+    value={identityKey(identity)}
+    class="min-h-10 gap-3 px-2.5"
     data-browser-pick={identityKey(identity)}
   >
-    <IdentityMark {identity} size={20} />
-    <span class="min-w-0 flex-1 truncate">{identityName(identity)}</span>
-  </DropdownMenu.CheckboxItem>
+    <IdentityMark {identity} size={24} />
+    <span class="min-w-0 flex-1 truncate" use:fullText>{identityName(identity)}</span>
+  </DropdownMenu.RadioItem>
 {/snippet}
 
 {#if local}
@@ -51,17 +58,21 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <button
-          type="button"
-          {...props}
-          class="flex h-6 max-w-[140px] shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
-          aria-label={t('browser.identity.label', { name })}
-          data-browser-identity={identityKey(page.identity)}
-        >
-          <IdentityMark identity={page.identity} size={18} />
-          <span class="truncate">{name}</span>
-          <ChevronDown class="size-3 shrink-0 text-faint" />
-        </button>
+        <Tip text={t('browser.identity.signedIn')}>
+          {#snippet children({ props: tip })}
+            <button
+              type="button"
+              {...props}
+              {...tip}
+              class="flex h-6 max-w-[170px] shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
+              data-browser-identity={identityKey(page.identity)}
+            >
+              <IdentityMark identity={page.identity} size={20} />
+              <span class="truncate" use:fullText>{name}</span>
+              <ChevronDown class="size-3 shrink-0 text-faint" />
+            </button>
+          {/snippet}
+        </Tip>
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content
@@ -76,12 +87,14 @@
         if (!settings) document.querySelector<HTMLElement>('[data-browser-address]')?.focus();
       }}
     >
-      {#each profiles as identity (identityKey(identity))}{@render pick(identity)}{/each}
-      {#if profiles.length > 0}<DropdownMenu.Separator />{/if}
-      {@render pick(PRIVATE)}
+      <DropdownMenu.RadioGroup bind:value={() => identityKey(page.identity), choose}>
+        {#each profiles as identity (identityKey(identity))}{@render pick(identity)}{/each}
+        {#if profiles.length > 0}<DropdownMenu.Separator />{/if}
+        {@render pick(PRIVATE)}
+      </DropdownMenu.RadioGroup>
       <DropdownMenu.Separator />
-      <DropdownMenu.Item inset onSelect={manage} data-browser-manage>
-        <span class="grid size-5 shrink-0 place-items-center"><Settings size={16} /></span>
+      <DropdownMenu.Item class="h-auto min-h-10 gap-3 px-2.5" onSelect={manage} data-browser-manage>
+        <span class="grid size-6 shrink-0 place-items-center"><Settings size={16} /></span>
         {t('browser.identity.manage')}
       </DropdownMenu.Item>
     </DropdownMenu.Content>

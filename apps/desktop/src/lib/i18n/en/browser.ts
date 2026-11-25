@@ -33,7 +33,7 @@ export const browser = area(['browser.'], {
   'browser.identity.private': 'Private',
   'browser.identity.gone': 'Removed profile',
   'browser.identity.local': 'Local file',
-  'browser.identity.label': 'Signed in as {name}',
+  'browser.identity.signedIn': 'Signed in as',
   'browser.identity.manage': 'Manage profiles',
 
   'browser.state.starting': 'Starting the browser…',

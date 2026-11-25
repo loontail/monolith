@@ -5,7 +5,7 @@
   import type { BrowserSettings } from '$lib/browser/port';
   import { Button, Select, Switch } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { browser } from '$lib/stores';
+  import { browser, ui } from '$lib/stores';
   import BrowserProfiles from './BrowserProfiles.svelte';
   import SiteAnswers from './SiteAnswers.svelte';
 
@@ -18,6 +18,13 @@
     reading = false;
   }
   void read();
+
+  /** Opened by "Manage profiles": the profiles are in view, once (until they have a section). */
+  function asked(heading: HTMLElement): void {
+    if (ui.settings.focus?.row !== 'browserProfiles') return;
+    ui.settings.focus = null;
+    heading.scrollIntoView({ block: 'start' });
+  }
 
   let settings = $derived(browser.settings);
   let can = $derived(browser.status?.capabilities ?? null);
@@ -96,7 +103,7 @@
       </p>
     {/if}
 
-    <h3 class="mt-3 text-base font-medium text-fg">{t('browser.profiles')}</h3>
+    <h3 class="mt-3 scroll-mt-6 text-base font-medium text-fg" {@attach asked}>{t('browser.profiles')}</h3>
     <BrowserProfiles />
 
     <h3 class="mt-3 text-base font-medium text-fg">{t('browser.sites')}</h3>
