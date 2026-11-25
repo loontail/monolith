@@ -41,9 +41,9 @@ pub const FOLDER_CAP: usize = 200_000;
 const NAME_SURROGATE: u32 = 0x2000_0000;
 /// `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`:
 /// a placeholder whose data is not on this computer (reading it would download it).
-const NOT_LOCAL: u32 = 0x0000_1000 | 0x0004_0000 | 0x0040_0000;
+pub(crate) const NOT_LOCAL: u32 = 0x0000_1000 | 0x0004_0000 | 0x0040_0000;
 /// VCS folders never walked (their contents are not the project's files).
-const VCS: &[&str] = &[".GIT", ".HG", ".SVN"];
+pub(crate) const VCS: &[&str] = &[".GIT", ".HG", ".SVN"];
 
 /// One entry the walk found.
 #[derive(Clone, Debug, PartialEq, Eq)]

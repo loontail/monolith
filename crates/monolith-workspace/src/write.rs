@@ -336,10 +336,26 @@ impl Workspace {
         expected: Option<&FileVersion>,
         overwrite_read_only: bool,
     ) -> FsResult<FileVersion> {
+        // The name is checked before the text is encoded, as the bytes' write checks it.
+        let (root, _) = self.find(id)?;
+        target_parts(&self.rules(), &root, rel)?;
+        let bytes = text::encode(text, &encoding.encoding, encoding.bom)?;
+        self.write_bytes(id, rel, &bytes, expected, overwrite_read_only)
+    }
+
+    /// [`Workspace::write_text`] for bytes as they are (the undo of a replace puts back the
+    /// bytes it changed).
+    pub(crate) fn write_bytes(
+        &self,
+        id: &RootId,
+        rel: &str,
+        bytes: &[u8],
+        expected: Option<&FileVersion>,
+        overwrite_read_only: bool,
+    ) -> FsResult<FileVersion> {
         let (root, siblings) = self.find(id)?;
         let rules = self.rules();
         let parts = target_parts(&rules, &root, rel)?;
-        let bytes = text::encode(text, &encoding.encoding, encoding.bom)?;
         let (dir, name) = parts.split_at(parts.len() - 1);
         let name = name[0];
         let chain = hold_chain(&root, dir)?;
@@ -365,8 +381,8 @@ impl Workspace {
         {
             return Err(FsErrorCode::ReadOnly);
         }
-        let sha = sha256_hex(&bytes);
-        let (file, tmp) = write_temp(&chain, name, |f| f.write_all(&bytes))?;
+        let sha = sha256_hex(bytes);
+        let (file, tmp) = write_temp(&chain, name, |f| f.write_all(bytes))?;
         let saved = match found {
             Some(f) => {
                 let attributes = f.info.attributes;
