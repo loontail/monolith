@@ -53,8 +53,8 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
 }
 
 /// Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-/// from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-/// chat needs you") at once.
+/// from the next chat launch on; "Keep working in the tray", the window's own theme and ground, and
+/// the taskbar count (it follows "A chat needs you") at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
@@ -74,6 +74,7 @@ pub async fn settings_set(
         SettingKey::ChatThinkingSummaries => {
             rt.adapter.set_thinking_summaries(value.as_bool().unwrap_or(true));
         }
+        SettingKey::UiTheme => crate::look::follow(&app),
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
         _ => {}

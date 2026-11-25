@@ -356,7 +356,11 @@ describe('findLinks', () => {
 
 describe('the look', () => {
   const apply = (chosen: LookSettings) =>
-    applyLook({ dataset: {}, style: { setProperty: () => {} } } as unknown as HTMLElement, chosen, true);
+    applyLook(
+      { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
+      chosen,
+      true,
+    );
   const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
 
   it('is the app’s theme, text size and code font', () => {

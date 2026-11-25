@@ -96,6 +96,13 @@ pub fn flag(store: &crate::store::StoreHandle, key: SettingKey) -> bool {
         .unwrap_or(key.default_flag().unwrap_or(false))
 }
 
+/// A choice among words as stored (unset or not one of them: none).
+pub fn chosen(store: &crate::store::StoreHandle, key: SettingKey) -> Option<String> {
+    let value = store.setting_get(key.as_str()).ok().flatten()?;
+    key.validate(&value).ok()?;
+    value.as_str().map(str::to_string)
+}
+
 /// Set once the note about the tray was shown (the core's own: the UI neither reads nor writes it).
 const TRAY_NOTICED: &str = "window.trayNoticed";
 

@@ -134,6 +134,8 @@ export function applyLook(root: HTMLElement, chosen: LookSettings, prefersDark: 
   root.dataset.theme = theme;
   root.dataset.textSize = textSize;
   root.style.setProperty('--code-font', codeFamily(codeFont));
+  // The ground the window started with (src-tauri/src/look.rs): from here on the stylesheet's.
+  root.style.removeProperty('background-color');
   untrack(() => {
     if (look.theme === theme && look.textSize === textSize && look.codeFont === codeFont) return;
     look.theme = theme;

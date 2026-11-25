@@ -10,7 +10,7 @@ import { openTerminal, type OpenTerminal } from './testing';
 const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
 const apply = (chosen: Partial<LookSettings>) =>
   applyLook(
-    { dataset: {}, style: { setProperty: () => {} } } as unknown as HTMLElement,
+    { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
     { ...NORMAL, ...chosen },
     true,
   );

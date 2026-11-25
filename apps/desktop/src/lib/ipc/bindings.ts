@@ -18,8 +18,8 @@ export const commands = {
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
-	 *  from the next chat launch on; "Keep working in the tray" and the taskbar count (it follows "A
-	 *  chat needs you") at once.
+	 *  from the next chat launch on; "Keep working in the tray", the window's own theme and ground, and
+	 *  the taskbar count (it follows "A chat needs you") at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Monolith (empty until profiles arrive in Phase 2). */
