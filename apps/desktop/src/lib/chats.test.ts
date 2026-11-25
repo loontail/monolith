@@ -63,7 +63,7 @@ describe('chatsByProject', () => {
   it('counts every chat of a project', () => {
     const items = [
       chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
-      chat('b', 'p', { status: { state: 'background' } }),
+      chat('b', 'p', { status: { state: 'working' } }),
       chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
       chat('d', 'q'),
     ];
@@ -77,7 +77,6 @@ describe('chatState', () => {
   it('maps session states to what they mean to the user', () => {
     expect(chatState({ state: 'starting' })).toBe('working');
     expect(chatState({ state: 'working' })).toBe('working');
-    expect(chatState({ state: 'background' })).toBe('working');
     expect(chatState({ state: 'blocked', kind: 'question' })).toBe('attention');
     expect(chatState({ state: 'failed' })).toBe('error');
     // A chat without a process is idle, not done: its next message resumes it (UX-P1-done).

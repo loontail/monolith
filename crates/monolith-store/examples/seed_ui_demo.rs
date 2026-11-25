@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("demo-s3", &monolith, &home, "Sketch the Usage pane", SessionStatus::Idle, false, 35),
         ("demo-s4", &monolith, &work, "Fix flaky store migration test", SessionStatus::Exited, false, 90),
         ("demo-s5", &monolith, &work, "Profile sign-in flow research", SessionStatus::Failed, false, 180),
-        ("demo-s6", &monolith, &work, "Nightly archive pass", SessionStatus::Background, false, 240),
+        ("demo-s6", &monolith, &work, "Nightly archive pass", SessionStatus::Working, false, 240),
         ("demo-s7", &monolith, &home, "Try a darker composer border", SessionStatus::Idle, false, 600),
         ("demo-s8", &monolith, &work, "Old spike notes", SessionStatus::Exited, true, 3000),
         ("demo-s9", &launcher, &home, "Update the release checklist", SessionStatus::Idle, false, 50),

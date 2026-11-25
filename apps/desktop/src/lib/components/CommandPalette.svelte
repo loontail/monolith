@@ -4,7 +4,6 @@
   // Filter tokens (account:, state:, is:, project:, vendor:) are $lib/commandPalette's.
   import Archive from '@lucide/svelte/icons/archive';
   import Folder from '@lucide/svelte/icons/folder';
-  import Layers from '@lucide/svelte/icons/layers';
   import ListFilter from '@lucide/svelte/icons/list-filter';
   import Search from '@lucide/svelte/icons/search';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
@@ -48,9 +47,6 @@
     const counts = app.sessions;
     if (counts.some((s) => s.session.archived)) {
       list.push({ id: 'archived', label: t('cmd.filterArchived'), token: 'is:archived', icon: Archive });
-    }
-    if (counts.some((s) => !s.session.archived && s.session.status.state === 'background')) {
-      list.push({ id: 'background', label: t('cmd.filterBackground'), token: 'is:background', icon: Layers });
     }
     if (counts.some((s) => !s.session.archived && rowState(s) === 'attention')) {
       list.push({

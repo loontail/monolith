@@ -27,7 +27,6 @@ export function chatState(status: SessionStatus): ChatState {
   switch (status.state) {
     case 'starting':
     case 'working':
-    case 'background':
       return 'working';
     case 'blocked':
       return 'attention';

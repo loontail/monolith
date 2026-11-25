@@ -3,7 +3,7 @@
 // `key:"two words"` for values that contain spaces:
 //   account:<profile name>  vendor:<claude>
 //   state:<working|needs-you|error|interrupted|new|idle>
-//   is:<archived|background>  project:<project name>
+//   is:archived  project:<project name>
 
 import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
@@ -84,7 +84,6 @@ export function matchesChat(item: SessionListItem, parsed: ParsedQuery, ctx: Cha
     if (key === 'vendor' && item.session.providerId.toLocaleLowerCase() !== value) return false;
     if (key === 'state' && STATE_WORDS[rowState(item, ctx.unseen?.(item))] !== value) return false;
     if (key === 'project' && !ctx.projectName(item).toLocaleLowerCase().includes(value)) return false;
-    if (key === 'is' && value === 'background' && item.session.status.state !== 'background') return false;
   }
   return matchesWords(`${item.session.title} ${ctx.projectName(item)}`, parsed.words);
 }

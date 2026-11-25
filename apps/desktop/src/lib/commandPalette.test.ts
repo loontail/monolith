@@ -49,7 +49,6 @@ describe('matchesChat', () => {
     status: { state: 'blocked', kind: 'question' },
   });
   const archived = chat('b', 'p', { title: 'Old login work', archived: true });
-  const background = chat('c', 'p', { title: 'Nightly run', status: { state: 'background' } });
   const match = (q: string, item = live) => matchesChat(item, parseQuery(q), ctx);
 
   it('matches words against the title and project', () => {
@@ -69,8 +68,6 @@ describe('matchesChat', () => {
     expect(match('vendor:codex')).toBe(false);
     expect(match('project:"web app" login')).toBe(true);
     expect(match('project:other')).toBe(false);
-    expect(match('is:background')).toBe(false);
-    expect(match('is:background', background)).toBe(true);
   });
 
   it('shows archived chats only with is:archived', () => {

@@ -41,7 +41,7 @@ describe('the mark of a chat', () => {
       const item = chat('c', 'p', { status: { state } }, 0, { openInteractions: 1 });
       expect(chatMark(item, null, true), state).toBe('needsYou');
     }
-    for (const state of ['starting', 'working', 'background'] as const)
+    for (const state of ['starting', 'working'] as const)
       expect(chatMark(chat('c', 'p', { status: { state } }), null, true), state).toBe('working');
     // Agents that still run outrank the failure of the turn that started them.
     expect(chatMark(chat('c', 'p', { status: { state: 'failed' } }), live('agent'), false)).toBe('working');

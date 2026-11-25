@@ -231,7 +231,6 @@ const LIVE_STATUSES: ReadonlySet<SessionStatus['state']> = new Set([
   'idle',
   'working',
   'blocked',
-  'background',
 ]);
 
 const outgoing = (text: string, attachments: readonly DraftAttachment[]): OutgoingMessage => ({

@@ -143,8 +143,6 @@ pub enum SessionStatus {
     Working,
     /// Waiting on the user (approval, question).
     Blocked(BlockKind),
-    /// Running in the vendor's background supervisor.
-    Background,
     Exited,
     Failed,
 }
