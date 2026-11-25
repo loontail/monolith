@@ -430,20 +430,14 @@ export const chat: MockArea = {
     s3.add('processExited', { exitCode: 0, stopRequested: false }, 60_000).status('exited');
     m3.record(s3);
 
-    // m6: a chat from the terminal days (stored PTY events): readable, not continued.
+    // m6: a short chat of the other project, stopped by the user.
     const m6 = world.session(byId('m6'));
-    m6.record(
-      new Script('m6')
-        .add('userPrompt', { prompt: 'Update the release checklist for 0.2.' }, 0)
-        .add(
-          'agentText',
-          { text: 'Updated: the checklist now lists the ConPTY pins and the licence report.' },
-          4000,
-        )
-        .add('turnCompleted', {}, 100)
-        .add('processExited', { exitCode: 0, stopRequested: true }, 60_000)
-        .status('exited'),
-    );
+    const s6 = new Script('m6');
+    s6.status('idle', 0).user('Update the release checklist for 0.2.');
+    s6.text('Updated: the checklist now lists the ConPTY pins and the licence report.');
+    s6.turn(4_100, 400, 80, 6_000, 0.01);
+    s6.add('processExited', { exitCode: 0, stopRequested: true }, 60_000).status('exited');
+    m6.record(s6);
 
     // m4: exited cleanly; m5: stopped with an error.
     const m4 = world.session(byId('m4'));
@@ -546,8 +540,6 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s) return fail('notFound', 'No such chat.', 'notFound');
         await wait(120);
-        if (s.chat.transport === 'pty')
-          return fail('terminalSession', 'This chat ran in a terminal; it cannot continue as a chat.');
         const refused = world.gate(s.chat.worktreeId ?? s.chat.projectId);
         if (refused) return refused;
         const resumed = !s.running;
@@ -569,7 +561,7 @@ export const chat: MockArea = {
         );
         if (s.chat.title === 'New chat') {
           s.chat.title = message.text.slice(0, 48) || 'New chat';
-          s.emit('titleChanged', { title: s.chat.title });
+          s.emit('chatRenamed', { title: s.chat.title });
         }
         if (!queued) {
           later(resumed ? 500 : 60, () => {

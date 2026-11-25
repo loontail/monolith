@@ -7,7 +7,6 @@
 
 import { besideState } from '$lib/browser/split';
 import type { ProjectId } from '$lib/ipc/bindings';
-import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
 import {
   activate,
   closable,
@@ -18,13 +17,14 @@ import {
   dropChat,
   dropProject,
   emptyStrip,
+  forgetClosed,
   gitId,
   hasPanels,
   keepTab,
+  makeRoom,
   moveTab,
   neighbour,
   openTab,
-  overflow,
   patchTab,
   reopenClosed,
   restore,
@@ -32,14 +32,17 @@ import {
   showChat,
   showTemp,
   storable,
+  strangers,
   tabsOf,
   tabsOfProject,
   untitledId,
+  type CloseOptions,
   type OpenOptions,
   type Strip,
   type TabRef,
 } from '$lib/layout/strip';
 import type { SessionId } from '$lib/runtime/types';
+import type { Lists } from './app.svelte';
 
 /** The right panel's views (components/shell/registry.ts `PANELS`), in the order of their buttons. */
 export const PANEL_IDS = ['agents', 'changes', 'files', 'context'] as const;
@@ -136,6 +139,8 @@ export class LayoutStore {
   #focus = $state.raw<{ panel: PanelId; focus: PanelFocus } | null>(null);
   /** The stored tabs are in the strip: from here on it may be written. */
   #restored = false;
+  /** Removed projects with tabs that were asked about and are still there. */
+  #held: readonly ProjectId[] = [];
   #timer: ReturnType<typeof setTimeout> | null = null;
   readonly #deps: LayoutDeps;
 
@@ -250,7 +255,19 @@ export class LayoutStore {
       if (before.temp !== null && after.temp === null) ids.push(before.temp);
       this.#update((s) => closeTabs(s, ids));
     }
+    // What waited for the user's answer may belong to a project that is gone by now.
+    if (this.#restored)
+      this.#update((s) => forgetClosed(s, (t) => t.projectId === null || this.#deps.hasProject(t.projectId)));
     if (closed.length > 0) this.closeHooks?.closed(closed);
+  }
+
+  /**
+   * Past the most tabs the least recent files close; never one with unsaved edits, nor the one
+   * that was just opened.
+   */
+  #makeRoom(opened: string | null, options: CloseOptions = {}): void {
+    const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
+    this.#close((s) => makeRoom(s, (id) => id === opened || dirty(id), options));
   }
 
   /** A chat opens in the first tab and comes on screen; beside a page the page keeps its tab. */
@@ -275,8 +292,7 @@ export class LayoutStore {
       scope === undefined ? null : scope.kind === 'project' ? scope.id : this.projectOfChat(scope.id);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
     this.#update((s) => openTab(s, ref, options));
-    const victim = overflow(this.#strip, (id) => this.closeHooks?.dirty?.(id) ?? false);
-    if (victim !== null) this.close(victim);
+    this.#makeRoom(ref.id);
   }
 
   activate(id: string): void {
@@ -301,8 +317,12 @@ export class LayoutStore {
   forceClose(ids: readonly string[]): void {
     this.#close((s) => closeTabs(s, ids), true);
   }
+  /** Ctrl+Shift+T. What gives way to it comes back last, so the key goes on through the list. */
   reopen(): void {
+    const [tab] = this.#strip.closed;
+    if (!tab) return;
     this.#update(reopenClosed);
+    this.#makeRoom(tab.id, { last: true });
   }
   keep(id: string): void {
     this.#update((s) => keepTab(s, id));
@@ -512,15 +532,32 @@ export class LayoutStore {
   }
 
   /**
+   * The app's chats and projects, whenever they change. The first time the tabs come back as they
+   * were left; from then on what is gone leaves the window: a chat, its documents, a project's
+   * tabs (unsaved edits ask, once).
+   */
+  follow(lists: Lists): void {
+    this.restore(lists);
+    const gone = strangers(this.#strip, {
+      chats: lists.sessions.map((c) => c.session.id),
+      projects: lists.projects.map((p) => p.id),
+    });
+    for (const id of gone.chats) this.dropChat(id);
+    const asked = this.#held;
+    this.#held = gone.projects;
+    for (const id of gone.projects) if (!asked.includes(id)) this.dropProject(id);
+  }
+
+  /**
    * After the app has loaded: the tabs as they were left, without those of projects and chats
    * that are gone. What opened meanwhile stays open.
    */
-  restore(app: { sessions: readonly SessionListItem[]; projects: readonly ProjectItem[] }): void {
+  restore(lists: Lists): void {
     if (this.#restored) return;
     this.#restored = true;
     const known = {
-      chats: app.sessions.filter((c) => !c.session.archived).map((c) => c.session.id),
-      projects: app.projects.map((p) => p.id),
+      chats: lists.sessions.filter((c) => !c.session.archived).map((c) => c.session.id),
+      projects: lists.projects.map((p) => p.id),
     };
     const early = this.#strip;
     let strip = restore(this.#record(), known);
@@ -534,6 +571,7 @@ export class LayoutStore {
       early.active === emptyStrip().active;
     if (!untouched) strip = early.temp ? showTemp(strip, early.temp) : activate(strip, early.active);
     this.#strip = strip;
+    this.#makeRoom(null, { last: true });
     this.#save();
   }
 
@@ -542,6 +580,7 @@ export class LayoutStore {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#restored = false;
+    this.#held = [];
     this.#strip = emptyStrip();
     this.#lastProject = null;
     this.#chatProject = null;

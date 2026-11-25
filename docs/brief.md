@@ -223,7 +223,7 @@ monolith/
 
 ### 6.3 Domain model (vendor-neutral)
 - `Provider { id, transports: Vec<TransportKind>, capabilities, policy }`, `TransportKind = Pty | StreamJson | AppServer | Acp`.
-- `Profile { id, provider_id, label, color, home_dir, env_allowlist, identity_pin, policy_flags }` (no secrets ever).
+- `Profile { id, provider_id, label, color, home_dir, env_allowlist, identity_pin }` (no secrets ever).
 - `Project { path, repo }`, `Worktree { path, branch, base }`.
 - `Session { id, provider_id, profile_id, project_id, worktree_id?, transport, vendor_sessions: Vec<VendorSessionRef>, title, status, parent_session_id? }`, `VendorSessionRef { vendor_session_id, transcript_path, started_at }` (the TUI can switch conversations inside one process, §A.9).
 - `Turn { id, session_id, seq, status, usage }`; `Item { id, turn_id, kind: UserMessage | AgentMessage | Reasoning | Plan | ToolCall | FileChange | McpCall | Subagent | ..., payload }`.
@@ -405,7 +405,7 @@ Write a threat-model ADR in Phase 0. Assets: subscription sessions, the approval
 A tracing redaction layer never logs environment values, tokens, PTY bytes, hook or OTLP bodies, or URL query strings. Logs are size-capped with retention. WebView2 crash dumps and user-data folders are treated as sensitive and live under `MONOLITH_HOME`.
 
 ### 9.6 Browser pane (Phase 4)
-- Its own label that no capability matches (no IPC). Its own WebView2 data directory `<MONOLITH_HOME>\browser\<profile-id>\`, never shared with the UI or the user's browser profiles. "Keep cookies" off by default; "Clear browsing data" available.
+- Its own label that no capability matches (no IPC). Its own WebView2 data directory per identity, never shared with the UI or the user's browser profiles: `<MONOLITH_HOME>\browser\git-<Git profile id>\` for a Git profile, `private` (InPrivate) without one (amended 2026-11-25, ADR 0023: an AI account is no browser identity). "Stay signed in" off by default, per Git profile; "Clear data" available; a removed Git profile's directory is deleted.
 - `on_navigation` blocks `file:`, top-level `data:` and `javascript:`, `tauri:`, `tauri.localhost`, `ipc.localhost`, `asset.localhost`, Monolith's dev-server origin and bridge ports, and Anthropic/OpenAI sign-in hosts (claude.ai, platform.claude.com, console.anthropic.com, auth.openai.com, chatgpt.com). `on_download` denies by default; `on_new_window` reuses the pane under the same checks; `on_permission_request` denies camera, microphone, geolocation, notifications and clipboard-read. Autofill off; default user agent.
 - CDP stays in-process. Never pass `--remote-debugging-port` to this webview and never expose raw CDP. MCP tools are a fixed set: navigate, read text/accessibility snapshot, screenshot, click, type, read console. No `Runtime.evaluate` on external origins; no cookie, storage or response-body access.
 - Per-site approval enforced by Monolith: before the agent first navigates to or acts on an external origin, a card offers Allow once / Always allow (per profile, revocable) / Deny. The session project's localhost dev servers need none. Honor managed `disableBrowserExternalNavigation`. Tool results label page text as untrusted web content. Refuse typing into password fields, purchases, account creation and CAPTCHA solving.

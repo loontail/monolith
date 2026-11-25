@@ -262,5 +262,4 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_sites",
     "browser_site_forget",
     "browser_clear_data",
-    "browser_delete_identity",
 ];

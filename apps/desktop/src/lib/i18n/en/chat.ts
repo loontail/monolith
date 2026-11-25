@@ -5,9 +5,6 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agent.', 'turn.', 'notice.'], {
   'chat.account': 'Account',
-  'chat.readOnly.title': 'This chat ran in a terminal',
-  'chat.readOnly.body':
-    'It stays readable here. Branch it to go on with it as a chat; this one stays as it is.',
   'chat.list': 'Conversation',
   'chat.title.edit': 'Rename this chat',
   'chat.title.label': 'Chat title',

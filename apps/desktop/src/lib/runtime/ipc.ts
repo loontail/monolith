@@ -152,9 +152,9 @@ function acceptFingerprint(confirm: IdentityConfirm | null): string | null {
 
 /** `session_send`'s answer as the chat needs it. */
 export function sendResultOf(
-  result: Pick<SendResult_Serialize, 'outcome' | 'written' | 'reason'> & { itemId?: string | null },
+  result: Pick<SendResult_Serialize, 'outcome' | 'reason'> & { itemId?: string | null },
 ): ChatSendResult {
-  const held = result.outcome === 'held' && !result.written;
+  const held = result.outcome === 'held';
   return {
     queued: result.outcome === 'queued',
     held,

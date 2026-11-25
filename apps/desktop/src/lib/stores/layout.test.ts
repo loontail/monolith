@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composerProject } from '$lib/chats';
+import type { SessionListItem_Serialize } from '$lib/ipc/bindings';
 import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
 import { CHAT_TAB, gitId, INBOX_TAB, MAX_TABS, NEW_TAB, targetId } from '$lib/layout/strip';
 import { chat, project } from '$lib/testing';
+import { AppStore, type AppApi, type Lists } from './app.svelte';
 import {
   DEFAULT_CONTEXT,
   LAYOUT_KEY,
@@ -27,15 +29,21 @@ const APP = { sessions: CHATS, projects: PROJECTS };
 
 function make(storage = memory(), over: { picked?: string | null } = {}) {
   const presets: string[] = [];
+  let projects = PROJECTS;
   const store = new LayoutStore({
     storage,
     chatProject: (id) => CHATS.find((c) => c.session.id === id)?.session.projectId ?? null,
     composerProject: () => composerProject(PROJECTS, CHATS, over.picked ?? null)?.id ?? null,
     presetProject: (id) => presets.push(id),
-    hasProject: (id) => PROJECTS.some((p) => p.id === id),
+    hasProject: (id) => projects.some((p) => p.id === id),
   });
   store.restore(APP);
-  return { store, storage, presets };
+  /** The app's lists have changed. */
+  const change = (lists: Partial<typeof APP>) => {
+    projects = lists.projects ?? projects;
+    store.follow({ sessions: lists.sessions ?? CHATS, projects });
+  };
+  return { store, storage, presets, change };
 }
 
 const file = (path: string, projectId = 'p1'): TabInput => {
@@ -200,6 +208,62 @@ describe('closing asks the guard', () => {
     expect(ids(store)).not.toContain(file('f2').id);
   });
 
+  /** A full strip: the chat and 59 files. */
+  function full() {
+    const made = make();
+    made.store.showChat('m1', 'p1');
+    for (let i = 1; i < MAX_TABS; i++) made.store.open(file(`f${i}`), { keep: true });
+    expect(made.store.tabs).toHaveLength(MAX_TABS);
+    return made;
+  }
+
+  it('a tab opened in the background stays in a full strip', () => {
+    const { store } = full();
+    const at = store.active.id;
+    for (const [name, keep] of [
+      ['x', true],
+      ['y', true],
+      ['z', false],
+    ] as const) {
+      store.open(file(name), { keep, background: true });
+      expect(store.tabs).toHaveLength(MAX_TABS);
+    }
+    expect(ids(store)).toEqual(expect.arrayContaining(['x', 'y', 'z'].map((n) => file(n).id)));
+    expect(store.active.id).toBe(at);
+    // Also where nothing else may give way.
+    store.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => id !== file('w').id };
+    store.open(file('w'), { keep: true, background: true });
+    expect(ids(store)).toContain(file('w').id);
+  });
+
+  it('a reopened tab counts too, and the key goes on through the closed ones', () => {
+    const { store } = full();
+    const gone: string[] = [];
+    store.closeHooks = { hold: () => [], closed: (tabs) => void gone.push(...tabs.map((t) => t.id)) };
+    for (let i = 0; i < 16; i++) store.open(file(`more${i}`), { keep: true });
+    expect(store.tabs).toHaveLength(MAX_TABS);
+    const waiting = store.set.closed.map((t) => t.id);
+    expect(waiting).toHaveLength(16);
+    expect(gone).toHaveLength(16);
+    for (const id of waiting) {
+      store.reopen();
+      expect(store.active.id).toBe(id);
+      expect(store.tabs).toHaveLength(MAX_TABS);
+    }
+    // What gave way to them was closed like any other tab, and is what comes back next.
+    expect(gone).toHaveLength(32);
+    store.reopen();
+    expect(store.active.id).toBe(gone[16]);
+  });
+
+  it('a guard that holds back what has to give way leaves the strip as it is', () => {
+    const { store } = full();
+    store.closeHooks = { hold: (tabs) => tabs.map((t) => t.id), closed: () => {} };
+    store.open(file('one more'), { keep: true });
+    expect(store.tabs).toHaveLength(MAX_TABS + 1);
+    expect(store.active.id).toBe(file('one more').id);
+  });
+
   it('a project that is removed closes its tabs, the held ones stay until they were asked about', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
@@ -219,6 +283,63 @@ describe('closing asks the guard', () => {
     // Nothing of it comes back with Reopen.
     store.reopen();
     expect(ids(store)).toEqual([CHAT_TAB, file('a.rs').id]);
+  });
+
+  it('a tab of a removed project never comes back, also when the user was asked about it', () => {
+    const { store, change } = make();
+    store.showChat('m1', 'p1');
+    store.open(file('early.rs', 'p2'), { keep: true });
+    store.close(file('early.rs', 'p2').id);
+    store.open(file('c.rs', 'p2'), { keep: true });
+    const held = file('c.rs', 'p2').id;
+    const asked: string[][] = [];
+    store.closeHooks = {
+      hold: (tabs) => {
+        asked.push(tabs.map((t) => t.id));
+        return [held];
+      },
+      closed: () => {},
+    };
+    change({ projects: [project('p1')] });
+    expect(ids(store)).toEqual([CHAT_TAB, held]);
+    expect(asked).toEqual([[held]]);
+    // The user keeps it: a later change of the lists does not ask again.
+    change({ sessions: [...CHATS] });
+    expect(asked).toHaveLength(1);
+    // And then discards it.
+    store.forceClose([held]);
+    expect(ids(store)).toEqual([CHAT_TAB]);
+    store.reopen();
+    expect(ids(store)).toEqual([CHAT_TAB]);
+    expect(store.set.closed).toEqual([]);
+  });
+
+  it('asks about a project again when it came back and went again', () => {
+    const { store, change } = make();
+    store.open(file('c.rs', 'p2'), { keep: true });
+    const hold = vi.fn((tabs: readonly { id: string }[]) => tabs.map((t) => t.id));
+    store.closeHooks = { hold, closed: () => {} };
+    change({ projects: [project('p1')] });
+    change({ projects: PROJECTS });
+    change({ projects: [project('p1')] });
+    expect(hold).toHaveBeenCalledTimes(2);
+  });
+
+  it('a chat that is gone leaves with its documents, the closed ones too', () => {
+    const { store, change } = make();
+    store.showChat('m1', 'p1');
+    store.openDoc('m2', 'plan', 'Plan');
+    store.openDoc('m2', 'notes', 'Notes');
+    store.close('doc:m2:plan');
+    change({ sessions: [chat('m1', 'p1')] });
+    expect(ids(store)).toEqual([CHAT_TAB]);
+    store.reopen();
+    expect(ids(store)).toEqual([CHAT_TAB]);
+    // An archived one may be open: the user reads it.
+    change({ sessions: [chat('m1', 'p1', { archived: true })] });
+    expect(store.chatId).toBe('m1');
+    change({ sessions: [] });
+    expect(ids(store)).toEqual([NEW_TAB]);
   });
 
   it('a renamed file keeps its tab, its project and its place', () => {
@@ -432,9 +553,9 @@ describe('storage', () => {
     store.open(file('b.rs', 'p2'), { keep: true });
     store.openDoc('m2', 'plan', 'Plan');
     store.flush();
-    const back = (app: Parameters<LayoutStore['restore']>[0]) => {
+    const back = (lists: Lists) => {
       const next = new LayoutStore({ storage });
-      next.restore(app);
+      next.follow(lists);
       return next;
     };
     expect(ids(back(APP))).toEqual([CHAT_TAB, file('a.rs').id, file('b.rs', 'p2').id, 'doc:m2:plan']);
@@ -446,6 +567,29 @@ describe('storage', () => {
       file('a.rs').id,
       file('b.rs', 'p2').id,
     ]);
+  });
+
+  it('a record with more tabs than a strip holds leaves out files first, never Git, pages or edits', () => {
+    const storage = memory();
+    const { store } = make(storage);
+    store.showChat('m1', 'p1');
+    store.closeHooks = { hold: () => [], closed: () => {}, dirty: () => true };
+    for (let i = 0; i < 70; i++) store.open(file(`f${i}`), { keep: true });
+    const target = { scope: { kind: 'project', id: 'p1' } as const, base: 'C:\\src\\p1', path: 'x.html' };
+    const local: TabInput = { id: targetId('browser', target), kind: 'browser', title: 'x', target };
+    store.open(local, { keep: true });
+    store.open(file('edited'), { keep: true });
+    store.openGit('p1');
+    expect(store.tabs).toHaveLength(74);
+    store.flush();
+
+    const again = new LayoutStore({ storage });
+    again.closeHooks = { hold: () => [], closed: () => {}, dirty: (id) => id === file('edited').id };
+    again.follow(APP);
+    expect(again.tabs).toHaveLength(MAX_TABS);
+    expect(again.active.id).toBe(gitId('p1'));
+    expect(ids(again)).toEqual(expect.arrayContaining([local.id, file('edited').id, file('f69').id]));
+    expect(ids(again)).not.toContain(file('f0').id);
   });
 
   it('what the user opened while the app loaded stays, and stays on screen', () => {
@@ -538,5 +682,72 @@ describe('storage', () => {
     // The composer's project again, not the Git tab's.
     store.showInbox();
     expect(store.projectId).toBe('p1');
+  });
+});
+
+describe('a start that could not read', () => {
+  /** What the window had before: a chat, two files and a panel. */
+  function stored() {
+    const storage = memory();
+    const { store } = make(storage);
+    store.showChat('m1', 'p1');
+    store.open(file('a.rs'), { keep: true });
+    store.open(file('b.rs', 'p2'), { keep: true });
+    store.openPanel('files');
+    store.flush();
+    return storage;
+  }
+  const TABS = [CHAT_TAB, file('a.rs').id, file('b.rs', 'p2').id];
+
+  const ERROR = { status: 'error', error: { kind: 'storage', message: 'The database is locked' } } as const;
+  const refused = async () => ERROR;
+  const lost = async () => {
+    throw new TypeError('no IPC');
+  };
+  const good: AppApi = {
+    appInfo: refused,
+    listProfiles: async () => ({ status: 'ok', data: [] }),
+    listSessions: async () => ({ status: 'ok', data: CHATS as SessionListItem_Serialize[] }),
+    projectsList: async () => ({ status: 'ok', data: PROJECTS }),
+  };
+
+  it.each<[string, Partial<AppApi>]>([
+    ['projects answer with an error', { projectsList: refused }],
+    ['chats answer with an error', { listSessions: refused }],
+    ['core does not answer', { listSessions: lost, projectsList: lost, listProfiles: lost, appInfo: lost }],
+  ])('keeps the stored tabs while the %s, and brings them back with a retry', async (_, broken) => {
+    const storage = stored();
+    const before = storage.map.get(LAYOUT_KEY);
+    const api = { ...good, ...broken };
+    const app = new AppStore(api);
+    const store = new LayoutStore({ storage, hasProject: (id) => app.project(id) !== undefined });
+    /** What AppShell does with the lists. */
+    const follow = () => {
+      if (app.lists) store.follow(app.lists);
+    };
+    await app.load();
+    follow();
+    expect(app.lists).toBeNull();
+    expect(ids(store)).toEqual([NEW_TAB]);
+    // Nothing the user does meanwhile writes over them.
+    store.setSideBar(false);
+    store.showInbox();
+    vi.advanceTimersByTime(10 * SAVE_MS);
+    expect(storage.map.get(LAYOUT_KEY)).toBe(before);
+
+    Object.assign(api, good);
+    await app.load();
+    follow();
+    expect(ids(store)).toEqual([...TABS, INBOX_TAB]);
+    expect(store.panel).toBe('files');
+    vi.advanceTimersByTime(SAVE_MS);
+    const kept = JSON.parse(storage.map.get(LAYOUT_KEY) ?? 'null') as Record<string, unknown>;
+    expect(kept).toMatchObject({ chatId: 'm1', sideBar: false, panel: 'files' });
+    expect(kept.open).toHaveLength(2);
+    // A read that fails later takes nothing away.
+    Object.assign(api, broken);
+    await Promise.all([app.reloadSessions(), app.reloadProjects()]);
+    follow();
+    expect(ids(store)).toEqual([...TABS, INBOX_TAB]);
   });
 });

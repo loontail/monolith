@@ -89,7 +89,7 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
     use crate::policy::{RequestKind, TabScope};
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn resolver_rules_cover_hosts_subdomains_and_ports() {
-        let rules = resolver_rules(&policy(), &Identity::Account(ProfileId::new("ab12cd34")), &["x.example".into()]);
+        let rules = resolver_rules(&policy(), &Identity::Git(GitProfileId::new("ab12cd34")), &["x.example".into()]);
         for rule in [
             "MAP claude.ai ~NOTFOUND",
             "MAP *.claude.ai ~NOTFOUND",

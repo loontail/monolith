@@ -10,7 +10,6 @@
 // One file per area (registry.ts, W2-00b), listed in areas.ts. `ref` is the world of the
 // approved picture (reference.ts).
 
-import { CLEAN } from '$lib/browser/model';
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
@@ -41,7 +40,7 @@ function openTab(world: MockWorld, kind: string, arg: string): void {
   else if (kind === 'inbox') layout.showInbox();
   else if (kind === 'git') layout.openGit(arg);
   else if (kind === 'doc') layout.openDoc(arg, 'plan', 'Plan');
-  else if (kind === 'browser') browser.newTab(arg || null, CLEAN);
+  else if (kind === 'browser') browser.newTab(arg || null);
   else if (kind === 'untitled') layout.openUntitled(arg);
   else {
     const target = fileOf(world, arg);

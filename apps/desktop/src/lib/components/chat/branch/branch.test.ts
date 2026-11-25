@@ -41,7 +41,6 @@ const link = (patch: Partial<LineageLink> = {}): LineageLink => ({
   title: 'Fix login bug',
   exists: true,
   archived: false,
-  terminal: false,
   upToSeq: 12,
   at: Date.UTC(2026, 10, 22, 14, 3),
   kind: 'branch',
@@ -49,7 +48,7 @@ const link = (patch: Partial<LineageLink> = {}): LineageLink => ({
 });
 
 describe('lineage dividers (W3-12)', () => {
-  it('name the parent with Open, mark an archived or terminal one, and keep a stub for a deleted one', () => {
+  it('name the parent with Open, mark an archived one, and keep a stub for a deleted one', () => {
     const opened: string[] = [];
     const parent = show(LineageDivider, {
       divider: { type: 'parent', link: link(), loading: false, error: null },
@@ -61,12 +60,12 @@ describe('lineage dividers (W3-12)', () => {
     const archived = show(LineageDivider, {
       divider: {
         type: 'parent',
-        link: link({ archived: true, terminal: true }),
+        link: link({ archived: true }),
         loading: false,
         error: null,
       },
     });
-    expect(text(archived)).toContain('From “Fix login bug”, a terminal chat · archived');
+    expect(text(archived)).toContain('From “Fix login bug” · archived');
     expect(archived).not.toContain('<button');
     const gone = show(LineageDivider, {
       divider: { type: 'parent', link: link({ exists: false }), loading: false, error: null },

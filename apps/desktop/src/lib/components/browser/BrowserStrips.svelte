@@ -1,30 +1,33 @@
 <script lang="ts">
   // The strips under the pane's bar (W4-08b): what the page asks, one at a time, and the user's
-  // answers; a refused address; "Keep cookies?" once per account's identity; downloads. They
-  // take their own height, so they never lie over the page, and nothing here answers by itself.
-  // The page's words (a dialog's text, a file's name) are quoted apart from Monolith's.
+  // answers; which engine words go to; a refused address; downloads. They take their own height,
+  // so they never lie over the page, and nothing here answers by itself. The page's words (a
+  // dialog's text, a file's name) are quoted apart from Monolith's.
   import Camera from '@lucide/svelte/icons/camera';
   import Clipboard from '@lucide/svelte/icons/clipboard';
-  import Cookie from '@lucide/svelte/icons/cookie';
   import Download from '@lucide/svelte/icons/download';
   import Info from '@lucide/svelte/icons/info';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import Mic from '@lucide/svelte/icons/mic';
+  import Search from '@lucide/svelte/icons/search';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
   import type { Component, Snippet } from 'svelte';
-  import { downloadShare, errorKey, type Prompt } from '$lib/browser/model';
+  import { downloadShare, ENGINES, errorKey, type Prompt } from '$lib/browser/model';
   import type { Answer } from '$lib/browser/port';
   import type { Page } from '$lib/browser/store.svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SiteFeature } from '$lib/ipc/bindings';
-  import { accounts, browser } from '$lib/stores';
+  import { browser } from '$lib/stores';
 
   let { page }: { page: Page } = $props();
   const t = i18n.t;
+
+  /** The words an engine is picked for. The bar shows them too, unless it shows an address. */
+  let words = $derived(browser.question(page));
 
   let asked = $derived(browser.asked(page));
   let prompt = $derived(asked[0] ?? null);
@@ -44,11 +47,6 @@
     location: MapPin,
     clipboardRead: Clipboard,
   };
-  let name = $derived(
-    page.identity.kind === 'account'
-      ? (accounts.view(page.identity.id)?.profile.label ?? page.identity.id)
-      : t('browser.identity.clean'),
-  );
   /** A strip that just appeared takes no yes: a page could put it under a click that was its own. */
   const SETTLE_MS = 500;
   let shownAt = 0;
@@ -224,30 +222,39 @@
     {/snippet}
     {@render strip(Info, false, body, actions)}
   </div>
-{:else if browser.askKeep(page)}
-  <div data-browser-keep class="contents">
+{:else if words !== null}
+  <div data-browser-search={words} class="contents">
     {#snippet body()}
-      <p>{t('browser.keep.ask', { name })} <span class="text-faint">{t('browser.keep.note')}</span></p>
+      <p class="flex min-w-0 items-baseline gap-2" role="status">
+        {#if page.address}
+          <span class="min-w-0 truncate text-fg" data-search-words>
+            {t('browser.search.words', { words })}
+          </span>
+        {/if}
+        <span class="shrink-0">{t('browser.search.with')}</span>
+      </p>
     {/snippet}
     {#snippet actions()}
-      <Button
-        size="sm"
-        variant="outline"
-        onclick={() => void browser.setKeep(page.identity, false)}
-        data-keep="no"
+      {#each ENGINES as engine (engine.id)}
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => void browser.searchWith(page.id, engine.id)}
+          data-search-engine={engine.id}
+        >
+          {engine.label}
+        </Button>
+      {/each}
+      <button
+        type="button"
+        class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
+        aria-label={t('common.dismiss')}
+        onclick={() => browser.dropQuestion(page.id)}
       >
-        {t('browser.keep.no')}
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        onclick={() => void browser.setKeep(page.identity, true)}
-        data-keep="yes"
-      >
-        {t('browser.keep.yes')}
-      </Button>
+        <X class="size-3.5" />
+      </button>
     {/snippet}
-    {@render strip(Cookie, false, body, actions)}
+    {@render strip(Search, false, body, actions)}
   </div>
 {/if}
 

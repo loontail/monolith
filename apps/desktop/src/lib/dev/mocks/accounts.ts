@@ -44,17 +44,6 @@ export function mockProfile(
           pinnedAt: now - 3 * DAY,
         }
       : null,
-    policyFlags: {
-      managedKeys: [],
-      noSideloadFlags: false,
-      noMods: false,
-      noHttpHooks: false,
-      terminalOnly: false,
-      noOtel: false,
-      noBypass: false,
-      noAgentView: false,
-      retentionDays: null,
-    },
     createdAt: now - 10 * DAY,
   };
 }

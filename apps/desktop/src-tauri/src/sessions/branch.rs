@@ -18,10 +18,8 @@
 //!   so a parent's retention purge applies to the branch's view too). A deleted parent keeps
 //!   its title in the branch's origin, a stub for the divider.
 //!
-//! A terminal-era chat (`transport: pty`) can be branched too: that is how it continues as a
-//! structured chat (STATUS follow-up). "Branch from here" on an earlier message needs a
-//! truncating resume (`--resume-session-at`, D7 (6): only after V3, W5-07), so it is refused
-//! with `branchPointUnavailable`.
+//! "Branch from here" on an earlier message needs a truncating resume (`--resume-session-at`,
+//! D7 (6): only after V3, W5-07), so it is refused with `branchPointUnavailable`.
 
 use super::*;
 use lifecycle::{SessionStarted, chat_request, check_launchable_profile, eviction_candidate, is_cap, launch_refusal};
@@ -45,8 +43,6 @@ pub struct LineageLink {
     /// It is still in Monolith (a deleted parent's events are gone with it).
     pub exists: bool,
     pub archived: bool,
-    /// A chat from the terminal days.
-    pub terminal: bool,
     /// The parent's stored events up to this seq belong to the branch's history.
     pub up_to_seq: u64,
     /// When the chat after it in the list was branched from it.
@@ -172,7 +168,6 @@ pub(super) fn plan_branch(
         profile_id: profile.id.clone(),
         project_id: project.id.clone(),
         worktree_id: source.worktree_id.clone(),
-        transport: TransportKind::StreamJson,
         vendor_sessions: vec![VendorSessionRef {
             vendor_session_id: new_vendor_session_id(),
             transcript_path: None,
@@ -297,7 +292,6 @@ pub(super) fn lineage(db: &Store, id: &SessionId) -> Result<Vec<LineageLink>, Co
             title: parent.as_ref().map_or_else(|| origin.parent_title.clone(), |p| p.title.clone()),
             exists: parent.is_some(),
             archived: parent.as_ref().is_some_and(|p| p.archived),
-            terminal: parent.as_ref().is_some_and(|p| p.transport == TransportKind::Pty),
             up_to_seq: origin.fork_point_seq,
             at: origin.at,
             kind: origin.kind,
@@ -398,7 +392,7 @@ pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monolith_core::{IdentityPin, Paths, PolicyFlags};
+    use monolith_core::{IdentityPin, Paths};
 
     struct World {
         _tmp: tempfile::TempDir,
@@ -437,7 +431,6 @@ mod tests {
             home_dir: Some(config.clone()),
             env_allowlist: vec![],
             identity_pin: Some(pin()),
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
@@ -464,7 +457,6 @@ mod tests {
             profile_id: profile.id.clone(),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: vendor.into(),
                 transcript_path: None,
@@ -515,7 +507,6 @@ mod tests {
         assert_eq!(s, plan.session, "stored before the launch");
         assert_ne!(s.id.as_str(), "s1");
         assert_eq!((s.profile_id.clone(), s.project_id.clone()), (w.profile.id.clone(), w.project.id.clone()));
-        assert_eq!(s.transport, TransportKind::StreamJson);
         assert_eq!(s.parent_session_id, Some(SessionId::new("s1")));
         assert_eq!(s.title, "Fix login bug");
         assert_eq!(s.started_identity, super::super::identity::current(&w.profile));
@@ -567,20 +558,6 @@ mod tests {
         assert_eq!(code(plan_branch(&w.rt, &SessionId::new("s1"), None, None)).as_deref(), Some("trustRequired"));
         assert_eq!(rows(), 4, "the refusals stored nothing (s1, its one branch, s2, s3)");
         assert!(plan_branch(&w.rt, &SessionId::new("nope"), None, None).is_err());
-    }
-
-    #[test]
-    fn a_terminal_era_chat_branches_into_a_structured_chat() {
-        let w = world();
-        let db = w.rt.db().unwrap();
-        let mut pty = chat(&w.profile, "s-pty", PARENT_VENDOR);
-        pty.transport = TransportKind::Pty;
-        db.upsert_session(&pty).unwrap();
-        let plan = plan_branch(&w.rt, &SessionId::new("s-pty"), None, None).unwrap();
-        assert_eq!(plan.session.transport, TransportKind::StreamJson);
-        assert_eq!(plan.session.fork.unwrap().parent_vendor_session, PARENT_VENDOR);
-        let links = lineage(db, &plan.session.id).unwrap();
-        assert!(links[0].terminal);
     }
 
     #[test]

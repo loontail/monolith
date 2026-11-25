@@ -21,8 +21,8 @@ use monolith_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatReque
 use monolith_adapter_claude::vendor;
 use monolith_core::{
     Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
-    ProviderId, RateLimit, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
-    TransportKind, VendorSessionRef, Worktree, WorktreeId,
+    ProviderId, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
+    VendorSessionRef, Worktree, WorktreeId,
 };
 use monolith_store::InteractionState;
 use serde::{Deserialize, Serialize};
@@ -240,13 +240,6 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                         _ => InteractionState::Expired,
                     };
                     db.upsert_interaction(&req, state)?;
-                }
-            }
-            EventKind::RateLimitUpdated => {
-                if let Ok(limits) = serde_json::from_value::<Vec<RateLimit>>(e.payload["rateLimits"].clone()) {
-                    for l in &limits {
-                        db.upsert_rate_limit(l)?;
-                    }
                 }
             }
             EventKind::UserPrompt => {

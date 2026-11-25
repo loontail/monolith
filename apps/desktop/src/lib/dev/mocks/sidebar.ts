@@ -20,8 +20,6 @@ export interface MockChat {
   title: string;
   status: SessionStatus;
   minutesAgo: number;
-  /** A chat from the terminal days (read-only now). */
-  transport?: 'pty' | 'streamJson';
   /** An app exit cut its turn (the startup pass); its status is `exited`. */
   interrupted?: boolean;
   /** A chat in a Monolith worktree (mocks/worktrees.ts). */
@@ -82,7 +80,6 @@ export const CHATS: MockChat[] = [
     title: 'Update the release checklist',
     status: { state: 'exited' },
     minutesAgo: 50,
-    transport: 'pty',
   },
 ];
 
@@ -101,7 +98,6 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: chat.worktreeId ?? null,
-      transport: chat.transport ?? 'streamJson',
       // A Claude Code session id to copy (W3-08); a placeholder, not a real one.
       vendorSessions: [
         {
@@ -128,27 +124,38 @@ export function listItem(
   };
 }
 
+/** What the core answers while its database is locked. */
+const locked = () => ({
+  status: 'error' as const,
+  error: { kind: 'storage' as const, message: 'The database is locked' },
+});
+
 export const sidebar: MockArea = {
-  flags: {},
+  flags: { 'lists-locked': 'the chats and projects cannot be read the first time' },
   init: (world) => {
     world.projects = world.flags.has('empty') ? [] : [...PROJECTS];
     world.chats = world.flags.has('empty')
       ? []
       : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
   },
-  api: (world) => ({
-    listSessions: async () =>
-      okData(
-        world.chats.map((c) =>
-          listItem(
-            c,
-            world.views,
-            world.now,
-            world.project(c.projectId)?.path,
-            world.sessions.get(c.id)?.cards.length ?? 0,
-          ),
-        ) as SessionListItem_Serialize[],
-      ),
-    projectsList: async () => okData(world.projects),
-  }),
+  api: (world) => {
+    const refuses = new Set(world.flags.has('lists-locked') ? ['chats', 'projects'] : []);
+    return {
+      listSessions: async () =>
+        refuses.delete('chats')
+          ? locked()
+          : okData(
+              world.chats.map((c) =>
+                listItem(
+                  c,
+                  world.views,
+                  world.now,
+                  world.project(c.projectId)?.path,
+                  world.sessions.get(c.id)?.cards.length ?? 0,
+                ),
+              ) as SessionListItem_Serialize[],
+            ),
+      projectsList: async () => (refuses.delete('projects') ? locked() : okData(world.projects)),
+    };
+  },
 };

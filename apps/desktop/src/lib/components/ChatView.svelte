@@ -8,14 +8,10 @@
   // answered on its own. A branch (W3-12) shows its parents' history above dividers,
   // read-only and by reference, before its own messages.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
-  import GitFork from '@lucide/svelte/icons/git-fork';
   import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import SquarePen from '@lucide/svelte/icons/square-pen';
-  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
-  import { Button } from '$lib/components/ui/button/index.js';
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
@@ -46,8 +42,6 @@
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
-  // Stored terminal (PTY) chats cannot continue on the structured transport.
-  let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
   // The rows' source chips read this chat's servers and breakdown (W3-02c).
   provideRowSources(() => live);
@@ -115,7 +109,6 @@
   let branchFrom = $derived(
     live
       ? branchPoint(items, {
-          readOnly,
           working: live.working || live.sending,
           turnOpen: live.timeline.turnOpen,
           queued: live.timeline.queued.length,
@@ -139,7 +132,6 @@
       turnOpen: live.timeline.turnOpen,
       last: items.at(-1),
       empty: items.length === 0 && parents.length === 0,
-      readOnly,
       attachFailed: live.attachError !== null,
     });
     const withTail = [...parents, ...base, ...(tail ? [tail] : [])];
@@ -336,37 +328,9 @@
           </div>
         {/if}
 
-        {#if !readOnly}
-          <ActivityLine session={live} {cwd} />
-        {/if}
+        <ActivityLine session={live} {cwd} />
 
-        {#if readOnly}
-          <!-- A chat from the terminal days: readable, but it cannot continue as a chat. -->
-          <div
-            class="flex items-center gap-3.5 rounded-xl border border-line surface-card px-4 py-3.5"
-            data-read-only
-          >
-            <SquareTerminal class="size-[18px] shrink-0 text-muted" />
-            <div class="min-w-0 flex-1">
-              <p class="text-base leading-5 font-medium text-fg">{t('chat.readOnly.title')}</p>
-              <p class="text-label leading-5 text-muted">{t('chat.readOnly.body')}</p>
-            </div>
-            <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
-              <SquarePen />{t('sidebar.newChat')}
-            </Button>
-            <!-- W3-12: a branch goes on with it as a structured chat. -->
-            <Button
-              size="sm"
-              disabled={!sessions.available}
-              onclick={() => chatActions.askBranch(id)}
-              data-branch-terminal
-            >
-              <GitFork />{t('branch.item')}
-            </Button>
-          </div>
-        {:else}
-          <ChatComposer session={live} />
-        {/if}
+        <ChatComposer session={live} />
       </div>
     {/if}
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>

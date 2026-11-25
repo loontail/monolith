@@ -82,11 +82,15 @@
     quitFlow.listen();
     void keymap.load();
     await app.load();
-    // The tabs as they were left; nothing of them loads before it shows.
-    if (!app.unreachable) layout.restore(app);
     // Notification clicks open their chat (or card) from now on (W3-11).
     attention.listen();
-    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.refreshCards(null)]);
+    await Promise.all([
+      accounts.load(),
+      cli.load(),
+      cli.loadRuntime(),
+      // The chats may come later, with a "Try again": until then no card has a place.
+      app.known.then(() => sessions.refreshCards(null)),
+    ]);
     // After a webview reload the chats that still run are attached, so their cards, counts
     // and finished turns are known without opening them (reads only; W3-01b follow-up).
     await sessions.attachRunning(app.sessions, layout.chatId);
@@ -110,19 +114,11 @@
     if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
-  // A chat that disappeared (deleted elsewhere) leaves the window; so do a project's tabs.
+  // The tabs as they were left (nothing of them loads before it shows), and from then on without
+  // the chats and the projects that are gone.
   $effect(() => {
-    if (!app.loaded || app.unreachable) return;
-    const chats = new Set(app.sessions.map((c) => c.session.id));
-    const projects = new Set(app.projects.map((p) => p.id));
-    untrack(() => {
-      if (layout.chatId !== null && !chats.has(layout.chatId)) layout.dropChat(layout.chatId);
-      for (const tab of layout.tabs) {
-        if (tab.chatId && tab.kind !== 'chat' && !chats.has(tab.chatId)) layout.dropChat(tab.chatId);
-      }
-      const gone = new Set(layout.tabs.map((tab) => tab.projectId).filter((id) => id && !projects.has(id)));
-      for (const id of gone) if (id) layout.dropProject(id);
-    });
+    const lists = app.lists;
+    if (lists) untrack(() => layout.follow(lists));
   });
 
   // The chat the user looks at has no new result.

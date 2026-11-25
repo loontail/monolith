@@ -1,10 +1,9 @@
-//! [`ClaudeAdapter`]: the Claude Code implementation of [`AgentAdapter`] (brief §4.2, §5,
-//! §6.3, §6.5, §9; ADR 0004, ADR 0008). Chats use the structured transport
-//! ([`crate::structured`], `ClaudeAdapter::open_chat`); the PTY transport
-//! ([`ClaudeAdapter::launch`]) stays for the sign-in console and later opt-in use. Both
-//! share the launch steps below ([`ClaudeAdapter::prepare`]).
+//! [`ClaudeAdapter`]: the Claude Code provider (brief §5, §6.3, §6.5, §9; ADR 0008). Chats
+//! use the structured transport ([`crate::structured`], `ClaudeAdapter::open_chat`); the
+//! terminals it starts ([`ClaudeAdapter::spawn_terminal`]) are the CLI's own sign-in.
 //!
-//! Start and resume follow brief §5.3, §6.5 and §9, corrected by B2:
+//! Every chat process starts through [`ClaudeAdapter::prepare`], which follows brief §5.3,
+//! §6.5 and §9, corrected by B2:
 //!
 //! 1. the app-wide bridge must be running;
 //! 2. the installation is resolved to an absolute `claude.exe` and re-checked against the
@@ -13,14 +12,12 @@
 //! 3. the session takes its launch locks: one process per conversation and the
 //!    per-profile cap (§5.7), and the profile's CLI lock, held until the spawn so no
 //!    `auth status` of the profile overlaps the launch (B2 CLN-19);
-//! 4. the bridge registers the session (fresh tokens), the runtime folder is generated
-//!    (plugin, mod, `--settings`, deny rules) and the Appendix B environment is built;
+//! 4. the bridge registers the session (a fresh token), the runtime folder is generated
+//!    (plugin, `--settings`, deny rules) and the Appendix B environment is built;
 //! 5. `claude auth status` runs with exactly that environment and the session's cwd; the
-//!    identity check and the pin comparison must pass, otherwise nothing is spawned;
-//! 6. the CLI starts in a pseudo console (bundled ConPTY, inbox fallback with a warning)
-//!    inside a kill-on-close job, with the project folder as cwd.
+//!    identity check and the pin comparison must pass, otherwise nothing is spawned.
 //!
-//! A failure at any step undoes the earlier ones (tokens revoked, runtime folder removed,
+//! A failure at any step undoes the earlier ones (token revoked, runtime folder removed,
 //! locks released).
 
 use std::path::{Path, PathBuf};
@@ -29,14 +26,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use monolith_core::{
-    AgentAdapter, AuthOwner, AuthStatus, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event,
-    EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, PolicyEffect, PolicyView,
-    Profile, ProfileId, ProjectId, ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle,
-    SessionId, SessionSummary, StartSession, TransportKind, Worktree,
+    CommandSpec, CoreError, Event, EventKind, EventSource, InstallCandidate, Installation, Paths, PolicyEffect,
+    PolicyView, Profile, ProfileId, ProjectId, Session, SessionId, StartSession, Worktree,
 };
-use monolith_pty::{EventSink, PtyConfig, PtyEvent, PtySession};
+use monolith_pty::{EventSink, PtyConfig, PtySession};
 use serde_json::json;
-use tokio::sync::mpsc::unbounded_channel;
 
 use crate::auth::{self, AuthError, IdentityMismatch};
 use crate::console::{self, ConptyPreference, ConsoleInfo};
@@ -50,7 +44,7 @@ use crate::policy::{self, PolicyConfig, PolicyInputs};
 use crate::profiles::ProfileError;
 use crate::reports::{CliReport, CliReports};
 use crate::runner::{CommandRunner, SystemRunner};
-use crate::session::{self, ClaudeSession, Launched, SessionOptions, now};
+use crate::session::{SessionOptions, remove_runtime_dir};
 use crate::vendor;
 
 /// Where the base of every child environment comes from (Appendix B.1).
@@ -79,9 +73,7 @@ pub struct AdapterConfig {
     pub paths: Paths,
     /// `TERM_PROGRAM_VERSION` (Monolith's version).
     pub monolith_version: String,
-    /// The absolute path of the shipped `monolith-relay.exe` (exec-form SessionStart hook
-    /// and statusline command).
-    pub relay_exe: PathBuf,
+    /// The pseudo console of the sign-in terminals.
     pub conpty: ConptyPreference,
     pub base_env: BaseEnv,
     /// Launch this executable instead of the detected install (tests and dev runs with
@@ -96,6 +88,13 @@ pub struct AdapterConfig {
     /// default-login detection; nothing is pinned with another salt).
     pub identity_salt: Result<String, String>,
     pub session: SessionOptions,
+    /// Chats register the plugin's `Elicitation` HTTP hook (W3-07; the default is
+    /// [`plugin::ELICITATION_HOOK`]). Off, a chat passes no `--plugin-dir` and takes MCP
+    /// elicitations only as `elicitation` control requests on its own stdin (ADR "Elicitation
+    /// route").
+    pub elicitation_hook: bool,
+    /// How long a card of that hook stays open (the bridge holds the request this long).
+    pub hook_hold: Duration,
     /// How long one `auth status` may run before Monolith stops waiting (never killed).
     pub auth_timeout: Duration,
     /// The managed-policy sources ([`crate::policy`]): none by default (tests); the app
@@ -104,11 +103,10 @@ pub struct AdapterConfig {
 }
 
 impl AdapterConfig {
-    pub fn new(paths: Paths, monolith_version: impl Into<String>, relay_exe: PathBuf, identity_salt: String) -> Self {
+    pub fn new(paths: Paths, monolith_version: impl Into<String>, identity_salt: String) -> Self {
         AdapterConfig {
             paths,
             monolith_version: monolith_version.into(),
-            relay_exe,
             conpty: ConptyPreference::beside_current_exe(),
             base_env: BaseEnv::UserDefault,
             exe_override: None,
@@ -116,6 +114,8 @@ impl AdapterConfig {
             profile_cap: DEFAULT_PROFILE_CAP,
             identity_salt: Ok(identity_salt),
             session: SessionOptions::default(),
+            elicitation_hook: plugin::ELICITATION_HOOK,
+            hook_hold: Duration::from_secs(590),
             auth_timeout: auth::AUTH_STATUS_TIMEOUT,
             policy: PolicyConfig::none(),
         }
@@ -242,7 +242,6 @@ pub fn error_code(e: &CoreError) -> Option<&str> {
         CoreError::Invalid(t)
         | CoreError::NotFound(t)
         | CoreError::Policy(t)
-        | CoreError::Unsupported(t)
         | CoreError::Vendor(t)
         | CoreError::Io(t) => t.as_str(),
     };
@@ -546,7 +545,7 @@ impl ClaudeAdapter {
     /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
     /// a UUID that Monolith assigned with `--session-id` (the session's first vendor
     /// conversation) or one whose transcript exists in the profile's own `projects\`
-    /// folder (`/clear`, `/resume` and `/branch` inside the TUI).
+    /// folder (the conversation a chat moved on to).
     pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
         let Some(id) = vendor::session_id(id) else { return false };
         let assigned = session
@@ -681,8 +680,8 @@ impl ClaudeAdapter {
         out
     }
 
-    /// Spawns a pseudo console with the preferred ConPTY (the login terminal; sessions use
-    /// [`ClaudeAdapter::launch`]). No bridge, no plugin.
+    /// Spawns a pseudo console with the preferred ConPTY (the sign-in terminals). No bridge, no
+    /// plugin.
     pub fn spawn_terminal(
         &self,
         spec: &CommandSpec,
@@ -701,23 +700,19 @@ impl ClaudeAdapter {
         );
         config.cols = cols;
         config.rows = rows;
-        // The sign-in terminal's output is never parsed (brief §3.2): bytes go to the view.
-        config.parse_output = false;
         let (pty, console) =
             console::spawn(config, &self.config.conpty, make_sink).map_err(|e| AdapterError::Spawn(e.to_string()))?;
         Ok(TerminalProcess { pty, console })
     }
 
-    /// Steps 1-5 of a launch (module docs), shared by both transports: request checks,
-    /// the CLI with the gate, the launch locks and the CLI lock, the bridge registration,
-    /// the runtime folder, the Appendix B environment (with `extra_env`, Monolith's own
-    /// additions) and the identity check with that exact environment. Nothing is spawned;
-    /// the returned [`Prepared`] undoes all of it when dropped before
-    /// [`UndoLaunch::disarm`].
+    /// Steps 1-5 of a launch (module docs): request checks, the CLI with the gate, the launch
+    /// locks and the CLI lock, the bridge registration, the runtime folder, the Appendix B
+    /// environment (with `extra_env`, Monolith's own additions) and the identity check with
+    /// that exact environment. Nothing is spawned; the returned [`Prepared`] undoes all of it
+    /// when dropped before [`UndoLaunch::disarm`].
     pub(crate) async fn prepare(
         self: &Arc<Self>,
         req: &LaunchRequest,
-        structured: bool,
         extra_env: &[(String, String)],
         ultracode: bool,
         choices: Option<&monolith_core::ExtensionChoices>,
@@ -732,18 +727,13 @@ impl ClaudeAdapter {
         if !profile.id.is_valid() || start.session.profile_id != profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
-        if structured {
-            check_chat_options(start)?
-        } else {
-            check_launch_options(start)?
-        }
+        check_chat_options(start)?;
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         // A worktree chat runs at the project's place inside the worktree (W2-11).
         let cwd_source = start.worktree.as_ref().map_or_else(|| start.project.path.clone(), Worktree::chat_dir);
         let cwd = normalize_cwd(&cwd_source)?;
-        let account_dir = self.account_config_dir(&profile);
         // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
-        // conversation lock key and the id the session expects in SessionStart.
+        // conversation lock key and the id the session expects in its first init.
         let (target, vendor_id) = match (&req.resume, &req.fork) {
             (Some(_), Some(_)) => {
                 return Err(AdapterError::Invalid("a launch resumes or forks a conversation, not both".into()));
@@ -801,15 +791,14 @@ impl ClaudeAdapter {
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
-        // W3-07 (ADR "Elicitation route"): a structured chat registers the plugin's
-        // Elicitation hook only while the option is on and the policy leaves the hook to
-        // run (`noHookRoute`); otherwise it loads no plugin and gets no bridge address or
-        // token, and MCP elicitations come as control requests on its own stdin.
-        let hook_route =
-            !structured || (self.config.session.chat_elicitation_hook && !policy.has(PolicyEffect::NoHookRoute));
+        // W3-07 (ADR "Elicitation route"): a chat registers the plugin's Elicitation hook only
+        // while the option is on and the policy leaves the hook to run (`noHookRoute`);
+        // otherwise it loads no plugin and gets no bridge address or token, and MCP
+        // elicitations come as control requests on its own stdin.
+        let hook_route = self.config.elicitation_hook && !policy.has(PolicyEffect::NoHookRoute);
         let bridge_port = hook_route.then(|| hub.port());
-        // Only structured chats, only while the setting is on.
-        let checklist = structured && self.checklist();
+        // Only while the setting is on.
+        let checklist = self.checklist();
         // W3-02b: a plugin the chat turned on is written `true` only when the CLI lists it as
         // installed now (a `true` would make the CLI fetch it): `plugin list --json` with
         // the profile's environment in the chat's folder, under the CLI lock this launch
@@ -845,12 +834,9 @@ impl ClaudeAdapter {
                 other_profiles: &others,
                 other_account_dirs: &other_account_dirs,
                 other_account_files: &other_account_files,
-                relay_exe: &self.config.relay_exe,
                 bridge_port,
-                otel_port: None,
                 managed_cleanup: false,
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
-                structured,
                 ultracode,
                 checklist,
                 main_checkout: start.worktree.as_ref().map(|w| plugin::MainCheckout {
@@ -864,7 +850,7 @@ impl ClaudeAdapter {
             plugin::generate_session(&plan)?
         };
         let mut spec = ChildEnvSpec::for_profile(&self.config.paths, &profile, self.config.monolith_version.clone());
-        spec.bridge = bridge_port.map(|port| BridgeEnv { port, token: &creds.hook_token });
+        spec.bridge = hook_route.then_some(BridgeEnv { token: &creds.hook_token });
         spec.additions = generated.env.clone();
         spec.additions.extend(extra_env.iter().cloned());
         let child_env = env::build(&base, &spec)?;
@@ -880,7 +866,6 @@ impl ClaudeAdapter {
         Ok(Prepared {
             hub,
             session_id,
-            profile,
             cwd,
             target,
             vendor_id,
@@ -894,142 +879,11 @@ impl ClaudeAdapter {
             runtime_dir,
             generated,
             child_env,
-            account_dir,
             undo,
             policy,
             hook_route,
             checklist,
         })
-    }
-
-    /// Starts or resumes a session (the sequence in the module docs).
-    pub async fn launch(self: &Arc<Self>, req: LaunchRequest) -> Result<ClaudeSession, AdapterError> {
-        let prepared = self.prepare(&req, false, &[], false, None).await?;
-        let start = &req.start;
-        let mut args = prepared.session_args();
-        if let Some(mode) = &start.permission_mode {
-            args.extend(["--permission-mode".to_string(), mode.clone()]);
-        }
-        if let Some(model) = &start.model {
-            args.extend(["--model".to_string(), model.clone()]);
-        }
-        if let Some(effort) = &start.effort {
-            args.extend(["--effort".to_string(), effort.clone()]);
-        }
-
-        let Prepared {
-            hub,
-            session_id,
-            profile,
-            cwd,
-            vendor_id,
-            resumed,
-            cli,
-            guard,
-            cli_hold,
-            bridge_rx,
-            runtime_dir,
-            generated,
-            child_env,
-            account_dir,
-            undo,
-            policy,
-            ..
-        } = prepared;
-        let (out_tx, output_rx) = unbounded_channel::<Vec<u8>>();
-        let (ev_tx, pty_rx) = unbounded_channel::<PtyEvent>();
-        let mut config = PtyConfig::new(
-            cli.exe.clone(),
-            args,
-            child_env.into_pairs(),
-            cwd.clone(),
-            monolith_pty::ConptySource::Inbox,
-        );
-        config.cols = start.cols.max(1);
-        config.rows = start.rows.max(1);
-        let preference = self.config.conpty.clone();
-        // Cursor position queries the CLI sent and the emulator has not answered yet
-        // (`gate::is_terminal_reply`).
-        let cpr_pending = Arc::new(std::sync::atomic::AtomicU32::new(0));
-        let sink_cpr = Arc::clone(&cpr_pending);
-        let spawned = tokio::task::spawn_blocking(move || {
-            let make_sink = move || -> EventSink {
-                let out = out_tx.clone();
-                let ev = ev_tx.clone();
-                let cpr = Arc::clone(&sink_cpr);
-                Box::new(move |e| match e {
-                    PtyEvent::Output(bytes) => {
-                        let n = crate::gate::cpr_queries(&bytes);
-                        if n > 0 {
-                            let _ = cpr.fetch_update(
-                                std::sync::atomic::Ordering::AcqRel,
-                                std::sync::atomic::Ordering::Acquire,
-                                |p| Some(p.saturating_add(n).min(session::MAX_PENDING_CPR)),
-                            );
-                        }
-                        let _ = out.send(bytes);
-                    }
-                    other => {
-                        let _ = ev.send(other);
-                    }
-                })
-            };
-            console::spawn(config, &preference, &make_sink)
-        })
-        .await;
-        let (pty, console) = join(spawned)?.map_err(|e| AdapterError::Spawn(e.to_string()))?;
-        drop(cli_hold);
-        undo.disarm();
-
-        let started_at = now();
-        let mut initial = vec![Event::new(
-            session_id.clone(),
-            started_at,
-            EventKind::ProcessStarted,
-            EventSource::App,
-            json!({
-                "pid": pty.pid(),
-                "exe": cli.exe,
-                "cliVersion": cli.version.to_string(),
-                "consoleHost": console.host,
-                "bundledConpty": console.bundled,
-                "vendorSessionId": vendor_id,
-                "resumed": resumed,
-                "cwd": cwd,
-            }),
-        )];
-        initial.extend(runtime_warnings(&session_id, started_at, &generated));
-        if let Some(reason) = &console.fallback_reason {
-            initial.push(Event::new(
-                session_id.clone(),
-                started_at,
-                EventKind::Warning,
-                EventSource::App,
-                json!({ "code": "inboxConpty", "message": format!("{reason}; terminal status (OSC 7501) is unavailable") }),
-            ));
-        }
-        tracing::info!(session = %session_id, profile = %profile.id, pid = pty.pid(), bundled = console.bundled, "claude session started");
-        let mut options = self.config.session.clone();
-        options.managed_rules_only |= policy.has(PolicyEffect::NoRememberRules);
-        Ok(ClaudeSession::start(Launched {
-            id: session_id,
-            profile: profile.id.clone(),
-            hub: Arc::clone(&hub),
-            pty,
-            bridge_rx,
-            pty_rx,
-            output_rx,
-            runtime_dir,
-            guard,
-            options,
-            cli_version: cli.version.to_string(),
-            vendor_session: Some(vendor_id),
-            account_dir,
-            cpr_pending,
-            runtime_files: Some(generated),
-            initial_events: initial,
-            started_at,
-        }))
     }
 
     /// The profile's CLI lock (B2 CLN-19); `authStillRunning` while an earlier command of
@@ -1085,7 +939,7 @@ impl Drop for UndoLaunch {
     fn drop(&mut self) {
         if self.armed {
             self.hub.unsubscribe(&self.session);
-            session::remove_runtime_dir(&self.runtime_dir);
+            remove_runtime_dir(&self.runtime_dir);
         }
     }
 }
@@ -1096,7 +950,6 @@ impl Drop for UndoLaunch {
 pub(crate) struct Prepared {
     pub hub: Arc<BridgeHub>,
     pub session_id: SessionId,
-    pub profile: Profile,
     pub cwd: PathBuf,
     /// The `--session-id` / `--resume` value.
     pub target: String,
@@ -1108,16 +961,14 @@ pub(crate) struct Prepared {
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
     pub cli_hold: CliHold,
-    pub bridge_rx: Arc<crate::hub::SessionQueue>,
+    pub bridge_rx: crate::hub::SessionMessages,
     pub runtime_dir: PathBuf,
     pub generated: plugin::GeneratedSession,
     pub child_env: ChildEnv,
-    pub account_dir: Option<PathBuf>,
     pub undo: UndoLaunch,
     /// The managed policy read for this launch.
     pub policy: PolicyView,
-    /// The launch registered the plugin's hooks (always for the pseudo-console transport;
-    /// for a structured chat its `Elicitation` hook, W3-07).
+    /// The launch registered the plugin's `Elicitation` hook (W3-07).
     pub hook_route: bool,
     /// The settings env carries [`plugin::CHECKLIST_ENV`].
     pub checklist: bool,
@@ -1165,7 +1016,6 @@ pub(crate) fn runtime_warnings(
         .iter()
         .map(|code| {
             let message = match code.as_str() {
-                "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
                 "pluginChoiceSkipped" => {
                     "A plugin you turned on for this chat is not installed in this account, so it stays off."
                 }
@@ -1212,31 +1062,21 @@ pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
 
 /// Permission modes a launch may pass (`--permission-mode`). `auto` is the CLI's own
 /// classifier mode (the CLI refuses it for a model without it and starts in Manual).
-/// `bypassPermissions` is not in this list: only a structured chat may hold it as its pick,
-/// and a launch passes it only for a chat the user opted in, in any folder, where policy allows
-/// ([`crate::bypass`], ADR 0011); every other launch refuses it. Never `dontAsk` either: it
-/// denies instead of asking, which an attended chat never wants (amendments §A.13).
+/// `bypassPermissions` is not in this list: a chat may hold it as its pick, and a launch passes
+/// it only for a chat the user opted in, in any folder, where policy allows ([`crate::bypass`],
+/// ADR 0011). Never `dontAsk` either: it denies instead of asking, which an attended chat never
+/// wants (amendments §A.13).
 pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
 
 /// Checks the optional launch values before they reach the command line: a known
 /// permission mode, a model name of 1-100 characters from `A-Z a-z 0-9 . _ : / @ [ ] -`
-/// starting with a letter or digit, an effort level of 1-16 lowercase letters. Never
-/// `bypassPermissions` (the pseudo-console transport and every non-chat launch).
-pub fn check_launch_options(start: &StartSession) -> Result<(), AdapterError> {
-    check_options(start, false)
-}
-
-/// [`check_launch_options`] for a structured chat, whose last pick may be
-/// `bypassPermissions`: the launch then decides with [`crate::bypass::BypassLaunch`]
-/// whether it passes it or runs in Manual.
+/// starting with a letter or digit, an effort level of 1-16 lowercase letters. The chat's last
+/// pick may be `bypassPermissions`: the launch then decides with
+/// [`crate::bypass::BypassLaunch`] whether it passes it or runs in Manual.
 pub fn check_chat_options(start: &StartSession) -> Result<(), AdapterError> {
-    check_options(start, true)
-}
-
-fn check_options(start: &StartSession, chat: bool) -> Result<(), AdapterError> {
     if let Some(mode) = &start.permission_mode
         && !LAUNCH_PERMISSION_MODES.contains(&mode.as_str())
-        && !(chat && mode == crate::bypass::BYPASS_MODE)
+        && mode != crate::bypass::BYPASS_MODE
     {
         return Err(AdapterError::Invalid(format!("permission mode {mode:?} is not offered")));
     }
@@ -1319,83 +1159,6 @@ pub fn add_dir_args(dirs: &[String]) -> (Vec<String>, Vec<String>) {
     (args, skipped)
 }
 
-/// The Claude Code provider (hard constraint 6: a plain-text name next to a neutral glyph).
-pub fn provider_info() -> ProviderInfo {
-    ProviderInfo {
-        id: ProviderId::new(crate::PROVIDER_ID),
-        name: "Claude Code".into(),
-        transports: vec![TransportKind::StreamJson, TransportKind::Pty],
-        capabilities: Capabilities {
-            profiles: true,
-            subagents: true,
-            background_work: true,
-            interactions: true,
-            // W3-12: Branch chat (same account). Another account's copy is W4-09 (`fork_into`).
-            fork: true,
-            resume: true,
-            rate_limits: true,
-            structured_chat: true,
-        },
-        policy: ProviderPolicy {
-            auth_owner: AuthOwner::VendorCli,
-            credential_access: CredentialAccess::Forbidden,
-            // `-p` in any output format is the Agent SDK via the CLI (B2 SDK-01; ADR 0008).
-            surfaces: vec![
-                (TransportKind::StreamJson, BillingSurface::Programmatic),
-                (TransportKind::Pty, BillingSurface::Interactive),
-            ],
-        },
-    }
-}
-
-/// `ClaudeAdapter` behind `Arc`, so launches can move work to blocking threads.
-#[derive(Clone, Debug)]
-pub struct SharedAdapter(pub Arc<ClaudeAdapter>);
-
-#[async_trait::async_trait]
-impl AgentAdapter for SharedAdapter {
-    fn provider(&self) -> ProviderInfo {
-        provider_info()
-    }
-
-    async fn detect(&self) -> monolith_core::Result<Installation> {
-        let me = Arc::clone(&self.0);
-        join(tokio::task::spawn_blocking(move || me.installation_blocking()).await)?.map_err(AdapterError::into_core)
-    }
-
-    async fn auth_status(&self, profile: &Profile) -> monolith_core::Result<AuthStatus> {
-        Ok(self.0.check_sign_in(profile).await?.status)
-    }
-
-    /// The CLI's own sign-in in a terminal: plain `claude` for a first sign-in, `claude
-    /// auth login` for a re-login (B2 CLN-17).
-    fn login_flow(&self, profile: &Profile) -> monolith_core::Result<LoginFlow> {
-        let relogin = profile.identity_pin.is_some();
-        Ok(LoginFlow::Terminal(self.0.login_command(profile, relogin)?))
-    }
-
-    /// Not implemented yet: listing needs the transcript reader (brief A.11), which comes
-    /// with history import (Phase 3c). Monolith lists its own sessions from the store.
-    async fn list_sessions(&self, _profile: &Profile) -> monolith_core::Result<Vec<SessionSummary>> {
-        Ok(Vec::new())
-    }
-
-    async fn start(&self, req: StartSession) -> monolith_core::Result<Box<dyn SessionHandle>> {
-        let s = self.0.launch(LaunchRequest { start: req, resume: None, fork: None }).await?;
-        Ok(Box::new(s))
-    }
-
-    async fn resume(&self, req: ResumeSession) -> monolith_core::Result<Box<dyn SessionHandle>> {
-        let s = self.0.launch(LaunchRequest { start: req.start, resume: Some(req.vendor_session), fork: None }).await?;
-        Ok(Box::new(s))
-    }
-
-    /// Not yet: "Move to another account" waits for spike S4 (brief §5.5).
-    async fn fork_into(&self, _req: ForkSession) -> monolith_core::Result<Box<dyn SessionHandle>> {
-        Err(CoreError::Unsupported("notImplemented: moving a chat to another profile waits for spike S4".into()))
-    }
-}
-
 /// A new Monolith session id: 12 characters from the profile-id alphabet (short ids keep
 /// runtime and transcript paths short, brief §6.4).
 pub fn new_session_id() -> Result<SessionId, AdapterError> {
@@ -1450,7 +1213,6 @@ mod tests {
         for arg in fork_args(src, own) {
             assert!(!crate::structured::FORBIDDEN_FLAGS.contains(&arg.as_str()), "{arg}");
         }
-        assert!(provider_info().capabilities.fork, "same-account branches (W3-12)");
     }
 
     /// W2-06 (cli-features B10): each folder of a chat's list is one `--add-dir`.
@@ -1503,7 +1265,6 @@ mod tests {
                 profile_id: ProfileId::new("ab12cd34"),
                 project_id: ProjectId::new("p"),
                 worktree_id: None,
-                transport: TransportKind::Pty,
                 vendor_sessions: vec![],
                 title: String::new(),
                 status: SessionStatus::Starting,
@@ -1521,7 +1282,6 @@ mod tests {
                 home_dir: None,
                 env_allowlist: vec![],
                 identity_pin: None,
-                policy_flags: PolicyFlags::default(),
                 created_at: Timestamp(1),
             },
             project: Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\p"), repo: None },
@@ -1529,22 +1289,13 @@ mod tests {
             permission_mode: None,
             model: None,
             effort: None,
-            cols: 80,
-            rows: 24,
         };
-        assert!(check_launch_options(&start).is_ok());
-        for mode in ["default", "acceptEdits", "plan", "auto"] {
-            start.permission_mode = Some(mode.into());
-            assert!(check_launch_options(&start).is_ok(), "{mode}");
-        }
-        for mode in ["bypassPermissions", "dontAsk", "manual", "", "--dangerously-skip-permissions"] {
-            start.permission_mode = Some(mode.into());
-            assert!(check_launch_options(&start).is_err(), "{mode}");
-        }
-        // A structured chat may hold Bypass as its pick (the launch decides, W3-03); nothing
-        // else is added.
-        start.permission_mode = Some("bypassPermissions".into());
         assert!(check_chat_options(&start).is_ok());
+        // A chat may hold Bypass as its pick (the launch decides, W3-03); nothing else is added.
+        for mode in ["default", "acceptEdits", "plan", "auto", "bypassPermissions"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_chat_options(&start).is_ok(), "{mode}");
+        }
         for mode in ["dontAsk", "manual", "", "--dangerously-skip-permissions", "bypass"] {
             start.permission_mode = Some(mode.into());
             assert!(check_chat_options(&start).is_err(), "{mode}");
@@ -1552,18 +1303,18 @@ mod tests {
         start.permission_mode = None;
         for model in ["opus", "claude-sonnet-4-5[1m]", "us.anthropic.claude-x:0", "a/b@c"] {
             start.model = Some(model.into());
-            assert!(check_launch_options(&start).is_ok(), "{model}");
+            assert!(check_chat_options(&start).is_ok(), "{model}");
         }
         for model in ["", "-x", "--settings", "a b", "a;b", "x\u{0}", &"m".repeat(101), "é"] {
             start.model = Some(model.into());
-            assert!(check_launch_options(&start).is_err(), "{model:?}");
+            assert!(check_chat_options(&start).is_err(), "{model:?}");
         }
         start.model = None;
         start.effort = Some("high".into());
-        assert!(check_launch_options(&start).is_ok());
+        assert!(check_chat_options(&start).is_ok());
         for effort in ["", "HIGH", "--x", "a1", &"a".repeat(17)] {
             start.effort = Some(effort.into());
-            assert!(check_launch_options(&start).is_err(), "{effort:?}");
+            assert!(check_chat_options(&start).is_err(), "{effort:?}");
         }
     }
 
@@ -1597,6 +1348,5 @@ mod tests {
         assert_eq!(id.as_str().len(), 12);
         assert!(plugin::is_safe_id(id.as_str()));
         assert!(uuid::Uuid::parse_str(&new_vendor_session_id()).is_ok());
-        assert_eq!(provider_info().policy.surface(TransportKind::Pty), BillingSurface::Interactive);
     }
 }

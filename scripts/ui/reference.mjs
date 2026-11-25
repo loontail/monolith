@@ -41,7 +41,7 @@ const SECTIONS = {
     ['new', 'New chat', 'open:working,tabs:git=atlas+new=atlas'],
     ['work', 'Agents at work', `${WORKING},panel:agents`],
     ['dec', 'Permission request', `${chat('decide')},panel:changes`],
-    ['limit', 'Limit reached', `${LIMIT},panel:context=usage`],
+    ['limit', 'Limit reached', `${LIMIT},panel:context=loaded`],
     ['acc', 'Account menu', LIMIT],
     ['cont', 'Continue in another account', LIMIT],
     ['moved', 'After the move', LIMIT],

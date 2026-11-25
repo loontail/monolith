@@ -36,12 +36,8 @@ pub struct SendResult {
     /// "sent", "queued" (a turn runs or a card is open: the CLI queues it) or "held"
     /// (nothing was written; `reason` says why).
     pub outcome: SendKind,
-    /// Whether the message was written to the CLI.
-    pub written: bool,
     /// Why it was held: "internalError".
     pub reason: Option<String>,
-    /// Notes about the text (none for chats today; kept for the composer).
-    pub warnings: Vec<String>,
     /// The item id of the message's `userPrompt` event: the composer's bubble is confirmed
     /// by it (W2-07a). `None` when nothing was written (`held`).
     pub item_id: Option<String>,
@@ -65,15 +61,9 @@ pub struct StopResult {
 pub(super) fn send_result(sent: SentMessage) -> SendResult {
     let item_id = sent.item_id.map(|id| id.as_str().to_string());
     match sent.outcome {
-        SendOutcome::Sent => {
-            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![], item_id }
-        }
-        SendOutcome::Queued => {
-            SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![], item_id }
-        }
-        SendOutcome::Held(code) => {
-            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![], item_id: None }
-        }
+        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, reason: None, item_id },
+        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, reason: None, item_id },
+        SendOutcome::Held(code) => SendResult { outcome: SendKind::Held, reason: Some(code), item_id: None },
     }
 }
 
@@ -135,8 +125,6 @@ pub(super) fn start_request(
         permission_mode: o.permission_mode.clone(),
         model: o.model.clone(),
         effort: o.effort.clone(),
-        cols: 120,
-        rows: 30,
     }
 }
 
@@ -187,7 +175,6 @@ pub async fn session_start(
                 profile_id: profile.id.clone(),
                 project_id: project.id.clone(),
                 worktree_id: worktree.as_ref().map(|w| w.id.clone()),
-                transport: TransportKind::StreamJson,
                 vendor_sessions: vec![VendorSessionRef {
                     vendor_session_id: new_vendor_session_id(),
                     transcript_path: None,
@@ -260,8 +247,7 @@ pub(crate) async fn open_or_reopen(
         let id = session_id.clone();
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
             let db = rt.db()?;
-            let mut session =
-                db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            let session = db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
             let profile = get_profile(&rt, &session.profile_id)?;
             let project = db
                 .get_project(&session.project_id)?
@@ -269,10 +255,6 @@ pub(crate) async fn open_or_reopen(
             // A chat in a removed worktree can only be read (W2-11).
             let worktree =
                 session.worktree_id.as_ref().map(|w| crate::worktrees::usable(&rt, &project, w)).transpose()?;
-            // T10: a chat the startup pass could not fill in starts its record now.
-            if super::identity::fill_in(&mut session, &profile) {
-                db.upsert_session(&session)?;
-            }
             // The folder's trust, and the session mods' when the user trusted them (SDK-30).
             let trusted = crate::trust::trusted_for(&rt, &project, &session);
             Ok((session, profile, project, worktree, trusted))
@@ -283,12 +265,6 @@ pub(crate) async fn open_or_reopen(
     if let Some(live) = rt.sessions.find(session_id) {
         live.chat.set_context(profile, project, trusted);
         return Ok(live);
-    }
-    if session.transport != TransportKind::StreamJson {
-        return Err(CommandError::refused(
-            "terminalSession",
-            "this session ran in a terminal; it can be read but not continued as a chat",
-        ));
     }
     if rt.adapter.resume_target(&session, &profile).is_none() {
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
@@ -529,27 +505,14 @@ mod tests {
         let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(monolith_core::ItemId::new) };
         assert_eq!(
             send_result(sent(SendOutcome::Sent, Some("u-1"))),
-            SendResult {
-                outcome: SendKind::Sent,
-                written: true,
-                reason: None,
-                warnings: vec![],
-                item_id: Some("u-1".into())
-            }
+            SendResult { outcome: SendKind::Sent, reason: None, item_id: Some("u-1".into()) }
         );
         let queued = send_result(sent(SendOutcome::Queued, Some("u-2")));
         assert_eq!(queued.outcome, SendKind::Queued);
-        assert!(queued.written, "the CLI queues it");
         assert_eq!(queued.item_id.as_deref(), Some("u-2"), "the bubble is confirmed by this id");
         assert_eq!(
             send_result(sent(SendOutcome::Held("internalError".into()), Some("never"))),
-            SendResult {
-                outcome: SendKind::Held,
-                written: false,
-                reason: Some("internalError".into()),
-                warnings: vec![],
-                item_id: None
-            }
+            SendResult { outcome: SendKind::Held, reason: Some("internalError".into()), item_id: None }
         );
         // The wire shape the UI reads.
         let json = serde_json::to_value(send_result(sent(SendOutcome::Sent, Some("u-3")))).unwrap();

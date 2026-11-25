@@ -27,7 +27,6 @@ const APP: Readonly<Record<WarningCode, Pick<Problem, 'level' | 'text' | 'action
 
 const RUNTIME: Readonly<Record<string, Pick<Problem, 'level' | 'text' | 'action'>>> = {
   bridgeUnavailable: { level: 'about', text: 'warning.runtime.bridgeUnavailable', action: 'logs' },
-  relayMissing: { level: 'about', text: 'warning.runtime.relayMissing', action: null },
   bundledConptyMissing: { level: 'about', text: 'warning.runtime.bundledConptyMissing', action: null },
   providerVariablesIgnored: {
     level: 'about',

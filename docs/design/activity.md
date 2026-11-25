@@ -130,7 +130,7 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
 - **The checklist.** It is the setting `chat.checklist` ("Checklist" in Settings › General), one switch for every account, on by default; `settings::hand_to_chats` gives it to the adapter at the app's start and whenever it changes.
   - Each structured launch reads it (`ClaudeAdapter::set_checklist`), so a change applies from each chat's next start.
   - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
-  - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one. PTY sessions never get it.
+  - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one.
   - `processStarted.checklist` says whether the process started with the tools.
 - **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-chip`, `activity-checklist-off`, `settings-checklist`.
 - **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.

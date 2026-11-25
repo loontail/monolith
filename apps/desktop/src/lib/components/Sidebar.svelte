@@ -6,11 +6,13 @@
   import Archive from '@lucide/svelte/icons/archive';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Layers from '@lucide/svelte/icons/layers';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { archivedChats, chatCounts, chatsByProject, projectChatCount } from '$lib/chats';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -48,7 +50,21 @@
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-3">
-      {#if app.projects.length > 0}
+      {#if app.lists === null}
+        <!-- What the core did not say is not "none". -->
+        {#if app.loading || !app.loaded}
+          <p class="flex h-8 items-center gap-2 px-2 text-base text-muted" role="status">
+            <LoaderCircle class="size-4 shrink-0 animate-spin" />{t('shell.side.loading')}
+          </p>
+        {:else}
+          <div class="flex flex-col items-start gap-2 px-2 py-1" role="alert" data-side-failed>
+            <p class="text-base text-error">{t('shell.side.failed')}</p>
+            <Button size="sm" variant="outline" onclick={() => void app.load()}>
+              {t('shell.side.again')}
+            </Button>
+          </div>
+        {/if}
+      {:else if app.projects.length > 0}
         <ul class="flex flex-col gap-px">
           {#each app.projects as project (project.id)}
             <ProjectRow
@@ -58,7 +74,7 @@
             />
           {/each}
         </ul>
-      {:else if app.loaded}
+      {:else}
         <button
           type="button"
           class="flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-left text-base text-muted transition-colors hover:bg-hover hover:text-fg"

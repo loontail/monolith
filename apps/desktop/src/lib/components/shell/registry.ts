@@ -3,6 +3,7 @@
 // line. The types are complete records, so nothing can be listed without a view.
 
 import Book from '@lucide/svelte/icons/book';
+import EyeOff from '@lucide/svelte/icons/eye-off';
 import File from '@lucide/svelte/icons/file';
 import Files from '@lucide/svelte/icons/files';
 import GitBranch from '@lucide/svelte/icons/git-branch';
@@ -20,7 +21,7 @@ import { chatMark, type ChatMark } from '$lib/attention/marks';
 import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { hasPanels, type TabKind, type TabRef } from '$lib/layout/strip';
-import { plainTitle } from '$lib/layout/title';
+import { plainPlace, plainTitle } from '$lib/layout/title';
 import { app, browser, sessions, ui } from '$lib/stores';
 import type { PanelId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -67,11 +68,11 @@ export const KEPT_VIEWS = 3;
 
 const chatOf = (tab: TabRef) => (tab.chatId ? app.chat(tab.chatId) : undefined);
 
-/** A chat's own title, or what a chat without one reads as. */
+/** A chat's own title as it may be shown, or what a chat without one reads as. */
 export function chatTitle(chat: SessionListItem | undefined): string {
   if (!chat) return '';
-  const title = sessions.get(chat.session.id)?.title ?? chat.session.title;
-  return title.trim() === '' ? i18n.t('shell.tab.new') : title;
+  const title = plainTitle(sessions.get(chat.session.id)?.title ?? chat.session.title);
+  return title === '' ? i18n.t('shell.tab.new') : title;
 }
 
 /** Where a tab's file is, as the system spells it. */
@@ -106,7 +107,7 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     title: (tab) => chatTitle(chatOf(tab)),
     tip: (tab) => {
       const chat = chatOf(tab);
-      const project = chat ? app.project(chat.session.projectId)?.name : undefined;
+      const project = plainTitle(chat ? (app.project(chat.session.projectId)?.name ?? '') : '');
       return project ? i18n.t('shell.tab.tip', { title: chatTitle(chat), project }) : chatTitle(chat);
     },
   },
@@ -147,7 +148,10 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   },
   browser: {
     view: BrowserTab,
-    icon: (tab) => (tab.target ? File : Globe),
+    icon: (tab) => {
+      if (tab.target) return File;
+      return browser.page(tab.id)?.identity.kind === 'private' ? EyeOff : Globe;
+    },
     panels: hasPanels('browser'),
     keep: 'never',
     mark: (tab) => {
@@ -177,9 +181,12 @@ export function tabTitle(tab: TabRef): string {
   return plainTitle(TABS[tab.kind].title?.(tab) ?? tab.title);
 }
 
+/** Its tooltip, as free of what turns text around as its title; null: none. */
 export function tabTip(tab: TabRef): string | null {
   const tip = TABS[tab.kind].tip;
-  return tip ? tip(tab) : tab.title;
+  if (!tip) return plainTitle(tab.title);
+  const text = tip(tab);
+  return text === null ? null : plainPlace(text);
 }
 
 // ---- The right panel ----

@@ -157,7 +157,6 @@ mod tests {
                 profile_id: ProfileId::new("ab12cd34"),
                 project_id: ProjectId::new("p"),
                 worktree_id: None,
-                transport: TransportKind::StreamJson,
                 vendor_sessions: vec![],
                 title: String::new(),
                 status: SessionStatus::Starting,
@@ -175,7 +174,6 @@ mod tests {
                 home_dir: None,
                 env_allowlist: vec![],
                 identity_pin: None,
-                policy_flags: PolicyFlags::default(),
                 created_at: Timestamp(1),
             },
             project: Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\repo"), repo: None },
@@ -183,8 +181,6 @@ mod tests {
             permission_mode: None,
             model: None,
             effort: None,
-            cols: 80,
-            rows: 24,
         }
     }
 

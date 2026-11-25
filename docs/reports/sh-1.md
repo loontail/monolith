@@ -8,7 +8,7 @@ Date: 2026-11-25. Branch `task/sh-1`, `main` 9608287 (with AI-4 and DS-1) merged
 - **Keys:** `keys/{chord,actions,modal}.ts`, `stores/keymap.svelte.ts`, setting `ui.keymap` (checked in the core), `browser_set_chords` (`SharedChords`, refused lists, AltGr types).
 - **Registries:** `components/shell/{registry,commands,actions,dialogs}.ts`, adapters for the old views in `shell/{panels,views}`, an interim Inbox page. The old chrome draws the new model.
 - **Marks and waiting chats:** `attention/{marks,inbox}.ts`, `listedChats`; one count for the Inbox, the taskbar and Ctrl+J.
-- **Reference world:** mock flag `ref` (projects, accounts, chats with their cards, agents, tokens, limits, files, shell), area hook `reference`, window flags (`bare`, `split`, `narrow`, `open:`, `tabs:`, `panel:`, `agent:`, `plus:`, `search:`, `settings:`). Every load is a fresh window.
+- **Reference world:** mock flag `ref` (projects, accounts, chats with their cards, agents, tokens, limits, files, language servers, shell), area hook `reference`, window flags (`bare`, `split`, `narrow`, `open:`, `tabs:`, `panel:`, `agent:`, `plus:`, `search:`, `settings:`). Every load is a fresh window.
 - **Snapshot runner:** `ui-snapshot.mjs` is the runner; scenes in `scripts/ui/<area>.mjs`, found by themselves. All 68 screens are scenes in both themes (`ref:<id>`, `ref-light:<id>`), joined from the parts areas add with `ref(id, { flags, run, sizes })`; `sizes.mjs`, `--against=<reference>` (compare.html and one picture per screen), `--launch=build`. 354 scenes over the mocks (AI-4's in `window.mjs`), 60 of removed UI gone.
 - **Removed:** per-project tab sets, chat tabs, `PANEL_TABS`, `PROJECT_VIEWS`, `BOTTOM_PANELS`, `CENTER_TAB_KINDS`, `layout/tabs.ts`, `keys.ts`, the Todos and Permissions panel tabs, 34 words.
 
@@ -16,12 +16,12 @@ Date: 2026-11-25. Branch `task/sh-1`, `main` 9608287 (with AI-4 and DS-1) merged
 
 | What | Result |
 |---|---|
-| `pnpm -C apps/desktop test` | 1369 and 92 pass |
+| `pnpm -C apps/desktop test` | 1390 and 92 pass |
 | `cargo test -p monolith-browser -p monolith-desktop` | 78 and 320 pass, the live engine's tests with replaced chords too |
 | `node --test scripts/*.test.mjs` | 64 pass |
 | `check.ps1 -Fast` after the last merge of code | 8 passed, 0 failed, 0 skipped |
-| The scenes over the mocks (but the three `perf` ones), headless Edge | all captured, 6 of them after mending; no text under 12 px |
-| 136 reference scenes, `--against` the pictures | all get there in 93 s; looked at in sheets, the frames (strip, chat, panel, project) are the pictures'. 20 fail on sizes: the shell's own, see below |
+| All 490 scenes over the mocks (354 and the 136 of the reference) after the merge of AI-4 and DS-1, headless Edge | all captured; no text under 12 px, no console error |
+| 136 reference scenes, `--against` the pictures | all get there in 93 s; looked at in sheets, again after the last merge, the frames (strip, chat, panel, project) are the pictures'. 20 fail on sizes: the shell's own, see below |
 | Running app with fake-claude (1610, 9311) | strip, temporary tabs and their return, preview and kept tabs, toggles, by recency and place, reopen; Git on the first press with nothing loaded; reload brings the tabs back; nothing acts behind Settings; a terminal keeps Ctrl+letters; `ui.keymap` rebinds, unbinds, resets and refuses; the engine refuses Enter, Backspace, Escape, Delete, Space, Period and bare keys; a waiting chat: count, Ctrl+J, focus in its card; a removed project and an archived chat leave the window; again after the merge of AI-4, and over an app restart |
 | Production build | no dev mock in it |
 
@@ -40,6 +40,6 @@ Found live and fixed: Search's list took Ctrl+K, N, J and P as its own; "1 chats
 
 ## Not verified
 
-- The whole list of 354 scenes after the merge of AI-4 (its nine and some twenty others were); the engine's chords by hand in a page, 200 % scaling, WebView2 without a keyboard layout map.
+- The engine's chords by hand in a page, 200 % scaling, WebView2 without a keyboard layout map.
 - The `live-*` scenes but sign-in, project and start (their helpers follow the new panels; most belong to areas that are redrawn).
 - Git's data in the reference world (GT-2's), so `git*`, `ch*` and `tabs` show its error state.

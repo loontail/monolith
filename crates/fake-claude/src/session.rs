@@ -385,12 +385,6 @@ impl Session {
         }
     }
 
-    /// `/clear`: a new conversation id and transcript in the same process.
-    pub fn reset(&mut self) {
-        let id = self.rng.uuid();
-        self.reset_with(id);
-    }
-
     /// `/clear` with a given new conversation id (the transcript is created lazily, with
     /// the conversation's first entry).
     pub fn reset_with(&mut self, id: String) {
@@ -465,39 +459,6 @@ impl Session {
         }
         let id = self.uuid();
         self.transcript.append(e, id);
-    }
-
-    /// The statusline command's JSON input (brief A.5).
-    pub fn statusline_input(&self, cost_usd: f64, responded: bool) -> Value {
-        let mut v = json!({
-            "hook_event_name": "Status",
-            "session_id": self.session_id,
-            "transcript_path": self.transcript.path_string(),
-            "cwd": self.cwd.to_string_lossy(),
-            "model": { "id": self.model, "display_name": self.model },
-            "workspace": { "current_dir": self.cwd.to_string_lossy(), "project_dir": self.cwd.to_string_lossy() },
-            "version": self.version,
-            "output_style": { "name": "default" },
-            "cost": { "total_cost_usd": cost_usd, "total_duration_ms": 0, "total_api_duration_ms": 0, "total_lines_added": 0, "total_lines_removed": 0 },
-            "context_window": { "context_window_size": 200000, "used_percentage": if responded { 1.0 } else { 0.0 } },
-            "exceeds_200k_tokens": false
-        });
-        // rate_limits only for subscriptions and only after the first response.
-        if responded && self.auth.subscription() {
-            let resets = crate::time::unix_ms() / 1000 + 3600;
-            v["rate_limits"] = json!({
-                "five_hour": { "used_percentage": 12.0, "resets_at": resets },
-                "seven_day": { "used_percentage": 3.0, "resets_at": resets + 86_400 }
-            });
-        }
-        v
-    }
-
-    pub fn statusline_command(&self) -> Option<String> {
-        let sl = self.settings.get("statusLine")?;
-        (sl.get("type").and_then(Value::as_str) == Some("command"))
-            .then(|| sl.get("command").and_then(Value::as_str).map(str::to_string))
-            .flatten()
     }
 
     /// Tool names offered in the init message, minus bare `--disallowedTools` names.

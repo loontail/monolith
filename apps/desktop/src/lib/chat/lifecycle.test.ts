@@ -38,7 +38,6 @@ function chatItem(patch: Partial<SessionListItem['session']> = {}): SessionListI
       profileId: 'p',
       projectId: 'proj',
       worktreeId: null,
-      transport: 'streamJson',
       vendorSessions: [
         { vendorSessionId: '0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e', transcriptPath: null, startedAt: 1 },
       ],
@@ -187,15 +186,13 @@ describe('the lifecycle menus', () => {
     expect(ids(lifecycleActions(chatItem({ worktreeId: 'w1' }), null, 'row'))).toContain('openFolder');
   });
 
-  it('the session commands wait for the turn and never run in a terminal chat', () => {
+  it('the session commands wait for the turn', () => {
     const working = lifecycleActions(chatItem(), { running: true, working: true, busy: false }, 'header');
     const compact = working.find((a) => a.id === 'compact');
     expect(compact?.disabled).toBe(true);
     expect(compact?.hint).toBe('lifecycle.afterTurn');
     const idle = lifecycleActions(chatItem(), { running: true, working: false, busy: false }, 'header');
     expect(idle.find((a) => a.id === 'recap')?.disabled).toBe(false);
-    const pty = lifecycleActions(chatItem({ transport: 'pty' }), null, 'header');
-    expect(pty.find((a) => a.id === 'compact')?.disabled).toBe(true);
     // Nothing without a runtime; Copy session id needs an id.
     const off = lifecycleActions(chatItem({ vendorSessions: [] }), null, 'row', false);
     expect(off.every((a) => a.disabled)).toBe(true);

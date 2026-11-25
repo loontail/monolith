@@ -162,12 +162,7 @@ pub(crate) fn get_profile(rt: &Runtime, id: &ProfileId) -> Result<Profile, Comma
 }
 
 pub(crate) fn is_removed(rt: &Runtime, id: &ProfileId) -> bool {
-    removed_in(&rt.store, id)
-}
-
-/// [`is_removed`] without the runtime (the browser's sweep at startup).
-pub(crate) fn removed_in(store: &crate::store::StoreHandle, id: &ProfileId) -> bool {
-    stored_state(store, id).removed_at.is_some()
+    stored_state(&rt.store, id).removed_at.is_some()
 }
 
 /// Applies a sign-in check to the stored profile. A changed identity replaces the pin
@@ -435,10 +430,6 @@ async fn login_console(
                 let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
                 tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
             }
-            monolith_pty::PtyEvent::Title(_)
-            | monolith_pty::PtyEvent::Bell
-            | monolith_pty::PtyEvent::Status(_)
-            | monolith_pty::PtyEvent::StatusProbe => {}
         })
     };
     let adapter = Arc::clone(&rt.adapter);
@@ -712,7 +703,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use monolith_adapter_claude::identity::PinMismatch;
-    use monolith_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
+    use monolith_core::{AuthStatus, IdentityPin, ProviderId};
 
     use super::*;
     use crate::store::StoreHandle;
@@ -748,7 +739,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: pinned,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         }
     }

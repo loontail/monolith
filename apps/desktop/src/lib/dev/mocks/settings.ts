@@ -184,7 +184,6 @@ export const settings: MockArea = {
           bridgePort: 51234,
           bridgeRejected: 0,
           bundledConpty: true,
-          relayPresent: true,
           runningSessions: [...world.sessions.values()].filter((s) => s.running).length,
           warnings: world.flags.has('about-problems') ? WARNINGS : [],
         }),

@@ -49,6 +49,57 @@ describe('AppStore', () => {
     await store.load();
     expect(store.unreachable).toBe(true);
     expect(store.loaded).toBe(true);
+    expect(store.lists).toBeNull();
+  });
+
+  it('knows its lists once both were read, and is reachable again with the next answer', async () => {
+    const error = { kind: 'storage', message: 'The database is locked' } as const;
+    const api = appApi([project('a')]);
+    const good = { ...api };
+    const known = vi.fn();
+    api.projectsList = async () => ({ status: 'error', error });
+    api.appInfo = async () => {
+      throw new TypeError('no IPC');
+    };
+    const store = new AppStore(api);
+    void store.known.then(known);
+    const first = store.load();
+    expect(store.loading).toBe(true);
+    await first;
+    expect([store.loaded, store.loading, store.unreachable]).toEqual([true, false, true]);
+    // An error is an answer, and no list.
+    expect([store.chatsRead, store.projectsRead, store.lists]).toEqual([true, false, null]);
+    await store.reloadProjects();
+    expect(store.unreachable).toBe(false);
+    expect(store.lists).toBeNull();
+    expect(known).not.toHaveBeenCalled();
+
+    Object.assign(api, good);
+    await store.load();
+    expect(store.unreachable).toBe(false);
+    expect(store.lists?.projects.map((p) => p.id)).toEqual(['a']);
+    expect(store.lists?.sessions).toEqual([]);
+    expect(known).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what it has when a reload fails', async () => {
+    const api = appApi([project('a')]);
+    const store = new AppStore(api);
+    await store.load();
+    const fail = async () => {
+      throw new TypeError('no IPC');
+    };
+    Object.assign(api, { projectsList: fail, listSessions: fail, listProfiles: fail });
+    for (const reload of ['reloadProjects', 'reloadSessions', 'reloadProfiles'] as const) {
+      await store[reload]();
+      expect(store.unreachable, reload).toBe(true);
+    }
+    expect(store.lists?.projects).toHaveLength(1);
+    expect([store.chatsRead, store.projectsRead]).toEqual([true, true]);
+    Object.assign(api, appApi([project('a'), project('b')]));
+    await store.reloadProjects();
+    expect(store.unreachable).toBe(false);
+    expect(store.lists?.projects).toHaveLength(2);
   });
 
   it('sorts projects naturally and keeps folders apart', () => {

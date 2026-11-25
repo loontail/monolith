@@ -1,9 +1,8 @@
 //! Per-session bearer tokens and request ids (brief 9.3).
 //!
 //! A token is 256 bits from the OS CSPRNG (`getrandom`, `ProcessPrng` on Windows), written
-//! as 64 lowercase hex characters: an alphabet that needs no escaping inside
-//! `OTEL_EXPORTER_OTLP_HEADERS` (B2 OTEL-18). It lives only in this process's memory and
-//! in the child environment: `Token` has no `Display` or `Serialize`, its `Debug` output
+//! as 64 lowercase hex characters. It lives only in this process's memory and in the child
+//! environment: `Token` has no `Display` or `Serialize`, its `Debug` output
 //! is redacted, and comparison is constant time.
 
 use std::fmt;
