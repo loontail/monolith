@@ -1,7 +1,7 @@
 // A settings file in words (docs/design/redesign/context-tools.md 2.7, 5): which one, and why it cannot
 // be read or written.
 
-import { visibleText } from '$lib/cards/visibleText';
+import { visibleLine } from '$lib/cards/visibleText';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { CommandError, FileProblem, RuleRow } from '$lib/runtime/types';
 
@@ -11,9 +11,9 @@ type Named = Pick<FileProblem, 'place' | 'scope'> | Pick<RuleRow, 'place' | 'sco
 
 /** "settings.json of atlas"; the organization's by its whole place. */
 export function fileName(t: Translate, { place, scope }: Named): string {
-  if (scope.kind === 'managed') return visibleText(place);
-  const file = place.split(/[\\/]/u).at(-1) ?? place;
-  return scope.label === '' ? file : t('tools.file.of', { file, project: visibleText(scope.label) });
+  if (scope.kind === 'managed') return visibleLine(place);
+  const file = visibleLine(place.split(/[\\/]/u).at(-1) ?? place);
+  return scope.label === '' ? file : t('tools.file.of', { file, project: visibleLine(scope.label) });
 }
 
 const REASONS: Readonly<Record<string, MessageKey>> = {
@@ -23,6 +23,8 @@ const REASONS: Readonly<Record<string, MessageKey>> = {
   settingsLink: 'tools.file.link',
   settingsBusy: 'tools.file.busy',
   denied: 'tools.file.denied',
+  // A project's folder that did not answer in time (a share whose server is gone).
+  unavailable: 'tools.file.denied',
 };
 
 /** Why a file cannot be read. */

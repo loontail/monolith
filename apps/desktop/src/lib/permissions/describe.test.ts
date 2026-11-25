@@ -15,7 +15,7 @@ const TABLE: readonly [string, string][] = [
   ['Bash(echo a:b)', 'echo a:b'],
   ['Bash', 'Bash'],
   ['Bash()', 'Bash()'],
-  ['Bash(a\nb)', 'a\nb'],
+  ['Bash(a\nb)', 'a⟨U+000A⟩b'],
   // Files.
   ['Read(//c/src/notes/**)', 'Read C:\\src\\notes'],
   ['Read(//c/Users/<user>/notes/**)', 'Read C:\\Users\\<user>\\notes'],
@@ -61,6 +61,10 @@ const TABLE: readonly [string, string][] = [
 describe('describeRule', () => {
   it.each(TABLE)('%s', (raw, words) => {
     expect(describeRule(raw)).toBe(words);
+  });
+
+  it('shows line breaks as tokens too', () => {
+    expect(describeRule('Odd(a\r\nb)')).toBe('Odd(a⟨U+000D⟩⟨U+000A⟩b)');
   });
 
   it('shows hidden characters as tokens, in what it reads and in what it does not', () => {

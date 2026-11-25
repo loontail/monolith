@@ -27,7 +27,15 @@
   }: SettingRowProps = $props();
 
   const id = $props.id();
-  let name = $derived(cn('truncate', mono && 'mono', toneText[tone], struck && 'line-through'));
+  // What went wrong is read whole: it wraps where a name would be cut.
+  let name = $derived(
+    cn(
+      tone === 'error' ? 'wrap-anywhere' : 'truncate',
+      mono && 'mono',
+      toneText[tone],
+      struck && 'line-through',
+    ),
+  );
 
   setRowLabel({
     labelledby: `${id}-label`,
@@ -45,7 +53,7 @@
   {/if}
   <span class="grid min-w-0 flex-1">
     {#if tip}
-      <Tip text={tip}>
+      <Tip text={tip} lines>
         {#snippet children({ props })}
           <span {...props} id="{id}-label" class={name}>{label}</span>
         {/snippet}

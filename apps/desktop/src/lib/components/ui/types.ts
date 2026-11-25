@@ -282,6 +282,8 @@ export interface TipProps {
   text: string;
   keys?: readonly string[];
   side?: Side;
+  /** Its line breaks are kept (a text that the caller made, never one from data alone). */
+  lines?: boolean;
   /** No tooltip for now. */
   off?: boolean;
   /** Spread `props` on the element that has the tooltip. */
@@ -668,8 +670,12 @@ export interface CardListProps extends Plain {
 
 export interface SettingRowProps extends Plain {
   label: string;
-  /** What the name's tooltip says, when that is more than the name. */
+  /**
+   * What the name's tooltip says, when that is more than the name. Its line breaks are kept: the
+   * caller makes it of visible text (`visibleLine`), one line per part.
+   */
   tip?: string;
+  /** `error`: the name is a reason, and wraps instead of being cut. */
   tone?: Tone | 'faint';
   /** The name of what was taken out. */
   struck?: boolean;

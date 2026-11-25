@@ -18,6 +18,11 @@ it('names the file and its project', () => {
   expect(fileName(t, problem('user', ''))).toBe('settings.json');
   expect(fileName(t, problem('project', ''))).toBe('settings.json of atlas');
   expect(fileName(t, problem('managed', ''))).toBe('HKLM\\SOFTWARE\\x');
+  const odd = {
+    ...problem('project', ''),
+    scope: { kind: 'project' as const, projectId: null, label: 'at\nl\u202eas' },
+  };
+  expect(fileName(t, odd)).toBe('settings.json of at⟨U+000A⟩l⟨U+202E⟩as');
 });
 
 it('says why a file cannot be read', () => {
@@ -28,6 +33,7 @@ it('says why a file cannot be read', () => {
     ['settingsLink', 'settings.json of atlas is a link'],
     ['settingsBusy', 'settings.json of atlas is open in another program'],
     ['denied', 'settings.json of atlas cannot be opened here'],
+    ['unavailable', 'settings.json of atlas cannot be opened here'],
     ['something new', 'settings.json of atlas cannot be opened here'],
   ];
   for (const [code = '', words] of said) expect(problemText(t, problem('project', code, 12))).toBe(words);

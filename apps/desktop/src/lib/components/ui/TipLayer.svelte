@@ -122,7 +122,10 @@
       if (!text) hide();
       else if (shown) shown = { ...shown, tip: text };
     });
-    words.observe(el, { attributes: true, attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side'] });
+    words.observe(el, {
+      attributes: true,
+      attributeFilter: ['data-tip', 'data-tip-keys', 'data-tip-side', 'data-tip-lines'],
+    });
     const sight = new IntersectionObserver((entries) => {
       if (entries.at(-1)?.isIntersecting === false) hide();
     });
@@ -170,7 +173,7 @@
     data-overlay="tooltip"
     {@attach overlay('tooltip', RADIUS)}
   >
-    <span class="min-w-0 whitespace-pre-line">{tip.text}</span>
+    <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
   </div>
 {/if}
