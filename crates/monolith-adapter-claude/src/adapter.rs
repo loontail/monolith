@@ -21,8 +21,8 @@
 //! locks released).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use monolith_core::{
@@ -295,6 +295,9 @@ pub struct TerminalProcess {
     pub console: ConsoleInfo,
 }
 
+/// The folders of a project besides its own (Settings, Projects).
+pub type ProjectFolders = Arc<dyn Fn(&ProjectId) -> Vec<String> + Send + Sync>;
+
 /// The Claude Code adapter.
 pub struct ClaudeAdapter {
     pub(crate) config: AdapterConfig,
@@ -315,6 +318,8 @@ pub struct ClaudeAdapter {
     /// How often Monolith changed each account's MCP servers or plugins in this run
     /// ([`ClaudeAdapter::tools_epoch`]).
     tools_epochs: std::sync::Mutex<std::collections::HashMap<ProfileId, u64>>,
+    /// The folders a project gives its chats, read at every launch.
+    project_folders: RwLock<Option<ProjectFolders>>,
     /// The marketplace-declared commands the UI was given to show (W4-06).
     pub(crate) ext_shown: crate::extcli::Shown,
     /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
@@ -360,6 +365,7 @@ impl ClaudeAdapter {
             thinking_summaries: AtomicBool::new(false),
             checklist: AtomicBool::new(false),
             tools_epochs: std::sync::Mutex::default(),
+            project_folders: RwLock::new(None),
             ext_shown: crate::extcli::Shown::default(),
             mcp_shown: crate::extmcp::ShownPlans::default(),
             tool_env: std::sync::RwLock::new(None),
@@ -419,6 +425,17 @@ impl ClaudeAdapter {
     pub fn tools_changed(&self, profile: &ProfileId) {
         let mut epochs = self.tools_epochs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         *epochs.entry(profile.clone()).or_default() += 1;
+    }
+
+    /// Where the folders of a project come from (the desktop's settings).
+    pub fn set_project_folders(&self, folders: ProjectFolders) {
+        *self.project_folders.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(folders);
+    }
+
+    /// The folders every launch of the project's chats passes as `--add-dir`, as they are now.
+    pub fn project_folders(&self, project: &ProjectId) -> Vec<String> {
+        let read = self.project_folders.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        read.map(|folders| folders(project)).unwrap_or_default()
     }
 
     pub fn config(&self) -> &AdapterConfig {

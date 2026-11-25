@@ -195,7 +195,25 @@ fn zip(archive: &Path, dest: &Path, caps: &Caps) -> Result<Vec<FileEntry>, Extra
     Ok(out)
 }
 
-/// A tar.gz; with `npm`, the single top folder becomes `node_modules/<package>/`.
+/// `folder` as a package's place: names under `node_modules/`, one or scoped, as deep as they nest.
+fn npm_folder(folder: &str) -> Result<String, ExtractError> {
+    let rel = safe_relative(folder)?;
+    let mut parts = rel.split('/').peekable();
+    while let Some(part) = parts.next() {
+        let name = if part == "node_modules" { parts.next() } else { None };
+        let scoped = name.is_some_and(|n| n.starts_with('@'));
+        let whole = match name {
+            Some("node_modules") | None => false,
+            Some(_) => !scoped || parts.next().is_some_and(|n| n != "node_modules"),
+        };
+        if !whole {
+            return Err(ExtractError::Unsafe(folder.to_string()));
+        }
+    }
+    Ok(rel)
+}
+
+/// A tar.gz; with `npm`, the single top folder becomes that folder (`node_modules/<package>`).
 fn tgz(archive: &Path, dest: &Path, caps: &Caps, npm: Option<&str>) -> Result<Vec<FileEntry>, ExtractError> {
     let file = File::open(archive).map_err(io_err)?;
     let mut tar = ::tar::Archive::new(flate2::read::GzDecoder::new(io::BufReader::new(file)));
@@ -203,17 +221,7 @@ fn tgz(archive: &Path, dest: &Path, caps: &Caps, npm: Option<&str>) -> Result<Ve
     let mut total = 0u64;
     let mut count = 0usize;
     let mut top: Option<String> = None;
-    let target_root = match npm {
-        Some(package) => {
-            let rel = safe_relative(&format!("node_modules/{package}"))?;
-            // A scoped name has exactly one `/` (`@scope/name`).
-            if package.matches('/').count() > usize::from(package.starts_with('@')) {
-                return Err(ExtractError::Unsafe(package.to_string()));
-            }
-            Some(rel)
-        }
-        None => None,
-    };
+    let target_root = npm.map(npm_folder).transpose()?;
     for entry in tar.entries().map_err(|e| ExtractError::Damaged(e.to_string()))? {
         let mut entry = entry.map_err(|e| ExtractError::Damaged(e.to_string()))?;
         count += 1;
@@ -289,19 +297,25 @@ fn is_link(meta: &std::fs::Metadata) -> bool {
 }
 
 /// Extracts (or copies, for `raw`) `archive` into `dest`, which must exist and be empty.
-/// `name` is the asset's file name (`raw`), `package` the npm package (`npm`).
+/// `name` is the asset's file name (`raw`), `folder` a package's place (`npm`).
 pub fn extract(
     format: Format,
     archive: &Path,
     dest: &Path,
     name: &str,
-    package: Option<&str>,
+    folder: Option<&str>,
     caps: &Caps,
 ) -> Result<Vec<FileEntry>, ExtractError> {
     let files = match format {
         Format::Zip => zip(archive, dest, caps)?,
         Format::Tgz => tgz(archive, dest, caps, None)?,
-        Format::Npm => tgz(archive, dest, caps, Some(package.ok_or_else(|| ExtractError::Unsafe(name.into()))?))?,
+        Format::Npm => {
+            let folder = folder.ok_or_else(|| ExtractError::Unsafe(name.into()))?;
+            let files = tgz(archive, dest, caps, Some(folder))?;
+            // One package of many: only what it brought is new.
+            assert_no_links(&dest.join(folder))?;
+            return Ok(files);
+        }
         Format::Raw => {
             let rel = safe_relative(name)?;
             if rel.contains('/') {
@@ -366,6 +380,31 @@ mod tests {
         assert_eq!(safe_relative("./a//b/").unwrap(), "a/b");
         assert_eq!(safe_relative("console.log.js").unwrap(), "console.log.js");
         assert_eq!(safe_relative("company.txt").unwrap(), "company.txt");
+    }
+
+    #[test]
+    fn a_package_stays_in_its_folder() {
+        for good in [
+            "node_modules/svelte",
+            "node_modules/@vscode/emmet-helper",
+            "node_modules/a/node_modules/b",
+            "node_modules/@s/a/node_modules/@t/b",
+        ] {
+            assert_eq!(npm_folder(good).as_deref(), Ok(good));
+        }
+        for bad in [
+            "svelte",
+            "node_modules",
+            "node_modules/a/b",
+            "node_modules/@scope",
+            "node_modules/@scope/node_modules",
+            "node_modules/a/node_modules",
+            "node_modules/node_modules/a",
+            "node_modules/../a",
+            "C:/node_modules/a",
+        ] {
+            assert!(npm_folder(bad).is_err(), "{bad} passed");
+        }
     }
 
     #[test]

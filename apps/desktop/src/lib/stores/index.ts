@@ -11,7 +11,7 @@ import { api, type SessionListItem } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
 import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
-import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
+import { LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
@@ -26,6 +26,7 @@ import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
+import { ProjectSettingsStore } from './projectSettings.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
 import { UiStore } from './ui.svelte';
@@ -68,6 +69,17 @@ export const sessions = new SessionsStore(runtime, {
 });
 /** The question before a change of the user's own setup (components/settings/OwnSetup.svelte). */
 export const ownSetup = sessions.ownSetup;
+/** What Settings, Projects shows of each project. */
+export const projectSettings = new ProjectSettingsStore(api, {
+  reloadProjects: () => app.reloadProjects(),
+  removeChatFolder: async (chat, folder) => {
+    const result = await runtime().sessions.removeFolder(chat, folder);
+    if (result.status === 'error') return result.error.message;
+    const live = sessions.get(chat);
+    if (live) live.options = { ...live.options, addDirs: result.data };
+    return null;
+  },
+});
 /** The chats that need the user, the longest wait first: the Inbox, its number, the taskbar's. */
 export function waitingChats(): SessionListItem[] {
   return needsYouChats(app.sessions, (id) => sessions.get(id));
@@ -129,9 +141,8 @@ export const permissions = new PermissionsStore({
   rt: runtime,
   openRules: () => ui.openSettings('permissions'),
 });
-/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
-export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
-export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/** The languages of Settings, Editor and terminal, and their servers. */
+export const lsp = new LspStore(lspPort);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
 export const browser = new BrowserStore({
   layout,

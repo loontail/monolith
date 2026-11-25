@@ -2,6 +2,7 @@
   // On or off, at once (design-system.md 2.10). With `onchange` it moves when `checked` does: what
   // could not be saved goes back by itself.
   import { mergeProps, Switch } from 'bits-ui';
+  import type { UserEvent } from '$lib/gate.svelte';
   import { cn } from '$lib/utils';
   import { rowLabel } from './around';
   import Pressable from './Pressable.svelte';
@@ -25,9 +26,25 @@
   // In a settings row it is called as the row, unless it has a name of its own.
   const row = rowLabel();
 
+  /** The click or key that is moving it now: the listener gets it, to tell the user's from a script's. */
+  let moving: UserEvent | null = null;
+  const NONE: UserEvent = { isTrusted: false };
+
   function set(next: boolean): void {
-    if (onchange) onchange(next);
+    if (onchange) onchange(next, moving ?? NONE);
     else checked = next;
+  }
+
+  /** bits-ui's click and key handlers, which move it at once, with their event kept meanwhile. */
+  function moved<E extends Event>(handler: unknown): (event: E) => void {
+    return (event) => {
+      moving = event;
+      try {
+        if (typeof handler === 'function') handler(event);
+      } finally {
+        moving = null;
+      }
+    };
   }
 </script>
 
@@ -38,7 +55,14 @@
       aria-label={label}
       aria-labelledby={labelledby ?? (label === undefined ? row?.labelledby : undefined)}
       aria-describedby={describedby ?? row?.describedby}
-      {...mergeProps(props, rest)}
+      {...mergeProps(
+        {
+          ...props,
+          onclick: moved<MouseEvent>(props.onclick),
+          onkeydown: moved<KeyboardEvent>(props.onkeydown),
+        },
+        rest,
+      )}
       {why}
       {busy}
       class={cn(
