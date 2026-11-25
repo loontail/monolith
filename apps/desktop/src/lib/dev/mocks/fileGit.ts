@@ -1,9 +1,31 @@
-// DEV ONLY. What git says of one file (flag `file-git`): its changes and who wrote its lines, for the
-// Diff and Blame of a file's tab while the Git area's own mocks do not stand behind them.
+// DEV ONLY. What git says of the reference project (flag `ref`): its changed files, for the Files
+// tree's marks (files.png); and of one file (flag `file-git`): its changes and who wrote its lines,
+// for the Diff and Blame of a file's tab. Until the Git area's own mocks stand behind them.
 
-import { useGitApi, type DiffLine, type DiffLineKind } from '$lib/git/api';
-import { fakeGitApi, fileDiff, ok, refused } from '$lib/git/fake';
+import { type GitApi, useGitApi, type DiffLine, type DiffLineKind } from '$lib/git/api';
+import { change, fakeGitApi, fileDiff, ok, refused, repoDetail, repoList, repoView } from '$lib/git/fake';
+import { ATLAS } from './reference';
 import type { MockArea } from './registry';
+
+/** The drawn marks of files.png: two files changed, one added, the readme changed. */
+const ATLAS_REPO = repoView({
+  id: 'atlasrepo0000001',
+  key: 'c:\\src\\atlas\\.git',
+  path: 'C:\\src\\atlas',
+  name: 'atlas',
+});
+const ATLAS_CHANGES = [
+  change('crates/pty/src/lib.rs'),
+  change('crates/runtime/src/session.rs'),
+  change('crates/runtime/tests/resize.rs', { untracked: true, letter: 'A', added: 12, removed: 0 }),
+  change('README.md'),
+];
+
+/** The reference project's repository and its status. */
+const referenceRepos: Partial<GitApi> = {
+  gitRepos: (projectId) => ok(repoList({ repos: projectId === ATLAS ? [ATLAS_REPO] : [] })),
+  gitRepo: (id) => ok(repoDetail(id === ATLAS_REPO.id ? { files: ATLAS_CHANGES } : {})),
+};
 
 const DAY = 86_400_000;
 
@@ -56,10 +78,15 @@ const RUNS: readonly [last: number, commit: number][] = [
 export const fileGit: MockArea = {
   flags: { 'file-git': 'git has the changes and the authors of crates/runtime/src/session.rs' },
   init: (world) => {
-    if (!world.flags.has('file-git')) return;
+    const reference = world.flags.has('ref') ? referenceRepos : {};
+    if (!world.flags.has('file-git')) {
+      if (world.flags.has('ref')) useGitApi(fakeGitApi(reference));
+      return;
+    }
     const drawn = (path: string) => path.endsWith('session.rs');
     useGitApi(
       fakeGitApi({
+        ...reference,
         gitDiff: (_repo, source) =>
           drawn(source.path)
             ? ok(

@@ -356,7 +356,60 @@ function port(world: MockWorld): LspPort {
   };
 }
 
-/** A host in memory: the installed server of a language starts and finds nothing to say. */
+/** What the mock server says of a text (`lsp-problems`): an `expect` is a warning, a cast an error. */
+function problemsOf(text: string): unknown[] {
+  const out: unknown[] = [];
+  text.split('\n').forEach((line, i) => {
+    const expect = line.indexOf('.expect(');
+    if (expect >= 0)
+      out.push({
+        range: { start: { line: i, character: expect + 1 }, end: { line: i, character: expect + 7 } },
+        severity: 2,
+        source: 'clippy',
+        code: 'expect_used',
+        message: 'used `expect()` on a `Result` value',
+      });
+    const cast = line.indexOf('(size >> 16) as u16');
+    if (cast >= 0)
+      out.push({
+        range: { start: { line: i, character: cast }, end: { line: i, character: cast + 19 } },
+        severity: 1,
+        source: 'rustc',
+        code: 'E0308',
+        message: 'mismatched types: expected `u16`, found `u32`',
+      });
+  });
+  return out;
+}
+
+/** The documents the mock server was given, by URI. */
+const texts = new Map<string, string>();
+
+/** Every whole-word use of the word at the position, in the documents it was given. */
+function referencesOf(params: Record<string, unknown>): unknown[] {
+  const doc = params.textDocument as { uri: string };
+  const at = params.position as { line: number; character: number };
+  const line = texts.get(doc.uri)?.split('\n')[at.line] ?? '';
+  let found = '';
+  for (const m of line.matchAll(/\w+/gu))
+    if ((m.index ?? 0) <= at.character && at.character <= (m.index ?? 0) + m[0].length) found = m[0];
+  if (!found) return [];
+  const out: unknown[] = [];
+  for (const [uri, text] of texts)
+    text.split('\n').forEach((l, i) => {
+      for (const m of l.matchAll(new RegExp(`\\b${found}\\b`, 'gu'))) {
+        const from = m.index ?? 0;
+        out.push({
+          uri,
+          range: { start: { line: i, character: from }, end: { line: i, character: from + found.length } },
+        });
+      }
+    });
+  return out;
+}
+
+/** A host in memory: the installed server of a language starts and finds nothing to say, or with
+ * `lsp-problems` some problems and the references of a word. */
 function host(world: MockWorld): LspHostPort {
   const servers = setup(world).servers;
   const receivers = new Map<string, (body: ArrayBuffer) => void>();
@@ -399,11 +452,31 @@ function host(world: MockWorld): LspHostPort {
       return ok({ hostId, launch: view.launch, attached: false });
     },
     send: async (hostId, message) => {
-      const { id, method } = JSON.parse(message) as { id?: number | string; method?: string };
+      const { id, method, params } = JSON.parse(message) as {
+        id?: number | string;
+        method?: string;
+        params?: Record<string, unknown>;
+      };
+      const say = (body: unknown) =>
+        receivers.get(hostId)?.(new TextEncoder().encode(JSON.stringify(body)).buffer as ArrayBuffer);
+      const talks = world.flags.has('lsp-problems');
+      if (talks && (method === 'textDocument/didOpen' || method === 'textDocument/didChange')) {
+        const doc = params?.textDocument as { uri: string; text?: string };
+        const changes = params?.contentChanges as { text: string }[] | undefined;
+        const text = doc.text ?? changes?.at(-1)?.text ?? '';
+        texts.set(doc.uri, text);
+        say({
+          jsonrpc: '2.0',
+          method: 'textDocument/publishDiagnostics',
+          params: { uri: doc.uri, diagnostics: problemsOf(text) },
+        });
+      }
       if (id !== undefined && method) {
-        const result = method === 'initialize' ? { capabilities: {} } : null;
-        const body = new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id, result }));
-        receivers.get(hostId)?.(body.buffer as ArrayBuffer);
+        let result: unknown = null;
+        if (method === 'initialize')
+          result = { capabilities: talks ? { textDocumentSync: 1, referencesProvider: true } : {} };
+        else if (method === 'textDocument/references' && talks) result = referencesOf(params ?? {});
+        say({ jsonrpc: '2.0', id, result });
       }
       return ok(null);
     },
@@ -420,6 +493,7 @@ export const lsp: MockArea = {
     lsp: 'language servers: rust-analyzer, basedpyright and Node.js installed; an update for Marksman',
     'lsp-prompt': 'the first-open prompt for Rust appears (as when the first .rs file opens)',
     'lsp-fail': 'language-server downloads fail their hash check',
+    'lsp-problems': 'with ref, the Rust server reports problems and answers references',
   },
   reference: (world) => useHostPort(host(world)),
   init: (world) => {

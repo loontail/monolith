@@ -4,7 +4,7 @@
 // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan, perm,
 // autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
 
-import { writeFileSync } from 'node:fs';
+import { writeFileSync } from "node:fs";
 import {
   chatBox,
   clickAfterWord,
@@ -26,98 +26,118 @@ import {
   startFromHome,
   typeInComposer,
   waitForServer,
-} from './lib.mjs';
+} from "./lib.mjs";
 
 /** One model of each format the 3D page reads (scripts/lib/model-fixtures.mjs). */
 const LIVE_MODELS = [
-  'models/ring.glb',
-  'models/parts.gltf',
-  'models/scene.obj',
-  'models/bracket.stl',
-  'models/ring.ply',
-  'models/crate.fbx',
-  'models/plate.3mf',
+  "models/ring.glb",
+  "models/parts.gltf",
+  "models/scene.obj",
+  "models/bracket.stl",
+  "models/ring.ply",
+  "models/crate.fbx",
+  "models/plate.3mf",
 ];
 
 export const scenes = {
   // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
-  'live-add-account': async (page) => {
+  "live-add-account": async (page) => {
     await openAddAccount(page);
     await pause(page, 1500);
   },
-  'live-signin': async (page) => {
+  "live-signin": async (page) => {
     // Continue starts the browser sign-in (`claude auth login`, no console).
     await openAddAccount(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await pause(page, 400);
   },
-  'live-signin-done': async (page) => {
+  "live-signin-done": async (page) => {
     await openAddAccount(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await pause(page, 4000);
   },
-  'live-signin-console': async (page) => {
+  "live-signin-console": async (page) => {
     await openAddAccount(page);
     await pause(page, 1200);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await pause(page, 400);
-    await page.getByRole('button', { name: 'Open sign-in console' }).click();
+    await page.getByRole("button", { name: "Open sign-in console" }).click();
     await pause(page, 3000);
   },
-  'live-project': async (page) => {
+  "live-project": async (page) => {
     // The native folder picker cannot be driven over CDP: add the scratch folder directly.
     const folder = process.env.UI_SNAPSHOT_PROJECT;
-    if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder');
-    await page.evaluate((path) => window.__TAURI_INTERNALS__.invoke('project_add', { path }), folder);
-    await page.reload({ waitUntil: 'load' });
+    if (!folder) throw new Error("set UI_SNAPSHOT_PROJECT to a scratch folder");
+    await page.evaluate(
+      (path) => window.__TAURI_INTERNALS__.invoke("project_add", { path }),
+      folder,
+    );
+    await page.reload({ waitUntil: "load" });
     await pause(page, 800);
   },
-  'live-trust': async (page) => {
+  "live-trust": async (page) => {
     // The first start in a folder asks for trust: the dialog lists what the folder runs.
-    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
+    await startFromHome(
+      page,
+      "Please think, read the files, use the review skill and run a tool",
+      2500,
+    );
   },
-  'live-start': async (page) => {
-    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
-    await page.getByRole('button', { name: 'Trust this folder' }).click();
+  "live-start": async (page) => {
+    await startFromHome(
+      page,
+      "Please think, read the files, use the review skill and run a tool",
+      2500,
+    );
+    await page.getByRole("button", { name: "Trust this folder" }).click();
     await pause(page, 5000);
   },
-  'live-chat': async (page) => {
+  "live-chat": async (page) => {
     await openLatestChat(page);
   },
-  'live-agent': async (page) => {
+  "live-agent": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'Use an agent to explore, then ask me a question');
+    await typeInComposer(
+      page,
+      "Use an agent to explore, then ask me a question",
+    );
     await pause(page, 5000);
   },
-  'live-answer': async (page) => {
+  "live-answer": async (page) => {
     await openLatestChat(page);
-    await page.locator('[data-card-kind="question"]').getByText('Blue', { exact: true }).click();
-    await page.getByRole('button', { name: /^Submit/ }).click();
+    await page
+      .locator('[data-card-kind="question"]')
+      .getByText("Blue", { exact: true })
+      .click();
+    await page.getByRole("button", { name: /^Submit/ }).click();
     await pause(page, 4000);
   },
-  'live-perm': async (page) => {
+  "live-perm": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'perm: run the tool');
+    await typeInComposer(page, "perm: run the tool");
     await pause(page, 3000);
   },
 
   // W3-14 live (after live-start, in a project with src/main.rs): the Files tree opens
   // src/main.rs in the editor (README.md would open W3-06b's Markdown preview), a line is
   // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
-  'live-editor': async (page) => {
+  "live-editor": async (page) => {
     await openLatestChat(page);
-    if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
+    if (!(await page.locator("[data-file-tree]").count()))
+      await page.keyboard.press("Control+Alt+KeyB");
     await pause(page, 800);
     if (!(await page.locator('[data-file-row="src/main.rs"]').count()))
       await page.locator('[data-file-row="src"]').click();
     await pause(page, 500);
     await page.locator('[data-file-row="src/main.rs"]').dblclick();
-    await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
-    await page.locator('[data-file-edit] .cm-content').click();
-    await page.keyboard.press('Control+End');
-    await page.keyboard.type('// Edited in Monolith.');
+    await page
+      .locator("[data-file-edit] .cm-content")
+      .waitFor({ timeout: 10_000 });
+    await page.locator("[data-file-edit] .cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("// Edited in Monolith.");
     await pause(page, 200);
   },
 
@@ -125,69 +145,82 @@ export const scenes = {
   // and a language server for Rust: the live-downloaded rust-analyzer, or fake-lsp as a Custom
   // server). The first file shows the L16 card; Start runs the server; then diagnostics,
   // hover, completion, go to definition and the Problems panel, each a capture.
-  'live-lsp-confirm': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-confirm]').waitFor({ timeout: 15_000 });
+  "live-lsp-confirm": async (page) => {
+    await openEditorFile(page, "src/main.rs");
+    await page.locator("[data-lsp-confirm]").waitFor({ timeout: 15_000 });
   },
-  'live-lsp-start': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
-    await page.locator('[data-lsp-start]').click();
+  "live-lsp-start": async (page) => {
+    await openEditorFile(page, "src/main.rs");
+    await page.locator("[data-lsp-start]").click();
     await waitForServer(page);
-    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+    await page
+      .locator("[data-file-edit] .cm-lintRange-error")
+      .first()
+      .waitFor({ timeout: 90_000 });
     await pause(page, 600);
   },
-  'live-lsp-diagnostics': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-diagnostics": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    const squiggle = page.locator('[data-file-edit] .cm-lintRange-error').first();
+    const squiggle = page
+      .locator("[data-file-edit] .cm-lintRange-error")
+      .first();
     await squiggle.waitFor({ timeout: 90_000 });
     await squiggle.hover();
-    await page.locator('.cm-tooltip-lint').waitFor({ timeout: 10_000 });
+    await page.locator(".cm-tooltip-lint").waitFor({ timeout: 10_000 });
     await pause(page, 300);
   },
-  'live-lsp-hover': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-hover": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    await hoverWord(page, 'add_numbers');
-    await page.locator('.cm-lsp-hover').waitFor({ timeout: 30_000 });
+    await hoverWord(page, "add_numbers");
+    await page.locator(".cm-lsp-hover").waitFor({ timeout: 30_000 });
     await pause(page, 400);
   },
-  'live-lsp-completion': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-completion": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    await clickAfterWord(page, 'println!');
-    await page.keyboard.press('End');
-    await page.keyboard.press('Enter');
-    await page.keyboard.type('gree', { delay: 60 });
-    await page.locator('.cm-tooltip-autocomplete').waitFor({ timeout: 30_000 });
+    await clickAfterWord(page, "println!");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("gree", { delay: 60 });
+    await page.locator(".cm-tooltip-autocomplete").waitFor({ timeout: 30_000 });
     await pause(page, 400);
   },
-  'live-lsp-definition': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-definition": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    await clickAfterWord(page, 'greeting(', -3);
-    await page.keyboard.press('F12');
+    await clickAfterWord(page, "greeting(", -3);
+    await page.keyboard.press("F12");
     await page
-      .locator('[data-file-edit]:visible .cm-line', { hasText: 'pub fn greeting' })
+      .locator("[data-file-edit]:visible .cm-line", {
+        hasText: "pub fn greeting",
+      })
       .waitFor({ timeout: 30_000 });
     await pause(page, 800);
   },
-  'live-lsp-problems': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-problems": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    await page.locator('[data-file-edit] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
-    await page.locator('[data-file-problems]').click();
-    await page.locator('[data-problems-panel] [data-problem]').first().waitFor({ timeout: 10_000 });
+    await page
+      .locator("[data-file-edit] .cm-lintRange-error")
+      .first()
+      .waitFor({ timeout: 90_000 });
+    await page.locator("[data-file-problems]").click();
+    await page
+      .locator("[data-problems] [data-problem]")
+      .first()
+      .waitFor({ timeout: 10_000 });
     await pause(page, 400);
   },
-  'live-lsp-rename': async (page) => {
-    await openEditorFile(page, 'src/main.rs');
+  "live-lsp-rename": async (page) => {
+    await openEditorFile(page, "src/main.rs");
     await waitForServer(page);
-    await clickAfterWord(page, 'let total', -2);
-    await page.keyboard.press('F2');
-    await page.locator('.cm-lsp-rename-panel input').fill('sum');
-    await page.keyboard.press('Enter');
-    await page.locator('[data-lsp-preview]').waitFor({ timeout: 30_000 });
+    await clickAfterWord(page, "let total", -2);
+    await page.keyboard.press("F2");
+    await page.locator(".cm-lsp-rename-panel input").fill("sum");
+    await page.keyboard.press("Enter");
+    await page.locator("[data-lsp-preview]").waitFor({ timeout: 30_000 });
     await pause(page, 400);
   },
 
@@ -197,23 +230,23 @@ export const scenes = {
   // W3-02a: the Extensions tab of a live chat (fake-claude; the scratch project's .mcp.json
   // has a stdio and an HTTP server, pending for a few seconds), the tab closed again, and
   // Turn off on the first server that offers it.
-  'live-ext-tab': async (page) => {
+  "live-ext-tab": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 6500);
   },
-  'live-ext-close': async (page) => {
+  "live-ext-close": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 3000);
     // Everything the chat's stdin gets after this moment came after the tab closed.
     console.log(`ui-snapshot: Extensions tab closed at ${Date.now()}`);
-    await openPanel(page, 'changes');
+    await openPanel(page, "changes");
     await pause(page, 16000);
   },
-  'live-ext-toggle': async (page) => {
+  "live-ext-toggle": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 2500);
     await page.locator('[data-server-action="turnOff"]').first().click();
     await pause(page, 1500);
@@ -225,123 +258,129 @@ export const scenes = {
   // switches after a turn; a plugin turned off (Claude Code holds the reload); Reload, held
   // again, then "Apply now"; a skill off and an agent off (the pending bar); the restart
   // dialog; the restart and a turn after it.
-  'live-choices': async (page) => {
+  "live-choices": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'hello');
+    await typeInComposer(page, "hello");
     await pause(page, 2500);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 1400);
     await pause(page, 1600);
   },
-  'live-choices-held': async (page) => {
+  "live-choices-held": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 1400);
     await pause(page, 1600);
     await page.locator('[data-choice-switch="issue-kit@market"]').click();
     await pause(page, 2500);
   },
-  'live-choices-applied': async (page) => {
+  "live-choices-applied": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 1400);
     await pause(page, 1600);
     await page.locator('[data-reload="plugins"]').click();
     await pause(page, 1500);
-    await page.locator('[data-held-now]').click();
+    await page.locator("[data-held-now]").click();
     await pause(page, 2000);
-    await page.locator('[data-skill-select="triage"]').selectOption('off');
+    await page.locator('[data-skill-select="triage"]').selectOption("off");
     await pause(page, 1500);
     await page.locator('[data-choice-switch="agent:reviewer"]').click();
     await pause(page, 1500);
-    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await page
+      .locator("[data-extensions-tab]")
+      .evaluate((el) => el.scrollTo(0, 0));
     await pause(page, 300);
   },
 
   // After an app restart: a message starts the chat with its stored choices (issue-kit,
   // triage and reviewer stay off), then an output style waits for the next start.
-  'live-choices-style': async (page) => {
+  "live-choices-style": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'started again with my choices');
+    await typeInComposer(page, "started again with my choices");
     await pause(page, 3000);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 1400);
     await pause(page, 1600);
-    await page.locator('[data-style-select]').selectOption('Explanatory');
+    await page.locator("[data-style-select]").selectOption("Explanatory");
     await pause(page, 1500);
-    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await page
+      .locator("[data-extensions-tab]")
+      .evaluate((el) => el.scrollTo(0, 0));
     await pause(page, 300);
   },
-  'live-choices-restart': async (page) => {
+  "live-choices-restart": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 1400);
     await pause(page, 1600);
-    await page.locator('[data-apply-now]').click();
+    await page.locator("[data-apply-now]").click();
     await pause(page, 600);
   },
-  'live-choices-restarted': async (page) => {
-    await scenes['live-choices-restart'](page);
-    await page.locator('[data-restart-now]').click();
+  "live-choices-restarted": async (page) => {
+    await scenes["live-choices-restart"](page);
+    await page.locator("[data-restart-now]").click();
     await pause(page, 4000);
-    await typeInComposer(page, 'after the restart');
+    await typeInComposer(page, "after the restart");
     await pause(page, 3000);
-    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await page
+      .locator('[data-extensions-group="plugins"]')
+      .scrollIntoViewIfNeeded();
     await pause(page, 300);
   },
-  'live-ext-signin': async (page) => {
+  "live-ext-signin": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Extensions');
+    await openPanel(page, "context", "Extensions");
     await pause(page, 2500);
     await page.locator('[data-server-action="signIn"]').first().click();
     await pause(page, 4000);
   },
-  'live-perm-card': async (page) => {
+  "live-perm-card": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'perm: run the tool');
+    await typeInComposer(page, "perm: run the tool");
     await pause(page, 3000);
   },
-  'live-perm-view-rules': async (page) => {
+  "live-perm-view-rules": async (page) => {
     await openLatestChat(page);
     await page
-      .getByRole('button', { name: /View rules/ })
+      .getByRole("button", { name: /View rules/ })
       .last()
       .click();
     await pause(page, 2500);
   },
-  'live-perm-always': async (page) => {
+  "live-perm-always": async (page) => {
     // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
     await openLatestChat(page);
     await page
       .locator('[data-card-kind="permission"]')
       .last()
-      .getByRole('button', { name: /^Always allow/ })
+      .getByRole("button", { name: /^Always allow/ })
       .click();
     await pause(page, 2500);
   },
-  'live-elicit': async (page) => {
+  "live-elicit": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'elicit a color');
+    await typeInComposer(page, "elicit a color");
     await pause(page, 3000);
   },
-  'live-elicit-answer': async (page) => {
+  "live-elicit-answer": async (page) => {
     await openLatestChat(page);
     const card = page.locator('[data-card-kind="elicitation"]').last();
-    await card.getByRole('textbox').first().fill('teal');
-    await card.getByRole('button', { name: /^Submit/ }).click();
+    await card.getByRole("textbox").first().fill("teal");
+    await card.getByRole("button", { name: /^Submit/ }).click();
     await pause(page, 3000);
   },
-  'live-elicit-link': async (page) => {
+  "live-elicit-link": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'elicit link');
+    await typeInComposer(page, "elicit link");
     await pause(page, 3000);
   },
-  'live-elicit-decline': async (page) => {
+  "live-elicit-decline": async (page) => {
     await openLatestChat(page);
     await page
       .locator('[data-card-kind="elicitation"]')
       .last()
-      .getByRole('button', { name: /^Decline/ })
+      .getByRole("button", { name: /^Decline/ })
       .click();
     await pause(page, 2500);
   },
@@ -349,31 +388,31 @@ export const scenes = {
   // W3-02c live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
   // tab's breakdown then names the agent's source; the `/` menu grouped, then with the
   // command just sent first.
-  'live-chips': async (page) => {
+  "live-chips": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'skill agent screenshot');
+    await typeInComposer(page, "skill agent screenshot");
     await pause(page, 6000);
   },
-  'live-chips-usage': async (page) => {
+  "live-chips-usage": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Usage');
+    await openPanel(page, "context", "Usage");
     await pause(page, 3000);
   },
-  'live-slash': async (page) => {
+  "live-slash": async (page) => {
     await openLatestChat(page);
     await chatBox(page).click();
-    await page.keyboard.type('/');
+    await page.keyboard.type("/");
     await pause(page, 400);
   },
-  'live-slash-recent': async (page) => {
+  "live-slash-recent": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, '/review the bridge changes');
+    await typeInComposer(page, "/review the bridge changes");
     await pause(page, 4000);
     await chatBox(page).click();
-    await page.keyboard.type('/');
+    await page.keyboard.type("/");
     await pause(page, 400);
   },
-  'live-usage-ring': async (page) => {
+  "live-usage-ring": async (page) => {
     await openLatestChat(page);
     for (let i = 1; i <= 4; i++) {
       await typeInComposer(page, `Turn ${i}: a short answer please`);
@@ -381,43 +420,43 @@ export const scenes = {
     }
     await pause(page, 500);
   },
-  'live-usage-tab': async (page) => {
+  "live-usage-tab": async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Usage');
+    await openPanel(page, "context", "Usage");
     await pause(page, 2500);
   },
 
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
-  'live-worktree': async (page) => {
-    await page.locator('[data-worktree-chip]').click();
+  "live-worktree": async (page) => {
+    await page.locator("[data-worktree-chip]").click();
     await pause(page, 1500);
-    await startFromHome(page, 'Hello from a worktree', 1500);
-    const review = page.getByRole('button', { name: /^Review folder/ });
+    await startFromHome(page, "Hello from a worktree", 1500);
+    const review = page.getByRole("button", { name: /^Review folder/ });
     if (await review.isVisible()) {
       await review.click();
       await pause(page, 1200);
-      await page.getByRole('button', { name: 'Trust this folder' }).click();
+      await page.getByRole("button", { name: "Trust this folder" }).click();
       await pause(page, 1500);
     }
-    await page.getByRole('button', { name: 'Create and start' }).click();
+    await page.getByRole("button", { name: "Create and start" }).click();
     await pause(page, 4000);
-    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await page.getByRole("button", { name: "Trust this folder" }).click();
     await pause(page, 5000);
   },
-  'live-worktree-remove': async (page) => {
+  "live-worktree-remove": async (page) => {
     await openLatestChat(page);
     // A running chat blocks the removal: stop it first (the user's click).
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await page.getByRole("menuitem", { name: /^Stop/ }).click();
     await pause(page, 2500);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
+    await page.getByRole("menuitem", { name: /Remove worktree/ }).click();
     await pause(page, 1500);
-    await page.getByRole('checkbox', { name: /Checked/ }).click();
+    await page.getByRole("checkbox", { name: /Checked/ }).click();
     await pause(page);
-    await page.getByRole('button', { name: 'Remove worktree' }).click();
+    await page.getByRole("button", { name: "Remove worktree" }).click();
     await pause(page, 2500);
   },
 
@@ -425,49 +464,53 @@ export const scenes = {
   // (rename_session; the sidebar row follows), a queued message taken back
   // (cancel_async_message; the bubble goes after the receipt, its text returns). Export opens
   // the system save dialog, which CDP cannot drive: the scenario stops with the dialog open.
-  'live-rename': async (page) => {
+  "live-rename": async (page) => {
     await openLiveChat(page, false);
-    await typeInComposer(page, 'lengthy story please');
+    await typeInComposer(page, "lengthy story please");
     await pause(page, 800);
     await renameChat(page);
     await pause(page, 300);
-    await page.keyboard.press('Control+KeyA');
-    await page.keyboard.type('Renamed while running');
-    await page.keyboard.press('Enter');
+    await page.keyboard.press("Control+KeyA");
+    await page.keyboard.type("Renamed while running");
+    await page.keyboard.press("Enter");
     await pause(page, 1500);
   },
-  'live-queue-takeback': async (page) => {
+  "live-queue-takeback": async (page) => {
     await openLiveChat(page, false);
-    await typeInComposer(page, 'lengthy story again');
+    await typeInComposer(page, "lengthy story again");
     await pause(page, 800);
-    await typeInComposer(page, 'and then take this back');
+    await typeInComposer(page, "and then take this back");
     await pause(page, 800);
-    await page.getByRole('button', { name: 'Take back' }).click();
+    await page.getByRole("button", { name: "Take back" }).click();
     await pause(page, 1500);
   },
 
   // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
   // chat opens with the parent's history above the divider; live-branch-top shows its start.
-  'live-branch': async (page) => {
+  "live-branch": async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.locator('[data-branch-chat]').click();
+    await page.locator("[data-branch-chat]").click();
     await pause(page, 500);
-    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
-    await page.locator('[data-branch-confirm]').click();
+    await page
+      .locator("[data-branch-dialog] textarea")
+      .fill("hello from the branch");
+    await page.locator("[data-branch-confirm]").click();
     await pause(page, 6000);
   },
-  'live-branch-top': async (page) => {
+  "live-branch-top": async (page) => {
     await pause(page, 800);
     // The branch is the chat that answered last.
     await openLatestChat(page);
-    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await page
+      .locator('[role="log"][aria-label="Conversation"]')
+      .evaluate((el) => el.scrollTo({ top: 0 }));
     await pause(page, 800);
   },
-  'live-export': async (page) => {
+  "live-export": async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Export as Markdown/ }).click();
+    await page.getByRole("menuitem", { name: /^Export as Markdown/ }).click();
     await pause(page, 1500);
   },
 
@@ -475,207 +518,224 @@ export const scenes = {
   // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
   // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
   // Bypass for this chat" drops the flag at the next launch.
-  'live-bypass-plain': async (page) => {
+  "live-bypass-plain": async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
   },
-  'live-bypass-dialog': async (page) => {
+  "live-bypass-dialog": async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
     await page.locator('[data-bypass="setup"]').click();
     await pause(page, 600);
   },
-  'live-bypass-on': async (page) => {
-    await scenes['live-bypass-dialog'](page);
-    await page.getByRole('button', { name: 'Turn on bypass' }).click();
+  "live-bypass-on": async (page) => {
+    await scenes["live-bypass-dialog"](page);
+    await page.getByRole("button", { name: "Turn on bypass" }).click();
     await pause(page, 1500);
   },
-  'live-bypass-send': async (page) => {
+  "live-bypass-send": async (page) => {
     await openLiveChat(page, false);
-    await typeInComposer(page, 'perm: run the tool in bypass');
+    await typeInComposer(page, "perm: run the tool in bypass");
     await pause(page, 5000);
   },
-  'live-bypass-off': async (page) => {
+  "live-bypass-off": async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
     await page.locator('[data-bypass="off"]').click();
     await pause(page, 1500);
-    await typeInComposer(page, 'perm: run the tool again');
+    await typeInComposer(page, "perm: run the tool again");
     await pause(page, 5000);
   },
 
   // W2-07a live (fake-claude): the Fable confirmation asks once per chat; a mode change
   // during a launch; two sends of the same words each confirmed by their own prompt; the
   // chips after an app restart (run live-chips-stored after restarting the app).
-  'live-fable': async (page) => {
+  "live-fable": async (page) => {
     await openLatestChat(page);
-    await pickChip(page, 'Model', '[data-model="fable"]');
-    const first = await page.locator('[data-fable-confirm]').count();
-    await page.locator('[data-fable-use]').click();
+    await pickChip(page, "Model", '[data-model="fable"]');
+    const first = await page.locator("[data-fable-confirm]").count();
+    await page.locator("[data-fable-use]").click();
     await pause(page, 1200);
-    await pickChip(page, 'Model', '[data-model="opus"]');
+    await pickChip(page, "Model", '[data-model="opus"]');
     await pause(page, 1200);
-    await pickChip(page, 'Model', '[data-model="fable"]');
+    await pickChip(page, "Model", '[data-model="fable"]');
     await pause(page, 1200);
-    const second = await page.locator('[data-fable-confirm]').count();
+    const second = await page.locator("[data-fable-confirm]").count();
     console.log(`ui-snapshot: Fable asked ${first} then ${second} time(s)`);
   },
-  'live-mode-launch': async (page) => {
+  "live-mode-launch": async (page) => {
     await openLatestChat(page);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await page.getByRole("menuitem", { name: /^Stop/ }).click();
     await pause(page, 2500);
     // The send resumes the chat; the mode is picked while that launch runs.
-    await typeInComposer(page, 'hello again');
-    await pickChip(page, 'Permission mode', '[data-mode="plan"]');
+    await typeInComposer(page, "hello again");
+    await pickChip(page, "Permission mode", '[data-mode="plan"]');
     await pause(page, 5000);
-    const chip = await page.getByRole('button', { name: /^Permission mode:/ }).getAttribute('aria-label');
+    const chip = await page
+      .getByRole("button", { name: /^Permission mode:/ })
+      .getAttribute("aria-label");
     console.log(`ui-snapshot: after the launch the chip reads "${chip}"`);
   },
-  'live-bubbles': async (page) => {
+  "live-bubbles": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'slow story');
+    await typeInComposer(page, "slow story");
     await pause(page, 600);
-    await typeInComposer(page, 'yes');
-    await typeInComposer(page, 'yes');
+    await typeInComposer(page, "yes");
+    await typeInComposer(page, "yes");
     await pause(page, 9000);
-    const yes = page.locator('[data-user-message]').filter({ hasText: /^\s*yes\s*$/ });
-    const pending = page.locator('[data-user-message] .opacity-70');
-    console.log(`ui-snapshot: "yes" bubbles ${await yes.count()}, pending ${await pending.count()}`);
+    const yes = page
+      .locator("[data-user-message]")
+      .filter({ hasText: /^\s*yes\s*$/ });
+    const pending = page.locator("[data-user-message] .opacity-70");
+    console.log(
+      `ui-snapshot: "yes" bubbles ${await yes.count()}, pending ${await pending.count()}`,
+    );
   },
-  'live-chips-stored': async (page) => {
+  "live-chips-stored": async (page) => {
     await openLatestChat(page);
     const chips = await page
-      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [aria-label^="Effort:"]')
-      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+      .locator(
+        '[aria-label^="Model:"], [aria-label^="Permission mode:"], [aria-label^="Effort:"]',
+      )
+      .evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
     console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
 
   // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
   // thinking row, and the Working row after an approval.
-  'live-model-menu': async (page) => {
+  "live-model-menu": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: /^Model:/ }).click();
+    await page.getByRole("button", { name: /^Model:/ }).click();
     await pause(page);
   },
-  'live-effort-menu': async (page) => {
+  "live-effort-menu": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await page.getByRole("button", { name: /^Effort:/ }).click();
     await pause(page);
   },
-  'live-effort-high': async (page) => {
+  "live-effort-high": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await page.getByRole("button", { name: /^Effort:/ }).click();
     await pause(page);
-    await page.getByRole('menuitem', { name: /^High/ }).click();
+    await page.getByRole("menuitem", { name: /^High/ }).click();
     await pause(page, 900);
   },
-  'live-mode-menu': async (page) => {
+  "live-mode-menu": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await page.getByRole("button", { name: /^Permission mode:/ }).click();
     await pause(page);
   },
-  'live-thinking': async (page) => {
+  "live-thinking": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'ponder over it');
+    await typeInComposer(page, "ponder over it");
     await pause(page, 1500);
   },
-  'live-perm-scope': async (page) => {
+  "live-perm-scope": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'perm: run the tool');
+    await typeInComposer(page, "perm: run the tool");
     await pause(page, 2500);
-    await page.locator('[data-scope-picker]').first().click();
+    await page.locator("[data-scope-picker]").first().click();
     await pause(page);
   },
-  'live-perm-always-user': async (page) => {
+  "live-perm-always-user": async (page) => {
     await openLatestChat(page);
-    await page.locator('[data-scope-picker]').first().click();
+    await page.locator("[data-scope-picker]").first().click();
     await pause(page);
     await page.locator('[data-scope="userSettings"]').click();
     await pause(page);
-    await page.locator('[data-always-option] > button').first().click();
+    await page.locator("[data-always-option] > button").first().click();
     await pause(page, 2500);
   },
-  'live-perm-working': async (page) => {
+  "live-perm-working": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'perm ponder: run the tool, then think');
+    await typeInComposer(page, "perm ponder: run the tool, then think");
     await pause(page, 2500);
-    await page.getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole("button", { name: "Allow once" }).click();
     await pause(page, 900);
   },
-  'live-perm-allow': async (page) => {
+  "live-perm-allow": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Allow once' }).click();
+    await page.getByRole("button", { name: "Allow once" }).click();
     await pause(page, 3000);
   },
-  'live-plan': async (page) => {
+  "live-plan": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'Make a plan first');
+    await typeInComposer(page, "Make a plan first");
     await pause(page, 3000);
   },
-  'live-plan-approve': async (page) => {
+  "live-plan-approve": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
     await pause(page, 3000);
   },
-  'live-interrupt': async (page) => {
+  "live-interrupt": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'slow please take your time');
-    await page.getByRole('button', { name: 'Stop (Esc)' }).click();
+    await typeInComposer(page, "slow please take your time");
+    await page.getByRole("button", { name: "Stop (Esc)" }).click();
     await pause(page, 2500);
   },
-  'live-crash': async (page) => {
+  "live-crash": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'crash now');
+    await typeInComposer(page, "crash now");
     await pause(page, 3000);
   },
-  'live-retry': async (page) => {
+  "live-retry": async (page) => {
     await openLatestChat(page);
-    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole("button", { name: "Retry" }).click();
     await pause(page, 5000);
   },
-  'live-stop': async (page) => {
+  "live-stop": async (page) => {
     await openLatestChat(page);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
+    await page.getByRole("menuitem", { name: /^Stop Claude Code/ }).click();
     await pause(page, 4000);
   },
 
   // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
   // a reload that replays them from the log.
-  'live-denied': async (page) => {
+  "live-denied": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'autodeny ruledeny classifier: clean the build and read the env file');
+    await typeInComposer(
+      page,
+      "autodeny ruledeny classifier: clean the build and read the env file",
+    );
     await pause(page, 3500);
   },
-  'live-reload': async (page) => {
-    await page.reload({ waitUntil: 'load' });
+  "live-reload": async (page) => {
+    await page.reload({ waitUntil: "load" });
     await pause(page, 900);
     await openLatestChat(page);
   },
-  'live-resume': async (page) => {
+  "live-resume": async (page) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'Hello again after the stop');
+    await typeInComposer(page, "Hello again after the stop");
     await pause(page, 5000);
   },
-  'live-accounts': async (page) => openSettings(page, 'Accounts'),
-  'live-cli': async (page) => openSettings(page, 'Command line'),
+  "live-accounts": async (page) => openSettings(page, "Accounts"),
+  "live-cli": async (page) => openSettings(page, "Command line"),
 
   // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
   // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
   // note; fake-claude then ends it after its idle time, with a labelled notification turn);
   // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
-  'live-bg': async (page, { shot }) => {
+  "live-bg": async (page, { shot }) => {
     await openLatestChat(page);
-    await typeInComposer(page, 'background lengthy: map the crates while you explain');
+    await typeInComposer(
+      page,
+      "background lengthy: map the crates while you explain",
+    );
     await pause(page, 2500);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press("Escape");
     await pause(page, 200);
-    await shot('live-bg-1-esc');
-    const stop = page.locator('[data-subagent] [data-task-stop]').last();
+    await shot("live-bg-1-esc");
+    const stop = page.locator("[data-subagent] [data-task-stop]").last();
     if (await stop.isVisible().catch(() => false)) await stop.click();
     await pause(page, 1500);
-    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await page
+      .locator("[data-subagent][data-background]")
+      .last()
+      .scrollIntoViewIfNeeded();
     await pause(page, 300);
   },
 
@@ -684,33 +744,40 @@ export const scenes = {
   // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
   // reply stops, the dev server keeps running), then the dev server's output. Writes
   // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
-  'live-activity': async (page, { shot }) => {
+  "live-activity": async (page, { shot }) => {
     await openLatestChat(page);
     await typeInComposer(
       page,
-      'background nested bgshell wakeup lengthy: map the crates and start the dev server',
+      "background nested bgshell wakeup lengthy: map the crates and start the dev server",
     );
     await pause(page, 2000);
     if (
       !(await page
-        .locator('[data-activity-tab]')
+        .locator("[data-activity-tab]")
         .isVisible()
         .catch(() => false))
     ) {
-      await page.locator('[data-activity-counts]').click();
+      await page.locator("[data-activity-counts]").click();
       await pause(page, 600);
     }
-    await shot('live-activity-1-tab');
-    await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
+    await shot("live-activity-1-tab");
+    await page
+      .locator(
+        '[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]',
+      )
+      .first()
+      .click();
     await pause(page, 300);
-    await shot('live-activity-2-ask');
-    await page.locator('[data-task-confirm-stop]').click();
+    await shot("live-activity-2-ask");
+    await page.locator("[data-task-confirm-stop]").click();
     await pause(page, 1200);
-    await shot('live-activity-3-stopped');
-    await page.keyboard.press('Escape');
+    await shot("live-activity-3-stopped");
+    await page.keyboard.press("Escape");
     await pause(page, 1200);
-    await shot('live-activity-4-esc');
-    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await shot("live-activity-4-esc");
+    await page
+      .locator('[data-task-row="bash_1"] [data-task-output-toggle]')
+      .click();
     await pause(page, 4500);
   },
 
@@ -719,68 +786,84 @@ export const scenes = {
   // card waits for the click; Allow once starts the run; the Activity tab lists the run with
   // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
   // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
-  'live-checklist-on': async (page) => {
-    await openSettings(page, 'Accounts');
-    const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
+  "live-checklist-on": async (page) => {
+    await openSettings(page, "Accounts");
+    const toggle = page
+      .locator('[data-setting="checklist"] [role="switch"]')
+      .first();
     await toggle.scrollIntoViewIfNeeded();
-    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+    if ((await toggle.getAttribute("aria-checked")) !== "true")
+      await toggle.click();
     await pause(page, 600);
   },
-  'live-workflows': async (page, { shot }) => {
+  "live-workflows": async (page, { shot }) => {
     await startFromHome(
       page,
-      'workflow todo cron: audit the routes, keep a checklist, check the deploy',
+      "workflow todo cron: audit the routes, keep a checklist, check the deploy",
       3500,
     );
-    await page.locator('[data-workflow-card]').waitFor({ timeout: 15_000 });
+    await page.locator("[data-workflow-card]").waitFor({ timeout: 15_000 });
     await pause(page, 400);
-    await shot('live-workflows-1-card');
+    await shot("live-workflows-1-card");
     await page
-      .getByRole('button', { name: /^Once|^Allow once/ })
+      .getByRole("button", { name: /^Once|^Allow once/ })
       .first()
       .click();
     await pause(page, 2500);
     if (
       !(await page
-        .locator('[data-activity-tab]')
+        .locator("[data-activity-tab]")
         .isVisible()
         .catch(() => false))
     ) {
-      await page.locator('[data-activity-counts]').click();
+      await page.locator("[data-activity-counts]").click();
       await pause(page, 600);
     }
-    await shot('live-workflows-2-tab');
-    await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
+    await shot("live-workflows-2-tab");
+    await page
+      .locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]')
+      .click();
     await pause(page, 800);
   },
 
   // W4-04 live (after live-project with UI_SNAPSHOT_PROJECT a scratch folder holding git
   // repositories): the project's home composer, then the context panel on Git (Ctrl+Shift+G).
-  'live-git-panel': async (page) => {
+  "live-git-panel": async (page) => {
     await openGitPanel(page);
-    await page.locator('[data-git-repo] button[aria-expanded="false"]').first().click();
+    await page
+      .locator('[data-git-repo] button[aria-expanded="false"]')
+      .first()
+      .click();
     await pause(page, 800);
     await redactUser(page);
   },
 
   // The root repository's full view as a tab, with a commit picked: graph, details, diff.
-  'live-git-tab': async (page) => {
+  "live-git-tab": async (page) => {
     await openGitPanel(page);
-    await page.locator('[data-git-open-tab]').first().click();
-    await page.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
+    await page.locator("[data-git-open-tab]").first().click();
+    await page.locator("[data-git-row]").nth(2).waitFor({ timeout: 20_000 });
     await pause(page, 600);
-    await page.locator('[data-git-row]').nth(2).click();
+    await page.locator("[data-git-row]").nth(2).click();
     await pause(page, 1200);
     await redactUser(page);
   },
 
   // The uncommitted changes' row with a change's diff (the panel's click on a file).
-  'live-git-change': async (page) => {
+  "live-git-change": async (page) => {
     await openGitPanel(page);
-    const collapsed = page.locator('[data-git-panel] [data-git-repo] button[aria-expanded="false"]').first();
+    const collapsed = page
+      .locator('[data-git-panel] [data-git-repo] button[aria-expanded="false"]')
+      .first();
     if (await collapsed.isVisible().catch(() => false)) await collapsed.click();
-    await page.locator('[data-git-panel] [data-git-change] button').first().click();
-    await page.locator('[data-git-diff-rows]').first().waitFor({ timeout: 20_000 });
+    await page
+      .locator("[data-git-panel] [data-git-change] button")
+      .first()
+      .click();
+    await page
+      .locator("[data-git-diff-rows]")
+      .first()
+      .waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
   },
@@ -788,61 +871,82 @@ export const scenes = {
   // The writes on clicks in the repository tab (a change in UI_SNAPSHOT_STAGE, default
   // src/render.rs): stage it, commit it, create a branch and switch to it, then switch back
   // (the confirm while changes remain). Each step writes a picture.
-  'live-git-writes': async (page, { shot }) => {
-    const file = process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs';
+  "live-git-writes": async (page, { shot }) => {
+    const file = process.env.UI_SNAPSHOT_STAGE ?? "src/render.rs";
     await openGitPanel(page);
-    await page.locator('[data-git-panel] [data-git-open-tab]').first().click();
-    const tab = page.locator('[data-git-tab]:visible');
-    await tab.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
-    const change = tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="unstaged"]`);
+    await page.locator("[data-git-panel] [data-git-open-tab]").first().click();
+    const tab = page.locator("[data-git-tab]:visible");
+    await tab.locator("[data-git-row]").nth(2).waitFor({ timeout: 20_000 });
+    const change = tab.locator(
+      `[data-git-side] [data-git-change="${file}"][data-git-group="unstaged"]`,
+    );
     await change.hover();
-    await change.locator('[data-git-toggle]').click();
-    await tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="staged"]`).waitFor();
-    await tab.locator('[data-git-side] textarea').fill('feat(render): clear the frame');
-    await tab.locator('[data-git-side] [data-git-commit]').click();
+    await change.locator("[data-git-toggle]").click();
+    await tab
+      .locator(
+        `[data-git-side] [data-git-change="${file}"][data-git-group="staged"]`,
+      )
+      .waitFor();
+    await tab
+      .locator("[data-git-side] textarea")
+      .fill("feat(render): clear the frame");
+    await tab.locator("[data-git-side] [data-git-commit]").click();
     // A scratch repository with a hook: its dialog names it; Run is the user's click here.
-    const hooks = page.locator('[data-git-hooks]');
+    const hooks = page.locator("[data-git-hooks]");
     await hooks.waitFor({ timeout: 3000 }).catch(() => {});
     if (await hooks.isVisible().catch(() => false)) {
       await redactUser(page);
-      await shot('live-git-writes-0-hooks');
-      await page.locator('[data-git-hooks-run]').click();
+      await shot("live-git-writes-0-hooks");
+      await page.locator("[data-git-hooks-run]").click();
     }
-    await tab.locator('[data-git-row]').filter({ hasText: 'clear the frame' }).waitFor({ timeout: 20_000 });
+    await tab
+      .locator("[data-git-row]")
+      .filter({ hasText: "clear the frame" })
+      .waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
-    await shot('live-git-writes-1-committed');
-    await tab.locator('[data-git-branch-menu]').click();
-    await page.getByRole('menuitem', { name: 'New branch…' }).click();
-    await page.locator('[data-git-new-branch] input[aria-label="Branch name"]').fill('feature/live-check');
-    await page.locator('[data-git-branch-create]').click();
-    await tab.locator('[data-git-ref="feature/live-check"]').first().waitFor({ timeout: 20_000 });
+    await shot("live-git-writes-1-committed");
+    await tab.locator("[data-git-branch-menu]").click();
+    await page.getByRole("menuitem", { name: "New branch…" }).click();
+    await page
+      .locator('[data-git-new-branch] input[aria-label="Branch name"]')
+      .fill("feature/live-check");
+    await page.locator("[data-git-branch-create]").click();
+    await tab
+      .locator('[data-git-ref="feature/live-check"]')
+      .first()
+      .waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
-    await shot('live-git-writes-2-branch');
-    const main = tab.locator('[data-git-refs] [data-git-branch="main"]').locator('..');
+    await shot("live-git-writes-2-branch");
+    const main = tab
+      .locator('[data-git-refs] [data-git-branch="main"]')
+      .locator("..");
     await main.hover();
     await main.locator('[data-git-switch="main"]').click();
-    await page.locator('[data-git-switch-confirm]').waitFor();
+    await page.locator("[data-git-switch-confirm]").waitFor();
     await redactUser(page);
-    await shot('live-git-writes-3-confirm');
-    await page.locator('[data-git-switch-confirm]').getByRole('button', { name: 'Switch' }).click();
+    await shot("live-git-writes-3-confirm");
+    await page
+      .locator("[data-git-switch-confirm]")
+      .getByRole("button", { name: "Switch" })
+      .click();
     await pause(page, 1500);
     await redactUser(page);
   },
 
   // Frame times while the graph of a big repository scrolls (UI_SNAPSHOT_PROJECT: a folder
   // with a 10k-commit repository). Writes live-git-perf.json next to the screenshot.
-  'live-git-perf': async (page, { out }) => {
+  "live-git-perf": async (page, { out }) => {
     await openGitPanel(page);
     const opened = Date.now();
-    await page.locator('[data-git-open-tab]').first().click();
-    await page.locator('[data-git-row]').nth(5).waitFor({ timeout: 60_000 });
+    await page.locator("[data-git-open-tab]").first().click();
+    await page.locator("[data-git-row]").nth(5).waitFor({ timeout: 60_000 });
     const firstRows = Date.now() - opened;
     await pause(page, 1500);
     const stats = await page.evaluate(async () => {
-      const box = document.querySelector('[data-git-graph]');
-      const tab = document.querySelector('[data-git-tab]');
+      const box = document.querySelector("[data-git-graph]");
+      const tab = document.querySelector("[data-git-tab]");
       if (!box || !tab) return null;
       const run = (stepPx, frames) =>
         new Promise((resolve) => {
@@ -875,10 +979,10 @@ export const scenes = {
       box.scrollTop = 0;
       const fling = await run(2400, 120);
       return {
-        rows: Number(box.getAttribute('data-git-graph')),
-        rowsInDom: document.querySelectorAll('[data-git-row]').length,
-        logMs: Number(tab.getAttribute('data-git-log-ms')),
-        layoutMs: Number(tab.getAttribute('data-git-layout-ms')),
+        rows: Number(box.getAttribute("data-git-graph")),
+        rowsInDom: document.querySelectorAll("[data-git-row]").length,
+        logMs: Number(tab.getAttribute("data-git-log-ms")),
+        layoutMs: Number(tab.getAttribute("data-git-layout-ms")),
         wheel: sum(wheel),
         fling: sum(fling),
       };
@@ -886,44 +990,55 @@ export const scenes = {
     const result = { firstRowsMs: firstRows, ...stats };
     console.log(`live-git-perf: ${JSON.stringify(result)}`);
     await redactUser(page);
-    writeFileSync(out('live-git-perf.json'), JSON.stringify(result, null, 2));
+    writeFileSync(out("live-git-perf.json"), JSON.stringify(result, null, 2));
   },
 
   // W3-06b live (fake-claude; after live-signin-done, live-project with a scratch folder that
   // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
-  'live-previews': async (page) => {
+  "live-previews": async (page) => {
     await openLiveChat(page);
     await page.locator('textarea[aria-label="Message to Claude Code"]').click();
-    await page.keyboard.type('previews screenshot please');
-    await page.keyboard.press('Enter');
+    await page.keyboard.type("previews screenshot please");
+    await page.keyboard.press("Enter");
     await pause(page, 6000);
   },
 
   // The `previews` turn's cards: the Read's excerpt and the Edit's patch, then (second
   // screenshot) the Write, the commit chips and the screenshot's image.
-  'live-preview-cards': async (page, { shot }) => {
+  "live-preview-cards": async (page, { shot }) => {
     await openLiveChat(page);
     const read = await findInChat(
       page,
-      page.locator('[data-tool-row="read"] > button').filter({ hasText: 'main.rs' }),
+      page
+        .locator('[data-tool-row="read"] > button')
+        .filter({ hasText: "main.rs" }),
     );
     await read.click();
     await pause(page, 500);
-    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    const group = page
+      .locator('[data-tool-group="edit"] > button[aria-expanded="false"]')
+      .last();
     if ((await group.count()) > 0) await group.click();
     await pause(page, 300);
-    await page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last().click();
+    await page
+      .locator('[data-tool-row="edit"] > button')
+      .filter({ hasText: "README.md" })
+      .last()
+      .click();
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 600);
-    await shot('live-preview-cards-1-read-edit');
-    for (const kind of ['write', 'bash']) {
+    await shot("live-preview-cards-1-read-edit");
+    for (const kind of ["write", "bash"]) {
       await page.locator(`[data-tool-row="${kind}"] > button`).last().click();
       await pause(page, 400);
     }
-    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await page
+      .locator('[data-tool-row="write"]')
+      .last()
+      .scrollIntoViewIfNeeded();
     await pause(page, 800);
-    await shot('live-preview-cards-2-write-bash');
+    await shot("live-preview-cards-2-write-bash");
     const mcp = page.locator('[data-tool-row="mcp"] > button').last();
     await mcp.scrollIntoViewIfNeeded();
     await mcp.click();
@@ -932,39 +1047,51 @@ export const scenes = {
 
   // The `@` picker over the chat folder's index (a running chat too, W2-02f), then a PDF and a
   // JSON file attached (their chips), sent: the bubble lists them as documents.
-  'live-preview-at': async (page, { shot }) => {
+  "live-preview-at": async (page, { shot }) => {
     await openLiveChat(page);
     await chatBox(page).click();
-    await page.keyboard.type('Compare @dat');
-    await page.locator('[data-at-picker] [data-mention]').first().waitFor({ timeout: 10000 });
+    await page.keyboard.type("Compare @dat");
+    await page
+      .locator("[data-at-picker] [data-mention]")
+      .first()
+      .waitFor({ timeout: 10000 });
     await pause(page, 600);
-    await shot('live-preview-at-1-picker');
-    await page.locator('[data-at-picker] [data-mention="data/files.csv"]').click();
-    await page.keyboard.type('with the spec');
+    await shot("live-preview-at-1-picker");
+    await page
+      .locator('[data-at-picker] [data-mention="data/files.csv"]')
+      .click();
+    await page.keyboard.type("with the spec");
     const folder = process.env.UI_SNAPSHOT_PROJECT;
-    if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to the scratch folder');
+    if (!folder)
+      throw new Error("set UI_SNAPSHOT_PROJECT to the scratch folder");
     await page
       .locator('input[type="file"]')
-      .setInputFiles([`${folder}\\docs\\spec.pdf`, `${folder}\\data\\package.json`]);
+      .setInputFiles([
+        `${folder}\\docs\\spec.pdf`,
+        `${folder}\\data\\package.json`,
+      ]);
     await pause(page, 900);
-    await shot('live-preview-at-2-chips');
-    await page.keyboard.press('Enter');
+    await shot("live-preview-at-2-chips");
+    await page.keyboard.press("Enter");
     await pause(page, 3000);
   },
 
   // UI_SNAPSHOT_FILE names a file of the reply's list; writes live-preview-open-<name>.png and
   // the window title (an SVG's script must not have changed it).
-  'live-preview-open': async (page, { shot }) => {
+  "live-preview-open": async (page, { shot }) => {
     await openLiveChat(page);
-    const file = process.env.UI_SNAPSHOT_FILE ?? 'docs/chart.png';
-    const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
+    const file = process.env.UI_SNAPSHOT_FILE ?? "docs/chart.png";
+    const span = await findInChat(
+      page,
+      page.locator("[data-path-link]").filter({ hasText: file }),
+    );
     await span.click();
     await page
       .locator('[data-file-preview]:not([data-file-preview="loading"])')
       .first()
       .waitFor({ timeout: 15000 });
     await pause(page, 2500);
-    const name = file.split('/').pop();
+    const name = file.split("/").pop();
     await shot(`live-preview-open-${name}`);
     console.log(`ui-snapshot: title after ${name}: ${await page.title()}`);
   },
@@ -972,25 +1099,34 @@ export const scenes = {
   // W5-04 live (after live-previews in a folder that scripts/lib/model-fixtures.mjs filled):
   // one of each 3D format, opened from the reply and drawn; writes live-model-<name>.png.
   // UI_SNAPSHOT_MODELS names other files (comma-separated).
-  'live-models': async (page, { shot }) => {
-    const files = (process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(',')).split(',');
+  "live-models": async (page, { shot }) => {
+    const files = (
+      process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(",")
+    ).split(",");
     for (const file of files) {
       await openLiveChat(page);
       await page.locator('[data-tab-kind="chat"]').first().click();
-      const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
+      const span = await findInChat(
+        page,
+        page.locator("[data-path-link]").filter({ hasText: file }),
+      );
       await span.click();
-      const viewer = page.locator(`[data-tab-view$="|${file}"] [data-model-viewer]`);
+      const viewer = page.locator(
+        `[data-tab-view$="|${file}"] [data-model-viewer]`,
+      );
       await page
         .locator(`[data-tab-view$="|${file}"] [data-model-viewer="shown"]`)
         .waitFor({ timeout: 60000 });
       await pause(page, 1500);
-      const facts = (await viewer.locator('[data-model-facts]').innerText()).replace(/\s+/g, ' ');
-      const noted = viewer.locator('[data-model-notes]');
+      const facts = (
+        await viewer.locator("[data-model-facts]").innerText()
+      ).replace(/\s+/g, " ");
+      const noted = viewer.locator("[data-model-notes]");
       if ((await noted.count()) > 0) {
         await noted.click();
         await pause(page, 400);
       }
-      const name = file.split('/').pop();
+      const name = file.split("/").pop();
       await shot(`live-model-${name}`);
       console.log(`ui-snapshot: ${file}: ${facts}`);
     }
