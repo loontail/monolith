@@ -19,6 +19,7 @@ import { documents } from './documents';
 import { editor } from './editor';
 import { extensions } from './extensions';
 import { git } from './git';
+import { gitProfiles } from './gitProfiles';
 import { home } from './home';
 import { intel } from './intel';
 import { layout } from './layout';
@@ -51,6 +52,7 @@ export const EN_AREAS = {
   home,
   settings,
   accounts,
+  gitProfiles,
   cards,
   composer,
   chat,

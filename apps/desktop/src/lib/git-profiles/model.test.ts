@@ -1,0 +1,332 @@
+// What the faces of Git profiles work out (docs/design/redesign/git-profiles.md 2.0-2.3, 6.9, 6.19):
+// letters, whose an address is, the chip and the rows of a repository's menu, addresses, commit
+// e-mails, fields, and a word for every code of the core.
+
+import { describe, expect, it } from 'vitest';
+import { en } from '$lib/i18n/en';
+import type { GitHostView, GitProfileView, RepoIdentity } from './contract';
+import {
+  addressesOf,
+  chipFace,
+  codeWords,
+  commitEmail,
+  commitEmailChoices,
+  emailProblem,
+  firstFreeKind,
+  kindOfAddress,
+  labelProblem,
+  listNames,
+  menuRows,
+  nameProblem,
+  noReplyAddress,
+  personLetters,
+  profileLetters,
+  profileOfEmail,
+  readAddress,
+  useToken,
+} from './model';
+
+const host = (over: Partial<GitHostView> = {}): GitHostView => ({
+  id: 'h1',
+  profileId: 'work',
+  kind: 'github',
+  flavour: null,
+  address: 'github.com',
+  method: 'credentialManager',
+  machineSignIn: false,
+  username: 'sreed',
+  userId: '4711',
+  credentialUser: 'sreed',
+  commitEmail: null,
+  ssh: null,
+  api: 'full',
+  state: 'connected',
+  checkedAt: null,
+  position: 0,
+  name: 'GitHub',
+  ...over,
+});
+
+const profile = (
+  id: string,
+  label: string,
+  email: string,
+  over: Partial<GitProfileView> = {},
+): GitProfileView => ({
+  id,
+  label,
+  color: '#2f6fd0',
+  authorName: 'Sam Reed',
+  authorEmail: email,
+  signing: { on: false, key: null },
+  machine: false,
+  position: 0,
+  createdAt: 0,
+  initials: profileLetters(label),
+  hosts: [],
+  pending: [],
+  usedBy: 0,
+  ...over,
+});
+
+const identity = (over: Partial<RepoIdentity> = {}): RepoIdentity => ({
+  profileId: 'work',
+  source: 'assigned',
+  name: 'Sam Reed',
+  email: 's.reed@work.example',
+  signing: false,
+  drift: null,
+  driftDetail: null,
+  remote: null,
+  signIn: null,
+  ...over,
+});
+
+const WORDS = { changed: 'Changed', notWritten: 'Not written', signIn: (h: string) => `Sign in to ${h}` };
+
+describe('letters', () => {
+  it('of a profile: two words their first letters, one word its first two', () => {
+    expect(profileLetters('Personal')).toBe('Pe');
+    expect(profileLetters('Open source')).toBe('OS');
+    expect(profileLetters('my.client-work')).toBe('MC');
+    expect(profileLetters('  ')).toBe('?');
+    expect(profileLetters('Ørsted')).toBe('Ør');
+  });
+
+  it('of a person: the first and the last word, or one word its first two', () => {
+    expect(personLetters('Sam Q Reed')).toBe('SR');
+    expect(personLetters('Kim')).toBe('Ki');
+    expect(personLetters('')).toBe('?');
+  });
+});
+
+describe('whose an address is', () => {
+  const work = profile('work', 'Work', 's.reed@work.example', {
+    hosts: [
+      host(),
+      host({ id: 'h2', kind: 'gitlab', address: 'gitlab.work.example', commitEmail: 'sam@gl.example' }),
+    ],
+  });
+  const home = profile('home', 'Personal', 'sam@home.example');
+
+  it('knows the no-reply addresses of GitHub and GitLab, and no other', () => {
+    expect(noReplyAddress(host())).toBe('4711+sreed@users.noreply.github.com');
+    expect(noReplyAddress(host({ kind: 'gitlab', address: 'gitlab.com' }))).toBe(
+      '4711-sreed@users.noreply.gitlab.com',
+    );
+    expect(noReplyAddress(host({ address: 'github.work.example' }))).toBe(
+      '4711+sreed@users.noreply.github.work.example',
+    );
+    expect(noReplyAddress(host({ kind: 'gitea' }))).toBeNull();
+    expect(noReplyAddress(host({ userId: null }))).toBeNull();
+  });
+
+  it('finds the first profile by its e-mail, a host’s commit e-mail or a no-reply address, case aside', () => {
+    expect([...addressesOf(work)]).toEqual([
+      's.reed@work.example',
+      '4711+sreed@users.noreply.github.com',
+      'sam@gl.example',
+      '4711-sreed@users.noreply.gitlab.work.example',
+    ]);
+    expect(profileOfEmail([home, work], 'SAM@home.example ')?.id).toBe('home');
+    expect(profileOfEmail([home, work], 'sam@gl.example')?.id).toBe('work');
+    expect(profileOfEmail([home, work], '4711+sreed@users.noreply.github.com')?.id).toBe('work');
+    expect(profileOfEmail([home, work], 'kim@work.example')).toBeNull();
+    expect(profileOfEmail([home, work], '')).toBeNull();
+  });
+
+  it('gives a commit the e-mail of the push remote’s host, else the profile’s', () => {
+    expect(commitEmail(work, 'h2')).toBe('sam@gl.example');
+    expect(commitEmail(work, 'h1')).toBe('s.reed@work.example');
+    expect(commitEmail(work, null)).toBe('s.reed@work.example');
+  });
+});
+
+describe('the chip and the menu of a repository', () => {
+  const profiles = [
+    profile('home', 'Personal', 'sam@home.example'),
+    profile('work', 'Work', 's.reed@work.example'),
+  ];
+
+  it('shows the profile, the repository’s own identity, or that there is none', () => {
+    expect(chipFace(identity(), profiles)).toEqual({ kind: 'profile', profile: profiles[1] });
+    expect(chipFace(identity({ source: 'matched' }), profiles).kind).toBe('profile');
+    expect(chipFace(identity({ source: 'own', profileId: null }), profiles)).toEqual({
+      kind: 'own',
+      letters: 'SR',
+      label: 'Sam Reed',
+    });
+    expect(chipFace(identity({ source: 'none', profileId: null, name: '', email: '' }), profiles)).toEqual({
+      kind: 'none',
+    });
+    expect(chipFace(null, profiles)).toEqual({ kind: 'none' });
+    // A profile that is gone is the identity git has.
+    expect(chipFace(identity({ profileId: 'gone' }), profiles).kind).toBe('own');
+  });
+
+  it('lists every profile with what a commit here gets, the current one checked', () => {
+    const { rows, current } = menuRows(identity(), profiles, WORDS);
+    expect(current).toBe('work');
+    expect(rows.map((r) => [r.value, r.label, r.letters, r.detail, r.tone])).toEqual([
+      ['home', 'Personal', 'Pe', 'Sam Reed, sam@home.example', 'faint'],
+      ['work', 'Work', 'Wo', 'Sam Reed, s.reed@work.example', 'faint'],
+    ]);
+  });
+
+  it('puts the repository’s own identity first, with the neutral ring', () => {
+    const { rows, current } = menuRows(
+      identity({ source: 'own', profileId: null, email: 'sam@laptop.example' }),
+      profiles,
+      WORDS,
+    );
+    expect(current).toBe('own');
+    expect(rows[0]).toEqual({
+      value: 'own',
+      label: 'Sam Reed',
+      letters: 'SR',
+      color: null,
+      detail: 'Sam Reed, sam@laptop.example',
+      tone: 'faint',
+    });
+  });
+
+  it('says on the current row what is wrong with it: a sign-in first, then a change', () => {
+    const row = (over: Partial<RepoIdentity>) => menuRows(identity(over), profiles, WORDS).rows[1];
+    expect(row({ drift: 'changed' })).toMatchObject({ detail: 'Changed', tone: 'attention' });
+    expect(row({ drift: 'notWritten' })).toMatchObject({ detail: 'Not written', tone: 'attention' });
+    expect(
+      row({
+        drift: 'changed',
+        signIn: { hostName: 'GitLab', address: 'gitlab.work.example', kind: 'gitlab' },
+      }),
+    ).toMatchObject({ detail: 'Sign in to GitLab', tone: 'error' });
+    // Another row says nothing of it.
+    expect(menuRows(identity({ drift: 'changed' }), profiles, WORDS).rows[0]?.tone).toBe('faint');
+  });
+});
+
+describe('addresses', () => {
+  it('are cut to what the core takes', () => {
+    expect(readAddress('github', 'https://GitHub.com/sam/atlas')).toEqual({ address: 'github.com' });
+    expect(readAddress('gitea', 'git.example.com:3000')).toEqual({ address: 'git.example.com:3000' });
+    expect(readAddress('azureDevops', 'https://dev.azure.com/contoso/project')).toEqual({
+      address: 'dev.azure.com/contoso',
+    });
+    expect(readAddress('ssh', 'git@git.example.com')).toEqual({ address: 'git@git.example.com' });
+    expect(readAddress('ssh', 'ssh://git@git.example.com')).toEqual({ address: 'git@git.example.com' });
+  });
+
+  it('refuse what cannot be one', () => {
+    expect(readAddress('github', '')).toEqual({ problem: 'empty' });
+    expect(readAddress('github', 'http://github.com')).toEqual({ problem: 'httpsOnly' });
+    for (const bad of ['-oProxyCommand=x', 'git hub.com', 'sam@github.com', 'git‮.com', 'dev.azure.com/'])
+      expect(readAddress(bad.startsWith('dev') ? 'azureDevops' : 'github', bad), bad).toEqual({
+        problem: 'addressInvalid',
+      });
+    expect(readAddress('ssh', '-x@git.example.com')).toEqual({ problem: 'addressInvalid' });
+  });
+
+  it('tell the kind of the known hosts', () => {
+    expect(kindOfAddress('github.com')).toBe('github');
+    expect(kindOfAddress('github.work.example')).toBe('github');
+    expect(kindOfAddress('gitlab.com')).toBe('gitlab');
+    expect(kindOfAddress('codeberg.org')).toBe('gitea');
+    expect(kindOfAddress('contoso.visualstudio.com')).toBe('azureDevops');
+    expect(kindOfAddress('git.example.com')).toBeNull();
+  });
+
+  it('start the grid at the first kind the profile has not connected', () => {
+    expect(firstFreeKind({ hosts: [] })).toBe('github');
+    expect(firstFreeKind({ hosts: [host(), host({ kind: 'gitlab' })] })).toBe('bitbucket');
+  });
+});
+
+describe('commit e-mails of a host', () => {
+  it('offer the profile’s first, then the no-reply and the chosen one, each once', () => {
+    const work = profile('work', 'Work', 's.reed@work.example');
+    expect(commitEmailChoices(work, host())).toEqual([
+      's.reed@work.example',
+      '4711+sreed@users.noreply.github.com',
+    ]);
+    expect(commitEmailChoices(work, host({ commitEmail: 'S.Reed@work.example', userId: null }))).toEqual([
+      's.reed@work.example',
+    ]);
+    expect(commitEmailChoices(work, host({ commitEmail: 'other@work.example', userId: null }))).toEqual([
+      's.reed@work.example',
+      'other@work.example',
+    ]);
+  });
+});
+
+describe('fields', () => {
+  it('take a profile name of 1 to 40 characters that no other has', () => {
+    expect(labelProblem('Client', ['Work'])).toBeNull();
+    expect(labelProblem(' ', [])).toBe('labelEmpty');
+    expect(labelProblem('x'.repeat(41), [])).toBe('labelTooLong');
+    expect(labelProblem('work ', ['Work'])).toBe('labelTaken');
+  });
+
+  it('take an author without brackets or controls, and an address with an @', () => {
+    expect(nameProblem('Sam Reed')).toBeNull();
+    for (const bad of ['', '<Sam>', 'Sam\u0007', 'x'.repeat(101)])
+      expect(nameProblem(bad), bad).toBe('nameInvalid');
+    expect(emailProblem('sam@home.example')).toBeNull();
+    for (const bad of ['sam', 'sam @home', '<sam@home>', 'a@'])
+      expect(emailProblem(bad), bad).toBe('emailInvalid');
+  });
+});
+
+describe('words', () => {
+  it('name three repositories and then how many more', () => {
+    const more = (n: number) => `and ${n} more`;
+    expect(listNames(['infra'], 'and', more)).toBe('infra');
+    expect(listNames(['billing-sdk', 'infra'], 'and', more)).toBe('billing-sdk and infra');
+    expect(listNames(['a', 'b', 'c'], 'and', more)).toBe('a, b and c');
+    expect(listNames(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 'and', more)).toBe('a, b, c and 4 more');
+  });
+
+  it('have one for every code of the core this area shows', () => {
+    const codes = [
+      'gitMissing',
+      'labelTaken',
+      'labelInvalid',
+      'nameInvalid',
+      'emailInvalid',
+      'tooManyProfiles',
+      'tooManyHosts',
+      'hostExists',
+      'addressInvalid',
+      'httpsOnly',
+      'bannedHost',
+      'noCredentialManager',
+      'noHelper',
+      'noKeyring',
+      'glabTaken',
+      'signInRunning',
+      'signInTimeout',
+      'signInRefused',
+      'tokenRefused',
+      'hostUnreachable',
+      'tlsFailed',
+      'hostScope',
+      'sshDenied',
+      'hostKeyChanged',
+      'keyExists',
+      'signProbeFailed',
+      'configLocked',
+      'configReadOnly',
+      'noIdentity',
+      'repoUnknown',
+      'repoRefused',
+      'gitBusy',
+    ];
+    for (const code of codes) {
+      const key = codeWords(code);
+      expect(key, code).not.toBeNull();
+      expect(en[key as keyof typeof en], code).toBeTruthy();
+    }
+    expect(codeWords('somethingNew')).toBeNull();
+    expect(codeWords(null)).toBeNull();
+    expect(useToken('glabTaken') && useToken('noCredentialManager') && !useToken('hostExists')).toBe(true);
+  });
+});

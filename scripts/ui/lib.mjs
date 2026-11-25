@@ -46,9 +46,12 @@ export const openPalette = async (page, text = '') => {
   await pause(page);
 };
 export const openSettings = async (page, section) => {
+  // Once the window is there it hears keys.
+  await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
   await page.keyboard.press('Control+Comma');
+  await page.locator('[data-settings]').waitFor();
   await pause(page);
-  if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
+  if (section) await page.locator('[data-settings]').getByRole('tab', { name: section, exact: true }).click();
   await pause(page);
 };
 export const openAddAccount = async (page) => {
@@ -69,9 +72,9 @@ export const checkSignIn = async (page) => {
 
 // ---- The extension library of an account ----
 
-/** Settings › Accounts › <account> › Extensions (W4-06). */
+/** Settings › Tools, for an account (W4-06). */
 export const openLibrary = async (page, account = 'Work') => {
-  await openSettings(page, 'Accounts');
+  await openSettings(page, 'AI accounts');
   await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Extensions…' }).click();
   await pause(page, 500);
@@ -337,9 +340,19 @@ export const openGitPanel = async (page) => {
   await page.keyboard.press('Enter');
   await pause(page, 1200);
   await openPanel(page, 'changes');
-  // The first ask lists the repositories.
-  await page.locator('[data-git-panel] [data-git-repo]').first().waitFor({ timeout: 30_000 });
+  // The first ask lists the repositories: the panel shows one, or why there is none.
+  await page
+    .locator('[data-git-pane="panel"], [data-panel="changes"] [data-git-state]:not([data-git-state="looking"])')
+    .first()
+    .waitFor({ timeout: 30_000 });
   await pause(page, 800);
+};
+/** The Git tab of the project of the chat in view (Ctrl+Shift+G), with its first rows. */
+export const openGitTab = async (page) => {
+  await openGitPanel(page);
+  await page.keyboard.press('Control+Shift+KeyG');
+  await page.locator('[data-git-tab]:visible [data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
+  await pause(page, 600);
 };
 /** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
 export const redactUser = async (page) => {

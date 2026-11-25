@@ -22,7 +22,7 @@
     const view = id ? accounts.view(id) : undefined;
     sessions.dismissStartError();
     if (view && accounts.canAdd) accounts.signInAgain(view);
-    else ui.openSettings('accounts');
+    else ui.openSettings('aiAccounts');
   }
 
   async function chooseFolder(): Promise<void> {
@@ -70,7 +70,7 @@
         onSignIn={signIn}
         onOpenCli={() => {
           sessions.dismissStartError();
-          ui.openSettings('commandLine');
+          ui.openSettings('about');
         }}
         onDismiss={() => sessions.dismissStartError()}
       />

@@ -36,6 +36,7 @@
       in:fly={{ y: 8, duration: inMs() }}
       out:fly={{ y: 8, duration: outMs() }}
       role={notice.kind === 'error' ? 'alert' : 'status'}
+      data-overlay="notice"
       class="pointer-events-auto flex items-start gap-2.5 rounded-md border border-line-strong surface-card py-2.5 pr-2 pl-3 text-base text-nav shadow-pop"
     >
       {#if notice.kind === 'error'}

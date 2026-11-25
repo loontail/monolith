@@ -156,8 +156,10 @@ describe('the side bar', () => {
 
   it('shows the keys of Search as they are bound', async () => {
     expect(textOf(row(show(), 'search'))).toBe('Search Ctrl K');
-    await keymap.put({ search: null });
+    // Shown at once, before it is saved.
+    const saved = keymap.put({ search: null });
     expect(textOf(row(show(), 'search'))).toBe('Search');
+    await saved;
     await keymap.reset();
   });
 

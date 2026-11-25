@@ -87,7 +87,7 @@
           <span class="text-caption leading-4 text-muted">{t('account.chat.comingSoon')}</span>
         </span>
       </DropdownMenu.Item>
-      <DropdownMenu.Item onSelect={() => ui.openSettings('accounts')}>
+      <DropdownMenu.Item onSelect={() => ui.openSettings('aiAccounts')}>
         <Settings />
         {t('account.chat.settings')}
       </DropdownMenu.Item>

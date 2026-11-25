@@ -177,7 +177,8 @@ export const scenes = {
   }),
   'mcp-literal-secret': mock('demo,library,mcplib', async (page) => {
     await openServers(page);
-    await page.locator('[data-library-project]').selectOption({ index: 1 });
+    await page.locator('[data-library-project]').click();
+    await page.locator('[data-overlay="menu"] [role="menuitemradio"]').nth(1).click();
     await pause(page, 400);
     await page.locator('[data-mcp-add-by-hand]').click();
     await page.locator('[data-mcp-kind="remote"]').check();

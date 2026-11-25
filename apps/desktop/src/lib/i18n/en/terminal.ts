@@ -40,7 +40,6 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.shell.wsl': 'WSL',
   'terminal.shell.unknown': 'Shell',
 
-  'settings.terminal.body': 'Your own shells in the panel below the chat. Ctrl+` shows and hides it.',
   'settings.terminal.shell': 'Default shell',
   'settings.terminal.shellHint': 'New terminals start this shell in the open chat’s folder.',
   'settings.terminal.auto': 'Automatic',

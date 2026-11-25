@@ -780,9 +780,9 @@ mod tests {
             ("MONOLITH_BRIDGE_TOKEN", "stale-token-from-a-parent"),
             // A parent's value for a structured chat's own switch never passes through.
             ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "0"),
-            // D7 (3): an exported task-tools opt-in is stripped too; only the profile's
-            // "Show Claude's checklist" switch sets it, in the `--settings` env (plugin.rs
-            // `CHECKLIST_ENV`), never in the process env (amendments HOOK-89).
+            // An exported task-tools opt-in is stripped too; only the setting "Checklist" sets it,
+            // in the `--settings` env (plugin.rs `CHECKLIST_ENV`), never in the process env
+            // (amendments HOOK-89).
             ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1"),
         ]);
         let hook = SecretToken::new("a".repeat(64));
@@ -827,7 +827,7 @@ mod tests {
             "each D7 item is added here, one at a time"
         );
         assert!(STRUCTURED_ADDITIONS.iter().all(|(k, _)| is_monolith_addition(k)));
-        // D7 (3) is no process-env addition: the checklist switch lives in the settings env.
+        // The checklist is no process-env addition: its switch lives in the settings env.
         assert!(!env.contains("CLAUDE_CODE_ENABLE_TODO_TOOLS"));
         assert!(!is_monolith_addition("CLAUDE_CODE_ENABLE_TODO_TOOLS"));
         assert!(env.removed().contains(&"CLAUDE_CODE_ENABLE_TODO_TOOLS".to_string()));

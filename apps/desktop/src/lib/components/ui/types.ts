@@ -36,6 +36,8 @@ export interface Choice<V extends string = string> {
   detail?: string;
   icon?: IconComponent;
   leading?: Snippet;
+  /** The font its name is written in, where that is what is chosen (`Select`). */
+  font?: string;
   disabled?: boolean;
   /** Why it cannot be picked: it stays reachable and says so. */
   why?: string;
@@ -450,6 +452,8 @@ export interface MenuPicksProps {
 export interface MenuPickProps extends Omit<MenuItemProps, 'keys' | 'more' | 'danger' | 'onselect'> {
   value: string;
   mark?: MarkState;
+  /** What the mark means here, where that is not its usual name. */
+  markLabel?: string;
   /** Also when the current one is picked again. */
   onselect?: () => void;
 }
@@ -649,6 +653,8 @@ export interface CardListProps extends Plain {
   action?: Snippet;
   /** Right of the label: the head of a column ("tokens"). */
   hint?: string;
+  /** Under the label: a line about all of it. */
+  note?: Snippet;
   /** The label folds the card away. */
   fold?: boolean;
   open?: boolean;
@@ -664,6 +670,8 @@ export interface SettingRowProps extends Plain {
   label: string;
   detail?: string | Snippet;
   detailTone?: Tone;
+  /** Its two lines close together, as a host of a Git profile has them. */
+  tight?: boolean;
   icon?: IconComponent;
   leading?: Snippet;
   value?: string;
@@ -761,6 +769,10 @@ export interface FileRowProps extends Plain {
   removed?: number | null;
   binary?: boolean;
   selected?: boolean;
+  /** Its name for a screen reader: "session.rs, crates/runtime/src, modified, 42 added". */
+  label?: string;
+  /** -1 in a list whose rows are reached with the arrows. */
+  tab?: number;
   action?: { label: string; icon: IconComponent; busy?: boolean; why?: string; onclick: () => void };
   onclick: (event: MouseEvent) => void;
 }
