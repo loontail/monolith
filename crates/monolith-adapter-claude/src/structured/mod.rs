@@ -455,6 +455,11 @@ struct Proc {
     /// the bridge becomes a card. It also means the launch passed `--plugin-dir`, so the
     /// bridge entry belongs in a live `enabledPlugins` map (W3-02b, L20).
     hook_route: bool,
+    /// The folder it works in, and what that folder's Git profile changed in its environment.
+    cwd: PathBuf,
+    tool_env: monolith_core::ToolEnvChange,
+    /// The profile asks for something else by now: the process ends when it may.
+    tool_env_changed: AtomicBool,
     /// The extension choices this process runs with (W3-02b): the launch's, then what a
     /// click applied live. A chat whose choices differ offers "Apply now".
     choices: Mutex<monolith_core::ExtensionChoices>,
@@ -747,6 +752,18 @@ impl ChatSession {
     /// The PID of the running process (tests).
     pub fn pid(&self) -> Option<u32> {
         self.shared.current().map(|p| p.pid)
+    }
+
+    /// What the chat's CLI started, and what that started, as far as it still runs (without the
+    /// CLI itself).
+    pub fn process_ids(&self) -> Vec<u32> {
+        let Some(proc) = self.shared.current() else { return Vec::new() };
+        let mut pids = proc.child.process_ids().unwrap_or_else(|e| {
+            tracing::debug!(session = %self.id, error = %e, "the processes of a chat cannot be listed");
+            Vec::new()
+        });
+        pids.retain(|pid| *pid != proc.pid);
+        pids
     }
 }
 

@@ -53,7 +53,8 @@ every run; the tests below verify the same files the same way.
   `Win32_Process.Create`, Task Scheduler, COM servers, elevation, services) are not, and with
   `breakaway_ok` children created with `CREATE_BREAKAWAY_FROM_JOB` leave it. The console host
   is not in the job; it exits when the pseudo console closes. Dropping the session closes the
-  console, then terminates and closes the job.
+  console, then terminates and closes the job. `process_ids` lists what is in it now (jobs
+  inside it included).
 - **Threads.** Four per session. A reader thread reads the output pipe; a writer thread owns
   the input pipe and performs every write in order (`write` waits for its own job); a frames
   thread owns the sink; an exit thread waits on the process, closes the pseudo console
@@ -86,8 +87,8 @@ validation, `spawn_lock()`, and a kill-on-close Job Object joined at creation. O
 pipe ends are inherited (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), and `CREATE_NO_WINDOW` keeps
 any console window away. The caller takes each pipe end once (`take_stdin`, `take_stdout`,
 `take_stderr`) and reads or writes it on its own threads; closing stdin is the child's end
-of input. `wait` returns the exit code; `terminate` and `Drop` end the whole tree through the
-job. The Win32 helpers both hosts share (job, process handle, attribute list, environment
+of input. `wait` returns the exit code; `process_ids` lists the job's processes; `terminate`
+and `Drop` end the whole tree through the job. The Win32 helpers both hosts share (job, process handle, attribute list, environment
 block, command-line quoting) live in `src/win.rs`.
 
 ## Tests

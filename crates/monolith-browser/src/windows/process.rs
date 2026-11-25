@@ -2,21 +2,24 @@
 //! page no window owns keeps the browser alive after the app and locks the profile), waited
 //! for at a stop, and its command line checked after the start.
 
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment, ICoreWebView2Environment8};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, UNICODE_STRING, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, UNICODE_STRING, WAIT_OBJECT_0};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
     TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    WaitForSingleObject,
+    GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, WaitForSingleObject,
 };
-use windows::core::Interface;
+use windows::core::{Interface, PWSTR};
 
 use super::args::foreign_switch;
 use crate::engine::{EngineError, EngineResult};
@@ -40,6 +43,41 @@ fn open(pid: u32) -> windows::core::Result<Handle> {
     let access = PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
     // SAFETY: plain call; the handle is owned by the returned guard.
     unsafe { OpenProcess(access, false, pid) }.map(Handle)
+}
+
+/// A process to read a few facts of: nothing of it can be changed, and none of its memory read.
+pub struct Facts(Handle);
+
+impl Facts {
+    /// `None`: it is gone, or another user's.
+    pub fn of(pid: u32) -> Option<Facts> {
+        // SAFETY: as in `open`.
+        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().map(|h| Facts(Handle(h)))
+    }
+
+    /// When it started: with the number it tells processes apart.
+    pub fn started(&self) -> Option<u64> {
+        let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+        // SAFETY: four out-parameters.
+        unsafe { GetProcessTimes(self.0.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
+        Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+    }
+
+    /// The program's file.
+    pub fn image(&self) -> Option<PathBuf> {
+        // The longest path Windows has.
+        let mut buf = vec![0u16; 32_768];
+        let mut len = u32::try_from(buf.len()).ok()?;
+        // SAFETY: the buffer is as long as `len` says.
+        unsafe {
+            QueryFullProcessImageNameW(self.0.0, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).ok()?;
+        }
+        Some(PathBuf::from(OsString::from_wide(buf.get(..len as usize)?)))
+    }
+
+    pub fn command_line(&self) -> Option<String> {
+        command_line(&self.0)
+    }
 }
 
 /// A process to look at.
@@ -244,6 +282,18 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let name = exe.file_stem().unwrap().to_string_lossy().into_owned();
         assert!(line.contains(&name), "{line}");
+    }
+
+    #[test]
+    fn the_facts_of_a_process_can_be_read() {
+        let own = Facts::of(std::process::id()).unwrap();
+        assert_eq!(own.image().unwrap(), std::env::current_exe().unwrap());
+        assert!(own.command_line().is_some());
+        let started = own.started().unwrap();
+        assert!(started > 0);
+        assert_eq!(Facts::of(std::process::id()).unwrap().started(), Some(started));
+        // The idle process.
+        assert!(Facts::of(0).is_none());
     }
 
     #[test]

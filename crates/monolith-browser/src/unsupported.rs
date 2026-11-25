@@ -8,8 +8,8 @@ use std::time::Duration;
 use url::Url;
 
 use crate::engine::{
-    BrowserEngine, Chord, EngineCapabilities, EngineChoices, EngineError, EngineResult, HistoryAction, OpenTab,
-    PixelRect, TabId, TabInfo,
+    BrowserEngine, Chord, ColorScheme, EngineCapabilities, EngineChoices, EngineError, EngineResult, FindRequest,
+    HistoryAction, OpenTab, PixelHole, PixelRect, TabId, TabInfo,
 };
 use crate::grant::{BrowserClick, EnvironmentCleared};
 use crate::identity::Identity;
@@ -44,7 +44,7 @@ impl BrowserEngine for UnsupportedEngine {
         Err(EngineError::Unsupported)
     }
 
-    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>) -> EngineResult<()> {
+    fn place(&self, _rect: Option<PixelRect>, _active: Option<TabId>, _holes: &[PixelHole]) -> EngineResult<()> {
         Err(EngineError::Unsupported)
     }
 
@@ -58,6 +58,17 @@ impl BrowserEngine for UnsupportedEngine {
 
     /// No page can have a key here.
     fn set_chords(&self, _chords: Vec<Chord>) {}
+
+    fn find(&self, _tab: TabId, _request: FindRequest) -> EngineResult<()> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn zoom(&self, _tab: TabId, _percent: u16) -> EngineResult<u16> {
+        Err(EngineError::Unsupported)
+    }
+
+    /// No page is shown here.
+    fn set_color_scheme(&self, _scheme: ColorScheme) {}
 
     fn suspend(&self, _tab: TabId, _suspended: bool) -> EngineResult<()> {
         Err(EngineError::Unsupported)
@@ -128,7 +139,9 @@ mod tests {
         };
         assert_eq!(e.open_tab(EnvironmentCleared::new(Proof), open).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.tabs().unwrap_err(), EngineError::Unsupported);
-        assert_eq!(e.place(None, None).unwrap_err(), EngineError::Unsupported);
+        assert_eq!(e.place(None, None, &[]).unwrap_err(), EngineError::Unsupported);
+        assert_eq!(e.find(TabId(1), FindRequest::Next).unwrap_err(), EngineError::Unsupported);
+        assert_eq!(e.zoom(TabId(1), 110).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.capture(TabId(1)).unwrap_err(), EngineError::Unsupported);
         assert_eq!(
             e.answer(&BrowserClick::clicked("test"), TabId(1), PromptId(1), Answer::Refuse).unwrap_err(),

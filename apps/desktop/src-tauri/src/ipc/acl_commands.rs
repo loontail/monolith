@@ -261,6 +261,16 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Git profiles (git_profiles/) ----
+    "git_profiles_list",
+    "git_identity",
+    "git_project_identities",
+    "git_profile_remove_plan",
+    "git_profile_create",
+    "git_profile_update",
+    "git_profile_retry",
+    "git_profile_remove",
+    "git_identity_set",
     // ---- Viewer frames (viewproto.rs; W4-01) ----
     "viewer_status",
     // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -273,7 +283,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_place",
     "browser_focus",
     "browser_set_chords",
+    "browser_set_theme",
+    "browser_check",
     "browser_answer",
+    "browser_find",
+    "browser_zoom",
     "browser_capture",
     "browser_suspend",
     "browser_dev_tools",
@@ -290,4 +304,5 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_sites",
     "browser_site_forget",
     "browser_clear_data",
+    "browser_local_servers",
 ];

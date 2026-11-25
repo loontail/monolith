@@ -56,8 +56,12 @@ fn user_block() -> Result<Vec<(String, String)>, String> {
 }
 
 fn host(cdp_blocked: bool) -> ShellHost {
+    host_in(Box::new(|_| Vec::new()), cdp_blocked)
+}
+
+fn host_in(tool_env: FolderEnv, cdp_blocked: bool) -> ShellHost {
     // The inbox ConPTY: the bundled files are not next to the test executable.
-    ShellHost::new(ShellHostConfig { bundled_conpty: None, base_env: Box::new(user_block), cdp_blocked })
+    ShellHost::new(ShellHostConfig { bundled_conpty: None, base_env: Box::new(user_block), tool_env, cdp_blocked })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -286,7 +290,7 @@ fn parse_set_output(raw: &[u8]) -> Vec<(String, String)> {
 }
 
 /// Appendix B / C3 for shells: with a poisoned parent environment the shell's environment
-/// is exactly the user's default block plus TERM_PROGRAM=Monolith.
+/// is exactly the user's default block plus TERM_PROGRAM=Monolith and what its folder adds.
 #[cfg(windows)]
 #[test]
 fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
@@ -304,8 +308,11 @@ fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
         // environment access in the process, and nothing here reads it through C.
         unsafe { std::env::set_var(name, value) };
     }
-    let host = host(false);
     let tmp = tempfile::tempdir().unwrap();
+    let tools = |name: &str| (name.to_string(), format!(r"D:\mono\git\ab12\{name}"));
+    let tools = vec![tools("GH_CONFIG_DIR"), tools("GLAB_CONFIG_DIR")];
+    let (folder, adds) = (tmp.path().to_path_buf(), tools.clone());
+    let host = host_in(Box::new(move |cwd| if cwd == folder { adds.clone() } else { Vec::new() }), false);
     let view = View::default();
     let (out, ev) = view.channels();
     let shell = host.open(Some(ShellKind::Cmd), Some(&tmp.path().display().to_string()), (200, 30), out, ev).unwrap();
@@ -325,13 +332,18 @@ fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
         .collect();
     expected.retain(|(k, _)| !k.eq_ignore_ascii_case("TERM_PROGRAM"));
     expected.push(("TERM_PROGRAM".into(), "Monolith".into()));
+    expected.retain(|(k, _)| !tools.iter().any(|(name, _)| name.eq_ignore_ascii_case(k)));
+    expected.extend(tools);
     let find = |list: &[(String, String)], k: &str| list.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).cloned();
     for (k, v) in &expected {
         assert_eq!(find(&got, k).map(|p| p.1), Some(v.clone()), "{k} must reach the shell unchanged");
     }
     // cmd.exe adds PROMPT for itself when the block has none; nothing else is extra.
     for (k, _) in &got {
-        assert!(find(&expected, k).is_some() || k.eq_ignore_ascii_case("PROMPT"), "{k} is not from the user's block");
+        assert!(
+            find(&expected, k).is_some() || k.eq_ignore_ascii_case("PROMPT"),
+            "{k} is not from the user's block or the folder"
+        );
     }
     for poison in ["CLAUDECODE", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "MONOLITH_BRIDGE_TOKEN", "WT_SESSION"]
     {
@@ -462,7 +474,7 @@ fn a_started_program_is_named_found_by_its_tag_and_tells_its_end_once() {
     let quick = host
         .open_program(
             program,
-            shell_env(&block),
+            shell_env(&block, &[]),
             tmp.path().to_path_buf(),
             false,
             (80, 24),
@@ -490,7 +502,7 @@ fn a_started_program_is_named_found_by_its_tag_and_tells_its_end_once() {
     let running = host
         .open_program(
             program,
-            shell_env(&block),
+            shell_env(&block, &[]),
             tmp.path().to_path_buf(),
             false,
             (80, 24),

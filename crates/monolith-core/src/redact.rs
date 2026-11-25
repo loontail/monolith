@@ -1,5 +1,6 @@
 //! Log redaction (brief 9.5): tokens, keys and URL query strings never reach a log line.
-//! The tracing layer in the shell runs every formatted message through `redact`.
+//! The tracing layer in the shell runs every formatted message through `redact`; what git and a
+//! Git host's tools print passes through it before it is shown.
 
 use std::borrow::Cow;
 
@@ -15,6 +16,28 @@ const MIN_OAUTH_VALUE: usize = 16;
 /// The shortest key after `sk-` or `sess-` that is masked (with a digit in it, or twice as
 /// long without one), so words with dashes stay.
 const MIN_KEY: usize = 20;
+/// What the access tokens of Git hosts start with, and how much follows at least, so that a word
+/// is not taken for one.
+const HOST_TOKENS: &[&str] = &[
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "glpat-",
+    "gldt-",
+    "glrt-",
+    "gloas-",
+    "glcbt-",
+    "glptt-",
+    "ATBB",
+    "ATCTT",
+    "ATATT",
+];
+const MIN_HOST_TOKEN: usize = 12;
+/// The shortest `Basic` credential that is masked: shorter words are words.
+const MIN_BASIC: usize = 12;
 
 fn is_token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | '+' | '/' | '=')
@@ -29,7 +52,8 @@ fn is_key_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
 }
 
-/// Masks, in any text: `Bearer <token>`, `sk-…` and `sess-…` keys, JSON Web Tokens, the values
+/// Masks, in any text: `Bearer <token>`, `Basic <credential>`, `sk-…` and `sess-…` keys, the
+/// access tokens of Git hosts, JSON Web Tokens, the values
 /// of `token=` (so `access_token=`, `refresh_token=`, `id_token=` and `MONOLITH_BRIDGE_TOKEN=`
 /// too) and of a JSON `…token` key, long `code=` and `state=` values, and the user, query and
 /// fragment of URLs. The rest of a URL is text like any other.
@@ -66,7 +90,8 @@ pub fn redact(input: &str) -> Cow<'_, str> {
 
 fn needs_redaction(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
-    ["bearer ", "sk-", "sess-", "token", "code=", "state=", "eyj"].iter().any(|n| lower.contains(n))
+    ["bearer ", "basic ", "sk-", "sess-", "token", "code=", "state=", "eyj"].iter().any(|n| lower.contains(n))
+        || HOST_TOKENS.iter().any(|p| s.contains(p))
         || (s.contains(URL) && s.contains(['?', '#', '@']))
 }
 
@@ -98,6 +123,18 @@ fn secret_at(rest: &str, prev: Option<char>) -> Option<(usize, usize)> {
         return Some(("sk-ant-".len(), run("sk-ant-".len(), is_token_char)));
     }
     if word_start {
+        if let Some(len) = starts_with_ci(rest, "basic ") {
+            let credential = run(len, is_token_char);
+            if is_basic(&rest[len..len + credential]) {
+                return Some((len, credential));
+            }
+        }
+        if let Some(prefix) = HOST_TOKENS.iter().find(|p| rest.starts_with(**p)) {
+            let len = run(prefix.len(), is_key_char);
+            if len >= MIN_HOST_TOKEN {
+                return Some((prefix.len(), len));
+            }
+        }
         for prefix in ["sk-", "sess-"] {
             if rest.starts_with(prefix) {
                 let len = run(prefix.len(), is_key_char);
@@ -163,6 +200,13 @@ fn is_jwt(text: &str) -> bool {
     let mut parts = text.split('.');
     let part = |p: Option<&str>| p.map_or(0, |p| p.find(|c: char| !is_key_char(c)).unwrap_or(p.len()));
     part(parts.next()) >= 10 && part(parts.next()) >= 4
+}
+
+/// Base64 of something, not a word.
+fn is_basic(text: &str) -> bool {
+    text.len() >= MIN_BASIC
+        && !text.contains(['.', '~'])
+        && text.chars().any(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '=')
 }
 
 fn starts_with_ci(s: &str, prefix: &str) -> Option<usize> {
@@ -242,6 +286,23 @@ mod tests {
     }
 
     #[test]
+    fn masks_what_git_hosts_and_their_tools_print() {
+        assert_eq!(redact("authorization: basic dXNlcjpwYXNzd29yZA=="), "authorization: basic [redacted]");
+        assert_eq!(redact("> Authorization: Basic eDpzM2NyZXRzM2Ny\r\n"), "> Authorization: Basic [redacted]\r\n");
+        for (text, shown) in [
+            ("fatal: 'https://me:s3cret@h.example/o/r.git/'", "fatal: 'https://[redacted]@h.example/o/r.git/'"),
+            ("https://abc@h/x then http://u:p@h", "https://[redacted]@h/x then http://[redacted]@h"),
+            ("ssh://git:pw@host/x", "ssh://[redacted]@host/x"),
+        ] {
+            assert_eq!(redact(text), shown, "{text}");
+        }
+        for prefix in HOST_TOKENS {
+            let token = format!("{prefix}{}", "a1B2c3D4e5F6");
+            assert_eq!(redact(&format!("x {token}, y")), format!("x {prefix}[redacted], y"), "{prefix}");
+        }
+    }
+
+    #[test]
     fn a_quoted_token_is_masked_to_its_own_closing_quote() {
         for (text, shown) in [
             (r#"{"token":"a\"b-secret-tail"}"#, r#"{"token":"[redacted]"}"#),
@@ -273,6 +334,13 @@ mod tests {
             "error_code=not-a-secret-value-0123456789",
             "the session state= something",
             "eyJust a word",
+            "the basic checks passed",
+            "Basic authentication required",
+            "visual-basic x",
+            "ghp_short",
+            "ATBBASH x",
+            "xghp_0123456789abcdef",
+            "glpat-",
             "tokens: 12, token count 3",
             "Token\" quoted",
             "the token's value: 'x'",

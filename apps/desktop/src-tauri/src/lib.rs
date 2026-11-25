@@ -17,6 +17,7 @@ mod extensions;
 mod external;
 mod fsproto;
 mod git;
+mod git_profiles;
 mod instance;
 mod ipc;
 mod library;
@@ -58,6 +59,7 @@ mod worktrees;
 use std::sync::Arc;
 
 use anyhow::Context;
+use monolith_core::ToolEnv as _;
 
 use crate::ipc::{AppState, AppWarning, WarningCode};
 use crate::store::{StoreHandle, StoreMode};
@@ -169,6 +171,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {
         bundled_conpty: bundled_conpty(),
         base_env: Box::new(|| monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
+        tool_env: {
+            let identities = Arc::clone(&runtime.git_identities);
+            Box::new(move |cwd| identities.for_folder(cwd).set)
+        },
         cdp_blocked: runtime.check_cdp().is_err(),
     }));
     let exit_shells = Arc::clone(&shells);
@@ -180,6 +186,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
 
     // Git (git/): the repositories registered this run, as the workspace guard allows.
     let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
+    let profiles = (Arc::clone(&runtime), Arc::clone(&git_view));
 
     // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
     let viewers = Arc::new(viewproto::ViewerHost::default());
@@ -209,6 +216,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .on_menu_event(tray::on_menu)
         .setup(move |app| {
             specta.mount_events(app);
+            git_profiles::tell(app.handle(), &profiles.0, &profiles.1);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");

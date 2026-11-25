@@ -1,6 +1,7 @@
 <script lang="ts">
   // A program of Settings, About: its version, or what is the matter with it and where the vendor says
-  // what to do. The page opens behind the link dialog.
+  // what to do. The page opens behind the link dialog; an AI vendor's only in the system browser,
+  // since Monolith's own refuses it.
   import { Button, SettingRow, Spinner, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProgramRow as Program } from '$lib/ipc/client';
@@ -35,9 +36,21 @@
         ? t('settings.about.update')
         : null,
   );
+  let problem = $derived(
+    !reading && program?.problem ? t('settings.about.failed', { reason: program.problem }) : undefined,
+  );
 </script>
 
-<SettingRow {label} data-setting-row={row} data-program={program?.state} data-measure="program-row">
+<SettingRow
+  {label}
+  detail={problem}
+  detailTone="error"
+  tabindex={-1}
+  class="focus-inset"
+  data-setting-row={row}
+  data-program={program?.state}
+  data-measure="program-row"
+>
   {#if reading}
     <Late><Spinner /></Late>
   {:else if program}
@@ -57,7 +70,11 @@
       </Tip>
     {/if}
     {#if action !== null}
-      <Button size="sm" aria-label="{action}: {label}" onclick={() => links.request(program.page)}>
+      <Button
+        size="sm"
+        aria-label="{action}: {label}"
+        onclick={() => links.request(program.page, { pane: program.pane })}
+      >
         {action}
       </Button>
     {/if}
