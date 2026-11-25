@@ -1,66 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import type { CommitView, GitApi, GraphChunk, RefsView, RepoDetail, RepoList, RepoView } from './api';
+import type { ChangeEntry, LocalRef, RepoDetail, RepoList, RepoView } from './api';
 import { detailsOf, listOf, readLog, refList, statusOf, tipsOf } from './compat';
+import {
+  change,
+  commitView,
+  fakeGitApi,
+  OID,
+  ok,
+  refsView,
+  refused,
+  repoBrief,
+  repoDetail,
+  repoList,
+  repoView,
+} from './fake';
 
-const ok = <T>(data: T) => Promise.resolve({ status: 'ok' as const, data });
-
-const entry = (path: string, over: object = {}) => ({
-  path,
-  from: null,
-  group: 'unstaged',
-  letter: 'M',
-  untracked: false,
-  conflict: null,
-  ...over,
-});
-
-const detail = (files: object[], over: object = {}): RepoDetail =>
-  ({
-    brief: { head: { kind: 'branch', branch: 'main', oid: 'h' }, ahead: 2, behind: 1 },
-    upstream: { name: 'origin/main' },
+const detail = (files: ChangeEntry[], over: Partial<RepoDetail> = {}): RepoDetail =>
+  repoDetail({
+    brief: repoBrief({ ahead: 2, behind: 1, upstream: true }),
+    upstream: { name: 'origin/main', remote: 'origin', branch: 'main', gone: false },
     files,
-    total: files.length,
-    truncated: false,
     ...over,
-  }) as unknown as RepoDetail;
+  });
 
-const repo = (id: string, over: Partial<RepoView> = {}): RepoView => ({
-  id,
-  key: id,
-  path: `C:\\p\\${id}`,
-  name: id,
-  rel: id,
-  kind: 'nested',
-  parent: null,
+const repo = (id: string, over: Partial<RepoView> = {}): RepoView =>
+  repoView({ id, key: id, path: `C:\\p\\${id}`, name: id, rel: id, kind: 'nested', ...over });
+
+const local = (name: string, oid: string, over: Partial<LocalRef> = {}): LocalRef => ({
+  name,
+  oid,
+  current: false,
+  upstream: null,
+  ahead: null,
+  behind: null,
+  gone: false,
   worktree: null,
-  identity: null,
-  brief: null,
-  problem: null,
   ...over,
 });
 
-const refs = {
+const refs = refsView({
   locals: [
-    {
-      name: 'main',
-      oid: 'c1',
-      current: true,
-      upstream: 'origin/main',
-      ahead: 1,
-      behind: null,
-      gone: false,
-      worktree: null,
-    },
-    {
-      name: 'side',
-      oid: 'c2',
-      current: false,
-      upstream: null,
-      ahead: null,
-      behind: null,
-      gone: false,
-      worktree: 'D:\\wt',
-    },
+    local('main', 'c1', { current: true, upstream: 'origin/main', ahead: 1 }),
+    local('side', 'c2', { worktree: 'D:\\wt' }),
   ],
   remotes: [
     {
@@ -70,24 +51,39 @@ const refs = {
     },
   ],
   tags: [{ name: 'v1', oid: 'c0', annotated: true, at: null }],
-  worktrees: [{ path: 'C:\\p', shown: true }],
+  worktrees: [
+    {
+      path: 'C:\\p',
+      name: 'p',
+      branch: 'main',
+      oid: 'c1',
+      main: true,
+      shown: true,
+      locked: false,
+      missing: false,
+      origin: 'external',
+      repo: 'r',
+      worktreeId: null,
+      chats: [],
+    },
+  ],
   tips: [
     { oid: 'c1', kind: 'head', name: 'main', full: 'refs/heads/main' },
     { oid: 'c2', kind: 'worktree', name: 'side', full: 'refs/heads/side' },
     { oid: 'c0', kind: 'remote', name: 'origin/main', full: 'refs/remotes/origin/main' },
     { oid: 'c0', kind: 'tag', name: 'v1', full: 'refs/tags/v1' },
   ],
-} as unknown as RefsView;
+});
 
 describe('the W4-04 shapes of the new reads', () => {
   it('a status has one entry per file with both letters', () => {
     const s = statusOf(
       detail([
-        entry('c.txt', { group: 'conflict', letter: '!', conflict: 'deletedByThem' }),
-        entry('b.txt', { group: 'staged', letter: 'M' }),
-        entry('n.txt', { group: 'staged', letter: 'R', from: 'o.txt' }),
-        entry('b.txt', { letter: 'D' }),
-        entry('new.txt', { letter: 'A', untracked: true }),
+        change('c.txt', { group: 'conflict', letter: '!', conflict: 'deletedByThem' }),
+        change('b.txt', { group: 'staged', letter: 'M' }),
+        change('n.txt', { group: 'staged', letter: 'R', from: 'o.txt' }),
+        change('b.txt', { letter: 'D' }),
+        change('new.txt', { letter: 'A', untracked: true }),
       ]),
     );
     expect(s.files).toEqual([
@@ -96,35 +92,30 @@ describe('the W4-04 shapes of the new reads', () => {
       { path: 'n.txt', from: 'o.txt', code: 'R.' },
       { path: 'new.txt', from: null, code: '??' },
     ]);
-    expect(s).toMatchObject({ branch: 'main', head: 'h', upstream: 'origin/main', ahead: 2, behind: 1 });
+    expect(s).toMatchObject({ branch: 'main', head: OID, upstream: 'origin/main', ahead: 2, behind: 1 });
     expect([s.total, s.staged, s.unstaged, s.untracked, s.conflicted]).toEqual([4, 2, 1, 1, 1]);
-    expect(statusOf(detail([entry('a')], { truncated: true, total: 9000 })).total).toBe(9000);
+    expect(statusOf(detail([change('a')], { truncated: true, total: 9000 })).total).toBe(9000);
   });
 
   it('a list says what cannot be opened and reads the rest, a few at a time', async () => {
     let running = 0;
     let most = 0;
-    const api = {
-      gitRepo: async (id: string) => {
+    const api = fakeGitApi({
+      gitRepo: async (id) => {
         most = Math.max(most, ++running);
         await Promise.resolve();
         running--;
-        return id === 'bad'
-          ? { status: 'error', error: { kind: 'refused', code: 'gitTimeout', message: 'too slow' } }
-          : { status: 'ok', data: detail([entry('a')]) };
+        return id === 'bad' ? refused('gitTimeout', 'too slow') : ok(detail([change('a')]));
       },
-    } as unknown as GitApi;
-    const listed: RepoList = {
-      folder: { state: 'ok' },
+    });
+    const listed = repoList({
       repos: [
         ...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => repo(id)),
         repo('bad'),
         repo('secret', { problem: { kind: 'refused', reason: 'dataRoot' } }),
         repo('foreign', { problem: { kind: 'notTrusted', path: 'C:/p/foreign' } }),
       ],
-      scanning: false,
-      partial: false,
-    };
+    });
     const list = await listOf(api, listed);
     expect(most).toBe(4);
     expect(list.refusedRepos).toEqual([{ path: 'C:\\p\\secret', rel: 'secret', reason: 'dataRoot' }]);
@@ -136,8 +127,7 @@ describe('the W4-04 shapes of the new reads', () => {
   });
 
   it('a folder without repositories says why', async () => {
-    const of = (folder: RepoList['folder']) =>
-      listOf({} as GitApi, { folder, repos: [], scanning: false, partial: false });
+    const of = (folder: RepoList['folder']) => listOf(fakeGitApi(), repoList({ folder, repos: [] }));
     expect(await of({ state: 'none' })).toMatchObject({ refused: null, problem: null });
     expect((await of({ state: 'refused', reason: 'denied' })).refused).toBe('denied');
     expect((await of({ state: 'missing' })).refused).toBe('unavailable');
@@ -167,15 +157,9 @@ describe('the W4-04 shapes of the new reads', () => {
   it('a log is whole even when its last chunk comes after the answer', async () => {
     const row = (id: string, author: number) => ({ id, parents: [], author, at: 5_000, subject: id });
     let asked: unknown[] = [];
-    const api = {
+    const api = fakeGitApi({
       gitRefs: () => ok(refs),
-      gitGraph: (
-        _: string,
-        tips: string[],
-        skip: number,
-        limit: number,
-        on: { onmessage: (c: GraphChunk) => void },
-      ) => {
+      gitGraph: (_, tips, skip, limit, on) => {
         asked = [tips, skip, limit];
         on.onmessage({ authors: [{ name: 'Pe', email: '' }], rows: [row('c1', 0)] });
         setTimeout(
@@ -184,7 +168,7 @@ describe('the W4-04 shapes of the new reads', () => {
         );
         return ok({ total: 3, more: true, ordered: true });
       },
-    } as unknown as GitApi;
+    });
     const log = await readLog('r', 'local', 3, api, () => ({ onmessage: () => {} }) as never);
     expect(asked).toEqual([['c1', 'c2'], 0, 3]);
     if (log.status !== 'ok') throw new Error('no log');
@@ -197,18 +181,14 @@ describe('the W4-04 shapes of the new reads', () => {
   });
 
   it('a commit has its people and its whole message', () => {
-    const view = {
-      id: 'c1',
+    const view = commitView({
       parents: [{ id: 'c0', subject: 'before' }],
       subject: 'The subject',
       body: 'The body',
-      author: { name: 'Pe', email: 'pe@example.invalid' },
       at: 61_000,
-      committer: null,
       committedAt: 62_000,
-      files: [{ path: 'a', from: 'b', letter: 'R', added: 1, removed: 0 }],
-      filesTruncated: false,
-    } as unknown as CommitView;
+      files: [change('a', { from: 'b', letter: 'R', added: 1, removed: 0 })],
+    });
     expect(detailsOf(view)).toMatchObject({
       parents: ['c0'],
       author: 'Pe',

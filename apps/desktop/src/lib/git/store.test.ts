@@ -1,47 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GitApi, GitEvent, RepoDetail, RepoList as Listed, RepoView } from './api';
 import type { Repo } from './compat';
+import { change, fakeGitApi, ok, refused, repoBrief, repoDetail, repoList, repoView } from './fake';
 import { GitStore } from './store.svelte';
 
-const detail = (oid = 'h1', changed = 0): RepoDetail =>
-  ({
-    brief: {
-      head: { kind: 'branch', branch: 'main', oid, label: 'main' },
-      ahead: 0,
-      behind: 0,
-      changed: changed > 0,
-      conflicts: false,
-      upstream: false,
-      remotes: false,
-    },
-    upstream: null,
-    files: Array.from({ length: changed }, (_, n) => ({
-      path: `${n}.txt`,
-      from: null,
-      group: 'unstaged',
-      letter: 'M',
-      untracked: false,
-      conflict: null,
-    })),
-    total: changed,
-    truncated: false,
-  }) as unknown as RepoDetail;
+const detail = (oid = 'h1', changed = 0): RepoDetail => {
+  const files = Array.from({ length: changed }, (_, n) => change(`${n}.txt`));
+  const head = { kind: 'branch' as const, branch: 'main', oid, label: 'main' };
+  return repoDetail({ files, brief: repoBrief({ head, changed: changed > 0 }) });
+};
 
-const repo = (id: string): RepoView => ({
-  id,
-  key: id,
-  path: `C:\\p\\${id}`,
-  name: id,
-  rel: id,
-  kind: 'nested',
-  parent: null,
-  worktree: null,
-  identity: null,
-  brief: null,
-  problem: null,
-});
-
-const ok = <T>(data: T) => Promise.resolve({ status: 'ok' as const, data });
+const repo = (id: string): RepoView =>
+  repoView({ id, key: id, path: `C:\\p\\${id}`, name: id, rel: id, kind: 'nested' });
 
 interface Fake {
   api: GitApi;
@@ -59,15 +29,15 @@ const channel = () => ({ onmessage: () => {} }) as never;
 
 function fake(repos: RepoView[]): Fake {
   const f: Fake = {
-    api: {} as GitApi,
+    api: fakeGitApi(),
     calls: [],
     hooks: [],
     trusted: true,
-    list: { folder: { state: 'ok' }, repos, scanning: false, partial: false },
+    list: repoList({ repos }),
     watches: [],
     scanning: false,
   };
-  f.api = {
+  f.api = fakeGitApi({
     gitRepos: () => {
       f.calls.push('repos');
       return ok({ ...structuredClone(f.list), scanning: f.scanning });
@@ -92,10 +62,7 @@ function fake(repos: RepoView[]): Fake {
     },
     gitStage: (_id: string, paths: string[]) => {
       f.calls.push(`stage ${paths.join(',')}`);
-      return Promise.resolve({
-        status: 'error' as const,
-        error: { kind: 'refused' as const, code: 'gitBusy', message: 'index.lock' },
-      });
+      return refused('gitBusy', 'index.lock');
     },
     gitWatch: (_project: string, on: { onmessage: (e: GitEvent) => void }) => {
       f.calls.push('watch');
@@ -107,7 +74,7 @@ function fake(repos: RepoView[]): Fake {
       f.watches[id - 1] = () => {};
       return ok(null);
     },
-  } as unknown as GitApi;
+  });
   return f;
 }
 

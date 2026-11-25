@@ -11,7 +11,9 @@ import type {
   CommitDone_Serialize,
   CommitView_Serialize,
   ConflictView_Serialize,
+  DiffLine_Serialize,
   DiffSource_Deserialize,
+  DiscardFile_Deserialize,
   FileDiff_Serialize,
   GitEvent_Deserialize,
   GitFailure_Serialize,
@@ -28,12 +30,15 @@ import type {
   RefsView_Serialize,
   RemoteGroup_Serialize,
   RemoteView_Serialize,
+  RemovalCheck_Serialize,
   RepoBrief_Serialize,
   RepoDetail_Serialize,
   RepoIdentity_Serialize,
   RepoList_Serialize,
   RepoView_Serialize,
+  ResolveHow_Deserialize,
   StashRef_Serialize,
+  SubState_Serialize,
   TagRef_Serialize,
   WorktreeRef_Serialize,
 } from '$lib/ipc/bindings';
@@ -108,6 +113,7 @@ export type RepoDetail = RepoDetail_Serialize;
 export type RemoteView = RemoteView_Serialize;
 export type RepoIdentity = RepoIdentity_Serialize;
 export type ChangeEntry = ChangeEntry_Serialize;
+export type SubState = SubState_Serialize;
 export type InProgress = InProgress_Serialize;
 export type RefsView = RefsView_Serialize;
 export type LocalRef = LocalRef_Serialize;
@@ -119,9 +125,13 @@ export type CommitView = CommitView_Serialize;
 export type DiffSource = DiffSource_Deserialize;
 export type FileDiff = FileDiff_Serialize;
 export type Hunk = Hunk_Serialize;
+export type DiffLine = DiffLine_Serialize;
 export type ConflictView = ConflictView_Serialize;
 export type PrList = PrList_Serialize;
+export type RemovalCheck = RemovalCheck_Serialize;
 export type GitOp = GitOp_Deserialize;
+export type DiscardFile = DiscardFile_Deserialize;
+export type ResolveHow = ResolveHow_Deserialize;
 export type OpEvent = OpEvent_Deserialize;
 export type OpNeed = OpNeed_Serialize;
 export type OpResult = OpResult_Serialize;
@@ -131,29 +141,45 @@ export type HookPlan = HookPlan_Serialize;
 export type CommitDone = CommitDone_Serialize;
 export type {
   Author,
+  BlameCommit,
   BlameView,
   BlobSide,
   ChangeGroup,
   ConflictKind,
+  ConflictSide,
+  DiffLineKind,
+  DiffWhat,
   FolderState,
   GitWrite,
   GraphChunk,
   GraphEnd,
   GraphRow,
+  HeadKind,
   HistoryPage,
   HistoryRow,
+  IgnoreWhat,
   Located,
   OpAnswer,
   OpNote,
+  ParentRef,
   Picks,
+  PrItem,
+  PrItemState,
+  PrLabel,
+  PrState,
+  PublishHost,
   PublishOptions,
+  PublishTo,
   PushInfo,
+  RemoteRef,
   RepoChange,
+  RepoChat,
   RepoKind,
   RepoLevel,
   RepoProblem,
   RepoProgram,
-  SubState,
+  ResetMode,
+  ResolveSide,
   SwitchTarget,
   Tip,
   TipKind,
@@ -161,4 +187,5 @@ export type {
   UndoView,
   Upstream,
   WorktreeFacts,
+  WorktreeOrigin,
 } from '$lib/ipc/bindings';
