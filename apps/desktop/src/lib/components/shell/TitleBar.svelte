@@ -8,6 +8,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, layout, win } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { ready } from './start';
   import TabStrip from './TabStrip.svelte';
   import WindowControls from './WindowControls.svelte';
 
@@ -43,7 +44,7 @@
     </div>
   </div>
 
-  <TabStrip />
+  {#if ready()}<TabStrip />{/if}
   <!-- Always free for dragging the window, however many tabs are open. -->
   <div class="min-w-14 flex-1" aria-hidden="true" data-drag-gap></div>
 

@@ -166,7 +166,19 @@ export const scenes = {
     await page.locator('[data-side-row^="more:"]').first().click();
     await pause(page, 400);
   }),
-  'side-loading': mock('chats-slow', (page) => pause(page, 500)),
+  // Nothing is concluded before the lists are read: no tab, an empty centre with its spinner.
+  'window-loading': checked('window-loading', 'chats-slow', async (page) => {
+    await page.locator('[data-center-loading]').waitFor();
+    same('tabs', await tabIds(page), []);
+    same('views', await page.locator('[data-tab-view]').count(), 0);
+    same(
+      'the side bar',
+      await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
+      'Loading…',
+    );
+    const spinner = await box(page, '[data-center-loading] > span');
+    same('its size', [spinner.width, spinner.height].map(Math.round), [12, 12]);
+  }),
   'side-failed': mock('lists-locked', (page) => pause(page, 500)),
   'side-keys': checked('side-keys', 'ref,open:done', async (page) => {
     await pause(page, 900);
