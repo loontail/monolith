@@ -2,7 +2,8 @@
   import { tv } from './tv';
 
   // Every button with words (design-system.md 2.10). The 1 px border is always there, clear where a
-  // look has none, so every button has an edge under forced colours.
+  // look has none, so every button has an edge under forced colours. A running one keeps its width:
+  // its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
     // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
     base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
@@ -15,7 +16,7 @@
       },
       variant: {
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
         quiet:
           'bg-selected text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover',
         ghost:
@@ -34,6 +35,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';
   import { ChevronDown } from './icons';
   import { ariaKeys } from './press';
@@ -69,18 +71,38 @@
   {...rest}
   class={cn(look({ size, variant, full }), className)}
 >
-  {#if busy}
-    <Spinner />
-  {:else if Icon}
-    <Icon size={ICON[size]} class="shrink-0" />
-  {:else}
-    {@render leading?.()}
+  {#if Icon}
+    {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}
+  {:else if leading}
+    {#if busy}{@render over(leading)}{:else}{@render leading()}{/if}
   {/if}
-  {@render children?.()}
+  {#if busy && !Icon && !leading && !chevron && children}
+    {@render over(children)}
+  {:else}
+    {@render children?.()}
+  {/if}
   {#if hint}
     <span class="text-caption leading-none font-medium opacity-65" aria-hidden="true">{hint}</span>
   {/if}
   {#if chevron}
-    <ChevronDown size={chevronSize} class="shrink-0" />
+    {#if busy && !Icon && !leading}
+      {@render spinner(chevronSize)}
+    {:else}
+      <ChevronDown size={chevronSize} class="shrink-0" />
+    {/if}
   {/if}
 </Pressable>
+
+{#snippet spinner(width: number)}
+  <span class="grid shrink-0 place-items-center" style:width="{width}px"><Spinner /></span>
+{/snippet}
+
+<!-- Not seen, but still there: its width, and its part of the name. -->
+{#snippet over(what: Snippet)}
+  <span
+    class="grid min-w-0 grid-cols-[minmax(0,auto)] items-center justify-items-center [gap:inherit] *:[grid-area:1/1]"
+  >
+    <span class="flex max-w-full min-w-0 items-center [gap:inherit] opacity-0">{@render what()}</span>
+    <Spinner />
+  </span>
+{/snippet}
