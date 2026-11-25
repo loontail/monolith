@@ -8,7 +8,7 @@
 
   type Props = {
     log: (what: string) => void;
-    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'alert' | 'top';
+    kind?: 'confirm' | 'danger' | 'settle' | 'form' | 'text' | 'alert' | 'top';
     busy?: boolean;
     open?: boolean;
   };
@@ -25,7 +25,7 @@
 
 {#if kind === 'confirm' || kind === 'danger' || kind === 'settle'}
   <ConfirmDialog
-    {open}
+    bind:open
     title="Remove issue-tracker?"
     text="From atlas"
     confirm={{ label: 'Remove', danger: kind === 'danger', busy }}

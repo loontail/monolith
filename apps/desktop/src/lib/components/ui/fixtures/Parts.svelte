@@ -62,6 +62,9 @@
     max={400}
     default={280}
     label="Side bar"
+    onkeydown={(e: KeyboardEvent) => {
+      if (e.key === 'F2') log('own F2');
+    }}
     onend={(to) => log(`end ${to}`)}
   />
 {:else if part === 'resize-held'}

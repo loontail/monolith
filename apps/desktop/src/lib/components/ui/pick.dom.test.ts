@@ -2,7 +2,7 @@
 // matches.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, all, cleanup, click, press, settle, show } from './dom';
+import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Picking from './fixtures/Picking.svelte';
 
 let seen: string[] = [];
@@ -58,6 +58,15 @@ describe('a pick list with its own field', () => {
     expect(seen).toEqual(['pick resize.rs']);
   });
 
+  it('takes no row with the Enter that opened it, while that is held', async () => {
+    const held = await press('Enter', { repeat: true });
+    expect([held.defaultPrevented, seen]).toEqual([true, []]);
+    await press('ArrowDown', { repeat: true });
+    expect(on()).toBe('resize.rs');
+    await press('Enter');
+    expect(seen).toEqual(['pick resize.rs']);
+  });
+
   it('goes back to the first row when the text changes, and marks what matches', async () => {
     await press('ArrowDown');
     await type('ib');
@@ -75,6 +84,11 @@ describe('a pick list with its own field', () => {
     expect(all('[data-overlay="popover"]')).toHaveLength(1);
     expect($('[data-overlay="popover"]').textContent).toContain('Nothing matches');
     expect(on()).toBe('ui.add');
+    // The row that Enter runs is a row of a list that the field points at.
+    const field = $('[role="combobox"]');
+    const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
+    expect(list?.getAttribute('role')).toBe('listbox');
+    expect(list?.querySelector('[role="option"]')?.id).toBe(field.getAttribute('aria-activedescendant'));
     await press('Enter');
     expect(seen).toEqual(['new']);
     await press('Escape');
@@ -120,14 +134,62 @@ describe('a pick list whose rows come later', () => {
   });
 });
 
+describe('a pick list whose rows become others in their place', () => {
+  const swap = async () => {
+    $('#later').click();
+    await settle();
+  };
+
+  it('highlights the first of them, and Enter takes it', async () => {
+    show(Picking, { log, names: ['one', 'two'], later: ['uno', 'dos'] });
+    await click('#trigger');
+    expect(highlighted()).toEqual(['one']);
+    await swap();
+    expect(highlighted()).toEqual(['uno']);
+    await press('Enter');
+    expect(seen).toEqual(['pick uno']);
+  });
+
+  it('leaves a row that cannot be picked any more', async () => {
+    show(Picking, { log, names: ['one', 'two'], later: ['off', 'two'], off: 'off' });
+    await click('#trigger');
+    await swap();
+    expect(highlighted()).toEqual(['two']);
+  });
+});
+
 describe('a pick list whose field stands outside', () => {
+  const list = () => $('[role="listbox"]');
+  /** What opens it takes no focus: a letter in the field, the caret in a word. */
+  const open = async () => {
+    $('#field').focus();
+    $('#toggle').click();
+    await settle();
+  };
+
+  it('leaves the focus to it, from its first letter to a pick', async () => {
+    show(Picking, { log, names: NAMES, outside: true });
+    await open();
+    expect(focused()).toBe('field');
+    expect(list().hasAttribute('tabindex')).toBe(false);
+    expect(list().hasAttribute('aria-activedescendant')).toBe(false);
+    expect($('#field').getAttribute('aria-controls')).toBe(list().id);
+    await type('lib');
+    await press('Enter');
+    expect(seen).toEqual(['pick lib.rs']);
+    expect(focused()).toBe('field');
+    await press('Escape');
+    expect(all('[data-overlay="popover"]')).toEqual([]);
+    expect(focused()).toBe('field');
+  });
+
   it('is driven by it, and takes the keys from it only while it is open', async () => {
     show(Picking, { log, names: NAMES, outside: true, tab: true });
     $('#field').focus();
     await press('ArrowDown');
     expect(seen).toEqual(['key ArrowDown']);
-    await click('#toggle');
-    $('#field').focus();
+    await open();
+    expect(focused()).toBe('field');
     expect($('#field').getAttribute('aria-expanded')).toBe('true');
     await press('ArrowDown');
     expect(on()).toBe('resize.rs');
@@ -137,8 +199,8 @@ describe('a pick list whose field stands outside', () => {
 
   it('without a first highlight leaves Enter, Home and End to the field until an arrow asks', async () => {
     show(Picking, { log, names: NAMES, outside: true, highlight: 'none' });
-    await click('#toggle');
-    $('#field').focus();
+    await open();
+    expect(focused()).toBe('field');
     expect(highlighted()).toEqual([]);
     for (const key of ['Enter', 'Home', 'End']) await press(key);
     expect(seen).toEqual(['key Enter', 'key Home', 'key End']);
@@ -155,8 +217,7 @@ describe('a pick list whose field stands outside', () => {
 
   it('gives an arrow back when there is nothing to move to', async () => {
     show(Picking, { log, names: [], outside: true });
-    await click('#toggle');
-    $('#field').focus();
+    await open();
     await press('ArrowDown');
     expect(seen).toEqual(['key ArrowDown']);
   });

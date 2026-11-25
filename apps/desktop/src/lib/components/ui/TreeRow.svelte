@@ -42,7 +42,7 @@
   let folder = $derived(kind === 'folder');
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
   let Icon = $derived(icon ?? (folder ? Folder : File));
-  let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : 'text-nav');
+  let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav');
 </script>
 
 <div

@@ -11,11 +11,10 @@
 
 import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
 import layerScenes from './layers.mjs';
-import { checkFit, checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES, ROW_SIZES } from './sizes.mjs';
+import { readNames } from './names.mjs';
+import { checkFit, checkSizes, GALLERY_SIZES, MENU_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
-/** Everything the gallery names. */
-const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES };
 
 /** A scene whose error is a failure of the page, not a reason to leave it out. */
 const scene = (name, run) => async (page, tools) => {
@@ -488,47 +487,25 @@ async function walk(page, tools) {
 
 // ---- Names ----
 
-const INTERACTIVE = new Set([
-  'button',
-  'checkbox',
-  'combobox',
-  'link',
-  'menuitem',
-  'menuitemradio',
-  'meter',
-  'radio',
-  'radiogroup',
-  'searchbox',
-  'slider',
-  'switch',
-  'tab',
-  'tablist',
-  'textbox',
-]);
-
 /** Every control and every mark that says something has a name in the accessibility tree. */
 async function names(page, tools) {
   await openGallery(page, tools);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Accessibility.enable');
-  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
-  const value = (v) => v?.value ?? '';
-  const problems = [];
-  const counts = {};
-  for (const node of nodes) {
-    if (node.ignored) continue;
-    const role = value(node.role);
-    if (role === 'image') counts.image = (counts.image ?? 0) + 1;
-    if (!INTERACTIVE.has(role)) continue;
-    counts[role] = (counts[role] ?? 0) + 1;
-    if (value(node.name).trim() === '') problems.push(`a ${role} has no name`);
-    // The name says it once: a description only adds to it.
-    if (value(node.description) !== '' && value(node.description) === value(node.name))
-      problems.push(`${role} "${value(node.name)}" says its name twice`);
-  }
-  for (const role of ['button', 'checkbox', 'radio', 'switch', 'tab', 'slider', 'meter', 'textbox', 'searchbox', 'image'])
+  const { problems, counts, descriptions } = await readNames(page);
+  for (const role of [
+    'button',
+    'checkbox',
+    'radio',
+    'switch',
+    'tab',
+    'slider',
+    'meter',
+    'textbox',
+    'searchbox',
+    'treeitem',
+    'image',
+  ])
     if (!counts[role]) problems.push(`no ${role} in the tree`);
-  const reasons = nodes.filter((n) => value(n.description) === 'Set by your organization').length;
+  const reasons = descriptions.filter((text) => text === 'Set by your organization').length;
   if (reasons < 6) problems.push(`only ${reasons} controls say why they cannot be used`);
   fail('names in the accessibility tree', problems);
 }
@@ -682,4 +659,6 @@ const SCENES = {
   ...layerScenes,
 };
 
-export const scenes = Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));
+export const scenes = Object.fromEntries(
+  Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]),
+);

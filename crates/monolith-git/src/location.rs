@@ -10,7 +10,8 @@
 //!   `<repo>\.monolith\worktrees\<name>`, excluded through `.git\info\exclude`
 //!   ([`ensure_excluded`]; the exclude file of the repository's common folder).
 //!
-//! Branches are `monolith/<name>`; `<name>` is a tree name and three hex digits.
+//! A new branch is called `monolith/<name>`, a tree name and three hex digits, unless the user
+//! calls it otherwise; the folder is called after the branch ([`slug`]).
 
 use std::path::{Path, PathBuf};
 
@@ -102,6 +103,44 @@ pub fn branch_for(name: &str) -> String {
     format!("{BRANCH_PREFIX}{name}")
 }
 
+/// The longest folder name made from a branch.
+const MAX_SLUG: usize = 40;
+
+/// Names Windows keeps for devices.
+fn device(name: &str) -> bool {
+    matches!(name, "con" | "prn" | "aux" | "nul")
+        || ["com", "lpt"]
+            .iter()
+            .any(|d| name.strip_prefix(d).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit()))
+}
+
+/// A folder name ([`valid_name`]) for a branch: its name without [`BRANCH_PREFIX`].
+pub fn slug(branch: &str) -> String {
+    let name = branch.strip_prefix(BRANCH_PREFIX).unwrap_or(branch).to_lowercase();
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.truncate(MAX_SLUG);
+    let out = out.trim_end_matches('-');
+    match out {
+        "" => "worktree".to_string(),
+        out if device(out) => format!("wt-{out}"),
+        out => out.to_string(),
+    }
+}
+
+/// `slug` with a number behind it (`feature-2`), still a [`valid_name`].
+pub fn numbered(slug: &str, n: u32) -> String {
+    let tail = format!("-{n}");
+    let head: String = slug.chars().take(MAX_SLUG - tail.len()).collect();
+    format!("{}{tail}", head.trim_end_matches('-'))
+}
+
 /// Adds [`EXCLUDE_LINE`] to the repository's `info/exclude` unless a line already
 /// excludes `.monolith` (the in-repository location only; on the create click).
 pub fn ensure_excluded(git: &Git, checkout: &Path) -> Result<bool, GitError> {
@@ -162,6 +201,28 @@ mod tests {
             assert!(!valid_name(bad), "{bad}");
         }
         assert_eq!(branch_for("cedar-3f2"), "monolith/cedar-3f2");
+    }
+
+    #[test]
+    fn folders_are_called_after_their_branches() {
+        for (branch, name) in [
+            ("monolith/cedar-3f2", "cedar-3f2"),
+            ("feature/Terminal Resize", "feature-terminal-resize"),
+            ("fix/ünï--x/", "fix-n-x"),
+            ("...", "worktree"),
+            ("con", "wt-con"),
+            ("monolith/com1", "wt-com1"),
+            ("com10", "com10"),
+        ] {
+            assert_eq!(slug(branch), name, "{branch}");
+            assert!(valid_name(&slug(branch)), "{branch}");
+        }
+        let long = slug(&"abc-".repeat(30));
+        assert!(valid_name(&long) && long.len() <= 40, "{long}");
+        assert_eq!(numbered("feature", 2), "feature-2");
+        for name in [numbered(&"a".repeat(40), 12), numbered(&format!("{}-b", "a".repeat(37)), 3)] {
+            assert!(valid_name(&name), "{name}");
+        }
     }
 
     #[test]

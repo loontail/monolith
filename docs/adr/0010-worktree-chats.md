@@ -1,10 +1,21 @@
 ---
 status: accepted
 date: 2026-11-24
+amended: 2026-11-25 (ADR 0028; see "Amended 2026-11-25 by ADR 0028")
 decision-makers: lead agent (roadmap L6 and the W2-11 lead decisions, under the user's standing delegation of 2026-11-22); the user may override them
 ---
 
 # Worktree chats: where they live, how git runs, and what guards the main checkout
+
+## Amended 2026-11-25 by ADR 0028
+
+[ADR 0028](0028-git-operations-network-and-programs.md) holds the rules for every git process of the app; where this ADR differs, it wins:
+
+* Git fetches, commits and pushes, on the user's click. Making and removing a worktree still does none of it.
+* The minimum version is 2.38. The environment, the limits, the job a git process runs in and what a read may do are its "The engine" and "Reads".
+* A worktree is made in any repository of the project (one outside the project's folder is refused, because no trust covers its hooks), on a new branch the user names or on a local branch no checkout has. `monolith/<name>` is the proposed name. The folder is called after the branch, with a number when that is taken.
+* A worktree Monolith did not make has the same removal checks, those about chats aside, and one more: commits only its detached HEAD holds block the removal.
+* Work inside a submodule is found by asking the submodule itself, for every commit the index records.
 
 ## Context and Problem Statement
 

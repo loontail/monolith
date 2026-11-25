@@ -111,6 +111,9 @@ describe('an edge', () => {
     expect(seen).toEqual(['end 316', 'end 300', 'end 284', 'end 400', 'end 200']);
     const other = await press('ArrowUp');
     expect(other.defaultPrevented).toBe(false);
+    // The caller's own keys are heard, too.
+    await press('F2');
+    expect(seen.at(-1)).toBe('own F2');
   });
 
   it('is dragged inside its limits, and kept once, at the end', () => {
@@ -264,8 +267,13 @@ describe('a diff', () => {
     show(Parts, { part: 'diff', log, rows: rows(30), cap: 10 });
     expect(drawn()).toBe(10);
     expect($('[role="group"]').getAttribute('style')).toContain('color: red');
+    button('Show all').focus();
     await click(button('Show all'));
     expect(drawn()).toBe(30);
+    // The button went; the focus is on the first row that came in its place.
+    expect(focused()).toContain('line 10');
+    (document.activeElement as HTMLElement).blur();
+    expect(all('[role="group"] [tabindex]')).toEqual([]);
   });
 
   it('says which fold was asked for', async () => {

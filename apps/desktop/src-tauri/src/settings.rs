@@ -42,10 +42,11 @@ pub enum SettingKey {
     /// "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never.
     #[serde(rename = "chat.archiveAfterDays")]
     ChatArchiveAfterDays,
-    /// "Pull": "rebase" (the default) or "merge".
+    /// How Pull brings in what is new (Settings › General): "rebase" (the default) or
+    /// "merge". A branch's own `branch.<name>.rebase` wins.
     #[serde(rename = "git.pull")]
     GitPull,
-    /// "Fetch in the background": `false` (the default) or `true`.
+    /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
     #[serde(rename = "git.backgroundFetch")]
     GitBackgroundFetch,
     /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
@@ -415,8 +416,6 @@ mod tests {
         for bad in [Value::from(1), Value::from(-7), Value::from(30.5), Value::from("30"), Value::Null] {
             assert!(days.validate(&bad).is_err(), "{bad}");
         }
-        assert!(SettingKey::GitPull.validate(&Value::from("merge")).is_ok());
-        assert!(SettingKey::GitPull.validate(&Value::from("squash")).is_err());
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
         for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
@@ -517,6 +516,26 @@ mod tests {
         }
         let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
         assert!(key.validate(&Value::Object(many)).is_err());
+    }
+
+    #[test]
+    fn git_settings_take_their_words_only() {
+        let pull = SettingKey::GitPull;
+        assert_eq!(serde_json::to_string(&pull).unwrap(), "\"git.pull\"");
+        assert_eq!(pull.as_str(), "git.pull");
+        for good in ["rebase", "merge"] {
+            assert!(pull.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("ff-only"), Value::from(""), Value::Bool(true), Value::Null] {
+            assert!(pull.validate(&bad).is_err(), "{bad}");
+        }
+        let fetch = SettingKey::GitBackgroundFetch;
+        assert_eq!(serde_json::to_string(&fetch).unwrap(), "\"git.backgroundFetch\"");
+        assert_eq!(fetch.as_str(), "git.backgroundFetch");
+        assert!(fetch.validate(&Value::Bool(true)).is_ok());
+        for bad in [Value::from("on"), Value::from(1), Value::Null] {
+            assert!(fetch.validate(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

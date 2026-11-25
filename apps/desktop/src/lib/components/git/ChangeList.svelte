@@ -8,7 +8,7 @@
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
   import { git } from '$lib/git';
-  import type { Repo } from '$lib/git/api';
+  import type { Repo } from '$lib/git/compat';
   import { dirName, fileName, groupChanges, type Change, type ChangeGroup } from '$lib/git/model';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';

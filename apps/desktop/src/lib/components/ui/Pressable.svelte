@@ -5,6 +5,7 @@
   // tool); nothing else renders a <button>.
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { cn } from '$lib/utils';
+  import { setButton } from './around';
   import { isHeld, withoutUse } from './press';
   import { tipProps } from './tip';
   import type { PressableProps } from './types';
@@ -21,6 +22,8 @@
     children,
     ...rest
   }: PressableProps = $props();
+
+  setButton();
 
   let reason = $derived(why === '' ? undefined : why);
   let attributes = $derived<HTMLButtonAttributes>(reason !== undefined || busy ? withoutUse(rest) : rest);

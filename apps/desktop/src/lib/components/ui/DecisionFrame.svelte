@@ -29,7 +29,7 @@
 
 <section aria-labelledby={id} data-own-esc class={cn(look({ tone }), className)} {...rest}>
   <div class="flex shrink-0 items-baseline gap-2">
-    <h2 {id} class="min-w-0 flex-1 font-semibold">{title}</h2>
+    <h2 {id} class="min-w-0 flex-1 font-semibold wrap-anywhere">{title}</h2>
     {#if context}<span class="max-w-[50%] shrink-0 truncate text-muted" use:fullText>{context}</span>{/if}
   </div>
   <div class="flex min-h-0 flex-col gap-3 overflow-y-auto">{@render children()}</div>
