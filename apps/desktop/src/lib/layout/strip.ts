@@ -8,18 +8,7 @@ import type { ProjectId, WsScope } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
 
 /** The kinds of components/shell/registry.ts (`TABS`). */
-export type TabKind =
-  | 'chat'
-  | 'new'
-  | 'inbox'
-  | 'file'
-  | 'preview'
-  | 'doc'
-  | 'git'
-  | 'browser'
-  // Only until the Changes and Files areas drop them.
-  | 'diff'
-  | 'review';
+export type TabKind = 'chat' | 'new' | 'inbox' | 'file' | 'doc' | 'git' | 'browser';
 
 /** The tabs that show only while they are on screen. */
 export type TempKind = 'new' | 'inbox';
@@ -34,6 +23,21 @@ export interface TabTarget {
   path: string;
 }
 
+/** What a file's tab shows of its file. */
+export type FileMode = 'preview' | 'edit' | 'diff' | 'blame';
+
+/** The place in a file a link, a result or a problem asked for. */
+export interface Reveal {
+  /** Counts up with every request, so the same place shows again. */
+  n: number;
+  /** 1-based; null: the first line that holds `find`. */
+  line: number | null;
+  /** In UTF-16 units of the line, the end outside. */
+  from?: number;
+  to?: number;
+  find?: string;
+}
+
 export interface TabRef {
   /** Unique in the strip. */
   readonly id: string;
@@ -45,14 +49,12 @@ export interface TabRef {
   target?: TabTarget;
   /** An unsaved new file's number (`file:untitled:<n>`). */
   untitled?: number;
-  /** The chat of the first tab; the chat a document, diff or review belongs to. */
+  /** The chat of the first tab; the chat a document belongs to. */
   chatId?: SessionId | null;
-  /** The line a link asked for (1-based); a review: the turn to show first. */
-  line?: number | null;
-  /** Text to find when no line is known; a review: the file to show first. */
-  find?: string | null;
-  /** What a file's tab shows. */
-  mode?: 'edit' | 'diff' | 'blame';
+  /** What a file's tab shows; without it what its kind of file opens in. */
+  mode?: FileMode;
+  /** The place a file's tab was asked to show; never stored. */
+  reveal?: Reveal | null;
   /** Replaced by the next preview until kept. */
   preview?: boolean;
 }
@@ -84,7 +86,7 @@ export const MAX_CLOSED = 20;
 const MAX_STORED = 500;
 
 /** The tabs beside which the right panel can show (shell.md 2.6). */
-const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'file', 'preview', 'doc', 'diff', 'review']);
+const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'file', 'doc']);
 
 export const hasPanels = (kind: TabKind): boolean => WITH_PANELS.has(kind);
 
@@ -183,7 +185,7 @@ export interface OpenOptions {
 }
 
 /**
- * Opens `tab`: one with the same id is activated (and kept when asked, with its line and mode
+ * Opens `tab`: one with the same id is activated (and kept when asked, with its place and mode
  * updated); a preview replaces the last preview in place; anything else goes to the end.
  */
 export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip {
@@ -195,8 +197,7 @@ export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip
       t.id === tab.id
         ? {
             ...t,
-            line: tab.line ?? t.line,
-            find: tab.find ?? t.find,
+            reveal: tab.reveal ?? t.reveal,
             mode: tab.mode ?? t.mode,
             preview: keep ? false : t.preview,
           }
@@ -225,8 +226,8 @@ export function openTab(s: Strip, tab: TabRef, options: OpenOptions = {}): Strip
 }
 
 /**
- * The tab that has to give way in a strip that is too full: the least recent file or preview
- * that is not on screen and does not stay (unsaved edits, the tab just opened). Null: there is
+ * The tab that has to give way in a strip that is too full: the least recent file that is not
+ * on screen and does not stay (unsaved edits, the tab just opened). Null: there is
  * room, or only tabs that never close by themselves are left (those, Git, browser).
  */
 export function overflow(s: Strip, stays: (id: string) => boolean): string | null {
@@ -235,9 +236,7 @@ export function overflow(s: Strip, stays: (id: string) => boolean): string | nul
     const i = s.recent.indexOf(id);
     return i < 0 ? Number.MAX_SAFE_INTEGER : i;
   };
-  const candidates = s.open.filter(
-    (t) => (t.kind === 'file' || t.kind === 'preview') && t.id !== s.active && !stays(t.id),
-  );
+  const candidates = s.open.filter((t) => t.kind === 'file' && t.id !== s.active && !stays(t.id));
   return candidates.sort((a, b) => at(b.id) - at(a.id))[0]?.id ?? null;
 }
 
@@ -325,21 +324,25 @@ export function reopenClosed(s: Strip): Strip {
   return last ? openTab({ ...s, closed: rest }, last, { keep: true }) : s;
 }
 
-/** Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. */
+/**
+ * Moves an opened tab to `index` of the strip; the first tab stays first, a temporary one last. A
+ * preview that is moved is kept.
+ */
 export function moveTab(s: Strip, id: string, index: number): Strip {
-  const tab = s.open.find((t) => t.id === id);
-  if (!tab) return s;
+  const found = s.open.find((t) => t.id === id);
+  if (!found) return s;
+  const tab = found.preview ? { ...found, preview: false } : found;
   const rest = s.open.filter((t) => t.id !== id);
   const at = Math.min(rest.length, Math.max(0, index - 1));
   const open = [...rest.slice(0, at), tab, ...rest.slice(at)];
   return open.every((t, i) => t === s.open[i]) ? s : { ...s, open };
 }
 
-/** Updates a tab's title, line, text to find or mode. */
+/** Updates a tab's title, place or mode. */
 export function patchTab(
   s: Strip,
   id: string,
-  patch: Partial<Pick<TabRef, 'title' | 'line' | 'find' | 'mode'>>,
+  patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode'>>,
 ): Strip {
   if (!s.open.some((t) => t.id === id)) return s;
   return { ...s, open: s.open.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
@@ -431,12 +434,20 @@ const isWebPage = (tab: TabRef) => tab.kind === 'browser' && !tab.target;
 
 export type StoredStrip = Pick<Strip, 'chatId' | 'open' | 'active' | 'recent' | 'closed'>;
 
+/** A tab as it is stored: without the place it was asked to show. */
+function stored(tab: TabRef): TabRef {
+  const out = { ...tab };
+  delete out.reveal;
+  return out;
+}
+
 /**
  * The strip as it is stored: without web pages (where the user browsed stays in the identity's
  * own folder; an HTML file's tab is a file's, and is kept) and without the temporary tab.
  */
 export function storable(s: Strip): StoredStrip {
-  const open = s.open.filter((t) => !isWebPage(t));
+  const keeps = (tabs: readonly TabRef[]) => tabs.filter((t) => !isWebPage(t)).map(stored);
+  const open = keeps(s.open);
   const here = new Set([firstId(s), ...open.map((t) => t.id)]);
   const recent = s.recent.filter((id) => here.has(id));
   const active = [s.temp ? s.back : s.active, ...recent].find((id) => id !== null && here.has(id));
@@ -445,7 +456,7 @@ export function storable(s: Strip): StoredStrip {
     open,
     active: active ?? firstId(s),
     recent,
-    closed: s.closed.filter((t) => !isWebPage(t)),
+    closed: keeps(s.closed),
   };
 }
 
@@ -462,7 +473,7 @@ function readTarget(value: unknown): TabTarget | undefined {
   return { scope: { kind: scope.kind, id: scope.id } as WsScope, base: v.base, path: v.path };
 }
 
-const MODES: readonly NonNullable<TabRef['mode']>[] = ['edit', 'diff', 'blame'];
+const MODES: readonly FileMode[] = ['preview', 'edit', 'diff', 'blame'];
 
 /** One stored tab; null for anything that is not one. */
 function readTab(value: unknown): TabRef | null {
@@ -476,10 +487,8 @@ function readTab(value: unknown): TabRef | null {
   const base = {
     title,
     projectId,
-    line: typeof v.line === 'number' ? v.line : null,
-    find: text(v.find)?.slice(0, 400) ?? null,
     preview: v.preview === true,
-    ...(MODES.includes(v.mode as 'edit') ? { mode: v.mode as TabRef['mode'] } : {}),
+    ...(MODES.includes(v.mode as FileMode) ? { mode: v.mode as FileMode } : {}),
   };
   switch (kind) {
     case 'file':
@@ -487,7 +496,6 @@ function readTab(value: unknown): TabRef | null {
       return projectId && typeof v.untitled === 'number' && Number.isInteger(v.untitled)
         ? { ...base, id: untitledId(v.untitled), kind, untitled: v.untitled, preview: false }
         : null;
-    case 'preview':
     case 'browser':
       return target ? { ...base, id: targetId(kind, target), kind, target } : null;
     case 'git':
@@ -496,10 +504,6 @@ function readTab(value: unknown): TabRef | null {
       const name = /^doc:[^:]+:([a-z][a-zA-Z0-9-]{0,39})$/u.exec(text(v.id) ?? '')?.[1];
       return chatId && name ? { ...base, id: docId(chatId, name), kind, chatId, preview: false } : null;
     }
-    case 'diff':
-      return target && chatId ? { ...base, id: targetId(kind, target), kind, target, chatId } : null;
-    case 'review':
-      return target && chatId ? { ...base, id: `review:${chatId}`, kind, target, chatId } : null;
     default:
       // The chat, New chat and Inbox are never among the opened tabs; other kinds are unknown.
       return null;

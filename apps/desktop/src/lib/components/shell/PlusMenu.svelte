@@ -8,10 +8,7 @@
   import type { TabTarget } from '$lib/layout/strip';
   import { app, browser, layout, projects, ui, worktrees } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
-  import { openAt } from '$lib/workspace/goto';
-  import { nameOf, openTarget } from '$lib/workspace/open';
-  import { viewerOf } from '$lib/workspace/preview';
-  import { rememberFile } from '$lib/workspace/quickOpen';
+  import { openFile } from '$lib/workspace/open';
   import { addProject } from './actions';
   import FilePicker from './FilePicker.svelte';
 
@@ -55,14 +52,10 @@
     browser.newTab();
   }
 
-  /** Text opens as a kept tab, other kinds in their viewer, an HTML file as a page, offline. */
+  /** A kept tab; an HTML file is a page, offline (files-editor.md 2.4). */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
-    if (projectId !== null) rememberFile(projectId, { base: target.base, path: target.path });
-    const name = nameOf(target);
-    if (line === null && viewerOf(name, null) === 'html') browser.openFile(target, name);
-    else if (background) openTarget(target, null, { keep: true, background: true, line });
-    else void openAt(target, line, true);
+    openFile(target, null, { keep: true, line, background });
   }
 
   function newFile(name: string): void {

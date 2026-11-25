@@ -46,12 +46,7 @@ describe('while nothing is typed', () => {
   it('lists the project’s open files by recency, then earlier picks, each once', () => {
     const rows = emptyRows({
       projectId: 'p1',
-      open: [
-        tab('b.rs'),
-        tab('other.rs', 'p2'),
-        tab('doc.pdf', 'p1', 'preview'),
-        tab('r.html', 'p1', 'browser'),
-      ],
+      open: [tab('b.rs'), tab('other.rs', 'p2'), tab('doc.pdf', 'p1'), tab('r.html', 'p1', 'browser')],
       picked: [
         { base: BASE, path: 'old.rs' },
         { base: BASE.toLowerCase(), path: 'B.RS' },

@@ -1,22 +1,26 @@
-// The open files (W3-14): one `FileDoc` per file tab, with what the tab strip, the tree
-// and the footer show (dirty, saving, conflicts, the agent mark, the cursor). The text
-// itself lives in the editor chunk's buffer (`editor/buffer.ts`), loaded lazily with the
-// first file tab, which hangs itself on `doc.buffer`. This module stays light: it is in the
-// main chunk because the tab strip reads it.
+// The open files: one `FileDoc` per file tab, whatever the tab shows of it, with what the tab strip,
+// the header, its popover and the strips show (dirty, saving, conflicts, the caret). The text itself
+// lives in the editor chunk's buffer (`editor/buffer.ts`), loaded lazily with the first tab in Edit,
+// which hangs itself on `doc.buffer`. This module stays light: it is in the main chunk because the
+// tab strip reads it.
 //
-// Also here: one watcher per root that has open files or a tree on screen (W3-06a's
-// `ws_watch`), autosave (L11), the close guard for tabs with unsaved edits, and the agents'
-// writes in flight and edits (read from the sessions store; nothing is sent to a chat, C4).
+// Also here: one watcher per root that has open files or a tree on screen (`ws_watch`), autosave
+// (L11), the close guard for tabs with unsaved edits, and the agents' writes in flight (read from
+// the sessions store; nothing is sent to a chat, C4).
 
 import { SvelteMap } from 'svelte/reactivity';
-import type { FileAccess, FsChangeBatch, RootInfo, TextMeta, WsScope } from '$lib/ipc/bindings';
-import type { TabRef, TabTarget } from '$lib/layout/strip';
+import type { FileAccess, FsChangeBatch, FsStat, RootInfo, TextMeta, WsScope } from '$lib/ipc/bindings';
+import { pathKey, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { workspace } from '$lib/workspace';
-import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
+import { type ChatLike, joinPath, normPath, writesInFlight } from './agents';
 import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
+import type { FindValue } from './editor/find';
+import type { EolKind } from './eol';
+import { DEFAULT_INDENT, type Indentation } from './indent';
 import type { OutlineItem } from './outline';
+import { pickedRoot } from './roots';
 
-export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'tooLarge';
+export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'refused' | 'binary' | 'tooLarge';
 
 /** What a save reported. */
 export type SaveOutcome = 'saved' | 'conflict' | 'readOnly' | 'failed' | 'skipped';
@@ -35,8 +39,10 @@ export interface BufferHandle {
   save(options?: SaveOptions): Promise<SaveOutcome>;
   /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
   diskChanged(): Promise<void>;
-  /** The file's definitions and headings (W4-05's quick open); none without a grammar. */
+  /** The file's definitions and headings; none without a grammar. */
   outline?(): OutlineItem[];
+  /** Its file has another name or place; its tab had the id `oldKey`. */
+  renamed?(oldKey: string): void;
   dispose(): void;
 }
 
@@ -55,6 +61,10 @@ export class FileDoc implements AutosaveTarget {
   target = $state.raw<TabTarget>({ scope: { kind: 'project', id: '' } as WsScope, base: '', path: '' });
   root = $state.raw<RootInfo | null>(null);
   status = $state<DocStatus>('loading');
+  /** What the disk says of the file, when it was asked. */
+  stat = $state.raw<FsStat | null>(null);
+  /** Counts the file's changes on disk: a preview on screen reads again. */
+  touched = $state(0);
   /** Unsaved edits. */
   isDirty = $state(false);
   saving = $state(false);
@@ -63,24 +73,31 @@ export class FileDoc implements AutosaveTarget {
   access = $state<FileAccess>('writable');
   /** The file decoded with errors: read-only until reopened with another encoding. */
   lossy = $state(false);
-  /** The disk changed, or the file went, under unsaved edits (the banner). */
+  /** The disk changed, or the file went, under unsaved edits. */
   conflict = $state<null | 'changed' | 'deleted'>(null);
-  /** A save met the read-only attribute: the banner offers Overwrite. */
+  /** A save met the read-only attribute: the strip offers Overwrite. */
   askOverwrite = $state(false);
   /** The file is gone from the disk (a save writes it again). */
   deleted = $state(false);
   meta = $state.raw<TextMeta | null>(null);
-  /** "CRLF", "LF", or "Mixed: CRLF 120, LF 3". */
-  eol = $state('');
+  eolKind = $state<EolKind | 'mixed'>('crlf');
+  /** As the editor names it; null: plain text. */
   language = $state<string | null>(null);
-  /** "Spaces: 4" or "Tab size: 4". */
-  indent = $state('');
+  indentation = $state.raw<Indentation>(DEFAULT_INDENT);
   band = $state<'full' | 'plain'>('full');
   bytes = $state(0);
   cursor = $state.raw<CursorInfo>({ line: 1, col: 1, ranges: 1, selected: 0 });
+  /** Counts the edits of the text (what follows it, and is not a transaction). */
+  edits = $state(0);
   /** Compare is open (the merge view instead of the editor). */
   comparing = $state(false);
-  /** The footer's toggles. */
+  /** Compare's right side, while it is on screen. */
+  compared: (() => string) | null = null;
+  /** The last request of its tab that was shown (`Reveal.n`). */
+  revealed = 0;
+  /** The find bar's state in this file; null before its text is loaded. */
+  find = $state.raw<FindValue | null>(null);
+  /** For this tab. */
   wrap = $state(false);
   whitespace = $state(false);
   buffer: BufferHandle | null = null;
@@ -99,8 +116,9 @@ export class FileDoc implements AutosaveTarget {
     return joinPath(this.root?.path ?? this.target.base, this.target.path);
   }
 
+  /** A picked file is its own root: its name is the last part of that. */
   get name(): string {
-    return this.target.path.split('/').pop() ?? this.target.path;
+    return (this.target.path || this.target.base).split(/[\\/]/u).pop() ?? this.target.path;
   }
 
   /** Saves write here (the read-only attribute only asks first). */
@@ -159,10 +177,6 @@ interface Watch {
 export interface FilesDeps {
   /** The live chats (the sessions store). */
   chats(): Iterable<ChatLike>;
-  /** The chats of a project, for the edited marks. */
-  chatsOf(projectId: string): Iterable<ChatLike>;
-  /** Whether a chat's edits of a file wait for review (W4-03); without it, always. */
-  waits?(chatId: string, key: string): boolean;
 }
 
 export class FilesStore {
@@ -201,6 +215,13 @@ export class FilesStore {
     return this.docs.get(key);
   }
 
+  /** The open file at `target`, in whichever scope it was opened. */
+  docAt(target: Pick<TabTarget, 'base' | 'path'>): FileDoc | undefined {
+    const same = (doc: FileDoc) =>
+      pathKey(doc.target.base) === pathKey(target.base) && pathKey(doc.target.path) === pathKey(target.path);
+    return [...this.docs.values()].find(same);
+  }
+
   isDirty(key: string): boolean {
     return this.docs.get(key)?.isDirty ?? false;
   }
@@ -216,7 +237,7 @@ export class FilesStore {
     this.#untrack(doc);
   }
 
-  /** A loaded file hears its root's changes (one watch per root for all open files). */
+  /** A file whose root is known hears its changes (one watch per root for all open files). */
   track(doc: FileDoc): void {
     const root = doc.root;
     if (!root) return;
@@ -243,6 +264,7 @@ export class FilesStore {
   retarget(oldKey: string, tab: TabRef): void {
     const doc = this.docs.get(oldKey);
     if (!doc || !tab.target) return;
+    const saves = this.autosave.pending(oldKey);
     this.autosave.cancel(oldKey);
     this.docs.delete(oldKey);
     const t = doc.root ? this.#tracked.get(doc.root.id) : undefined;
@@ -251,6 +273,9 @@ export class FilesStore {
     doc.key = tab.id;
     doc.target = tab.target;
     this.docs.set(tab.id, doc);
+    // What was about to save still does, under the new name.
+    if (saves) this.autosave.edited(doc);
+    doc.buffer?.renamed?.(oldKey);
   }
 
   // ---- Roots ----
@@ -273,9 +298,21 @@ export class FilesStore {
 
   /** The root a tab target lies in (by its folder). */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
+    const picked = pickedRoot(target);
+    if (picked) return picked;
     const find = (list: RootInfo[]) =>
       list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
     return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));
+  }
+
+  /** Finds a file's root, as it is now, and hears the root's changes; null: there is none any more. */
+  async place(doc: FileDoc): Promise<RootInfo | null> {
+    const root = await this.rootOf(doc.target);
+    if (!root || this.docs.get(doc.key) !== doc) return root;
+    if (doc.root && doc.root.id !== root.id) this.#untrack(doc);
+    doc.root = root;
+    this.track(doc);
+    return root;
   }
 
   // ---- Watching ----
@@ -308,19 +345,21 @@ export class FilesStore {
     };
   }
 
-  /** The open files a batch touches get a look at the disk. */
+  /** The open files a batch touches look at the disk. */
   changed(root: RootInfo, batch: FsChangeBatch): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
     const paths = new Set(batch.changes.map((c) => c.path.toLowerCase()));
     const folders = batch.folders.map((f) => f.toLowerCase());
     for (const doc of this.docs.values()) {
-      if (doc.root?.id !== root.id || !doc.buffer) continue;
+      if (doc.root?.id !== root.id) continue;
       const rel = doc.target.path.toLowerCase();
       const hit =
         batch.rescan ||
         paths.has(rel) ||
         folders.some((f) => f === '' || rel === f || rel.startsWith(`${f}/`));
-      if (hit) void doc.buffer.diskChanged();
+      if (!hit) continue;
+      doc.touched++;
+      void doc.buffer?.diskChanged();
     }
   }
 
@@ -331,23 +370,13 @@ export class FilesStore {
     return writesInFlight(this.#deps.chats()).has(normPath(path));
   }
 
-  /** The chat that edited a file of the project last, by its absolute path. */
-  editedBy(projectId: string, path: string): EditedBy | null {
-    return this.edited(projectId).get(normPath(path)) ?? null;
-  }
-
-  /** The project's edited files that wait for review (read in a template, it follows the chats). */
-  edited(projectId: string): Map<string, EditedBy> {
-    return editedFiles(this.#deps.chatsOf(projectId), this.#deps.waits);
-  }
-
   // ---- Saving and closing ----
 
   dirtyDocs(): FileDoc[] {
     return [...this.docs.values()].filter((d) => d.isDirty);
   }
 
-  /** Save All: every dirty file that can save now (a conflict waits for its banner). */
+  /** Save All: every dirty file that can save now (a conflict waits for its strip). */
   async saveAll(): Promise<void> {
     await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
   }

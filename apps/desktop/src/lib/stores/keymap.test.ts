@@ -19,6 +19,7 @@ const press = (text: string, init: Partial<KeyLike> = {}): KeyLike => {
 const NOWHERE: MatchContext = { terminal: false, modal: false, chat: false };
 const TERMINAL: MatchContext = { ...NOWHERE, terminal: true };
 const CHAT: MatchContext = { ...NOWHERE, chat: true };
+const FILE: MatchContext = { ...NOWHERE, file: true };
 const ALL = [...BINDABLE_ACTIONS, ...FIXED_ACTIONS];
 
 function keymap(stored: Value | null = null, extra: Partial<KeymapDeps> = {}) {
@@ -44,7 +45,7 @@ const has = (chords: readonly EngineChord[], text: string) => {
 describe('the keymap', () => {
   it('knows every default, and the aliases', () => {
     const { store } = keymap();
-    for (const a of ALL) expect(store.match(press(a.chord), a.group === 'chat' ? CHAT : NOWHERE)).toBe(a.id);
+    for (const a of ALL) expect(store.match(press(a.chord), a.group === 'chat' ? CHAT : FILE)).toBe(a.id);
     expect(store.match(press('Ctrl+Shift+KeyN'), NOWHERE)).toBe('newChat');
     expect(store.match(press('Ctrl+F4'), NOWHERE)).toBe('closeTab');
     expect(store.match(press('Ctrl+Shift+KeyP'), NOWHERE)).toBe('commands');
@@ -237,9 +238,10 @@ describe('where keys act', () => {
       'prevRecent',
       'nextTab',
       'prevTab',
+      'goToSymbol',
     ]);
     for (const a of ALL)
-      expect(store.match(press(a.chord), { ...TERMINAL, chat: true }), a.id).toBe(
+      expect(store.match(press(a.chord), { ...TERMINAL, chat: true, file: true }), a.id).toBe(
         inside.has(a.id) ? a.id : null,
       );
     expect(store.match(press('Ctrl+Shift+KeyN'), TERMINAL)).toBe('newChat');
@@ -255,9 +257,11 @@ describe('where keys act', () => {
   it('nothing acts behind a modal dialog; over Search only Search does', () => {
     const { store } = keymap();
     for (const a of ALL) {
-      expect(store.match(press(a.chord), { ...CHAT, modal: true }), a.id).toBeNull();
+      expect(store.match(press(a.chord), { ...CHAT, file: true, modal: true }), a.id).toBeNull();
       const own = a.id === 'search' || a.id === 'commands';
-      expect(store.match(press(a.chord), { ...CHAT, modal: 'search' }), a.id).toBe(own ? a.id : null);
+      expect(store.match(press(a.chord), { ...CHAT, file: true, modal: 'search' }), a.id).toBe(
+        own ? a.id : null,
+      );
     }
   });
 
@@ -266,6 +270,26 @@ describe('where keys act', () => {
     for (const a of BINDABLE_ACTIONS.filter((x) => x.group === 'chat'))
       expect(store.match(press(a.chord), NOWHERE), a.id).toBeNull();
     expect(store.match(press('Enter', { code: 'NumpadEnter' }), CHAT)).toBe('chat.send');
+  });
+
+  it('a file’s keys act only while a file’s tab is on screen', () => {
+    const { store } = keymap();
+    const own = FIXED_ACTIONS.filter((a) => a.file);
+    expect(own.map((a) => a.id)).toEqual([
+      'save',
+      'modePreview',
+      'modeEdit',
+      'modeDiff',
+      'modeBlame',
+      'jumpBack',
+      'jumpForward',
+      'goToLine',
+      'goToSymbol',
+    ]);
+    for (const a of own) {
+      expect(store.match(press(a.chord), NOWHERE), a.id).toBeNull();
+      expect(store.match(press(a.chord), FILE), a.id).toBe(a.id);
+    }
   });
 
   it('nothing acts while the Keyboard page records', () => {
@@ -282,10 +306,10 @@ describe('the chords a page hands over', () => {
     const { store, handed, last } = keymap();
     await store.load();
     expect(handed).toHaveLength(1);
-    for (const a of ALL.filter((x) => x.group !== 'chat' && x.id !== 'save'))
+    for (const a of ALL.filter((x) => x.group !== 'chat' && !('file' in x && x.file)))
       for (const key of [a.chord, ...(a.aliases ?? [])]) expect(has(last(), key), key).toBe(true);
-    // A page may save: the editor is not on screen then.
-    expect(has(last(), 'Ctrl+KeyS')).toBe(false);
+    // A page keeps a file's keys: no file is on screen then.
+    for (const a of FIXED_ACTIONS.filter((x) => x.file)) expect(has(last(), a.chord), a.chord).toBe(false);
     store.set('nextNeedsYou', chord('Ctrl+KeyM'));
     expect(handed).toHaveLength(2);
     expect(has(last(), 'Ctrl+KeyM')).toBe(true);

@@ -96,7 +96,8 @@
     // A page, its bar and its tab keep their own keys (shell.md 2.14).
     if (layout.active.kind === 'browser' && !ui.terminalFocused && paneKey(event)) return;
     const modal = modalOpen() && (ui.search.open ? 'search' : true);
-    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false });
+    const file = layout.active.kind === 'file';
+    const action = keymap.match(event, { terminal: ui.terminalFocused, modal, chat: false, file });
     if (action && runAction(action)) event.preventDefault();
   }
 </script>

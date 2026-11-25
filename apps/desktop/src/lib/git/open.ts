@@ -5,7 +5,7 @@ import type { ProjectId } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { app, layout, links } from '$lib/stores';
 import { openWith } from '$lib/workspace/external';
-import { openTarget } from '$lib/workspace/open';
+import { openFile as openFileTab } from '$lib/workspace/open';
 import { rootOf } from '$lib/workspace/roots';
 import type { ChangeEntry, PrItem, RepoView, WorktreeRef } from './api';
 import { sourceOf } from './changes';
@@ -84,7 +84,7 @@ export function folderTarget(projectId: ProjectId, worktree: WorktreeRef): TabTa
 
 /** A file in Edit. */
 export function openFile(target: TabTarget): void {
-  openTarget(target, null, { keep: true });
+  openFileTab(target, null, { keep: true });
 }
 
 /** A file or a folder in Explorer. */

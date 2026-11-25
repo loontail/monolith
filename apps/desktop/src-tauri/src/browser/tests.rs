@@ -1424,6 +1424,10 @@ fn the_apps_own_hosts_are_blocked() {
     assert!(seen >= 4, "{seen} sources");
 }
 
+/// What a file's tab answers to in `src/lib/keys/actions.ts`.
+const FILE_KEYS: &[&str] =
+    &["save", "modePreview", "modeEdit", "modeDiff", "modeBlame", "jumpBack", "jumpForward", "goToLine", "goToSymbol"];
+
 /// A chord as `src/lib/keys/actions.ts` writes it.
 fn ui_chord(text: &str) -> Chord {
     let mut parts: Vec<&str> = text.split('+').collect();
@@ -1462,9 +1466,9 @@ fn the_kept_chords_cover_the_ui_shortcuts() {
             assert!(!may_hand(&ui_chord(key)), "{id}");
             continue;
         }
-        // A page may save with Ctrl+S: it is the editor's, which is not on screen then.
-        if entry.split('}').next().unwrap().contains("pageKeeps: true") {
-            assert_eq!(id, "save");
+        // A page keeps a file's keys (Ctrl+S, the modes, back and forward): no file is on screen then.
+        if entry.split('}').next().unwrap().contains("file: true") {
+            assert!(FILE_KEYS.contains(&id), "{id}");
             continue;
         }
         wanted.insert(ui_chord(key));

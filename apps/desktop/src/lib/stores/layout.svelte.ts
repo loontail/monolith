@@ -213,7 +213,8 @@ export class LayoutStore {
     return this.#lastProject !== null && this.#deps.hasProject(this.#lastProject) ? this.#lastProject : null;
   }
 
-  #update(change: (s: Strip) => Strip): void {
+  /** `renamed`: a tab that only takes another id. */
+  #update(change: (s: Strip) => Strip, renamed?: string): void {
     const before = this.#strip;
     const next = change(before);
     if (next === before) return;
@@ -222,8 +223,10 @@ export class LayoutStore {
     if (own !== null) this.#lastProject = own;
     this.#strip = next;
     this.#save();
-    const gone = before.open.filter((t) => !next.open.some((x) => x.id === t.id));
-    if (gone.length > 0) this.onRemoved?.(gone);
+    const gone = before.open.filter((t) => t.id !== renamed && !next.open.some((x) => x.id === t.id));
+    if (gone.length === 0) return;
+    this.closeHooks?.closed(gone);
+    this.onRemoved?.(gone);
   }
 
   /** Hears the tabs that left the strip, however they left (their pages end). */
@@ -231,8 +234,8 @@ export class LayoutStore {
 
   /**
    * The open files' guard. `hold` returns the tabs that stay open for now (unsaved files: saved
-   * first, or the user is asked); `closed` hears the tabs that went; `dirty` says which tabs
-   * never close by themselves.
+   * first, or the user is asked); `closed` hears the tabs that left the strip, however they left;
+   * `dirty` says which tabs never close by themselves.
    */
   closeHooks: {
     hold(tabs: readonly TabRef[]): readonly string[];
@@ -247,10 +250,9 @@ export class LayoutStore {
     if (after === before) return;
     const gone = before.open.filter((t) => !after.open.some((x) => x.id === t.id));
     const held = force || gone.length === 0 ? [] : (this.closeHooks?.hold(gone) ?? []);
-    const closed = gone.filter((t) => !held.includes(t.id));
     if (held.length === 0) this.#update(() => after);
     else {
-      const ids = closed.map((t) => t.id);
+      const ids = gone.map((t) => t.id).filter((id) => !held.includes(id));
       // A temporary tab that would have gone still goes.
       if (before.temp !== null && after.temp === null) ids.push(before.temp);
       this.#update((s) => closeTabs(s, ids));
@@ -258,7 +260,6 @@ export class LayoutStore {
     // What waited for the user's answer may belong to a project that is gone by now.
     if (this.#restored)
       this.#update((s) => forgetClosed(s, (t) => t.projectId === null || this.#deps.hasProject(t.projectId)));
-    if (closed.length > 0) this.closeHooks?.closed(closed);
   }
 
   /**
@@ -291,6 +292,9 @@ export class LayoutStore {
     const own =
       scope === undefined ? null : scope.kind === 'project' ? scope.id : this.projectOfChat(scope.id);
     const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
+    // The preview that would give way has unsaved edits: it is kept, and the new one comes beside it.
+    const preview = this.#strip.open.find((t) => t.preview && t.id !== ref.id);
+    if (preview && (this.closeHooks?.dirty?.(preview.id) ?? false)) this.keep(preview.id);
     this.#update((s) => openTab(s, ref, options));
     this.#makeRoom(ref.id);
   }
@@ -330,13 +334,13 @@ export class LayoutStore {
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
   }
-  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'line' | 'find' | 'mode'>>): void {
+  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'reveal' | 'mode'>>): void {
     this.#update((s) => patchTab(s, id, patch));
   }
   /** Points a tab at a renamed or moved file (its id follows the new path). */
   retarget(id: string, next: TabInput): void {
     const tab = this.#strip.open.find((t) => t.id === id);
-    if (tab) this.#update((s) => retargetTab(s, id, { ...next, projectId: tab.projectId }));
+    if (tab) this.#update((s) => retargetTab(s, id, { ...next, projectId: tab.projectId }), id);
   }
   /** The tab `step` away (Ctrl+Tab by recency, Ctrl+PageDown by place). */
   cycle(step: 1 | -1, order: 'recent' | 'strip'): void {

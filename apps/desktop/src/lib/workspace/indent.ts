@@ -1,7 +1,6 @@
-// The indentation a file already uses (W3-14's footer and the Tab key): tabs when more
-// lines start with a tab than with spaces, else the most common step between consecutive
-// space-indented lines. Only the first lines are looked at. W4-02's EditorConfig and
-// settings override it later.
+// The indentation a file already uses (the file popover and the Tab key): tabs when more lines
+// start with a tab than with spaces, else the most common step between consecutive space-indented
+// lines. Only the first lines are looked at.
 
 export interface Indentation {
   tabs: boolean;
@@ -50,4 +49,19 @@ export function detectIndent(text: string, fallback: Indentation = DEFAULT_INDEN
     }
   }
   return { tabs: false, size: best };
+}
+
+/**
+ * A line's indentation as `to` writes it, when it is not already: its columns (tabs reach the next
+ * multiple of `tabSize`) as tabs and the spaces that are left, or as spaces alone.
+ */
+export function convertedIndent(line: string, tabSize: number, to: Indentation): string | null {
+  const own = /^[ \t]*/u.exec(line)?.[0] ?? '';
+  if (own === '') return null;
+  let columns = 0;
+  for (const c of own) columns += c === '\t' ? tabSize - (columns % tabSize) : 1;
+  const next = to.tabs
+    ? '\t'.repeat(Math.floor(columns / to.size)) + ' '.repeat(columns % to.size)
+    : ' '.repeat(columns);
+  return next === own ? null : next;
 }

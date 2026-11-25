@@ -10,6 +10,7 @@
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
   import { layout, notices } from '$lib/stores';
+  import { editorFocus } from '$lib/workspace/editorFocus.svelte';
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
   import { TABS, tabTitle } from './registry';
@@ -28,7 +29,7 @@
 
   let hints = $derived.by(() => {
     const named = layout.tabs.flatMap((tab): NamedFile[] =>
-      tab.target && (tab.kind === 'file' || tab.kind === 'preview')
+      tab.target && tab.kind === 'file'
         ? [{ id: tab.id, title: tabTitle(tab), folders: foldersOf(tab.target) }]
         : [],
     );
@@ -83,7 +84,13 @@
 
   function onclick(event: MouseEvent): void {
     const tab = tabOf(event.target);
-    if (tab) layout.activate(tab.id);
+    if (tab) activate(tab);
+  }
+
+  /** The user goes to a tab; a file's text takes the focus. */
+  function activate(tab: TabRef): void {
+    if (tab.kind === 'file') editorFocus.request(tab.id);
+    layout.activate(tab.id);
   }
 
   function ondblclick(event: MouseEvent): void {
@@ -155,7 +162,9 @@
     else if (event.key === 'Home') go(0);
     else if (event.key === 'End') go(-1);
     else if (event.key === 'Enter' || event.key === ' ') {
-      layout.activate(tab.id);
+      // Space looks at it, Enter goes there.
+      if (event.key === 'Enter') activate(tab);
+      else layout.activate(tab.id);
       if (event.key === 'Enter') layout.keep(tab.id);
     } else if (event.key === 'Delete' && layout.closable(tab.id)) {
       layout.close(tab.id);
