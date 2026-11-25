@@ -9,7 +9,7 @@ import { chatEvent } from '$lib/chat/events';
 import { formModel } from '$lib/cards/schemaForm';
 import { cardHeadline, elicitationPayload } from '$lib/cards/model';
 import InteractionCard from '$lib/components/cards/InteractionCard.svelte';
-import PermissionsTab from '$lib/components/permissions/PermissionsTab.svelte';
+import PermissionsView from '$lib/components/permissions/PermissionsView.svelte';
 import { elicitationFormCard, elicitationUrlCard, permissionCard } from '$lib/dev/mocks/cards';
 import { en } from '$lib/i18n/en';
 import { commands } from '$lib/ipc/bindings';
@@ -232,13 +232,10 @@ describe('reads of an open Permissions view (D1)', () => {
     expect(calls('sessionPermissionRules(')).toEqual(['../runtime/ipc.ts']);
     expect(calls('trackPermissionReads(')).toEqual([
       '../components/permissions/PermissionsSection.svelte',
-      '../components/permissions/PermissionsTab.svelte',
       '../components/permissions/permissionReads.svelte.ts',
     ]);
-    const tab = sources['../components/permissions/PermissionsTab.svelte'] ?? '';
-    expect(tab).toMatch(/ui\.panelOpen && ui\.panelTab === 'permissions'/u);
     const section = sources['../components/permissions/PermissionsSection.svelte'] ?? '';
-    expect(section).toMatch(/ui\.settingsOpen && ui\.section === 'permissions'/u);
+    expect(section).toMatch(/ui\.settings\.open && ui\.settings\.section === 'permissions'/u);
     // No timer drives a read.
     for (const file of ['../permissions/reads.ts', '../components/permissions/permissionReads.svelte.ts'])
       expect(sources[file] ?? '', file).not.toMatch(/setTimeout|setInterval/u);
@@ -264,7 +261,7 @@ describe('the store', () => {
     useRuntime({ ...notConnected, available: true, permissions: { rules: answer } } as Runtime);
 
   it('keeps the list on a too-soon read and shows other failures', async () => {
-    const store = new PermissionsStore({ rt: runtime, openTab: () => {} });
+    const store = new PermissionsStore({ rt: runtime, openRules: () => {} });
     withRules(async () => ({ status: 'ok', data: RULES }));
     await store.read('s1');
     expect(store.of('s1')).toMatchObject({ rules: RULES, error: null, loading: false, notRunning: false });
@@ -287,28 +284,28 @@ describe('the store', () => {
     expect(store.of('other')).toMatchObject({ rules: null, loading: false });
   });
 
-  it('“View rules…” opens the Permissions tab filtered to the tool', () => {
-    const openTab = vi.fn();
-    const store = new PermissionsStore({ rt: runtime, openTab });
-    store.openFor('s1', ' Bash ');
+  it('“View rules…” opens Settings › Permissions filtered to the tool', () => {
+    const openRules = vi.fn();
+    const store = new PermissionsStore({ rt: runtime, openRules });
+    store.openFor(' Bash ');
     expect(store.filter).toBe('Bash');
-    expect(openTab).toHaveBeenCalledWith('s1');
-    // The app's store opens the panel on the tab (the open view then reads).
-    ui.panelOpen = false;
-    permissions.openFor('s-none', 'Read');
-    expect(ui.panelTab).toBe('permissions');
-    expect(ui.panelOpen).toBe(true);
+    expect(openRules).toHaveBeenCalledTimes(1);
+    // The app's store opens the section (the open view then reads).
+    ui.closeSettings();
+    permissions.openFor('Read');
+    expect(ui.settings).toMatchObject({ open: true, section: 'permissions' });
     expect(permissions.filter).toBe('Read');
+    ui.closeSettings();
     permissions.filter = '';
   });
 });
 
-describe('the Permissions tab', () => {
+describe('the Permissions view', () => {
   const before = runtime();
   afterEach(() => useRuntime(before));
 
-  async function tab(rules: PermissionRules, filter = ''): Promise<string> {
-    const session = new LiveSession(`tab-${Math.random()}`);
+  async function view(rules: PermissionRules, filter = ''): Promise<string> {
+    const session = new LiveSession(`rules-${Math.random()}`);
     session.running = true;
     session.state = 'idle';
     session.options = { ...session.options, addDirs: ['C:\\notes', 'D:\\later'] };
@@ -319,13 +316,17 @@ describe('the Permissions tab', () => {
     } as Runtime);
     await permissions.read(session.id);
     permissions.filter = filter;
-    const html = render(PermissionsTab, { props: { session, cwd: null } }).body.replace(/<!--[^>]*-->/g, '');
+    const reads = new PermissionReads(() => {});
+    const html = render(PermissionsView, { props: { session, reads, wide: true } }).body.replace(
+      /<!--[^>]*-->/g,
+      '',
+    );
     permissions.filter = '';
     return html;
   }
 
   it('lists rules with their sources and marks session, managed and not-in-effect rules', async () => {
-    const html = await tab(RULES);
+    const html = await view(RULES);
     for (const text of [
       'Bash(npm test:*)',
       'Any Bash command starting with',
@@ -364,7 +365,7 @@ describe('the Permissions tab', () => {
   });
 
   it('a filter from a card shows the matching rules only', async () => {
-    const html = await tab(RULES, 'git push');
+    const html = await view(RULES, 'git push');
     expect(html).toContain('Bash(git push:*)');
     expect(html).not.toContain('Bash(npm test:*)');
     expect(html).toContain('1 of 9 rules match');

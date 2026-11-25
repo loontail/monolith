@@ -4,7 +4,7 @@
 // C4). This module stays light (no CodeMirror, no lsp-client): the panel is in the main chunk.
 
 import { SvelteMap } from 'svelte/reactivity';
-import type { TabTarget } from '$lib/layout/tabs';
+import type { TabTarget } from '$lib/layout/strip';
 import type { Diagnostic } from './protocol';
 import { uriKey, uriPath, within } from './uri';
 

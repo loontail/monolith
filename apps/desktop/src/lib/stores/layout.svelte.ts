@@ -1,75 +1,158 @@
-// The window's layout state (W3-13 phase B, docs/design/ide-layout.md §2, §5, §8): one tab
-// set per project, the context panel's sections per project, its width for the window,
-// and the bottom panel's height per project. Everything here is a per-window convenience
-// kept in the webview's storage (like the sidebar's expanded set), never a setting and never
-// sent anywhere. Opening a tab never writes to a chat (C4).
+// The window's layout (docs/design/redesign/shell.md 5.2; ADR 0030): the one tab strip, the side
+// bar, the right panel, the terminal's height and the page beside the chat. A per-window
+// convenience kept in the webview's storage as one record, never a setting and never sent
+// anywhere. Opening a tab never writes to a chat (C4).
+//
+// Nothing loads before its tab shows: a restored strip is only names until a tab is activated.
 
-import type { ProjectView } from './ui.svelte';
+import { besideState } from '$lib/browser/split';
+import type { ProjectId } from '$lib/ipc/bindings';
 import {
   activate,
-  CHAT_TAB,
+  closable,
   closeOthers,
-  closeTab,
   closeTabs,
   closeToRight,
-  emptySet,
+  docId,
+  dropChat,
+  dropProject,
+  emptyStrip,
+  forgetClosed,
+  gitId,
+  hasPanels,
   keepTab,
+  makeRoom,
   moveTab,
   neighbour,
   openTab,
   patchTab,
   reopenClosed,
-  restoreSet,
+  restore,
   retargetTab,
+  showChat,
+  showTemp,
   storable,
+  strangers,
+  tabsOf,
+  tabsOfProject,
+  untitledId,
+  type CloseOptions,
   type OpenOptions,
+  type Strip,
   type TabRef,
-  type TabSet,
-} from '$lib/layout/tabs';
+} from '$lib/layout/strip';
+import type { SessionId } from '$lib/runtime/types';
+import type { Lists } from './app.svelte';
 
-export interface PanelLayout {
-  /** The project section's view. */
-  projectView: ProjectView;
-  chatFolded: boolean;
-  projectFolded: boolean;
-  /** The chat section's share of the panel's height while both sections are open. */
-  chatShare: number;
+/** The right panel's views (components/shell/registry.ts `PANELS`), in the order of their buttons. */
+export const PANEL_IDS = ['agents', 'changes', 'files', 'context'] as const;
+export type PanelId = (typeof PANEL_IDS)[number];
+
+/** What a panel is asked to show as it opens; each panel reads its own part. */
+export interface PanelFocus {
+  /** Files: find this text in the project's files, in `include` only, with Replace. */
+  find?: string;
+  include?: string;
+  replace?: boolean;
+  /** Files: the list it shows. */
+  list?: 'tree' | 'problems' | 'references';
+  /** Context: its tab, and one thing in it (`server:<name>`, `skill:<name>`, `hook:<id>`...). */
+  tab?: ContextTab;
+  item?: string;
+}
+
+export type ContextTab = 'loaded' | 'usage' | 'log';
+/** The Context panel's remembered tab and open groups (context-tools.md 2.0). */
+export interface ContextLayout {
+  tab: ContextTab;
+  open: readonly string[];
+}
+
+export const PANEL_WIDTH = { min: 340, max: 640, default: 392 } as const;
+export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
+/** The terminal panel takes at most this share of the centre's height. */
+export const TERMINAL_SHARE = 0.6;
+export const DEFAULT_CONTEXT: ContextLayout = { tab: 'loaded', open: ['mcp', 'skills', 'hooks'] };
+
+/** The one record. */
+export const LAYOUT_KEY = 'monolith.layout';
+/** Changes are written together this long after the last one. */
+export const SAVE_MS = 200;
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const CONTEXT_TABS: readonly ContextTab[] = ['loaded', 'usage', 'log'];
+
+/** A height the terminal panel may take under a centre `centre` tall. */
+export function clampTerminal(height: number, centre: number): number {
+  const max = Math.max(TERMINAL_HEIGHT.min, Math.floor(centre * TERMINAL_SHARE));
+  return Math.round(
+    clamp(Number.isFinite(height) ? height : TERMINAL_HEIGHT.default, TERMINAL_HEIGHT.min, max),
+  );
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-const SETS = 'monolith.layout.tabs.';
-const PANELS = 'monolith.layout.panel.';
-const BOTTOM = 'monolith.layout.bottom.';
-const WIDTH = 'monolith.layout.panelWidth';
+export interface LayoutDeps {
+  storage: Store | null;
+  /** A chat's project. */
+  chatProject(id: SessionId): ProjectId | null;
+  /** The project New chat starts a chat in. */
+  composerProject(): ProjectId | null;
+  /** New chat was asked for in this project. */
+  presetProject(id: ProjectId): void;
+  /** The project is one of the app's. */
+  hasProject(id: ProjectId): boolean;
+}
 
-export const PANEL_WIDTH = { min: 280, max: 560, default: 340 } as const;
-export const CHAT_SHARE = { min: 0.15, max: 0.85, default: 0.4 } as const;
-export const DEFAULT_PANEL: PanelLayout = {
-  projectView: 'files',
-  chatFolded: false,
-  projectFolded: false,
-  chatShare: CHAT_SHARE.default,
-};
-const EMPTY: TabSet = emptySet();
+/** A tab to open: its project is the one its target belongs to when it is not named. */
+export type TabInput = Omit<TabRef, 'projectId'> & { projectId?: ProjectId | null };
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+/** The strip as the views of other areas read it until they use the store's own names. */
+export interface TabSet {
+  readonly tabs: readonly TabRef[];
+  readonly active: string;
+  readonly recent: readonly string[];
+  readonly closed: readonly TabRef[];
+}
+
+type Raw = Record<string, unknown>;
 
 export class LayoutStore {
-  /** The project whose tab set shows ('' while no project is in view). */
-  key = $state('');
-  sets = $state<Record<string, TabSet>>({});
-  panels = $state<Record<string, PanelLayout>>({});
-  bottomHeights = $state<Record<string, number>>({});
+  #strip = $state.raw<Strip>(emptyStrip());
+  sideBar = $state(true);
+  /** The open panel; it stays while a tab without panels shows. */
+  panel = $state<PanelId | null>(null);
+  /** The panel Ctrl+Alt+B opens again. */
+  lastPanel = $state<PanelId>('agents');
   panelWidth = $state<number>(PANEL_WIDTH.default);
-  /** The bottom panel fills the centre (its Maximize). */
-  bottomMaximized = $state(false);
-  #storage: Store | null;
+  /** Never remembered: shells do not survive a restart, so it is hidden at every start. */
+  terminalOpen = $state(false);
+  terminalHeight = $state<number>(TERMINAL_HEIGHT.default);
+  /** "Beside the chat" is wanted; it shows on a browser tab (`beside`). */
+  split = $state(false);
+  context = $state.raw<ContextLayout>(DEFAULT_CONTEXT);
+  /** The content column's width: the centre reports it; until then nothing shows beside. */
+  contentWidth = $state(0);
 
-  constructor(storage: Store | null = LayoutStore.#defaultStorage()) {
-    this.#storage = storage;
-    const width = Number(this.#read(WIDTH));
-    if (width > 0) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
+  #lastProject = $state<ProjectId | null>(null);
+  #chatProject: { id: SessionId; project: ProjectId } | null = null;
+  #focus = $state.raw<{ panel: PanelId; focus: PanelFocus } | null>(null);
+  /** The stored tabs are in the strip: from here on it may be written. */
+  #restored = false;
+  /** Removed projects with tabs that were asked about and are still there. */
+  #held: readonly ProjectId[] = [];
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  readonly #deps: LayoutDeps;
+
+  constructor(deps: Partial<LayoutDeps> = {}) {
+    this.#deps = {
+      storage: deps.storage === undefined ? LayoutStore.#defaultStorage() : deps.storage,
+      chatProject: deps.chatProject ?? (() => null),
+      composerProject: deps.composerProject ?? (() => null),
+      presetProject: deps.presetProject ?? (() => {}),
+      hasProject: deps.hasProject ?? (() => true),
+    };
+    this.#readPlaces(this.#record());
   }
 
   static #defaultStorage(): Store | null {
@@ -80,118 +163,149 @@ export class LayoutStore {
     }
   }
 
-  #read(key: string): string | null {
-    try {
-      return this.#storage?.getItem(key) ?? null;
-    } catch {
-      return null;
-    }
+  // ---- The strip ----
+
+  readonly tabs: readonly TabRef[] = $derived.by(() =>
+    tabsOf(this.#strip, {
+      chat: this.chatId === null ? null : this.projectOfChat(this.chatId),
+      composer: this.#deps.composerProject(),
+    }),
+  );
+
+  readonly active: TabRef = $derived.by(
+    () => this.tabs.find((t) => t.id === this.#strip.active) ?? (this.tabs[0] as TabRef),
+  );
+
+  /** The chat of the first tab, whatever tab shows. */
+  get chatId(): SessionId | null {
+    return this.#strip.chatId;
   }
 
-  #write(key: string, value: unknown): void {
-    try {
-      this.#storage?.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-    } catch {
-      // No storage (private window, tests): the layout lasts for this run.
-    }
+  /** A browser tab shows with the chat beside it. */
+  get beside(): boolean {
+    return (
+      besideState({
+        kind: this.active.kind,
+        split: this.split,
+        chatOpen: this.chatId !== null,
+        width: this.contentWidth,
+      }) === 'on'
+    );
   }
 
-  #json(key: string): unknown {
-    const raw = this.#read(key);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
+  /** The chat the user looks at: its tab shows, or it stands beside a page. */
+  get chatOnScreen(): SessionId | null {
+    return this.active.kind === 'chat' || this.beside ? this.chatId : null;
   }
 
-  /** Shows the tab set of `projectId`, read from storage the first time. */
-  use(projectId: string | null): void {
-    const key = projectId ?? '';
-    if (!(key in this.sets)) this.sets[key] = key ? restoreSet(this.#json(SETS + key)) : emptySet();
-    if (!(key in this.panels)) {
-      const raw = (key ? this.#json(PANELS + key) : null) as Partial<PanelLayout> | null;
-      this.panels[key] = {
-        projectView: raw?.projectView ?? DEFAULT_PANEL.projectView,
-        chatFolded: raw?.chatFolded === true,
-        projectFolded: raw?.projectFolded === true,
-        chatShare: clamp(Number(raw?.chatShare) || CHAT_SHARE.default, CHAT_SHARE.min, CHAT_SHARE.max),
-      };
-    }
-    if (!(key in this.bottomHeights)) {
-      const height = Number(key ? this.#read(BOTTOM + key) : null);
-      this.bottomHeights[key] = height > 0 ? height : 0;
-    }
-    this.key = key;
-  }
-
-  /** The tab set on screen. */
-  get set(): TabSet {
-    return this.sets[this.key] ?? EMPTY;
-  }
-
-  get active(): TabRef {
-    const set = this.set;
-    return set.tabs.find((t) => t.id === set.active) ?? (set.tabs[0] as TabRef);
-  }
-
-  /** The chat the pinned chat tab follows (the sidebar's last pick in this project). */
-  get pinnedChat(): string | null {
-    return this.set.tabs[0]?.chatId ?? null;
-  }
-
-  #update(change: (set: TabSet) => TabSet): void {
-    const next = change(this.set);
-    const before = this.set;
-    if (next === before) return;
-    this.sets[this.key] = next;
-    if (this.key) this.#write(SETS + this.key, storable($state.snapshot(next) as TabSet));
-    if (!this.onRemoved) return;
-    const gone = before.tabs.filter((t) => !next.tabs.some((x) => x.id === t.id));
-    if (gone.length) this.onRemoved(gone);
-  }
-
-  /** W4-08b: hears the tabs that left a set, however they left (their pages end). */
-  onRemoved: ((tabs: readonly TabRef[]) => void) | null = null;
-
-  open(tab: TabRef, options?: OpenOptions): void {
-    this.#update((s) => openTab(s, tab, options));
-  }
-  activate(id: string): void {
-    this.#update((s) => activate(s, id));
+  /** A chat's project, also of the open one while it just started and is not listed yet. */
+  projectOfChat(id: SessionId): ProjectId | null {
+    return this.#deps.chatProject(id) ?? (this.#chatProject?.id === id ? this.#chatProject.project : null);
   }
 
   /**
-   * W3-14: the open files' guard. `hold` returns the tabs that stay open for now (unsaved
-   * files: saved first, or the user is asked); `closed` hears the tabs that went.
+   * The project in view: the active tab's, else the last one that had one (2.12). Finding a
+   * file, Git, the + menu, the Changes and Files panels and new terminals work in it.
+   */
+  get projectId(): ProjectId | null {
+    const own = this.active.projectId;
+    if (own !== null) return own;
+    return this.#lastProject !== null && this.#deps.hasProject(this.#lastProject) ? this.#lastProject : null;
+  }
+
+  #update(change: (s: Strip) => Strip): void {
+    const before = this.#strip;
+    const next = change(before);
+    if (next === before) return;
+    // The tab that is left is the last one that had a project, if it has one.
+    const own = this.active.projectId;
+    if (own !== null) this.#lastProject = own;
+    this.#strip = next;
+    this.#save();
+    const gone = before.open.filter((t) => !next.open.some((x) => x.id === t.id));
+    if (gone.length > 0) this.onRemoved?.(gone);
+  }
+
+  /** Hears the tabs that left the strip, however they left (their pages end). */
+  onRemoved: ((tabs: readonly TabRef[]) => void) | null = null;
+
+  /**
+   * The open files' guard. `hold` returns the tabs that stay open for now (unsaved files: saved
+   * first, or the user is asked); `closed` hears the tabs that went; `dirty` says which tabs
+   * never close by themselves.
    */
   closeHooks: {
     hold(tabs: readonly TabRef[]): readonly string[];
     closed(tabs: readonly TabRef[]): void;
+    dirty?(id: string): boolean;
   } | null = null;
 
   /** Closes what `change` closes, minus the tabs the guard holds back. */
-  #close(change: (set: TabSet) => TabSet, force = false): void {
-    const before = this.set;
+  #close(change: (s: Strip) => Strip, force = false): void {
+    const before = this.#strip;
     const after = change(before);
     if (after === before) return;
-    const gone = before.tabs.filter((t) => !after.tabs.some((x) => x.id === t.id));
-    const held = force || !this.closeHooks ? [] : this.closeHooks.hold(gone);
-    if (held.length === 0) this.#update(() => after);
-    else
-      this.#update((s) =>
-        closeTabs(
-          s,
-          gone.filter((t) => !held.includes(t.id)).map((t) => t.id),
-        ),
-      );
+    const gone = before.open.filter((t) => !after.open.some((x) => x.id === t.id));
+    const held = force || gone.length === 0 ? [] : (this.closeHooks?.hold(gone) ?? []);
     const closed = gone.filter((t) => !held.includes(t.id));
-    if (closed.length) this.closeHooks?.closed(closed);
+    if (held.length === 0) this.#update(() => after);
+    else {
+      const ids = closed.map((t) => t.id);
+      // A temporary tab that would have gone still goes.
+      if (before.temp !== null && after.temp === null) ids.push(before.temp);
+      this.#update((s) => closeTabs(s, ids));
+    }
+    // What waited for the user's answer may belong to a project that is gone by now.
+    if (this.#restored)
+      this.#update((s) => forgetClosed(s, (t) => t.projectId === null || this.#deps.hasProject(t.projectId)));
+    if (closed.length > 0) this.closeHooks?.closed(closed);
+  }
+
+  /**
+   * Past the most tabs the least recent files close; never one with unsaved edits, nor the one
+   * that was just opened.
+   */
+  #makeRoom(opened: string | null, options: CloseOptions = {}): void {
+    const dirty = (id: string) => this.closeHooks?.dirty?.(id) ?? false;
+    this.#close((s) => makeRoom(s, (id) => id === opened || dirty(id), options));
+  }
+
+  /** A chat opens in the first tab and comes on screen; beside a page the page keeps its tab. */
+  showChat(id: SessionId, projectId: ProjectId | null = null): void {
+    if (projectId !== null) this.#chatProject = { id, project: projectId };
+    this.#update((s) => showChat(s, id, { stay: this.beside }));
+  }
+
+  /** New chat comes on screen, in `projectId` when given. */
+  showNew(projectId?: ProjectId | null): void {
+    if (projectId) this.#deps.presetProject(projectId);
+    this.#update((s) => showTemp(s, 'new'));
+  }
+
+  showInbox(): void {
+    this.#update((s) => showTemp(s, 'inbox'));
+  }
+
+  open(tab: TabInput, options?: OpenOptions): void {
+    const scope = tab.target?.scope;
+    const own =
+      scope === undefined ? null : scope.kind === 'project' ? scope.id : this.projectOfChat(scope.id);
+    const ref: TabRef = { ...tab, projectId: tab.projectId === undefined ? own : tab.projectId };
+    this.#update((s) => openTab(s, ref, options));
+    this.#makeRoom(ref.id);
+  }
+
+  activate(id: string): void {
+    this.#update((s) => activate(s, id));
+  }
+
+  /** The tab has a close mark. */
+  closable(id: string): boolean {
+    return closable(this.#strip, id);
   }
 
   close(id: string): void {
-    this.#close((s) => closeTab(s, id));
+    this.#close((s) => closeTabs(s, [id]));
   }
   closeOthers(id: string): void {
     this.#close((s) => closeOthers(s, id));
@@ -203,80 +317,326 @@ export class LayoutStore {
   forceClose(ids: readonly string[]): void {
     this.#close((s) => closeTabs(s, ids), true);
   }
-  /** Points a tab at a renamed or moved file (its id follows the new path). */
-  retarget(id: string, next: TabRef): void {
-    this.#update((s) => retargetTab(s, id, next));
+  /** Ctrl+Shift+T. What gives way to it comes back last, so the key goes on through the list. */
+  reopen(): void {
+    const [tab] = this.#strip.closed;
+    if (!tab) return;
+    this.#update(reopenClosed);
+    this.#makeRoom(tab.id, { last: true });
   }
   keep(id: string): void {
     this.#update((s) => keepTab(s, id));
   }
-  reopen(): void {
-    this.#update(reopenClosed);
-  }
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
   }
-  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'line'>>): void {
+  patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'line' | 'find' | 'mode'>>): void {
     this.#update((s) => patchTab(s, id, patch));
   }
-  /** The tab `step` away (Ctrl+Tab in most-recent order, Ctrl+PageDown in strip order). */
+  /** Points a tab at a renamed or moved file (its id follows the new path). */
+  retarget(id: string, next: TabInput): void {
+    const tab = this.#strip.open.find((t) => t.id === id);
+    if (tab) this.#update((s) => retargetTab(s, id, { ...next, projectId: tab.projectId }));
+  }
+  /** The tab `step` away (Ctrl+Tab by recency, Ctrl+PageDown by place). */
   cycle(step: 1 | -1, order: 'recent' | 'strip'): void {
     this.#update((s) => activate(s, neighbour(s, step, order)));
   }
+  /** The nth tab, 1-based. */
+  goTo(n: number): void {
+    const tab = this.tabs[n - 1];
+    if (tab) this.activate(tab.id);
+  }
+
+  /** The most recent tab of another kind than the active one's: where a toggle goes back to. */
+  #recentOther(): string | null {
+    const kind = this.active.kind;
+    return this.#strip.recent.find((id) => this.tabs.some((t) => t.id === id && t.kind !== kind)) ?? null;
+  }
+
+  /** The project's Git tab: opened, or shown. */
+  openGit(projectId: ProjectId): void {
+    this.open({ id: gitId(projectId), kind: 'git', title: '', projectId }, { keep: true });
+  }
+
+  /** Ctrl+Shift+G: the project's Git tab, and from a Git tab back. */
+  toggleGit(projectId: ProjectId): void {
+    const back = this.active.kind === 'git' ? this.#recentOther() : null;
+    if (back !== null) this.activate(back);
+    else this.openGit(projectId);
+  }
+
+  /** Ctrl+Shift+B: the browser tab used last, or a new one (`open`); from a page back. */
+  toggleBrowser(open: () => void): void {
+    const inBrowser = this.active.kind === 'browser';
+    const to = inBrowser
+      ? this.#recentOther()
+      : this.#strip.recent.find((id) => this.tabs.some((t) => t.id === id && t.kind === 'browser'));
+    if (to) this.activate(to);
+    else if (!inBrowser) open();
+  }
+
+  /** An unsaved new file of the project (files-editor.md 2.13). */
+  openUntitled(projectId: ProjectId, name = ''): void {
+    const numbers = [...this.#strip.open, ...this.#strip.closed].map((t) => t.untitled ?? 0);
+    const n = Math.max(0, ...numbers) + 1;
+    this.open({ id: untitledId(n), kind: 'file', title: name, projectId, untitled: n }, { keep: true });
+  }
+
+  /** A read-only document of a chat, such as its plan. */
+  openDoc(chatId: SessionId, name: string, title: string): void {
+    const projectId = this.projectOfChat(chatId);
+    this.open({ id: docId(chatId, name), kind: 'doc', title, chatId, projectId }, { keep: true });
+  }
+
+  /** The chat is gone or archived: the strip starts with New chat, its documents close. */
+  dropChat(id: SessionId): void {
+    this.#update((s) => dropChat(s, id));
+  }
+
+  /** The project is gone: its tabs close through the guard (unsaved edits ask first). */
+  dropProject(id: ProjectId): void {
+    const tabs = tabsOfProject(this.#strip, id);
+    if (tabs.length === 0 && !this.#strip.closed.some((t) => t.projectId === id)) return;
+    this.#close((s) =>
+      closeTabs(
+        s,
+        tabs.map((t) => t.id),
+      ),
+    );
+    // Those the guard let go are gone for good.
+    const left = tabsOfProject(this.#strip, id).map((t) => t.id);
+    this.#update((s) =>
+      left.length === 0 ? dropProject(s, id) : { ...s, closed: s.closed.filter((t) => t.projectId !== id) },
+    );
+  }
+
+  // ---- The right panel ----
+
+  /** The panel that shows: the open one, beside a tab that has panels. */
+  get panelShown(): PanelId | null {
+    return hasPanels(this.active.kind) && !this.beside ? this.panel : null;
+  }
+
+  #setPanel(id: PanelId | null): void {
+    this.panel = id;
+    if (id !== null) this.lastPanel = id;
+    this.#save();
+  }
+
+  /** A click on a panel's button: opens it, switches to it, or closes it. */
+  togglePanel(id: PanelId): void {
+    this.#setPanel(this.panel === id ? null : id);
+  }
+
+  /** Ctrl+Alt+B: closes the panel, or opens the last one; nothing beside a tab without panels. */
+  toggleLastPanel(): void {
+    if (hasPanels(this.active.kind)) this.#setPanel(this.panel === null ? this.lastPanel : null);
+  }
 
   /**
-   * The sidebar picked `chatId` (null: the home composer). A kept chat tab of it comes to
-   * the front; otherwise the pinned chat tab follows it and comes to the front.
+   * A command opens a panel. From a tab without panels the most recent tab that has them (a
+   * chat always does) comes on screen first.
    */
-  followChat(chatId: string | null): void {
-    this.#update((s) => {
-      const kept = chatId
-        ? s.tabs.find((t) => t.kind === 'chat' && t.id !== CHAT_TAB && t.chatId === chatId)
-        : null;
-      if (kept) return s.active === kept.id ? s : activate(s, kept.id);
-      const pinned = s.tabs[0];
-      const same = pinned?.chatId === chatId;
-      const tabs = same ? s.tabs : s.tabs.map((t, i) => (i === 0 ? { ...t, chatId } : t));
-      const next = same ? s : { ...s, tabs };
-      return next.active === CHAT_TAB ? next : activate(next, CHAT_TAB);
-    });
+  openPanel(id: PanelId, focus: PanelFocus = {}): void {
+    if (!hasPanels(this.active.kind)) {
+      const at = this.#strip.recent.find((x) => this.tabs.some((t) => t.id === x && hasPanels(t.kind)));
+      // Without any, the panel waits for the first one.
+      if (at !== undefined) this.activate(at);
+    }
+    this.#setPanel(id);
+    if (id === 'context' && focus.tab) this.setContext({ tab: focus.tab });
+    this.#focus = Object.keys(focus).length > 0 ? { panel: id, focus } : null;
   }
 
-  /** Keeps `chatId` as a chat tab of its own (the sidebar's "Open in a new tab"). */
-  openChatTab(chatId: string): void {
-    if (this.pinnedChat === chatId) return this.activate(CHAT_TAB);
-    this.open({ id: `chat:${chatId}`, kind: 'chat', title: '', chatId }, { keep: true });
+  closePanel(): void {
+    this.#setPanel(null);
   }
 
-  /** The chat a chat tab shows: a kept tab's own, the pinned tab's followed chat. */
-  chatOf(tab: TabRef): string | null {
-    if (tab.kind !== 'chat') return null;
-    return tab.id === CHAT_TAB ? this.pinnedChat : (tab.chatId ?? null);
+  /** What the panel was asked to show; a view takes it once, as it acts on it. */
+  panelFocus(id: PanelId): PanelFocus | null {
+    return this.#focus?.panel === id ? this.#focus.focus : null;
   }
-
-  get panel(): PanelLayout {
-    return this.panels[this.key] ?? DEFAULT_PANEL;
-  }
-
-  patchPanel(patch: Partial<PanelLayout>): void {
-    const next = { ...this.panel, ...patch };
-    next.chatShare = clamp(next.chatShare, CHAT_SHARE.min, CHAT_SHARE.max);
-    this.panels[this.key] = next;
-    if (this.key) this.#write(PANELS + this.key, next);
+  takePanelFocus(id: PanelId): PanelFocus | null {
+    const focus = this.panelFocus(id);
+    if (focus) this.#focus = null;
+    return focus;
   }
 
   setPanelWidth(width: number, save = true): void {
     this.panelWidth = clamp(Math.round(width), PANEL_WIDTH.min, PANEL_WIDTH.max);
-    if (save) this.#write(WIDTH, String(this.panelWidth));
+    if (save) this.#save();
   }
 
-  /** The bottom panel's height in this project (0: the default). */
-  get bottomHeight(): number {
-    return this.bottomHeights[this.key] ?? 0;
+  setContext(patch: Partial<ContextLayout>): void {
+    this.context = { ...this.context, ...patch };
+    this.#save();
   }
 
-  setBottomHeight(height: number, save = true): void {
-    this.bottomHeights[this.key] = Math.round(height);
-    if (save && this.key) this.#write(BOTTOM + this.key, String(Math.round(height)));
+  // ---- The other places ----
+
+  setSideBar(shown: boolean): void {
+    this.sideBar = shown;
+    this.#save();
+  }
+
+  toggleTerminal(): void {
+    this.terminalOpen = !this.terminalOpen;
+  }
+
+  setTerminalHeight(height: number, save = true): void {
+    this.terminalHeight = Math.max(TERMINAL_HEIGHT.min, Math.round(height));
+    if (save) this.#save();
+  }
+
+  setSplit(on: boolean): void {
+    this.split = on;
+    this.#save();
+  }
+
+  // ---- Storage ----
+
+  #record(): Raw | null {
+    try {
+      const value: unknown = JSON.parse(this.#deps.storage?.getItem(LAYOUT_KEY) ?? 'null');
+      const record = value as Raw | null;
+      return record !== null && typeof record === 'object' && !Array.isArray(record) ? record : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Everything but the tabs, which wait for the app's chats and projects. */
+  #readPlaces(raw: Raw | null): void {
+    if (!raw) return;
+    const size = (value: unknown): number | null =>
+      typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+    const id = (value: unknown) => PANEL_IDS.find((p) => p === value) ?? null;
+    if (typeof raw.sideBar === 'boolean') this.sideBar = raw.sideBar;
+    this.panel = id(raw.panel);
+    this.lastPanel = id(raw.lastPanel) ?? this.lastPanel;
+    const width = size(raw.panelWidth);
+    if (width !== null) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
+    const height = size(raw.terminalHeight);
+    if (height !== null) this.terminalHeight = Math.max(TERMINAL_HEIGHT.min, height);
+    this.split = raw.split === true;
+    if (typeof raw.projectId === 'string') this.#lastProject = raw.projectId;
+    const context = raw.context as Raw | null | undefined;
+    if (context && typeof context === 'object') {
+      const tab = CONTEXT_TABS.find((x) => x === context.tab) ?? DEFAULT_CONTEXT.tab;
+      const open = Array.isArray(context.open)
+        ? context.open.filter((x): x is string => typeof x === 'string' && x.length <= 40).slice(0, 20)
+        : DEFAULT_CONTEXT.open;
+      this.context = { tab, open };
+    }
+  }
+
+  /**
+   * The app's chats and projects, whenever they change. The first time the tabs come back as they
+   * were left; from then on what is gone leaves the window: a chat, its documents, a project's
+   * tabs (unsaved edits ask, once).
+   */
+  follow(lists: Lists): void {
+    this.restore(lists);
+    const gone = strangers(this.#strip, {
+      chats: lists.sessions.map((c) => c.session.id),
+      projects: lists.projects.map((p) => p.id),
+    });
+    for (const id of gone.chats) this.dropChat(id);
+    const asked = this.#held;
+    this.#held = gone.projects;
+    for (const id of gone.projects) if (!asked.includes(id)) this.dropProject(id);
+  }
+
+  /**
+   * After the app has loaded: the tabs as they were left, without those of projects and chats
+   * that are gone. What opened meanwhile stays open.
+   */
+  restore(lists: Lists): void {
+    if (this.#restored) return;
+    this.#restored = true;
+    const known = {
+      chats: lists.sessions.filter((c) => !c.session.archived).map((c) => c.session.id),
+      projects: lists.projects.map((p) => p.id),
+    };
+    const early = this.#strip;
+    let strip = restore(this.#record(), known);
+    for (const tab of early.open) strip = openTab(strip, tab, { keep: !tab.preview, background: true });
+    if (early.chatId !== null) strip = showChat(strip, early.chatId, { stay: true });
+    // Where the user is already wins over where they were.
+    const untouched =
+      early.chatId === null &&
+      early.open.length === 0 &&
+      early.temp === null &&
+      early.active === emptyStrip().active;
+    if (!untouched) strip = early.temp ? showTemp(strip, early.temp) : activate(strip, early.active);
+    this.#strip = strip;
+    this.#makeRoom(null, { last: true });
+    this.#save();
+  }
+
+  /** The window as at the first start, and nothing of it stored (the dev mocks' worlds). */
+  forget(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#restored = false;
+    this.#held = [];
+    this.#strip = emptyStrip();
+    this.#lastProject = null;
+    this.#chatProject = null;
+    this.#focus = null;
+    this.sideBar = true;
+    this.panel = null;
+    this.lastPanel = 'agents';
+    this.panelWidth = PANEL_WIDTH.default;
+    this.terminalOpen = false;
+    this.terminalHeight = TERMINAL_HEIGHT.default;
+    this.split = false;
+    this.context = DEFAULT_CONTEXT;
+    try {
+      this.#deps.storage?.setItem(LAYOUT_KEY, 'null');
+    } catch {
+      // No storage: nothing was kept.
+    }
+  }
+
+  #save(): void {
+    if (!this.#restored || this.#timer !== null) return;
+    this.#timer = setTimeout(() => this.flush(), SAVE_MS);
+  }
+
+  /** Writes what has not been written yet (the page goes away). */
+  flush(): void {
+    if (this.#timer === null) return;
+    clearTimeout(this.#timer);
+    this.#timer = null;
+    const record = {
+      ...storable(this.#strip),
+      projectId: this.projectId,
+      sideBar: this.sideBar,
+      panel: this.panel,
+      lastPanel: this.lastPanel,
+      panelWidth: this.panelWidth,
+      terminalHeight: this.terminalHeight,
+      split: this.split,
+      context: this.context,
+    };
+    try {
+      this.#deps.storage?.setItem(LAYOUT_KEY, JSON.stringify(record));
+    } catch {
+      // No storage (private window, tests): the layout lasts for this run.
+    }
+  }
+
+  // ---- For other areas, until they use the names above ----
+
+  /** The project in view ('' while there is none). */
+  get key(): string {
+    return this.projectId ?? '';
+  }
+
+  get set(): TabSet {
+    const { active, recent, closed } = this.#strip;
+    return { tabs: this.tabs, active, recent, closed };
   }
 }

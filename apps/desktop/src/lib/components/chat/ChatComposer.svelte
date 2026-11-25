@@ -11,6 +11,7 @@
   // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
   // pick for the next start says so under the box; the first Fable pick asks once (L18);
   // a runtime warning that needs Stop shows a banner above the box (BT-05).
+  import { untrack } from 'svelte';
   import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { chatMentions } from '$lib/chat/mentionSource';
@@ -33,6 +34,10 @@
     chips: extraChips = CHAT_COMPOSER_CHIPS,
   }: { session: LiveSession; compact?: boolean; chips?: Slot<ChatChipProps> } = $props();
   const t = i18n.t;
+
+  // A chat that opens for one of its cards (Ctrl+J, the Inbox, a notification) leaves the focus to
+  // the card: it can be read and answered from the keyboard.
+  const forCard = untrack(() => session.openCards.some((c) => c.request.id === sessions.focusRequest));
 
   let removed = $derived(!session.running && worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
   let canSend = $derived(
@@ -128,7 +133,7 @@
   {canSend}
   busy={session.sending}
   stopping={session.pending === 'interrupt'}
-  autofocus
+  autofocus={!forCard}
   onInput={(text) => sessions.editDraft(session.id, text)}
   onAttach={(added) => sessions.addAttachments(session.id, added)}
   onRemove={(id) => sessions.removeAttachment(session.id, id)}

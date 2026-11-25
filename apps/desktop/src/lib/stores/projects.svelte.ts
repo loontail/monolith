@@ -22,6 +22,9 @@ type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: IpcError 
 export class ProjectActions {
   /** A folder picker or an add is in flight. */
   busy = $state(false);
+  /** The project being renamed or removed (their own place asks). */
+  renaming = $state<ProjectId | null>(null);
+  removing = $state<ProjectId | null>(null);
 
   readonly #api: ProjectApi;
   readonly #list: ProjectList;

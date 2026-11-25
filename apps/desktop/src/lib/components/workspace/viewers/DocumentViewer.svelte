@@ -7,7 +7,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import type { DocBlock, DocumentPreview, FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId, type TabTarget } from '$lib/layout/tabs';
+  import { targetId, type TabTarget } from '$lib/layout/strip';
   import { workspace } from '$lib/workspace';
   import { previewTabs } from '$lib/workspace/previewTabs';
   import DocBlocks from './DocBlocks.svelte';

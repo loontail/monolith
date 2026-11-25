@@ -5,11 +5,11 @@
 </script>
 
 <script lang="ts">
-  // The `file` tab kind's view (W3-14, one line in layout/tab-kinds.ts). The editor and
+  // The `file` tab kind's view (W3-14, one line in shell/registry.ts). The editor and
   // CodeMirror load in their own chunk the first time a file tab shows, so the main chunk
   // stays small; this wrapper is all the main chunk carries.
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { TabViewProps } from '../layout/tab-kinds';
+  import type { TabViewProps } from '../shell/registry';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;

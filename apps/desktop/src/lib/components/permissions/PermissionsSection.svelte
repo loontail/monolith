@@ -23,7 +23,7 @@
   });
   let picked = $state<string | null>(null);
   let session = $derived(running.find((s) => s.id === picked) ?? running[0]);
-  let open = $derived(ui.settingsOpen && ui.section === 'permissions' && !!session);
+  let open = $derived(ui.settings.open && ui.settings.section === 'permissions' && !!session);
   const reads = trackPermissionReads(() => ({ session, open }));
 
   function chatLabel(id: string): string {

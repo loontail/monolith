@@ -6,13 +6,14 @@
 //! print a lot). After the process ended the pipes get [`PIPE_GRACE`] to reach their end: a
 //! background child a hook left behind must not hold the operation. What the process itself
 //! printed is handed on, however long its consumer takes and however busy the machine is: with
-//! nothing left running the end of the pipes is waited for.
+//! nothing left running the end of the pipes is waited for, and otherwise their time runs from
+//! when both are read.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
@@ -35,7 +36,8 @@ pub const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// The same for reads that look at every file or every commit of one (status, blame, history).
 pub const LONG_READ_TIMEOUT: Duration = Duration::from_secs(120);
 /// What the pipes get to reach their end after the process ended while something it started runs
-/// on and may hold them, counted in waits for what comes (a wait counts [`TICK`] at most).
+/// on and may hold them, counted in waits for what comes while both are read (a wait counts
+/// [`TICK`] at most).
 pub const PIPE_GRACE: Duration = Duration::from_millis(300);
 /// The same where nothing runs on, and for a read, which leaves nothing running.
 const READ_GRACE: Duration = Duration::from_secs(5);
@@ -605,7 +607,7 @@ impl Git {
         let pipes = Pipes::open(proc.as_mut(), stdin)?;
         let mut run = Running {
             proc,
-            rx: pipes,
+            pipes,
             out_open: true,
             err_open: true,
             stderr: Vec::new(),
@@ -700,11 +702,16 @@ enum Msg {
     ErrEnd,
 }
 
-struct Pipes;
+struct Pipes {
+    rx: Receiver<Msg>,
+    /// How many of the two threads that read got to it: a busy machine starts one late, and what
+    /// the process printed waits in its pipe meanwhile.
+    reading: Arc<AtomicUsize>,
+}
 
 impl Pipes {
     /// Starts the threads that read both pipes (and write stdin).
-    fn open(proc: &mut dyn Proc, stdin: Option<Vec<u8>>) -> Result<Receiver<Msg>, GitError> {
+    fn open(proc: &mut dyn Proc, stdin: Option<Vec<u8>>) -> Result<Pipes, GitError> {
         let missing = |what: &str| GitError::Spawn(format!("no {what} pipe"));
         let stdout = proc.stdout().ok_or_else(|| missing("stdout"))?;
         let stderr = proc.stderr().ok_or_else(|| missing("stderr"))?;
@@ -716,10 +723,16 @@ impl Pipes {
             })?;
         }
         let (tx, rx) = sync_channel(QUEUE);
-        let err_tx = tx.clone();
-        thread("git-out", move || drain(stdout, &tx, Msg::Out, Msg::OutEnd))?;
-        thread("git-err", move || drain(stderr, &err_tx, Msg::Err, Msg::ErrEnd))?;
-        Ok(rx)
+        let reading = Arc::new(AtomicUsize::new(0));
+        let (err_tx, out_reads, err_reads) = (tx.clone(), Arc::clone(&reading), Arc::clone(&reading));
+        thread("git-out", move || drain(stdout, &out_reads, &tx, Msg::Out, Msg::OutEnd))?;
+        thread("git-err", move || drain(stderr, &err_reads, &err_tx, Msg::Err, Msg::ErrEnd))?;
+        Ok(Pipes { rx, reading })
+    }
+
+    /// Both are read.
+    fn are_read(&self) -> bool {
+        self.reading.load(Ordering::SeqCst) == 2
     }
 }
 
@@ -729,9 +742,16 @@ fn thread(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), GitError>
 
 /// Reads `pipe` to its end. When nobody listens any more the bytes are dropped: whoever still
 /// holds the other end must not block, and must not see a broken pipe.
-fn drain(mut pipe: Box<dyn Read + Send>, tx: &SyncSender<Msg>, msg: fn(Vec<u8>) -> Msg, end: Msg) {
+fn drain(
+    mut pipe: Box<dyn Read + Send>,
+    reading: &AtomicUsize,
+    tx: &SyncSender<Msg>,
+    msg: fn(Vec<u8>) -> Msg,
+    end: Msg,
+) {
     let mut chunk = vec![0u8; 64 << 10];
     let mut heard = true;
+    reading.fetch_add(1, Ordering::SeqCst);
     loop {
         match pipe.read(&mut chunk) {
             Ok(0) | Err(_) => break,
@@ -756,7 +776,7 @@ enum End {
 
 struct Running<'a> {
     proc: Box<dyn Proc>,
-    rx: Receiver<Msg>,
+    pipes: Pipes,
     out_open: bool,
     err_open: bool,
     stderr: Vec<u8>,
@@ -775,18 +795,19 @@ impl Running<'_> {
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> End {
         let mut exited: Option<Exit> = None;
-        // After the end: how long was waited for output, and how much came.
-        let (mut waited, mut came) = (Duration::ZERO, 0usize);
+        // After the end: how long was waited for output, in all and while both pipes were read,
+        // and how much came.
+        let (mut waited, mut listened, mut came) = (Duration::ZERO, Duration::ZERO, 0usize);
         // A child the process left behind may print without a pause: the exit is looked for
         // by the clock, not only when the pipes are quiet.
         let mut looked = Instant::now();
         loop {
             if let Some(exit) = exited
-                && (!self.out_open && !self.err_open || self.had_its_time(waited) || came > AFTER_EXIT)
+                && (!self.out_open && !self.err_open || self.had_its_time(waited, listened) || came > AFTER_EXIT)
             {
                 // What already waits here came in time.
                 for _ in 0..QUEUE {
-                    let Ok(msg) = self.rx.try_recv() else { break };
+                    let Ok(msg) = self.pipes.rx.try_recv() else { break };
                     if let Some(end) = self.take(msg, sink) {
                         return end;
                     }
@@ -794,11 +815,15 @@ impl Running<'_> {
                 return End::Exited(exit);
             }
             let quiet = if self.out_open || self.err_open {
-                let asked = Instant::now();
-                let msg = self.rx.recv_timeout(TICK);
+                let (asked, listening) = (Instant::now(), self.pipes.are_read());
+                let msg = self.pipes.rx.recv_timeout(TICK);
                 if exited.is_some() {
                     // Not the time this thread or the reading ones got no processor.
-                    waited += asked.elapsed().min(TICK);
+                    let wait = asked.elapsed().min(TICK);
+                    waited += wait;
+                    if listening {
+                        listened += wait;
+                    }
                     if let Ok(Msg::Out(bytes) | Msg::Err(bytes)) = &msg {
                         came += bytes.len();
                     }
@@ -853,9 +878,9 @@ impl Running<'_> {
     }
 
     /// After its end: the pipes had the time they get.
-    fn had_its_time(&self, waited: Duration) -> bool {
+    fn had_its_time(&self, waited: Duration, listened: Duration) -> bool {
         waited >= READ_GRACE
-            || waited >= PIPE_GRACE && self.kind != Kind::Read && self.proc.left_running() != Some(false)
+            || listened >= PIPE_GRACE && self.kind != Kind::Read && self.proc.left_running() != Some(false)
     }
 
     /// Takes what a pipe brought; how the run ends when it ends with that.
@@ -899,7 +924,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use crate::testing::{git, git_ok, init_repo};
+    use crate::testing::{git, git_ok, git_that_leaves, init_repo};
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
@@ -1015,33 +1040,33 @@ mod tests {
 
     #[test]
     fn a_background_child_that_keeps_the_pipes_does_not_hold_the_run() {
-        let Some(git) = git() else { return };
+        let Some(git) = git_that_leaves() else { return };
         let tmp = tempfile::tempdir().unwrap();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // The child inherits both pipes and lives on for a while.
-        alias(&git, &repo, "leave", "echo started; (sleep 5; echo late) & exit 0");
+        alias(&git, &repo, "leave", "echo started; (cd /; sleep 20; echo late) & exit 0");
         let started = Instant::now();
         let invocation = git.invocation(&repo, &["leave"], Kind::Write, &ProcessIdentity::none());
         let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
         assert!(out.success(), "{out:?}");
         assert_eq!(out.text(), "started");
-        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
     }
 
     #[test]
     fn a_background_child_that_goes_on_printing_does_not_hold_the_run_either() {
-        let Some(git) = git() else { return };
+        let Some(git) = git_that_leaves() else { return };
         let tmp = tempfile::tempdir().unwrap();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for (name, noise) in
-            [("slow", "for i in $(seq 1 300); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
+            [("slow", "for i in $(seq 1 1200); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
         {
             alias(&git, &repo, name, &format!("echo started; (cd /; {noise}) & exit 0"));
             let started = Instant::now();
             let invocation = git.invocation(&repo, &[name], Kind::Write, &ProcessIdentity::none());
             let out = git.execute(RunSpec::new(invocation, Kind::Write)).unwrap();
             assert!(out.success() && out.stdout.starts_with(b"started"), "{name}");
-            assert!(started.elapsed() < Duration::from_secs(6), "{name}: {:?}", started.elapsed());
+            assert!(started.elapsed() < Duration::from_secs(10), "{name}: {:?}", started.elapsed());
         }
     }
 
@@ -1211,6 +1236,40 @@ mod tests {
             let (text, took) = run(Duration::from_secs(60), left, Kind::Write);
             assert_eq!(text, "");
             assert!(took < Duration::from_secs(20), "{took:?}");
+        }
+    }
+
+    #[test]
+    fn the_time_of_the_pipes_runs_from_when_both_are_read() {
+        for reading in [0, 1] {
+            let (tx, rx) = sync_channel(QUEUE);
+            let threads = Arc::new(AtomicUsize::new(reading));
+            let mut run = Running {
+                proc: Box::new(Late { after: Duration::ZERO, left: Some(true) }),
+                pipes: Pipes { rx, reading: Arc::clone(&threads) },
+                out_open: true,
+                err_open: true,
+                stderr: Vec::new(),
+                kind: Kind::Write,
+                progress: None,
+                printed: false,
+            };
+            let reader = std::thread::spawn(move || {
+                std::thread::sleep(PIPE_GRACE * 6);
+                threads.store(2, Ordering::SeqCst);
+                for msg in [Msg::Out(b"late".to_vec()), Msg::OutEnd, Msg::ErrEnd] {
+                    let _ = tx.send(msg);
+                }
+            });
+            let mut seen = Vec::new();
+            let end = run.drive(Instant::now(), None, None, None, &mut |chunk| {
+                seen.extend_from_slice(chunk);
+                ControlFlow::Continue(())
+            });
+            assert!(matches!(end, End::Exited(_)));
+            assert_eq!(String::from_utf8_lossy(&seen), "late", "{reading} of the threads read");
+            drop(run);
+            reader.join().unwrap();
         }
     }
 

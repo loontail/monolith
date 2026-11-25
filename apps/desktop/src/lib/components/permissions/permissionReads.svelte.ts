@@ -1,8 +1,7 @@
-// D1 (ADR 0009) for one Permissions view (the panel's Permissions tab, Settings ›
-// Permissions; W3-07): while the user has it open, the window is on screen and the chat's
-// process is ready, it reads the rules once when it opens (`PermissionReads`), and again
-// only on its Refresh click. Nothing else calls `permissions.read`: not a chip, not a
-// hidden chat, not a timer.
+// D1 (ADR 0009) for one Permissions view (Settings › Permissions; W3-07): while the user has
+// it open, the window is on screen and the chat's process is ready, it reads the rules once
+// when it opens (`PermissionReads`), and again only on its Refresh click. Nothing else calls
+// `permissions.read`: not a chip, not a hidden chat, not a timer.
 
 import { PermissionReads } from '$lib/permissions/reads';
 import { permissions, win } from '$lib/stores';

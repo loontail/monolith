@@ -674,4 +674,6 @@ const SCENES = {
   'design:targets': targets,
 };
 
-export default Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));
+export const scenes = Object.fromEntries(
+  Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]),
+);

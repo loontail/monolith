@@ -11,7 +11,7 @@ use std::sync::{Arc, Weak};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_RMENU, VK_SHIFT};
 use windows::core::Interface;
 
 use super::com::{self, flag, text, wide};
@@ -521,6 +521,16 @@ fn pressed(key: u16) -> bool {
     unsafe { GetKeyState(i32::from(key)) < 0 }
 }
 
+/// The chord of a key press in a page, from the keys held down. None while AltGr is: it types a
+/// character, and Windows reports it as the right Alt with Ctrl.
+fn chord_of(key: u32, held: impl Fn(u16) -> bool) -> Option<Chord> {
+    let (ctrl, alt) = (held(VK_CONTROL.0), held(VK_MENU.0));
+    if ctrl && held(VK_RMENU.0) {
+        return None;
+    }
+    Some(Chord { ctrl, shift: held(VK_SHIFT.0), alt, key: u16::try_from(key).ok()? })
+}
+
 /// Crashes, the host's chords, and focus.
 fn processes_and_input(
     ctx: &Ctx,
@@ -558,13 +568,8 @@ fn processes_and_input(
             }
             let mut key = 0u32;
             a.VirtualKey(&mut key)?;
-            let chord = Chord {
-                ctrl: pressed(VK_CONTROL.0),
-                shift: pressed(VK_SHIFT.0),
-                alt: pressed(VK_MENU.0),
-                key: u16::try_from(key).unwrap_or_default(),
-            };
-            if let Some(shared) = c.shared.upgrade()
+            if let Some(chord) = chord_of(key, pressed)
+                && let Some(shared) = c.shared.upgrade()
                 && shared.config.chords.contains(&chord)
             {
                 a.SetHandled(true)?;
@@ -732,5 +737,24 @@ fn answer_local(key: u64, answer: LocalAnswer) {
             tracing::debug!(error = %e, "browser: a local page's request was gone");
         }
         let _ = request.deferral.Complete();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chord_is_the_keys_held_down_and_never_altgr() {
+        let held = |down: &'static [u16]| move |key: u16| down.contains(&key);
+        let chord = |ctrl, shift, alt, key| Some(Chord { ctrl, shift, alt, key });
+        assert_eq!(chord_of(0x4B, held(&[VK_CONTROL.0])), chord(true, false, false, 0x4B));
+        assert_eq!(chord_of(0x42, held(&[VK_CONTROL.0, VK_MENU.0])), chord(true, false, true, 0x42));
+        assert_eq!(chord_of(0x47, held(&[VK_CONTROL.0, VK_SHIFT.0])), chord(true, true, false, 0x47));
+        // The right Alt alone is an Alt (Alt+Left goes back).
+        assert_eq!(chord_of(0x25, held(&[VK_MENU.0, VK_RMENU.0])), chord(false, false, true, 0x25));
+        // AltGr: Windows holds Ctrl with it. It types.
+        assert_eq!(chord_of(0x42, held(&[VK_CONTROL.0, VK_MENU.0, VK_RMENU.0])), None);
+        assert_eq!(chord_of(0x1_0041, held(&[VK_CONTROL.0])), None);
     }
 }

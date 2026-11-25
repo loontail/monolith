@@ -11,7 +11,7 @@
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import type { NotebookPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { targetId } from '$lib/layout/tabs';
+  import { targetId } from '$lib/layout/strip';
   import { FrameDocument } from '$lib/viewers/document.svelte';
   import { viewerStatus } from '$lib/viewers/files';
   import { appTheme } from '$lib/viewers/frames.svelte';
