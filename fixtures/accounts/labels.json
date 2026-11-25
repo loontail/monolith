@@ -1,0 +1,10 @@
+{
+  "kept": [
+    { "from": "Claude Work", "to": "Claude Work" },
+    { "from": "  Claude Personal \t", "to": "Claude Personal" },
+    { "from": "a", "to": "a" },
+    { "from": "\u00c5ngstr\u00f6m", "to": "\u00c5ngstr\u00f6m" },
+    { "from": "R&D / <client> \"A\"", "to": "R&D / <client> \"A\"" }
+  ],
+  "refused": ["", "   ", "\t\n", "Claude\nWork", "Claude\u0007Work", "Claude\u202eWork", "Claude\u200bWork", "x\ufeffx"]
+}

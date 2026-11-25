@@ -121,6 +121,39 @@ pub struct Store {
     conn: std::sync::Mutex<rusqlite::Connection>,
 }
 
+fn write_setting(conn: &Connection, key: &str, value: &serde_json::Value) -> Result<()> {
+    if key.is_empty() {
+        return Err(StoreError::Invalid("empty setting key".to_string()));
+    }
+    let text = serde_json::to_string(value)?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, text],
+    )?;
+    Ok(())
+}
+
+fn write_profile(conn: &Connection, profile: &Profile) -> Result<()> {
+    if !profile.id.is_valid() {
+        return Err(StoreError::Invalid(format!("profile id {:?}", profile.id.as_str())));
+    }
+    let data = serde_json::to_string(profile)?;
+    conn.execute(
+        "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, label = excluded.label,
+             color = excluded.color, created_at = excluded.created_at, data = excluded.data",
+        params![
+            profile.id.as_str(),
+            profile.provider_id.as_str(),
+            profile.label,
+            profile.color,
+            profile.created_at.0,
+            data
+        ],
+    )?;
+    Ok(())
+}
+
 impl Store {
     /// Opens (or creates) this build's database in `dir`, the data root's `db` folder. The
     /// file's name carries the layout of the tables, so a file of another layout (an earlier
@@ -189,15 +222,7 @@ impl Store {
         Ok(text.map(|t| serde_json::from_str(&t)).transpose()?)
     }
     pub fn setting_set(&self, key: &str, value: &serde_json::Value) -> Result<()> {
-        if key.is_empty() {
-            return Err(StoreError::Invalid("empty setting key".to_string()));
-        }
-        let text = serde_json::to_string(value)?;
-        self.lock().execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![key, text],
-        )?;
-        Ok(())
+        write_setting(&self.lock(), key, value)
     }
     /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
     pub fn setting_delete(&self, key: &str) -> Result<()> {
@@ -208,24 +233,17 @@ impl Store {
     // Profiles
     /// Inserts or replaces a profile. Ids must pass [`ProfileId::is_valid`] (they name folders).
     pub fn upsert_profile(&self, profile: &Profile) -> Result<()> {
-        if !profile.id.is_valid() {
-            return Err(StoreError::Invalid(format!("profile id {:?}", profile.id.as_str())));
-        }
-        let data = serde_json::to_string(profile)?;
-        self.lock().execute(
-            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, label = excluded.label,
-                 color = excluded.color, created_at = excluded.created_at, data = excluded.data",
-            params![
-                profile.id.as_str(),
-                profile.provider_id.as_str(),
-                profile.label,
-                profile.color,
-                profile.created_at.0,
-                data
-            ],
-        )?;
-        Ok(())
+        write_profile(&self.lock(), profile)
+    }
+    /// Inserts a new profile together with its settings, or nothing.
+    pub fn insert_profile(&self, profile: &Profile, settings: &[(String, serde_json::Value)]) -> Result<()> {
+        self.write(|conn| {
+            write_profile(conn, profile)?;
+            for (key, value) in settings {
+                write_setting(conn, key, value)?;
+            }
+            Ok(())
+        })
     }
     pub fn get_profile(&self, id: &ProfileId) -> Result<Option<Profile>> {
         let conn = self.lock();
