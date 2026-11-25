@@ -280,7 +280,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_place",
     "browser_focus",
     "browser_set_chords",
+    "browser_set_theme",
+    "browser_check",
     "browser_answer",
+    "browser_find",
+    "browser_zoom",
     "browser_capture",
     "browser_suspend",
     "browser_dev_tools",
@@ -297,4 +301,5 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_sites",
     "browser_site_forget",
     "browser_clear_data",
+    "browser_local_servers",
 ];

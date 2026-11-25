@@ -7,7 +7,8 @@
   import { onMount, untrack } from 'svelte';
   import { Tooltip } from '$lib/components/ui';
   import { anyWorking } from '$lib/attention/model';
-  import { paneKey } from '$lib/browser/model';
+  import { colorScheme, paneKey } from '$lib/browser/model';
+  import { browserPort } from '$lib/browser/port';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
   import {
@@ -104,6 +105,11 @@
       anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
       files.unsafe,
     );
+  });
+
+  // Pages in the browser pane are asked for the app's colours.
+  $effect(() => {
+    if (settings.loaded) void browserPort().setTheme(colorScheme(settings.theme));
   });
 
   // The look the user chose, once it is known: until then the page keeps what it started with.

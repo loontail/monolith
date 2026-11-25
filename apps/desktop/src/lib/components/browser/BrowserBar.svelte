@@ -32,6 +32,7 @@
   import { cn } from '$lib/utils';
   import { copyText } from '$lib/workspace/external';
   import IconButton from '../IconButton.svelte';
+  import Shortcut from '../Shortcut.svelte';
   import IdentityChip from './IdentityChip.svelte';
   import LocalWebChip from './LocalWebChip.svelte';
 
@@ -78,6 +79,13 @@
     focused = false;
     input?.blur();
     void browser.go(page.id, typed);
+  }
+
+  /** The Find strip has the focus when it opened from the menu. */
+  function keepFocus(event: Event): void {
+    if (!page.find) return;
+    event.preventDefault();
+    document.querySelector<HTMLInputElement>('[data-browser-find-text]')?.focus();
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -243,8 +251,14 @@
         </button>
       {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="w-56">
+    <DropdownMenu.Content align="end" class="w-56" onCloseAutoFocus={keepFocus}>
       <DropdownMenu.Item onSelect={() => browser.newTab()}>{t('browser.newTabAction')}</DropdownMenu.Item>
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item disabled={!browser.shows(page)} onSelect={() => browser.openFind(page.id)}>
+        {t('browser.find.title')}<DropdownMenu.Shortcut>
+          <Shortcut keys={['Ctrl', 'F']} />
+        </DropdownMenu.Shortcut>
+      </DropdownMenu.Item>
       {#if !local && hostOf(url)}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => void copyText(url)}>{t('browser.bar.copy')}</DropdownMenu.Item>

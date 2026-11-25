@@ -1,7 +1,7 @@
 // The app's store instances, wired to the real bindings and the session runtime.
 
 import { needsYouChats, nextNeedsYou, waitingCard } from '$lib/attention/inbox';
-import { errorKey } from '$lib/browser/model';
+import { errorKey, paneKey, staysInPage } from '$lib/browser/model';
 import { PaneController } from '$lib/browser/pane.svelte';
 import { browserPort } from '$lib/browser/port';
 import { BrowserStore } from '$lib/browser/store.svelte';
@@ -134,17 +134,16 @@ export const browser = new BrowserStore({
   rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
   askLink: (url) => void links.request(url),
   notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
-  project: () => layout.key || null,
+  project: () => layout.projectId,
   key: (init) => {
     // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
-    // page's own ones (reload, back, forward, tools) leave the focus in it.
-    const page = init.altKey === true || ['F5', 'F12', 'KeyR'].includes(init.code ?? '');
+    // page's own ones (reload, back, forward, tools, find's next, zoom) leave the focus in it.
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
     const press = () => {
-      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
       browser.pageKeys.add(event);
       window.dispatchEvent(event);
     };
-    if (page && !init.ctrlKey) press();
+    if (staysInPage(paneKey(event))) press();
     else void browserPort().focus(null).finally(press);
   },
   focusLeft: (_id, forward) => {

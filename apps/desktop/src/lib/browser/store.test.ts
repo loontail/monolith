@@ -12,7 +12,7 @@ import {
   type BrowserResult,
   type BrowserSettings,
 } from './port';
-import { BrowserStore, SUSPEND_AFTER, type Page } from './store.svelte';
+import { BrowserStore, FIND_AFTER, SUSPEND_AFTER, type Page } from './store.svelte';
 
 const work: Identity = { kind: 'profile', id: 'work' };
 const home: Identity = { kind: 'profile', id: 'home' };
@@ -38,6 +38,9 @@ function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
     canGoForward: false,
     error: null,
     crashed: false,
+    zoom: 100,
+    ready: true,
+    document: 1,
     ...more,
   };
 }
@@ -70,7 +73,7 @@ function engine(over: Partial<BrowserPort> = {}) {
   const closed = new Set<number>();
   /** As the real one: a tab opens blank, loads, and is at its address when the site has answered. */
   const arrives = (at: TabInfo): TabInfo => {
-    const blank = { ...at, url: 'about:blank', title: '' };
+    const blank = { ...at, url: 'about:blank', title: '', ready: false, document: 0 };
     const states = [{ ...blank, loading: true }, { ...at, loading: true }, at];
     void turns(12).then(() => {
       for (const tab of states) if (!closed.has(at.id)) emit([{ kind: 'tab', tab }]);
@@ -128,6 +131,11 @@ function engine(over: Partial<BrowserPort> = {}) {
     history: async (tab, action) => (log(`${action} ${tab}`), ok(null)),
     answer: async (tab, prompt, answer) => (log(`answer ${tab} ${prompt} ${answer.kind}`), ok(null)),
     suspend: async (tab, on) => (log(`suspend ${tab} ${on}`), ok(null)),
+    find: async (tab, request) => {
+      log(`find ${tab} ${request.kind}${request.kind === 'start' ? ` ${request.text}` : ''}`);
+      return ok(null);
+    },
+    zoom: async (tab, percent) => (log(`zoom ${tab} ${percent}`), ok(percent)),
     localWeb: async (tab, hosts) => {
       log(`web ${tab} ${hosts.join(',')}`);
       const identity: Identity = hosts.length ? { kind: 'localWeb', id: 1 } : { kind: 'localPages' };
@@ -214,6 +222,11 @@ const CAPABILITIES = {
   devTools: true,
   smartScreen: true,
   runtimeServices: true,
+  find: true,
+  zoom: true,
+  cutouts: true,
+  contextMenu: true,
+  localServers: true,
   trustedInput: false,
   axTree: false,
   networkLog: false,
@@ -1721,6 +1734,246 @@ describe('hidden tabs', () => {
     await tick();
     e.emit({ kind: 'accelerator', tab: 1, chord: { ctrl: true, shift: false, alt: false, key: 0x4b } });
     expect(keys).toEqual([{ ctrlKey: true, shiftKey: false, altKey: false, code: 'KeyK', key: 'k' }]);
+  });
+});
+
+describe('find in page', () => {
+  async function opened() {
+    const e = engine();
+    const a = make();
+    const id = a.store.newTab('a.example');
+    await tick();
+    e.calls.length = 0;
+    const page = a.store.page(id) as Page;
+    return { ...a, e, id, page };
+  }
+
+  it('looks for what is typed, a moment after the last key', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    expect(page.find).toEqual({ text: '', active: 0, count: 0 });
+    for (const text of ['n', 'ne', 'nee']) {
+      store.find(id, text);
+      vi.advanceTimersByTime(FIND_AFTER - 1);
+    }
+    expect(e.calls).toEqual([]);
+    // Nothing is known of it yet, not even that there is nothing.
+    expect(page.find).toEqual({ text: 'nee', active: 0, count: null });
+    vi.advanceTimersByTime(1);
+    expect(e.calls).toEqual(['find 1 start nee']);
+    e.emit({ kind: 'find', tab: 1, text: 'nee', active: 1, count: 12 });
+    expect(page.find).toEqual({ text: 'nee', active: 1, count: 12 });
+    store.findStep(id, 1);
+    store.findStep(id, -1);
+    expect(e.calls.slice(1)).toEqual(['find 1 next', 'find 1 previous']);
+    // Enter before the moment is over: at once, and once.
+    store.find(id, 'need');
+    expect(page.find).toEqual({ text: 'need', active: 0, count: null });
+    store.findStep(id, 1);
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect(e.calls.slice(3)).toEqual(['find 1 start need']);
+    // Nothing typed: nothing is marked, and nothing is to be found.
+    store.find(id, '');
+    expect(page.find).toEqual({ text: '', active: 0, count: 0 });
+    vi.advanceTimersByTime(FIND_AFTER);
+    store.findStep(id, 1);
+    expect(e.calls.slice(4)).toEqual(['find 1 stop']);
+  });
+
+  it('takes what is found only for the text it was looked for', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    store.find(id, 'need');
+    vi.advanceTimersByTime(FIND_AFTER);
+    store.find(id, 'needl');
+    // Late, and of the text before: the next one is not known yet.
+    e.emit({ kind: 'find', tab: 1, text: 'need', active: 1, count: 14 });
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    vi.advanceTimersByTime(FIND_AFTER);
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 1, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // An ended search names no text.
+    e.emit({ kind: 'find', tab: 1, text: '', active: 0, count: 0 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // Opened again, it waits for the engine too.
+    store.closeFind(id);
+    store.openFind(id);
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 3, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 3, count: 12 });
+    expect(e.calls).toEqual(['find 1 start need', 'find 1 start needl', 'find 1 stop', 'find 1 start needl']);
+  });
+
+  it('opens with what was looked for last, and closes without a trace', async () => {
+    const { store, e, id, page } = await opened();
+    store.findStep(id, 1);
+    expect(page.find?.text).toBe('');
+    store.find(id, 'needle');
+    store.closeFind(id);
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect([page.find, e.calls]).toEqual([null, ['find 1 stop']]);
+    // What comes late is of no strip.
+    e.emit({ kind: 'find', tab: 1, text: 'needle', active: 1, count: 3 });
+    expect(page.find).toBeNull();
+    store.closeFind(id);
+    store.openFind(id);
+    store.openFind(id);
+    expect([page.find?.text, e.calls.slice(1)]).toEqual(['needle', ['find 1 start needle']]);
+  });
+
+  it('ends with its document, not within one', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    store.find(id, 'needle');
+    vi.advanceTimersByTime(FIND_AFTER);
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
+    // A page that is asked for and does not answer yet, and one that became a download.
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', loading: true }) });
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part' }) });
+    expect(page.find?.text).toBe('needle');
+    // Reloaded, or another page: as it ends up (what was between may be joined).
+    e.emit({ kind: 'tab', tab: info(1, { url: 'https://a.example/#part', document: 2 }) });
+    expect(page.find).toBeNull();
+    // And with its tab.
+    e.emit({ kind: 'tab', tab: info(1, { document: 3 }) });
+    store.openFind(id);
+    store.find(id, 'more');
+    e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    expect(page.find).toBeNull();
+    const calls = e.calls.length;
+    vi.advanceTimersByTime(FIND_AFTER * 2);
+    expect(e.calls).toHaveLength(calls);
+  });
+
+  it('is nothing for a page that is not there', async () => {
+    const e = engine();
+    const { store } = make();
+    const blank = store.newTab();
+    await tick();
+    store.openFind(blank);
+    store.find(blank, 'x');
+    store.findStep(blank, 1);
+    expect(store.page(blank)?.find).toBeNull();
+    const id = store.newTab('a.example');
+    await turns(4);
+    store.openFind(id);
+    expect(store.page(id)?.find, 'nothing has arrived').toBeNull();
+    await tick();
+    for (const more of [{ error: 'notFound' as const }, { crashed: true }]) {
+      e.emit({ kind: 'tab', tab: info(1, more) });
+      store.openFind(id);
+      expect(store.page(id)?.find).toBeNull();
+    }
+    expect(e.calls.filter((c) => c.startsWith('find'))).toEqual([]);
+  });
+
+  it('says so when the engine cannot', async () => {
+    const refused = { kind: 'unavailable' as const, code: 'browserUnsupported', message: 'x' };
+    engine({ find: async () => ({ status: 'error', error: refused }) });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    store.openFind(id);
+    store.find(id, 'x');
+    vi.advanceTimersByTime(FIND_AFTER);
+    await tick();
+    expect(store.page(id)).toMatchObject({ find: null, note: { code: 'browserUnsupported' } });
+  });
+});
+
+describe('zoom', () => {
+  it('goes up and down the steps, one call at a time, the last one counts', async () => {
+    const answers: ((value: BrowserResult<number>) => void)[] = [];
+    const asked: number[] = [];
+    const e = engine({
+      zoom: (_tab, percent) => {
+        asked.push(percent);
+        return new Promise((done) => answers.push(done));
+      },
+    });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    expect(page.zoom).toBe(100);
+    for (let i = 0; i < 3; i++) void store.zoom(id, 'in');
+    expect([page.zoom, asked]).toEqual([150, [110]]);
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    expect([page.zoom, asked]).toEqual([150, [110, 150]]);
+    answers.shift()?.({ status: 'ok', data: 150 });
+    await tick();
+    expect([page.zoom, page.zooming, page.info?.zoom, asked]).toEqual([150, null, 150, [110, 150]]);
+    // The wheel in the page leaves a size between two steps.
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 121 }) });
+    void store.zoom(id, 'out');
+    expect([page.zoom, asked.at(-1)]).toEqual([110, 110]);
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    void store.zoom(id, 'reset');
+    expect(asked.at(-1)).toBe(100);
+    // It is refused: the page is as it was, and that is said.
+    const error = { kind: 'unavailable' as const, code: 'browserTimeout', message: 'x' };
+    answers.shift()?.({ status: 'error', error });
+    await tick();
+    expect(page).toMatchObject({ zoom: 110, zooming: null, note: { code: 'browserTimeout' } });
+  });
+
+  it('asks for nothing at the ends, and not for a page that is not there', async () => {
+    const e = engine();
+    const { store } = make();
+    const blank = store.newTab();
+    const id = store.newTab('a.example');
+    await tick();
+    e.calls.length = 0;
+    await store.zoom(blank, 'in');
+    await store.zoom(id, 'reset');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 500 }) });
+    await store.zoom(id, 'in');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25 }) });
+    await store.zoom(id, 'out');
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25, error: 'timeout' }) });
+    await store.zoom(id, 'in');
+    expect(e.calls).toEqual([]);
+    e.emit({ kind: 'tab', tab: info(1, { zoom: 25 }) });
+    await store.zoom(id, 'in');
+    expect(e.calls).toEqual(['zoom 1 33']);
+  });
+
+  it('ends with its tab', async () => {
+    const answers: ((value: BrowserResult<number>) => void)[] = [];
+    const e = engine({ zoom: () => new Promise((done) => answers.push(done)) });
+    const { store } = make();
+    const id = store.newTab('a.example');
+    await tick();
+    const page = store.page(id) as Page;
+    void store.zoom(id, 'in');
+    e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    answers.shift()?.({ status: 'ok', data: 110 });
+    await tick();
+    expect([page.zoom, page.info, page.note, answers]).toEqual([100, null, null, []]);
+  });
+});
+
+describe('the keyboard focus of a page', () => {
+  it('is known while a page has it', async () => {
+    const e = engine();
+    const { store } = make();
+    store.newTab('a.example');
+    store.newTab('b.example');
+    await tick();
+    expect(store.focusedTab).toBeNull();
+    e.emit({ kind: 'focused', tab: 1 });
+    expect(store.focusedTab).toBe(1);
+    // From one page to the other, whichever is said first.
+    e.emit({ kind: 'focused', tab: 2 }, { kind: 'blurred', tab: 1 });
+    expect(store.focusedTab).toBe(2);
+    e.emit({ kind: 'blurred', tab: 2 });
+    expect(store.focusedTab).toBeNull();
+    // A page that goes has none.
+    e.emit({ kind: 'focused', tab: 2 });
+    e.emit({ kind: 'closed', tab: 2, reason: 'page' });
+    expect(store.focusedTab).toBeNull();
   });
 });
 

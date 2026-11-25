@@ -465,7 +465,7 @@ All radio-like controls use bits-ui roving focus (arrows, Home, End). Choosing a
 | Component | Props | Looks |
 |---|---|---|
 | `Field` | `label`, `error?`, `hint?`, `for?`, children | stacked form: label base, gap 6, error 12.5 `error` with `role="alert"` |
-| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
+| `Input` | `value` (bindable), `size?: 'md' \| 'sm' \| 'xs'`, `mono?`, `bare?` (without a box: a strip that is the field), `invalid?`, `readonly?`, `leading?`, `trailing?` + input attributes | 32 (30; `xs` 26, radius 6, padding 0 8, `text-row`: find bar, name box), padding 0 11, gap 9, radius 8, 1 px `line-strong`, `card` (`ground` inside popovers), placeholder `faint`; focus border `fg`; invalid border `error`; `autocomplete="off" spellcheck="false"` by default |
 | `SearchField` | `value` (bindable), `placeholder`, `size?: 'md' \| 'pop'` (30 / 34), `toggles?: Snippet`, `onclear?`, `onkeydown?` | `Input` with `search` 14; a clear button (`xs`) when not empty; `FieldToggle { label; pressed; text }` 24 x 22, radius 6, mono 12.5, `muted`, on `selected` + `fg` (Aa, ab, .*) |
 | `Textarea` | `value` (bindable), `rows?`, `bare?`, `maxHeight?`, `ref` | 1 px `line-strong`, radius 8, padding 11 13, min 84, `ground` in dialogs; `bare`: no border or ground (commit message, composer); grows with its content |
 | `FilePick` | `accept`, `multiple`, `onpick(files)`, children (trigger) | hidden file input |
@@ -636,7 +636,7 @@ interface SelectProps<V> { $value: V | null; label: string; items?: Choice<V>[];
 interface SliderProps { $value: number; min: number; max: number; step?: number; label: string; format?: (n: number) => string }
 
 interface FieldProps { label: string; error?: string | null; hint?: string; children: Snippet<[{ id: string; describedby?: string; invalid: boolean }]> }
-interface InputProps extends Omit<HTMLInputAttributes, 'size'> { $value: string; size?: 'md' | 'sm' | 'xs'; mono?: boolean; invalid?: boolean; leading?: Snippet; trailing?: Snippet; $ref?: HTMLInputElement }
+interface InputProps extends Omit<HTMLInputAttributes, 'size'> { $value: string; size?: 'md' | 'sm' | 'xs'; mono?: boolean; bare?: boolean; invalid?: boolean; leading?: Snippet; trailing?: Snippet; $ref?: HTMLInputElement }
 interface SearchFieldProps { $value: string; placeholder: string; size?: 'md' | 'pop'; toggles?: Snippet; busy?: boolean; onclear?: () => void; onkeydown?: KeyboardEventHandler; $ref?: HTMLInputElement }
 interface TextareaProps extends HTMLTextareaAttributes { $value: string; bare?: boolean; maxHeight?: number; invalid?: boolean; $ref?: HTMLTextAreaElement }
 interface FilePickProps { accept?: string; multiple?: boolean; onpick: (files: File[]) => void; children: Snippet<[{ open: () => void }]> }
