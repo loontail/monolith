@@ -1,5 +1,5 @@
 {
-  "max": 231,
+  "max": 230,
   "files": [
     "src/lib/components/AccountMenu.svelte",
     "src/lib/components/ChatRow.svelte",
@@ -176,7 +176,6 @@
     "src/lib/components/sidebar/WorkingCount.svelte",
     "src/lib/components/statusbar/AccountDetails.svelte",
     "src/lib/components/statusbar/AccountsItem.svelte",
-    "src/lib/components/statusbar/CliItem.svelte",
     "src/lib/components/statusbar/RunningItem.svelte",
     "src/lib/components/statusbar/StatusButton.svelte",
     "src/lib/components/terminal/FindBar.svelte",
