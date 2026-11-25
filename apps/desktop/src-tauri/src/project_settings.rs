@@ -208,8 +208,10 @@ async fn relocate(rt: &Arc<Runtime>, id: &ProjectId, raw: &str) -> Result<Projec
     blocking(move || {
         // What is in the new folder was never looked at.
         crate::trust::forget(&rt, &project.id)?;
-        project.path = folder;
+        let old = std::mem::replace(&mut project.path, folder);
         rt.store.upsert_project(&project)?;
+        // The repositories Git profiles saw only in the old folder are nobody's now.
+        rt.git_identities.forget_seen(&old);
         tracing::info!(project = %project.id, "project located");
         Ok(project)
     })
@@ -258,11 +260,11 @@ async fn remove(
             monolith_store::StoreError::InUse { .. } => CommandError::refused("hasChats", "this project has chats"),
             e => e.into(),
         })?;
-        rt.git_identities.forget_seen(&folder);
         let own = format!(".{id}");
         for key in rt.store.setting_keys("project.")?.into_iter().filter(|key| key.ends_with(&own)) {
             rt.store.setting_delete(&key)?;
         }
+        rt.git_identities.forget_seen(&folder);
         tracing::info!(project = %id, chats = found.len(), "project removed");
         Ok(())
     })
@@ -379,8 +381,10 @@ mod tests {
     use crate::sessions::options::{ChatOptions, save_options};
     use crate::trust::TrustState;
     use monolith_core::{
-        Paths, Profile, ProfileId, ProviderId, SessionStatus, Timestamp, VendorSessionRef, Worktree, WorktreeId,
+        AssignmentSource, AssignmentState, GitAssignment, Paths, Profile, ProfileId, ProviderId, SessionStatus,
+        Timestamp, VendorSessionRef, Worktree, WorktreeId, Written,
     };
+    use monolith_store::{GitRepoRow, path_key};
 
     struct World {
         tmp: tempfile::TempDir,
@@ -460,6 +464,33 @@ mod tests {
 
         fn state(&self) -> TrustState {
             read(&self.rt, &self.id).unwrap().trust.unwrap().state
+        }
+
+        /// A repository Git profiles saw (never chose) in `top`.
+        fn seen(&self, top: &Path) {
+            let common_dir = top.join(".git");
+            let data = GitAssignment {
+                common_dir: common_dir.clone(),
+                top_level: top.to_path_buf(),
+                source: AssignmentSource::Commit,
+                written: Written::default(),
+                next: None,
+                problem: None,
+            };
+            let row = GitRepoRow {
+                key: path_key(&common_dir),
+                profile_id: None,
+                state: AssignmentState::Seen,
+                updated_at: Timestamp(1),
+                data,
+            };
+            self.rt.db().unwrap().upsert_git_repo(&row).unwrap();
+        }
+
+        /// Where the repositories Git profiles knows are.
+        fn repos(&self) -> Vec<PathBuf> {
+            let rows = self.rt.db().unwrap().git_repo_rows().unwrap();
+            rows.into_iter().map(|r| r.data.top_level).collect()
         }
     }
 
@@ -606,6 +637,7 @@ mod tests {
         let chat = w.chat("s1", "p1");
         w.trust();
         let old = project_of(&w.rt, &w.id).unwrap().path;
+        w.seen(&old);
         let moved = w.tmp.path().join("moved");
         std::fs::rename(&old, &moved).unwrap();
         let seen = read(&w.rt, &w.id).unwrap();
@@ -626,6 +658,7 @@ mod tests {
         assert_eq!(located.name, "app", "its name is the user's");
         assert_eq!(chats(&w.rt, &w.id).unwrap().iter().map(|c| &c.id).collect::<Vec<_>>(), [&chat.id]);
         assert_eq!(w.state(), TrustState::Untrusted);
+        assert!(w.repos().is_empty(), "what Git profiles saw in the old folder is nobody's");
     }
 
     #[tokio::test]
@@ -637,9 +670,11 @@ mod tests {
         std::fs::write(path.join("kept.txt"), "x").unwrap();
         let other = folder(w.tmp.path().join("other"));
         w.rt.store
-            .upsert_project(&Project { id: ProjectId::new("xp1"), name: "o".into(), path: other, repo: None })
+            .upsert_project(&Project { id: ProjectId::new("xp1"), name: "o".into(), path: other.clone(), repo: None })
             .unwrap();
         let theirs = w.chat("s3", "xp1");
+        w.seen(&path.join("lib"));
+        w.seen(&other);
         w.trust();
         w.add(&folder(w.tmp.path().join("docs"))).unwrap();
         save_options(&w.rt, &a.id, &ChatOptions::default());
@@ -658,6 +693,7 @@ mod tests {
         assert_eq!(w.rt.store.setting_keys("project.").unwrap(), ["project.trust.xp1", "project.worktree.xp1"]);
         assert!(w.rt.db().unwrap().get_session(&theirs.id).unwrap().is_some());
         assert!(path.join("kept.txt").is_file(), "the folder and its files stay");
+        assert_eq!(w.repos(), [other], "Git profiles forget only what they saw in the project's folder");
         // Once more: there is no such project.
         assert!(remove(&w.rt, &w.lsp, &w.id, true).await.is_err());
         // Without chats nothing has to be said.

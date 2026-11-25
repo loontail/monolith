@@ -35,6 +35,24 @@ Date: 2026-11-25. Branch `task/as-4` on `main` (b79d66a9) with `task/as-1` (ce9e
 8. The WSL distribution name is read from the registry (`platform::wsl_distribution`); a gone shell says "Not found" without a tone (the Select has none).
 9. Merge with main: `git.pull`/`git.backgroundFetch` existed in AS-1 and in GT-1a; one definition kept, GT-1a's test kept.
 
+## After its dependencies landed
+
+`main` e4866d66 merged (AS-1 as it landed, DS-3, BP-1, GP-1, BR-2). Conflicts and what came of them:
+
+- `settings.rs`: AS-1 declares every key once (`setting_keys!`); `editor.autosave` and `editor.formatOnSave` went into it, `editor.languages` with its check stays gone.
+- `projects.rs`: `main`'s `project_remove` (with GP-1's `forget_seen`) gave way to this package's in `project_settings.rs`, which now forgets the repositories Git profiles only saw in the project's folder too; Locate does the same for the old folder. Both are tested (`a_project_goes_with_its_chats_only_when_asked_for`, `a_located_project_keeps_its_chats_and_loses_its_trust`; each fails without the call).
+- `RowState.svelte`: AS-1's busy "Try again" (the button stays while it reads again) with this package's empty reason as a failure.
+- `portability.md`: GP-1's Git row, this package's Shells row. `bindings.ts` regenerated.
+
+BP-1's `browser.projectProfile.<id>` goes with the store's `delete_project`, so removal needs nothing more. Nothing of this package waited for them; GP-4's two cards and its "Browser profile" row (R27) still fill `PROJECT_CARDS`, and the L16 card stays for FE-4.
+
+| What (after the merge) | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop --lib`; `-p monolith-lsp-manager -p monolith-store -p monolith-adapter-claude`; `runtime-tests --test structured_cards` | 492 (1 ignored); 438; 11 |
+| `pnpm -C apps/desktop test`; `node --test scripts/*.test.mjs` | 2112 vitest tests and 92 of the viewers; 79 |
+| the 64 `settings-project-*`, `settings-editor-*`, `ref(-light):sproj`, `ref(-light):sedit` scenes over Vite, looked at | 64 of 64; the `ref:` four as the pictures but for GP-4's cards |
+
 ## Not verified
 
 - gopls installed for real and Go diagnostics: no Go on this PC; a stand-in `go` covers the job in the tests.
