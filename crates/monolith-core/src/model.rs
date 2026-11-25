@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::capabilities::TransportKind;
 use crate::ids::{ItemId, ProfileId, ProjectId, ProviderId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
 
 /// One signed-in vendor identity with its own config folder (brief 5.1).
@@ -23,7 +22,6 @@ pub struct Profile {
     /// Non-secret variables the user added for this profile (Appendix B.3).
     pub env_allowlist: Vec<(String, String)>,
     pub identity_pin: Option<IdentityPin>,
-    pub policy_flags: PolicyFlags,
     pub created_at: Timestamp,
 }
 
@@ -40,32 +38,12 @@ pub struct IdentityPin {
     pub pinned_at: Timestamp,
 }
 
-/// Effects of managed policy on a profile (brief A.10); features are off when set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct PolicyFlags {
-    /// Managed keys that limit Monolith features, by name only.
-    pub managed_keys: Vec<String>,
-    pub no_sideload_flags: bool,
-    pub no_mods: bool,
-    pub no_http_hooks: bool,
-    pub terminal_only: bool,
-    pub no_otel: bool,
-    pub no_bypass: bool,
-    pub no_agent_view: bool,
-    /// Retention imposed by the organization, in days.
-    pub retention_days: Option<u32>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: ProjectId,
-    /// The name shown in the UI. New projects start with the folder name; an empty name
-    /// (rows written before names existed) shows the folder name.
-    #[serde(default)]
+    /// The name shown in the UI (never empty). New projects start with the folder name.
     pub name: String,
     pub path: PathBuf,
     pub repo: Option<RepoInfo>,
@@ -95,27 +73,18 @@ pub struct Worktree {
     /// The branch (or commit) the user picked to start from.
     pub base: String,
     /// The commit `base` named at creation: commits past the base count from it.
-    #[serde(default)]
     pub base_commit: Option<String>,
     /// The checkout the project lives in (its git top level). Chats in the worktree may
     /// not edit it (deny rules, BG-57).
     pub main_checkout: PathBuf,
     /// The project folder relative to `main_checkout` (empty at the top level): chats run
     /// in the same place inside the worktree ([`Worktree::chat_dir`]).
-    #[serde(default)]
     pub subdir: String,
     /// The worktree's own port range, passed to its chats as `PORT` (BG-55).
-    #[serde(default)]
     pub ports: Option<PortRange>,
-    #[serde(default = "epoch")]
     pub created_at: Timestamp,
     /// When "Remove worktree…" removed the folder; its chats stay readable.
-    #[serde(default)]
     pub removed_at: Option<Timestamp>,
-}
-
-fn epoch() -> Timestamp {
-    Timestamp(0)
 }
 
 impl Worktree {
@@ -160,7 +129,6 @@ pub enum BlockKind {
     Permission,
     Question,
     Auth,
-    Dialog,
     Other,
 }
 
@@ -168,12 +136,12 @@ pub enum BlockKind {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", tag = "state", content = "kind")]
 pub enum SessionStatus {
-    /// Process started; the vendor has not confirmed the session yet (pre-SessionStart).
+    /// Process started; the vendor has not confirmed the session yet.
     Starting,
-    /// At the prompt.
+    /// No turn runs.
     Idle,
     Working,
-    /// Waiting on the user (dialog, approval, question).
+    /// Waiting on the user (approval, question).
     Blocked(BlockKind),
     /// Running in the vendor's background supervisor.
     Background,
@@ -181,8 +149,8 @@ pub enum SessionStatus {
     Failed,
 }
 
-/// One vendor conversation hosted by a Monolith session; the TUI can switch
-/// conversations inside one process (brief A.9).
+/// One vendor conversation of a Monolith session; a chat can move on to another one
+/// (brief A.9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -201,7 +169,6 @@ pub struct Session {
     pub profile_id: ProfileId,
     pub project_id: ProjectId,
     pub worktree_id: Option<WorktreeId>,
-    pub transport: TransportKind,
     pub vendor_sessions: Vec<VendorSessionRef>,
     pub title: String,
     pub status: SessionStatus,
@@ -210,14 +177,12 @@ pub struct Session {
     pub archived: bool,
     /// The fingerprint of the profile's identity pin when the chat first launched (method,
     /// organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
-    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
-    /// chats stored before it existed, until their profile's stored pin fills it in.
-    #[serde(default)]
+    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` when
+    /// the profile had no pin.
     pub started_identity: Option<String>,
     /// Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
-    /// into another account). `None` for every other chat and for rows stored before it
-    /// existed. `parent_session_id` names the same parent.
-    #[serde(default)]
+    /// into another account). `None` for every other chat. `parent_session_id` names the
+    /// same parent.
     pub fork: Option<ForkOrigin>,
 }
 
@@ -322,7 +287,6 @@ mod tests {
             profile_id: ProfileId::new("ab12cd34"),
             project_id: ProjectId::new("p1"),
             worktree_id: None,
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: "a".into(),
                 transcript_path: None,
@@ -543,27 +507,6 @@ pub struct Usage {
     pub context_used_pct: Option<f64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub enum RateWindow {
-    FiveHour,
-    SevenDay,
-    Other,
-}
-
-/// Account-level plan usage, stored per profile; the latest value wins (brief 8.6).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct RateLimit {
-    pub profile_id: ProfileId,
-    pub window: RateWindow,
-    pub used_pct: f64,
-    pub resets_at: Option<Timestamp>,
-    pub observed_at: Timestamp,
-}
-
 /// The result of the vendor CLI's own status command (never read from credential files).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -596,17 +539,4 @@ pub struct Installation {
     /// The install Monolith launches: the first one at or above the gate.
     pub selected: Option<PathBuf>,
     pub gate: String,
-}
-
-/// A resumable vendor conversation found in a profile (history, sidebar import).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
-pub struct SessionSummary {
-    pub vendor_session_id: String,
-    pub profile_id: ProfileId,
-    pub cwd: Option<PathBuf>,
-    pub title: Option<String>,
-    pub transcript_path: Option<PathBuf>,
-    pub updated_at: Option<Timestamp>,
 }

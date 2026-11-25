@@ -498,10 +498,6 @@ async fn login_console(
                 let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
                 tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
             }
-            monolith_pty::PtyEvent::Title(_)
-            | monolith_pty::PtyEvent::Bell
-            | monolith_pty::PtyEvent::Status(_)
-            | monolith_pty::PtyEvent::StatusProbe => {}
         })
     };
     let adapter = Arc::clone(&rt.adapter);
@@ -795,7 +791,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use monolith_adapter_claude::identity::PinMismatch;
-    use monolith_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
+    use monolith_core::{AuthStatus, IdentityPin, ProviderId};
 
     use super::*;
     use crate::store::StoreHandle;
@@ -831,7 +827,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: pinned,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         }
     }

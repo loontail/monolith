@@ -4,7 +4,7 @@
 //! The guard is `<MONOLITH_HOME>\instance.lock`, opened for writing with read-only sharing
 //! and held for the life of the process; Windows releases it when the process ends, crash
 //! included. A second instance's open fails with a sharing violation before it sweeps,
-//! migrates or starts anything: it reads the first one's process id from the file, asks
+//! opens or starts anything: it reads the first one's process id from the file, asks
 //! that process to show its window and exits. The data root is per user
 //! (`%LOCALAPPDATA%`), so this also separates Windows users and covers several logon
 //! sessions of one user, which a `Local\` named mutex would not.

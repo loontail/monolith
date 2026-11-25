@@ -8,6 +8,5 @@ mod connections;
 mod decisions;
 mod limits;
 mod logging;
-mod otlp;
 mod security;
 mod traffic;

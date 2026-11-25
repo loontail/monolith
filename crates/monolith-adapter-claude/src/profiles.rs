@@ -11,7 +11,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use monolith_core::{CommandSpec, LoginFlow, Paths, Profile, ProfileId};
+use monolith_core::{CommandSpec, Paths, Profile, ProfileId};
 
 use crate::env::{self, ChildEnvSpec};
 
@@ -178,17 +178,17 @@ pub fn write_settings_if_absent(config_dir: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// The login terminal of `profile` (brief 5.2 step 3): the user's real `claude` with the
-/// profile's exact environment (Appendix B; no bridge, no OTEL) in the per-profile
-/// `login\` folder under the protected profile root. The CLI shows its own sign-in
-/// chooser on first run (and `/login` later); the terminal is never recorded or parsed.
-pub fn login_flow(
+/// The sign-in command of `profile` (brief 5.2 step 3): the user's real `claude` with the
+/// profile's exact environment (Appendix B; no bridge) in the per-profile `login\` folder
+/// under the protected profile root. The CLI shows its own sign-in chooser on first run (and
+/// `/login` later); the terminal is never recorded or parsed.
+pub fn login_spec(
     paths: &Paths,
     profile: &Profile,
     exe: &Path,
     base_env: &[(String, String)],
     term_program_version: &str,
-) -> Result<LoginFlow, ProfileError> {
+) -> Result<CommandSpec, ProfileError> {
     check_id(&profile.id)?;
     if !exe.is_absolute() {
         return Err(ProfileError::RelativeExe(exe.to_path_buf()));
@@ -201,12 +201,7 @@ pub fn login_flow(
         std::fs::create_dir_all(config_dir)?;
     }
     std::fs::create_dir_all(paths.profile_tmp_dir(&profile.id))?;
-    Ok(LoginFlow::Terminal(CommandSpec {
-        program: exe.to_path_buf(),
-        args: Vec::new(),
-        cwd: Some(cwd),
-        env: child.into_pairs(),
-    }))
+    Ok(CommandSpec { program: exe.to_path_buf(), args: Vec::new(), cwd: Some(cwd), env: child.into_pairs() })
 }
 
 #[cfg(test)]
@@ -214,7 +209,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use monolith_core::{PolicyFlags, ProviderId, Timestamp};
+    use monolith_core::{ProviderId, Timestamp};
 
     #[test]
     fn the_skip_list_matches_by_prefix() {
@@ -302,22 +297,19 @@ mod tests {
             color: "#4f9fd5".into(),
             env_allowlist: vec![("CLAUDE_CODE_NO_FLICKER".into(), "1".into())],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(0),
         }
     }
 
     #[test]
-    fn login_flow_is_the_plain_cli_in_the_profile_login_folder() {
+    fn the_login_command_is_the_plain_cli_in_the_profile_login_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let p = paths(tmp.path());
         let prof = profile(&p, "ab12cd34", false);
         let exe = Path::new(r"C:\Users\u\.local\bin\claude.exe");
         let base =
             vec![("Path".to_string(), r"C:\Windows".to_string()), ("ANTHROPIC_API_KEY".into(), "sk-ant-x".into())];
-        let LoginFlow::Terminal(spec) = login_flow(&p, &prof, exe, &base, "0.1.0").unwrap() else {
-            panic!("expected a terminal login");
-        };
+        let spec = login_spec(&p, &prof, exe, &base, "0.1.0").unwrap();
         assert_eq!(spec.program, exe);
         assert!(spec.args.is_empty(), "no login method is chosen for the user");
         let cwd = spec.cwd.unwrap();
@@ -333,10 +325,8 @@ mod tests {
         assert!(!spec.env.iter().any(|(k, _)| k.starts_with("OTEL_")));
 
         let default = profile(&p, "default", true);
-        let LoginFlow::Terminal(d) = login_flow(&p, &default, exe, &base, "0.1.0").unwrap() else {
-            panic!("expected a terminal login");
-        };
+        let d = login_spec(&p, &default, exe, &base, "0.1.0").unwrap();
         assert!(!d.env.iter().any(|(k, _)| k == "CLAUDE_CONFIG_DIR"));
-        assert!(login_flow(&p, &prof, Path::new("claude.exe"), &base, "0.1.0").is_err());
+        assert!(login_spec(&p, &prof, Path::new("claude.exe"), &base, "0.1.0").is_err());
     }
 }

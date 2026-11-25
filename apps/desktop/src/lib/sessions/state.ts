@@ -64,7 +64,6 @@ export type RefusalKind =
   | 'profileBusy'
   | 'chatIdentity'
   | 'apiKey'
-  | 'terminalSession'
   | 'policy'
   | 'backgroundWork'
   | 'sourceBusy'
@@ -84,7 +83,6 @@ export interface Refusal {
 
 const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   runtimeMissing: 'runtimeMissing',
-  transportPending: 'runtimeMissing',
   noInstallation: 'cliMissing',
   installRejected: 'cliMissing',
   belowGate: 'belowGate',
@@ -105,7 +103,6 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   chatIdentityChanged: 'chatIdentity',
   apiKeySource: 'apiKey',
   apiKeyInUse: 'apiKey',
-  terminalSession: 'terminalSession',
   policyVersionBlocked: 'policy',
   // The chat's process outlives its input, finishing background work (BT-14).
   backgroundWork: 'backgroundWork',
@@ -138,11 +135,6 @@ const COPY: Readonly<
   // No other account and no sign-in: the chat stays readable (W4-09 adds a linked copy).
   chatIdentity: { title: 'refusal.chatIdentity.title', body: 'refusal.chatIdentity.body', action: null },
   apiKey: { title: 'refusal.apiKey.title', body: 'refusal.apiKey.body', action: null },
-  terminalSession: {
-    title: 'refusal.terminalSession.title',
-    body: 'refusal.terminalSession.body',
-    action: null,
-  },
   policy: { title: 'policy.refusal.title', body: 'policy.refusal.body', action: null },
   // Its Stop confirms what ends first (W2-10), then ends the process.
   backgroundWork: {

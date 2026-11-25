@@ -1,7 +1,7 @@
 {
   "name": "monolith-bridge",
   "version": "0.1.0",
-  "description": "Monolith bridge: observe-only hooks and mod for one session, generated per launch",
+  "description": "Monolith bridge: the observe-only Elicitation hook of one session, generated per launch",
   "author": {
     "name": "The Monolith Authors"
   }

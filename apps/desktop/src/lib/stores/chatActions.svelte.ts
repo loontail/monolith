@@ -63,8 +63,6 @@ export interface BranchPrompt {
   title: string;
   /** The chat's own account, as text (nothing to pick, C5). */
   account: string;
-  /** A chat from the terminal days: the branch goes on with it as a chat. */
-  terminal: boolean;
   /** Branch from here: the latest user message's item id. */
   fromItem: string | null;
   /** The optional first message. */
@@ -247,7 +245,6 @@ export class ChatActionsStore {
       id,
       title: chat.session.title,
       account: chat.profileLabel,
-      terminal: chat.session.transport === 'pty',
       fromItem,
       text: '',
       busy: false,

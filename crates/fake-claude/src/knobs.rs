@@ -25,8 +25,8 @@ pub const fn knob(name: &'static str, values: &'static str, default: &'static st
 const KNOBS: &[Knob] = &[
     // Process-wide (log.rs, rng.rs, session.rs).
     knob("FAKE_CLAUDE_LOG", "<file>", "no log", "debug log (JSON Lines) appended to this file; names only, never secret values"),
-    knob("FAKE_CLAUDE_SEED", "<number|string>", "random", "seed for session, message and tool ids and for reply and flood text"),
-    knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.331", "version for --version, init, initialize and the statusline"),
+    knob("FAKE_CLAUDE_SEED", "<number|string>", "random", "seed for session, message and tool ids and for reply text"),
+    knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.331", "version for --version, init and initialize"),
     knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>", "claude.ai", "signed-in state (never read from credential files)"),
     knob("FAKE_CLAUDE_MODEL", "<model>", "fake-model", "model when --model is absent"),
     knob("FAKE_CLAUDE_BYPASS_DISABLED", "1", "off", "bypass is turned off as by a policy the host cannot read (server-managed, --restricted): starting in bypassPermissions exits 1, set_permission_mode bypassPermissions is refused"),
@@ -40,13 +40,6 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_LOGIN_MS", "<ms> (at most 120000)", "200", "`auth login` waits this long before it succeeds"),
     knob("FAKE_CLAUDE_LOGIN_EXIT", "<exit code>", "0", "exit code of `auth login`"),
     knob("FAKE_CLAUDE_PLUGIN_LIST", "refuse|garbage", "answers", "`plugin list` exits 1 with an error on stderr (refuse) or prints text that is not JSON (garbage)"),
-    // Interactive TUI (tui.rs).
-    knob("FAKE_CLAUDE_STEP_MS", "<ms>", "30", "delay between TUI turn steps (tests use 0)"),
-    knob("FAKE_CLAUDE_PROBE_MS", "<ms>", "300", "TUI wait for the OSC 7501 probe reply"),
-    knob("FAKE_CLAUDE_NOTIFY_DELAY_MS", "<ms>", "6000", "TUI idle time before the permission_prompt notification"),
-    knob("FAKE_CLAUDE_TRUST", "ask", "off", "TUI shows the trust dialog before SessionStart"),
-    // --flood (flood.rs).
-    knob("FAKE_CLAUDE_FLOOD_SECONDS", "<seconds>", "until killed", "--flood stops after this long"),
     // --fake-hook-sink (sink.rs).
     knob("FAKE_HOOK_SINK_STDOUT", "<text>", "prints nothing", "what --fake-hook-sink prints"),
     knob("FAKE_HOOK_SINK_EXIT", "<exit code>", "0", "exit code of --fake-hook-sink"),

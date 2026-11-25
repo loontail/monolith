@@ -1,4 +1,18 @@
 {
-  "description": "Monolith bridge template: the observe-only mod. The per-session copy adds the HTTP hooks and the exec-form SessionStart relay.",
-  "modules": ["./register.js"]
+  "description": "Monolith bridge template: the observe-only Elicitation hook. The per-session copy names the bridge's port.",
+  "hooks": {
+    "Elicitation": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:1/hooks/Elicitation",
+            "headers": { "Authorization": "Bearer $MONOLITH_BRIDGE_TOKEN" },
+            "allowedEnvVars": ["MONOLITH_BRIDGE_TOKEN"],
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
 }
