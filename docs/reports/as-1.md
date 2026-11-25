@@ -64,6 +64,10 @@ Date: 2026-11-25. Branch `task/as-1` on `main` bfe83dc8 (DS-1 to DS-3, AI-4, CT-
 | `node --test scripts/*.test.mjs` | 78 passed |
 | `ref:sdata`, `ref-light:sdata`, `ref:skeys`, `settings-refused(-light)`, `settings-rebind`, `settings-keys(-refused)`, `settings-about-*` (states, missing, offline, unusable, reading), `settings-link`, `settings-tools`, `settings-narrow-tools`, `settings-narrow-keyboard`, `settings-general` with `--focus` (`--launch=build`) | 20 of 20, no focus that cannot be seen, no console error |
 
+### Integration on main 838fa2db
+
+`main` 838fa2db was already merged (f67a72b0); nothing new came in, no migration or ADR number is taken twice, bindings unchanged. The full `check.ps1`: 11 of 12 steps PASS at once (lint took 1002 s on the shared machine); js-test failed once more by the 30 s timeout of `sections.test.ts`, which imported all ten pages in one test. It passed alone three times (5.7 s, 3.4 s, 2.5 s) and in a rerun of the step. The page imports are now one test a page (the same assertions, each import with its own time); lint, svelte-check and js-test (2055 vitest tests, 92 of the viewers) pass after it.
+
 ## Deviations
 
 1. Git profiles is not in the menu until GP-3 (there is nothing to host); "Archive after", "Pull", "Fetch in the background" are not registered until their effect lands (spec 2.2). Their keys are in the core.
