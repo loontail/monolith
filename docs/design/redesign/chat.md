@@ -24,7 +24,7 @@ Aligned with the siblings that existed when this file was closed: `design-system
 | H10 | Esc does not stop a turn. Stop is Ctrl+. and the button, Stop stays while agents of the chat work | The key table lists only Ctrl+.; agents-inbox proposal |
 | H11 | The chat menu has five items; the rest moved or went (2.3) | Drawn |
 | H12 | Branch runs on the click, without a dialog. Archive runs on the click with Undo and asks only when work would stop | Nothing is lost by either |
-| H13 | "Open in terminal" starts the CLI itself on this conversation in a terminal tab. The chat is locked meanwhile | The dialog with commands to copy is a teaser |
+| H13 | Void (plan R29): there is no "Open in terminal"; the teaser dialog is deleted | User, 2026-11-25 |
 | H14 | Runtime warnings and notes are rows of Context, Log. The transcript shows only what changes the meaning of the conversation (2.7) | "No explaining sentences" |
 | H15 | Attachments, drafts and queued text survive every refusal: retry sends files again, Edit on a queued message never drops its text | Bugs N3, N4 |
 | H16 | The project chip lists the project's worktrees; a new one is made by the Git area's dialog, opened from that menu | One action in one place |
@@ -153,7 +153,6 @@ Left to right: title, branch, spacer, account chip, chat menu, panel buttons (sh
 |---|---|---|---|
 | Rename | `pen` | 2.2 (F2 shown as key) | runtime missing |
 | Branch | `branch` | new chat from the end of this one, opened at once with the composer focused (`session_branch`, no text); a spinner stands in the row's place until it opened | no conversation yet: "Send a message first"; working: "Wait until the turn ends" |
-| Open in terminal | `term` | 2.14 | no conversation yet; provider has no command |
 | Export | `download` | system save dialog, Markdown; done: notice "Exported" with "Show in Explorer" | nothing to export |
 | Archive | `archive` | 2.15 | |
 
@@ -165,7 +164,7 @@ Archived chat: Rename, Export, Unarchive, divider, Delete… (`danger`). Nothing
 | Open folder (chat, worktree) | Files panel, Show in Explorer; Git refs, Worktrees |
 | Remove worktree… | Git refs, Worktrees |
 | Continue in another account | account chip |
-| Continue in terminal… (dialog) | Open in terminal |
+| Continue in terminal… (dialog) | deleted (plan R29) |
 | Compact now… | Context, Usage |
 | Recap | typed `/recap` |
 | Copy session id | Context, Loaded, Session row |
@@ -394,18 +393,17 @@ Announcement (`role="status"`): "{title}" when a card opens, "{agent} finished" 
 | State | In place of the composer: `card`, 1 px `lineStrong`, radius 8, 52 high, padding 0 10 0 14, icon 17, text, spacer, `quiet md` |
 |---|---|
 | Archived | `archive` "Archived" / Unarchive |
-| Open in the terminal | `term` "Open in the terminal" / Show terminal |
 | Worktree removed | `branch` "The worktree was removed" / New chat (project preset) |
 | Folder missing | `folder` "The folder is missing" / Open settings (Projects) |
 | Fork failed, conversation lost, a chat from the terminal days | `alert` "This chat cannot continue" / New chat |
 
-**Open in terminal** (only with capability `terminalResume`): the provider's own program in a tab of the terminal panel, in the chat's folder, on this conversation (6.4). The chat's process ends first (a turn or agents running: `ConfirmDialog` "Stop and open in the terminal?" / "Stop and open"). Monolith writes nothing into it. While it runs the chat is locked, the bar above stands, the tab's name is "{agent}: {title}". When it ends the bar goes, and a divider "Continued in the terminal, 19:42" stands where the chat left off: what happened there is in the CLI's memory, not in this transcript (tooltip says so). The CLI's own trust question is answered by the user there.
+**Open in terminal**: void (plan R29); the rest of this paragraph is not built. Was (only with capability `terminalResume`): the provider's own program in a tab of the terminal panel, in the chat's folder, on this conversation (6.4). The chat's process ends first (a turn or agents running: `ConfirmDialog` "Stop and open in the terminal?" / "Stop and open"). Monolith writes nothing into it. While it runs the chat is locked, the bar above stands, the tab's name is "{agent}: {title}". When it ends the bar goes, and a divider "Continued in the terminal, 19:42" stands where the chat left off: what happened there is in the CLI's memory, not in this transcript (tooltip says so). The CLI's own trust question is answered by the user there.
 
 ### 2.15 Archive, export, delete
 
-Archive: at once; the strip shows New chat of that project (shell 2.3); notice "Archived “{title}”" with Undo, which opens it again. A turn, agents, commands or a terminal of this chat run: `ConfirmDialog` "Stop and archive?" listing what stops. Idle process: ended silently. Unarchive: from the bar, the menu, Undo.
+Archive: at once; the strip shows New chat of that project (shell 2.3); notice "Archived “{title}”" with Undo, which opens it again. A turn, agents or commands of this chat run: `ConfirmDialog` "Stop and archive?" listing what stops. Idle process: ended silently. Unarchive: from the bar, the menu, Undo.
 
-Chats not used for `chat.archiveAfterDays` (30; 7, 30, 90, Never) archive at start and once a day: not in the strip, no process, no open card, no terminal. The first pass that archives anything pushes one notice "{n} chats older than 30 days were archived" with Undo; later passes are silent, Search finds them.
+Automatic archive: void (plan R29); chats are archived only by the user. Was: chats not used for `chat.archiveAfterDays` (30; 7, 30, 90, Never) archive at start and once a day: not in the strip, no process, no open card, no terminal. The first pass that archives anything pushes one notice "{n} chats older than 30 days were archived" with Undo; later passes are silent, Search finds them.
 
 Delete: `ConfirmDialog alert` "Delete this chat?", text "{agent} keeps its own copy for {n} days." (when known), `danger` "Delete". A failure stays in the dialog.
 
@@ -651,7 +649,7 @@ pub struct ChosenAnswer { pub text: String, pub own: bool }
 
 `userMessage { injected: true, origin }` already stored: parser `events/conversation.ts` gets `injected`, timeline item `InjectedItem { key, ts, text, origin }`. No Rust change.
 
-### 6.4 Open in terminal
+### 6.4 Open in terminal (void, plan R29: nothing of this section is built; the old `session_terminal_command` and its dialog are deleted)
 
 New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of `shells/tests.rs:143` stays true and gains this file as the only bridge, with a test that it never writes to a PTY).
 
@@ -663,12 +661,12 @@ New module `src-tauri/chat_terminal.rs` (outside `sessions/`; the source scan of
 
 ### 6.5 Archive
 
-- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking { items }` (turn, agents, commands, terminal; the list the dialog shows); with `stop = true` stops first, like Delete.
-- `archive.rs`: `due(now, days, rows) -> Vec<SessionId>` (pure): not archived, last event (else creation) older than `days`, no process, no open card, no terminal, not in the strip (`sessions_keep(ids)`, sent whenever the strip changes). Runs 30 s after start and every 24 h by the wall clock, at most 200 per run; event `sessions-archived { ids, first }`; Undo = `sessions_unarchive(ids)`. Never deletes, never stops.
+- `session_archive(sessionId, archived, stop: bool)`: with work running and `stop = false` refuses `chatWorking { items }` (turn, agents, commands; the list the dialog shows); with `stop = true` stops first, like Delete.
+- Void (plan R29), not built: `archive.rs`: `due(now, days, rows) -> Vec<SessionId>` (pure): not archived, last event (else creation) older than `days`, no process, no open card, no terminal, not in the strip (`sessions_keep(ids)`, sent whenever the strip changes). Runs 30 s after start and every 24 h by the wall clock, at most 200 per run; event `sessions-archived { ids, first }`; Undo = `sessions_unarchive(ids)`. Never deletes, never stops.
 
 ### 6.6 Settings
 
-`SettingKey` loses `chat.showCostEstimate` (AS-1's migration drops the stored value) and gains `chat.defaultPermission` (`"default" | "acceptEdits" | "plan" | "auto"`, default `"default"`, never bypass), `chat.checklist` (bool, default true, for all accounts: `adapter.set_checklist(bool)` from each chat's next start), `chat.archiveAfterDays` (0, 7, 30, 90; default 30). `chat.thinkingSummaries` exists (off as drawn, stored values win). The rows are AS-1's. `session_start` refuses `bypassPermissions` as today.
+`SettingKey` loses `chat.showCostEstimate` (AS-1's migration drops the stored value) and gains `chat.defaultPermission` (`"default" | "acceptEdits" | "plan" | "auto"`, default `"default"`, never bypass), `chat.checklist` (bool, default true, for all accounts: `adapter.set_checklist(bool)` from each chat's next start). `chat.thinkingSummaries` exists (off as drawn, stored values win). The rows are AS-1's. `session_start` refuses `bypassPermissions` as today.
 
 ### 6.7 Worktree trust
 
@@ -743,11 +741,11 @@ DS-1 to DS-3, SH-1, SH-2, PC-1 (it moves the adapter's files, so every Rust half
 - Accept: `ref:new` matches in both themes; Stop and Send stand together while a turn runs and a click queues; Esc in an open list with no match closes it and stops nothing; picking another project resolves the account again; a chat starts with files only; Edit of a queued message never drops text that was typed; retry sends the same files; every picker works with the keyboard, shows its loading and failed state, and a refused pick shows the running value; every refusal of 2.7 is one line with at most one action and names no other account (c5 test); New chat never offers Bypass and a chat only behind the dialog; the context figure appears at 20 %; composer usable at 360 px; gate green.
 - Depends on: CH-1 (dock), DS-3, AS-2's draft chip (fallback until then), GT-2's worktree dialog (no worktree rows until then).
 
-### CH-4 Header, menu, terminal, archive (L; Rust)
-- Scope: 2.2, 2.3, 2.14 (terminal bar), 2.15, `webu` callers and path menu of 2.8, 6.4, 6.5, `chat/menu.ts`, `ChatHeader`, `ChatMenu`, removal of the tab's chat menu, `TerminalDialog`, `session_terminal_command`. The refusal notices of 2.7 are CH-3's.
+### CH-4 Header, menu, archive (L; Rust; plan R29)
+- Scope: 2.2, 2.3, 2.15 (manual archive only), `webu` callers and path menu of 2.8, 6.5 (`session_archive` only), `chat/menu.ts`, `ChatHeader`, `ChatMenu`, removal of the tab's chat menu; deletion of everything plan R29 lists (the terminal teaser and any open-in-terminal or automatic-archive code, key, row, string, binding, mock or test already in the tree). The refusal notices of 2.7 are CH-3's.
 - Files: `components/chat/header/*`, `components/chat/dock/ComposerBar.svelte`, `chat/menu.ts`, `stores/{chatActions,sessions}.svelte.ts`, `src-tauri/{chat_terminal,archive,shells/mod,sessions/manage,settings}.rs`, `crates/monolith-adapter-claude` (resume command), `crates/runtime-tests/tests/chat_terminal.rs`, ADR.
-- Accept: the menu has exactly the five items (archived: four) and each works; Branch opens a chat on the click; Archive leaves New chat of the project, Undo opens the chat again, a working chat asks first; old chats archive by the setting, never one that is open, runs, waits or has a terminal, and the first pass says so once; "Open in terminal" runs the installed CLI on the conversation with the account's folder, nothing is written into it, the chat is locked and unlocked by its end, a divider marks it; the terminal tab ends with the app; `shells` source scan and the click-handler guard pass; gate green.
-- Depends on: SH-2 (terminal panel for the tab: SH-4), DS-3, PC-1 (`resume_command`), AS-1 for the archive setting's row.
+- Accept: the menu has exactly the four items Rename, Branch, Export, Archive (archived: Rename, Export, Unarchive, Delete) and each works; Branch opens a chat on the click; Archive leaves New chat of the project, Undo opens the chat again, a working chat asks first; no chat is archived without the user's click; `git grep -i -E "open in (the )?terminal|terminalResume|archiveAfterDays|chat_terminal|resume_command|TerminalDialog|TerminalItem|terminal_command|sessions-archived"` finds nothing outside docs; `shells` source scan and the click-handler guard pass; gate green.
+- Depends on: SH-2, DS-3, AS-1 (whose `chat.archiveAfterDays` key and row this package deletes).
 
 ---
 
@@ -793,7 +791,7 @@ DS-1 to DS-3, SH-1, SH-2, PC-1 (it moves the adapter's files, so every Rust half
 - **Anchor**: the fold at a turn's end moves heights above the view; the list's anchor and the hold rule must be tested with images, streaming text and a resized window, not only with rows.
 - **Keys**: Ctrl+Enter answers from the chat column; every other place (editor, terminal, browser, commit box, dialogs) must stay untouched. One test per place; the engine refuses the chord (`browser.md` 6.4).
 - **Card in place of the composer**: a user typing while a card appears keeps his text and loses no keys; the 4 s wait must not delay the Inbox, marks and notifications (they come from the store).
-- **Open in terminal**: `--resume` of a conversation made by `-p` must be proven with the fake and once by the user with a real account; the lock must hold when the CLI crashes (job object, `on_exit` from the PTY, sweep at start); a conversation opened twice would corrupt it.
+- **Open in terminal**: void (plan R29). Was: `--resume` of a conversation made by `-p` must be proven with the fake and once by the user with a real account; the lock must hold when the CLI crashes (job object, `on_exit` from the PTY, sweep at start); a conversation opened twice would corrupt it.
 - **Records** carry the user's own words into the event log and the export; that is what "stays in the transcript" means, the export dialog says the file holds them.
 - **Parallel edits** of `mapper.rs`, `interactions.rs`, `stream/*` with the provider kit extraction: PC-1 moves the files first, 6.1 and 6.2 land on top; a frontend half may start on mocks.
 - **`ui-snapshot`** finds controls by words; every scene of this area changes its words, so CH-1 lands with the new `scripts/ui/chat.mjs` and the old scenes are deleted in the same commit.
@@ -804,8 +802,8 @@ DS-1 to DS-3, SH-1, SH-2, PC-1 (it moves the adapter's files, so every Rust half
 
 1. Esc no longer stops a turn (the CLI's own habit). Default: Esc closes lists only, Stop is Ctrl+. and the button; Escape is not a bindable key in the shell's keymap.
 2. Does a new worktree with byte-identical trust items inherit the project's trust? Default: yes, only on an equal fingerprint; anything else asks.
-3. After "Open in terminal" the transcript has a gap. Default: the divider says so, nothing is read back from the CLI's files.
+3. Void (plan R29). Was: after "Open in terminal" the transcript has a gap. Default: the divider says so, nothing is read back from the CLI's files.
 4. Which intermediate texts stay visible after a turn. Default: 800 characters or more; the number is one constant, checked on real chats after a week of use.
 5. A new worktree for New chat is made at the pick (Git's dialog) and stays when the chat is never sent. Default: yes; Git refs, Worktrees removes it.
 6. The credits question for models billed to usage credits (`providers-codex.md` wants a muted line only). Default: asked once per chat in a dialog, as today.
-7. Archive after 30 days is drawn as the setting's value; on a first start it can archive many chats. Default: on, with one notice and Undo.
+7. Decided by the user (plan R29): no automatic archive.
