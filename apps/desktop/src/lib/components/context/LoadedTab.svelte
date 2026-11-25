@@ -17,7 +17,7 @@
     Tip,
   } from '$lib/components/ui';
   import { Bot, FileText } from '$lib/components/ui/icons';
-  import { planLabel } from '$lib/accounts/model';
+  import { planText } from '$lib/accounts/names';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { cliSessionId } from '$lib/chat/lifecycle';
   import { isEffort, modelLabel } from '$lib/chat/models';
@@ -43,7 +43,7 @@
   import { accounts, app, layout, sessions, ui } from '$lib/stores';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import { openTarget } from '$lib/workspace/open';
+  import { openFile as openTab } from '$lib/workspace/open';
   import { pickedFile } from '$lib/workspace/roots';
   import HookDetail from './HookDetail.svelte';
   import PluginDetail from './PluginDetail.svelte';
@@ -118,7 +118,7 @@
     const file = await sessions.context.openFile(session, path);
     if (!file) return;
     const scope: WsScope = { kind: 'chat', id: session.id };
-    openTarget(
+    openTab(
       file.path === '' ? pickedFile(scope, file.root) : { scope, base: file.root.path, path: file.path },
       null,
     );
@@ -141,7 +141,7 @@
     const rows: { key: string; name: string; value: string }[] = [];
     const account = accounts.view(chat.session.profileId);
     if (account) {
-      const plan = planLabel(account.account.plan);
+      const plan = account.plan ? planText(account) : null;
       const label = account.profile.label;
       rows.push({
         key: 'account',
