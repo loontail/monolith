@@ -2,13 +2,14 @@
   // Settings, About (docs/design/redesign/accounts-settings.md 2.9): the version, whether there is a
   // newer one (only in a build that has a feed, only on a click), the programs Monolith works with, the
   // folders it keeps, and what is wrong with the app. Nothing is downloaded, installed or updated.
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { BrandMark, Button, CardList, SettingRow } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { api, type ProgramId, type ProgramRow as Program, type UpdateInfo } from '$lib/ipc/client';
   import { app, layout, links, problems, ui } from '$lib/stores';
   import { openPicked } from '$lib/workspace/open';
-  import { ask, openLogs } from './calls';
+  import ProblemAction from '../shell/ProblemAction.svelte';
+  import { ask } from './calls';
   import ProgramRow from './ProgramRow.svelte';
   import RowState from './RowState.svelte';
   import SettingsPage from './SettingsPage.svelte';
@@ -20,8 +21,11 @@
   let update = $state.raw<UpdateInfo | null>(null);
   let noAnswer = $state<string | null>(null);
   let checking = $state(false);
+  let checkButton = $state<HTMLButtonElement | null>(null);
+  let downloadButton = $state<HTMLButtonElement | null>(null);
 
   async function check(): Promise<void> {
+    const focused = checkButton !== null && document.activeElement === checkButton;
     checking = true;
     noAnswer = null;
     const asked = await ask(() => api.appUpdateCheck());
@@ -31,13 +35,19 @@
       update = null;
       noAnswer = asked.reason;
     }
+    // The button that was pressed gives way to the page of the newer version: the focus goes there.
+    if (focused && update?.newer) {
+      await tick();
+      downloadButton?.focus();
+    }
   }
 
-  let notice = $derived.by(() => {
-    if (checking) return t('settings.about.notice');
+  /** What the check found, under the notice (which always stands, hard constraint 6). */
+  let status = $derived.by(() => {
+    if (checking) return '';
     if (noAnswer !== null) return t('settings.about.noAnswer', { reason: noAnswer });
     if (update?.newer) return t('settings.about.available', { version: update.latest });
-    return update ? t('settings.about.newest') : t('settings.about.notice');
+    return update ? t('settings.about.newest') : '';
   });
 
   // ---- The programs, read each time the page opens ----
@@ -61,6 +71,14 @@
     else unread = read.reason;
   }
   onMount(() => void readPrograms());
+
+  /** "Try again": the row that said why gives way to the programs, and the focus goes to the first. */
+  async function readAgain(): Promise<void> {
+    const asked = readPrograms();
+    await tick();
+    document.querySelector<HTMLElement>('[data-settings-group="programs"] [data-setting-row]')?.focus();
+    await asked;
+  }
 
   // ---- The folders ----
 
@@ -90,7 +108,8 @@
       : []),
   ]);
 
-  let wrong = $derived(problems.of('about', 'dev'));
+  /** What is wrong with the app and has no strip (shell.md 2.16); the debug overrides in a debug build. */
+  let wrong = $derived(problems.about);
 </script>
 
 <SettingsPage title={t('settings.nav.about')}>
@@ -100,21 +119,24 @@
       <div class="text-title leading-normal">
         {t('settings.about.name', { version: app.info?.version ?? '' })}
       </div>
+      <div class="text-muted" data-about-notice>{t('settings.about.notice')}</div>
+      {#if app.info?.debug}<div class="text-muted">{t('settings.about.development')}</div>{/if}
       <div
         class={['min-w-0 wrap-anywhere', noAnswer === null ? 'text-muted' : 'text-error']}
         role="status"
         data-update={noAnswer !== null ? 'noAnswer' : update ? (update.newer ? 'newer' : 'newest') : 'none'}
       >
-        {notice}
+        {status}
       </div>
-      {#if app.info?.debug}<div class="text-muted">{t('settings.about.development')}</div>{/if}
     </div>
     {#if app.info?.updateFeed}
       {#if update?.newer && !checking}
         {@const page = update.page}
-        <Button onclick={() => links.request(page)}>{t('settings.about.download')}</Button>
+        <Button bind:ref={downloadButton} onclick={() => links.request(page)}>
+          {t('settings.about.download')}
+        </Button>
       {:else}
-        <Button busy={checking} onclick={() => void check()}>
+        <Button bind:ref={checkButton} busy={checking} onclick={() => void check()}>
           {checking
             ? t('settings.about.checking')
             : noAnswer !== null
@@ -127,7 +149,7 @@
 
   <CardList label={t('settings.about.programs')} density="settings" data-settings-group="programs">
     {#if unread !== null}
-      <RowState label={t('settings.about.programs')} failed={unread} onretry={() => void readPrograms()} />
+      <RowState label={t('settings.about.programs')} failed={unread} onretry={() => void readAgain()} />
     {:else}
       {#each PROGRAMS as { id, label } (id)}
         {@const program = programs.find((p) => p.id === id)}
@@ -162,12 +184,8 @@
       {#each wrong as problem (problem.id)}
         <!-- The whole text: the row is there to be read. -->
         <div class="flex items-center gap-[13px] px-3.5 py-[11px]" data-problem={problem.id}>
-          <span class="min-w-0 flex-1 wrap-anywhere select-text">{t(problem.text, problem.params)}</span>
-          {#if problem.action === 'logs'}
-            <Button variant="ghost" size="sm" onclick={() => void openLogs()}>
-              {t('settings.state.openLogs')}
-            </Button>
-          {/if}
+          <span class="min-w-0 flex-1 wrap-anywhere select-text">{t(problem.key, problem.params)}</span>
+          <ProblemAction action={problem.action} size="sm" variant="ghost" />
         </div>
       {/each}
     </CardList>

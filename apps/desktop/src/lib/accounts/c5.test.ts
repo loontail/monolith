@@ -223,6 +223,13 @@ describe('R1-R5: where an account can change (source scan)', () => {
     expect(start.split('remember_project(').length).toBe(2);
   });
 
+  it('R4: no account is the default of every new chat: nothing reads or writes one', () => {
+    expect(uses(/\bdefaultProfile\b|\bsetDefaultProfile\b|\bdefaultView\b/u)).toEqual([]);
+    expect(
+      Object.keys(CORE).filter((p) => /ui\.defaultProfile|UiDefaultProfile/u.test(CORE[p] ?? '')),
+    ).toEqual([]);
+  });
+
   it('R5: nothing picks an account by usage, limits, errors or free slots', () => {
     const chooser = SOURCES['accounts/resolve.ts'] ?? '';
     expect(chooser.length).toBeGreaterThan(400);

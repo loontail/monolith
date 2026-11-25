@@ -336,10 +336,23 @@ impl Workspace {
         expected: Option<&FileVersion>,
         overwrite_read_only: bool,
     ) -> FsResult<FileVersion> {
+        target_parts(&self.rules(), self.find(id)?.0.as_ref(), rel)?;
+        let bytes = text::encode(text, &encoding.encoding, encoding.bom)?;
+        self.write_bytes(id, rel, &bytes, expected, overwrite_read_only)
+    }
+
+    /// Writes `bytes` to `rel`, checked as [`Workspace::write_text`] checks its text.
+    pub fn write_bytes(
+        &self,
+        id: &RootId,
+        rel: &str,
+        bytes: &[u8],
+        expected: Option<&FileVersion>,
+        overwrite_read_only: bool,
+    ) -> FsResult<FileVersion> {
         let (root, siblings) = self.find(id)?;
         let rules = self.rules();
         let parts = target_parts(&rules, &root, rel)?;
-        let bytes = text::encode(text, &encoding.encoding, encoding.bom)?;
         let (dir, name) = parts.split_at(parts.len() - 1);
         let name = name[0];
         let chain = hold_chain(&root, dir)?;
@@ -365,8 +378,8 @@ impl Workspace {
         {
             return Err(FsErrorCode::ReadOnly);
         }
-        let sha = sha256_hex(&bytes);
-        let (file, tmp) = write_temp(&chain, name, |f| f.write_all(&bytes))?;
+        let sha = sha256_hex(bytes);
+        let (file, tmp) = write_temp(&chain, name, |f| f.write_all(bytes))?;
         let saved = match found {
             Some(f) => {
                 let attributes = f.info.attributes;
@@ -409,7 +422,7 @@ impl Workspace {
                 return Err(code);
             }
         };
-        tracing::debug!(root = %root.id, bytes = bytes.len(), "a text file was saved");
+        tracing::debug!(root = %root.id, bytes = bytes.len(), "a file was saved");
         Ok(FileVersion {
             size: info.size,
             mtime_ms: filetime_ms(info.write_time),

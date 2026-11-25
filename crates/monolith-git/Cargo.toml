@@ -15,6 +15,7 @@ watch = ["dep:notify"]
 
 [dependencies]
 monolith-core.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 sha2.workspace = true

@@ -283,13 +283,18 @@ pub async fn project_rename(state: State<'_, AppState>, id: ProjectId, name: Str
 pub async fn project_remove(
     state: State<'_, AppState>,
     git: State<'_, Arc<crate::git::GitView>>,
+    rt: State<'_, Arc<crate::runtime::Runtime>>,
     id: ProjectId,
 ) -> Result<(), IpcError> {
-    let (store, git) = (Arc::clone(&state.store), Arc::clone(&git));
+    let (store, git, rt) = (Arc::clone(&state.store), Arc::clone(&git), Arc::clone(&rt));
     tauri::async_runtime::spawn_blocking(move || {
+        let folder = store.get_project(&id)?.map(|p| p.path);
         store.delete_project(&id)?;
         crate::accounts::forget_project(&store, &id);
         git.forget_project(&id);
+        if let Some(folder) = folder {
+            rt.git_identities.forget_seen(&folder);
+        }
         tracing::info!(%id, "project removed");
         Ok(())
     })

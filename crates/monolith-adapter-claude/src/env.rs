@@ -8,8 +8,9 @@
 //! 2. Remove the [`REMOVE_PREFIXES`] and [`REMOVE_NAMES`] families (except
 //!    [`KEEP_FROM_BASE`]).
 //! 3. Add the profile folders, the terminal identity (`TERM_PROGRAM=Monolith`), the bridge
-//!    token where enabled, Monolith's own fixed additions and the user's per-profile
-//!    allowlist ([`USER_ALLOWLIST`]).
+//!    token where enabled, Monolith's own fixed additions, the user's per-profile allowlist
+//!    ([`USER_ALLOWLIST`]) and what the folder's Git profile changes ([`ToolEnvChange`]: the
+//!    config folders of `gh` and `glab`, and four removals).
 //! 4. Never set the [`NEVER_SET`] names; [`ChildEnv::assert_clean`] checks the result.
 //!
 //! [`ChildEnv`] holds the values for the spawner but its `Debug` prints names only, and
@@ -20,7 +21,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use monolith_bridge::SecretToken;
-use monolith_core::{Paths, Profile};
+use monolith_core::git_profile::{TOOL_ENV_SET, TOOL_ENV_UNSET};
+use monolith_core::{Paths, Profile, ToolEnvChange};
 
 /// Per-session bearer token of the bridge's hook route (brief §9.3).
 pub use monolith_bridge::ENV_BRIDGE_TOKEN;
@@ -268,6 +270,9 @@ pub struct ChildEnvSpec<'a> {
     pub additions: Vec<(String, String)>,
     /// The profile's user-edited allowlist (B.3), checked against [`USER_ALLOWLIST`].
     pub user_allowlist: Vec<(String, String)>,
+    /// What the Git profile of the chat's folder changes (B.3), checked against
+    /// [`TOOL_ENV_SET`] and [`TOOL_ENV_UNSET`].
+    pub tool_env: ToolEnvChange,
 }
 
 impl fmt::Debug for ChildEnvSpec<'_> {
@@ -279,6 +284,7 @@ impl fmt::Debug for ChildEnvSpec<'_> {
             .field("bridge", &self.bridge)
             .field("additions", &names(&self.additions))
             .field("user_allowlist", &names(&self.user_allowlist))
+            .field("tool_env", &names(&self.tool_env.set))
             .finish()
     }
 }
@@ -292,6 +298,7 @@ impl<'a> ChildEnvSpec<'a> {
             bridge: None,
             additions: Vec::new(),
             user_allowlist: Vec::new(),
+            tool_env: ToolEnvChange::default(),
         }
     }
 
@@ -310,6 +317,8 @@ pub enum EnvError {
     NotAllowlisted(String),
     #[error("{0} is not a Monolith addition")]
     NotAnAddition(String),
+    #[error("{0} is no variable of a Git profile (Appendix B.3)")]
+    NotAToolVariable(String),
     #[error("{0} must never be set (Appendix B.4)")]
     NeverSet(String),
     #[error("invalid variable name {0:?}")]
@@ -557,6 +566,23 @@ pub fn build(base: &[(String, String)], spec: &ChildEnvSpec<'_>) -> Result<Child
         env.added_by_user.push(upper(name));
         env.set(&upper(name), value.clone());
     }
+    for name in &spec.tool_env.unset {
+        if !TOOL_ENV_UNSET.contains(&name.as_str()) {
+            return Err(EnvError::NotAToolVariable(name.clone()));
+        }
+        let before = env.pairs.len();
+        env.pairs.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
+        if env.pairs.len() < before {
+            env.removed.push(name.clone());
+        }
+    }
+    for (name, value) in &spec.tool_env.set {
+        validate_entry(name, value)?;
+        if !TOOL_ENV_SET.contains(&name.as_str()) {
+            return Err(EnvError::NotAToolVariable(name.clone()));
+        }
+        env.set(name, value.clone());
+    }
     env.assert_clean()?;
     Ok(env)
 }
@@ -671,6 +697,52 @@ mod tests {
 
     /// Appendix B.7: a poisoned parent environment produces exactly the expected child.
     #[test]
+    fn a_git_profile_changes_two_variables_and_takes_four_away() {
+        let base = pairs(&[
+            ("Path", r"C:\bin"),
+            ("git_author_name", "Env"),
+            ("GIT_AUTHOR_EMAIL", "env@example.invalid"),
+            ("GIT_COMMITTER_EMAIL", "env@example.invalid"),
+            ("GIT_EDITOR", "vim"),
+            ("GH_CONFIG_DIR", r"C:\Users\u\gh"),
+            ("GH_TOKEN", "the users own"),
+        ]);
+        let mut spec = ChildEnvSpec::utility(ProfileEnv::Default { tmp_dir: None }, "1");
+        // Nobody's folder: the user's block as it is.
+        let plain = build(&base, &spec).unwrap();
+        assert_eq!(plain.get("GIT_AUTHOR_NAME"), Some("Env"));
+        assert_eq!(plain.get("GH_CONFIG_DIR"), Some(r"C:\Users\u\gh"));
+        assert!(!plain.contains("GLAB_CONFIG_DIR"));
+        spec.tool_env = ToolEnvChange {
+            set: pairs(&[("GH_CONFIG_DIR", r"D:\mono\git\ab12\gh"), ("GLAB_CONFIG_DIR", r"D:\mono\git\ab12\glab")]),
+            unset: TOOL_ENV_UNSET.iter().map(|n| (*n).to_string()).collect(),
+        };
+        let env = build(&base, &spec).unwrap();
+        let expected = pairs(&[
+            ("Path", r"C:\bin"),
+            ("GIT_EDITOR", "vim"),
+            ("GH_CONFIG_DIR", r"D:\mono\git\ab12\gh"),
+            ("GH_TOKEN", "the users own"),
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("TERM_PROGRAM", "Monolith"),
+            ("TERM_PROGRAM_VERSION", "1"),
+            ("GLAB_CONFIG_DIR", r"D:\mono\git\ab12\glab"),
+        ]);
+        assert_eq!(env.pairs(), expected.as_slice());
+        assert!(env.removed().contains(&"GIT_AUTHOR_NAME".to_string()));
+        assert!(!format!("{spec:?}").contains("mono"), "names only");
+        // Nothing else, whoever asks.
+        for name in ["GIT_CONFIG_COUNT", "GH_TOKEN", "GITLAB_TOKEN", "HTTPS_PROXY", "gh_config_dir", "PATH"] {
+            let set = ToolEnvChange { set: pairs(&[(name, "x")]), unset: vec![] };
+            spec.tool_env = set;
+            assert!(matches!(build(&base, &spec), Err(EnvError::NotAToolVariable(_))), "{name}");
+            spec.tool_env = ToolEnvChange { set: vec![], unset: vec![name.to_string()] };
+            assert!(matches!(build(&base, &spec), Err(EnvError::NotAToolVariable(_))), "{name}");
+        }
+    }
+
+    #[test]
     fn poisoned_parent_environment_gives_the_exact_child() {
         let base = pairs(&[
             ("Path", r"C:\Windows\system32;C:\Users\u\.local\bin"),
@@ -722,6 +794,7 @@ mod tests {
             // watch switch, then STRUCTURED_ADDITIONS (D7 (1) adds the session-state events).
             additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
             user_allowlist: pairs(&[("CLAUDE_CODE_GIT_BASH_PATH", r"C:\Program Files\Git\bin\bash.exe")]),
+            tool_env: ToolEnvChange::default(),
         };
         let env = build(&base, &spec).unwrap();
 
