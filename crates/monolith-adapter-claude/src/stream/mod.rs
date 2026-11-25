@@ -31,6 +31,7 @@ mod checklist;
 pub mod extensions;
 pub mod hooks;
 mod init;
+mod mask;
 pub mod permissions;
 mod result;
 pub mod results;

@@ -7,7 +7,7 @@
 //! response: what ran, how it ended and how long it took. A hook's output can hold anything
 //! (secrets, file contents), so `stdout`, `stderr` and `output` never leave this module; the
 //! one exception is the transient `hookProblem` of a failed or blocking run, the first line of
-//! what the hook said, with credential-shaped words masked ([`problem_line`]).
+//! what the hook said, with its credentials masked ([`problem_line`]).
 //!
 //! Bounds: at most [`MAX_OPEN`] runs wait for their response, and at most
 //! [`MAX_RUNS_PER_SECOND`] runs of one process and second are kept (a failed or blocking run is
@@ -19,11 +19,10 @@
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
-use monolith_core::mcp_library::{MASK, secret_name, secret_shape};
-use monolith_core::redact::{MASK as REDACTED, redact};
 use monolith_core::{Event, EventKind, Timestamp};
 use serde_json::{Value, json};
 
+use super::mask::mask_line;
 use super::{Mapped, StreamMapper, s, truncate};
 use crate::extcli::clean_line;
 
@@ -246,38 +245,13 @@ fn problem_line(output: &str) -> Option<String> {
         if line.is_empty() {
             return None;
         }
-        // One mask: the log redaction's own ("Bearer …", `token=…`, a URL's user) reads the same.
-        let line = redact(&line).replace(REDACTED, MASK);
-        let words: Vec<String> = line.split(' ').map(mask_word).collect();
-        let text = words.join(" ");
+        let text = mask_line(&line);
         if text.chars().count() <= MAX_PROBLEM {
             return Some(text);
         }
         let kept: String = text.chars().take(MAX_PROBLEM - 1).collect();
         Some(format!("{kept}…"))
     })
-}
-
-/// What separates the parts of a word that [`mask_word`] looks at.
-const PART_ENDS: &[char] = &['"', '\'', '`', '=', ':', ',', ';', '(', ')', '[', ']', '{', '}', '<', '>', '|', '&', '?'];
-
-/// A word with its credential-shaped parts masked: each part on its own (`"ghp_…",`), the value
-/// of a `token=…`, and the whole word when it is one only as a whole.
-fn mask_word(word: &str) -> String {
-    let mut out = String::with_capacity(word.len());
-    let mut named_secret = false;
-    for piece in word.split_inclusive(PART_ENDS) {
-        let (part, end) = match piece.char_indices().next_back().filter(|(_, c)| PART_ENDS.contains(c)) {
-            Some((at, c)) => (&piece[..at], Some(c)),
-            None => (piece, None),
-        };
-        let secret = !part.is_empty() && (named_secret || secret_shape(part));
-        out.push_str(if secret { MASK } else { part });
-        out.extend(end);
-        // `token="…"`: the quote does not end what the name says.
-        named_secret = (end == Some('=') && secret_name(part)) || (named_secret && part.is_empty());
-    }
-    if secret_shape(&out) { MASK.to_string() } else { out }
 }
 
 impl StreamMapper {
@@ -493,6 +467,7 @@ mod tests {
     #[test]
     fn a_problem_masks_credentials_and_is_short() {
         let token = format!("ghp_{}", "a1B2c3D4e5F6".repeat(3));
+        let aws = format!("wJalrXUtnFEMI/K7MDENG/{}", "bPxRfiCYEXAMPLE");
         for (said, shown) in [
             (
                 "check-path.ps1: C:\\work\\atlas is outside, exit 1",
@@ -502,11 +477,17 @@ mod tests {
             (&*format!("GITHUB_TOKEN=\"{token}\","), "GITHUB_TOKEN=\"•••\","),
             (&*format!("{{\"key\":\"{token}\"}}"), "{\"key\":\"•••\"}"),
             ("password=hunter2 rejected", "password=••• rejected"),
-            ("db_password='hunter2' rejected", "db_password='•••' rejected"),
+            ("password: hunter2", "password: •••"),
+            ("{\"password\":\"hunter2\"}", "{\"password\":\"•••\"}"),
+            ("{\"api_key\": \"hunter2hunter2\"}", "{\"api_key\": \"•••\"}"),
+            (&*format!("AWS_SECRET_ACCESS_KEY: {aws}"), "AWS_SECRET_ACCESS_KEY: •••"),
+            (&*format!("AWS_SECRET_ACCESS_KEY = {aws}"), "AWS_SECRET_ACCESS_KEY = •••"),
             ("cannot reach https://bot:hunter2@git.example/x", "cannot reach https://•••@git.example/x"),
             ("Authorization: Bearer abcdef", "Authorization: Bearer •••"),
-            (&*format!("GITHUB_TOKEN={token} refused"), "GITHUB_TOKEN=••• refused"),
-            ("a key=value pair of a token", "a key=••• pair of a token"),
+            ("Authorization: Basic YWRtaW46cHc=", "Authorization: Basic •••"),
+            ("Authorization: Token abc123def", "Authorization: Token •••"),
+            // An escape inside the name hides nothing.
+            ("pass\u{1b}[1mword\u{1b}[0m: hunter2", "password: •••"),
         ] {
             assert_eq!(problem_line(said).as_deref(), Some(shown), "{said}");
         }
@@ -519,26 +500,9 @@ mod tests {
         let one = "y".repeat(2 * MAX_LINE_BYTES);
         assert_eq!(problem_line(&format!("{one}\nthen this")).as_deref(), Some("then this"));
         assert_eq!(problem_line(""), None);
-        assert_eq!(
-            problem_line(&format!(
-                "{}why",
-                "
-"
-                .repeat(MAX_LINES - 1)
-            ))
-            .as_deref(),
-            Some("why")
-        );
-        assert_eq!(
-            problem_line(&format!(
-                "{}why",
-                " 
-"
-                .repeat(MAX_LINES)
-            )),
-            None,
-            "bounded"
-        );
+        let blank = "\n".repeat(MAX_LINES - 1);
+        assert_eq!(problem_line(&format!("{blank}why")).as_deref(), Some("why"));
+        assert_eq!(problem_line(&format!(" \n{blank}why")), None, "bounded");
     }
 
     #[test]
