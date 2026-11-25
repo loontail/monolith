@@ -36,16 +36,16 @@
 </script>
 
 <fieldset data-setting="default-shell">
-  <legend class="mb-1 text-[13px] font-medium text-foreground">{t('settings.terminal.shell')}</legend>
-  <p class="mb-3 text-[12.5px] text-muted-foreground">{t('settings.terminal.shellHint')}</p>
-  <div class="flex max-w-[560px] flex-col overflow-hidden rounded-xl border border-border">
+  <legend class="mb-1 text-base font-medium text-fg">{t('settings.terminal.shell')}</legend>
+  <p class="mb-3 text-label text-muted">{t('settings.terminal.shellHint')}</p>
+  <div class="flex max-w-[560px] flex-col overflow-hidden rounded-md border border-line">
     {#each SHELL_SETTINGS as option, i (option)}
       {@const available = installed(option)}
       {@const program = programOf(option)}
       <label
         class={cn(
-          'flex items-center gap-3 px-4 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring',
-          i > 0 && 'border-t border-border',
+          'flex items-center gap-3 px-4 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-primary',
+          i > 0 && 'border-t border-line',
           !available && 'opacity-50',
         )}
       >
@@ -60,17 +60,17 @@
         />
         <span
           class={cn(
-            'grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong',
-            settings.defaultShell === option && 'border-foreground',
+            'grid size-3.5 shrink-0 place-items-center rounded-full border border-line-strong',
+            settings.defaultShell === option && 'border-fg',
           )}
         >
-          {#if settings.defaultShell === option}<span class="size-1.5 rounded-full bg-foreground"></span>{/if}
+          {#if settings.defaultShell === option}<span class="size-1.5 rounded-full bg-fg"></span>{/if}
         </span>
         <span class="min-w-0 flex-1">
-          <span class="block text-[13px] text-foreground">
+          <span class="block text-base text-fg">
             {option === 'auto' ? t('settings.terminal.auto') : t(shellNameKey(option))}
           </span>
-          <span class="block truncate text-[12px] text-muted-foreground">
+          <span class="block truncate text-caption text-muted">
             {#if option === 'auto'}
               {t('settings.terminal.autoHint')}
             {:else if program}
@@ -86,14 +86,14 @@
 </fieldset>
 
 <section class="mt-6 max-w-[560px]">
-  <h3 class="mb-2 text-[13px] font-medium text-foreground">{t('settings.terminal.rules')}</h3>
-  <ul class="flex list-disc flex-col gap-1.5 pl-5 text-[12.5px] leading-5 text-muted-foreground">
+  <h3 class="mb-2 text-base font-medium text-fg">{t('settings.terminal.rules')}</h3>
+  <ul class="flex list-disc flex-col gap-1.5 pl-5 text-label leading-5 text-muted">
     <li>{t('settings.terminal.environment')}</li>
     <li>{t('settings.terminal.claude')}</li>
     <li>{t('settings.terminal.exit')}</li>
     <li>{t('settings.terminal.output')}</li>
   </ul>
 </section>
-<p class="mt-6 text-[12.5px] text-faint">
+<p class="mt-6 text-label text-faint">
   {persisted ? t('settings.saved') : t('settings.notPersisted')}
 </p>

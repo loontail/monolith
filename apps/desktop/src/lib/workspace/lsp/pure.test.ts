@@ -81,6 +81,29 @@ describe('LSP positions', () => {
       ]),
     ).toBeNull();
   });
+
+  it('that are not edits change nothing, whatever a server sent in their place', () => {
+    const doc = Text.of(['let a = 1;', '']);
+    const at = { line: 0, character: 0 };
+    const good = { range: { start: at, end: at }, newText: 'x' };
+    expect(bufferChanges(doc, [good])).toEqual([{ from: 0, to: 0, insert: 'x' }]);
+    const bad: unknown[] = [
+      [{ newText: 'x' }],
+      [null],
+      [good, undefined],
+      ['x'],
+      [{ range: {}, newText: 'x' }],
+      [{ range: { start: at }, newText: 'x' }],
+      [{ range: { start: at, end: { line: -1, character: 0 } }, newText: 'x' }],
+      [{ range: { start: { line: 0.5, character: 0 }, end: at }, newText: 'x' }],
+      [{ range: { start: { line: '0', character: 0 }, end: at }, newText: 'x' }],
+      [{ range: { start: at, end: at } }],
+      [{ range: { start: at, end: at }, newText: 7 }],
+      { length: 1 },
+      'edits',
+    ];
+    for (const edits of bad) expect(bufferChanges(doc, edits as never), JSON.stringify(edits)).toBeNull();
+  });
 });
 
 // ---- The edit plan ----

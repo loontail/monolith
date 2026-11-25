@@ -124,15 +124,15 @@
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer={book ? status : 'loading'}>
     <div class="flex min-h-0 flex-1">
       <nav
-        class="w-60 shrink-0 overflow-auto border-r border-border py-2"
+        class="w-60 shrink-0 overflow-auto border-r border-line py-2"
         aria-label={t('preview.epub.contents')}
       >
         {#each book?.chapters ?? [] as item, i (i)}
           <button
             type="button"
             class={cn(
-              'block w-full truncate px-3 py-1 text-left text-[12.5px] hover:bg-hover',
-              i === chapter ? 'bg-hover text-foreground' : 'text-muted-foreground',
+              'block w-full truncate px-3 py-1 text-left text-label focus-inset hover:bg-hover',
+              i === chapter ? 'bg-hover text-fg' : 'text-muted',
             )}
             style:padding-left="{12 + item.depth * 14}px"
             title={item.title ?? item.part}
@@ -144,7 +144,7 @@
           </button>
         {/each}
       </nav>
-      <div class="relative min-w-0 flex-1 bg-white">
+      <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}
           <ViewerFrame
             page="html"
@@ -157,7 +157,7 @@
           />
         {/if}
         {#if available && !available.available}
-          <div class="absolute inset-0 bg-background">
+          <div class="absolute inset-0 surface-ground">
             <PreviewProblem
               {...props}
               message={available.reason === 'notBuilt'
@@ -167,10 +167,10 @@
           </div>
         {:else if !book || status === 'loading' || status === 'failed'}
           <div
-            class="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-code"
+            class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
             role="status"
           >
-            <p class="text-[13px] text-muted-foreground">
+            <p class="text-base text-muted">
               {status === 'failed' ? t(`frame.error.${frame.error ?? 'render'}`) : t('frame.loading')}
             </p>
           </div>
@@ -178,11 +178,11 @@
       </div>
     </div>
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
     >
       <button
         type="button"
-        class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
         aria-label={t('preview.epub.previous')}
         disabled={chapter === 0}
         onclick={() => go(chapter - 1)}
@@ -191,7 +191,7 @@
       </button>
       <button
         type="button"
-        class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
         aria-label={t('preview.epub.next')}
         disabled={!book || chapter >= book.chapters.length - 1}
         onclick={() => go(chapter + 1)}

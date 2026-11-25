@@ -25,17 +25,17 @@
     const name = kind.charAt(0).toUpperCase() + kind.slice(1);
     return row.scope ? `${name} · ${row.scope}` : name;
   };
-  const th = 'px-2.5 py-1.5 text-left text-[11.5px] font-medium text-faint';
-  const td = 'px-2.5 py-1.5 text-[12.5px]';
+  const th = 'px-2.5 py-1.5 text-left text-caption font-medium text-faint';
+  const td = 'px-2.5 py-1.5 text-label';
 </script>
 
 <div class="my-1 flex flex-col gap-3" data-usage-answer={report.kind}>
   {#if report.kind === 'context'}
     {@const r = report.report}
-    <p class="text-[13px] text-foreground">
+    <p class="text-base text-fg">
       <span class="font-medium">{t('usage.report.context')}</span>
       {#if r.maxTokens}
-        <span class="ml-2 font-mono text-muted-foreground tabular-nums">
+        <span class="ml-2 font-mono text-muted tabular-nums">
           {t('usage.report.contextTotal', {
             used: formatTokens(r.totalTokens),
             window: formatTokens(r.maxTokens),
@@ -44,9 +44,9 @@
         </span>
       {/if}
     </p>
-    <div class="overflow-x-auto rounded-lg border border-border">
+    <div class="overflow-x-auto rounded-md border border-line">
       <table class="w-full border-collapse">
-        <thead class="border-b border-border bg-hover/40">
+        <thead class="border-b border-line bg-hover/40">
           <tr>
             <th class={th}>{t('usage.report.category')}</th>
             <th class={cn(th, 'text-right')}>{t('usage.report.tokens')}</th>
@@ -55,14 +55,14 @@
         </thead>
         <tbody>
           {#each r.categories as c, i (i)}
-            <tr class="border-b border-border last:border-0">
-              <td class={cn(td, c.kind === 'used' ? 'text-body' : 'text-muted-foreground')}>
+            <tr class="border-b border-line last:border-0">
+              <td class={cn(td, c.kind === 'used' ? 'text-nav' : 'text-muted')}>
                 {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">
                     {t(KIND[c.kind] as MessageKey)}
                   </span>{/if}
               </td>
               <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(c.tokens)}</td>
-              <td class={cn(td, 'text-right font-mono text-muted-foreground tabular-nums')}>
+              <td class={cn(td, 'text-right font-mono text-muted tabular-nums')}>
                 {share(c.tokens, r.maxTokens)}
               </td>
             </tr>
@@ -71,9 +71,9 @@
       </table>
     </div>
     {#if r.memoryFiles.length > 0}
-      <div class="overflow-x-auto rounded-lg border border-border">
+      <div class="overflow-x-auto rounded-md border border-line">
         <table class="w-full border-collapse">
-          <thead class="border-b border-border bg-hover/40">
+          <thead class="border-b border-line bg-hover/40">
             <tr>
               <th class={th}>{t('usage.files')}</th>
               <th class={cn(th, 'text-right')}>{t('usage.report.tokens')}</th>
@@ -81,8 +81,8 @@
           </thead>
           <tbody>
             {#each r.memoryFiles as f, i (i)}
-              <tr class="border-b border-border last:border-0">
-                <td class={cn(td, 'max-w-0 truncate font-mono text-[12px] text-body')} title={f.path}>
+              <tr class="border-b border-line last:border-0">
+                <td class={cn(td, 'max-w-0 truncate font-mono text-caption text-nav')} title={f.path}>
                   {f.path}<span class="ml-1.5 font-sans text-faint">{f.type}</span>
                 </td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(f.tokens)}</td>
@@ -93,27 +93,27 @@
       </div>
     {/if}
     {#if r.mcpTools.length > 0 || r.skills.items.length > 0 || r.agents.length > 0}
-      <div class="overflow-x-auto rounded-lg border border-border">
+      <div class="overflow-x-auto rounded-md border border-line">
         <table class="w-full border-collapse">
           <tbody>
             {#each r.mcpTools as tool, i (`m${i}`)}
-              <tr class="border-b border-border last:border-0">
+              <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.mcpTools')}</td>
-                <td class={cn(td, 'text-body')}>{tool.name}</td>
+                <td class={cn(td, 'text-nav')}>{tool.name}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(tool.tokens)}</td>
               </tr>
             {/each}
             {#each r.skills.items as skill, i (`s${i}`)}
-              <tr class="border-b border-border last:border-0">
+              <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.skills')}</td>
-                <td class={cn(td, 'text-body')}>{skill.name}</td>
+                <td class={cn(td, 'text-nav')}>{skill.name}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(skill.tokens)}</td>
               </tr>
             {/each}
             {#each r.agents as agent, i (`a${i}`)}
-              <tr class="border-b border-border last:border-0">
+              <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.agents')}</td>
-                <td class={cn(td, 'text-body')}>{agent.agentType}</td>
+                <td class={cn(td, 'text-nav')}>{agent.agentType}</td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(agent.tokens)}</td>
               </tr>
             {/each}
@@ -123,13 +123,13 @@
     {/if}
   {:else}
     {@const r = report.report}
-    <p class="text-[13px] font-medium text-foreground">{t('usage.report.usage')}</p>
+    <p class="text-base font-medium text-fg">{t('usage.report.usage')}</p>
     {#if r.limits === null}
-      <p class="text-[12.5px] text-muted-foreground">{t('usage.report.noLimits')}</p>
+      <p class="text-label text-muted">{t('usage.report.noLimits')}</p>
     {:else}
-      <div class="overflow-x-auto rounded-lg border border-border">
+      <div class="overflow-x-auto rounded-md border border-line">
         <table class="w-full border-collapse">
-          <thead class="border-b border-border bg-hover/40">
+          <thead class="border-b border-line bg-hover/40">
             <tr>
               <th class={th}>{t('usage.report.meter')}</th>
               <th class={cn(th, 'text-right')}>{t('usage.report.used')}</th>
@@ -139,12 +139,12 @@
           <tbody>
             {#each r.limits as row, i (i)}
               {@const warn = row.severity === 'warning' || row.severity === 'critical'}
-              <tr class="border-b border-border last:border-0" data-meter={row.kind}>
-                <td class={cn(td, 'text-body')}>{meter(row)}</td>
-                <td class={cn(td, 'text-right font-mono tabular-nums', warn && 'text-state-attention')}>
+              <tr class="border-b border-line last:border-0" data-meter={row.kind}>
+                <td class={cn(td, 'text-nav')}>{meter(row)}</td>
+                <td class={cn(td, 'text-right font-mono tabular-nums', warn && 'text-attention')}>
                   {row.percent === null ? '–' : `${Math.round(row.percent)}%`}
                 </td>
-                <td class={cn(td, 'text-right text-muted-foreground')}>
+                <td class={cn(td, 'text-right text-muted')}>
                   {row.resetsAt === null ? '–' : formatWhen(row.resetsAt, now)}
                 </td>
               </tr>
@@ -154,7 +154,7 @@
       </div>
     {/if}
     {#if r.costUsd !== null || r.linesAdded !== null}
-      <p class="text-[12px] text-muted-foreground">
+      <p class="text-caption text-muted">
         {t('usage.report.session')}:
         {#if r.costUsd !== null}
           <span title={t('usage.costNote')}>{t('usage.costEstimate', { cost: formatCost(r.costUsd) })}</span>

@@ -120,33 +120,8 @@ export function projectChatCount(items: readonly SessionListItem[], projectId: P
   return items.filter((item) => item.session.projectId === projectId).length;
 }
 
-/** Profile colours come from the database: only #rrggbb reaches a style property. */
-export function safeColor(value: string, fallback = 'var(--faint)'): string {
-  return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
-}
-
-/** Black or white text, whichever reads better on a #rrggbb background. */
-export function inkOn(color: string): '#0a0a0a' | '#fafafa' {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
-  if (!match) return '#fafafa';
-  const [r, g, b] = match.slice(1).map((h) => {
-    const c = parseInt(h, 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.3 ? '#0a0a0a' : '#fafafa';
-}
-
-/** One or two letters for an avatar: the first letters of the first two words. */
-export function initials(label: string): string {
-  const words = label
-    .trim()
-    .split(/[\s._-]+/u)
-    .filter(Boolean);
-  const letters = words.slice(0, 2).map((w) => [...w][0] ?? '');
-  const text = letters.join('').toLocaleUpperCase();
-  return text === '' ? '?' : text;
-}
+// Colours and letters live in ./identity; here until the last importer moved.
+export { initials, inkOn, safeColor } from './identity';
 
 /**
  * The project a new chat starts in: the one chosen for the composer, else the project of

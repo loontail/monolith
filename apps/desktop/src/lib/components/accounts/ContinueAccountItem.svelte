@@ -16,6 +16,6 @@
   <ArrowRightLeft />
   <span class="flex min-w-0 flex-col">
     <span>{t('account.chat.continueElsewhere')}</span>
-    <span class="text-[11.5px] leading-4 text-muted-foreground">{t('account.chat.comingSoon')}</span>
+    <span class="text-caption leading-4 text-muted">{t('account.chat.comingSoon')}</span>
   </span>
 </DropdownMenu.Item>

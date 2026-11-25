@@ -82,20 +82,20 @@
         <IconButton
           {...props}
           label={t('warnings.label', { count: items.length })}
-          class="text-state-attention hover:text-state-attention aria-expanded:text-state-attention"
+          class="text-attention hover:text-attention aria-expanded:text-attention"
         >
           <TriangleAlert />
         </IconButton>
       {/snippet}
     </Popover.Trigger>
     <Popover.Content align="end" class="w-[360px]">
-      <h2 class="px-3.5 pt-3 pb-1 text-[13px] font-semibold text-foreground">{t('warnings.title')}</h2>
+      <h2 class="px-3.5 pt-3 pb-1 text-base font-semibold text-fg">{t('warnings.title')}</h2>
       <ul class="p-1.5 pt-0">
         {#each items as item (item.id)}
-          <li class="flex gap-2.5 rounded-md px-2 py-2">
-            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />
+          <li class="flex gap-2.5 rounded-sm px-2 py-2">
+            <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />
             <div class="min-w-0 flex-1">
-              <p class="text-[13px] leading-5 text-body select-text">{item.message}</p>
+              <p class="text-base leading-5 text-nav select-text">{item.message}</p>
               {#if item.logs}
                 <Button variant="outline" size="sm" class="mt-2" onclick={openLogs}>
                   {t('warnings.openLogs')}

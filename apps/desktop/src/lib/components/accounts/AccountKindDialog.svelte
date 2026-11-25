@@ -65,7 +65,7 @@
 
 {#snippet question(id: string, label: MessageKey, value: Answer, set: (a: Answer) => void)}
   <div class="flex flex-col gap-1.5" role="radiogroup" aria-labelledby={id}>
-    <p {id} class="text-[12.5px] font-medium text-foreground">{t(label)}</p>
+    <p {id} class="text-label font-medium text-fg">{t(label)}</p>
     <div class="flex gap-1.5">
       {#each ANSWERS as answer (answer.id)}
         <button
@@ -73,10 +73,10 @@
           role="radio"
           aria-checked={value === answer.id}
           class={cn(
-            'h-7 rounded-md border px-2.5 text-[12.5px] transition-colors duration-150',
+            'h-7 rounded-sm border px-2.5 text-label transition-colors',
             value === answer.id
-              ? 'border-foreground/60 bg-selected text-foreground'
-              : 'border-border text-muted-foreground hover:bg-hover hover:text-foreground',
+              ? 'border-fg/60 bg-selected text-fg'
+              : 'border-line text-muted hover:bg-hover hover:text-fg',
           )}
           onclick={() => set(answer.id)}
         >
@@ -99,7 +99,7 @@
       <Dialog.Description>{t('account.kind.body')}</Dialog.Description>
     </Dialog.Header>
     {#if plan}
-      <p class="text-[12.5px] text-muted-foreground">{t('account.kind.detected', { plan })}</p>
+      <p class="text-label text-muted">{t('account.kind.detected', { plan })}</p>
     {/if}
     <div class="flex flex-col gap-2" role="radiogroup" aria-label={t('account.kind.menu')}>
       {#each KINDS as option (option.id)}
@@ -108,27 +108,25 @@
           role="radio"
           aria-checked={kind === option.id}
           class={cn(
-            'flex flex-col gap-0.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-150',
-            kind === option.id ? 'border-foreground/60 bg-selected' : 'border-border hover:bg-hover',
+            'flex flex-col gap-0.5 rounded-md border px-3.5 py-2.5 text-left transition-colors',
+            kind === option.id ? 'border-fg/60 bg-selected' : 'border-line hover:bg-hover',
           )}
           onclick={() => (kind = option.id)}
         >
-          <span class="flex items-center gap-2 text-[13px] font-medium text-foreground">
+          <span class="flex items-center gap-2 text-base font-medium text-fg">
             {t(option.title)}
             {#if suggested === option.id}
-              <span
-                class="rounded-full border border-border px-1.5 py-px text-[11px] font-normal text-muted-foreground"
-              >
+              <span class="rounded-full border border-line px-1.5 py-px text-caption font-normal text-muted">
                 {t('account.kind.suggested')}
               </span>
             {/if}
           </span>
-          <span class="text-[12px] leading-[1.45] text-muted-foreground">{t(option.body)}</span>
+          <span class="text-caption leading-[1.45] text-muted">{t(option.body)}</span>
         </button>
       {/each}
     </div>
     {#if kind === 'organization'}
-      <div class="flex flex-col gap-3 rounded-xl border border-border px-3.5 py-3" data-org-questions>
+      <div class="flex flex-col gap-3 rounded-md border border-line px-3.5 py-3" data-org-questions>
         {@render question(`${uid}-zdr`, 'account.kind.zdr', zdr, (a) => (zdr = a))}
         {@render question(`${uid}-hipaa`, 'account.kind.hipaa', hipaa, (a) => (hipaa = a))}
       </div>

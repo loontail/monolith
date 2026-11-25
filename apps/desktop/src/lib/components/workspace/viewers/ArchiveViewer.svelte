@@ -124,18 +124,18 @@
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
     <div class="flex min-h-0 flex-1">
-      <div class="flex w-[46%] max-w-[640px] min-w-56 flex-col border-r border-border">
+      <div class="flex w-[46%] max-w-[640px] min-w-56 flex-col border-r border-line">
         <input
           type="search"
-          class="m-2 h-7 shrink-0 rounded-md border border-border bg-transparent px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus:border-ring"
+          class="m-2 h-7 shrink-0 rounded-sm border border-line-strong bg-transparent px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg"
           placeholder={t('preview.archive.filter')}
           aria-label={t('preview.archive.filter')}
           bind:value={filter}
         />
         {#if !listing}
-          <p class="px-4 py-2 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+          <p class="px-4 py-2 text-base text-faint">{t('layout.viewer.loading')}</p>
         {:else if rows.length === 0}
-          <p class="px-4 py-2 text-[13px] text-faint" role="status">{t('preview.archive.noMatch')}</p>
+          <p class="px-4 py-2 text-base text-faint" role="status">{t('preview.archive.noMatch')}</p>
         {:else}
           <div
             class="min-h-0 flex-1 overflow-auto"
@@ -153,7 +153,7 @@
                   role="option"
                   aria-selected={picked?.index === entry.index}
                   class={cn(
-                    'absolute right-0 left-0 flex items-center gap-1.5 px-3 text-left text-[12.5px] hover:bg-hover',
+                    'absolute right-0 left-0 flex items-center gap-1.5 px-3 text-left text-label focus-inset hover:bg-hover',
                     picked?.index === entry.index && 'bg-hover',
                   )}
                   style:top="{(from + k) * ROW}px"
@@ -163,7 +163,7 @@
                   onclick={() => void pick(entry)}
                 >
                   {#if entry.unsafePath}
-                    <TriangleAlert class="size-3.5 shrink-0 text-state-attention" />
+                    <TriangleAlert class="size-3.5 shrink-0 text-attention" />
                   {:else if entry.encrypted}
                     <Lock class="size-3.5 shrink-0 text-faint" />
                   {:else if entry.link !== null && entry.link !== undefined}
@@ -172,10 +172,10 @@
                     <FileIcon class="size-3.5 shrink-0 text-faint" />
                   {/if}
                   <span class="min-w-0 flex-1 truncate">
-                    <span class="text-faint">{item.folder}</span><span class="text-body">{item.name}</span>
+                    <span class="text-faint">{item.folder}</span><span class="text-nav">{item.name}</span>
                   </span>
                   {#if Number(entry.size) > 0}
-                    <span class="shrink-0 text-[11.5px] text-faint tabular-nums">
+                    <span class="shrink-0 text-caption text-faint tabular-nums">
                       {formatBytes(Number(entry.size))}
                     </span>
                   {/if}
@@ -187,18 +187,16 @@
       </div>
       <div class="flex min-w-0 flex-1 flex-col">
         {#if !picked || !shown}
-          <p class="grid flex-1 place-items-center p-6 text-[13px] text-faint">{t('preview.archive.pick')}</p>
+          <p class="grid flex-1 place-items-center p-6 text-base text-faint">{t('preview.archive.pick')}</p>
         {:else}
-          <div
-            class="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-[12px] text-faint"
-          >
-            <span class="min-w-0 flex-1 truncate text-muted-foreground">{picked.path}</span>
+          <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-caption text-faint">
+            <span class="min-w-0 flex-1 truncate text-muted">{picked.path}</span>
             {#if picked.unsafePath}
-              <span class="truncate text-state-attention">{t('preview.archive.unsafe')}</span>
+              <span class="truncate text-attention">{t('preview.archive.unsafe')}</span>
             {/if}
             {#if shown.kind === 'text' || shown.kind === 'hex' || shown.kind === 'image'}
               {#if shown.header.truncated}
-                <span class="shrink-0 text-state-attention">{t('preview.archive.cut')}</span>
+                <span class="shrink-0 text-attention">{t('preview.archive.cut')}</span>
               {/if}
               {#if shown.header.encoding}<span class="shrink-0">{shown.header.encoding}</span>{/if}
               <span class="shrink-0 tabular-nums">
@@ -208,9 +206,9 @@
           </div>
           <div class="min-h-0 flex-1 overflow-auto" data-archive-entry-view={shown.kind}>
             {#if shown.kind === 'loading'}
-              <p class="p-4 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+              <p class="p-4 text-base text-faint">{t('layout.viewer.loading')}</p>
             {:else if shown.kind === 'failed'}
-              <p class="p-4 text-[13px] text-muted-foreground" role="status">
+              <p class="p-4 text-base text-muted" role="status">
                 {shown.code === 'unsupported'
                   ? t('preview.archive.notShown')
                   : t(problemKey(shown.code), { size: formatBytes(Number(picked.size)) })}
@@ -222,15 +220,14 @@
             {:else if shown.kind === 'text' && shown.text.length <= COLOR_MAX}
               <div class="p-3"><CodeFence lang={extensionOf(picked.path) || null} text={shown.text} /></div>
             {:else}
-              <pre
-                class="px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-body select-text">{shown.text}</pre>
+              <pre class="px-4 py-3 font-mono text-code text-fg select-text">{shown.text}</pre>
             {/if}
           </div>
         {/if}
       </div>
     </div>
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
     >
       {#if listing}
         <span>

@@ -69,15 +69,15 @@
   );
 </script>
 
-<div class="overflow-hidden rounded-lg border border-border bg-code" data-read-card={lines.length}>
-  <div class="flex h-7 items-center gap-2 border-b border-border px-3 text-[11.5px] text-faint">
+<div class="overflow-hidden rounded-md border border-line surface-card" data-read-card={lines.length}>
+  <div class="flex h-7 items-center gap-2 border-b border-line px-3 text-caption text-faint">
     <span class="tabular-nums">{range}</span>
-    {#if facts.capped}<span class="text-state-attention">· {t('toolCard.read.capped')}</span>{/if}
+    {#if facts.capped}<span class="text-attention">· {t('toolCard.read.capped')}</span>{/if}
     <span class="flex-1"></span>
     {#if paths}
       <button
         type="button"
-        class="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="rounded-xs px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
         data-read-open
         onclick={(e) => void openAt(e, first)}
       >
@@ -85,26 +85,26 @@
       </button>
     {/if}
   </div>
-  <div class="max-h-[420px] overflow-auto py-1.5 font-mono text-[12px] leading-[1.6] select-text">
+  <div class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text">
     {#each shown as line, i (line.n)}
       <div class="flex w-max min-w-full">
         <button
           type="button"
           tabindex="-1"
-          class="sticky left-0 w-12 shrink-0 bg-code pr-3 text-right text-faint tabular-nums select-none hover:text-foreground"
+          class="sticky left-0 w-12 shrink-0 surface-card pr-3 text-right text-faint tabular-nums select-none hover:text-fg"
           title={t('toolCard.read.openAt', { line: line.n })}
           onclick={(e) => void openAt(e, line.n)}
         >
           {line.n}
         </button>
         <!-- prettier-ignore -->
-        <span class="pr-4 whitespace-pre text-body">{#if runs?.[i]}{#each runs[i] as run, j (j)}<span class={run.token ? `syn-${run.token}` : undefined}>{run.text}</span>{/each}{:else}{line.text}{/if}</span>
+        <span class="pr-4 whitespace-pre text-fg">{#if runs?.[i]}{#each runs[i] as run, j (j)}<span class={run.token ? `syn-${run.token}` : undefined}>{run.text}</span>{/each}{:else}{line.text}{/if}</span>
       </div>
     {/each}
   </div>
   {#if lines.length > EXCERPT_LINES}
-    <div class="border-t border-border px-3 py-1 text-[11.5px]">
-      <button type="button" class="text-muted-foreground hover:text-foreground" onclick={() => (all = !all)}>
+    <div class="border-t border-line px-3 py-1 text-caption">
+      <button type="button" class="text-muted hover:text-fg" onclick={() => (all = !all)}>
         {all ? t('tool.showLess') : t('toolCard.read.all', { count: lines.length })}
       </button>
     </div>

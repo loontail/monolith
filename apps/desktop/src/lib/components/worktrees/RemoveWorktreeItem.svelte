@@ -20,7 +20,7 @@
     <Trash2 />
     <span class="flex min-w-0 flex-col">
       <span>{t('worktree.remove')}</span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">{t('worktree.removeHint')}</span>
+      <span class="text-caption leading-4 text-muted">{t('worktree.removeHint')}</span>
     </span>
   </DropdownMenu.Item>
 {/if}

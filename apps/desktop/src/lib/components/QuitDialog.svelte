@@ -1,85 +1,137 @@
 <script lang="ts">
-  // Quitting with running sessions (docs/design/session-runtime.md "Exit", brief 6.6): the
-  // core kept the window open and asks. Nothing reaches a session unless the user picks
-  // "Stop them and quit"; Cancel (or closing this dialog) keeps everything running.
-  import { onMount } from 'svelte';
+  // "Quit Monolith?" (ADR 0027, docs/design/session-runtime.md "Exit"): what a quit would lose, the
+  // chats with their reason and the files with edits that no save holds. It opens only when there
+  // is something to lose; a chat that merely waits for the next message is not listed. Nothing is
+  // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also
+  // while the files are being saved, so a save that hangs holds nobody.
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
-  import { i18n } from '$lib/i18n/index.svelte';
-  import { quit, type RunningSession } from '$lib/ipc/client';
-  import { PILL_LABEL, sessionPill } from '$lib/sessions/state';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { quitFlow } from '$lib/quit';
+  import { quitReason, unsavedState, type QuitReason as Reason, type UnsavedState } from '$lib/quit/model';
+  import type { BusySession } from '$lib/runtime/types';
+  import { sessions } from '$lib/stores';
+  import VisibleText from './cards/VisibleText.svelte';
+  import QuitReason from './QuitReason.svelte';
 
   const t = i18n.t;
-  let sessions = $state.raw<RunningSession[] | null>(null);
-  let stopping = $state(false);
+  const FILE_STATE: Record<UnsavedState, MessageKey> = {
+    unsaved: 'quit.file.unsaved',
+    saving: 'quit.file.saving',
+    agent: 'quit.file.agent',
+    conflict: 'quit.file.conflict',
+    deleted: 'quit.file.deleted',
+    readOnly: 'quit.file.readOnly',
+    failed: 'quit.file.failed',
+  };
 
-  onMount(() => {
-    let unlisten: (() => void) | undefined;
-    let gone = false;
-    quit
-      .onRequested((running) => {
-        if (!stopping) sessions = running;
-      })
-      .then((stop) => {
-        if (gone) stop();
-        else unlisten = stop;
-      })
-      .catch(() => {
-        // Outside the app (tests, a plain browser page) there is no core to ask.
-      });
-    return () => {
-      gone = true;
-      unlisten?.();
-    };
+  let prompt = $derived(quitFlow.prompt);
+  let asking = $derived(quitFlow.phase === 'asking');
+  let ending = $derived(quitFlow.phase === 'stopping');
+  let unsaved = $derived(quitFlow.unsaved);
+  let cancel: HTMLElement | null = $state(null);
+  let confirmLabel = $derived.by(() => {
+    if (quitFlow.phase === 'saving') return t('quit.saving');
+    if (ending) return t('quit.stopping');
+    if (unsaved.length === 0) return t('quit.stop');
+    return prompt && prompt.sessions.length > 0 ? t('quit.saveStop') : t('quit.save');
   });
 
-  async function answer(stopSessions: boolean): Promise<void> {
-    if (stopping) return;
-    if (!stopSessions) {
-      sessions = null;
-      await quit.answer(false);
-      return;
-    }
-    stopping = true;
-    const result = await quit.answer(true);
-    if (result.status === 'error') {
-      stopping = false;
-      sessions = null;
-    }
+  function reason(s: BusySession): Reason {
+    const live = sessions.get(s.sessionId);
+    return quitReason(
+      s.busy,
+      live
+        ? {
+            tasks: live.parts.activity.running,
+            schedule: live.parts.activity.schedule,
+            find: (key) => live.timeline.get(key),
+          }
+        : null,
+    );
   }
 </script>
 
 <Dialog.Root
-  open={sessions !== null}
+  open={prompt !== null}
   onOpenChange={(open) => {
-    if (!open) void answer(false);
+    if (!open) void quitFlow.cancel();
   }}
 >
-  <Dialog.Content class="max-w-md" showCloseButton={!stopping}>
+  <Dialog.Content
+    class="max-w-[520px] sm:max-w-[520px]"
+    showCloseButton={false}
+    escapeKeydownBehavior={ending ? 'ignore' : 'close'}
+    interactOutsideBehavior={ending ? 'ignore' : 'close'}
+    onOpenAutoFocus={(event) => {
+      event.preventDefault();
+      cancel?.focus();
+    }}
+    data-quit
+  >
     <Dialog.Header>
       <Dialog.Title>{t('quit.title')}</Dialog.Title>
-      <Dialog.Description>{t('quit.body')}</Dialog.Description>
+      <Dialog.Description class="sr-only">{t('quit.body')}</Dialog.Description>
     </Dialog.Header>
-    {#if sessions}
-      <ul class="flex max-h-56 flex-col gap-1 overflow-y-auto">
-        {#each sessions as s (s.sessionId)}
-          <li
-            class="flex items-center gap-2 rounded-md border border-border bg-hover px-2.5 py-1.5 text-[12.5px]"
-          >
-            <span class="min-w-0 flex-1 truncate">{s.title || t('quit.untitled')}</span>
-            <span class="shrink-0 text-muted-foreground">
-              {t(PILL_LABEL[sessionPill({ status: s.status, running: true, exitCode: null })])}
+    {#if prompt}
+      <ul
+        class="flex max-h-[280px] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line"
+      >
+        {#each prompt.sessions as s (s.sessionId)}
+          <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-chat={s.sessionId}>
+            <span class="min-w-0 flex-1 truncate">{s.title || t('quit.newChat')}</span>
+            <span class="max-w-[55%] shrink-0 truncate text-muted">
+              <QuitReason why={reason(s)} />
+            </span>
+          </li>
+        {/each}
+        {#each unsaved as doc (doc.key)}
+          {@const state = unsavedState(doc)}
+          <li class="flex min-h-[38px] items-center gap-3 px-3" data-quit-file={doc.name} title={doc.path}>
+            <span class="min-w-0 flex-1 truncate"><bdi><VisibleText text={doc.name} /></bdi></span>
+            <span
+              class={quitFlow.notSaved ? 'shrink-0 text-error' : 'shrink-0 text-muted'}
+              data-quit-state={state}
+            >
+              {t(quitFlow.notSaved && state === 'unsaved' ? 'quit.file.failed' : FILE_STATE[state])}
             </span>
           </li>
         {/each}
       </ul>
     {/if}
+    {#if quitFlow.error}
+      <p class="text-label text-error" role="alert">
+        {t('quit.failed', { reason: quitFlow.error })}
+      </p>
+    {/if}
     <Dialog.Footer>
-      <Button variant="outline" disabled={stopping} onclick={() => void answer(false)}>
+      {#if unsaved.length > 0}
+        <Button
+          variant="ghost"
+          class="mr-auto"
+          disabled={!asking}
+          onclick={() => void quitFlow.discard()}
+          data-quit-discard
+        >
+          {t('quit.dontSave')}
+        </Button>
+      {/if}
+      <Button
+        bind:ref={cancel}
+        variant="ghost"
+        disabled={ending}
+        onclick={() => void quitFlow.cancel()}
+        data-quit-cancel
+      >
         {t('common.cancel')}
       </Button>
-      <Button variant="destructive" disabled={stopping} onclick={() => void answer(true)}>
-        {stopping ? t('quit.stopping') : t('quit.stop')}
+      <Button
+        variant={unsaved.length > 0 ? 'default' : 'destructive'}
+        disabled={!asking}
+        onclick={() => void quitFlow.confirm()}
+        data-quit-confirm
+      >
+        {confirmLabel}
       </Button>
     </Dialog.Footer>
   </Dialog.Content>

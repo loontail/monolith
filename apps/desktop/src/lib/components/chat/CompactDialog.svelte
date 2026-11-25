@@ -31,7 +31,7 @@
     {#if prompt}
       <div class="flex items-start gap-3.5">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-border-strong bg-hover text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-line-strong bg-hover text-fg"
         >
           <FoldVertical class="size-[18px]" />
         </span>
@@ -40,17 +40,17 @@
           <Dialog.Description class="mt-2">{t('lifecycle.compact.body')}</Dialog.Description>
         </div>
       </div>
-      <label class="mt-1 flex flex-col gap-1.5 text-[12.5px] text-muted-foreground">
+      <label class="mt-1 flex flex-col gap-1.5 text-label text-muted">
         {t('lifecycle.compact.focus')}
         <textarea
-          class="min-h-[72px] resize-y rounded-lg border border-border-strong bg-input px-3 py-2 text-[13.5px] leading-5 text-foreground outline-none placeholder:text-faint focus-visible:border-ring"
+          class="min-h-[72px] resize-y rounded-md border border-line-strong surface-card px-3 py-2 text-base leading-5 text-fg outline-none placeholder:text-faint focus-visible:border-fg"
           placeholder={t('lifecycle.compact.placeholder')}
           maxlength={4000}
           value={prompt.focus}
           oninput={(e) => chatActions.editCompact(e.currentTarget.value)}
           {onkeydown}></textarea>
       </label>
-      <p class="text-[12px] leading-4 text-muted-foreground" data-compact-preview>
+      <p class="text-caption leading-4 text-muted" data-compact-preview>
         {t('lifecycle.compact.sends', { text })}
       </p>
       <Dialog.Footer>

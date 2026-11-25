@@ -30,44 +30,44 @@
             : t('intel.preview.summary', { edits: plan.count, files: plan.files.length })}
         </Dialog.Description>
       </Dialog.Header>
-      <div class="max-h-[50vh] overflow-auto rounded-md border border-border" data-lsp-preview-files>
+      <div class="max-h-[50vh] overflow-auto rounded-sm border border-line" data-lsp-preview-files>
         {#each plan.files as file (file.uri)}
-          <div class="border-b border-border last:border-b-0">
-            <div class="flex items-center gap-2 bg-muted/40 px-3 py-1 text-[12px]">
-              <span class="truncate font-medium text-foreground">{file.resolved.display}</span>
+          <div class="border-b border-line last:border-b-0">
+            <div class="flex items-center gap-2 bg-selected/40 px-3 py-1 text-caption">
+              <span class="truncate font-medium text-fg">{file.resolved.display}</span>
               {#if file.source.kind === 'buffer'}
-                <span class="rounded px-1 text-[11px] text-faint ring-1 ring-border">
+                <span class="rounded-xs px-1 text-caption text-faint ring-1 ring-line">
                   {t('intel.preview.open')}
                 </span>
               {/if}
               <span class="ml-auto text-faint tabular-nums">{file.edits.length}</span>
             </div>
-            <table class="w-full font-mono text-[11.5px]">
+            <table class="w-full font-mono text-caption">
               <tbody>
                 {#each file.preview as row (row.line)}
                   <tr class="align-top">
                     <td class="w-12 pr-2 text-right text-faint tabular-nums select-none">{row.line}</td>
                     <td class="py-0.5 pr-3">
                       <div
-                        class="break-all whitespace-pre-wrap text-[var(--diff-del-fg,var(--muted-foreground))] line-through decoration-1 opacity-70"
+                        class="break-all whitespace-pre-wrap bg-diff-del text-fg line-through decoration-muted decoration-1"
                       >
                         {row.before}
                       </div>
-                      <div class="break-all whitespace-pre-wrap text-body">{row.after}</div>
+                      <div class="break-all whitespace-pre-wrap bg-diff-add text-fg">{row.after}</div>
                     </td>
                   </tr>
                 {/each}
               </tbody>
             </table>
             {#if file.edits.length > file.preview.length && file.preview.length >= PREVIEW_ROWS}
-              <p class="px-3 pb-1 text-[11.5px] text-faint">
+              <p class="px-3 pb-1 text-caption text-faint">
                 {t('intel.preview.more', { count: file.edits.length - file.preview.length })}
               </p>
             {/if}
           </div>
         {/each}
       </div>
-      <p class="text-[12px] text-muted-foreground">{t('intel.preview.note')}</p>
+      <p class="text-caption text-muted">{t('intel.preview.note')}</p>
       <Dialog.Footer>
         <Button variant="ghost" onclick={() => lspUi.answer(false)}>{t('intel.preview.cancel')}</Button>
         <Button onclick={(e) => lspUi.answer(true, e)} data-lsp-apply>{t('intel.preview.apply')}</Button>

@@ -99,16 +99,16 @@
   }
 
   const input =
-    'h-8 min-w-0 rounded-md border border-border-strong bg-input px-2.5 text-[12.5px] text-foreground outline-none focus-visible:border-foreground/50';
+    'h-8 min-w-0 rounded-sm border border-line-strong surface-card px-2.5 text-label text-fg outline-none focus-visible:border-fg';
 </script>
 
 <section class="mt-7" aria-labelledby="folder-rules-title" data-folder-rules>
   <div class="mb-2 flex items-center gap-3">
     <div class="min-w-0 flex-1">
-      <h3 id="folder-rules-title" class="text-[14px] font-semibold text-foreground">
+      <h3 id="folder-rules-title" class="text-base font-semibold text-fg">
         {t('account.rules.title')}
       </h3>
-      <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('account.rules.body')}</p>
+      <p class="mt-0.5 text-label leading-5 text-muted">{t('account.rules.body')}</p>
     </div>
     <Button size="sm" variant="outline" disabled={accounts.live.length === 0} onclick={add}>
       <Plus />{t('account.rules.add')}
@@ -116,19 +116,17 @@
   </div>
 
   {#if rows.length === 0}
-    <p
-      class="rounded-xl border border-dashed border-border-strong px-4 py-4 text-center text-[12.5px] text-muted-foreground"
-    >
+    <p class="rounded-md border border-dashed border-line-strong px-4 py-4 text-center text-label text-muted">
       {t('account.rules.empty')}
     </p>
   {:else}
-    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border">
+    <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
       {#each rows as row, i (row.key)}
         {@const problem = problems[i]}
         <li class="flex flex-col gap-1.5 px-3 py-2.5" data-rule-row>
           <div class="flex items-center gap-2">
             <input
-              class={cn(input, 'flex-1 font-mono', problem && row.pattern !== '' && 'border-state-error/60')}
+              class={cn(input, 'flex-1 font-mono', problem && row.pattern !== '' && 'border-error/60')}
               aria-label={t('account.rules.folder')}
               aria-invalid={problem !== null}
               placeholder={t('account.rules.placeholder')}
@@ -156,31 +154,31 @@
             </IconButton>
           </div>
           <div class="flex items-center gap-3">
-            <label class="flex items-center gap-2 text-[12px] text-body">
+            <label class="flex items-center gap-2 text-caption text-nav">
               <input
                 type="checkbox"
-                class="size-3.5 accent-foreground"
+                class="size-3.5 accent-primary"
                 bind:checked={row.warn}
                 onchange={() => ((touched = true), (saved = false))}
               />
               {t('account.rules.warn')}
             </label>
             {#if problem && row.pattern !== ''}
-              <span class="text-[12px] text-state-error" role="status">{problem}</span>
+              <span class="text-caption text-error" role="status">{problem}</span>
             {/if}
           </div>
         </li>
       {/each}
     </ul>
   {/if}
-  <p class="mt-2 text-[12px] text-faint">{t('account.rules.help')}</p>
-  {#if error}<p class="mt-2 text-[12px] text-state-error" role="alert">{error}</p>{/if}
+  <p class="mt-2 text-caption text-faint">{t('account.rules.help')}</p>
+  {#if error}<p class="mt-2 text-caption text-error" role="alert">{error}</p>{/if}
   {#if rows.length > 0 || dirty}
     <div class="mt-3 flex items-center gap-3">
       <Button size="sm" disabled={!dirty || !valid || saving} onclick={() => void save()}>
         {t('account.rules.save')}
       </Button>
-      {#if saved && !dirty}<span class="text-[12px] text-muted-foreground" role="status">
+      {#if saved && !dirty}<span class="text-caption text-muted" role="status">
           {t('account.rules.saved')}
         </span>{/if}
     </div>

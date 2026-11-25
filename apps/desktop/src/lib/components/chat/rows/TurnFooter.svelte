@@ -82,11 +82,11 @@
   }
 </script>
 
-<div class="flex h-7 items-center gap-1 text-[12px] text-faint" data-turn-footer>
+<div class="flex h-7 items-center gap-1 text-caption text-faint" data-turn-footer>
   {#if item.answer}
     <button
       type="button"
-      class="-ml-1.5 flex h-6 items-center gap-1.5 rounded-md px-1.5 text-faint transition-colors duration-150 hover:bg-hover hover:text-foreground"
+      class="-ml-1.5 flex h-6 items-center gap-1.5 rounded-sm px-1.5 text-faint transition-colors hover:bg-hover hover:text-fg"
       aria-label={copied ? t('code.copied') : t('turn.copy')}
       title={copied ? t('code.copied') : t('turn.copy')}
       onclick={() => void copy()}
@@ -96,7 +96,7 @@
   {/if}
   <span class="flex items-center gap-1.5 tabular-nums">
     {#if origin}
-      <span class="text-muted-foreground" data-turn-origin={item.origin?.kind}>{origin}</span>
+      <span class="text-muted" data-turn-origin={item.origin?.kind}>{origin}</span>
       {#if duration || input > 0 || item.usage.output > 0 || cost}<span aria-hidden="true">·</span>{/if}
     {/if}
     {#if duration}<span>{duration}</span>{/if}
@@ -129,18 +129,18 @@
       data-turn-changes={changed.files.length}
     >
       <span aria-hidden="true">·</span>
-      <span class="text-muted-foreground">
+      <span class="text-muted">
         {t(changed.files.length === 1 ? 'review.turnSummary.one' : 'review.turnSummary', {
           count: changed.files.length,
         })}
       </span>
-      <span class="font-mono text-[11.5px]">
-        <span class="text-state-done">+{changed.added}</span>
-        <span class="text-state-error">−{changed.removed}</span>
+      <span class="font-mono text-caption">
+        <span class="text-ok">+{changed.added}</span>
+        <span class="text-error">−{changed.removed}</span>
       </span>
       <button
         type="button"
-        class="h-6 rounded-md px-1.5 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+        class="h-6 rounded-sm px-1.5 text-muted transition-colors hover:bg-hover hover:text-fg"
         title={t('review.openTitle')}
         data-turn-review={waiting}
         onclick={() => openReview(chatId, t('review.title'), { turn: item.turn })}

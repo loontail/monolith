@@ -16,9 +16,9 @@
 </script>
 
 {#await loadPane()}
-  <p class="p-6 text-[13px] text-faint" role="status">{t('editor.loading')}</p>
+  <p class="p-6 text-base text-faint" role="status">{t('editor.loading')}</p>
 {:then mod}
   <mod.default {tab} {visible} />
 {:catch}
-  <p class="p-6 text-[13px] text-muted-foreground" role="status">{t('editor.failed')}</p>
+  <p class="p-6 text-base text-muted" role="status">{t('editor.failed')}</p>
 {/await}

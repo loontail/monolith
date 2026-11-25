@@ -8,9 +8,9 @@
   let label = $derived(t('project.working', { count }));
 </script>
 
-<span class="flex items-center gap-1 text-muted-foreground" title={label}>
+<span class="flex items-center gap-1 text-muted" title={label}>
   <span class="flex items-center gap-1" aria-hidden="true">
-    <span class="working size-1.5 rounded-full bg-state-working"></span>{count}
+    <span class="working size-1.5 rounded-full bg-fg"></span>{count}
   </span>
   <span class="sr-only">{label}</span>
 </span>

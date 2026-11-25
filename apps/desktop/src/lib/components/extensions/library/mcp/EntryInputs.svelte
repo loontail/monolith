@@ -9,7 +9,7 @@
   let { flow }: { flow: AddFlow } = $props();
   const t = i18n.t;
   const field =
-    'w-full rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50';
+    'w-full rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg';
   let options = $derived((flow.entry?.options ?? []).filter((o) => o.installable));
   let option = $derived(flow.option);
   const label = (o: RegistryOption) => {
@@ -26,8 +26,8 @@
 </script>
 
 {#if options.length > 1}
-  <fieldset class="flex flex-col gap-1 text-[12.5px] text-body">
-    <legend class="mb-1 text-[12px] text-muted-foreground">{t('mcp.add.option')}</legend>
+  <fieldset class="flex flex-col gap-1 text-label text-nav">
+    <legend class="mb-1 text-caption text-muted">{t('mcp.add.option')}</legend>
     {#each options as o (o.id)}
       <label class="flex items-center gap-2">
         <input
@@ -45,15 +45,15 @@
 
 {#if option}
   {#if options.length === 1}
-    <p class="truncate text-[12.5px] text-body" title={option.target}>{label(option)}</p>
+    <p class="truncate text-label text-nav" title={option.target}>{label(option)}</p>
   {/if}
   {#each option.inputs as i (i.id)}
     <label class="flex flex-col gap-1" data-mcp-input={i.id}>
-      <span class="flex items-baseline gap-1.5 text-[12.5px] text-foreground">
+      <span class="flex items-baseline gap-1.5 text-label text-fg">
         <span class="font-mono">{i.label}</span>
-        <span class="text-[11px] text-faint">{hint(i)}</span>
+        <span class="text-caption text-faint">{hint(i)}</span>
       </span>
-      {#if i.description}<span class="text-[11.5px] leading-4.5 text-muted-foreground">
+      {#if i.description}<span class="text-caption leading-4.5 text-muted">
           {i.description}
         </span>{/if}
       {#if i.choices.length > 0 && !i.secret}
@@ -95,10 +95,10 @@
         />
       {/if}
       {#if i.secret}
-        <span class="text-[11.5px] leading-4.5 text-muted-foreground">{t('mcp.add.secretHint')}</span>
+        <span class="text-caption leading-4.5 text-muted">{t('mcp.add.secretHint')}</span>
       {/if}
     </label>
   {:else}
-    <p class="text-[12.5px] text-muted-foreground">{t('mcp.add.noInputs')}</p>
+    <p class="text-label text-muted">{t('mcp.add.noInputs')}</p>
   {/each}
 {/if}

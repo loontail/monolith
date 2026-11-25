@@ -22,7 +22,7 @@
   <div class="mr-1 flex items-center gap-1" data-queued-actions>
     <button
       type="button"
-      class="flex h-6 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+      class="flex h-6 items-center gap-1 rounded-sm px-2 text-caption text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
       title={t('queue.takeBackHint')}
       disabled={off}
       onclick={() => void chatActions.takeBack(session.id, item)}
@@ -34,7 +34,7 @@
     </button>
     <button
       type="button"
-      class="flex h-6 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+      class="flex h-6 items-center gap-1 rounded-sm px-2 text-caption text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
       title={t('queue.sendNowHint')}
       disabled={off}
       onclick={() => void chatActions.sendNow(session.id, item)}

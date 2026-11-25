@@ -59,11 +59,11 @@
 
 {#snippet strip(Icon: Component<{ class?: string }>, attention: boolean, body: Snippet, actions: Snippet)}
   <div
-    class="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-border bg-sidebar px-3 py-1.5 text-[12px]"
+    class="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-line surface-side px-3 py-1.5 text-caption"
     role="group"
   >
-    <Icon class={attention ? 'size-3.5 shrink-0 text-state-attention' : 'size-3.5 shrink-0 text-faint'} />
-    <div class="min-w-[180px] flex-1 leading-5 text-body">{@render body()}</div>
+    <Icon class={attention ? 'size-3.5 shrink-0 text-attention' : 'size-3.5 shrink-0 text-faint'} />
+    <div class="min-w-[180px] flex-1 leading-5 text-nav">{@render body()}</div>
     <div class="flex shrink-0 items-center gap-1.5">{@render actions()}</div>
   </div>
 {/snippet}
@@ -130,7 +130,7 @@
           {#if ask.dialog === 'prompt'}
             <input
               bind:value={reply}
-              class="mt-1 h-6 w-full max-w-md rounded-md border border-border-strong bg-input px-2 text-[12px] text-foreground outline-none focus:border-ring"
+              class="mt-1 h-6 w-full max-w-md rounded-sm border border-line-strong surface-card px-2 text-caption text-fg outline-none focus:border-fg"
               aria-label={t('browser.dialog.input')}
               onkeydown={(e) => {
                 if (e.key === 'Enter') answer(p, { kind: 'accept', text: reply });
@@ -139,7 +139,7 @@
           {/if}
           <button
             type="button"
-            class="mt-0.5 text-[11.5px] text-faint underline decoration-border-strong underline-offset-2 hover:text-foreground"
+            class="mt-0.5 text-caption text-faint underline decoration-line-strong underline-offset-2 hover:text-fg"
             onclick={() => answer(p, { kind: 'refuseAll' })}
             data-answer="refuseAll"
           >
@@ -177,10 +177,10 @@
           </span>
         </p>
         {#if ask.runs}
-          <p class="text-state-attention" data-download-runs>{t('browser.download.runs')}</p>
+          <p class="text-attention" data-download-runs>{t('browser.download.runs')}</p>
         {/if}
         {#if browser.status?.downloadsFolder}
-          <p class="truncate text-[11.5px] text-faint">
+          <p class="truncate text-caption text-faint">
             {t('browser.download.to', { folder: browser.status.downloadsFolder })}
           </p>
         {/if}
@@ -213,7 +213,7 @@
     {#snippet actions()}
       <button
         type="button"
-        class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
         aria-label={t('common.dismiss')}
         onclick={() => browser.dismissNote(page.id)}
       >
@@ -227,7 +227,7 @@
     {#snippet body()}
       <p class="flex min-w-0 items-baseline gap-2" role="status">
         {#if page.address}
-          <span class="min-w-0 truncate text-foreground" data-search-words>
+          <span class="min-w-0 truncate text-fg" data-search-words>
             {t('browser.search.words', { words })}
           </span>
         {/if}
@@ -247,7 +247,7 @@
       {/each}
       <button
         type="button"
-        class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-6 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
         aria-label={t('common.dismiss')}
         onclick={() => browser.dropQuestion(page.id)}
       >
@@ -261,18 +261,18 @@
 {#each browser.shownDownloads as d (d.id)}
   {@const share = downloadShare(d)}
   <div
-    class="relative flex h-8 shrink-0 items-center gap-2.5 border-b border-border px-3 text-[12px]"
+    class="relative flex h-8 shrink-0 items-center gap-2.5 border-b border-line px-3 text-caption"
     data-browser-download={d.state}
   >
     {#if d.state === 'running' && share !== null}
       <span
-        class="absolute bottom-0 left-0 h-px bg-foreground transition-[width]"
+        class="absolute bottom-0 left-0 h-px bg-fg transition-[width]"
         style:width="{Math.round(share * 100)}%"
         aria-hidden="true"
       ></span>
     {/if}
     <Download class="size-3.5 shrink-0 text-faint" />
-    <span class="min-w-0 flex-1 truncate text-body" role="status">
+    <span class="min-w-0 flex-1 truncate text-nav" role="status">
       {t(`browser.download.${d.state}`, { file: d.fileName })}
       <span class="text-faint">
         {formatBytes(d.received ?? 0)}{#if d.state === 'running' && d.total}&nbsp;/ {formatBytes(
@@ -292,7 +292,7 @@
       {/if}
       <button
         type="button"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-sm text-muted hover:bg-hover hover:text-fg"
         aria-label={t('common.dismiss')}
         onclick={() => browser.dismissDownload(d.id)}
       >

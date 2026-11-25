@@ -5,14 +5,15 @@
   // context panel beside it (this chat above its project). Under 1100 px the context panel
   // floats over the centre. The slim status bar runs along the bottom (W3-11; ui-v2 R6 removed
   // the old one). After a reload the chats that still run are attached (reads only), and the
-  // taskbar count follows the cards that wait (W3-11).
+  // taskbar count and the tray icon follow the chats that wait (W3-11, AI-4).
   import { onMount, untrack } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
-  import { needsYouCount } from '$lib/attention/model';
+  import { anyWorking, needsYouCount } from '$lib/attention/model';
+  import { quitFlow } from '$lib/quit';
   import { accounts, app, attention, browser, cli, layout, sessions, settings, ui, win } from '$lib/stores';
-  import { effectiveTheme } from '$lib/stores/settings.svelte';
+  import { applyLook } from '$lib/theme.svelte';
   import type { ProjectView } from '$lib/stores/ui.svelte';
   import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
   import AddAccountDialog from './accounts/AddAccountDialog.svelte';
@@ -24,6 +25,7 @@
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import UnsavedDialog from './workspace/UnsavedDialog.svelte';
   import QuickOpen from './workspace/QuickOpen.svelte';
+  import { files } from '$lib/workspace/files';
   import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
@@ -74,6 +76,7 @@
       medium.removeEventListener('change', onWidth);
       stopWindow();
       attention.stop();
+      quitFlow.stop();
     };
   });
 
@@ -88,6 +91,8 @@
         await installDevMocks(scenario);
       }
     }
+    // Quitting works from the first moment (the core asks here, ADR 0027).
+    quitFlow.listen();
     await app.load();
     // Notification clicks open their chat (or card) from now on (W3-11).
     attention.listen();
@@ -99,18 +104,20 @@
     await browser.reclaim();
   }
 
-  // The taskbar count: the cards that wait, as the Inbox counts them (W3-11).
+  // What the core should know: the chats that wait, as the Inbox counts them, whether something
+  // works, and the files no save holds (the taskbar count, the tray icon, a quit).
   $effect(() => {
-    if (!app.loaded || !settings.loaded) return;
-    attention.syncBadge(needsYouCount(sessions.inbox, app.sessions), settings.notifyBadge);
+    if (!app.loaded) return;
+    attention.sync(
+      needsYouCount(sessions.inbox, app.sessions),
+      anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
+      files.unsafe,
+    );
   });
 
-  // The theme lives in the settings store; no inline script (CSP script-src 'self').
+  // The look the user chose, once it is known: until then the page keeps what it started with.
   $effect(() => {
-    const theme = effectiveTheme(settings.theme, prefersDark);
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    root.dataset.theme = theme;
+    if (settings.loaded) applyLook(document.documentElement, settings, prefersDark);
   });
 
   // A chat that disappeared (deleted elsewhere) returns to the home screen.
@@ -214,7 +221,7 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider delayDuration={300}>
-  <div class="flex h-screen flex-col overflow-hidden bg-background">
+  <div class="flex h-screen flex-col overflow-hidden surface-ground">
     <TitleBar />
     <div class="relative flex min-h-0 flex-1">
       {#if ui.sidebarOpen}
@@ -228,7 +235,7 @@
         <ContextPanel {narrow} />
       {:else if showPanel}
         <!-- Under 1100 px: a card over the centre, under the title bar (ide-layout.md §10). -->
-        <div class="absolute top-2 right-2 bottom-2 z-30 flex" data-context-overlay>
+        <div class="absolute top-2 right-2 bottom-2 z-float flex" data-context-overlay>
           <ContextPanel overlay narrow />
         </div>
       {/if}

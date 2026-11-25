@@ -43,7 +43,7 @@
         <Dialog.Title>{t('library.own.title')}</Dialog.Title>
         <Dialog.Description>{t('library.own.body')} {t('library.own.detail')}</Dialog.Description>
       </Dialog.Header>
-      <p class="text-[13px] leading-5 text-body" data-mcp-toggle-what>
+      <p class="text-base leading-5 text-nav" data-mcp-toggle-what>
         {t(ask.enabled ? 'extensions.toggleOwn.on' : 'extensions.toggleOwn.off', { server: ask.server })}
         {t('extensions.toggleOwn.kept')}
       </p>

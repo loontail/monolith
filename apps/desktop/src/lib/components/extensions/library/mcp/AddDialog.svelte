@@ -33,7 +33,7 @@
   let project = $derived((flow?.projectId && app.project(flow.projectId)?.name) || '');
 
   const field =
-    'h-7 w-full rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus-visible:border-foreground/50';
+    'h-7 w-full rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus-visible:border-fg';
 
   let title = $derived.by(() => {
     if (!flow) return '';
@@ -105,7 +105,7 @@
             {@const href = flow.entry.repositoryUrl}
             <button
               type="button"
-              class="text-foreground underline decoration-border-strong underline-offset-[3px]"
+              class="text-fg underline decoration-line-strong underline-offset-[3px]"
               title={href}
               onclick={() => links.request(href)}
             >
@@ -120,7 +120,7 @@
       <div class="-mx-1 flex max-h-[62vh] flex-col gap-3 overflow-y-auto px-1">
         {#if flow.phase === 'form' || flow.phase === 'planning'}
           <label class="flex flex-col gap-1">
-            <span class="text-[12px] text-muted-foreground">{t('mcp.add.name')}</span>
+            <span class="text-caption text-muted">{t('mcp.add.name')}</span>
             <input
               class="{field} font-mono"
               maxlength="64"
@@ -134,8 +134,8 @@
           {#if flow.entry}
             <EntryInputs {flow} />
           {:else}
-            <fieldset class="flex gap-4 text-[12.5px] text-body">
-              <legend class="mb-1 text-[12px] text-muted-foreground">{t('mcp.add.kind')}</legend>
+            <fieldset class="flex gap-4 text-label text-nav">
+              <legend class="mb-1 text-caption text-muted">{t('mcp.add.kind')}</legend>
               {#each ['local', 'remote'] as const as kind (kind)}
                 <label class="flex items-center gap-2">
                   <input
@@ -151,7 +151,7 @@
             </fieldset>
             {#if flow.form.kind === 'local'}
               <label class="flex flex-col gap-1">
-                <span class="text-[12px] text-muted-foreground">{t('mcp.add.command')}</span>
+                <span class="text-caption text-muted">{t('mcp.add.command')}</span>
                 <input
                   class="{field} font-mono"
                   spellcheck="false"
@@ -163,7 +163,7 @@
                 />
               </label>
               <label class="flex flex-col gap-1">
-                <span class="text-[12px] text-muted-foreground">{t('mcp.add.args')}</span>
+                <span class="text-caption text-muted">{t('mcp.add.args')}</span>
                 <textarea
                   class="{field} h-auto py-1 font-mono"
                   rows="3"
@@ -171,12 +171,12 @@
                   value={flow.form.args}
                   oninput={(e) => setForm({ args: e.currentTarget.value })}
                   data-mcp-args></textarea>
-                <span class="text-[11.5px] leading-4.5 text-muted-foreground">{t('mcp.add.argsHint')}</span>
+                <span class="text-caption leading-4.5 text-muted">{t('mcp.add.argsHint')}</span>
               </label>
               <FieldRows {flow} which="env" />
             {:else}
               <label class="flex flex-col gap-1">
-                <span class="text-[12px] text-muted-foreground">{t('mcp.add.url')}</span>
+                <span class="text-caption text-muted">{t('mcp.add.url')}</span>
                 <input
                   class="{field} font-mono"
                   spellcheck="false"
@@ -188,7 +188,7 @@
                 />
               </label>
               <label class="flex flex-col gap-1">
-                <span class="text-[12px] text-muted-foreground">{t('mcp.add.transport')}</span>
+                <span class="text-caption text-muted">{t('mcp.add.transport')}</span>
                 <select
                   class={field}
                   value={flow.form.transport}
@@ -199,8 +199,8 @@
                 </select>
               </label>
               <FieldRows {flow} which="headers" />
-              <details class="text-[12.5px] text-body">
-                <summary class="cursor-default text-[12px] text-muted-foreground">
+              <details class="text-label text-nav">
+                <summary class="cursor-default text-caption text-muted">
                   {t('mcp.add.oauth')}
                 </summary>
                 <div class="mt-1.5 grid grid-cols-3 gap-2">
@@ -234,7 +234,7 @@
                     oninput={(e) => setForm({ callbackPort: e.currentTarget.value })}
                   />
                 </div>
-                <p class="mt-1 text-[11.5px] leading-4.5 text-muted-foreground">{t('mcp.add.oauthHint')}</p>
+                <p class="mt-1 text-caption leading-4.5 text-muted">{t('mcp.add.oauthHint')}</p>
               </details>
             {/if}
           {/if}
@@ -244,7 +244,7 @@
         {#if (flow.phase === 'review' || flow.phase === 'ownSetup') && flow.plan}
           <PlanView plan={flow.plan} {warnings} />
           {#if flow.scope === 'project' && flow.phase === 'review' && !flow.plan.blocked}
-            <label class="flex items-start gap-2 text-[12.5px] text-state-attention">
+            <label class="flex items-start gap-2 text-label text-attention">
               <input type="checkbox" class="mt-0.5" bind:checked={flow.share} data-share />
               {t('mcp.scope.share')}
             </label>
@@ -252,7 +252,7 @@
         {/if}
 
         {#if flow.phase === 'planning' || flow.phase === 'running'}
-          <p class="flex items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite">
+          <p class="flex items-center gap-2 text-label text-muted" aria-live="polite">
             <LoaderCircle class="size-3.5 shrink-0 animate-spin" />
             {flow.phase === 'planning'
               ? t('mcp.add.planning')
@@ -261,7 +261,7 @@
         {/if}
 
         {#if flow.phase === 'done' && flow.outcome}
-          <div class="flex flex-col gap-1 text-[12.5px] leading-5 text-body" data-outcome="ok">
+          <div class="flex flex-col gap-1 text-label leading-5 text-nav" data-outcome="ok">
             <p class="whitespace-pre-wrap select-text">{flow.outcome.message}</p>
             {#if flow.reconnected}
               {@const r = flow.reconnected}
@@ -284,14 +284,14 @@
                       .filter(Boolean)
                       .join(' ')}
               </p>
-            {:else}<p class="text-muted-foreground">{t('mcp.done.nextStart')}</p>{/if}
+            {:else}<p class="text-muted">{t('mcp.done.nextStart')}</p>{/if}
           </div>
         {/if}
       </div>
 
       {#if flow.phase === 'failed' || flow.error}
         <div
-          class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error"
+          class="flex items-start gap-1.5 text-label leading-5 text-error"
           role="alert"
           data-outcome="failed"
           data-mcp-error={flow.error?.code ?? flow.outcome?.state}
@@ -306,7 +306,7 @@
               <p class="break-words whitespace-pre-wrap">{message(flow.error.code, flow.error.message)}</p>
             {/if}
             {#if flow.phase === 'failed'}
-              <p class="text-[11.5px] text-muted-foreground">{t('mcp.failed.values')}</p>
+              <p class="text-caption text-muted">{t('mcp.failed.values')}</p>
             {/if}
           </div>
         </div>

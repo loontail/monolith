@@ -29,13 +29,10 @@
 
 {#if todos.length > 0 || hint}
   <section aria-labelledby="activity-checklist" data-activity-checklist={hint ?? 'list'}>
-    <h3
-      id="activity-checklist"
-      class="flex items-baseline gap-1.5 px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-    >
+    <h3 id="activity-checklist" class="flex items-baseline gap-1.5 px-4 pt-3 pb-1 text-label text-faint">
       {t('activity.checklist')}
       {#if todos.length > 0}
-        <span class="font-normal tracking-normal normal-case tabular-nums" data-checklist-progress>
+        <span class="tabular-nums" data-checklist-progress>
           {t('activity.checklist.progress', { done, total: todos.length })}
         </span>
       {/if}
@@ -45,14 +42,14 @@
         <TodoCard todos={[...todos]} collapsible={false} />
       </div>
     {:else if hint}
-      <div class="flex items-start gap-2 px-4 pt-0.5 text-[12px] leading-[18px] text-muted-foreground">
+      <div class="flex items-start gap-2 px-4 pt-0.5 text-caption leading-[18px] text-muted">
         <p class="min-w-0 flex-1" data-checklist-hint={hint}>
           {t(hint === 'off' ? 'activity.checklist.off' : 'activity.checklist.nextStart')}
         </p>
         {#if hint === 'off'}
           <button
             type="button"
-            class="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border-strong px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+            class="flex h-6 shrink-0 items-center gap-1 rounded-sm border border-line-strong px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
             data-checklist-settings
             onclick={() => ui.openSettings('accounts')}
           >

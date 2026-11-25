@@ -14,7 +14,6 @@
   import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
-  let open = $state(false);
   const kindLabel: Record<CardKind, MessageKey> = {
     permission: 'card.kind.permission',
     question: 'card.kind.question',
@@ -28,7 +27,7 @@
   let waiting = $derived(
     app.sessions.filter((s) => !s.session.archived && s.openInteractions > 0 && !withCards.has(s.session.id)),
   );
-  // The same count as the taskbar's (W3-11).
+  // The chats that wait: the same count as the taskbar's and the tray's.
   let count = $derived(needsYouCount(cards, app.sessions));
 
   function line(entry: CardEntry): string {
@@ -43,11 +42,11 @@
     const chat = app.chat(entry.request.sessionId);
     if (chat) ui.openChat(chat.session.id, chat.session.projectId);
     sessions.requestFocus(entry.request.id);
-    open = false;
+    ui.inboxOpen = false;
   }
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open={ui.inboxOpen}>
   <Popover.Trigger>
     {#snippet child({ props })}
       <IconButton
@@ -58,7 +57,7 @@
         <Inbox />
         {#if count > 0}
           <span
-            class="absolute top-0.5 right-0.5 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-state-attention px-1 text-[10px] leading-none font-semibold text-black tabular-nums"
+            class="absolute -top-px -right-px grid h-4 min-w-4 place-items-center rounded-full bg-attention-fill px-1 text-caption leading-none font-semibold text-on-attention tabular-nums"
             aria-hidden="true"
           >
             {count > 99 ? '99+' : count}
@@ -69,18 +68,18 @@
   </Popover.Trigger>
   <Popover.Content align="end" class="w-80">
     <div class="flex items-center justify-between px-3.5 pt-3 pb-2">
-      <h2 class="text-[13px] font-semibold text-foreground">{t('inbox.title')}</h2>
-      {#if count > 0}<span class="text-[12px] text-muted-foreground">
+      <h2 class="text-base font-semibold text-fg">{t('inbox.title')}</h2>
+      {#if count > 0}<span class="text-caption text-muted">
           {t('inbox.waiting', { count })}
         </span>{/if}
     </div>
     {#if cards.length === 0 && waiting.length === 0}
       <div class="flex flex-col items-center gap-1.5 px-6 pt-4 pb-7 text-center">
-        <span class="mb-1 grid size-9 place-items-center rounded-full bg-hover text-muted-foreground">
+        <span class="mb-1 grid size-9 place-items-center rounded-full bg-hover text-muted">
           <Inbox class="size-4" />
         </span>
-        <p class="text-[13px] text-foreground">{t('inbox.empty')}</p>
-        <p class="text-[12px] text-muted-foreground">{t('inbox.emptyBody')}</p>
+        <p class="text-base text-fg">{t('inbox.empty')}</p>
+        <p class="text-caption text-muted">{t('inbox.emptyBody')}</p>
       </div>
     {:else}
       <ul class="max-h-80 overflow-y-auto p-1 pt-0">
@@ -89,13 +88,13 @@
           <li>
             <button
               type="button"
-              class="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover"
+              class="flex w-full items-start gap-2.5 rounded-sm px-2.5 py-2 text-left focus-inset hover:bg-hover"
               onclick={() => openCard(entry)}
             >
               <StateIcon state="attention" class="mt-0.5" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13px] text-foreground">{line(entry)}</span>
-                <span class="block truncate text-[12px] text-muted-foreground">
+                <span class="block truncate text-base text-fg">{line(entry)}</span>
+                <span class="block truncate text-caption text-muted">
                   {t(kindLabel[cardKind(entry.request.kind)])} · {chat?.session.title ?? ''}
                 </span>
               </span>
@@ -106,20 +105,20 @@
           <li>
             <button
               type="button"
-              class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover"
+              class="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left focus-inset hover:bg-hover"
               onclick={() => {
                 ui.openChat(item.session.id, item.session.projectId);
-                open = false;
+                ui.inboxOpen = false;
               }}
             >
               <StateIcon state={chatState(item.session.status)} />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13px] text-foreground">{item.session.title}</span>
-                <span class="block truncate text-[12px] text-muted-foreground">
+                <span class="block truncate text-base text-fg">{item.session.title}</span>
+                <span class="block truncate text-caption text-muted">
                   {app.project(item.session.projectId)?.name ?? ''}
                 </span>
               </span>
-              <span class="text-[12px] text-state-attention tabular-nums">{item.openInteractions}</span>
+              <span class="text-caption text-attention tabular-nums">{item.openInteractions}</span>
             </button>
           </li>
         {/each}

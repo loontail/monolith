@@ -29,6 +29,8 @@ struct Counting {
     choices: Mutex<Vec<EngineChoices>>,
     given: Mutex<Vec<EngineChoices>>,
     ended: Mutex<Vec<Identity>>,
+    /// Every `window_minimized` (the pages are off).
+    away: Mutex<Vec<bool>>,
     /// Refuses every tab above this many (0: no limit).
     limit: AtomicU32,
     /// Does not answer.
@@ -89,7 +91,9 @@ impl BrowserEngine for Counting {
         Ok(())
     }
     fn window_moved(&self) {}
-    fn window_minimized(&self, _minimized: bool) {}
+    fn window_minimized(&self, minimized: bool) {
+        lock(&self.away).push(minimized);
+    }
     fn focus(&self, _tab: TabId) -> EngineResult<()> {
         Ok(())
     }
@@ -387,6 +391,31 @@ fn data_is_kept_only_when_the_user_said_so() {
     assert!(!dir(&Identity::LocalPages).join(COOKIES).exists(), "it was not opened in this run");
     // Quitting twice does no harm.
     state.shutdown();
+}
+
+/// The tray (ADR 0027): the pages are off while the window is minimized or hidden, and on again only
+/// when it is neither.
+#[test]
+fn the_pages_are_off_while_the_window_is_minimized_or_in_the_tray() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Counting::default());
+    let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
+    // Nothing runs yet: what is asked is kept for the next call.
+    state.window_hidden(true);
+    let state = state.with_engine(Arc::clone(&engine) as Arc<dyn BrowserEngine>);
+    let last = || lock(&engine.away).last().copied();
+    state.window_minimized(false);
+    assert_eq!(last(), Some(true), "in the tray");
+    state.window_minimized(true);
+    assert_eq!(last(), Some(true));
+    state.window_hidden(false);
+    assert_eq!(last(), Some(true), "still minimized");
+    state.window_minimized(false);
+    assert_eq!(last(), Some(false));
+    state.window_hidden(true);
+    assert_eq!(last(), Some(true));
+    state.window_hidden(false);
+    assert_eq!(last(), Some(false));
 }
 
 /// The user stops keeping a profile that is not opened in this run: the exit deletes its data all

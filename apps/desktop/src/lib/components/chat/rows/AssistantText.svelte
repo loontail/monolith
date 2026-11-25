@@ -19,12 +19,12 @@
   <UsageAnswer report={item.report} />
 {:else if item.retracted}
   <div data-retracted={item.retracted}>
-    <p class="flex items-center gap-2 text-[12.5px] leading-5 text-faint">
+    <p class="flex items-center gap-2 text-label leading-5 text-faint">
       <Undo2 class="size-3.5 shrink-0" />
       <span class="min-w-0">{t(`notice.retracted.${item.retracted}`)}</span>
       <button
         type="button"
-        class="shrink-0 text-muted-foreground underline decoration-foreground/20 underline-offset-[3px] hover:text-foreground"
+        class="shrink-0 text-muted underline decoration-fg/20 underline-offset-[3px] hover:text-fg"
         aria-expanded={shown}
         onclick={() => (shown = !shown)}
       >
@@ -32,16 +32,11 @@
       </button>
     </p>
     {#if shown}
-      <div class="mt-1.5 border-l border-border pl-3 opacity-70">
-        <Markdown blocks={item.blocks} streaming={false} compact class="text-muted-foreground" />
+      <div class="mt-1.5 border-l border-line pl-3">
+        <Markdown blocks={item.blocks} streaming={false} class="md-muted" />
       </div>
     {/if}
   </div>
 {:else}
-  <Markdown
-    blocks={item.blocks}
-    streaming={item.streaming}
-    compact={muted}
-    class={muted ? 'text-muted-foreground' : undefined}
-  />
+  <Markdown blocks={item.blocks} streaming={item.streaming} class={muted ? 'md-muted' : undefined} />
 {/if}

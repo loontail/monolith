@@ -1,21 +1,26 @@
-/* The 3D model page (W5-04). Colours follow the app's dark and light themes; the canvas
-   paints its own background (viewer.ts uses the same two). */
+/* The 3D model page (W5-04). Colours follow the app's themes, Black and Fog (src/styles/tokens.css:
+   ground, card, line, muted text, text, thumb; palette.test.ts); the canvas paints its own
+   background (viewer.ts uses the same two). */
 
 :root {
-  --bg: #161616;
-  --panel: #1c1c1c;
-  --line: #2a2a2a;
-  --text: #a3a3a3;
-  --strong: #e5e5e5;
+  --bg: #000000;
+  --panel: #101010;
+  --line: #232323;
+  --text: #b0b0b0;
+  --strong: #f5f5f5;
+  --thumb: rgb(255 255 255 / 18%);
+  --thumb-hover: rgb(255 255 255 / 30%);
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg: #f4f4f5;
-  --panel: #fafafa;
-  --line: #e4e4e7;
-  --text: #52525b;
-  --strong: #18181b;
+  --bg: #eef0f2;
+  --panel: #f8f9fa;
+  --line: #d0d6db;
+  --text: #48515a;
+  --strong: #14181c;
+  --thumb: rgb(0 0 0 / 20%);
+  --thumb-hover: rgb(0 0 0 / 34%);
   color-scheme: light;
 }
 
@@ -29,6 +34,29 @@ body {
     12px/1.4 system-ui,
     sans-serif;
   color: var(--text);
+}
+
+/* The app's scroll bars (src/styles/theme.css). */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--thumb-hover);
+  background-clip: padding-box;
 }
 
 #stage,

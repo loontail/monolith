@@ -39,7 +39,7 @@
       <Dialog.Description>{t('extensions.held.body')}</Dialog.Description>
     </Dialog.Header>
     {#if held}
-      <div class="flex flex-col gap-1 text-[12.5px] leading-5 text-body" data-held-impact>
+      <div class="flex flex-col gap-1 text-label leading-5 text-nav" data-held-impact>
         {#if held.serversRemoved.length > 0}
           <p>{t('extensions.held.removed', { names: held.serversRemoved.join(', ') })}</p>
         {/if}
@@ -50,7 +50,7 @@
       </div>
     {/if}
     {#if error && part.working === null && held}
-      <p class="flex items-start gap-1.5 text-[12.5px] text-state-error" role="alert">
+      <p class="flex items-start gap-1.5 text-label text-error" role="alert">
         <CircleAlert class="mt-0.5 size-3.5 shrink-0" />{error.message || error.code || error.kind}
       </p>
     {/if}
@@ -88,11 +88,11 @@
       <Dialog.Title>{t('extensions.restart.title')}</Dialog.Title>
       <Dialog.Description>{t('extensions.restart.body')}</Dialog.Description>
     </Dialog.Header>
-    <p class="text-[12.5px] leading-5 font-medium text-foreground" data-restart-approvals>
+    <p class="text-label leading-5 font-medium text-fg" data-restart-approvals>
       {t('extensions.restart.approvals')}
     </p>
     {#if error && part.restartAsk && part.working === null}
-      <p class="flex items-start gap-1.5 text-[12.5px] text-state-error" role="alert">
+      <p class="flex items-start gap-1.5 text-label text-error" role="alert">
         <CircleAlert class="mt-0.5 size-3.5 shrink-0" />
         {error.code === 'chatBusy' ? t('extensions.restart.busy') : error.message || error.code || error.kind}
       </p>

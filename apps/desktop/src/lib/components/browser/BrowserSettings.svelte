@@ -105,43 +105,40 @@
     aria-labelledby="browser-{id}-label"
     {disabled}
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40',
-      on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors disabled:opacity-40',
+      on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={run}
   >
     <span
-      class={cn(
-        'size-4 rounded-full transition-transform duration-150',
-        on ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
-      )}
+      class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
     ></span>
   </button>
 {/snippet}
 
 {#snippet unread(again: () => void)}
-  <p class="flex items-center gap-2 text-[12px] text-muted-foreground" role="status" data-browser-unread>
+  <p class="flex items-center gap-2 text-caption text-muted" role="status" data-browser-unread>
     {t('browser.setting.unread')}
     <Button size="sm" variant="ghost" onclick={again}>{t('browser.state.tryAgain')}</Button>
   </p>
 {/snippet}
 
 {#if browser.status && !browser.available}
-  <p class="text-[13px] text-muted-foreground">{t('browser.error.unsupported')}</p>
+  <p class="text-base text-muted">{t('browser.error.unsupported')}</p>
 {:else if settings}
   <div class="flex max-w-[620px] flex-col gap-3" data-browser-settings>
-    <div class="rounded-xl border border-border px-4 py-3" data-setting="browser-search">
+    <div class="rounded-md border border-line px-4 py-3" data-setting="browser-search">
       <div class="flex items-start justify-between gap-6">
         <div class="min-w-0">
-          <p id="browser-search-label" class="text-[13px] font-medium text-foreground">
+          <p id="browser-search-label" class="text-base font-medium text-fg">
             {t('browser.setting.search')}
           </p>
-          <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+          <p class="mt-0.5 text-label leading-5 text-muted">
             {t('browser.setting.search.note')}
           </p>
         </div>
         <select
-          class="h-7 shrink-0 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none focus:border-ring"
+          class="h-7 shrink-0 rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none focus:border-fg"
           aria-labelledby="browser-search-label"
           value={settings.search}
           onchange={(e) => void pickSearch(e.currentTarget)}
@@ -154,44 +151,46 @@
 
     {#each switches.filter((s) => s.shown) as s (s.id)}
       <div
-        class="flex items-start justify-between gap-6 rounded-xl border border-border px-4 py-3"
+        class="flex items-start justify-between gap-6 rounded-md border border-line px-4 py-3"
         data-setting="browser-{s.id}"
       >
         <div class="min-w-0">
-          <p id="browser-{s.id}-label" class="text-[13px] font-medium text-foreground">{t(s.label)}</p>
-          <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t(s.note)}</p>
+          <p id="browser-{s.id}-label" class="text-base font-medium text-fg">{t(s.label)}</p>
+          <p class="mt-0.5 text-label leading-5 text-muted">{t(s.note)}</p>
         </div>
         {@render toggle(s.id, settings[s.id], () => flip(s.id))}
       </div>
     {/each}
     {#if browser.status?.stale}
-      <p class="px-1 text-[12px] text-faint" role="status" data-browser-stale>{t('browser.setting.stale')}</p>
+      <p class="px-1 text-caption text-faint" role="status" data-browser-stale>
+        {t('browser.setting.stale')}
+      </p>
     {/if}
 
-    <h3 class="mt-3 text-[13px] font-medium text-foreground">{t('browser.identities')}</h3>
-    <p class="-mt-2 text-[12.5px] leading-5 text-muted-foreground">{t('browser.identities.note')}</p>
-    <div class="overflow-hidden rounded-xl border border-border">
+    <h3 class="mt-3 text-base font-medium text-fg">{t('browser.identities')}</h3>
+    <p class="-mt-2 text-label leading-5 text-muted">{t('browser.identities.note')}</p>
+    <div class="overflow-hidden rounded-md border border-line">
       {#each identities as identity, i (identityKey(identity))}
         {@const key = identityKey(identity)}
         {@const keeps = browser.keeps(identity)}
         {@const clearing = browser.clearing(identity)}
         <div
-          class={cn('px-4 py-2.5', i > 0 && 'border-t border-border')}
+          class={cn('px-4 py-2.5', i > 0 && 'border-t border-line')}
           aria-busy={clearing}
           data-browser-identity-row={key}
         >
           <div class="flex items-center gap-2.5">
             <IdentityMark {identity} size={18} />
-            <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
+            <span class="min-w-0 flex-1 truncate text-base text-fg">
               {identityName(identity)}
-              {#if isOpen(identity)}<span class="text-[11.5px] text-faint">
+              {#if isOpen(identity)}<span class="text-caption text-faint">
                   · {t('browser.identities.running')}
                 </span>{/if}
             </span>
             {#if identity.kind === 'private'}
-              <span class="text-[12px] text-faint">{t('browser.identity.privateNote')}</span>
+              <span class="text-caption text-faint">{t('browser.identity.privateNote')}</span>
             {:else}
-              <span id="browser-keep-{key}-label" class="text-[12px] text-muted-foreground">
+              <span id="browser-keep-{key}-label" class="text-caption text-muted">
                 {t('browser.identities.keep')}
               </span>
               {@render toggle(`keep-${key}`, keeps, () => void browser.setKeep(identity, !keeps), clearing)}
@@ -200,7 +199,7 @@
           <div class="mt-1.5 flex items-center gap-1">
             <button
               type="button"
-              class="flex items-center gap-1 rounded-md px-1 py-0.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              class="flex items-center gap-1 rounded-sm px-1 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg disabled:pointer-events-none disabled:opacity-40"
               aria-expanded={open === key}
               disabled={clearing}
               onclick={() => void unfold(identity)}
@@ -222,15 +221,15 @@
             </Button>
           </div>
           {#if open === key && sites === 'reading'}
-            <p class="mt-1 pl-5 text-[12px] text-faint" role="status">{t('browser.loading')}</p>
+            <p class="mt-1 pl-5 text-caption text-faint" role="status">{t('browser.loading')}</p>
           {:else if open === key && sites === 'unread'}
             <div class="mt-1 pl-5">{@render unread(() => void readSites(identity))}</div>
           {:else if open === key && typeof sites === 'object'}
-            <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-[12px]" data-browser-site-list>
+            <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-caption" data-browser-site-list>
               {#each sites as rule (`${rule.origin}|${rule.feature}`)}
                 <li class="flex items-center gap-2">
-                  <span class="min-w-0 flex-1 truncate font-mono text-[11.5px] text-body">{rule.origin}</span>
-                  <span class="text-muted-foreground">
+                  <span class="min-w-0 flex-1 truncate font-mono text-caption text-nav">{rule.origin}</span>
+                  <span class="text-muted">
                     {t(FEATURE_LABEL[rule.feature])} · {rule.allow
                       ? t('browser.identities.allowed')
                       : t('browser.identities.refused')}
@@ -249,7 +248,7 @@
     </div>
   </div>
 {:else if reading}
-  <p class="text-[13px] text-muted-foreground" role="status">{t('browser.loading')}</p>
+  <p class="text-base text-muted" role="status">{t('browser.loading')}</p>
 {:else}
   {@render unread(() => void read())}
 {/if}

@@ -60,14 +60,14 @@
   }
 </script>
 
-<div class="md-code group/code overflow-hidden rounded-[12px] border border-border bg-code">
-  <div class="flex h-8 items-center gap-2 border-b border-border bg-code-head pr-1.5 pl-3.5">
-    <span class="flex-1 truncate font-mono text-[11.5px] text-muted-foreground lowercase select-none">
+<div class="md-code group/code overflow-hidden rounded-md border border-line surface-card">
+  <div class="flex h-8 items-center gap-2 border-b border-line surface-card pr-1.5 pl-3.5">
+    <span class="flex-1 truncate font-mono text-caption text-muted lowercase select-none">
       {lang ?? t('code.plain')}
     </span>
     <button
       type="button"
-      class="flex h-6 items-center gap-1.5 rounded-md px-2 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+      class="flex h-6 items-center gap-1.5 rounded-sm px-2 text-caption text-muted transition-colors hover:bg-hover hover:text-fg"
       aria-label={copied ? t('code.copied') : t('code.copy')}
       onclick={() => void copy()}
     >
@@ -77,5 +77,5 @@
     </button>
   </div>
   <!-- prettier-ignore -->
-  <pre class="overflow-x-auto px-4 py-3 font-mono text-[12.75px] leading-[1.62] text-body select-text"><code>{#if runs}{#each runs as run, i (i)}{#if run.token}<span class={`syn-${run.token}`}>{run.text}</span>{:else}{run.text}{/if}{/each}{:else}{text}{/if}{#if caret}<span class="md-caret" aria-hidden="true"></span>{/if}</code></pre>
+  <pre class="overflow-x-auto px-4 py-3 font-mono text-code text-fg select-text"><code>{#if runs}{#each runs as run, i (i)}{#if run.token}<span class={`syn-${run.token}`}>{run.text}</span>{:else}{run.text}{/if}{/each}{:else}{text}{/if}{#if caret}<span class="md-caret" aria-hidden="true"></span>{/if}</code></pre>
 </div>

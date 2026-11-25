@@ -34,8 +34,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis();
     let now = i64::try_from(now)?;
 
-    let work = profile(&root, "demowork", "Work", "#5b8def", now - 900 * MINUTE, true);
-    let home = profile(&root, "demohome", "Personal", "#e0a94a", now - 800 * MINUTE, true);
+    let work = profile(&root, "demowork", "Work", "#2f6fd0", now - 900 * MINUTE, true);
+    let home = profile(&root, "demohome", "Personal", "#b03f8e", now - 800 * MINUTE, true);
     store.upsert_profile(&work)?;
     store.upsert_profile(&home)?;
 

@@ -22,7 +22,8 @@
 
 <Dialog.Root bind:open={ui.settingsOpen}>
   <Dialog.Portal>
-    <Dialog.Overlay />
+    <!-- The settings window comes and goes without motion, its scrim too. -->
+    <DialogPrimitive.Overlay class="fixed inset-0 isolate z-dialog bg-scrim" />
     <DialogPrimitive.Content
       bind:ref={content}
       onOpenAutoFocus={(event) => {
@@ -30,13 +31,13 @@
         event.preventDefault();
         content?.focus();
       }}
-      class="fixed top-1/2 left-1/2 z-50 flex h-[min(600px,calc(100vh-88px))] w-[min(880px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-border-strong bg-card text-card-foreground shadow-popover outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150"
+      class="fixed top-1/2 left-1/2 z-dialog flex h-[min(600px,calc(100vh-88px))] w-[min(880px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line-strong surface-ground text-fg shadow-window outline-none"
     >
       <nav
         aria-label={t('settings.sections')}
-        class="flex w-52 shrink-0 flex-col gap-px border-r border-border bg-sidebar p-2"
+        class="flex w-52 shrink-0 flex-col gap-px border-r border-line surface-side p-2"
       >
-        <DialogPrimitive.Title class="px-2 pt-2 pb-3 text-[15px] font-semibold text-foreground">
+        <DialogPrimitive.Title class="px-2 pt-2 pb-3 text-title text-fg">
           {t('settings.title')}
         </DialogPrimitive.Title>
         {#each SETTINGS_SECTIONS as section (section.id)}
@@ -45,12 +46,12 @@
             type="button"
             aria-current={ui.section === section.id ? 'page' : undefined}
             class={cn(
-              'flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground',
-              ui.section === section.id && 'bg-selected text-foreground',
+              'flex h-8 items-center gap-2.5 rounded-sm px-2 text-left text-base text-nav transition-colors',
+              ui.section === section.id ? 'bg-selected text-fg' : 'hover:bg-hover hover:text-fg',
             )}
             onclick={() => (ui.section = section.id)}
           >
-            <Icon class="size-4 text-muted-foreground" />
+            <Icon class="size-4 text-muted" />
             {t(section.label)}
           </button>
         {/each}

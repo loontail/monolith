@@ -96,22 +96,22 @@
 {#if overview}
   <section class="flex flex-col gap-3" aria-label={t('intel.settings.title')} data-language-features>
     <div>
-      <h3 class="text-[13px] font-medium text-foreground">{t('intel.settings.title')}</h3>
-      <p class="text-[12.5px] leading-5 text-muted-foreground">{t('intel.settings.body')}</p>
+      <h3 class="text-base font-medium text-fg">{t('intel.settings.title')}</h3>
+      <p class="text-label leading-5 text-muted">{t('intel.settings.body')}</p>
     </div>
     {#if languages.length === 0}
-      <p class="text-[12.5px] text-muted-foreground">{t('intel.settings.none')}</p>
+      <p class="text-label text-muted">{t('intel.settings.none')}</p>
     {:else}
-      <div class="divide-y divide-border rounded-xl border border-border">
+      <div class="divide-y divide-line rounded-md border border-line">
         {#each languages as lang (lang.id)}
           {@const on = languageSettings.enabled(lang.id)}
-          <div class="flex flex-col gap-2 px-4 py-2.5 text-[12.5px]" data-language={lang.id}>
+          <div class="flex flex-col gap-2 px-4 py-2.5 text-label" data-language={lang.id}>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-              <span class="w-28 shrink-0 font-medium text-body">{languageName(lang.id)}</span>
+              <span class="w-28 shrink-0 font-medium text-nav">{languageName(lang.id)}</span>
               <label class="flex items-center gap-1.5">
                 <input
                   type="checkbox"
-                  class="size-3.5 accent-foreground"
+                  class="size-3.5 accent-primary"
                   checked={on}
                   onchange={(e) =>
                     void languageSettings.set(lang.id, { enabled: e.currentTarget.checked }, e)}
@@ -121,7 +121,7 @@
               <label class="flex items-center gap-1.5">
                 <input
                   type="checkbox"
-                  class="size-3.5 accent-foreground"
+                  class="size-3.5 accent-primary"
                   disabled={!on}
                   checked={languageSettings.formatOnSave(lang.id)}
                   onchange={(e) =>
@@ -130,9 +130,9 @@
                 {t('intel.settings.formatOnSave')}
               </label>
               <label class="flex min-w-0 flex-1 items-center gap-1.5">
-                <span class="shrink-0 text-muted-foreground">{t('intel.settings.server')}</span>
+                <span class="shrink-0 text-muted">{t('intel.settings.server')}</span>
                 <select
-                  class="h-7 min-w-0 flex-1 rounded-md border border-border-strong bg-input px-1.5 text-[12px] text-foreground"
+                  class="h-7 min-w-0 flex-1 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus:border-fg"
                   value={current(lang.id)}
                   disabled={!on}
                   onchange={(e) => onselect(lang.id, e)}
@@ -146,12 +146,12 @@
             {#if custom === lang.id}
               <div class="flex flex-wrap items-center gap-2 pl-[7.25rem]">
                 <input
-                  class="h-7 min-w-[260px] flex-1 rounded-md border border-border-strong bg-input px-2 font-mono text-[12px]"
+                  class="h-7 min-w-[260px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption text-fg outline-none focus:border-fg"
                   placeholder={t('intel.settings.customProgram')}
                   bind:value={program}
                 />
                 <input
-                  class="h-7 min-w-[160px] flex-1 rounded-md border border-border-strong bg-input px-2 font-mono text-[12px]"
+                  class="h-7 min-w-[160px] flex-1 rounded-sm border border-line-strong surface-card px-2 font-mono text-caption text-fg outline-none focus:border-fg"
                   placeholder={t('intel.settings.customArgs')}
                   bind:value={args}
                 />

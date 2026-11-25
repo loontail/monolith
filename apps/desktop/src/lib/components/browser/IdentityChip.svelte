@@ -25,7 +25,7 @@
 
 {#if local}
   <span
-    class="flex h-6 shrink-0 items-center gap-1.5 px-1.5 text-[11.5px] text-muted-foreground"
+    class="flex h-6 shrink-0 items-center gap-1.5 px-1.5 text-caption text-muted"
     title={t('browser.bar.file')}
     data-browser-identity="local"
   >
@@ -33,7 +33,7 @@
   </span>
 {:else if !pickable}
   <span
-    class="flex h-6 shrink-0 items-center gap-1.5 px-1.5 text-[11.5px] text-muted-foreground"
+    class="flex h-6 shrink-0 items-center gap-1.5 px-1.5 text-caption text-muted"
     title={t('browser.identity.label', { name })}
     data-browser-identity={identityKey(page.identity)}
   >
@@ -46,7 +46,7 @@
         <button
           type="button"
           {...props}
-          class="flex h-6 max-w-[140px] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="flex h-6 max-w-[140px] shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
           aria-label={t('browser.identity.label', { name })}
           data-browser-identity={identityKey(page.identity)}
         >
@@ -76,7 +76,7 @@
           >
             <IdentityMark {identity} size={14} />
             <span class="min-w-0 flex-1 truncate">{identityName(identity)}</span>
-            <span class="shrink-0 text-[11px] text-faint">
+            <span class="shrink-0 text-caption text-faint">
               {identity.kind === 'private'
                 ? t('browser.identity.privateNote')
                 : browser.keeps(identity)
@@ -87,7 +87,7 @@
         {/each}
       </DropdownMenu.Group>
       <DropdownMenu.Separator />
-      <p class="px-2 py-1 text-[11.5px] leading-4 text-faint">
+      <p class="px-2 py-1 text-caption leading-4 text-faint">
         {t('browser.identity.note')}
         {#if page.tab !== null}{t('browser.identity.reopens')}{/if}
       </p>
