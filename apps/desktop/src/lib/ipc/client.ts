@@ -12,6 +12,7 @@ export type Api = Pick<
   | 'settingsSet'
   | 'listProfiles'
   | 'listSessions'
+  | 'chatsSearch'
   | 'openExternalUrl'
   | 'projectsList'
   | 'projectAdd'
@@ -44,6 +45,7 @@ export const bindings: Api = commands;
 export type {
   AppInfo,
   AppWarning,
+  ChatHit_Serialize as ChatHit,
   IpcError,
   Profile,
   ProgramId,

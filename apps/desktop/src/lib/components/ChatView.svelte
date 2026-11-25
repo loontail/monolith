@@ -13,6 +13,7 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
+  import { revealKey, showHit } from '$lib/chat/reveal';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -36,6 +37,7 @@
   import UserBubble from './chat/rows/UserBubble.svelte';
   import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
   import VirtualList from './chat/VirtualList.svelte';
+  import { whenThere } from './settings/focus';
 
   // 'visible': its tab is the one on screen (a hidden chat tab stays mounted, W3-13).
   let { chat, visible = true }: { chat: SessionListItem; visible?: boolean } = $props();
@@ -173,6 +175,17 @@
     if (row) list.scrollToKey(row.key);
   });
 
+  // Search opened the chat at what was written in it: its row, then the words there.
+  let view: HTMLElement | undefined = $state();
+  $effect(() => {
+    const asked = sessions.revealing;
+    if (asked?.id !== id || !list || !view) return;
+    const key = revealKey(items, asked.target);
+    if (key === null || !list.scrollToKey(key)) return;
+    sessions.revealing = null;
+    whenThere(view, `[data-key="${CSS.escape(key)}"]`, (row) => showHit(row, asked.target));
+  });
+
   function jumpToCard(): void {
     const first = waiting[0];
     if (!first) return;
@@ -208,6 +221,7 @@
 
 <div class="flex h-full min-h-0">
   <section
+    bind:this={view}
     class="@container/chat flex min-w-0 flex-1 flex-col"
     aria-label={live?.title ?? chat.session.title}
   >

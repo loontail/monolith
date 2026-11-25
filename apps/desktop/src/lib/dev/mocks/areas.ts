@@ -27,6 +27,7 @@ import { reference } from './reference';
 import type { MockArea } from './registry';
 import { rows } from './rows';
 import { running } from './running';
+import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -65,6 +66,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   extensions,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
+  // What was written in the chats, for Search.
+  search,
   // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
   permissions,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.

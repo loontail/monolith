@@ -3,7 +3,7 @@
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'palette.', 'cmd.', 'link.', 'common.'], {
+export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'link.', 'common.'], {
   'app.brand': 'Monolith',
 
   'window.minimize': 'Minimize',
@@ -36,23 +36,6 @@ export const app = area(['app.', 'window.', 'inbox.', 'warning.', 'palette.', 'c
     'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',
   'warning.runtime.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
   'warning.runtime.other': 'Runtime warning {code}: {detail}',
-
-  'palette.title': 'Search and commands',
-  'palette.placeholder': 'Search chats or type a command',
-  'palette.empty': 'Nothing matches.',
-  'palette.actions': 'Actions',
-  'palette.filters': 'Filters',
-  'palette.projects': 'Projects',
-  'palette.chats': 'Chats',
-  'palette.hintNavigate': 'to move',
-  'palette.hintRun': 'to open',
-  'palette.hintClose': 'to close',
-  'palette.filterHint': 'Filter with account:, state:, is:archived or project:',
-
-  'cmd.filterAccount': 'Chats of {name}',
-  'cmd.filterNeedsYou': 'Chats that need you',
-  'cmd.filterArchived': 'Archived chats',
-  'cmd.filterBackground': 'Background chats',
 
   'link.title': 'Open this link?',
   'link.body': 'Check the address. It opens in your default browser.',

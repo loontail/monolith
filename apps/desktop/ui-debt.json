@@ -1,8 +1,7 @@
 {
-  "max": 190,
+  "max": 189,
   "files": [
     "src/lib/components/ChatView.svelte",
-    "src/lib/components/CommandPalette.svelte",
     "src/lib/components/Composer.svelte",
     "src/lib/components/ExternalLink.svelte",
     "src/lib/components/Home.svelte",

@@ -3,7 +3,12 @@
 
 import { tabNumber, type ActionId } from '$lib/keys/actions';
 import { api, type ProjectItem } from '$lib/ipc/client';
-import { app, attention, browser, layout, notices, projects, ui } from '$lib/stores';
+import type { TabTarget } from '$lib/layout/strip';
+import { app, attention, browser, layout, notices, projects, ui, worktrees } from '$lib/stores';
+import { openAt } from '$lib/workspace/goto';
+import { nameOf, openTarget } from '$lib/workspace/open';
+import { viewerOf } from '$lib/workspace/preview';
+import { rememberFile } from '$lib/workspace/quickOpen';
 
 /** Git of the project in view; with several projects and none in view, the user picks one. */
 export function openGit(open: (projectId: string) => void = (id) => layout.openGit(id)): void {
@@ -15,6 +20,30 @@ export function openGit(open: (projectId: string) => void = (id) => layout.openG
 /** Find a file of the project in view. */
 export function findFile(query = ''): void {
   if (app.projects.length > 0) ui.openPlus('file', layout.projectId, query);
+}
+
+/** The folder of the open chat's worktree, when the chat runs in one of this project's. */
+export function worktreeOf(projectId: string | null): string | null {
+  const chat = layout.chatId ? app.chat(layout.chatId) : undefined;
+  if (!chat?.session.worktreeId || chat.session.projectId !== projectId) return null;
+  return worktrees.get(chat.session.worktreeId)?.path ?? null;
+}
+
+/**
+ * A file that was found and picked: text opens as a kept tab, at `line` when it is given, other
+ * kinds in their viewer, an HTML file as a page, offline.
+ */
+export function openFound(
+  projectId: string,
+  target: TabTarget,
+  line: number | null,
+  background = false,
+): void {
+  rememberFile(projectId, { base: target.base, path: target.path });
+  const name = nameOf(target);
+  if (line === null && viewerOf(name, null) === 'html') browser.openFile(target, name);
+  else if (background) openTarget(target, null, { keep: true, background: true, line });
+  else void openAt(target, line, true);
 }
 
 /** The folder picker; the new project opens expanded, and New chat on screen takes it. */
@@ -43,8 +72,8 @@ const RUN: Readonly<Partial<Record<ActionId, () => void>>> = {
   },
   search: () => ui.toggleSearch(),
   commands: () => {
-    if (ui.search.open && ui.search.scope === 'commands') ui.closeSearch();
-    else ui.openSearch('>', 'commands');
+    if (ui.search.open && ui.searchScope === 'commands') ui.closeSearch();
+    else ui.openSearch('>');
   },
   leftSide: () => layout.setSideBar(!layout.sideBar),
   rightSide: () => layout.toggleLastPanel(),

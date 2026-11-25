@@ -39,7 +39,7 @@ export const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
 // ---- Search, Settings ----
 
-export const openPalette = async (page, text = '') => {
+export const openSearch = async (page, text = '') => {
   await page.keyboard.press('Control+KeyK');
   await pause(page);
   if (text) await page.keyboard.type(text);
@@ -55,7 +55,7 @@ export const openSettings = async (page, section) => {
   await pause(page);
 };
 export const openAddAccount = async (page) => {
-  await openPalette(page, 'link account');
+  await openSearch(page, 'link account');
   await page.keyboard.press('Enter');
   await pause(page, 600);
 };

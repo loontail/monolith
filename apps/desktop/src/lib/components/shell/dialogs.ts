@@ -4,7 +4,6 @@
 import type { Component } from 'svelte';
 import AddAccountDialog from '../accounts/AddAccountDialog.svelte';
 import TerminalDialog from '../accounts/TerminalDialog.svelte';
-import CommandPalette from '../CommandPalette.svelte';
 import CompactDialog from '../chat/CompactDialog.svelte';
 import BranchDialog from '../chat/branch/BranchDialog.svelte';
 import DeleteChatDialog from '../chat/lifecycle/DeleteChatDialog.svelte';
@@ -18,6 +17,7 @@ import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
 import UntitledDialog from '../workspace/UntitledDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
 import RemoveWorktreeDialog from '../worktrees/RemoveWorktreeDialog.svelte';
+import SearchDialog from './SearchDialog.svelte';
 
 export interface AppDialog {
   readonly id: string;
@@ -26,7 +26,7 @@ export interface AppDialog {
 
 /** Later ones lie over earlier ones. */
 export const APP_DIALOGS: readonly AppDialog[] = [
-  { id: 'search', component: CommandPalette },
+  { id: 'search', component: SearchDialog },
   { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },

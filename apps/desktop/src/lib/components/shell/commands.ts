@@ -23,7 +23,7 @@ import {
   UserPlus,
   X,
 } from '$lib/components/ui/icons';
-import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { addAccount, app, attention, browser, layout, settings, ui } from '$lib/stores';
@@ -179,10 +179,4 @@ export const COMMANDS: readonly Command[] = [
 /** The commands that apply now. */
 export function shownCommands(): readonly Command[] {
   return COMMANDS.filter((command) => command.shown?.() ?? true);
-}
-
-/** Every word occurs in a command's label or its other words. */
-export function matchesCommand(command: Command, words: readonly string[]): boolean {
-  const text = `${i18n.t(command.label)} ${command.words ?? ''}`.toLocaleLowerCase();
-  return words.every((word) => text.includes(word));
 }

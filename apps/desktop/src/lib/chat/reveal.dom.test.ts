@@ -1,0 +1,115 @@
+// What Search found in a chat, in its conversation (docs/design/redesign/shell.md 6.1): the row of the
+// stored event, and the words in that row's text.
+
+import { describe, expect, it } from 'vitest';
+import { ChatTimeline, type ChatItem } from '$lib/chat/timeline.svelte';
+import { chatEvent } from '$lib/chat/events';
+import type { Value } from '$lib/ipc/client';
+import type { SessionEvent } from '$lib/runtime/types';
+import { hitRanges, revealKey, type RevealTarget } from './reveal';
+
+const item = (kind: ChatItem['kind'], key: string, extra: object = {}) =>
+  ({ kind, key, ...extra }) as unknown as ChatItem;
+const stored = (seq: number, type: string, payload: Value, itemId: string | null = null) =>
+  ({
+    sessionId: 's1',
+    seq,
+    ts: 1000 + seq,
+    turnId: null,
+    itemId,
+    kind: { type },
+    payload,
+    source: 'stream',
+    raw: null,
+  }) as unknown as SessionEvent;
+const answer = (seq: number, ...hits: string[]): RevealTarget => ({
+  seq,
+  itemId: null,
+  from: 'answer',
+  parts: hits.map((text) => ({ text, hit: true })),
+});
+
+describe('the row of what was found', () => {
+  const items = [
+    item('user', 'user:u1', { itemId: 'u1' }),
+    item('text', 'text:1', { text: 'I look at the terminal first.' }),
+    item('tool', 'tool:1'),
+    item('text', 'text:2', { text: 'The **resize** is clamped.' }),
+    item('turn', 'turn:7'),
+    // Sent in this run: its key is its own, its id the stored event's.
+    item('user', 'local:4', { itemId: 'u2' }),
+    item('user', 'user:9', { itemId: null }),
+    item('turn', 'turn:11'),
+  ];
+
+  it('is the prompt, by its id or its event', () => {
+    expect(revealKey(items, { seq: 1, itemId: 'u1', from: 'user' })).toBe('user:u1');
+    expect(revealKey(items, { seq: 8, itemId: 'u2', from: 'user' })).toBe('local:4');
+    expect(revealKey(items, { seq: 9, itemId: null, from: 'user' })).toBe('user:9');
+    expect(revealKey(items, { seq: 5, itemId: 'u9', from: 'user' })).toBeNull();
+  });
+
+  it('is the text of the turn that says it, else the one it ended with', () => {
+    expect(revealKey(items, answer(7, 'resize'))).toBe('text:2');
+    expect(revealKey(items, answer(7, 'terminal'))).toBe('text:1');
+    expect(revealKey(items, answer(7, 'elsewhere'))).toBe('text:2');
+    expect(revealKey(items, answer(7))).toBe('text:2');
+    // A turn without a text: its end.
+    expect(revealKey(items, answer(11, 'resize'))).toBe('turn:11');
+    expect(revealKey(items, answer(12, 'resize'))).toBeNull();
+  });
+
+  it('has the keys of a conversation that is read from the store', () => {
+    const timeline = new ChatTimeline((run) => run());
+    const events = [
+      stored(1, 'userPrompt', { text: 'Clamp it', attachments: [], queued: false }, 'u1'),
+      stored(2, 'agentText', { text: 'Clamped the resize.', blockId: 'b1' }, 'm1'),
+      stored(4, 'turnCompleted', { lastAssistantMessage: 'Clamped the resize.' }),
+    ];
+    timeline.apply(events.map(chatEvent).filter((e) => e !== null));
+    timeline.flush();
+    const keys = timeline.items.map((i) => i.key);
+    expect(revealKey(timeline.items, { seq: 1, itemId: 'u1', from: 'user' })).toBe('user:u1');
+    expect(keys).toContain('turn:4');
+    const text = timeline.items.find((i) => i.kind === 'text');
+    expect(text).toBeDefined();
+    expect(revealKey(timeline.items, answer(4, 'resize'))).toBe(text?.key);
+  });
+});
+
+describe('the words of what was found', () => {
+  const root = (html: string) => {
+    const el = document.createElement('div');
+    el.innerHTML = html;
+    document.body.replaceChildren(el);
+    return el;
+  };
+  const texts = (ranges: Range[]) => ranges.map((range) => range.toString());
+
+  it('are in the passage they were found in, through its markup', () => {
+    const el = root('<p>The resize came.</p><p>Then <b>the</b> <code>resize</code> was clamped twice.</p>');
+    const ranges = hitRanges(el, [
+      { text: '…then the ', hit: false },
+      { text: 'resize', hit: true },
+      { text: ' was ', hit: false },
+      { text: 'clamped', hit: true },
+    ]);
+    expect(texts(ranges)).toEqual(['resize', 'clamped']);
+    expect(ranges[0]?.startContainer.parentElement?.tagName).toBe('CODE');
+  });
+
+  it('are at their first place where the passage reads otherwise', () => {
+    const el = root('<p>See <a href="#">the docs</a>: Resize is clamped.</p>');
+    const parts = [
+      { text: 'see [the docs](https://example.org): ', hit: false },
+      { text: 'resize', hit: true },
+    ];
+    expect(texts(hitRanges(el, parts))).toEqual(['Resize']);
+  });
+
+  it('are none where nothing was found', () => {
+    expect(hitRanges(root('<p>text</p>'), [{ text: 'text', hit: false }])).toEqual([]);
+    expect(hitRanges(root('<p>text</p>'), [{ text: 'other', hit: true }])).toEqual([]);
+    expect(hitRanges(root(''), [])).toEqual([]);
+  });
+});

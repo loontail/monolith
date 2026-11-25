@@ -1,0 +1,389 @@
+<script lang="ts">
+  // What Search finds (shell.md 2.9): a field, what it looks in, and the rows by group. With nothing
+  // typed the recent chats and the places every window has. The rows are search/all.ts's, the files
+  // search/finder's, what was written in the chats search/messages'.
+  import { untrack } from 'svelte';
+  import {
+    AccountAvatar,
+    Chips,
+    Keys,
+    PickControl,
+    PickList,
+    Spinner,
+    StateMark,
+    fullText,
+  } from '$lib/components/ui';
+  import { File, FileSearch } from '$lib/components/ui/icons';
+  import { accountLetter } from '$lib/accounts/names';
+  import { chatMark, markName } from '$lib/attention/marks';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { ProjectId, SessionListItem } from '$lib/ipc/client';
+  import { plainPlace, plainTitle } from '$lib/layout/title';
+  import {
+    ALL_ROWS,
+    chatRows,
+    commandRows,
+    messageRows,
+    RECENT_CHATS,
+    SCOPE_ROWS,
+    settingRows,
+    wordsOf,
+    type MessageRow,
+  } from '$lib/search/all';
+  import type { FileRow } from '$lib/search/files';
+  import { FileFinder } from '$lib/search/finder.svelte';
+  import { MessageFinder } from '$lib/search/messages.svelte';
+  import { SETTINGS_INDEX, type SettingsHit } from '$lib/settings/index';
+  import { app, keymap, layout, sessions, ui } from '$lib/stores';
+  import { SEARCH_SCOPES, type SearchScope } from '$lib/stores/ui.svelte';
+  import { entryOf, SETTINGS_ICONS } from '../settings/sections';
+  import { openFound, worktreeOf } from './actions';
+  import { shownCommands, type Command } from './commands';
+  import { chatTitle } from './registry';
+  import { readAgain } from './start';
+
+  const t = i18n.t;
+
+  /** The places every window has, while nothing is typed. */
+  const FIRST: readonly string[] = ['new-chat', 'find-file', 'git', 'browser', 'terminal'];
+  /** Projects whose files are looked through. */
+  const MAX_PROJECTS = 5;
+
+  const SCOPE_LABEL: Readonly<Record<SearchScope, MessageKey>> = {
+    all: 'shell.search.all',
+    chats: 'shell.search.chats',
+    files: 'shell.search.files',
+    commands: 'shell.search.commands',
+    settings: 'shell.search.settings',
+  };
+  const scopes = SEARCH_SCOPES.map((value) => ({ value, label: t(SCOPE_LABEL[value]) }));
+
+  const control = new PickControl();
+
+  let scope = $derived(ui.searchScope);
+  let query = $derived(ui.search.query);
+  let text = $derived((query.startsWith('>') ? query.slice(1) : query).trim());
+  let words = $derived(wordsOf(text));
+  let empty = $derived(words.length === 0);
+  let cap = $derived(scope === 'all' ? ALL_ROWS : SCOPE_ROWS);
+  const looksIn = (group: SearchScope) => scope === 'all' || scope === group;
+
+  // Another scope starts at its first row.
+  $effect(() => {
+    void scope;
+    untrack(() => control.typed());
+  });
+
+  // ---- Chats ----
+
+  const messages = new MessageFinder(() => (looksIn('chats') ? text : ''));
+  let titled = $derived.by(() => {
+    if (!looksIn('chats')) return [];
+    const rows = chatRows(app.sessions, words, chatTitle);
+    return empty && scope === 'all'
+      ? rows.filter((row) => !row.item.session.archived).slice(0, RECENT_CHATS)
+      : rows;
+  });
+  let written = $derived(
+    messageRows(
+      messages.hits,
+      (id) => app.chat(id),
+      new Set(titled.map((row) => row.item.session.id)),
+      chatTitle,
+    ),
+  );
+  let shownTitled = $derived(empty ? titled.slice(0, SCOPE_ROWS) : titled.slice(0, cap));
+  let shownWritten = $derived(written.slice(0, Math.max(0, cap - shownTitled.length)));
+  let moreChats = $derived(
+    scope === 'all' && !empty && titled.length + written.length > shownTitled.length + shownWritten.length,
+  );
+  let chatsGroup = $derived(
+    shownTitled.length + shownWritten.length > 0 ||
+      (looksIn('chats') && (messages.failed || messages.slow || !app.chatsRead)),
+  );
+
+  // ---- Files: the project in view, then the others that have a tab ----
+
+  const places = untrack((): ProjectId[] => {
+    const [only] = app.projects.length === 1 ? app.projects : [];
+    const ids = [layout.projectId ?? only?.id ?? null, ...layout.tabs.map((tab) => tab.projectId)];
+    return [...new Set(ids.filter((id) => id !== null && app.project(id) !== undefined))]
+      .filter((id) => id !== null)
+      .slice(0, MAX_PROJECTS);
+  });
+  const finders = places.map((projectId) => ({
+    projectId,
+    finder: new FileFinder(() => ({
+      projectId: looksIn('files') ? projectId : null,
+      rootPath: worktreeOf(projectId),
+      text,
+      ...(scope === 'files' ? { limit: SCOPE_ROWS } : {}),
+    })),
+  }));
+
+  interface FoundFile {
+    projectId: ProjectId;
+    row: FileRow;
+    /** Its folder, under its project where that is not the one in view. */
+    place: string;
+    line: number | null;
+  }
+  let files = $derived.by((): FoundFile[] => {
+    if (!looksIn('files') || (empty && scope === 'all')) return [];
+    return finders.flatMap(({ projectId, finder }, i) => {
+      const name = i === 0 ? '' : (app.project(projectId)?.name ?? '');
+      const line = finder.query.kind === 'files' ? finder.query.line : null;
+      return finder.rows.map((row) => ({
+        projectId,
+        row,
+        place: [name, row.folder].filter((part) => part !== '').join('/'),
+        line,
+      }));
+    });
+  });
+  let shownFiles = $derived(files.slice(0, cap));
+  let looking = $derived(
+    looksIn('files') && (!empty || scope === 'files') && finders.some(({ finder }) => finder.looking),
+  );
+  /** Why the files of the project in view cannot be read. */
+  let unread = $derived.by((): string | null => {
+    const finder = finders[0]?.finder;
+    if (!finder || !looksIn('files') || (empty && scope === 'all')) return null;
+    return finder.trouble && t(finder.trouble);
+  });
+  let findInFiles = $derived(!empty && looksIn('files') && layout.projectId !== null);
+  let filesGroup = $derived(shownFiles.length > 0 || unread !== null || looking);
+
+  // ---- Commands and settings ----
+
+  let commands = $derived.by(() => {
+    if (!looksIn('commands')) return [];
+    const rows = commandRows(shownCommands(), words, (command) => t(command.label));
+    return empty && scope === 'all' ? rows.filter((row) => FIRST.includes(row.item.id)) : rows;
+  });
+  let shownCommandRows = $derived(commands.slice(0, cap));
+
+  const sectionOf = (hit: SettingsHit) => t(entryOf(hit.section).label);
+  let settings = $derived(
+    !looksIn('settings') || (empty && scope === 'all')
+      ? []
+      : settingRows(SETTINGS_INDEX, words, (hit) => t(hit.label), sectionOf),
+  );
+  let shownSettings = $derived(settings.slice(0, cap));
+
+  let nothing = $derived(
+    !chatsGroup &&
+      !filesGroup &&
+      commands.length === 0 &&
+      settings.length === 0 &&
+      !(looksIn('chats') && messages.looking),
+  );
+  let nothingText = $derived.by(() => {
+    if (!empty) return t('ui.nothingMatches');
+    if (scope === 'files' && app.projects.length === 0) return t('shell.plus.noProjects');
+    return scope === 'chats' ? t('shell.side.noChats') : t('ui.nothingMatches');
+  });
+
+  // ---- Opening ----
+
+  const projectName = (chat: SessionListItem) => app.project(chat.session.projectId)?.name ?? '';
+
+  function openChat({ session }: SessionListItem): void {
+    ui.closeSearch();
+    ui.openChat(session.id, session.projectId);
+  }
+
+  function openMessage({ item, hit }: MessageRow): void {
+    openChat(item);
+    sessions.reveal(item.session.id, hit);
+  }
+
+  function openFile({ projectId, row, line }: FoundFile): void {
+    ui.closeSearch();
+    openFound(projectId, { scope: { kind: 'project', id: projectId }, base: row.base, path: row.path }, line);
+  }
+
+  function find(): void {
+    const asked = text;
+    ui.closeSearch();
+    layout.openPanel('files', { find: asked });
+  }
+
+  function run(command: Command): void {
+    ui.closeSearch();
+    command.run();
+  }
+
+  /** Tab and Shift+Tab go through the scopes; the focus stays in the field. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    const at = SEARCH_SCOPES.indexOf(scope) + (event.shiftKey ? -1 : 1);
+    ui.setSearchScope(SEARCH_SCOPES.at(at % SEARCH_SCOPES.length) ?? 'all');
+  }
+</script>
+
+{#snippet facts(chat: SessionListItem)}
+  {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
+  <span class="max-w-[160px] truncate" use:fullText>{projectName(chat)}</span>
+  <AccountAvatar
+    letter={accountLetter(chat.profileLabel)}
+    color={chat.profileColor}
+    size={16}
+    label={chat.profileLabel}
+  />
+{/snippet}
+
+{#snippet state(chat: SessionListItem)}
+  {@const mark = chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id))}
+  <span class="grid w-4 place-items-center">
+    <StateMark state={mark ?? 'none'} label={mark ? t(markName(mark, chat)) : undefined} />
+  </span>
+{/snippet}
+
+{#snippet more(to: SearchScope)}
+  <PickList.Item value="more:{to}" label={t('ui.showMore')} muted onselect={() => ui.setSearchScope(to)} />
+{/snippet}
+
+{#snippet turning()}<Spinner />{/snippet}
+
+<PickList.Root
+  bind:value={ui.search.query}
+  label={t('shell.search.title')}
+  {control}
+  class="flex-1"
+  {onkeydown}
+  data-search-scope={scope}
+>
+  <PickList.Field placeholder={t('shell.search.placeholder')} size="bar" data-measure="search-field" />
+  <!-- svelte-ignore a11y_no_static_element_interactions (the focus stays in the field) -->
+  <div
+    class="flex h-10 shrink-0 items-center px-3.5"
+    onmousedown={(event) => event.preventDefault()}
+    data-measure="search-scopes"
+  >
+    <Chips
+      label={t('shell.search.scope')}
+      items={scopes}
+      value={scope}
+      onchange={(next) => ui.setSearchScope(next)}
+    />
+    <span class="sr-only" aria-live="polite">{t(SCOPE_LABEL[scope])}</span>
+  </div>
+  <PickList.List max={null} inset>
+    {#if chatsGroup}
+      <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
+        {#if !app.chatsRead}
+          {#if app.loading}
+            <PickList.Loading />
+          {:else}
+            <PickList.Failed value="retry:chats" text={t('inbox.failed')} onretry={() => void readAgain()} />
+          {/if}
+        {/if}
+        {#each shownTitled as { item, match } (item.session.id)}
+          <PickList.Item
+            value="chat:{item.session.id}"
+            label={chatTitle(item)}
+            {match}
+            onselect={() => openChat(item)}
+          >
+            {#snippet leading()}{@render state(item)}{/snippet}
+            {#snippet right()}{@render facts(item)}{/snippet}
+          </PickList.Item>
+        {/each}
+        {#each shownWritten as row (row.item.session.id)}
+          <PickList.Item
+            value="message:{row.item.session.id}"
+            label={chatTitle(row.item)}
+            onselect={() => openMessage(row)}
+          >
+            {#snippet leading()}{@render state(row.item)}{/snippet}
+            {#snippet sub()}
+              {#each row.hit.parts as part, i (i)}{#if part.hit}<span class="font-medium text-fg">
+                    {plainPlace(part.text)}
+                  </span>{:else}{plainPlace(part.text)}{/if}{/each}
+            {/snippet}
+            {#snippet right()}{@render facts(row.item)}{/snippet}
+          </PickList.Item>
+        {/each}
+        {#if messages.failed}
+          <PickList.Failed
+            value="retry:messages"
+            text={t('shell.search.messagesFailed')}
+            onretry={() => messages.retry()}
+          />
+        {/if}
+        {#if moreChats}{@render more('chats')}{/if}
+      </PickList.Group>
+    {/if}
+    {#if filesGroup}
+      <PickList.Group label={t('shell.search.files')} strong right={looking ? turning : undefined}>
+        {#if unread !== null}
+          <PickList.Failed
+            value="retry:files"
+            text={unread}
+            onretry={() => finders.forEach(({ finder }) => finder.retry())}
+          />
+        {/if}
+        {#each shownFiles as file (`${file.row.base}|${file.row.path}`)}
+          <PickList.Item
+            value={`file:${file.row.base}|${file.row.path}`}
+            icon={File}
+            label={file.row.name}
+            match={file.row.match}
+            path={file.place || undefined}
+            onselect={() => openFile(file)}
+          />
+        {/each}
+        {#if scope === 'all' && files.length > shownFiles.length}{@render more('files')}{/if}
+        {#if findInFiles && shownFiles.length > 0}{@render findRow()}{/if}
+      </PickList.Group>
+    {/if}
+    {#if nothing}<PickList.Empty text={nothingText} shown />{/if}
+    {#if shownCommandRows.length > 0}
+      <PickList.Group label={t('shell.search.commands')} strong>
+        {#each shownCommandRows as { item, match } (item.id)}
+          <PickList.Item
+            value="command:{item.id}"
+            icon={item.icon}
+            label={t(item.label)}
+            {match}
+            onselect={() => run(item)}
+          >
+            {#snippet right()}
+              {#if item.action}<Keys keys={keymap.caps(item.action)} />{/if}
+            {/snippet}
+          </PickList.Item>
+        {/each}
+        {#if scope === 'all' && commands.length > shownCommandRows.length}{@render more('commands')}{/if}
+      </PickList.Group>
+    {/if}
+    {#if shownSettings.length > 0}
+      <PickList.Group label={t('shell.search.settings')} strong>
+        {#each shownSettings as { item, match } (`${item.section}/${item.row ?? ''}`)}
+          <PickList.Item
+            value={`setting:${item.section}/${item.row ?? ''}`}
+            icon={SETTINGS_ICONS[item.section]}
+            label={t(item.label)}
+            {match}
+            onselect={() => ui.openSettings(item.section, item.row ? { row: item.row } : null)}
+          >
+            {#snippet right()}{#if item.row}<span>{sectionOf(item)}</span>{/if}{/snippet}
+          </PickList.Item>
+        {/each}
+        {#if scope === 'all' && settings.length > shownSettings.length}{@render more('settings')}{/if}
+      </PickList.Group>
+    {/if}
+    <!-- Without a file it is never the first choice. -->
+    {#if findInFiles && shownFiles.length === 0}{@render findRow()}{/if}
+  </PickList.List>
+</PickList.Root>
+
+{#snippet findRow()}
+  <PickList.Item
+    value="find"
+    icon={FileSearch}
+    label={t('shell.search.findInFiles', { text: plainTitle(text) })}
+    onselect={find}
+  />
+{/snippet}

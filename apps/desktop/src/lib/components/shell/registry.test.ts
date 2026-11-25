@@ -10,7 +10,7 @@ import { app, browser, layout, projects, ui } from '$lib/stores';
 import { PANEL_IDS } from '$lib/stores/layout.svelte';
 import { chat, project } from '$lib/testing';
 import { findFile, openGit, runAction } from './actions';
-import { COMMANDS, matchesCommand, shownCommands } from './commands';
+import { COMMANDS, shownCommands } from './commands';
 import { APP_DIALOGS } from './dialogs';
 import { PANELS, TABS, tabTip, tabTitle } from './registry';
 
@@ -149,14 +149,6 @@ describe('the commands', () => {
     expect(labels.filter((label) => /account/iu.test(label))).toEqual(['Link an AI account']);
     const words = COMMANDS.map((c) => `${en[c.label]} ${c.words ?? ''}`).join(' ');
     expect(words).not.toMatch(/switch|rotate|continue in|limit/iu);
-  });
-
-  it('are found by every word, in their name or their other words', () => {
-    const git = COMMANDS.find((c) => c.id === 'git');
-    if (!git) throw new Error('no command');
-    expect(matchesCommand(git, [])).toBe(true);
-    expect(matchesCommand(git, ['gi', 'commit'])).toBe(true);
-    expect(matchesCommand(git, ['git', 'theme'])).toBe(false);
   });
 
   it('are listed while they apply', () => {

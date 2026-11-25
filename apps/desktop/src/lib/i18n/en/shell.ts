@@ -96,7 +96,18 @@ export const shell = area(['shell.'], {
   'shell.key.deny': 'Deny',
   'shell.key.stop': 'Stop',
 
-  // The commands of Search (2.9).
+  // Search (2.9) and its commands.
+  'shell.search.title': 'Search',
+  'shell.search.placeholder': 'Search chats, files, commands and settings',
+  'shell.search.scope': 'Search in',
+  'shell.search.all': 'All',
+  'shell.search.chats': 'Chats',
+  'shell.search.files': 'Files',
+  'shell.search.commands': 'Commands',
+  'shell.search.settings': 'Settings',
+  'shell.search.archived': 'Archived',
+  'shell.search.messagesFailed': 'Messages could not be searched',
+  'shell.search.findInFiles': 'Find “{text}” in files',
   'shell.command.inbox': 'Inbox',
   'shell.command.findInFiles': 'Find in files',
   'shell.command.sideBar': 'Hide or show the sidebar',
