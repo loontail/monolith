@@ -40,10 +40,9 @@
 
   // ---- The rows ----
 
-  let commits = $derived(graph.commits);
-  let cells = $derived(graph.cells);
+  // The store's rows grow in place as they stream: they are read through it, which tells who reads them.
   /** The uncommitted changes are the first row. */
-  let total = $derived(commits.length + 1);
+  let total = $derived(graph.commits.length + 1);
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVER));
   let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
@@ -53,10 +52,11 @@
   );
   let first = $derived<CellRow>({
     lane: 0,
-    pieces: graph.head !== null && commits.length > 0 ? [{ kind: 'out', from: 0, to: 0, dashed: true }] : [],
+    pieces:
+      graph.head !== null && graph.commits.length > 0 ? [{ kind: 'out', from: 0, to: 0, dashed: true }] : [],
   });
   let failure = $derived(
-    graph.state === 'failed' ? graph.error : commits.length === 0 ? repo.refsError : null,
+    graph.state === 'failed' ? graph.error : graph.commits.length === 0 ? repo.refsError : null,
   );
   let at = $derived.by(() => {
     const { selection } = repo;
@@ -78,7 +78,7 @@
     if (!box) return;
     scrollTop = box.scrollTop;
     const row = Math.floor(scrollTop / ROW);
-    const commit = row > 0 ? commits[row - 1] : undefined;
+    const commit = row > 0 ? graph.commits[row - 1] : undefined;
     anchor = commit && scrollTop >= 1 ? { id: commit.id, offset: scrollTop - row * ROW } : null;
   }
   $effect(() => {
@@ -121,7 +121,7 @@
   }
 
   function select(row: number) {
-    const commit = commits[row - 1];
+    const commit = graph.commits[row - 1];
     repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
   }
 
@@ -186,7 +186,7 @@
   }
 
   function show(row: number) {
-    const commit = commits[row];
+    const commit = graph.commits[row];
     if (!commit) return;
     repo.select({ kind: 'commit', id: commit.id });
     see(row + 1, true);
@@ -235,7 +235,7 @@
     const key =
       on?.closest<HTMLElement>('[data-git-row]')?.dataset.gitRow ??
       // The menu key asks for the row that is selected.
-      (on === box ? (commits[at - 1]?.id ?? 'work') : undefined);
+      (on === box ? (graph.commits[at - 1]?.id ?? 'work') : undefined);
     const { changes, staged } = repo.groups;
     if (key === undefined || (key === 'work' && changes.length + staged.length === 0)) {
       event.preventDefault();
@@ -247,7 +247,7 @@
   }
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-graph data-git-commits={commits.length}>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-git-graph data-git-commits={graph.commits.length}>
   {#if finding}
     <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-1.5" data-git-find>
       <SearchField
@@ -297,9 +297,9 @@
         >
           <div class="relative" style:height="{total * ROW}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
-              {#each shown as row (row === 0 ? 'work' : (commits[row - 1]?.id ?? row))}
-                {@const commit = row === 0 ? null : (commits[row - 1] ?? null)}
-                {@const cell = row === 0 ? first : cells[row - 1]}
+              {#each shown as row (row === 0 ? 'work' : (graph.commits[row - 1]?.id ?? row))}
+                {@const commit = row === 0 ? null : (graph.commits[row - 1] ?? null)}
+                {@const cell = row === 0 ? first : graph.cells[row - 1]}
                 {#if cell && (row === 0 || commit)}
                   <GraphRow
                     id={idOf(row)}
@@ -325,9 +325,9 @@
                 actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
               />
             </div>
-          {:else if commits.length === 0 && repo.head?.kind === 'unborn'}
+          {:else if graph.commits.length === 0 && repo.head?.kind === 'unborn'}
             <p class="px-3.5 py-2 text-row text-faint">{t('git.graph.none')}</p>
-          {:else if commits.length === 0}
+          {:else if graph.commits.length === 0}
             <div class="px-3.5 py-2"><LoadingState scale="row" text={t('git.graph.loading')} /></div>
           {/if}
         </div>

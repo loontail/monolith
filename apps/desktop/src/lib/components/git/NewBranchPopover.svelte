@@ -47,8 +47,10 @@
   async function create(event: SubmitEvent) {
     event.preventDefault();
     if (name === '' || error !== null) return;
+    // Closing ends what asked for it, and its props with it.
+    const [target, at, branch] = [repo, start, name];
     open = false;
-    await repo.branch(name, start);
+    await target.branch(branch, at);
   }
 </script>
 

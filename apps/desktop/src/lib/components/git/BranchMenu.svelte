@@ -72,8 +72,9 @@
   );
 
   function done(run: () => void) {
-    open = false;
+    // Before it closes: closing ends what opened it, and the props it gave.
     run();
+    open = false;
   }
 
   /** While it is typed, a space of a new branch's name is a dash. */
