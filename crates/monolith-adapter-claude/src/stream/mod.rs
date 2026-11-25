@@ -1,6 +1,6 @@
 //! The stream-json protocol of `claude -p --input-format stream-json --output-format
-//! stream-json --verbose --include-partial-messages` (ADR 0008; message shapes from the
-//! Agent SDK reference, code.claude.com/docs/en/agent-sdk/typescript, and B2
+//! stream-json --verbose --include-partial-messages --include-hook-events` (ADR 0008; message
+//! shapes from the Agent SDK reference, code.claude.com/docs/en/agent-sdk/typescript, and B2
 //! headless.md SDK-43..SDK-81; docs/design/chat-structured.md §2).
 //!
 //! - Outgoing lines ([`user_message`], [`control_request`], [`control_success`],
@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 mod assistant;
 mod checklist;
 pub mod extensions;
+pub mod hooks;
 mod init;
 pub mod permissions;
 mod result;
@@ -345,9 +346,7 @@ const KNOWN_QUIET: &[&str] = &[
     "tool_use_summary",
     "prompt_suggestion",
     "auth_status",
-    "system/hook_started",
     "system/hook_progress",
-    "system/hook_response",
     "system/files_persisted",
     "system/plugin_install",
     "system/control_request_progress",
@@ -425,6 +424,8 @@ pub struct StreamMapper {
     /// Which MCP server each tool belongs to (init's server names, `mcp_status`'s tool
     /// lists; W3-02a G10). Kept across processes: a resumed conversation names the same.
     mcp: extensions::McpTools,
+    /// The running process's hook runs (`hooks.rs`).
+    hooks: hooks::HookTracker,
 }
 
 impl StreamMapper {
@@ -461,6 +462,7 @@ impl StreamMapper {
             woken: None,
             checklist: Vec::new(),
             mcp: extensions::McpTools::default(),
+            hooks: hooks::HookTracker::default(),
         }
     }
 
@@ -528,6 +530,7 @@ impl StreamMapper {
         self.call_info.clear();
         self.end_tasks();
         self.end_schedule(ts, &mut out);
+        self.end_hooks(ts, &mut out);
         // The next process starts afresh: its first init is stored, its first mode report
         // is a change.
         self.last_init = None;
@@ -795,6 +798,8 @@ mod tests {
             kinds(&m.map(&json!({ "type": "system", "subtype": "new_kind" }), Timestamp(2))),
             vec![EventKind::Warning]
         );
-        assert!(m.map(&json!({ "type": "system", "subtype": "hook_started" }), Timestamp(2)).events.is_empty());
+        for quiet in ["hook_started", "hook_progress"] {
+            assert!(m.map(&json!({ "type": "system", "subtype": quiet }), Timestamp(2)).events.is_empty(), "{quiet}");
+        }
     }
 }

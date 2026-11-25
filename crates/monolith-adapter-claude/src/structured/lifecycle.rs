@@ -4,6 +4,8 @@
 //! and process end.
 
 use super::*;
+use crate::hooks_config;
+use crate::plugin::HOOK_EVENTS;
 
 /// How long app exit waits in total for every chat to end after their stdin closed, before
 /// the job ends what is left (BT-15).
@@ -478,6 +480,7 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, &extra, settings_ultracode, Some(&choices)).await?;
+        let own_hooks = self.own_hook_events(prepared.hook_route, &req.start.profile, report.items).await;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
         // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
         // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
@@ -548,6 +551,7 @@ impl ChatShared {
         let (stdout, stderr, stdin) = (child.take_stdout(), child.take_stderr(), child.take_stdin());
         let (exit_tx, exit_rx) = watch::channel(false);
         let (ready_tx, _ready_rx) = watch::channel(false);
+        lock(&self.mapper).hooks_launched(own_hooks);
         let generation = {
             let mut st = lock(&self.state);
             st.generation += 1;
@@ -687,6 +691,45 @@ impl ChatShared {
         lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
     }
 
+    /// The hook events only Monolith's bridge hook handles in the process that starts: their
+    /// frames leave no trace ([`stream::hooks`]). `trusted` is what the project runs.
+    async fn own_hook_events(
+        &self,
+        hook_route: bool,
+        profile: &Profile,
+        trusted: Vec<trust::TrustItem>,
+    ) -> Vec<&'static str> {
+        if !hook_route {
+            return Vec::new();
+        }
+        let config_dir = self.adapter.account_config_dir(profile);
+        let managed = self.adapter.config.policy.clone();
+        let handled = tokio::task::spawn_blocking(move || {
+            hooks_config::handled_at_launch(HOOK_EVENTS, config_dir.as_deref(), &managed, &trusted)
+        })
+        .await
+        .unwrap_or_default();
+        HOOK_EVENTS.iter().copied().filter(|e| !handled.contains(e)).collect()
+    }
+
+    /// An init that loaded plugins: the hook events they handle too are theirs as well.
+    async fn note_plugin_hooks(&self, events: &[Event]) {
+        let init = events.iter().find(|e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "init");
+        let Some(plugins) = init.and_then(|e| e.payload["loadedPlugins"].as_array()) else { return };
+        let paths: Vec<PathBuf> = plugins.iter().filter_map(|p| p["path"].as_str()).map(PathBuf::from).collect();
+        let own = lock(&self.mapper).own_hook_events().to_vec();
+        if paths.is_empty() || own.is_empty() {
+            return;
+        }
+        let roots: Vec<PathBuf> = {
+            let st = lock(&self.state);
+            let cwd = st.start.worktree.as_ref().map_or_else(|| st.start.project.path.clone(), |w| w.chat_dir());
+            self.adapter.account_config_dir(&st.start.profile).into_iter().chain([cwd]).collect()
+        };
+        let handled = tokio::task::spawn_blocking(move || hooks_config::handled_by_plugins(&own, &paths, &roots)).await;
+        lock(&self.mapper).hooks_also_handled(&handled.unwrap_or_default());
+    }
+
     pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
@@ -708,6 +751,7 @@ impl ChatShared {
         // The `/` commands change up to three times while the account's skills load (F12).
         lock(&self.commands).take(&mut events, ts);
         self.keep_attachments(mapped.attachments, &mut events).await;
+        self.note_plugin_hooks(&events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
         let mut settings_lost: Option<String> = None;
@@ -897,6 +941,9 @@ impl ChatShared {
         if let Some(t) = lock(&self.commands).due() {
             consider(t);
         }
+        if let Some(t) = lock(&self.mapper).hooks_due() {
+            consider(t);
+        }
         next
     }
 
@@ -975,6 +1022,8 @@ impl ChatShared {
         // Progress whose frame is due.
         out.extend(lock(&self.progress).flush_due(ts));
         out.extend(lock(&self.commands).flush_due(ts));
+        // Hook runs past the second's cap, counted once.
+        out.extend(lock(&self.mapper).flush_hooks(ts));
         // Jobs whose time ran out no longer hold the chat; the idle clock starts again.
         let expired_jobs = lock(&self.mapper).expire_schedule(ts);
         if let Some((event, left)) = expired_jobs {
