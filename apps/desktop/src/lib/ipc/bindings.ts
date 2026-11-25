@@ -7574,11 +7574,11 @@ export type SettingKey =
 /**  "Archive after": 7, 30 (the default) or 90 days without use, or 0 for never. */
 "chat.archiveAfterDays" | 
 /**
- *  "Pull" (Settings › General): how Pull brings in what is new, "rebase" (the default) or
+ *  How Pull brings in what is new (Settings › General): "rebase" (the default) or
  *  "merge". A branch's own `branch.<name>.rebase` wins.
  */
 "git.pull" | 
-/**  "Fetch in the background": `false` (the default) or `true`. */
+/**  "Fetch in the background" (Settings › General): `false` (the default) or `true`. */
 "git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then

@@ -1,6 +1,6 @@
 # AS-1: Settings window, General, Appearance, Keyboard, About (report)
 
-Date: 2026-11-25. Branch `task/as-1` on `main` (81b39d60, with DS-2, AI-4 and CT-2), with `task/sh-1` and `task/ds-3` (8da19137) merged; these two are not on main yet. Spec: [accounts-settings.md](../design/redesign/accounts-settings.md) 2.1-2.4, 2.9, 5.1, 5.3, 6.1, 6.10; agents-inbox.md 2.5-2.7; plan R13, R20, R21. How to add to it: [settings.md](../design/settings.md).
+Date: 2026-11-25. Branch `task/as-1` on `main` bfe83dc8 (DS-1 to DS-3, AI-4, CT-2, SH-1 and GT-1a landed). Spec: [accounts-settings.md](../design/redesign/accounts-settings.md) 2.1-2.4, 2.9, 5.1, 5.3, 6.1, 6.10; agents-inbox.md 2.5-2.7; plan R13, R20, R21. How to add to it: [settings.md](../design/settings.md).
 
 ## What is built
 
@@ -19,7 +19,7 @@ Date: 2026-11-25. Branch `task/as-1` on `main` (81b39d60, with DS-2, AI-4 and CT
 |---|---|
 | `ref:set slook skeys sdata` in both themes beside the pictures | the same but for the deviations below |
 | `settings-*` scenes (states in both themes, every section at 900 x 560 without sideways scroll, keys, Esc order, outside click, focus back, rebinding, link dialog, licences), `quit*`, the `ref:` and `ref-light:` four | 62 of 62 after the merge with DS-2; nine of them again after the last merges (CT-2, SH-1) |
-| `account-*`, `library-open`, `library-options`, `design:select` in both themes | pass after the merge with DS-2; `design:gallery` fails there (follow-up 1) |
+| `account-*`, `library-open`, `library-options`, `design:select` in both themes | pass after the merge with DS-2; `design:gallery` failed there on DS-3's files of then, and passes on DS-3 as it landed |
 | the other `library-*`, `mcp-*`, `policy*`, `design:*` | passed before it, not run again |
 | `settings.dom.test.ts` (every row of the index is on its page; no update request without a click), `rows.dom.test.ts`, store, problems, keymap, startMode tests | pass |
 | `pnpm -C apps/desktop test` | 1960 vitest tests, 92 of the viewers |
@@ -27,6 +27,19 @@ Date: 2026-11-25. Branch `task/as-1` on `main` (81b39d60, with DS-2, AI-4 and CT
 | `check.ps1 -Fast`; `node --test scripts/*.test.mjs` | 8 passed, 0 failed, 0 skipped; 78 passed |
 | Dev app with fake-claude (1580, 9308), before the last merges | five switches and Permissions of General, theme, size, font and a chord survive a restart of the process; the new chord acts, the old one does not; programs found (claude, git) and missing (gh, glab); licences open read-only; `app_update_check` refused under CDP |
 | Production build, `check-dev-mocks.mjs`, before the last merges | no dev mock in it |
+
+### After SH-1, DS-3 and GT-1a landed
+
+`main` bfe83dc8 merged. GT-1a had added `git.pull` and `git.backgroundFetch` too: they are one pair now, with GT-1a's words (a branch's own `branch.<name>.rebase` wins) and this branch's place in `ALL`; `scripts/ui/sizes.mjs` and `design.mjs` are DS-3's last. Bindings regenerated. Nothing of DS-3's review needed a change here (a control in a pressable row would throw in the scenes; none did). GT-1a builds no Pull and no background fetch yet (`git_op` answers `notBuilt`), so their rows stay unregistered (deviation 1).
+
+| What | Result |
+|---|---|
+| `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
+| `cargo test -p monolith-desktop` | 432 passed, 0 failed |
+| `pnpm -C apps/desktop test` | 2003 vitest tests and 92 of the viewers pass |
+| `node --test scripts/*.test.mjs` | 78 passed |
+| `ref:set slook skeys sdata` and `ref-light:` (looked at beside the pictures), every `settings*` and `quit*` scene, `design:gallery` (`--launch=build`) | 63 of 63, no console error |
+| `account*`, `library*`, `mcp*`, `policy*`, `limit-notice` over the hosted sections | 53 of 53 |
 
 ## Deviations
 
@@ -39,13 +52,12 @@ Date: 2026-11-25. Branch `task/as-1` on `main` (81b39d60, with DS-2, AI-4 and CT
 7. The close button is called "Close Settings" (DS-3's `Window`). Mock flags are `about-…` (a colon means a value in the scenes' check).
 8. A failed keymap save shows on the row that was changed, after Reset under the title.
 9. gh and glab are asked with an empty settings folder of their own and their update checks off.
-10. The message of the last merge commit was amended seconds after it was made; nothing had used it.
+10. The message of an earlier merge commit was amended seconds after it was made; nothing had used it. The message of the merge of `main` bfe83dc8 starts with a byte-order mark (a pipe of PowerShell); it was left as it is, not rewritten.
 
 ## Follow-ups
 
-1. DS-3: after its merge of DS-2 `design:gallery` says `ctxm`, `changes`, `card`, `fold`, `card-settings`, `card-page`, `state-page`, `diff` are "not in the table" (its files, unchanged here).
-2. GP-3 adds the Git profiles line (`components/settings/sections.ts`), CH-4 and GT-3 their rows (`lib/settings/general.ts`); SH-3 takes `stores/problems` and `SETTINGS_INDEX`.
-3. CH-3: the composer says "Manual", Settings says "Ask first".
+1. GP-3 adds the Git profiles line (`components/settings/sections.ts`); CH-4 ("Archive after") and the Git area (Pull, Fetch in the background, once `git_op` does them) their rows (`lib/settings/general.ts`); SH-3 takes `stores/problems` and `SETTINGS_INDEX`.
+2. CH-3: the composer says "Manual", Settings says "Ask first".
 
 ## Not verified
 
