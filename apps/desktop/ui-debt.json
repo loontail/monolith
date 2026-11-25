@@ -40,7 +40,7 @@
     "src/lib/components/activity/TaskOutput.svelte",
     "src/lib/components/activity/TaskRow.svelte",
     "src/lib/components/browser/BrowserBar.svelte",
-    "src/lib/components/browser/BrowserSettings.svelte",
+    "src/lib/components/browser/BrowserProfiles.svelte",
     "src/lib/components/browser/BrowserStrips.svelte",
     "src/lib/components/browser/IdentityChip.svelte",
     "src/lib/components/browser/LocalWebChip.svelte",

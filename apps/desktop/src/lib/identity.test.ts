@@ -8,6 +8,7 @@ import {
   identityColor,
   initials,
   inkOn,
+  letterGround,
   RING_COLORS,
   ringColor,
   safeColor,
@@ -83,6 +84,22 @@ describe('letters', () => {
     expect(inkOn('#f5a524')).toBe('#14181c');
     expect(inkOn('#1f2937')).toBe('#ffffff');
     expect(inkOn('nope')).toBe('#ffffff');
+  });
+});
+
+describe('the ground of letters', () => {
+  it('is the colour itself where letters read on it, else hardly darker', () => {
+    for (const color of [...ACCOUNT_COLORS, '#ffffff', '#f5a524', '#000000'])
+      expect(letterGround(color), color).toBe(color);
+    const changed = RING_COLORS.filter((color) => letterGround(color) !== color);
+    expect(changed).toEqual(['#12877d']);
+    for (const color of [...RING_COLORS, ...AUTHOR_RINGS, '#808080']) {
+      const ground = letterGround(color);
+      expect(contrast(rgb(inkOn(ground)), rgb(ground)), color).toBeGreaterThanOrEqual(4.5);
+    }
+    const [was, is] = [rgb('#12877d'), rgb(letterGround('#12877d'))];
+    for (const i of [0, 1, 2] as const) expect(was[i] - is[i]).toBeLessThan(6);
+    expect(letterGround('nope')).toBe('nope');
   });
 });
 
