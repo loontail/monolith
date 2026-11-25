@@ -857,6 +857,15 @@ mod tests {
         }
         assert_eq!(input_kind(&"a".repeat(MAX_ADDRESS)), InputKind::Search);
         assert_eq!(input_kind(&"a".repeat(MAX_ADDRESS + 1)), InputKind::Invalid);
+        let spaces = " ".repeat(1_000_000);
+        for (text, kind) in [
+            (format!("a{spaces}b"), InputKind::Invalid),
+            (format!("a{spaces}"), InputKind::Search),
+            (format!("{spaces}example.com{spaces}"), InputKind::Address),
+            (spaces, InputKind::Empty),
+        ] {
+            assert_eq!(input_kind(&text), kind);
+        }
     }
 
     #[test]

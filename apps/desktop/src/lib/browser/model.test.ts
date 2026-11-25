@@ -210,6 +210,17 @@ describe('the address bar (one table with the core)', () => {
     expect(inputKind('\u00e4'.repeat(4 * 1024))).toBe('search');
     expect(inputKind('\u00e4'.repeat(4 * 1024 + 1))).toBe('invalid');
   });
+
+  it('reads a long run of spaces as fast as any other text', () => {
+    // A page can put one on the clipboard, and it is read on the UI thread.
+    const spaces = ' '.repeat(1_000_000);
+    const started = performance.now();
+    expect(inputKind(`a${spaces}b`)).toBe('invalid');
+    expect(inputKind(`a${spaces}`)).toBe('search');
+    expect(inputKind(`${spaces}example.com${spaces}`)).toBe('address');
+    expect(inputKind(spaces)).toBe('empty');
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
 });
 
 describe('downloads, identities, search', () => {

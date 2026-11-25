@@ -89,7 +89,7 @@ export type InputKind = 'empty' | 'address' | 'search' | 'invalid';
 
 /** The longest address the user may type, in bytes. */
 const MAX_ADDRESS = 8 * 1024;
-const OUTER_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
+const SPACE = /^\p{White_Space}$/u;
 /** Control characters, bidi overrides, zero-width characters and soft hyphens. */
 const NOT_TYPED =
   /[\p{Cc}\u{ad}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/u;
@@ -100,9 +100,11 @@ const NOT_TYPED =
  * before the user has picked a search engine.
  */
 export function inputKind(typed: string): InputKind {
-  const text = typed.replace(OUTER_SPACE, '');
+  const text = trimmed(typed);
   if (!text) return 'empty';
-  if (new TextEncoder().encode(text).length > MAX_ADDRESS || NOT_TYPED.test(text)) return 'invalid';
+  // The bytes are counted of what could be short enough only.
+  if (text.length > MAX_ADDRESS || new TextEncoder().encode(text).length > MAX_ADDRESS) return 'invalid';
+  if (NOT_TYPED.test(text)) return 'invalid';
   if (!looksLikeAddress(text)) return 'search';
   try {
     const url = new URL(hasScheme(text) ? text : `https://${text}`);
@@ -110,6 +112,16 @@ export function inputKind(typed: string): InputKind {
   } catch {
     return 'invalid';
   }
+}
+
+/** Without the white space around it, as the core sees it (`trim` knows other characters). */
+function trimmed(text: string): string {
+  let [start, end] = [0, text.length];
+  // None of them is more than one unit long. An expression that ends in `$` would go through a
+  // long run of spaces once for each of them.
+  while (start < end && SPACE.test(text.charAt(start))) start += 1;
+  while (end > start && SPACE.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(start, end);
 }
 
 /** One word with a scheme, a port, a path or a dot, or a name of this machine. */
