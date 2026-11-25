@@ -111,7 +111,7 @@ impl WsScope {
 
 /// Brings the deny rules up to date with the stored profiles.
 pub(crate) fn refresh_rules(rt: &Runtime, ws: &Workspace, paths: &Paths) -> Result<(), CommandError> {
-    ws.set_rules(&deny_spec(paths, &rt.db()?.list_profiles()?));
+    ws.set_rules(&deny_spec(paths, &rt.store.list_profiles()?));
     Ok(())
 }
 
