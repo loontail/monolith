@@ -66,7 +66,7 @@
     changed = null;
     void keymap.reset();
     notices.push('info', t('settings.keys.wasReset'), {
-      action: { label: t('settings.keys.undo'), run: () => void keymap.put(before) },
+      action: { label: t('ui.undo'), run: () => void keymap.put(before) },
     });
   }
 

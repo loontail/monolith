@@ -7,7 +7,7 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.archive': 'Archive',
-  'lifecycle.archiveHint': 'Moves it to Archived in the sidebar.',
+  'lifecycle.archiveHint': 'Leaves the sidebar. Search finds it.',
   'lifecycle.unarchive': 'Unarchive',
   'lifecycle.unarchiveHint': 'Back under its project.',
   'lifecycle.delete': 'Delete…',
@@ -24,6 +24,7 @@ export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.recapHint': 'A one-line summary of this session.',
   'lifecycle.afterTurn': 'After the current turn ends.',
   'lifecycle.archived': 'Archived',
+  'lifecycle.archivedNotice': 'Archived “{title}”',
   'lifecycle.archivedHint': 'This chat is archived',
   'lifecycle.cancel': 'Cancel',
   'lifecycle.delete.title': 'Delete “{title}”?',

@@ -61,7 +61,6 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.keys.inChat': 'In a chat',
   'settings.keys.reset': 'Reset',
   'settings.keys.wasReset': 'Shortcuts reset',
-  'settings.keys.undo': 'Undo',
   'settings.keys.press': 'Press keys',
   'settings.keys.none': 'None',
   'settings.keys.usedBy': 'Used by {action}',
