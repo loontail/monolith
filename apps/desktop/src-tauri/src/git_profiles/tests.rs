@@ -471,11 +471,14 @@ fn what_is_taken_out_is_what_is_there_by_then() {
     assert_eq!(f.row_of(&f.repo).unwrap().profile_id.as_ref(), Some(&two));
     assert_eq!(f.git(&f.repo, &["config", "user.email"]), "two@x.example");
     // Git's own settings from a copy of before anything was written: what is written by now goes.
-    let mut stale = seen;
+    let mut stale = seen.clone();
     stale.data.written = Default::default();
     let own = super::assign::own_row(&git.checkout(&f.repo).unwrap().roots);
     assert!(f.ids().release(&git, &stale, Some(&own)).unwrap().is_empty());
     assert_eq!(f.config(&f.repo), before);
+    assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
+    // A profile that goes later leaves that choice as it is.
+    f.ids().release(&git, &seen, None).unwrap();
     assert_eq!(f.row_of(&f.repo).unwrap().state, AssignmentState::Own);
 }
 

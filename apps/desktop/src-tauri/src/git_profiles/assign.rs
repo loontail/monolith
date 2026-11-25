@@ -278,12 +278,14 @@ impl GitIdentities {
                 Some(row.clone())
             }
         };
-        let same =
-            |r: &GitRepoRow| then.is_some() || r.profile_id == row.profile_id && r.data.source == row.data.source;
-        let kept = match fresh.filter(|r| r.state.assigned()) {
-            Some(fresh) if same(&fresh) => self.undo(git, &fresh)?,
-            Some(_) => return Ok(Vec::new()),
-            None => Vec::new(),
+        let same = |r: &GitRepoRow| r.profile_id == row.profile_id && r.data.source == row.data.source;
+        let kept = match (&fresh, then) {
+            (Some(fresh), Some(_)) if fresh.state.assigned() => self.undo(git, fresh)?,
+            (Some(fresh), None) if fresh.state.assigned() && same(fresh) => self.undo(git, fresh)?,
+            // Another profile's by now, or the user's choice of git's own settings.
+            (Some(_), None) => return Ok(Vec::new()),
+            // Nothing of Monolith's is in the settings.
+            _ => Vec::new(),
         };
         match then {
             Some(then) => {
