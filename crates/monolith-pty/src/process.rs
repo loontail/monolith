@@ -152,6 +152,21 @@ impl PipeChild {
     }
 }
 
+/// A process of this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProcess {
+    pub pid: u32,
+    /// Who started it; that process may have ended, and its id be another one's by now.
+    pub parent: u32,
+    /// The file it was started from, without its folder.
+    pub name: String,
+}
+
+/// The processes that run now.
+pub fn running_processes() -> Result<Vec<RunningProcess>> {
+    imp::running_processes()
+}
+
 impl Drop for PipeChild {
     /// Terminates and closes the job (the whole tree ends).
     fn drop(&mut self) {
@@ -168,6 +183,9 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+    };
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::Threading::{
         BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
@@ -176,7 +194,7 @@ mod imp {
     };
     use windows::core::{PCWSTR, PWSTR};
 
-    use super::PipeConfig;
+    use super::{PipeConfig, RunningProcess};
     use crate::win::{
         AttrList, Job, Process, command_line, create_job, environment_block, handle, owned, wide, win_err,
     };
@@ -235,6 +253,29 @@ mod imp {
                 tracing::warn!(error = %e, "process: the job could not be let go of and was ended");
             }
         }
+    }
+
+    pub(super) fn running_processes() -> Result<Vec<RunningProcess>> {
+        // SAFETY: a fresh handle, owned by the guard.
+        let snapshot = owned(
+            unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
+                .map_err(|e| PtyError::Spawn(win_err("CreateToolhelp32Snapshot", &e)))?,
+        );
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut out = Vec::new();
+        // SAFETY: a live snapshot; `entry` has its size set.
+        let mut more = unsafe { Process32FirstW(handle(&snapshot), &mut entry) }.is_ok();
+        while more {
+            let len = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
+            out.push(RunningProcess {
+                pid: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                name: String::from_utf16_lossy(&entry.szExeFile[..len]),
+            });
+            // SAFETY: as above.
+            more = unsafe { Process32NextW(handle(&snapshot), &mut entry) }.is_ok();
+        }
+        Ok(out)
     }
 
     pub(super) struct Spawned {
@@ -346,8 +387,12 @@ mod imp {
     use std::fs::File;
     use std::time::Duration;
 
-    use super::PipeConfig;
+    use super::{PipeConfig, RunningProcess};
     use crate::{PtyError, Result};
+
+    pub(super) fn running_processes() -> Result<Vec<RunningProcess>> {
+        Err(PtyError::Spawn("monolith-pty has no process list for this platform yet".into()))
+    }
 
     pub(super) struct Handles;
 
@@ -388,6 +433,14 @@ mod tests {
     fn pipe_children_are_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<PipeChild>();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn this_process_is_among_those_that_run() {
+        let all = running_processes().unwrap();
+        let me = all.iter().find(|p| p.pid == std::process::id()).unwrap();
+        assert!(me.name.to_ascii_lowercase().ends_with(".exe") && me.parent != 0, "{me:?}");
     }
 
     #[test]
