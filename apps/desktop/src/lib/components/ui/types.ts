@@ -651,7 +651,7 @@ export interface SettingRowProps extends Plain {
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;
-  /** The controls; one without a name of its own is called as the row. */
+  /** The controls, in a row without `onclick`; one without a name of its own is called as the row. */
   children?: Snippet;
 }
 
@@ -669,6 +669,7 @@ export interface ItemRowProps extends Plain {
   detailTone?: Tone;
   value?: string;
   status?: { text: string; tone: Tone };
+  /** Marks at the right; controls only in a row without `onclick`. */
   trailing?: Snippet;
   chevron?: 'right' | 'down';
   selected?: boolean;

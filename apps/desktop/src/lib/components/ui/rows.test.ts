@@ -24,6 +24,7 @@ import {
   type ItemRowProps,
   type TreeRowProps,
 } from '.';
+import Nested from './fixtures/Nested.svelte';
 import Settings from './fixtures/Settings.svelte';
 import { Clock, Plus } from './icons';
 
@@ -108,6 +109,32 @@ describe('a row', () => {
     }
   });
 
+  it('that is a button holds no other control: one press would use both', () => {
+    for (const inner of ['item', 'nav', 'setting', 'field'])
+      expect(() => show(Nested, { inner }), inner).toThrow(/one press would use both/);
+    expect(show(Nested, { inner: 'plain' }).match(/<button/g)).toHaveLength(2);
+  });
+
+  it('that runs shows it and is not used', () => {
+    const rows = [
+      show(ItemRow, { title: 'One', busy: true, mark: 'done', onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, icon: Clock, onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, onclick: nothing }),
+      show(ItemRow, { title: 'One', busy: true, leading: children, onclick: nothing }),
+      show(AddRow, { label: 'One', busy: true, onclick: nothing }),
+      show(MasterRow, { label: 'One', busy: true, mark: 'needsYou', onclick: nothing }),
+      show(MasterRow, { label: 'One', busy: true, add: true, onclick: nothing }),
+    ];
+    for (const html of rows) {
+      expect(html.match(/class="spinner/g)).toHaveLength(1);
+      expect(tag(html, '<button')).toMatchObject({ 'aria-busy': 'true', 'aria-disabled': 'true' });
+      // In the place of its mark or icon, so the words do not move.
+      expect(html).not.toContain('data-mark');
+    }
+    expect(rows[1]?.match(/<svg/g) ?? []).toHaveLength(rows[0]?.match(/<svg/g)?.length ?? 0);
+    expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
+  });
+
   it('shows names as text, whatever they are', () => {
     const hostile = '<img src=x onerror=alert(1)>';
     for (const html of [
@@ -175,7 +202,10 @@ describe('a kid', () => {
     expect(lines({ level: 1, bars: [], last: false })).toEqual({ bars: [20], corners: [20] });
     expect(lines({ level: 1, bars: [], last: true })).toEqual({ bars: [], corners: [20] });
     expect(lines({ level: 3, bars: [true, false], last: false })).toEqual({ bars: [20, 86], corners: [86] });
-    expect(tag(show(TreeLines, { level: 1, bars: [], last: true }))['aria-hidden']).toBe('true');
+    const html = show(TreeLines, { level: 1, bars: [], last: true });
+    expect(tag(html)['aria-hidden']).toBe('true');
+    // No box in the row, whose gap would move the mark and the name.
+    expect(classes(html)).toEqual(['contents']);
   });
 });
 
@@ -253,6 +283,16 @@ describe('a changed file', () => {
     expect(html.indexOf('</button>')).toBeLessThan(html.lastIndexOf('<button'));
     expect(tag(html, 'aria-label="Stage"')['aria-description']).toBe('A merge is running');
   });
+
+  it('without an action has its counts as far from the edge as the letter', () => {
+    const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
+    expect(classes(plain, '<button')).toEqual(expect.arrayContaining(['pl-[13px]', 'pr-3.5']));
+    expect(classes(plain)).not.toContain('pr-1');
+    const action = { label: 'Stage', icon: Plus, onclick: nothing };
+    const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
+    expect(classes(acts, '<button')).not.toContain('pr-3.5');
+    expect(classes(acts)).toContain('pr-1');
+  });
 });
 
 describe('a log line', () => {
@@ -299,6 +339,13 @@ describe('a tree row', () => {
     expect(tag(row({ kind: 'folder' }))['aria-expanded']).toBe('false');
     expect(tag(row({ kind: 'folder', open: true }))['aria-expanded']).toBe('true');
     expect(tag(row({})).style).toContain('padding-left: 23px');
+  });
+
+  it('that is selected has the colour of the text, unless its status or Git gives it another', () => {
+    expect(classes(row({}))).toContain('text-nav');
+    expect(classes(row({ selected: true }))).toContain('text-fg');
+    expect(classes(row({ selected: true, status: 'M' }))).toContain('text-attention');
+    expect(classes(row({ selected: true, ignored: true }))).toContain('text-faint');
   });
 
   it('shows the state of a file as a letter and that of a folder as a dot, both by name', () => {
