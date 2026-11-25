@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Policy badge on an account row (Settings › Accounts; W2-12): the keys that turn
+  // The Policy badge on an account row (Settings › AI accounts; W2-12): the keys that turn
   // features off for this account in any folder, each with its source. It names this
   // account only and never offers another one (C5).
   import Landmark from '@lucide/svelte/icons/landmark';

@@ -636,7 +636,7 @@ impl ChatShared {
                 "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
-                // D7 (3): this process has Claude's task tools (the checklist switch).
+                // This process has the agent's task tools (the setting "Checklist").
                 "checklist": checklist,
                 "addDirs": passed,
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,

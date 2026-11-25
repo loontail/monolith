@@ -111,7 +111,7 @@
         </span>
       </DropdownMenu.CheckboxItem>
     {/if}
-    <DropdownMenu.Item onSelect={() => ui.openSettings('accounts')}>
+    <DropdownMenu.Item onSelect={() => ui.openSettings('aiAccounts')}>
       <FolderCog />
       {t('account.chip.folderRules')}
     </DropdownMenu.Item>

@@ -266,8 +266,7 @@ impl Runtime {
             config.elicitation_hook = false;
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
-        adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
-        crate::profiles::seed_features(&store, &adapter);
+        crate::settings::hand_to_chats(&store, &adapter);
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -534,8 +533,7 @@ pub struct CliInfo {
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
     /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
-    /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
-    /// this Claude Code version".
+    /// (E1). While false, the setting "Thinking summaries" is off and says which version it needs.
     pub thinking_display: bool,
     /// The Claude Code version this build was verified with.
     pub verified_version: String,

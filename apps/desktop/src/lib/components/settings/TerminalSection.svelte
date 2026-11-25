@@ -3,7 +3,7 @@
   // list of installed shells is a read (`shells_detect`: file checks only); nothing starts
   // from here.
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, settings } from '$lib/stores';
+  import { settings } from '$lib/stores';
   import { SHELL_SETTINGS, type ShellSetting } from '$lib/stores/settings.svelte';
   import { shellNameKey } from '$lib/terminal/names';
   import { shellPort, type ShellsView } from '$lib/terminal/shells';
@@ -11,7 +11,6 @@
 
   const t = i18n.t;
   let view = $state<ShellsView | null>(null);
-  let persisted = $derived(app.info?.storage === 'database');
 
   $effect(() => {
     let live = true;
@@ -56,7 +55,7 @@
           value={option}
           disabled={!available}
           checked={settings.defaultShell === option}
-          onchange={() => void settings.setDefaultShell(option)}
+          onchange={() => void settings.set('terminal.defaultShell', option)}
         />
         <span
           class={cn(
@@ -94,6 +93,3 @@
     <li>{t('settings.terminal.output')}</li>
   </ul>
 </section>
-<p class="mt-6 text-label text-faint">
-  {persisted ? t('settings.saved') : t('settings.notPersisted')}
-</p>

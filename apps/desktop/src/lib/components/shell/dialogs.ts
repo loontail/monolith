@@ -13,7 +13,7 @@ import GitHookDialog from '../git/HookDialog.svelte';
 import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
-import SettingsDialog from '../SettingsDialog.svelte';
+import SettingsWindow from '../settings/SettingsWindow.svelte';
 import QuickOpen from '../workspace/QuickOpen.svelte';
 import UnsavedDialog from '../workspace/UnsavedDialog.svelte';
 import CreateWorktreeDialog from '../worktrees/CreateWorktreeDialog.svelte';
@@ -28,7 +28,7 @@ export interface AppDialog {
 export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'search', component: CommandPalette },
   { id: 'find-file', component: QuickOpen },
-  { id: 'settings', component: SettingsDialog },
+  { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
   { id: 'add-account', component: AddAccountDialog },
