@@ -10,7 +10,7 @@
 <RadioItem
   {...rest}
   {value}
-  class={cn('hit-area flex w-full items-start gap-2.5 rounded-xs text-left select-none', className)}
+  class={cn('relative hit-area flex w-full items-start gap-2.5 rounded-xs text-left select-none', className)}
 >
   {#snippet children({ checked })}
     <!-- As high as a line of the text, so the ring stands beside the first. -->

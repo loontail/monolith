@@ -30,7 +30,7 @@
   {...rest}
   onclick={toggle}
   class={cn(
-    'hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-sm border border-transparent font-mono text-code leading-none transition-colors select-none',
+    'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-sm border border-transparent font-mono text-code leading-none transition-colors select-none',
     pressed
       ? 'bg-selected text-fg forced-colors:border-[Highlight]'
       : 'text-muted over:bg-hover over:text-fg down:veil-pressed',

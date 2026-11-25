@@ -39,7 +39,7 @@
       {...mergeProps(props, rest)}
       {why}
       class={cn(
-        'hit-area inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-xs text-left select-none',
+        'relative hit-area inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-xs text-left select-none',
         size === 'sm' ? 'text-label' : 'text-base',
         className,
       )}

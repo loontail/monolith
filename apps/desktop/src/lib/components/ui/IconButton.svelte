@@ -7,7 +7,7 @@
     base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors disabled:opacity-[0.38] data-why:opacity-[0.38]',
     variants: {
       size: {
-        xs: 'hit-area size-5 rounded-sm',
+        xs: 'relative hit-area size-5 rounded-sm',
         sm: 'size-[26px] rounded-sm',
         md: 'size-[30px] rounded-sm',
         lg: 'size-8 rounded-md',

@@ -160,10 +160,9 @@
   }
 }
 
-/* A control smaller than 24 px is pressed within 24. The area is behind what the control holds, which
-   stays under the pointer. */
+/* With `relative`: a control smaller than 24 px is pressed within 24. The area is behind what the
+   control holds, which stays under the pointer. */
 @utility hit-area {
-  position: relative;
   isolation: isolate;
   &::after {
     content: '';
