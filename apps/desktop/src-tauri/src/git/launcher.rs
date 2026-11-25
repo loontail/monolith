@@ -58,6 +58,10 @@ impl Proc for JobProc {
         self.0.end_tree(KILL_WAIT)
     }
 
+    fn left_running(&self) -> Option<bool> {
+        self.0.tree_runs()
+    }
+
     fn finish(self: Box<Self>) {
         self.0.finish();
     }
@@ -121,6 +125,17 @@ mod tests {
         git.commit(&repo, "with a background child", false, &consent, &run).unwrap();
         assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
         assert!(appears(&done, Duration::from_secs(10)), "the child was ended with the commit");
+    }
+
+    #[test]
+    fn a_hooks_child_that_holds_the_pipes_does_not_hold_the_commit() {
+        let Some((_tmp, git, repo)) = fixture() else { return };
+        hook(&repo, "pre-commit", "(sleep 20) &\nexit 0");
+        let started = Instant::now();
+        let consent = HookConsent::after_trust_and_click();
+        let run = WriteRun { identity: &ProcessIdentity::none(), cancel: &CancelToken::new() };
+        git.commit(&repo, "with a child on the pipes", false, &consent, &run).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     }
 
     #[test]

@@ -140,6 +140,11 @@ impl PipeChild {
         self.inner.end_tree(timeout)
     }
 
+    /// Whether anything of the child's job runs; `None` without a job.
+    pub fn tree_runs(&self) -> Option<bool> {
+        self.inner.tree_runs()
+    }
+
     /// The child ended by itself: lets its job go without ending what the child left running
     /// (a build daemon a git hook started lives on, as after a terminal command).
     pub fn finish(self) {
@@ -217,6 +222,10 @@ mod imp {
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
+        }
+
+        pub(super) fn tree_runs(&self) -> Option<bool> {
+            super::lock(&self.job).as_ref()?.active().map(|n| n > 0)
         }
 
         pub(super) fn release(&self) {
@@ -349,6 +358,9 @@ mod imp {
         pub(super) fn terminate(&self) {}
         pub(super) fn end_tree(&self, _timeout: Duration) -> bool {
             false
+        }
+        pub(super) fn tree_runs(&self) -> Option<bool> {
+            None
         }
         pub(super) fn release(&self) {}
     }

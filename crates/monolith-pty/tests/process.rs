@@ -105,6 +105,7 @@ fn finish_leaves_what_the_child_started_and_end_tree_leaves_nothing() {
     };
     let (child, left) = start();
     assert_eq!(child.wait(Some(TIMEOUT)), Some(0), "the child ended by itself");
+    assert_eq!(child.tree_runs(), Some(true));
     child.finish();
     let survived = !left.ended_within(Duration::from_millis(500));
     left.kill();
@@ -113,6 +114,7 @@ fn finish_leaves_what_the_child_started_and_end_tree_leaves_nothing() {
     let (child, left) = start();
     assert_eq!(child.wait(Some(TIMEOUT)), Some(0));
     assert!(child.end_tree(Duration::from_secs(10)), "something of the job is left");
+    assert_eq!(child.tree_runs(), Some(false));
     assert!(left.ended_within(Duration::from_secs(1)));
 }
 

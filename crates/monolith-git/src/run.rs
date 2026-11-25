@@ -5,7 +5,8 @@
 //! [`GitError::TooMuchOutput`]; a write keeps the end of what it printed and runs on (a hook may
 //! print a lot). After the process ended the pipes get [`PIPE_GRACE`] to reach their end: a
 //! background child a hook left behind must not hold the operation. What the process itself
-//! printed is always handed on, however long its consumer takes.
+//! printed is handed on, however long its consumer takes and however busy the machine is: with
+//! nothing left running the end of the pipes is waited for.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -31,10 +32,13 @@ pub const MIN_VERSION: GitVersion = GitVersion { major: 2, minor: 38, patch: 0 }
 pub const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// The same for reads that look at every file or every commit of one (status, blame, history).
 pub const LONG_READ_TIMEOUT: Duration = Duration::from_secs(120);
-/// What the pipes get to reach their end after the process ended, counted while nothing comes.
+/// What the pipes get to reach their end after the process ended while something it started runs
+/// on and may hold them, counted in waits for what comes (a wait counts [`TICK`] at most).
 pub const PIPE_GRACE: Duration = Duration::from_millis(300);
-/// The same for a read: it leaves nothing running that could hold them.
+/// The same where nothing runs on, and for a read, which leaves nothing running.
 const READ_GRACE: Duration = Duration::from_secs(5);
+/// Pieces of output that wait for their consumer at most.
+const QUEUE: usize = 32;
 /// Taken after the process ended at most. The pipes and the queue hold less, so whatever comes
 /// past it is printed by something the process left behind.
 const AFTER_EXIT: usize = 4 << 20;
@@ -634,7 +638,7 @@ impl Pipes {
                 let _ = pipe.write_all(&bytes);
             })?;
         }
-        let (tx, rx) = sync_channel(32);
+        let (tx, rx) = sync_channel(QUEUE);
         let err_tx = tx.clone();
         thread("git-out", move || drain(stdout, &tx, Msg::Out, Msg::OutEnd))?;
         thread("git-err", move || drain(stderr, &err_tx, Msg::Err, Msg::ErrEnd))?;
@@ -694,47 +698,39 @@ impl Running<'_> {
         sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
     ) -> End {
         let mut exited: Option<Exit> = None;
-        let grace = if self.kind == Kind::Read { READ_GRACE } else { PIPE_GRACE };
-        // After the end: how long nothing came, and how much did.
+        // After the end: how long was waited for output, and how much came.
         let (mut waited, mut came) = (Duration::ZERO, 0usize);
         // A child the process left behind may print without a pause: the exit is looked for
         // by the clock, not only when the pipes are quiet.
         let mut looked = Instant::now();
         loop {
             if let Some(exit) = exited
-                && (!self.out_open && !self.err_open || waited >= grace || came > AFTER_EXIT)
+                && (!self.out_open && !self.err_open || self.had_its_time(waited) || came > AFTER_EXIT)
             {
+                // What already waits here came in time.
+                for _ in 0..QUEUE {
+                    let Ok(msg) = self.rx.try_recv() else { break };
+                    if let Some(end) = self.take(msg, sink) {
+                        return end;
+                    }
+                }
                 return End::Exited(exit);
             }
             let quiet = if self.out_open || self.err_open {
                 let asked = Instant::now();
                 let msg = self.rx.recv_timeout(TICK);
                 if exited.is_some() {
-                    waited += asked.elapsed();
+                    // Not the time this thread or the reading ones got no processor.
+                    waited += asked.elapsed().min(TICK);
                     if let Ok(Msg::Out(bytes) | Msg::Err(bytes)) = &msg {
                         came += bytes.len();
                     }
                 }
                 match msg {
-                    Ok(Msg::Out(bytes)) => {
-                        self.printed = true;
-                        if sink(&bytes).is_break() {
-                            return End::Stopped;
+                    Ok(msg) => {
+                        if let Some(end) = self.take(msg, sink) {
+                            return end;
                         }
-                        false
-                    }
-                    Ok(Msg::Err(bytes)) => {
-                        if self.take_stderr(&bytes) {
-                            return End::TooMuch;
-                        }
-                        false
-                    }
-                    Ok(Msg::OutEnd) => {
-                        self.out_open = false;
-                        false
-                    }
-                    Ok(Msg::ErrEnd) => {
-                        self.err_open = false;
                         false
                     }
                     Err(RecvTimeoutError::Timeout) => true,
@@ -777,6 +773,26 @@ impl Running<'_> {
                 return End::TimedOut;
             }
         }
+    }
+
+    /// After its end: the pipes had the time they get.
+    fn had_its_time(&self, waited: Duration) -> bool {
+        waited >= READ_GRACE
+            || waited >= PIPE_GRACE && self.kind != Kind::Read && self.proc.left_running() != Some(false)
+    }
+
+    /// Takes what a pipe brought; how the run ends when it ends with that.
+    fn take(&mut self, msg: Msg, sink: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) -> Option<End> {
+        match msg {
+            Msg::Out(bytes) => {
+                self.printed = true;
+                return sink(&bytes).is_break().then_some(End::Stopped);
+            }
+            Msg::Err(bytes) => return self.take_stderr(&bytes).then_some(End::TooMuch),
+            Msg::OutEnd => self.out_open = false,
+            Msg::ErrEnd => self.err_open = false,
+        }
+        None
     }
 
     /// Keeps stderr; true when a read printed more than it may.
@@ -1039,7 +1055,78 @@ mod tests {
         fn kill(&mut self) -> bool {
             true
         }
+        fn left_running(&self) -> Option<bool> {
+            None
+        }
         fn finish(self: Box<Self>) {}
+    }
+
+    /// A process that ended at once and whose output arrives late: the thread that reads it got
+    /// no processor. Something it left behind may hold the pipe.
+    #[derive(Clone)]
+    struct Late {
+        after: Duration,
+        left: Option<bool>,
+    }
+
+    impl Launcher for Late {
+        fn spawn(&self, spec: &ProcSpec) -> std::io::Result<Box<dyn Proc>> {
+            if spec.args.iter().any(|a| a == "--version") {
+                return StdLauncher.spawn(spec);
+            }
+            Ok(Box::new(self.clone()))
+        }
+    }
+
+    struct Sleeping(Duration, std::io::Cursor<&'static [u8]>);
+
+    impl Read for Sleeping {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(std::mem::take(&mut self.0));
+            self.1.read(buf)
+        }
+    }
+
+    impl Proc for Late {
+        fn stdin(&mut self) -> Option<Box<dyn Write + Send>> {
+            None
+        }
+        fn stdout(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(Sleeping(self.after, std::io::Cursor::new(b"late\n"))))
+        }
+        fn stderr(&mut self) -> Option<Box<dyn Read + Send>> {
+            Some(Box::new(std::io::empty()))
+        }
+        fn wait(&mut self, _timeout: Duration) -> std::io::Result<Option<Exit>> {
+            Ok(Some(Exit { code: Some(0) }))
+        }
+        fn kill(&mut self) -> bool {
+            true
+        }
+        fn left_running(&self) -> Option<bool> {
+            self.left
+        }
+        fn finish(self: Box<Self>) {}
+    }
+
+    #[test]
+    fn output_that_is_late_is_waited_for_unless_something_may_hold_the_pipes() {
+        let Some(real) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let run = |after: Duration, left: Option<bool>, kind: Kind| {
+            let launcher = Box::new(Late { after, left });
+            let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), launcher).unwrap();
+            let started = Instant::now();
+            (git.run(tmp.path(), &["rev-parse", "HEAD"], kind).unwrap().text(), started.elapsed())
+        };
+        let late = PIPE_GRACE * 4;
+        assert_eq!(run(late, Some(false), Kind::Write).0, "late");
+        assert_eq!(run(late, Some(true), Kind::Read).0, "late");
+        for left in [Some(true), None] {
+            let (text, took) = run(Duration::from_secs(60), left, Kind::Write);
+            assert_eq!(text, "");
+            assert!(took < Duration::from_secs(20), "{took:?}");
+        }
     }
 
     #[test]

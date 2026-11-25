@@ -54,6 +54,8 @@ pub trait Proc: Send {
     fn wait(&mut self, timeout: Duration) -> io::Result<Option<Exit>>;
     /// Ends the process and everything it started. True when nothing of it runs any more.
     fn kill(&mut self) -> bool;
+    /// After its end: whether something it started runs on. `None` where that cannot be told.
+    fn left_running(&self) -> Option<bool>;
     /// After a normal end: what the process left running lives on.
     fn finish(self: Box<Self>);
 }
@@ -124,6 +126,10 @@ impl Proc for StdProc {
         // An error means it ended already.
         let _ = self.child.kill();
         matches!(self.wait(KILL_WAIT), Ok(Some(_)))
+    }
+
+    fn left_running(&self) -> Option<bool> {
+        None
     }
 
     fn finish(self: Box<Self>) {}
