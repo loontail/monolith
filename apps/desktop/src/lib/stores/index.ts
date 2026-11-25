@@ -13,6 +13,7 @@ import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
+import { WorktreeSetupStore } from '$lib/worktrees/setup.svelte';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
@@ -68,6 +69,8 @@ export const sessions = new SessionsStore(runtime, {
   resultArrived: (id) => ui.resultArrived(id),
   setupDue: (worktreeId, projectId) => worktrees.setupDue(worktreeId, projectId),
 });
+/** What each project gives its new worktrees (Settings, Projects). */
+export const worktreeSetup = new WorktreeSetupStore(() => api);
 /** What Settings, Projects shows of each project. */
 export const projectSettings = new ProjectSettingsStore(api, {
   reloadProjects: () => app.reloadProjects(),

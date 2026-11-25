@@ -1,0 +1,262 @@
+// The cards of Git profiles on Settings › Projects in a DOM (docs/design/redesign/git-profiles.md 2.5,
+// browser.md 0.1): a repository's profile is picked as at the commit button and is the same state,
+// the files and the command of new worktrees change only by their dialogs' Save, a changed file is
+// never overwritten without the user's word, and a foreign folder's trust goes only by its Remove.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { mockRepoIdentity } from '$lib/dev/mocks/git';
+import { gitProfilesPort, useGitProfilesPort, type GitProfilesPort } from '$lib/git-profiles/port';
+import { api, bindings, useApi, type Api } from '$lib/ipc/client';
+import { app, browser, cli, settings, ui } from '$lib/stores';
+import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
+import SettingsWindow from '../SettingsWindow.svelte';
+
+const there = async (selector: string) => {
+  for (let i = 0; i < 200 && all(selector).length === 0; i++) await settle();
+  return $(selector);
+};
+const gone = async (selector: string) => {
+  for (let i = 0; i < 200 && all(selector).length > 0; i++) await settle();
+  expect(all(selector), selector).toHaveLength(0);
+};
+const until = async (check: () => boolean, what: string) => {
+  for (let i = 0; i < 200 && !check(); i++) await settle();
+  expect(check(), what).toBe(true);
+};
+const button = (inside: string | HTMLElement, name: string) => {
+  const root = typeof inside === 'string' ? $(inside) : inside;
+  const found = [...root.querySelectorAll<HTMLElement>('button')].find(
+    (b) => b.textContent?.trim() === name || b.getAttribute('aria-label') === name,
+  );
+  if (!found) throw new Error(`no button ${name}`);
+  return found;
+};
+const pick = async (name: string) => {
+  const item = all('[data-overlay="menu"] [role="menuitemradio"]').find((el) =>
+    el.textContent?.trim().startsWith(name),
+  );
+  if (!item) throw new Error(`no pick ${name}`);
+  await click(item);
+};
+/** The dialog over Settings (the window is a dialog too). */
+const dialog = () => all('[role="dialog"]').at(-1) as HTMLElement;
+const select = () => there('[data-settings-group="git-profile"] [data-measure="profile-select"]');
+const typeIn = async (field: HTMLTextAreaElement | HTMLInputElement, text: string) => {
+  field.value = text;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+};
+
+let core: { [K in keyof Api]: Mock<Api[K]> };
+let port: {
+  [K in keyof GitProfilesPort]: GitProfilesPort[K] extends (...a: never[]) => unknown
+    ? Mock<GitProfilesPort[K]>
+    : GitProfilesPort[K];
+};
+
+beforeAll(async () => {
+  await installDevMocks('ref,git-trusted-folder');
+  const seen = Object.fromEntries(
+    Object.keys(bindings).map((key) => [key, vi.fn(api[key as keyof Api] as (...args: never[]) => unknown)]),
+  );
+  core = seen as unknown as typeof core;
+  useApi(seen as unknown as Api);
+  const real = gitProfilesPort();
+  port = Object.fromEntries(
+    Object.entries(real).map(([key, f]) => [key, typeof f === 'function' ? vi.fn(f) : f]),
+  ) as unknown as typeof port;
+  useGitProfilesPort(port as unknown as GitProfilesPort);
+  await Promise.all([settings.load(), app.load(), cli.load()]);
+}, 60_000);
+
+beforeEach(async () => {
+  show(SettingsWindow, {});
+  ui.openSettings('projects');
+  await there('[data-settings-group="worktree"] [data-setting-row="run"]');
+});
+
+afterEach(async () => {
+  ui.closeSettings();
+  await settle();
+  await cleanup();
+  vi.restoreAllMocks();
+  for (const call of [...Object.values(core), ...Object.values(port)])
+    if (typeof call === 'function' && 'mockClear' in call) (call as Mock).mockClear();
+});
+
+describe('the card "Git profile"', () => {
+  it('shows who commits, and a pick there is the commit button’s state', async () => {
+    const chip = await select();
+    expect(chip.getAttribute('aria-label')).toBe('Git profile of atlas: Personal');
+    expect($('[data-settings-group="git-profile"]').textContent).toContain('Commits');
+    // Reading changed nothing.
+    expect(port.setIdentity).not.toHaveBeenCalled();
+    await click(chip);
+    const rows = all('[data-overlay="menu"] [role="menuitemradio"]').map((el) => el.textContent?.trim());
+    expect(rows).toEqual(['Personal', 'Work', 'Open source', 'Git’s own settings']);
+    await pick('Work');
+    expect(port.setIdentity).toHaveBeenCalledExactlyOnceWith('atlas', { kind: 'profile', id: 'work' });
+    await until(
+      () => chip.getAttribute('aria-label') === 'Git profile of atlas: Work',
+      'the select says Work',
+    );
+    // The repository's own settings changed, as the commit button reads them.
+    await until(() => mockRepoIdentity('atlas')?.profileId === 'work', 'the repository commits as Work');
+    await click(chip);
+    await pick('Git’s own settings');
+    expect(port.setIdentity).toHaveBeenLastCalledWith('atlas', { kind: 'own' });
+    await until(() => mockRepoIdentity('atlas')?.source === 'own', 'git’s own settings');
+    await click(chip);
+    await pick('Personal');
+    await until(() => mockRepoIdentity('atlas')?.profileId === 'personal', 'back to Personal');
+  });
+
+  it('puts the old profile back when the pick cannot be written, and tries again on Try again', async () => {
+    const chip = await select();
+    port.setIdentity.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'configLocked', message: 'another program is changing it' },
+    });
+    await click(chip);
+    await pick('Work');
+    const card = '[data-settings-group="git-profile"]';
+    await until(() => ($(card).textContent ?? '').includes('could not be written'), 'the failure is said');
+    expect(chip.getAttribute('aria-label')).toBe('Git profile of atlas: Personal');
+    await click(button(card, 'Try again'));
+    expect(port.setIdentity).toHaveBeenLastCalledWith('atlas', { kind: 'profile', id: 'work' });
+    await until(
+      () => chip.getAttribute('aria-label') === 'Git profile of atlas: Work',
+      'written the second time',
+    );
+    await click(chip);
+    await pick('Personal');
+    await until(() => mockRepoIdentity('atlas')?.profileId === 'personal', 'back to Personal');
+  });
+
+  it('says why the repositories cannot be listed and lists them again on Try again', async () => {
+    // Another project, then atlas again: the card reads its list anew.
+    ui.openSettings('projects', { project: 'web-admin' });
+    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
+    port.projectRepos.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'gitMissing', message: 'git is missing' },
+    });
+    ui.openSettings('projects', { project: 'atlas' });
+    const failed = await there('[data-setting-row="git-profile"][data-row-state="failed"]');
+    expect(failed.textContent).toContain('Repositories could not be read');
+    expect(failed.textContent).toContain('Git is not installed');
+    await click(button(failed, 'Try again'));
+    await select();
+  });
+});
+
+describe('the card "New worktree"', () => {
+  it('shows the files and the command, and saves the files only by Save', async () => {
+    const card = $('[data-settings-group="worktree"]');
+    expect(card.textContent).toContain('.env');
+    expect(card.textContent).toContain('pnpm install');
+    expect(core.projectWorktreeSet).not.toHaveBeenCalled();
+    await click(button('[data-setting-row="copy-files"]', 'Edit the files new worktrees copy'));
+    const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
+    expect(field.value).toBe('.env');
+    await typeIn(field, '.env\n../secrets/.env');
+    expect(document.body.textContent).toContain('Not a relative path: ../secrets/.env');
+    expect(button(dialog(), 'Save').hasAttribute('disabled')).toBe(true);
+    await typeIn(field, '.env\n\nconfig/local.json  ');
+    field.focus();
+    await press('Enter', { ctrlKey: true });
+    await gone('[data-copy-files]');
+    expect(core.projectWorktreeSet).toHaveBeenCalledOnce();
+    const [project, change] = core.projectWorktreeSet.mock.calls[0] ?? [];
+    expect(project).toBe('atlas');
+    expect(change?.patterns).toEqual(['.env', 'config/local.json']);
+    expect(change?.version?.tag).toBeTruthy();
+    expect(change?.run).toBeUndefined();
+    await until(() => (card.textContent ?? '').includes('.env, config/local.json'), 'the card shows them');
+  });
+
+  it('never overwrites a file that changed meanwhile without the user’s word', async () => {
+    await click(button('[data-setting-row="copy-files"]', 'Edit the files new worktrees copy'));
+    const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
+    core.projectWorktreeSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'conflict', message: 'the file changed on disk' },
+    });
+    await typeIn(field, '.env\ncerts/');
+    await click(button(dialog(), 'Save'));
+    await there('[data-copy-files-changed]');
+    expect(document.body.textContent).toContain('The file was changed');
+    // "Use the new file": what is on disk now, nothing written.
+    const writes = core.projectWorktreeSet.mock.calls.length;
+    await click(button(dialog(), 'Use the new file'));
+    await gone('[data-copy-files-changed]');
+    expect(core.projectWorktreeSet.mock.calls.length).toBe(writes);
+    expect(field.value).not.toContain('certs/');
+    // Again, and "Save anyway": written over the version on disk now.
+    core.projectWorktreeSet.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'conflict', message: 'the file changed on disk' },
+    });
+    await typeIn(field, '.env\ncerts/');
+    await click(button(dialog(), 'Save'));
+    await there('[data-copy-files-changed]');
+    const reads = core.projectWorktreeGet.mock.calls.length;
+    await click(button(dialog(), 'Save anyway'));
+    await gone('[data-copy-files]');
+    expect(core.projectWorktreeGet.mock.calls.length).toBeGreaterThan(reads);
+    expect(core.projectWorktreeSet.mock.lastCall?.[1].patterns).toEqual(['.env', 'certs/']);
+  });
+
+  it('says which pattern the core refused', async () => {
+    await click(button('[data-setting-row="copy-files"]', 'Edit the files new worktrees copy'));
+    const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
+    await typeIn(field, '.env\n.credentials.json');
+    field.focus();
+    await press('Enter', { ctrlKey: true });
+    await until(
+      () => (document.body.textContent ?? '').includes('Protected file name: .credentials.json'),
+      'the protected name is named',
+    );
+    await press('Escape');
+    await gone('[data-copy-files]');
+  });
+
+  it('saves the command only by Run’s Save', async () => {
+    await click(button('[data-setting-row="run"]', 'Edit the command new worktrees run'));
+    const field = (await there('[data-run-command]')) as HTMLInputElement;
+    expect(field.value).toBe('pnpm install');
+    await typeIn(field, `pnpm install && pnpm build --filter "web admin"`);
+    expect(core.projectWorktreeSet).not.toHaveBeenCalled();
+    await click(button(dialog(), 'Save'));
+    await gone('[data-run-command]');
+    expect(core.projectWorktreeSet).toHaveBeenCalledExactlyOnceWith('atlas', {
+      run: 'pnpm install && pnpm build --filter "web admin"',
+    });
+    await until(
+      () => ($('[data-setting-row="run"]').textContent ?? '').includes('--filter "web admin"'),
+      'the card shows it',
+    );
+  });
+});
+
+describe('the Trust card and the browser profile', () => {
+  it('takes back the trust of another user’s folder only by its Remove', async () => {
+    const folder = await there('[data-foreign-folder]');
+    expect(folder.textContent).toContain('vendor\\billing-sdk');
+    expect(folder.textContent).toContain('Owned by another Windows user, trusted');
+    await click(button(folder, 'Remove'));
+    await gone('[data-foreign-folder]');
+  });
+
+  it('picks the profile of the project’s new tabs', async () => {
+    const chosen = vi.spyOn(browser, 'setProjectProfile');
+    const trigger = await there('[data-browser-profile-select]');
+    expect(chosen).not.toHaveBeenCalled();
+    await click(trigger);
+    await pick('Last used');
+    await until(() => chosen.mock.calls.length === 1, 'the pick is kept');
+    expect(chosen).toHaveBeenCalledWith('atlas', null);
+  });
+});

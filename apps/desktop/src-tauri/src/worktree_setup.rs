@@ -192,7 +192,8 @@ fn write_patterns(
         return Err(CommandError::refused("tooManyPatterns", format!("at most {MAX_PATTERNS} patterns")));
     }
     if let Some((pattern, code)) = patterns.iter().find_map(|p| pattern_problem(p).map(|code| (p, code))) {
-        return Err(CommandError::refused(code, format!("the pattern {pattern:?} cannot be used")));
+        // The message is the pattern itself: the dialog says what is wrong with which one.
+        return Err(CommandError::refused(code, pattern.clone()));
     }
     let now = read_include(ws, root)?;
     let changed = match (&now, version) {

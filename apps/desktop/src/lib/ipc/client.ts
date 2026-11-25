@@ -22,6 +22,8 @@ export type Api = Pick<
   | 'projectFolderRemove'
   | 'projectRelocate'
   | 'projectRemove'
+  | 'projectWorktreeGet'
+  | 'projectWorktreeSet'
   | 'openLogsFolder'
   | 'openDataFolder'
   | 'openLicenses'
@@ -55,6 +57,8 @@ export type {
   ProjectId,
   ProjectItem,
   ProjectSettings_Serialize as ProjectSettings,
+  ProjectWorktree_Serialize as ProjectWorktree,
+  ProjectWorktreeChange_Deserialize as ProjectWorktreeChange,
   SessionListItem,
   SessionStatus,
   SettingKey,
