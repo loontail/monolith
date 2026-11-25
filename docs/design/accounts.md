@@ -78,14 +78,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
   - the sticky-variable note for PowerShell and cmd;
   - a note that terminal turns do not show here;
   - while `lockHeld`, a warning with [Stop this chat].
-- **Sidebar.**
-  - The leading chat-row slot holds `sidebar/AccountAvatar.svelte`: a 14 px square with the initial. It is hidden while at most one account is in sight (`showsAccountAvatars`: the live accounts plus the accounts of non-archived chats).
-  - Rows are named by `aria-labelledby`: "title, account, state", then the glyph and trailing slots' own text.
-  - The old trailing account dot is gone.
-- **Footer** (`AccountMenu.svelte`).
-  - The trigger is unchanged ("Default for new chats").
-  - The menu is the overview: "Accounts" lists each live account with its plan, sign-in state and "N working · N need you", from the sidebar's row states. A row opens Settings › AI accounts.
-  - "New chats use ▸" is a submenu that writes `ui.defaultProfile`.
+- **Side bar.** Every chat row ends with its account's avatar (`components/shell/ChatRow.svelte`; its letter is `accounts/names.ts`), which says its name. There is no account footer; accounts are in Settings.
 - **Settings › AI accounts.**
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
   - A signed-in account without a kind gets [Confirm kind]; the row menu gets "Account kind…". Both open `accounts/AccountKindDialog.svelte`: Personal / Organization, with "Suggested by the plan"; for an organization, the ZDR and HIPAA questions (Yes / No / I don't know).

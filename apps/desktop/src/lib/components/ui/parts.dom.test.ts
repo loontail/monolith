@@ -111,6 +111,9 @@ describe('an edge', () => {
     expect(seen).toEqual(['end 316', 'end 300', 'end 284', 'end 400', 'end 200']);
     const other = await press('ArrowUp');
     expect(other.defaultPrevented).toBe(false);
+    // The caller's own keys are heard, too.
+    await press('F2');
+    expect(seen.at(-1)).toBe('own F2');
   });
 
   it('is dragged inside its limits, and kept once, at the end', () => {

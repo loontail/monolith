@@ -15,7 +15,7 @@
 {#if worktree && !worktree.removedAt}
   <DropdownMenu.Item
     class="h-auto items-start py-2"
-    onSelect={() => worktree && void worktrees.openRemoval(worktree.id)}
+    onSelect={() => worktree && void worktrees.openRemoval({ worktreeId: worktree.id })}
   >
     <Trash2 />
     <span class="flex min-w-0 flex-col">

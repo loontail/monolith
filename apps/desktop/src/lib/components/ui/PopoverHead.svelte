@@ -3,6 +3,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { ChevronLeft } from './icons';
   import Pressable from './Pressable.svelte';
+  import { fullText } from './text';
   import type { PopoverHeadProps } from './types';
 
   let { title, onback, right }: PopoverHeadProps = $props();
@@ -18,10 +19,10 @@
       onclick={onback}
     >
       <ChevronLeft size={14} class="shrink-0" />
-      <span class="truncate font-semibold">{title}</span>
+      <span class="truncate font-semibold" use:fullText>{title}</span>
     </Pressable>
   {:else}
-    <span class="min-w-0 truncate px-2 font-semibold">{title}</span>
+    <span class="min-w-0 truncate px-2 font-semibold" use:fullText>{title}</span>
   {/if}
   <span class="min-w-2 flex-1"></span>
   {@render right?.()}

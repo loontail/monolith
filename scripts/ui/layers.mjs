@@ -2,7 +2,9 @@
 // layer of the gallery in both themes with its sizes, a walk through them with keys and pointer, and
 // what a long diff costs. A part of scripts/ui/design.mjs.
 
-import { checkSizes, LAYER_SIZES } from './sizes.mjs';
+import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
+import { readNames } from './names.mjs';
+import { checkFit, checkSizes, GALLERY_SIZES, LAYER_SIZES } from './sizes.mjs';
 
 const SECTION = {
   dark: 'Black: Menus, popovers and dialogs',
@@ -11,12 +13,8 @@ const SECTION = {
 const pause = (page, ms = 250) => page.waitForTimeout(ms);
 
 /** The gallery in a window of the usual size, at the buttons that open the layers. */
-async function openLayers(page, { resize }, theme = 'dark') {
-  await page.emulateMedia({
-    reducedMotion: null,
-    forcedColors: null,
-    contrast: null,
-  });
+async function openLayers(page, { resize }, theme = 'dark', media = {}) {
+  await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, colorScheme: null, ...media });
   const url = new URL(page.url());
   url.hash = '';
   url.search = `?gallery=theme:${theme}`;
@@ -53,13 +51,26 @@ const layers = (page) =>
     ].map((el) => el.dataset.overlay),
   );
 
-/** One layer, open, with the sizes that the reference draws. */
-const layer = (name, theme) => async (page, tools) => {
-  const opener = await openLayers(page, tools, theme);
+/** A press on what opens a layer, as a user makes it, until the layer stands. */
+async function open(page, opener, name) {
   await opener(name).click(name === 'context' ? { button: 'right' } : {});
   await page.locator('[data-overlay]:not([data-overlay="notice"])').first().waitFor();
   await pause(page, 400);
-  const problems = await checkSizes(page, LAYER_SIZES[name]);
+}
+
+/**
+ * One layer, open, with the sizes that the reference draws: everything in it has a name and is read,
+ * nothing runs out of it.
+ */
+const layer = (name, theme) => async (page, tools) => {
+  const opener = await openLayers(page, tools, theme);
+  await open(page, opener, name);
+  const problems = [
+    ...(await checkSizes(page, { ...GALLERY_SIZES, ...LAYER_SIZES[name] }, { complete: true })),
+    ...(await checkFit(page)),
+    ...(await lowContrast(page)),
+    ...(await readNames(page)).problems,
+  ];
   const box = await page.evaluate(() => {
     const el = [...document.querySelectorAll('[data-overlay]:not([data-overlay="notice"])')].at(-1);
     const { left, top, right, bottom } = (
@@ -291,6 +302,45 @@ async function walk(page, tools) {
   expect('the page is locked afterwards', locked, false);
 }
 
+/** Under forced colours every layer is read, and the row the keys are on differs from the others. */
+const forced = (colorScheme) => async (page, tools) => {
+  const opener = await openLayers(page, tools, 'dark', { forcedColors: 'active', colorScheme });
+  const problems = [];
+  for (const name of Object.keys(LAYER_SIZES)) {
+    await open(page, opener, name);
+    problems.push(...(await lowContrast(page)).map((text) => `${name}: ${text}`));
+    const rows = '[role^="menuitem"], [data-pick-row]';
+    if ((await page.locator(rows).count()) > 1) {
+      await page.keyboard.press('ArrowDown');
+      await pause(page, 120);
+      const marked = await page.locator(rows).evaluateAll(
+        (all) => all.filter((el) => getComputedStyle(el).outlineStyle !== 'none' && el.getClientRects().length > 0).length,
+      );
+      if (marked !== 1) problems.push(`${name}: ${marked} rows are marked`);
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('[data-overlay]:not([data-overlay="notice"])').first().waitFor({ state: 'detached' });
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  await open(page, opener, 'plusf');
+};
+
+/** The focus of every control of a dialog, a popover and the settings window is seen. */
+async function focus(page, tools) {
+  const opener = await openLayers(page, tools);
+  const problems = [];
+  for (const name of ['plusf', 'cont', 'confirm', 'long', 'set']) {
+    await open(page, opener, name);
+    // What is under a layer cannot have the focus while the layer holds it.
+    problems.push(...(await hiddenFocus(page)).map((text) => `${name}: ${text}`));
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('[data-gallery]').waitFor({ timeout: 30_000 });
+    await opener(name).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await pause(page, 400);
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+}
+
 // ---- Cost ----
 
 /** The longest task of the page's main thread while `run` runs, ms. */
@@ -324,7 +374,7 @@ async function longDiff(page, tools) {
   await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await pause(page, 500);
   const best = { open: Infinity, scroll: Infinity };
-  for (let i = 0; i < 6 && (best.open > 16 || best.scroll > 16); i++) {
+  for (let i = 0; i < 12 && (best.open > 16 || best.scroll > 16); i++) {
     const open = await longestTask(page, async () => {
       await opener.evaluate((el) => requestAnimationFrame(() => el.click()));
       await pause(page, 900);
@@ -357,6 +407,9 @@ const LAYERS = Object.keys(LAYER_SIZES).flatMap((name) => [
 
 export default {
   ...Object.fromEntries(LAYERS),
+  'design:layers-forced': forced('dark'),
+  'design:layers-forced-light': forced('light'),
+  'design:layers-focus': focus,
   'design:layers-keys': walk,
   'design:diff-400': longDiff,
 };

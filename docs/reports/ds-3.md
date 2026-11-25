@@ -1,6 +1,6 @@
 # DS-3: overlays, cards, rows, states (report)
 
-Date: 2026-11-25. Branch `task/ds-3`, on `main` a3dcec16, `task/ds-1` and `task/ds-2` (63605e7e) merged in. Spec: [redesign/design-system.md](../design/redesign/design-system.md) 2.6-2.12, 5.7, 5.10-5.12, package DS-3.
+Date: 2026-11-25. Branch `task/ds-3`, `main` 81b39d60 merged (DS-1, DS-2 after its review, AI-4, PT-1, BR-1 and CT-2 in it). Spec: [redesign/design-system.md](../design/redesign/design-system.md) 2.6-2.12, 5.7, 5.10-5.12, package DS-3.
 
 ## What is built
 
@@ -11,27 +11,36 @@ Date: 2026-11-25. Branch `task/ds-3`, on `main` a3dcec16, `task/ds-1` and `task/
 - **`CardList`** and `SettingRow ItemRow KidRow KidList TreeLines DetailRow KeyValueRow BarRow FileRow LogRow AddRow NavRow MasterRow TreeRow`; `PanelBody PageBody StickyFoot Bar Tabs ResizeHandle`.
 - **`EmptyState ErrorState LoadingState`** (page, panel, row), `Notice NoticeCard Strip QuestionStrip DecisionFrame DecisionBox`, `CodeBlock DiffRow DiffRows`.
 - **Gallery** sections with `acc webm plusf cont set ctxm changes gite limit weba dec` as drawn; scenes `design:layer-*` (both themes), `design:layers-keys`, `design:diff-400` (`scripts/ui/layers.mjs`), row and layer sizes in `scripts/ui/sizes.mjs`.
-- **Fixed in DS-2's files:** tabs and `Chips` tabs asked a refusing parent twice for one press and again when focus came back (`tab-keys.ts`); the idle ring is 1.5 px as drawn (a border is 1); `Switch` and `Input` take their name from the settings row; `Select` is made of `Menu`.
+- **Fixed in DS-2's files:** the idle ring is 1.5 px as drawn (a border is 1); `Switch` and `Input` take their name from the settings row; `Select` is made of `Menu`.
+
+### After DS-2 landed
+
+- **One select, one row of tabs:** DS-2's review had given `Select` a menu of its own again. What it does is the menu's now, so every menu that picks does it and `Select` stays made of `Menu`: the focus goes to the choice in the next frame, after the press that opened it, and the choice into the middle of a long list; `Menu.Content maxPicks` ends a menu with its eighth row, as high as the rows are; `Menu.Empty`; an empty string is a value (`choice.ts`); the focus goes back after a press outside; a held key presses no row; the menu is named by its trigger. `PickRow` is gone (`MenuRow`). `Tabs` and `Chips` tabs share `TabRow` (`tab-keys.ts` is gone).
+- **A held Enter** takes no row of a pick list. Dialogs, the window, popovers and edges keep a caller's listeners; triggers take an `id`.
+- **Long words:** one that has no place to break widened a card by its whole length. Cards, kids, details, pages and the commit block have one column that may be narrower; values and statuses are cut at half of their row; states, decisions, dialogs, info popovers and pick lists wrap; everything that is cut has its whole text as the tooltip.
+- **Page states** that do not fit scroll from their title on; centred, they ran out over their top.
+- **Checks:** every layer is compared with `complete`, fits, is read (4.5:1) and named (`scripts/ui/names.mjs`); layers under both forced-colour schemes; the focus of every control in a layer; long words in the gallery for every row, state and layer.
 
 ## How it was checked
 
 | What | Result |
 |---|---|
-| `design:*`, 38 scenes, headless Edge | all pass |
-| `ctxm changes acc webm plusf cont set` beside the pictures, Black and Fog; `gite weba dec limit` by the computed boxes of the reference's markup | same within 1 px, but for C1-C8 and the deviations below |
+| `design:*`, 49 scenes, headless Edge | all pass |
+| `ctxm changes acc webm plusf cont set` beside the pictures, Black and Fog; `gite weba dec limit` by the computed boxes of the reference's markup | same within 1 px, but for C1-C8 and the deviations below; looked at again after the merge |
 | sizes of rows, cards, bars, layers | within 1 px in both themes, three text sizes, 125 % and 200 % |
 | keys and pointer, in Edge (`design:layers-keys`) | menus, context menu by Shift+F10 and menu key, a menu in a popover, pick list, dialogs, a dialog and a menu over the settings window; Esc from the top; focus back to the trigger |
 | `*.dom.test.ts`, happy-dom | Esc order, a dialog over the window closes alone, focus, settling, roving, pick lists, the pane freezes under every overlay and only shrinks for a notice, pick menu with an action throws |
-| 400 rows of a diff | longest task 7-15 ms opening, 6-9 ms scrolling, on the shared machine |
+| 400 rows of a diff | longest task 11-16 ms opening, 7-10 ms scrolling, the machine at 97 % load |
 | forced colours, reduced motion, contrast, focus, 24 px targets | scenes pass; looked at |
-| `pnpm -C apps/desktop test` | 1666 + 92 passed; `node --test scripts/*.test.mjs` 61; production build, `check-dev-mocks.mjs` |
+| `pnpm -C apps/desktop test` | 1804 + 92 passed; `node --test scripts/*.test.mjs` 61; production build, `check-dev-mocks.mjs` |
+| old scenes with the shared parts (`settings-window limit-notice quit card-permission chat-demo sidebar-states tooltip settings-general`), `--contrast --focus` | right |
 | `check.ps1 -Fast` | 8 passed, 0 failed, 0 skipped |
 
 ## Deviations
 
 1. `PickList` is our own, not bits-ui `Command`: its field may stand outside, it has no second idea of what is selected, and it is driven by one set of keys.
 2. `ItemRow` has `option` (one of a `RadioGroup`) in place of `as`; `onclick` makes it a button.
-3. More than listed: `KidList`, `DecisionBox`, `Menu.Loading/Failed`, `PickList.Add/Failed`, `CardList.busy`, `PickItem.sub`, `ItemRow.detailTone`, `surface-own` (the ground a sticky part stands on), `ui.showMore`, `ui.showAll`, `ui.unsaved`, `ui.status.removed`, `ui.status.inside`.
+3. More than listed: `KidList`, `DecisionBox`, `Menu.Loading/Failed/Empty`, `PickList.Add/Failed`, `CardList.busy`, `PickItem.sub`, `ItemRow.detailTone`, `surface-own` (the ground a sticky part stands on), `ui.showMore`, `ui.showAll`, `ui.unsaved`, `ui.status.removed`, `ui.status.inside`.
 4. The account menu of the gallery has no Codex row (R12); a signed-out account stands there so its height is checked.
 5. A pick list's field shows its focus and the first row is highlighted, which the pictures leave out.
 6. A fold of a diff that nobody can unfold is a plain band, not a disabled button.
@@ -39,6 +48,7 @@ Date: 2026-11-25. Branch `task/ds-3`, on `main` a3dcec16, `task/ds-1` and `task/
 8. A question is one strip or dialog: where the next replaces it in place, the caller keys it, so its "yes" settles again.
 9. A bare text area shows its focus on its card's border.
 10. The first merges of `main` and `task/ds-2` on 2026-11-25 carry git's own message.
+11. A select with groups is one radio group per label (named by it), not one for all.
 
 ## Not verified
 

@@ -70,13 +70,6 @@ export type GitApi = Pick<
   | 'gitWatch'
   | 'gitUnwatch'
   | 'gitWorktreeCheck'
-  // The W4-04 view's writes, until the write pipeline replaces them.
-  | 'gitHooks'
-  | 'gitStage'
-  | 'gitUnstage'
-  | 'gitCommit'
-  | 'gitSwitch'
-  | 'gitBranchCreate'
 >;
 
 let target: GitApi = commands;
@@ -156,6 +149,7 @@ export type {
   GraphRow,
   HeadKind,
   HistoryPage,
+  HostKind,
   HistoryRow,
   IgnoreWhat,
   Located,
@@ -180,6 +174,7 @@ export type {
   RepoProgram,
   ResetMode,
   ResolveSide,
+  RootRefusal,
   SwitchTarget,
   Tip,
   TipKind,

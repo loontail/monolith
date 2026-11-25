@@ -58,6 +58,15 @@ describe('a pick list with its own field', () => {
     expect(seen).toEqual(['pick resize.rs']);
   });
 
+  it('takes no row with the Enter that opened it, while that is held', async () => {
+    const held = await press('Enter', { repeat: true });
+    expect([held.defaultPrevented, seen]).toEqual([true, []]);
+    await press('ArrowDown', { repeat: true });
+    expect(on()).toBe('resize.rs');
+    await press('Enter');
+    expect(seen).toEqual(['pick resize.rs']);
+  });
+
   it('goes back to the first row when the text changes, and marks what matches', async () => {
     await press('ArrowDown');
     await type('ib');

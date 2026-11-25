@@ -341,7 +341,7 @@ The layout is [redesign/shell.md](design/redesign/shell.md) 2.1 to 2.13 ([ADR 00
 - **Left sidebar:** New session; Inbox (sessions waiting for approval or input); sessions grouped by project with status dot, account color/badge, vendor glyph and live running-subagent count; filters (account, vendor, status); search (FTS across all chats and profiles); Background; archived.
 - **Session view:** header (title, project, branch/worktree, profile with "Move to account…", model, transport, permission mode); Chat mirror | Terminal | Split; input box with attachments and @-mentions; inline interaction cards; Interrupt (Esc).
 - **Right dock** (each pane toggles): Changes; Files; Plan; Tasks; Usage; Terminal; Browser (Phase 4).
-- **Status bar:** profiles signed in, latest limits per profile, running subagents/workflows app-wide, CLI version, warnings (policy, version, login expiry, "CLI updated — re-verify").
+- **No status bar** (redesign, SH-2): limits and sign-in are in the account menu and Settings, running work in the Inbox and the Agents panel, the CLI version in Settings, what keeps the app from working in a strip over the content.
 - **Settings:** Profiles (add → login → status/expiry, import, lifecycle); Vendors (every install found, the one launched, absolute path and version); Project → profile rules; Notifications; Appearance; Performance (per-session CLI RSS/CPU, "Stop idle session"); Integrations (global "integrations off", §9.8); Experimental flags.
 
 ### 8.3 New-session dialog

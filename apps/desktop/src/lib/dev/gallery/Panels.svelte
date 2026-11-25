@@ -58,7 +58,7 @@
 {/snippet}
 
 <div class="flex flex-wrap gap-6">
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side" data-measure="ctxm">
+  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side">
     <Bar inset="panel" title="Context"><span class="flex-1"></span>{@render buttons('context')}</Bar>
     <Tabs
       bind:value={tab}
@@ -179,7 +179,7 @@
     </PanelBody>
   </aside>
 
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side" data-measure="changes">
+  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side">
     <Bar inset="panel" title="Changes"><span class="flex-1"></span>{@render buttons('changes')}</Bar>
     <div class="flex shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[5px]">
       <Button variant="ghost" size="sm" icon={Branch} chevron>main</Button>

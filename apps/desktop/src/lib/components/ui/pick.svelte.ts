@@ -6,6 +6,7 @@
 import { getContext, setContext, untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import { SvelteMap } from 'svelte/reactivity';
+import { isHeld } from './press';
 
 export interface PickOptions {
   /** `none`: no row is highlighted until an arrow asks for one, Enter stays the field's. */
@@ -139,7 +140,9 @@ export class PickControl {
   key(e: KeyboardEvent): boolean {
     if (!this.open || e.isComposing || e.keyCode === 229) return false;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return false;
-    if (!this.#run(e.key)) return false;
+    // The Enter that opened the list is still down: it does not go on to take a row.
+    const held = e.key === 'Enter' && isHeld(e);
+    if (!held && !this.#run(e.key)) return false;
     e.preventDefault();
     return true;
   }
