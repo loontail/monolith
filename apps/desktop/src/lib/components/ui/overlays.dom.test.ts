@@ -6,6 +6,7 @@ import { overlays } from '$lib/overlays.svelte';
 import { $, all, cleanup, click, focused, press, settle, show } from './dom';
 import Layers from './fixtures/Layers.svelte';
 import Nested from './fixtures/Nested.svelte';
+import Swapping from './fixtures/Swapping.svelte';
 
 let seen: string[] = [];
 
@@ -217,6 +218,21 @@ describe('closeFloating', () => {
     await settle();
     expect(kinds()).toEqual([]);
     expect(seen).toEqual(['dialog esc']);
+  });
+});
+
+describe('the registry', () => {
+  it('keeps a dialog that comes in the flush where another overlay leaves and one comes', async () => {
+    show(Swapping, {});
+    await settle();
+    expect(kinds()).toEqual(['notice']);
+    await click('#open-dialog');
+    await settle();
+    expect(all('#over')).toHaveLength(1);
+    expect(kinds()).toEqual(['dialog', 'notice']);
+    await press('Escape');
+    await settle();
+    expect([all('#side'), kinds()]).toEqual([[$('#side')], ['notice']]);
   });
 });
 
