@@ -43,7 +43,7 @@ pub mod usage;
 mod user;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, account_plan, commands, models, plan_word};
+pub use init::{EFFORT_LEVELS, account_plan, commands, init_event, models, plan_word};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;

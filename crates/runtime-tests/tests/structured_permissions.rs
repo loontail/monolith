@@ -92,10 +92,8 @@ async fn the_view_lists_the_rules_with_their_sources_and_the_users_session_grant
     assert!(r.original_cwd.is_some());
     // Reading changed nothing: no settings request, no other write.
     let subtypes = control_subtypes(&h);
-    assert!(
-        subtypes.iter().all(|s| ["initialize", "get_settings", "list_permission_rules"].contains(&s.as_str())),
-        "{subtypes:?}"
-    );
+    let read = |s: &str| s == "list_permission_rules" || LAUNCH_REQUESTS.contains(&s);
+    assert!(subtypes.iter().all(|s| read(s)), "{subtypes:?}");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -111,8 +109,10 @@ async fn the_composer_alone_writes_no_list_permission_rules_across_five_turns() 
     rec.wait_from(0, "idle", |e| state(e, "idle")).await;
     let subtypes = control_subtypes(&h);
     assert_eq!(count(&h, "list_permission_rules"), 0, "{subtypes:?}");
-    // The launch's initialize and its one settings readback, nothing else.
-    assert_eq!(subtypes, ["initialize", "get_settings"], "{subtypes:?}");
+    // The launch's initialize and its reads, nothing else.
+    let mut subtypes = subtypes;
+    subtypes.sort();
+    assert_eq!(subtypes, LAUNCH_REQUESTS);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

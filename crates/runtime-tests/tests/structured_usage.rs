@@ -1,4 +1,4 @@
-//! W3-05 end to end against fake-claude: the context ring's figures come from the turns
+//! W3-05 end to end against fake-claude: the context's figures come from the turns
 //! (no request); an open view's reads (decision D1 (a), ADR 0009) are bounded, counted on
 //! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out only on the
 //! "Check plan usage" click; the plan's rate limits; the `/context` and `/usage` reports.
@@ -42,16 +42,25 @@ fn view() -> ViewOpen {
     ViewOpen::visible("session_usage_view")
 }
 
+/// The answers of the launch's own reads are in.
+async fn launch_settled(rec: &mut Recorder) {
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    rec.wait("usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() {
+async fn the_figures_come_from_the_turns_and_the_composer_alone_writes_no_reads() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
-    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    // The launch the user started: its handshake and its one settings readback.
+    launch_settled(&mut rec).await;
+    // The launch the user started: its handshake and its reads.
     let launch = control_subtypes(&h);
-    assert_eq!(launch, vec!["initialize", "get_settings"]);
-    // Five turns with only the composer on screen: the ring reads each turn's usage.
+    let mut kinds = launch.clone();
+    kinds.sort();
+    assert_eq!(kinds, LAUNCH_REQUESTS);
+    // Five turns with only the composer on screen.
     let mut last = 0;
     for n in 1..=5 {
         let from = rec.mark();
@@ -70,9 +79,7 @@ async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() 
     // The stdin-write counter: five messages and no read-only request of any kind.
     assert_eq!(user_lines(&h), 5);
     assert_eq!(control_subtypes(&h), launch, "no get_context_usage or get_settings across five turns");
-    assert!(h.log_events("get_context_usage").is_empty());
-    assert_eq!(h.log_events("get_settings").len(), 1, "only the launch's readback");
-    assert!(!rec.seen.iter().any(|e| e.kind == EventKind::ContextUsageReported));
+    assert_eq!(rec.count(&EventKind::ContextUsageReported), 1, "only the launch's");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -81,6 +88,7 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    launch_settled(&mut rec).await;
     let from = rec.mark();
     chat.send(text("hello")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -111,7 +119,7 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     assert_eq!(p["skills"]["included"], 2);
     assert_eq!(p["skills"]["items"][1]["pluginName"], "issue-kit");
     assert_eq!(p["agents"][0]["agentType"], "reviewer");
-    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown", "pluginId"] {
+    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown"] {
         assert!(!p.to_string().contains(dropped), "{dropped}");
     }
 
@@ -154,11 +162,11 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     assert!(chat.view_reads(&view()).await.is_empty());
     let all = control_subtypes(&h);
     let turns = 1 + 1 + 2 + 2;
-    assert_eq!(count(&all, "get_context_usage"), 5, "open, three turns, reopen: {all:?}");
-    assert!(count(&all, "get_context_usage") <= turns, "never more than one per turn");
+    assert_eq!(count(&all, "get_context_usage"), 6, "the launch, open, three turns, reopen: {all:?}");
+    assert!(count(&all, "get_context_usage") <= 1 + turns, "never more than one per turn");
     // Every one in its `summary` detail: no token-count API calls.
     let details: Vec<Value> = h.log_events("get_context_usage").into_iter().map(|l| l["detail"].clone()).collect();
-    assert_eq!(details, vec![json!("summary"); 5]);
+    assert_eq!(details, vec![json!("summary"); 6]);
     assert_eq!(count(&all, "get_usage"), 0, "never from a view");
 
     // No process: nothing to read, nothing written.
@@ -189,7 +197,7 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let launch = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
     assert_eq!(
         launch.payload,
-        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true, "sources": ["account", "chat"] }),
         "capped at high"
     );
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--effort").as_deref(), Some("max"));
@@ -200,11 +208,7 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let from = rec.mark();
     chat.view_reads(&view()).await;
     let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(
-        read.payload,
-        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
-        "only `applied.effort` (and Ultracode)"
-    );
+    assert_eq!(read.payload, launch.payload, "only `applied.effort` (and Ultracode), and the sources' names");
     // The reply carries env values (effective and per source): none reaches an event.
     rec.drain().await;
     for e in &rec.seen {
@@ -265,6 +269,8 @@ async fn typed_context_and_usage_commands_carry_their_reports() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    launch_settled(&mut rec).await;
+    let launch = control_subtypes(&h);
     let from = rec.mark();
     chat.send(text("/context")).await.unwrap();
     let answer = rec.next_kind(from, EventKind::AgentText).await;
@@ -282,7 +288,7 @@ async fn typed_context_and_usage_commands_carry_their_reports() {
     assert_eq!(limits[1]["percent"], 91.0);
     assert_eq!(limits[2]["scope"], "Fable");
     // Typed commands are the user's own messages: Monolith wrote no request for them.
-    assert_eq!(control_subtypes(&h), vec!["initialize", "get_settings"]);
+    assert_eq!(control_subtypes(&h), launch);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -291,6 +297,9 @@ async fn a_refused_context_read_is_reported_and_still_counts_for_the_turn() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CONTEXT_USAGE", "refuse")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
+    // The launch's own read says nothing: no view asked for it.
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    assert!(!rec.seen.iter().any(|e| is_other(e, "controlRequestRefused")));
     let from = rec.mark();
     assert_eq!(chat.view_reads(&view()).await.len(), 2);
     let refused = rec
@@ -300,6 +309,6 @@ async fn a_refused_context_read_is_reported_and_still_counts_for_the_turn() {
         .await;
     assert_eq!(refused.payload["reason"], "cliError");
     assert!(chat.view_reads(&view()).await.is_empty(), "no retry: the next one waits for a finished turn");
-    assert_eq!(count(&control_subtypes(&h), "get_context_usage"), 1);
+    assert_eq!(count(&control_subtypes(&h), "get_context_usage"), 2, "the launch's and the view's");
     stop_and_check(&h, &chat, &mut rec).await;
 }

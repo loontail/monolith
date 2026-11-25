@@ -286,21 +286,21 @@ async fn argv_env_files_and_events_hold_no_secrets_or_forbidden_flags() {
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
 
-    // stdin: the launch's initialize and its read-only get_settings only; nothing is
-    // written without a call.
+    // stdin: the launch's initialize and its reads only; nothing is written without a call.
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let stdin = h.log_events("stdin");
-    assert_eq!(stdin.len(), 2, "{stdin:?}");
-    assert_eq!(stdin[0]["subtype"], "initialize");
-    assert_eq!(stdin[1]["subtype"], "get_settings");
+    let mut subtypes: Vec<&str> = stdin.iter().filter_map(|l| l["subtype"].as_str()).collect();
+    assert_eq!(subtypes[0], "initialize");
+    subtypes.sort_unstable();
+    assert_eq!(subtypes, LAUNCH_REQUESTS);
 
     let from = rec.mark();
     chat.send(text("tool please")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
     let stdin = h.log_events("stdin");
-    assert_eq!(stdin.len(), 3, "one line per call: {stdin:?}");
-    assert_eq!(stdin[2]["type"], "user");
+    assert_eq!(stdin.len(), LAUNCH_REQUESTS.len() + 1, "one line per call: {stdin:?}");
+    assert_eq!(stdin[LAUNCH_REQUESTS.len()]["type"], "user");
 
     let start = &h.chat_starts()[0];
     let argv: Vec<String> = start["argv"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect();

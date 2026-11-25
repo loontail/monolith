@@ -4,6 +4,7 @@
 //! redaction. No IO: callers pass in environment values, time and randomness.
 
 pub mod adapter;
+pub mod context;
 pub mod error;
 pub mod events;
 pub mod extensions;
@@ -21,9 +22,12 @@ pub mod search;
 pub mod workspace;
 
 pub use adapter::{CommandSpec, EventStream, SendOutcome, SessionHandle, StartSession};
+pub use context::{
+    ContextFiles, ContextHook, FileProblem, FileProblemCode, HookKind, NamedScope, PluginInfo, ToolScope, ToolScopeKind,
+};
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
-pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
+pub use extensions::{ExtensionChange, ExtensionChoices};
 pub use ids::{
     GitProfileId, ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId,
     WorktreeId,

@@ -124,6 +124,7 @@ impl ClaudeAdapter {
             add_dirs: Vec::new(),
             bypass_opt_in: false,
             extensions: Default::default(),
+            probe: true,
         })?;
         tracing::info!(profile = %profile.id, by = by.command(), "mcp probe started");
         let result = match chat.launch().await {

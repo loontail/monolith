@@ -9,8 +9,10 @@
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, `--settings` file).
-//! - [`choices`]: a chat's extension choices as settings keys and live maps, and the
-//!   profile's installed plugins (`claude plugin list --json`).
+//! - [`choices`]: a chat's extension choices as settings keys and a live map.
+//! - [`command_line`]: what of an MCP server's or a hook's command line may be shown.
+//! - [`context_files`]: what the settings files say about a chat's hooks, skills, servers and
+//!   plugins (names and places).
 //! - [`extcli`]: the extension library through the CLI's own `plugin`, `plugin marketplace`
 //!   and `mcp list` commands (typed, guarded, one at a time per account).
 //! - [`extfiles`]: the account's and the project's extension folders and settings keys,
@@ -55,7 +57,9 @@ pub mod auth;
 pub mod bypass;
 pub mod capture;
 pub mod choices;
+pub mod command_line;
 pub mod console;
+pub mod context_files;
 pub mod detect;
 pub mod env;
 pub mod extcli;

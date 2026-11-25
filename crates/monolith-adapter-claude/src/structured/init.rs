@@ -1,5 +1,5 @@
 //! What the CLI reports about itself: the `initialize` response (slash commands, the
-//! model catalog, the account's plan, the launch's settings readback), the conversation id of `system/init`
+//! model catalog, the account's plan, then the launch's reads), the conversation id of `system/init`
 //! and `conversation_reset`, the capabilities and version of each init (the profile's
 //! record and the CLI-version notice, [`crate::reports`]), and the two refusals: the
 //! `apiKeySource` one and a `settings_not_in_effect` that names Monolith's own `--settings`
@@ -329,20 +329,11 @@ impl ChatShared {
                         p,
                     ));
                 }
-                // Part of the launch the user started: which effort the CLI applies (`-p`
-                // init does not say). Read-only; its own task, since this one reads stdout.
+                // Part of the launch the user started: what the CLI applies and loads (`-p` init
+                // does not say). Read-only; its own task, since this one reads stdout.
                 let shared = Arc::clone(self);
                 let proc = Arc::clone(proc);
-                tokio::spawn(async move {
-                    let Some(grant) = ReadGrant::launch(&proc) else { return };
-                    if let Some(effective) = shared.read_settings(&proc, grant).await {
-                        shared.publish(vec![app_event(
-                            &shared.id,
-                            EventKind::Other("settingsReported".into()),
-                            effective.payload(),
-                        )]);
-                    }
-                });
+                tokio::spawn(async move { shared.launch_reads(&proc).await });
             }
             Err(e) => {
                 proc.ready.send_replace(true);

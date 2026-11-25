@@ -1,8 +1,8 @@
-//! W3-02a end to end against fake-claude (docs/design/extensions.md): what a chat loaded
-//! (init lists, the `initialize` catalog), the MCP status of an open Extensions view
-//! (decision D1 (a), ADR 0009) counted on the fake's stdin, the MCP clicks (Turn off,
-//! Reconnect), the server of a plugin's tool, the stripped server config, and the CLI's own
-//! `claude mcp login`. Its own test binary: one test installs a global log subscriber.
+//! End to end against fake-claude (docs/design/extensions.md): what a chat loaded (init lists,
+//! the `initialize` catalog), the MCP status of a launch and of an open Context view (ADR 0009)
+//! counted on the fake's stdin, the MCP clicks (Reconnect, Turn on), the server of a plugin's
+//! tool, the stripped server config, and the CLI's own `claude mcp login`. Its own test binary:
+//! one test installs a global log subscriber.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -16,7 +16,7 @@ use common::chat::*;
 use common::*;
 use monolith_adapter_claude::adapter::{AdapterError, error_code};
 use monolith_adapter_claude::mcp_login::McpLoginFolder;
-use monolith_adapter_claude::structured::{ChatSession, UserAction, ViewOpen};
+use monolith_adapter_claude::structured::{ChatSession, LAUNCH_MCP_READS, UserAction, ViewOpen};
 use monolith_core::{Event, EventKind};
 use serde_json::{Value, json};
 
@@ -106,11 +106,11 @@ async fn chat_after_a_turn(h: &Harness) -> (ChatSession, Recorder) {
     (chat, rec)
 }
 
-/// The view opens: one `mcp_status`, and its answer seen.
+/// The launch's own answer, then the view opens: one more `mcp_status`.
 async fn open_view(chat: &ChatSession, rec: &mut Recorder) {
-    let from = rec.mark();
+    rec.wait("the launch's servers", |e| e.kind == EventKind::McpStatusChanged).await;
     assert!(chat.mcp_view(&view(), true).await.asked);
-    rec.next_kind(from, EventKind::McpStatusChanged).await;
+    rec.drain().await;
 }
 
 /// Sleeps until `at` after `t0`.
@@ -121,102 +121,167 @@ async fn until(t0: Instant, at: Duration) {
     }
 }
 
+fn row<'a>(servers: &'a [Value], name: &str) -> &'a Value {
+    servers.iter().find(|s| s["name"] == name).unwrap()
+}
+
+/// The watch of a launch: a server that starts in 2 s is seen starting in 2 s, and connected since
+/// then; nothing is asked any more once none is pending.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn pending_servers_connect_through_bounded_reads_while_the_view_is_open() {
+async fn the_launch_sees_how_long_a_server_takes_to_start() {
     let h =
-        Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "3500"))
+        Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "2000"))
             .await;
-    let (chat, mut rec) = chat_after_a_turn(&h).await;
-    let before = count(&h, "mcp_status");
-    assert_eq!(before, 0, "nothing before a view opened");
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let connected = |e: &Event| {
+        e.kind == EventKind::McpStatusChanged
+            && status_of(e.payload["servers"].as_array().unwrap(), "issues").as_deref() == Some("connected")
+    };
+    let seen = rec.wait("connected", connected).await;
+    assert_eq!(seen.payload["trigger"], "launch");
+    let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap().ts.0;
+    let servers = seen.payload["servers"].as_array().unwrap();
+    let issues = row(servers, "issues");
+    let took = issues["startedInMs"].as_i64().unwrap();
+    assert!((1_500..=2_900).contains(&took), "{took}");
+    let since = issues["connectedAt"].as_i64().unwrap();
+    assert!((since - started - took).abs() < 200, "{since} {started} {took}");
+    assert!(row(servers, "docs").get("connectedAt").is_none(), "it asks for a sign-in");
+    let reads = count(&h, "mcp_status");
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert_eq!(count(&h, "mcp_status"), reads, "nothing pending: the watch ended");
+    // A view's answer says the same: no new event.
+    rec.drain().await;
+    let events = rec.count(&EventKind::McpStatusChanged);
+    assert!(chat.mcp_view(&view(), true).await.asked);
+    rec.drain().await;
+    assert_eq!(rec.count(&EventKind::McpStatusChanged), events);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
 
-    // The view opens: one mcp_status; servers are pending.
+/// No server pending: one `mcp_status` per launch. One that never connects: at most
+/// [`LAUNCH_MCP_READS`], and none after 30 s; the reads neither keep the chat busy nor are its
+/// activity.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_launch_watch_is_bounded() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    rec.wait("the servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    rec.wait("the usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    let mut launch = control_subtypes(&h);
+    launch.sort();
+    assert_eq!(launch, LAUNCH_REQUESTS);
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    let h =
+        Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "never"))
+            .await;
+    let profile = h.signed_in_profile().await;
     let t0 = Instant::now();
-    let from = rec.mark();
-    let open = chat.mcp_view(&view(), true).await;
-    assert!(open.asked);
-    let wait = open.next_in_ms.expect("a server is pending: the view may ask again");
-    assert!((1_500..=2_000).contains(&wait), "{wait}");
-    rec.next_kind(from, EventKind::McpStatusChanged).await;
-    assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("pending"));
-    // A call before its time writes nothing.
-    assert!(!chat.mcp_view(&view(), false).await.asked);
-    assert_eq!(count(&h, "mcp_status"), 1);
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    until(t0, Duration::from_millis(1_200)).await;
+    assert!(count(&h, "mcp_status") >= 2, "the watch runs");
+    assert!(chat.may_close(), "its reads do not keep the chat");
+    until(t0, Duration::from_millis(31_000)).await;
+    let reads = count(&h, "mcp_status");
+    assert!((10..=usize::from(LAUNCH_MCP_READS)).contains(&reads), "{reads}");
+    until(t0, Duration::from_millis(36_000)).await;
+    assert_eq!(count(&h, "mcp_status"), reads, "never after 30 s");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
 
-    // 2 s: still pending.
-    until(t0, Duration::from_millis(2_050)).await;
-    let second = chat.mcp_view(&view(), false).await;
-    assert!(second.asked, "the 2 s step");
-    assert!(second.next_in_ms.is_some());
-    // 5 s: connected; nothing is pending, so nothing more is asked.
-    until(t0, Duration::from_millis(5_050)).await;
-    let from = rec.mark();
-    let third = chat.mcp_view(&view(), false).await;
-    assert!(third.asked, "the 5 s step");
-    assert_eq!(third.next_in_ms, None, "nothing pending: no more reads");
-    rec.next_kind(from, EventKind::McpStatusChanged).await;
-    let servers = latest_servers(&rec);
-    assert_eq!(status_of(&servers, "issues").as_deref(), Some("connected"));
-    assert_eq!(status_of(&servers, "plugin:issue-kit:tracker").as_deref(), Some("connected"));
-    assert_eq!(status_of(&servers, "docs").as_deref(), Some("needs-auth"));
-    let issues = servers.iter().find(|s| s["name"] == "issues").unwrap();
-    assert_eq!(issues["tools"][0]["qualified"], "mcp__issues__search_issues");
-    until(t0, Duration::from_millis(15_100)).await;
-    assert!(!chat.mcp_view(&view(), false).await.asked, "the 15 s step is not used: nothing pending");
-    assert_eq!(count(&h, "mcp_status"), 3, "open, 2 s, 5 s");
+/// The watch ends with its process.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_launch_watch_ends_on_a_stop() {
+    let h =
+        Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "never"))
+            .await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    rec.wait("the servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    stop_and_check(&h, &chat, &mut rec).await;
+    let reads = count(&h, "mcp_status");
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert_eq!(count(&h, "mcp_status"), reads);
+}
+
+/// What a failed server says of itself: its exit code, its reason with a safe argument in it, and
+/// no secret one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_server_keeps_its_exit_code_and_its_reason() {
+    let h = Harness::new(
+        Options::default().knob("FAKE_CLAUDE_MCP_CONNECT_MS", "0").knob("FAKE_CLAUDE_MCP_SETTLE", "failed"),
+    )
+    .await;
+    let config = json!({ "mcpServers": { "design-bridge": {
+        "command": "C:\\bin\\bridge.exe", "args": ["--port", "4110", "--token", "fake-arg-secret-value"], "env": {}
+    } } });
+    std::fs::write(h.project.path.join(".mcp.json"), config.to_string()).unwrap();
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let seen = rec.wait("the servers", |e| e.kind == EventKind::McpStatusChanged).await;
+    let bridge = row(seen.payload["servers"].as_array().unwrap(), "design-bridge");
+    assert_eq!(bridge["status"], "failed");
+    assert_eq!(bridge["failure"]["exitCode"], 1);
+    let reason = bridge["failure"]["reason"].as_str().unwrap();
+    assert!(reason.starts_with("port 4110 is already in use"), "{reason}");
+    assert_eq!(bridge["endpoint"], json!({ "program": "bridge.exe", "argCount": 4 }));
+    assert!(!seen.payload.to_string().contains("fake-arg-secret-value"));
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_server_that_stays_pending_is_asked_at_most_four_times_and_never_after_20_s() {
+async fn an_open_view_reads_every_5_s_while_a_server_is_pending() {
     let h =
         Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "never"))
             .await;
     let (chat, mut rec) = chat_after_a_turn(&h).await;
     let t0 = Instant::now();
-    assert!(chat.mcp_view(&view(), true).await.asked);
-    // An impatient view: it calls every 250 ms for 21 s.
-    let mut asked = 1;
+    let open = chat.mcp_view(&view(), true).await;
+    assert!(open.asked);
+    let wait = open.next_in_ms.expect("a server is pending: the view may ask again");
+    assert!((4_500..=5_000).contains(&wait), "{wait}");
+    // An impatient view: it calls every 250 ms for 12 s.
     let mut at = Vec::new();
-    while t0.elapsed() < Duration::from_millis(21_000) {
+    while t0.elapsed() < Duration::from_millis(12_000) {
         tokio::time::sleep(Duration::from_millis(250)).await;
         if chat.mcp_view(&view(), false).await.asked {
-            asked += 1;
             at.push(t0.elapsed().as_millis());
         }
     }
-    assert_eq!(asked, 4, "open, 2, 5 and 15 s: {at:?}");
-    assert_eq!(count(&h, "mcp_status"), 4);
+    assert_eq!(at.len(), 2, "5 s and 10 s: {at:?}");
+    assert!(at.iter().zip([5_000, 10_000]).all(|(a, step)| *a >= step && *a < step + 1_500), "{at:?}");
     rec.drain().await;
-    assert!(at.iter().zip([2_000, 5_000, 15_000]).all(|(a, step)| *a >= step && *a < step + 1_500), "{at:?}");
-    // Every row is still pending; the window is closed.
     assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("pending"));
-    assert_eq!(chat.mcp_view(&view(), false).await.next_in_ms, None);
+    // Opened again within the floor: refused before a write, the schedule starts over.
+    let again = chat.mcp_view(&view(), true).await;
+    assert_eq!(again.asked, t0.elapsed() > Duration::from_millis(*at.last().unwrap() as u64 + 2_000));
+    assert!(again.next_in_ms.is_some());
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_composer_alone_writes_no_mcp_status_across_five_turns() {
+async fn a_closed_panel_writes_no_control_request_across_five_turns() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "pending").knob("FAKE_CLAUDE_MCP_CONNECT_MS", "0"))
         .await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    rec.wait("usage", |e| e.kind == EventKind::ContextUsageReported).await;
+    rec.wait("servers", |e| e.kind == EventKind::McpStatusChanged).await;
     let launch = control_subtypes(&h);
-    assert_eq!(launch, vec!["initialize", "get_settings"]);
     for n in 1..=5 {
         let from = rec.mark();
         chat.send(text(&format!("hello {n}"))).await.unwrap();
         rec.next_kind(from, EventKind::TurnCompleted).await;
         rec.wait_from(from, "idle", |e| state(e, "idle")).await;
     }
-    // The stdin-write counter: five messages and no mcp_status (the composer's Extensions
-    // chip reads what init reported).
     let users = h.log_events("stdin").into_iter().filter(|l| l["type"] == "user").count();
     assert_eq!(users, 5);
-    assert_eq!(control_subtypes(&h), launch, "no mcp_status, toggle or reconnect across five turns");
-    assert!(h.log_events("mcp_status").is_empty());
-    assert_eq!(rec.count(&EventKind::McpStatusChanged), 0);
+    assert_eq!(control_subtypes(&h), launch, "only the launch's");
+    assert_eq!(rec.count(&EventKind::McpStatusChanged), 1);
     // Init told the composer what it may show (servers with their sources).
     let init = rec.seen.iter().rev().find(|e| e.kind == EventKind::VendorSessionStarted).unwrap();
     let servers = init.payload["mcpServers"].as_array().unwrap();
@@ -237,7 +302,9 @@ async fn init_lists_plugin_errors_the_catalog_and_the_bridge() {
     assert!(p["agents"].as_array().unwrap().iter().any(|a| a == "issue-kit:triager"));
     assert!(p["terminalSlashCommands"].as_array().unwrap().iter().any(|c| c == "login"));
     let plugins = p["loadedPlugins"].as_array().unwrap();
-    assert!(plugins.iter().any(|x| x["name"] == "issue-kit" && x["own"] == false && x["path"].is_string()));
+    let issue_kit = plugins.iter().find(|x| x["name"] == "issue-kit").unwrap();
+    assert!(issue_kit["own"] == false && issue_kit["path"].is_string());
+    assert_eq!((&issue_kit["id"], &issue_kit["marketplace"]), (&json!("issue-kit@market"), &json!("market")));
     // The bridge row: present exactly when the launch passed Monolith's plugin, marked as
     // Monolith's own, without its path (the chat's runtime folder).
     let start = h.chat_starts().last().unwrap().clone();
@@ -330,59 +397,77 @@ async fn a_plugin_servers_tool_maps_to_its_server() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn turn_off_and_reconnect_are_clicks_each_followed_by_one_status() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "mixed")).await;
+async fn turn_on_and_reconnect_are_clicks_each_followed_by_one_status() {
+    let h =
+        Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "mixed").knob("FAKE_CLAUDE_MCP_DISABLED", "issues"))
+            .await;
     let (chat, mut rec) = chat_after_a_turn(&h).await;
     open_view(&chat, &mut rec).await;
+    assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("disabled"));
     let before = control_subtypes(&h);
+    let enable = || click("session_mcp_enable");
 
-    // An unknown server: refused, nothing written.
-    let err = chat.mcp_toggle(&click("session_mcp_toggle"), "nope", false).await.unwrap_err();
-    assert_eq!(error_code(&err), Some("unknownServer"));
+    // An unknown server, or one that is not off: refused, nothing written.
+    for name in ["nope", "docs", ""] {
+        let err = chat.mcp_enable(&enable(), name).await.unwrap_err();
+        assert_eq!(error_code(&err), Some("unknownServer"), "{name}");
+    }
     assert_eq!(control_subtypes(&h), before);
 
-    // Turn off: one mcp_toggle, then one mcp_status; the server reads disabled.
+    // Turn on: one mcp_toggle, then one mcp_status.
     let from = rec.mark();
-    chat.mcp_toggle(&click("session_mcp_toggle"), "issues", false).await.unwrap();
+    chat.mcp_enable(&enable(), "issues").await.unwrap();
     let after = control_subtypes(&h);
     assert_eq!(after[before.len()..], ["mcp_toggle", "mcp_status"]);
     let toggled = h.log_events("mcp_toggle");
-    assert_eq!((toggled.len(), &toggled[0]["server"], &toggled[0]["enabled"]), (1, &json!("issues"), &json!(false)));
+    assert_eq!((toggled.len(), &toggled[0]["server"], &toggled[0]["enabled"]), (1, &json!("issues"), &json!(true)));
     let changed = rec.next_kind(from, EventKind::McpStatusChanged).await;
     assert_eq!(changed.payload["trigger"], "action");
-    assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("disabled"));
-    // Turn on again.
-    chat.mcp_toggle(&click("session_mcp_toggle"), "issues", true).await.unwrap();
-    rec.drain().await;
-    assert_eq!(status_of(&latest_servers(&rec), "issues").as_deref(), Some("connected"));
+    let servers = latest_servers(&rec);
+    assert_eq!(status_of(&servers, "issues").as_deref(), Some("connected"));
+    assert!(row(&servers, "issues")["connectedAt"].is_i64());
     // Reconnect a server that needs a sign-in: it still does (no sign-in yet).
     let n = control_subtypes(&h).len();
     chat.mcp_reconnect(&click("session_mcp_reconnect"), "docs").await.unwrap();
     assert_eq!(control_subtypes(&h)[n..], ["mcp_reconnect", "mcp_status"]);
     rec.drain().await;
     assert_eq!(status_of(&latest_servers(&rec), "docs").as_deref(), Some("needs-auth"));
-    assert_eq!(count(&h, "mcp_toggle"), 2);
+    assert_eq!(count(&h, "mcp_toggle"), 1);
     stop_and_check(&h, &chat, &mut rec).await;
     // No process: refused, nothing written.
     let n = control_subtypes(&h).len();
-    let err = chat.mcp_reconnect(&click("session_mcp_reconnect"), "docs").await.unwrap_err();
-    assert_eq!(error_code(&err), Some("notRunning"));
+    for err in [
+        chat.mcp_reconnect(&click("session_mcp_reconnect"), "docs").await.unwrap_err(),
+        chat.mcp_enable(&enable(), "issues").await.unwrap_err(),
+    ] {
+        assert_eq!(error_code(&err), Some("notRunning"));
+    }
     assert_eq!(control_subtypes(&h).len(), n);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_plugin_server_under_a_read_only_policy_has_no_turn_off() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "mixed")).await;
+async fn a_plugin_server_under_a_read_only_policy_is_not_turned_on_or_reconnected() {
+    let h = Harness::new(
+        Options::default()
+            .knob("FAKE_CLAUDE_MCP", "mixed")
+            .knob("FAKE_CLAUDE_MCP_DISABLED", "plugin:issue-kit:tracker, issues"),
+    )
+    .await;
     std::fs::write(h.managed_dir().join("managed-settings.json"), r#"{ "strictPluginOnlyCustomization": true }"#)
         .unwrap();
     let (chat, mut rec) = chat_after_a_turn(&h).await;
-    assert!(chat.mcp_view(&view(), true).await.asked);
+    open_view(&chat, &mut rec).await;
     let before = control_subtypes(&h);
-    let err = chat.mcp_toggle(&click("session_mcp_toggle"), "plugin:issue-kit:tracker", false).await.unwrap_err();
-    assert_eq!(error_code(&err), Some("policyLocked"));
+    let tracker = "plugin:issue-kit:tracker";
+    for err in [
+        chat.mcp_enable(&click("session_mcp_enable"), tracker).await.unwrap_err(),
+        chat.mcp_reconnect(&click("session_mcp_reconnect"), tracker).await.unwrap_err(),
+    ] {
+        assert_eq!(error_code(&err), Some("policyLocked"));
+    }
     assert_eq!(control_subtypes(&h), before, "nothing written");
-    // A server the policy does not own still turns off.
-    chat.mcp_toggle(&click("session_mcp_toggle"), "issues", false).await.unwrap();
+    // A server the policy does not own still turns on.
+    chat.mcp_enable(&click("session_mcp_enable"), "issues").await.unwrap();
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -492,9 +577,8 @@ async fn server_config_values_never_reach_events_files_or_logs() {
         .init();
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "mixed").knob("FAKE_CLAUDE_LOGIN_MS", "0")).await;
     let (chat, mut rec) = chat_after_a_turn(&h).await;
-    assert!(chat.mcp_view(&view(), true).await.asked);
-    chat.mcp_toggle(&click("session_mcp_toggle"), "issues", false).await.unwrap();
-    chat.mcp_toggle(&click("session_mcp_toggle"), "issues", true).await.unwrap();
+    open_view(&chat, &mut rec).await;
+    chat.mcp_reconnect(&click("session_mcp_reconnect"), "issues").await.unwrap();
     chat.mcp_reconnect(&click("session_mcp_reconnect"), "broken").await.unwrap();
     let profile = h.signed_in_profile().await;
     let login = h.adapter.mcp_login_process(&profile, "docs", &McpLoginFolder::Profile).unwrap();

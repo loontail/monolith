@@ -25,6 +25,7 @@ fn open(h: &Harness, adapter: &Arc<ClaudeAdapter>, profile: &Profile, session: S
             add_dirs: vec![],
             bypass_opt_in: false,
             extensions: Default::default(),
+            probe: false,
         })
         .unwrap()
 }

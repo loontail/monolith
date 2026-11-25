@@ -18,12 +18,11 @@
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
-//! the launch the user started (its `initialize` request and one read-only `get_settings`
-//! for the effort the CLI applies) and a view the user opened (decision D1:
-//! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
-//! finished turn, [`ChatSession::view_reads`]; `mcp_status` on open and at 2, 5 and 15 s
-//! while a server is pending, [`ChatSession::mcp_view`]; `list_permission_rules` on open,
-//! [`ChatSession::permission_rules`]). A model, mode or effort change made while a launch runs waits inside
+//! the launch the user started (its `initialize` request and its bounded read-only requests,
+//! [`launch_reads`]) and a view the user opened (decision D1: `get_context_usage
+//! {detail:"summary"}` and `get_settings`, on open and at most once per finished turn,
+//! [`ChatSession::view_reads`]; `mcp_status` on open and every 5 s while a server is pending,
+//! [`ChatSession::mcp_view`]; `list_permission_rules` on open, [`ChatSession::permission_rules`]). A model, mode or effort change made while a launch runs waits inside
 //! the same call until the process is ready and then goes out (BT-04); the launch also
 //! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Monolith does not serve. The idle
@@ -66,18 +65,21 @@ mod control;
 mod extensions;
 mod init;
 mod interactions;
+mod launch_reads;
 mod lifecycle;
 mod permissions;
+mod restart;
 mod tasks;
 
 pub use bypass::BypassOptIn;
-pub use choices::{CacheImpact, ChoiceApplied, ChoiceResult, MCP_TOGGLE_LIVE, PluginReload, ReloadKind, plugin_reload};
+pub use choices::ChoiceResult;
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
-pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
+pub use extensions::{MCP_VIEW_EVERY, MCP_VIEW_WINDOW, McpViewRead};
 use interactions::Card;
+pub use launch_reads::{LAUNCH_MCP_READS, LAUNCH_WATCH};
 use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
@@ -165,6 +167,8 @@ pub struct ChatRequest {
     /// generated settings ([`crate::choices`]); they change only on the user's click
     /// ([`ChatSession::choose`]).
     pub extensions: monolith_core::ExtensionChoices,
+    /// A probe ([`crate::extprobe`]): nothing is read at its launch but the settings.
+    pub probe: bool,
 }
 
 /// One file the user attached (base64 as the UI sends it).
@@ -218,12 +222,20 @@ pub struct EffectiveSettings {
     /// The running model has it (`applied.ultracodeAvailable`, 2.1.331; V1 F8): without it
     /// `apply_flag_settings {ultracode: true}` succeeds and Ultracode stays off.
     pub ultracode_available: Option<bool>,
+    /// The layers the CLI reads settings from, in its order (names only): `account`, `project`,
+    /// `local`, `chat` (Monolith's file) or `organization`.
+    pub sources: Vec<String>,
 }
 
 impl EffectiveSettings {
     /// As events carry it (`settingsReported`, `effortChanged.effective`).
     pub(crate) fn payload(&self) -> Value {
-        json!({ "effort": self.effort, "ultracode": self.ultracode, "ultracodeAvailable": self.ultracode_available })
+        json!({
+            "effort": self.effort,
+            "ultracode": self.ultracode,
+            "ultracodeAvailable": self.ultracode_available,
+            "sources": self.sources,
+        })
     }
 }
 
@@ -235,8 +247,20 @@ pub struct SettingsApplied {
     pub effective: Option<EffectiveSettings>,
 }
 
-/// The `applied` part of a `get_settings` response; everything else in it (sources,
-/// `env` values) is dropped unread.
+/// The word for a settings layer the CLI names (`SettingSource`).
+fn layer(source: &str) -> Option<&'static str> {
+    match source {
+        "userSettings" => Some("account"),
+        "projectSettings" => Some("project"),
+        "localSettings" => Some("local"),
+        "flagSettings" => Some("chat"),
+        "policySettings" => Some("organization"),
+        _ => None,
+    }
+}
+
+/// The `applied` part of a `get_settings` response and the names of its sources; everything else
+/// in it (the sources' settings, `env` values) is dropped unread.
 pub fn effective_settings(response: &Value) -> EffectiveSettings {
     let applied = response.get("applied").unwrap_or(&Value::Null);
     let effort = match applied.get("effort") {
@@ -247,7 +271,16 @@ pub fn effective_settings(response: &Value) -> EffectiveSettings {
     .filter(|l| stream::EFFORT_LEVELS.contains(l) || *l == "ultracode")
     .map(str::to_string);
     let flag = |key: &str| applied.get(key).and_then(Value::as_bool);
-    EffectiveSettings { effort, ultracode: flag("ultracode"), ultracode_available: flag("ultracodeAvailable") }
+    let mut sources: Vec<String> = Vec::new();
+    for source in response.get("sources").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(word) = source.get("source").and_then(Value::as_str).and_then(layer)
+            && !sources.iter().any(|s| s == word)
+        {
+            sources.push(word.to_string());
+        }
+    }
+    let (ultracode, ultracode_available) = (flag("ultracode"), flag("ultracodeAvailable"));
+    EffectiveSettings { effort, ultracode, ultracode_available, sources }
 }
 
 /// The effort flags of a launch: `--effort <level>`, or `--effort ultracode` for Ultracode
@@ -412,14 +445,21 @@ pub fn message_parts(msg: &ChatMessage) -> Result<MessageParts, CoreError> {
 // State
 // ---------------------------------------------------------------------------------------
 
+/// A control request Monolith sent that waits for its `control_response`.
+struct Outgoing {
+    answer: oneshot::Sender<Result<Value, ControlError>>,
+    /// Neither it nor its answer is activity of the chat ([`launch_reads`]).
+    quiet: bool,
+}
+
 /// One running CLI process.
 struct Proc {
     generation: u64,
+    started_at: Timestamp,
     pid: u32,
     child: Arc<PipeChild>,
     stdin: Mutex<Option<File>>,
-    /// Control requests Monolith sent, waiting for their `control_response`.
-    outgoing: Mutex<HashMap<String, oneshot::Sender<Result<Value, ControlError>>>>,
+    outgoing: Mutex<HashMap<String, Outgoing>>,
     ready: watch::Sender<bool>,
     exited: watch::Receiver<bool>,
     stop_requested: AtomicBool,
@@ -435,12 +475,12 @@ struct Proc {
     tampered: AtomicBool,
     /// The `initialize` request id (its response marks the process ready).
     initialize_id: String,
-    /// The launch's one read-only readback was used ([`ReadGrant::launch`]).
-    launch_readback: AtomicBool,
+    /// What the launch may still read ([`ReadGrant::launch`]).
+    launch_reads: Mutex<launch_reads::LaunchReads>,
     /// The turn rate of a Usage view's reads: what was read since which finished turn
     /// ([`ChatSession::view_reads`], D1).
     view_reads: Mutex<control::ViewLedger>,
-    /// An open Extensions view's `mcp_status` schedule ([`ChatSession::mcp_view`], D1).
+    /// An open Context view's `mcp_status` schedule ([`ChatSession::mcp_view`], D1).
     mcp_watch: Mutex<extensions::McpWatch>,
     /// The `capabilities` of this process's latest `system/init` (`None` before the first);
     /// the control client gates subtypes on them.
@@ -452,16 +492,30 @@ struct Proc {
     /// message sent while it may close (ADR 0011).
     bypass: crate::bypass::BypassLaunch,
     /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
-    /// the bridge becomes a card. It also means the launch passed `--plugin-dir`, so the
-    /// bridge entry belongs in a live `enabledPlugins` map (W3-02b, L20).
+    /// the bridge becomes a card.
     hook_route: bool,
-    /// The extension choices this process runs with (W3-02b): the launch's, then what a
-    /// click applied live. A chat whose choices differ offers "Apply now".
+    /// The extension choices this process runs with: the launch's, then the skills a click
+    /// applied live. A chat whose choices differ restarts at the next message ([`restart`]).
     choices: Mutex<monolith_core::ExtensionChoices>,
+    /// The account's tools as this process was launched with them
+    /// ([`ClaudeAdapter::tools_epoch`]).
+    tools_epoch: u64,
     /// A branch's first launch: the parent conversation it forks into its own (W3-12). The
     /// first init that names a conversation is checked against both ([`init::fork_verdict`]).
     fork: Option<ForkLaunch>,
     fork_checked: AtomicBool,
+}
+
+impl Proc {
+    /// It ended, or it is to end and takes no more input.
+    fn is_ending(&self) -> bool {
+        let set = |flag: &AtomicBool| flag.load(Ordering::Acquire);
+        *self.exited.borrow()
+            || set(&self.stop_requested)
+            || set(&self.idle_exit)
+            || set(&self.refused)
+            || lock(&self.stdin).is_none()
+    }
 }
 
 /// What a fork launch asked the CLI for (W3-12): `source` forked into `own`.
@@ -559,9 +613,10 @@ pub(crate) struct ChatShared {
     outputs: Mutex<HashMap<String, (Timestamp, TaskOutput)>>,
     /// When each rate-bounded read-only request last went out (`ControlClient::read`).
     read_rates: Mutex<HashMap<String, Timestamp>>,
-    /// The servers of the chat's last `mcpStatusChanged` (W3-02a): a new answer is
-    /// published only when it differs.
-    mcp_last: Mutex<Option<Vec<Value>>>,
+    /// What the chat's CLI said about its MCP servers.
+    servers: Mutex<extensions::ServerBook>,
+    /// [`ChatRequest::probe`].
+    probe: bool,
 }
 
 /// A chat on the structured transport.
@@ -662,8 +717,15 @@ impl ChatShared {
         lock(&self.state).proc.clone()
     }
 
-    /// Writes one line to the process's stdin (blocking work off the async runtime).
+    /// Writes one line to the process's stdin: activity of the chat.
     async fn write(&self, proc: &Arc<Proc>, v: &Value) -> Result<(), CoreError> {
+        let written = self.write_quiet(proc, v).await;
+        lock(&self.state).last_activity = now();
+        written
+    }
+
+    /// Writes one line to the process's stdin (blocking work off the async runtime).
+    async fn write_quiet(&self, proc: &Arc<Proc>, v: &Value) -> Result<(), CoreError> {
         if let Some(c) = &proc.capture {
             c.stdin(v);
         }
@@ -679,7 +741,6 @@ impl ChatShared {
         .await
         .map_err(|e| CoreError::Io(e.to_string()))?;
         tracing::debug!(session = %self.id, kind, ok = r.is_ok(), "stdin line");
-        lock(&self.state).last_activity = now();
         r.map_err(|e| policy("notRunning", format!("the process does not take input any more: {e}")))
     }
 }
@@ -901,7 +962,7 @@ mod tests {
         let r = json!({ "applied": { "effort": "high", "ultracode": true }, "effective": { "env": { "TOKEN": "x" } } });
         assert_eq!(
             effective_settings(&r),
-            EffectiveSettings { effort: Some("high".into()), ultracode: Some(true), ultracode_available: None }
+            EffectiveSettings { effort: Some("high".into()), ultracode: Some(true), ..Default::default() }
         );
         let r = json!({ "applied": { "effort": { "level": "xhigh" } } });
         assert_eq!(effective_settings(&r).effort.as_deref(), Some("xhigh"));
@@ -921,10 +982,29 @@ mod tests {
         let off = effective_settings(&reply(haiku45, 9));
         assert_eq!((off.ultracode, off.ultracode_available), (Some(false), Some(false)));
         assert_eq!(off.effort, None, "a model without effort levels");
-        assert_eq!(off.payload(), json!({ "effort": null, "ultracode": false, "ultracodeAvailable": false }));
+        assert_eq!(off.payload()["ultracodeAvailable"], false);
         let haiku55 = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
         let on = effective_settings(&reply(haiku55, 12));
         assert_eq!((on.effort.as_deref(), on.ultracode, on.ultracode_available), (Some("low"), Some(true), Some(true)));
         assert!(!on.payload().to_string().contains("env"), "nothing else of the answer");
+    }
+
+    /// Of the settings' sources only their names are kept, once each.
+    #[test]
+    fn the_settings_sources_are_names() {
+        let reply = json!({ "applied": {}, "sources": [
+            { "source": "userSettings", "settings": { "env": { "TOKEN": "fake-env-value" } } },
+            { "source": "projectSettings", "settings": {} },
+            { "source": "localSettings", "settings": {} },
+            { "source": "localSettings" },
+            { "source": "flagSettings", "settings": {} },
+            { "source": "policySettings", "settings": {} },
+            { "source": "somethingNew" },
+            "userSettings"
+        ] });
+        let e = effective_settings(&reply);
+        assert_eq!(e.sources, ["account", "project", "local", "chat", "organization"]);
+        assert!(!e.payload().to_string().contains("fake-env-value"));
+        assert!(effective_settings(&json!({ "sources": "x" })).sources.is_empty());
     }
 }
