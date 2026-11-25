@@ -43,6 +43,12 @@ export type WorkspaceApi = Pick<
   | 'fsOpenText'
   | 'fsAccess'
   | 'fsWriteText'
+  // FE-3: an unsaved new file into a folder of its project, and the drafts of unsaved text.
+  | 'wsSaveAs'
+  | 'draftPut'
+  | 'draftList'
+  | 'draftRead'
+  | 'draftDelete'
   | 'fsCreate'
   | 'fsRename'
   | 'fsCopy'

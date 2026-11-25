@@ -159,6 +159,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // crash left are emptied, on a thread of their own.
     let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
     browser.startup();
+    let drafts_dir = paths.drafts();
     let state = AppState { paths, store, warnings };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
     // state; started only when the user opens the panel.
@@ -192,6 +193,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(viewers)
         .manage(Arc::clone(&runtime))
         .manage(workspace)
+        // Unsaved text, kept until it is saved or discarded (files-editor.md 2.13).
+        .manage(Arc::new(workspace::drafts::Drafts::new(drafts_dir)))
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
