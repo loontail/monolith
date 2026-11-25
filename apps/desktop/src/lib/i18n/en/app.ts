@@ -41,6 +41,7 @@ export const app = area(
 
     'inbox.label': 'Inbox',
     'inbox.labelCount': 'Inbox, {count} chats need you',
+    'inbox.labelCount.one': 'Inbox, 1 chat needs you',
     'inbox.needsYou': 'Needs you',
     'inbox.empty': 'No chat needs you',
     'inbox.loading': 'Loading…',
