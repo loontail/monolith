@@ -603,6 +603,31 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_whose_host_has_a_line_break_keeps_no_run_from_starting() {
+        let Some(b) = Bench::new(git()) else { return };
+        git_ok(&b.git, &b.repo, &["remote", "add", "x", "https://a\nb/x"]);
+        git_ok(&b.git, &b.repo, &["remote", "add", "origin", "https://github.com/o/r"]);
+        let identity = b.identity(Some(&own()), ProcessUse::Network);
+        assert!(identity.config.iter().all(|(k, v)| !k.contains('\n') && !v.contains('\n')), "{:?}", identity.config);
+        assert_eq!(pair(&identity, "credential.https://github.com.namespace"), ["monolith-work"]);
+        let (ok, said) = b.run(&["config", "--get", "credential.namespace"], &identity, "");
+        assert!(ok && said.trim() == "monolith-work", "{said}");
+        let c = b.git.checkout(&b.repo).unwrap();
+        let remotes = remote_hosts(&c.config, &|_| None);
+        assert_eq!(remotes.len(), 1);
+        let at = crate::keys::Where {
+            roots: &c.roots,
+            config: &c.config,
+            written: &Written::default(),
+            remotes: &remotes,
+            push: remotes.first(),
+            tools: &b.tools,
+            home: None,
+        };
+        assert!(crate::keys::keys_for(&own(), &at).iter().all(|k| !k.key.contains('\n')));
+    }
+
+    #[test]
     fn a_profile_of_its_own_never_reaches_the_account_gh_used_last() {
         let Some(mut b) = Bench::new(git()) else { return };
         let (gh, mark) = b.helper("gh");
