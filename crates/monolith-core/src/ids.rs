@@ -67,6 +67,19 @@ id_type!(
     /// run; built only in Rust (`monolith-workspace`).
     RootId
 );
+id_type!(
+    /// A Git profile: who commits and pushes, and whose sign-ins the browser uses. It names a
+    /// browser data folder, so an id is never used again after its profile was removed.
+    GitProfileId
+);
+
+/// 1-32 lowercase letters, digits and dashes, no dash first: safe as (a part of) a folder name.
+fn names_a_folder(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.starts_with('-')
+}
 
 impl ProfileId {
     /// The id of the adopted default login (brief 5.1): spawns with CLAUDE_CONFIG_DIR unset.
@@ -93,11 +106,14 @@ impl ProfileId {
     /// True for "default" or 1-32 lowercase letters, digits and dashes (dev ids such as
     /// "spike-a" included); such ids are safe as folder names.
     pub fn is_valid(&self) -> bool {
-        let s = self.0.as_str();
-        !s.is_empty()
-            && s.len() <= 32
-            && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-            && !s.starts_with('-')
+        names_a_folder(&self.0)
+    }
+}
+
+impl GitProfileId {
+    /// The rule of [`ProfileId::is_valid`]: such ids are safe as folder names.
+    pub fn is_valid(&self) -> bool {
+        names_a_folder(&self.0)
     }
 }
 
@@ -126,5 +142,17 @@ mod tests {
         assert!(ProfileId::new("default").is_default());
         assert!(!ProfileId::new("Bad_Id").is_valid());
         assert!(!ProfileId::new("..").is_valid());
+    }
+
+    #[test]
+    fn ids_that_name_folders_are_plain() {
+        let longest = "a".repeat(32);
+        for good in ["g1", "default", "spike-a", "0", "ab12cd34", longest.as_str()] {
+            assert!(ProfileId::new(good).is_valid() && GitProfileId::new(good).is_valid(), "{good:?}");
+        }
+        let too_long = "a".repeat(33);
+        for bad in ["", "-a", "..", "a/b", r"a\b", "A", "a b", "a.b", "c:", "\u{e4}", too_long.as_str()] {
+            assert!(!ProfileId::new(bad).is_valid() && !GitProfileId::new(bad).is_valid(), "{bad:?}");
+        }
     }
 }

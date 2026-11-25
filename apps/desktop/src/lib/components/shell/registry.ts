@@ -14,6 +14,7 @@ import type { LiveSession } from '$lib/stores/sessions.svelte';
 import type { IconComponent } from '$lib/components/ui';
 import {
   Book,
+  EyeOff,
   File,
   Git,
   GitCompare,
@@ -146,7 +147,10 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
   },
   browser: {
     view: BrowserTab,
-    icon: (tab) => (tab.target ? File : Globe),
+    icon: (tab) => {
+      if (tab.target) return File;
+      return browser.page(tab.id)?.identity.kind === 'private' ? EyeOff : Globe;
+    },
     panels: hasPanels('browser'),
     keep: 'never',
     mark: (tab) => {

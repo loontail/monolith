@@ -217,7 +217,7 @@ impl ApprovalBook {
         self.approvals.retain(|a| a.lifetime.chat() != Some(chat));
     }
 
-    /// An identity's data was cleared or the identity deleted: its approvals end.
+    /// An identity's data was cleared, or its profile is gone: its approvals end.
     pub fn identity_cleared(&mut self, identity: &Identity) {
         self.approvals.retain(|a| &a.identity != identity);
     }
@@ -282,7 +282,7 @@ impl ApprovalBook {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
     use crate::policy::ManagedBrowser;
@@ -294,7 +294,7 @@ mod tests {
     }
 
     fn work() -> Identity {
-        Identity::Account(ProfileId::new("work1234"))
+        Identity::Git(GitProfileId::new("work1234"))
     }
 
     fn click() -> BrowserClick {
@@ -374,7 +374,7 @@ mod tests {
         }
         let other_chat = Ask { chat: SessionId::new("c2"), ..Ask::default() };
         assert!(needs(&other_chat.access(&book, &policy, "https://example.com/", Scope::Read)));
-        for identity in [Identity::Clean, Identity::Account(ProfileId::new("home1234"))] {
+        for identity in [Identity::Private, Identity::Git(GitProfileId::new("home1234"))] {
             let other = Ask { identity, ..Ask::default() };
             assert!(needs(&other.access(&book, &policy, "https://example.com/", Scope::Read)));
         }

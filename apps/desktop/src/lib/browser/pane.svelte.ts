@@ -4,7 +4,8 @@
 // - the pane is put exactly at its slot, and gone the moment the slot is;
 // - while a dialog, menu or popover is over the slot, the pane is frozen: a picture stands in
 //   and the engine's window is hidden until the overlay closes (about 70 ms, S8 5.10);
-// - what stays for longer (notices) takes its part of the slot instead. Tooltips of the pane's own bar open upwards.
+// - what stays for longer (notices) takes its part of the slot instead. Tooltips of the pane's own
+//   bar open upwards.
 //
 // Calls are made one at a time and only the last wanted place is sent.
 

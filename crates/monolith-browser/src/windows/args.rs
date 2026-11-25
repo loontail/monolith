@@ -45,18 +45,18 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
 
     #[test]
     fn the_arguments_are_fixed_and_carry_no_debugging_switch() {
         let policy = UrlPolicy { app_ports: BTreeSet::from([50123]), ..UrlPolicy::default() };
-        let account = Identity::Account(ProfileId::new("ab12cd34"));
+        let profile = Identity::Git(GitProfileId::new("ab12cd34"));
         let web = ["cdn.example".to_string()];
-        for identity in [&account, &Identity::Clean, &Identity::LocalPages, &Identity::LocalWeb(2)] {
+        for identity in [&profile, &Identity::Private, &Identity::LocalPages, &Identity::LocalWeb(2)] {
             for (smart_screen, runtime_services) in [(false, true), (true, true), (false, false)] {
-                let choices = EngineChoices { smart_screen, runtime_services, do_not_track: true };
+                let choices = EngineChoices { smart_screen, runtime_services };
                 let args = browser_arguments(&policy, identity, choices, &web);
                 let local = identity.is_local();
                 assert_eq!(foreign_switch(&args), None);
@@ -65,12 +65,12 @@ mod tests {
                 assert_eq!(args.contains("MAP cdn.example:443"), *identity == Identity::LocalWeb(2));
                 assert_eq!(args.matches("--host-resolver-rules=").count(), 1);
                 assert_eq!(args.matches('"').count(), 2, "one quoted value");
-                assert!(!args.contains("ab12cd34"), "no account id on a command line");
+                assert!(!args.contains("ab12cd34"), "no profile id on a command line");
             }
         }
         let of = |identity: &Identity| browser_arguments(&policy, identity, EngineChoices::default(), &web);
-        assert!(of(&account).contains("MAP *:50123 ~NOTFOUND"));
-        assert!(!of(&account).contains("--disable-component-update"), "on by default (the lead's default)");
+        assert!(of(&profile).contains("MAP *:50123 ~NOTFOUND"));
+        assert!(!of(&profile).contains("--disable-component-update"), "on by default (the lead's default)");
         assert!(of(&Identity::LocalPages).starts_with("--host-resolver-rules=\"MAP * ~NOTFOUND\""));
     }
 
@@ -83,6 +83,6 @@ mod tests {
         ] {
             assert!(foreign_switch(line).is_some(), "{line}");
         }
-        assert_eq!(foreign_switch(r#"x --user-data-dir="C:\b\acct-ab12cd34" --lang=en-US"#), None);
+        assert_eq!(foreign_switch(r#"x --user-data-dir="C:\b\git-ab12cd34" --lang=en-US"#), None);
     }
 }
