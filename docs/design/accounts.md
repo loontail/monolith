@@ -1,11 +1,11 @@
 # Accounts: linking, limits, the chip and the menus
 
-Date: 2026-11-25. Status: AS-2 of the redesign (`docs/design/redesign/accounts-settings.md` 2.5, 2.6, 2.10, 2.13, 2.14, 6.3-6.5). "Continue in" (AS-3) adds its part later.
+Date: 2026-11-25. Status: AS-2 and AS-3 of the redesign (`docs/design/redesign/accounts-settings.md` 2.5, 2.6, 2.10-2.14, 6.3-6.7; [ADR 0033](../adr/0033-a-chat-continues-in-another-account-in-place.md)).
 
-Contract of this area: events, IPC commands, settings keys, dev mocks (`apps/desktop/src/lib/dev/mocks/accounts.ts`, `usage.ts`) and the fake-claude knobs. The spec wins where this file is shorter.
+Contract of this area: events, IPC commands, settings keys, dev mocks (`apps/desktop/src/lib/dev/mocks/accounts.ts`, `usage.ts`, `continue.ts`) and the fake-claude knobs. The spec wins where this file is shorter.
 
 Rules (hard constraint 5, accounts-settings.md 5.6):
-- A chat has one account for its whole life.
+- A chat has one account at a time. Only the user's "Continue in" in the chat's account menu changes it.
 - Nothing chooses, sorts or highlights an account by usage, limits, errors or free slots. Limit, error, refusal, toast and Inbox UI never name another account or offer an account action (c5 tests R1-R5, `apps/desktop/src/lib/accounts/c5.test.ts`).
 - An account shows as letter, colour and label together, never colour alone.
 
@@ -52,11 +52,33 @@ The UI's state of an account's limits (`$lib/accounts/limits.ts` `limitState`): 
 
 Only a removed account is skipped. Signed out, at a limit or busy, an account stays chosen; usage, limits, errors and running chats are no input (R5).
 
+## Continue in another account (`sessions/continue_in.rs`, `handoff.rs`; adapter `stage.rs`)
+
+| Command | Arguments → result | Notes |
+|---|---|---|
+| `session_continue_preview` | `(sessionId, target) → ContinuePreview { allowed, block, kind: fork \| fresh \| summary, warnings, model, token }` | A read: the dialog's lines (`resent`, `toPersonal`, `intoOrganization`, `otherOrganization`, `modelDropped`, `sameSignIn`) or why not. |
+| `session_continue` | `(sessionId, target, token) → { profileId, seq, modelDropped }` | The dialog's Continue. Copies the conversation into the target's folder and moves the row in place; launches nothing. A pending move goes back first; back into its source is the undo alone. |
+| `session_continue_undo` | `(sessionId) → seq` | While no message followed, or for a move the CLI refused. |
+| `account_continue_set` | `(profileId, targetId, on) → ProfileId[]` | "Chats may continue in" of an organization's account (`notOrganization` otherwise). `ProfileView.continueTo` lists the targets on. |
+| `session_handoff_draft` | `(sessionId, target) → { text, working }` | "Goal: … Done: … Next: …" from the stored events; `session_start(…, handoffFrom)` starts it. |
+
+Refusals (6.6.6): `sourceBusy`, `backgroundWork`, `conversationOpen`, `noTranscript`, `ambiguousTranscript`, `notSignedIn`, `identityChanged`, `signInRunning`, `programMissing`, `policyVersionBlocked`, `continueNotAllowed`, `continueStale`, `stageFailed`, `cannotUndo`, `providerMismatch`, `profileRemoved`.
+
+Events: `accountMoved { from, to, modelDropped, fresh }` (the divider with Undo), `accountMoveUndone { of, to, refused }`, `handedOff { to: { sessionId, name } }` on the source, and `turnFailed { subtype: "continueFailed", account }` when the CLI kept the source's id; that move is taken back at once and the line offers "New chat with a summary".
+
+| Key | Value |
+|---|---|
+| `accounts.continueTo` | `{ "<organization account>": ["<target>", …] }`, all off at first; an unknown plan counts as personal for the gate (A6). |
+| `move.pending.<sessionId>` | The crash record of a move under way: accounts, source, what was copied, the options and the Bypass opt-in before it, the pictures moved. |
+| `move.staged.<sessionId>` | Copies a move left in an account's folder; they go with the chat (or once `STAGED_COPY_SELF_CONTAINED` is true, after S4). |
+
+Mocks (`mocks/continue.ts`): `cont-off`, `cont-busy`, `cont-notranscript`, `cont-stale`, `cont-failed`, `cont-signedout`, `handoff-failed`, `moved-pending`. Scenes (`scripts/ui/accounts.mjs`): `ref:cont`, the `cont-*`, `handoff*` and `moved-pending` states, and `accounts-continue-in`, in both themes.
+
 ## UI
 
 - **Settings › AI accounts** (`components/settings/accounts/AccountsPage.svelte`): master list in link order with "Link account"; detail with name (rename), plan, ⋯ menu (Rename, Sign out, Remove), Program card when the CLI is missing or old, Sign-in card, Limits card (bars, "Resets …", "Last seen …", Check), Organization rules (policy).
 - **Link dialog** (`LinkAccountDialog.svelte`): provider tile, Name, Sign in; then browser, console, checking, not finished, wrong kind, refused and failed states, each with its own action.
-- **Chat chip** (`AccountChip.svelte`, chat header): the chat's account; a note only for low, signed out or removed (a reached limit is said by the chat's own line, 2.13). Its menu lists the current account only.
+- **Chat chip** (`AccountChip.svelte`, chat header): the chat's account; a note only for low, signed out or removed (a reached limit is said by the chat's own line, 2.13). Its menu lists the current account, then the "Continue in" group: every other live account of the provider in link order, a row the gate keeps off dimmed with "Off for <account> chats" (it opens the switch). The Continue dialog (`ContinueDialog.svelte`, 520 wide) and "New chat with a summary" (`HandOffDialog.svelte`) follow from it; the divider of a move carries Undo.
 - **Draft chip** (`DraftAccountChip.svelte`, composer of New chat): the resolved account with "9% left", "Limit until 21:00" or "Signed out"; the menu lists every live account in link order, then "Link an AI account". A signed-out choice turns Send into "Sign in".
 - **Dialogs** (`AccountDialogs.svelte`): Sign out, Remove, signing in again over running chats, and over the login the terminal shares.
 
@@ -74,5 +96,5 @@ Scenes: `scripts/ui/accounts.mjs` (`ref:sai`, `ref:slink`, `ref:acc` and the `ac
 ## Deviations
 
 - Only the Claude tile is drawn in the link dialog (Codex is postponed).
-- The "Continue in" group of the chat menu is AS-3's.
+- Continue in another account ships before the real-CLI run S4 (plan R11): every move is checked at its first launch, mechanism A (the path form) is not built, and copies stay until the chat goes (`STAGED_COPY_SELF_CONTAINED` is `false`).
 - There is no migration of earlier account data: kinds, folder rules, project defaults and the default for new chats are gone, and so is adopting the terminal's login.
