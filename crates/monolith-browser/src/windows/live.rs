@@ -1135,7 +1135,8 @@ fn a_clear_has_the_folder_alone() {
         tab
     };
     let sign_in = |tab: TabId| {
-        let script = "(document.cookie = 'c=CLEAR-COOKIE-4711; path=/; max-age=86400',             localStorage.setItem('k', 'CLEAR-STORAGE-4711'), 1)";
+        let script = "(document.cookie = 'c=CLEAR-COOKIE-4711; path=/; max-age=86400', \
+             localStorage.setItem('k', 'CLEAR-STORAGE-4711'), 1)";
         live.eval(tab, script);
     };
     let known = |tab: TabId| live.eval(tab, "document.cookie + '|' + localStorage.getItem('k')");
