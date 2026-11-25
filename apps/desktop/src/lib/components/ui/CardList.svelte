@@ -3,7 +3,7 @@
 
   const look = tv({
     slots: {
-      root: 'grid min-w-0 content-start',
+      root: 'grid min-w-0 grid-cols-[minmax(0,1fr)] content-start',
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
@@ -29,6 +29,7 @@
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
+  import { fullText } from './text';
   import type { CardListProps } from './types';
 
   let {
@@ -71,11 +72,11 @@
           onclick={turn}
         >
           <Chevron size={13} class="-ml-0.5 shrink-0" />
-          <span {id} class={s.name()}>{label}</span>
+          <span {id} class={s.name()} use:fullText>{label}</span>
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>
       {:else}
-        <span {id} class={s.name()}>{label}</span>
+        <span {id} class={s.name()} use:fullText>{label}</span>
         {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
       {/if}
       {#if busy}<Spinner />{/if}

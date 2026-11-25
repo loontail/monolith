@@ -2,7 +2,7 @@
   // A window over the app (Settings): its menu at the left, its pages at the right. It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone.
-  import { Dialog } from 'bits-ui';
+  import { Dialog, mergeProps } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { overlay } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
@@ -56,8 +56,7 @@
       >
         {#snippet child({ props })}
           <div
-            {...props}
-            {...rest}
+            {...mergeProps(props, rest)}
             aria-label={label}
             class={cn(
               'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line-strong surface-ground text-base text-fg shadow-window outline-none',

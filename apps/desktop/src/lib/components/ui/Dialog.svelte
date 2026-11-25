@@ -4,7 +4,7 @@
   // buttons are the caller's; with `settleMs` the action takes a single click of the user, and only
   // once the dialog was on screen that long (`gate.armed`, `gate.takes(event)`). Where the question
   // changes while it is open, the caller keys it.
-  import { Dialog } from 'bits-ui';
+  import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
   import { overlay } from '$lib/overlays.svelte';
@@ -34,7 +34,7 @@
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-xl border border-line-strong surface-card text-base text-fg outline-none',
+      'flex max-w-full flex-col rounded-xl border border-line-strong surface-card text-base wrap-anywhere text-fg outline-none',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
     ],
@@ -123,8 +123,7 @@
       >
         {#snippet child({ props })}
           <div
-            {...props}
-            {...rest}
+            {...mergeProps(props, rest)}
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
             class={cn(panel({ size, placement }), className)}

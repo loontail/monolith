@@ -31,7 +31,7 @@
     {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
   </span>
   {#if value !== undefined}
-    <span class="shrink-0 whitespace-nowrap text-muted tabular-nums">{value}</span>
+    <span class="max-w-[50%] shrink-0 truncate text-muted tabular-nums" use:fullText>{value}</span>
   {/if}
   {#if hasKids}
     <span

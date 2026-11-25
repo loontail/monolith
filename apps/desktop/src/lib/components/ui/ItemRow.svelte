@@ -5,7 +5,7 @@
     slots: {
       root: 'relative flex min-w-0 items-center',
       text: 'grid min-w-0 flex-1',
-      value: 'shrink-0 text-right whitespace-nowrap text-muted tabular-nums',
+      value: 'max-w-[50%] shrink-0 truncate text-right text-muted tabular-nums',
     },
     variants: {
       size: {
@@ -91,11 +91,17 @@
     {#if typeof detail === 'string'}
       <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
-      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])}>{@render detail()}</span>
+      <span class={cn('truncate text-row leading-[1.45]', toneText[detailTone])} use:fullText>
+        {@render detail()}
+      </span>
     {/if}
   </span>
-  {#if value !== undefined}<span class={s.value()}>{value}</span>{/if}
-  {#if status}<span class={cn('shrink-0 text-label', toneText[status.tone])}>{status.text}</span>{/if}
+  {#if value !== undefined}<span class={s.value()} use:fullText>{value}</span>{/if}
+  {#if status}
+    <span class={cn('max-w-[50%] shrink-0 truncate text-label', toneText[status.tone])} use:fullText>
+      {status.text}
+    </span>
+  {/if}
   {@render trailing?.()}
   {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   {#if hasKids}

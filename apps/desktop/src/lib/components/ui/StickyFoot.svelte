@@ -9,7 +9,10 @@
 
 <div
   data-foot
-  class={cn('sticky bottom-0 z-sticky mt-auto grid shrink-0 gap-2.5 surface-own pb-3.5', className)}
+  class={cn(
+    'sticky bottom-0 z-sticky mt-auto grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2.5 surface-own pb-3.5',
+    className,
+  )}
   {...rest}
 >
   {@render children()}
