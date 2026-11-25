@@ -108,7 +108,7 @@ const transport = {
 | `lsp_cancel_install(language)` | no, click | nothing stays in `.partial` |
 | `lsp_remove(language)` | no, click | stops its servers, removes every version and the switch; Node.js when no other server needs it |
 
-Progress: `{ phase: downloading | verifying | installing | done, received, total }`. A row is the switch where a server is there ("Found: rust-analyzer from rustup", "2026-11-23 is available" with Update, "Stopped after 2 crashes" with Try again, the size with Remove when off); else Install, which opens "Install basedpyright for Python" with what comes, or "Needs Go 1.27 or newer" with How to install (go.dev behind the link dialog). The rows keep their order while the page is open.
+Progress: `{ phase: downloading | verifying | installing | done, received, total }`. A row is the switch where a server is there ("Found: rust-analyzer from rustup", "2026-11-23 is available" with Update, "Stopped after 2 crashes" with Try again, the size with Remove when off, before an Update; an update keeps the switch); else Install, which opens "Install basedpyright for Python" with what comes, or "Needs Go 1.27 or newer" with How to install (go.dev behind the link dialog). The rows keep their order while the page is open.
 
 ## 6. Store and verification
 
