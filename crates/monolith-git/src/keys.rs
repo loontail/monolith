@@ -160,7 +160,7 @@ impl ActAs {
 }
 
 /// What Git Credential Manager has to be told of a host it does not know by its name.
-fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
+pub(crate) fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
     let is = |host: &str| name == host || name.ends_with(&format!(".{host}"));
     match kind {
         HostKind::Github => (!(is("github.com") || name.starts_with("github."))).then_some("github"),
