@@ -1,6 +1,6 @@
 # GT-1b Git local operations, Undo and Redo, programs
 
-Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 landed, to 664ff14) and `task/gp-1` merged; BP-1 and GP-1 ids, tables and events kept side by side (migrations 0006 and 0007). Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
+Branch `task/gt-1b`, with `main` (gt-1a, SH-1, DS-3, BP-1 landed, to 664ff14) and `task/gp-1` (to 183c6b3) merged; BP-1 and GP-1 ids, tables and events kept side by side (migrations 0006 and 0007). Spec: [git.md](../design/redesign/git.md) 6.4 (local rows), 6.6-6.11, 6.14-6.19, GT-1 step 2. Decisions: [ADR 0028](../adr/0028-git-operations-network-and-programs.md), amended.
 
 ## What is built
 
