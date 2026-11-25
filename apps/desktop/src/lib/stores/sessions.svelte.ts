@@ -946,6 +946,22 @@ export class SessionsStore {
     return true;
   }
 
+  /** The folder's items could not be read: read them again ("Try again"). */
+  retryTrust(): void {
+    const prompt = this.trust;
+    if (!prompt || prompt.busy) return;
+    this.trust = { ...prompt, busy: true, error: null };
+    void call(() => this.#trustStatus(prompt.projectId, prompt.sessionId, prompt.worktreeId)).then(
+      (result) => {
+        if (this.trust?.projectId !== prompt.projectId) return;
+        this.trust =
+          result.status === 'ok'
+            ? { ...this.trust, status: result.data, busy: false }
+            : { ...this.trust, error: result.error, busy: false };
+      },
+    );
+  }
+
   /** Cancel: nothing starts; the draft stays where it was. */
   cancelTrust(): void {
     this.#afterTrust = null;

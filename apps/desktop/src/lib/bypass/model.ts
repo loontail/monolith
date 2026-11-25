@@ -93,25 +93,16 @@ export function isBypassChat(
 }
 
 /**
- * What the opt-in dialog says, in this order (W3-03, W3-03b): anything in this folder may
- * change or go without asking, no prompts (protected paths, the runtime plugin and
- * `--settings` included), not a container or VM, no Bash sandbox on native Windows, plan
- * mode stops blocking edits, what still asks, the scope; then the restart sentence (L21).
- * A chat outside a worktree also reads the one-line worktree recommendation
- * (`DIALOG_WORKTREE`).
+ * What the opt-in dialog says (docs/design/redesign/chat.md 2.16), four short lines: commands run and
+ * files change without asking, the user's own ask rules still ask, this chat only, and the chat
+ * restarts with the next message.
  */
 export const DIALOG_POINTS: readonly MessageKey[] = [
-  'bypass.dialog.anything',
-  'bypass.dialog.noPrompts',
-  'bypass.dialog.notSandbox',
-  'bypass.dialog.noBashSandbox',
-  'bypass.dialog.plan',
-  'bypass.dialog.remain',
+  'bypass.dialog.runs',
+  'bypass.dialog.asks',
   'bypass.dialog.scope',
+  'bypass.dialog.restart',
 ];
-export const DIALOG_RESTART: MessageKey = 'bypass.dialog.restart';
-/** The recommendation for a chat outside a worktree: a worktree works on a copy. */
-export const DIALOG_WORKTREE: MessageKey = 'bypass.dialog.worktree';
 
 /**
  * Plan mode's hint. With the opt-in on, the CLI runs with bypass available, and then plan
