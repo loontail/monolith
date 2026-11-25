@@ -367,13 +367,18 @@ const WITH_CTRL: Readonly<Record<string, PaneKey>> = {
   KeyT: 'newTab',
   KeyR: 'reload',
   KeyF: 'find',
-  Equal: 'zoomIn',
   NumpadAdd: 'zoomIn',
-  Minus: 'zoomOut',
   NumpadSubtract: 'zoomOut',
   Digit0: 'zoomReset',
   Numpad0: 'zoomReset',
 };
+
+/**
+ * The sign a key types, wherever the layout has it, as the engine's keys go by it too: plus and
+ * minus are keys of their own on some keyboards and shifted ones on others. Never a letter's or a
+ * digit's key, which stays the app's (Ctrl+1 on a layout that types a plus there).
+ */
+const signOf = (e: PaneKeyEvent): string | undefined => (/^(?:Key|Digit)/u.test(e.code) ? undefined : e.key);
 
 export function paneKey(e: PaneKeyEvent): PaneKey | null {
   if (e.metaKey) return null;
@@ -383,8 +388,9 @@ export function paneKey(e: PaneKeyEvent): PaneKey | null {
     return e.code === 'ArrowRight' ? 'forward' : null;
   }
   if (e.ctrlKey) {
-    // A plus is a key of its own on some keyboards, and a shifted one on others.
-    if (e.key === '+' || (e.shiftKey && e.code === 'Equal')) return 'zoomIn';
+    const sign = signOf(e);
+    if (sign === '+' || sign === '=') return 'zoomIn';
+    if (sign === '-') return e.shiftKey ? null : 'zoomOut';
     return e.shiftKey ? null : (WITH_CTRL[e.code] ?? null);
   }
   if (e.code === 'F3') return e.shiftKey ? 'findPrevious' : 'findNext';
@@ -397,6 +403,9 @@ export function paneKey(e: PaneKeyEvent): PaneKey | null {
 export function staysInPage(key: PaneKey | null): boolean {
   return key !== null && !['address', 'newTab', 'find'].includes(key);
 }
+
+/** The longest text a page is searched for (the engine's `MAX_FIND`). */
+export const MAX_FIND = 256;
 
 /** The sizes a page is shown in, in percent, one step apart. */
 export const ZOOM_STEPS = [

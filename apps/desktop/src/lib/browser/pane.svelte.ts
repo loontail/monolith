@@ -94,7 +94,7 @@ export class PaneController {
   #tab: number | null = null;
   /** The pane hides although it has a tab: the pane's own view is shown instead. */
   #hold = false;
-  /** Something of its page has arrived: before, the engine shows nothing, and nothing covers it. */
+  /** Something of its page has arrived: before, the engine shows nothing, and there is no picture. */
   #ready = true;
   #sent: Place = HIDDEN;
   #wanted: Place = HIDDEN;
@@ -186,7 +186,14 @@ export class PaneController {
       .map((o) => ({ overlay: o, rect: rectOf(o.el) }))
       .filter(({ rect }) => rect.width > 0 && rect.height > 0 && touches(box, rect));
     const still = over.some(({ overlay: o }) => dims(o) || (!cutouts && o.kind !== 'notice'));
-    if (still && this.#ready) {
+    if (still && !this.#ready) {
+      // Nothing of the page is there to picture, but the engine shows the tab on screen by itself the
+      // moment something arrives: it must not be that tab then. Its picture comes when it arrives.
+      if (this.covered) this.#unfreeze();
+      this.#place({ ...HIDDEN, shown: tab });
+      return;
+    }
+    if (still) {
       if (!this.covered) void this.#freeze(tab, box);
       return;
     }

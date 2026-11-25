@@ -136,6 +136,37 @@ describe('the pane over a live page', () => {
     expect(pane.frozen).toContain('data:image');
   });
 
+  it('is not the tab on screen while a dialog is over a page that has not arrived', async () => {
+    pane.attach(slot, 7, false, false);
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    await click('#open-dialog');
+    // The engine would show the page over the dialog the moment it arrives.
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    expect([captures, pane.covered]).toEqual([0, false]);
+    // It arrives while the dialog is still there: its picture, and still hidden.
+    pane.attach(slot, 7, false, true);
+    await settle();
+    expect([captures, pane.covered]).toEqual([1, true]);
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    await press('Escape');
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+  });
+
+  it('hides for the pane’s own view, and at once when its slot goes', async () => {
+    pane.attach(slot, 7, true);
+    await settle();
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    pane.attach(slot, 7);
+    await settle();
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [] });
+    pane.detach(slot);
+    await settle();
+    expect(last()).toEqual({ rect: null, active: null, holes: [] });
+    expect(document.documentElement.hasAttribute('data-pane-live')).toBe(false);
+  });
+
   it('gives a notice a hole and knows no tooltip', async () => {
     const notice = floating('notice');
     const tooltip = floating('tooltip');

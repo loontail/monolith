@@ -49,8 +49,29 @@ Before that merge:
 4. `browser_local_servers(project?)` takes the project in view: it is first within the cap of eight. Command lines count by word, by an option's value and by `file:///` address, without `..`.
 5. `TabInfo.document` and Ctrl+Shift+`=` (a shifted plus) are additions. `process_facts` and `process_started` are `Result`s (portability rule).
 6. `window_hidden` (AI-4), `browser_set_chords` (SH-1) and SmartScreen at run time (BR-1) were there.
+7. `EngineEvent::Find` names its `text` (spec 6.3 has `{tab, active, count}`): without it a late answer for the text before could not be told from one for the text in the strip. `Find.count` is `null` until then.
+8. `listeners_are_found` (6.6) checks the table with a plain child; the job's part is `a_server_of_a_shell_is_its_projects` in the desktop, where the attribution is.
+
+## After review
+
+Six findings of the reviewers, all confirmed and fixed:
+
+| Finding | Fix | Test |
+|---|---|---|
+| The Find strip said "No results" and turned its arrows off after every key, and showed a late count of the text before | `find` events name their text; nothing is said of a search before it has begun; the count is unknown (nothing shown, arrows on) until the engine answers for the text in the strip; at most 256 characters typed | `find_counts_and_moves` (texts named, quick typing says nothing of an earlier text), store and `find.dom` tests |
+| Ctrl and the minus key did nothing on a German keyboard in the app's UI, Ctrl and the key in the place of `=` zoomed in | plus, equals and minus by the sign typed, never on a digit's or a letter's key | `keys in a page` (German minus, the keys in the place of `=` and `-`, a digit that types a sign stays the app's) |
+| A NaN or infinite hole (`null` in JSON) failed the whole `browser_place` | such a measure is NaN: the hole is left out, a rectangle with one hides the pane | `a_measure_that_is_no_number_leaves_out_only_its_own` |
+| Before its page arrived the pane was placed under a dialog or menu, and the engine showed the page over it when it came | hidden then too, without a picture; a picture once it arrives | `pane.dom.test.ts` (new; it fails on the old controller) |
+| `own_listeners_are_listed` bound `0.0.0.0` and `[::]`: a firewall prompt on the desktop and a rule left behind | loopback only | the same test |
+| No test went the whole way of a terminal's server; no test of the local page's menu | `a_server_of_a_shell_is_its_projects` (real shell, job, `of_shells`, `attribute`); the context-menu test right-clicks two links of a local page | both |
+
+Then `main` at bfe83dc (DS-3) was merged: its `pane.dom.test.ts` (the pane under the registry's layers) and this one's are one file now, a `describe` each; the tests of the not-arrived page use the registry's `data-overlay` marks.
+
+Checked after the fixes and the merge: `scripts\check.ps1 -Fast` all PASS; `cargo test -p monolith-browser` 115: live tests that wait for tabs and processes (`identities_are_apart_and_wiped_at_exit`, `the_browser_ends_with_a_crashed_app`, `a_kept_profile_is_signed_in_after_a_restart`, `tabs_navigate_hide_and_stop`) failed now and then under the shared machine's load, `tabs_navigate_hide_and_stop` also on the engine as it was before the review, and all passed alone; `-p monolith-desktop` 438; `pnpm -C apps/desktop test` 1988 (one viewer test timed out under load and passed alone); scenes `browser-find` and `browser-zoom` looked at.
 
 ## Not verified
 
 - Ctrl chords and the context menu by hand, spelling suggestions in it, pinch zoom, several monitors, a runtime older than 139.
-- `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry, which DS-3 builds and which is not on `main` yet (41dbeb4). The engine, `browser_place` and the port take them.
+- The chats' part of the local servers end to end (`ChatSession::process_ids` with a CLI that starts a server): the fake CLI starts no server.
+- The firewall rules the old listener test left on this machine (for `monolith_browser-e4ce03595eaba57f.exe` of slots s7 and s10) are still there; removing them is the user's.
+- `cutouts` in the pane: `PaneController` sends no holes until BR-3 moves it to the overlay registry (DS-3, on `main` since bfe83dc). The engine, `browser_place` and the port take them.

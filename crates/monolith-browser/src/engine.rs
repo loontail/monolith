@@ -518,9 +518,11 @@ pub enum EngineEvent {
         tab: TabId,
     },
     /// What a search in the page found: `count` matches, the `active` one marked (1 is the first;
-    /// 0: none).
+    /// 0: none). `text` is what the host asked for, as it asked (empty: nothing is looked for), so
+    /// that what is said of an earlier text is told apart.
     Find {
         tab: TabId,
+        text: String,
         active: u32,
         count: u32,
     },
@@ -778,10 +780,10 @@ mod tests {
         assert_eq!((v["tab"]["zoom"].as_u64(), v["tab"]["ready"].as_bool()), (Some(110), Some(true)));
         assert_eq!((v["kind"].as_str(), v["tab"]["canGoBack"].as_bool()), (Some("tab"), Some(false)));
         assert_eq!(v["tab"]["error"], "certificate");
-        let found = EngineEvent::Find { tab: TabId(4), active: 3, count: 12 };
+        let found = EngineEvent::Find { tab: TabId(4), text: "needle".into(), active: 3, count: 12 };
         assert_eq!(
             serde_json::to_value(&found).unwrap(),
-            serde_json::json!({ "kind": "find", "tab": 4, "active": 3, "count": 12 })
+            serde_json::json!({ "kind": "find", "tab": 4, "text": "needle", "active": 3, "count": 12 })
         );
         assert_eq!((found.tab(), EngineEvent::Blurred { tab: TabId(5) }.tab()), (TabId(4), TabId(5)));
         let asked = serde_json::json!({ "kind": "start", "text": "x" });

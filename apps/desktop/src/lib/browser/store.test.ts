@@ -1762,24 +1762,51 @@ describe('find in page', () => {
       vi.advanceTimersByTime(FIND_AFTER - 1);
     }
     expect(e.calls).toEqual([]);
+    // Nothing is known of it yet, not even that there is nothing.
+    expect(page.find).toEqual({ text: 'nee', active: 0, count: null });
     vi.advanceTimersByTime(1);
     expect(e.calls).toEqual(['find 1 start nee']);
-    e.emit({ kind: 'find', tab: 1, active: 1, count: 12 });
+    e.emit({ kind: 'find', tab: 1, text: 'nee', active: 1, count: 12 });
     expect(page.find).toEqual({ text: 'nee', active: 1, count: 12 });
     store.findStep(id, 1);
     store.findStep(id, -1);
     expect(e.calls.slice(1)).toEqual(['find 1 next', 'find 1 previous']);
     // Enter before the moment is over: at once, and once.
     store.find(id, 'need');
-    expect(page.find).toEqual({ text: 'need', active: 0, count: 0 });
+    expect(page.find).toEqual({ text: 'need', active: 0, count: null });
     store.findStep(id, 1);
     vi.advanceTimersByTime(FIND_AFTER * 2);
     expect(e.calls.slice(3)).toEqual(['find 1 start need']);
-    // Nothing typed: nothing is marked.
+    // Nothing typed: nothing is marked, and nothing is to be found.
     store.find(id, '');
+    expect(page.find).toEqual({ text: '', active: 0, count: 0 });
     vi.advanceTimersByTime(FIND_AFTER);
     store.findStep(id, 1);
     expect(e.calls.slice(4)).toEqual(['find 1 stop']);
+  });
+
+  it('takes what is found only for the text it was looked for', async () => {
+    const { store, e, id, page } = await opened();
+    store.openFind(id);
+    store.find(id, 'need');
+    vi.advanceTimersByTime(FIND_AFTER);
+    store.find(id, 'needl');
+    // Late, and of the text before: the next one is not known yet.
+    e.emit({ kind: 'find', tab: 1, text: 'need', active: 1, count: 14 });
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    vi.advanceTimersByTime(FIND_AFTER);
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 1, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // An ended search names no text.
+    e.emit({ kind: 'find', tab: 1, text: '', active: 0, count: 0 });
+    expect(page.find).toEqual({ text: 'needl', active: 1, count: 12 });
+    // Opened again, it waits for the engine too.
+    store.closeFind(id);
+    store.openFind(id);
+    expect(page.find).toEqual({ text: 'needl', active: 0, count: null });
+    e.emit({ kind: 'find', tab: 1, text: 'needl', active: 3, count: 12 });
+    expect(page.find).toEqual({ text: 'needl', active: 3, count: 12 });
+    expect(e.calls).toEqual(['find 1 start need', 'find 1 start needl', 'find 1 stop', 'find 1 start needl']);
   });
 
   it('opens with what was looked for last, and closes without a trace', async () => {
@@ -1791,7 +1818,7 @@ describe('find in page', () => {
     vi.advanceTimersByTime(FIND_AFTER * 2);
     expect([page.find, e.calls]).toEqual([null, ['find 1 stop']]);
     // What comes late is of no strip.
-    e.emit({ kind: 'find', tab: 1, active: 1, count: 3 });
+    e.emit({ kind: 'find', tab: 1, text: 'needle', active: 1, count: 3 });
     expect(page.find).toBeNull();
     store.closeFind(id);
     store.openFind(id);

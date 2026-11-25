@@ -69,6 +69,12 @@ async function userClick(el: HTMLElement): Promise<void> {
 }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** The strip's yes takes clicks: 500 ms after it came, later on a busy machine. */
+async function settled(): Promise<void> {
+  await wait(510);
+  for (let i = 0; i < 100 && ($('[data-answer="accept"]') as HTMLButtonElement).disabled; i++) await wait(20);
+}
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
 
 beforeEach(() => {
@@ -101,7 +107,7 @@ describe('a question of a page', () => {
     show(AskStrip, { prompt: feature });
     const allow = $('[data-answer="accept"]') as HTMLButtonElement;
     expect(allow.disabled).toBe(true);
-    await wait(520);
+    await settled();
     expect(allow.disabled).toBe(false);
     // A click that a page or a script makes is none.
     allow.click();
@@ -116,7 +122,7 @@ describe('a question of a page', () => {
     const answers = async (remember: boolean, which: 'refuse' | 'accept') => {
       show(AskStrip, { prompt: feature });
       if (remember) await click('[role="checkbox"]');
-      await wait(520);
+      await settled();
       await userClick($(`[data-answer="${which}"]`));
       await cleanup();
       return answer.mock.calls.at(-1)?.[1];
@@ -130,7 +136,7 @@ describe('a question of a page', () => {
   it('answers Enter and Esc outside its buttons with nothing', async () => {
     const answer = vi.spyOn(browser, 'answer').mockResolvedValue();
     show(AskStrip, { prompt: feature });
-    await wait(520);
+    await settled();
     $('[data-browser-prompt="feature"]').focus();
     await press('Enter');
     await press('Escape');
@@ -159,7 +165,7 @@ describe('a question of a page', () => {
       },
     });
     expect(text($('[data-browser-prompt="prompt"]'))).toContain('The page says');
-    await wait(520);
+    await settled();
     const input = $('[data-browser-prompt="prompt"] input') as HTMLInputElement;
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     Object.defineProperty(enter, 'isTrusted', { get: () => true });

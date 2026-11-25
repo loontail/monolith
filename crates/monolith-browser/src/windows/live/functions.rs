@@ -19,16 +19,26 @@ use crate::listen::Listener;
 const RECT: PixelRect = PixelRect { x: 100, y: 50, width: 800, height: 600 };
 
 impl Live {
-    /// The last thing that was said of a search after `mark`.
-    fn found(&self, mark: usize, tab: TabId) -> Option<(u32, u32)> {
-        lock(&self.events)[mark..].iter().rev().find_map(|e| match e {
-            EngineEvent::Find { tab: of, active, count } if *of == tab => Some((*active, *count)),
-            _ => None,
-        })
+    /// What was said of a tab's searches after `mark`: the text, and what was found.
+    fn finds(&self, mark: usize, tab: TabId) -> Vec<(String, (u32, u32))> {
+        let events = lock(&self.events)[mark..].to_vec();
+        events
+            .into_iter()
+            .filter_map(|e| match e {
+                EngineEvent::Find { tab: of, text, active, count } if of == tab => Some((text, (active, count))),
+                _ => None,
+            })
+            .collect()
     }
 
-    fn wait_found(&self, mark: usize, tab: TabId, found: (u32, u32)) {
-        self.wait(&format!("{found:?} found"), || (self.found(mark, tab) == Some(found)).then_some(()));
+    /// The last thing that was said of a search after `mark`.
+    fn found(&self, mark: usize, tab: TabId) -> Option<(String, (u32, u32))> {
+        self.finds(mark, tab).pop()
+    }
+
+    fn wait_found(&self, mark: usize, tab: TabId, text: &str, found: (u32, u32)) {
+        let wanted = Some((text.to_string(), found));
+        self.wait(&format!("{found:?} found for {text:?}"), || (self.found(mark, tab) == wanted).then_some(()));
     }
 
     fn look_for(&self, tab: TabId, text: &str) -> usize {
@@ -145,7 +155,7 @@ fn find_counts_and_moves() {
 
     // Without regard to case, inside words too; the first match is marked.
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     for (step, found) in [
         (FindRequest::Next, (2, 12)),
         (FindRequest::Next, (3, 12)),
@@ -157,28 +167,35 @@ fn find_counts_and_moves() {
     ] {
         let mark = live.mark();
         live.engine.find(tab, step).unwrap();
-        live.wait_found(mark, tab, found);
+        live.wait_found(mark, tab, "needle", found);
     }
-    // The same again goes on where it is, and is said again.
+    // The same again goes on where it is, and is said again, as it was asked for.
     live.engine.find(tab, FindRequest::Next).unwrap();
-    let mark = live.look_for(tab, "needle");
-    live.wait("where it is", || live.found(mark, tab).filter(|(a, n)| *n == 12 && *a <= 2));
-    // Another text, one after the other as it is typed.
+    let mark = live.look_for(tab, "need\tle");
+    live.wait("where it is", || {
+        live.found(mark, tab).filter(|(text, (a, n))| text == "need\tle" && *n == 12 && *a <= 2)
+    });
+    // Another text, one after the other as it is typed: what is said of each is of that one.
+    let typed = live.mark();
     for text in ["z", "ze", "zeb"] {
         live.look_for(tab, text);
     }
     let mark = live.look_for(tab, "zebra");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "zebra", (1, 1));
+    let words = HashMap::from([("z", 1), ("ze", 1), ("zeb", 1), ("zebra", 1)]);
+    for (text, (active, count)) in live.finds(typed, tab) {
+        assert!(words[text.as_str()] == count && active <= count, "{text}: {active} of {count}");
+    }
     let mark = live.look_for(tab, "no such word");
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "no such word", (0, 0));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     // No window of the engine's shows, above or in the pane.
     assert_eq!((top_windows(&live), windows_in(&live, tab)), before);
 
     // An empty text ends it.
     let mark = live.look_for(tab, "");
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "", (0, 0));
     let mark = live.mark();
     live.engine.find(tab, FindRequest::Next).unwrap();
     live.engine.find(tab, FindRequest::Stop).unwrap();
@@ -187,17 +204,17 @@ fn find_counts_and_moves() {
 
     // A search ends with its document, and the next one is of the new document.
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 12));
+    live.wait_found(mark, tab, "needle", (1, 12));
     let mark = live.mark();
     live.go(tab, &second);
-    live.wait_found(mark, tab, (0, 0));
+    live.wait_found(mark, tab, "", (0, 0));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "needle", (1, 1));
     // Within a document nothing ends.
     live.eval(tab, "(location.hash = 'x', 1)");
     live.wait("the hash", || live.info(tab).filter(|t| t.url.ends_with("#x")));
     let mark = live.look_for(tab, "needle");
-    live.wait_found(mark, tab, (1, 1));
+    live.wait_found(mark, tab, "needle", (1, 1));
 
     for request in [FindRequest::Start { text: "x".into() }, FindRequest::Next, FindRequest::Stop] {
         assert_eq!(live.engine.find(TabId(999), request), Err(EngineError::NoTab));
@@ -423,7 +440,7 @@ type Shown = Vec<(String, String, i32)>;
 const SEPARATOR: i32 = -1;
 
 /// A page's context menu is the engine's own with what a page may offer, and nothing else; a link
-/// opens in a tab of the same identity.
+/// opens in a tab of the same identity, but not one of a local page.
 #[test]
 fn the_context_menu_is_filtered() {
     need_runtime!();
@@ -453,25 +470,28 @@ fn the_context_menu_is_filtered() {
     // After the engine's own handler: what it left, and then no menu at all. `pick`: what is chosen.
     let shown: Arc<Mutex<Vec<Shown>>> = Arc::default();
     let pick: Arc<Mutex<Option<String>>> = Arc::default();
-    let (seen, picked) = (Arc::clone(&shown), Arc::clone(&pick));
-    live.with_core(tab, move |core| {
-        let h = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
-            let Some(a) = args else { return Ok(()) };
-            let items = shown_items(&a)?;
-            if let Some(wanted) = lock(&picked).take() {
-                let (_, _, command) = items.iter().find(|(_, label, _)| *label == wanted).unwrap().clone();
-                // SAFETY: answers the event on the UI thread.
-                unsafe { a.SetSelectedCommandId(command)? };
-            }
-            lock(&seen).push(items);
-            // SAFETY: as above.
-            unsafe { a.SetHandled(true) }
-        }));
-        let mut token = 0i64;
-        // SAFETY: registers a handler on the UI thread.
-        unsafe { core.cast::<ICoreWebView2_11>().unwrap().add_ContextMenuRequested(&h, &mut token) }.unwrap();
-    });
-    let right_click = |id: &str| -> Shown {
+    let watch = |tab: TabId| {
+        let (seen, picked) = (Arc::clone(&shown), Arc::clone(&pick));
+        live.with_core(tab, move |core| {
+            let h = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(a) = args else { return Ok(()) };
+                let items = shown_items(&a)?;
+                if let Some(wanted) = lock(&picked).take() {
+                    let (_, _, command) = items.iter().find(|(_, label, _)| *label == wanted).unwrap().clone();
+                    // SAFETY: answers the event on the UI thread.
+                    unsafe { a.SetSelectedCommandId(command)? };
+                }
+                lock(&seen).push(items);
+                // SAFETY: as above.
+                unsafe { a.SetHandled(true) }
+            }));
+            let mut token = 0i64;
+            // SAFETY: registers a handler on the UI thread.
+            unsafe { core.cast::<ICoreWebView2_11>().unwrap().add_ContextMenuRequested(&h, &mut token) }.unwrap();
+        });
+    };
+    watch(tab);
+    let right_click = |tab: TabId, id: &str| -> Shown {
         let before = lock(&shown).len();
         let at = live.eval(
             tab,
@@ -502,28 +522,31 @@ fn the_context_menu_is_filtered() {
 
     // The windows of a page that was just placed show a moment later, and a click before that is
     // lost: the first one is made again.
-    let plain = (0..5).map(|_| right_click("svg")).find(|items| !items.is_empty()).unwrap_or_default();
+    let first_click =
+        |tab: TabId, id: &str| (0..5).map(|_| right_click(tab, id)).find(|items| !items.is_empty()).unwrap_or_default();
+    let no_new_tab = |items: &Shown| items.iter().all(|(_, label, _)| label != "Open link in new tab");
+    let plain = first_click(tab, "svg");
     never(&plain);
     assert!(names(&plain).contains(&"reload".to_string()) && names(&plain).contains(&"inspectElement".to_string()));
-    let link = right_click("link");
+    let link = right_click(tab, "link");
     never(&link);
     assert_eq!(link[0].1, "Open link in new tab");
     assert!(names(&link).contains(&"copyLinkLocation".to_string()));
     for closed in ["vendor", "mail"] {
-        let items = right_click(closed);
+        let items = right_click(tab, closed);
         never(&items);
-        assert!(items.iter().all(|(_, label, _)| label != "Open link in new tab"), "{closed}: {items:?}");
+        assert!(no_new_tab(&items), "{closed}: {items:?}");
     }
-    let field = right_click("field");
+    let field = right_click(tab, "field");
     never(&field);
     for wanted in ["paste", "selectAll"] {
         assert!(names(&field).contains(&wanted.to_string()), "{wanted}: {field:?}");
     }
-    let image = right_click("image");
+    let image = right_click(tab, "image");
     never(&image);
     assert!(names(&image).contains(&"copyImage".to_string()));
     live.eval(tab, "(getSelection().selectAllChildren(document.getElementById('words')), 1)");
-    let words = right_click("words");
+    let words = right_click(tab, "words");
     never(&words);
     assert!(names(&words).contains(&"copy".to_string()));
     for items in [&plain, &link, &field, &image, &words] {
@@ -532,18 +555,39 @@ fn the_context_menu_is_filtered() {
         assert!(separators.windows(2).all(|w| w != [true, true]), "{items:?}");
     }
     // A page that has its own menu keeps it.
-    assert!(right_click("own").is_empty());
+    assert!(right_click(tab, "own").is_empty());
 
     // The user's choice: a tab of the same identity, as a window they open from the page.
     let known: Vec<TabId> = live.engine.tabs().unwrap().iter().map(|t| t.id).collect();
     *lock(&pick) = Some("Open link in new tab".into());
-    right_click("link");
+    right_click(tab, "link");
     let second = server.url("localhost", "second.html");
     let opened = live.wait("the link's tab", || {
         live.engine.tabs().unwrap().into_iter().find(|t| !known.contains(&t.id) && t.url == second)
     });
     assert_eq!((opened.identity, opened.opener), (work, Some(tab)));
     assert!(live.info(tab).is_some_and(|t| t.url == url), "the page stays");
+
+    // A local page's links stay in it, or are handed to the host when they are followed: none
+    // opens in a new tab.
+    let index = "<!doctype html><title>local</title><body style='margin:0'>\
+        <a id='near' href='two.html' style='position:absolute;left:0;top:0'>near</a>\
+        <a id='far' href='https://example.com/' style='position:absolute;left:0;top:60px'>far</a>";
+    let files = HashMap::from([("index.html", index), ("two.html", "<!doctype html><title>two</title>")]);
+    let site = LocalSite::new(Arc::new(Folder(files, Mutex::default())) as Arc<dyn LocalFiles>).unwrap();
+    let index = site.url("index.html").unwrap();
+    let content = TabContent::Local(site.clone(), index.clone());
+    let open = OpenTab { identity: Identity::LocalPages, content, choices: choices() };
+    let local = live.engine.open_tab(cleared(), open).unwrap().id;
+    live.wait_loaded(local, index.as_str());
+    live.engine.place(Some(RECT), Some(local), &[]).unwrap();
+    watch(local);
+    let near = first_click(local, "near");
+    never(&near);
+    assert!(names(&near).contains(&"copyLinkLocation".to_string()), "{near:?}");
+    let far = right_click(local, "far");
+    never(&far);
+    assert!(!far.is_empty() && no_new_tab(&near) && no_new_tab(&far), "{near:?} {far:?}");
     live.stop();
 }
 
@@ -618,8 +662,9 @@ fn a_page_says_when_it_has_the_focus() {
     live.stop();
 }
 
-/// A server a page could be opened at: a child process of a job, as the ones of a terminal are. It
-/// is listed as long as it listens, and nothing is sent to it.
+/// A server a page could be opened at, in a process of its own: it is listed as long as it listens,
+/// and nothing is sent to it. Whose it is (a job of a terminal's or a chat's) the desktop finds
+/// out: `a_server_of_a_shell_is_its_projects` there.
 #[test]
 fn listeners_are_found() {
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())

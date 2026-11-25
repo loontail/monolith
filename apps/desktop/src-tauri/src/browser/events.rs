@@ -170,7 +170,7 @@ mod tests {
             q.push(tab(1, &format!("title {i}")));
             q.push(refused(1, "claude.ai"));
             q.push(refused(1, &format!("{i}.claude.ai")));
-            q.push(EngineEvent::Find { tab: TabId(1), active: 1, count: i });
+            q.push(EngineEvent::Find { tab: TabId(1), text: "needle".into(), active: 1, count: i });
         }
         for n in 0..1000u32 {
             q.push(EngineEvent::Link { tab: TabId(1), url: format!("https://x.example/{n}") });
@@ -203,7 +203,7 @@ mod tests {
         let found = changed.events.iter().filter(|e| matches!(e, EngineEvent::Find { .. }));
         assert_eq!(
             found.collect::<Vec<_>>(),
-            [&EngineEvent::Find { tab: TabId(1), active: 1, count: 9_999 }],
+            [&EngineEvent::Find { tab: TabId(1), text: "needle".into(), active: 1, count: 9_999 }],
             "the latest only"
         );
         assert!(changed.events.iter().any(|e| matches!(e, EngineEvent::Prompt { .. })), "never dropped");

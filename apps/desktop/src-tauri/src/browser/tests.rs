@@ -2008,6 +2008,34 @@ fn holes_are_those_that_touch_the_pane() {
     assert_eq!(wire, PaneHole { x: 1.0, y: 2.0, width: 3.0, height: 4.0, radius: 5.0 });
 }
 
+/// NaN and infinity come as `null` (JSON has neither): only what has one is left out, and the pane
+/// is still placed.
+#[test]
+fn a_measure_that_is_no_number_leaves_out_only_its_own() {
+    let pane = PixelRect { x: 100, y: 100, width: 600, height: 400 };
+    let args = json!({
+        "rect": { "x": 100, "y": 100, "width": 600, "height": 400 },
+        "holes": [
+            { "x": null, "y": 100, "width": 50, "height": 40, "radius": 12 },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": null },
+            { "x": 100, "y": 100, "width": 50, "height": 40, "radius": 12 },
+        ],
+    });
+    let holes: Vec<PaneHole> = serde_json::from_value(args["holes"].clone()).unwrap();
+    assert!(holes[0].x.is_nan() && holes[1].radius.is_nan());
+    let cut = pixel_holes(&holes, 1.0, pane);
+    assert_eq!(cut, [PixelHole { rect: PixelRect { x: 100, y: 100, width: 50, height: 40 }, radius: 12 }]);
+    let rect: PaneRect = serde_json::from_value(args["rect"].clone()).unwrap();
+    assert_eq!(rect, PaneRect { x: 100.0, y: 100.0, width: 600.0, height: 400.0 });
+    // A rectangle that is no place hides the pane.
+    let rect: PaneRect = serde_json::from_value(json!({ "x": 0, "y": 0, "width": null, "height": 400 })).unwrap();
+    assert_eq!(PixelRect::from_css([rect.x, rect.y, rect.width, rect.height], 1.0, (800, 600)), None);
+    // Anything else is still refused.
+    for bad in [json!({ "x": "1", "y": 0, "width": 1, "height": 1, "radius": 0 }), json!({ "x": 1 })] {
+        assert!(serde_json::from_value::<PaneHole>(bad.clone()).is_err(), "{bad}");
+    }
+}
+
 /// Pages follow the app's theme, also in an engine that starts later.
 #[test]
 fn pages_follow_the_theme() {

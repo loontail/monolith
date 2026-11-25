@@ -54,11 +54,14 @@ export interface PageError {
   address?: string;
 }
 
-/** A search in a page: what is looked for and what was found (`active`: 1 is the first). */
+/**
+ * A search in a page: what is looked for and what was found (`active`: 1 is the first). `count` is
+ * null while the engine has not said what it found for `text`.
+ */
 export interface Find {
   text: string;
   active: number;
-  count: number;
+  count: number | null;
 }
 
 /** One `browser` tab of the strip. */
@@ -166,6 +169,10 @@ export const SUSPEND_AFTER = 60_000;
 export const FIND_AFTER = 120;
 /** Downloads the pane shows at once. */
 export const MAX_DOWNLOADS = 3;
+
+/** A search for `text` that the engine has not answered yet; nothing to find for an empty one. */
+const unknown = (text: string): Find => ({ text, active: 0, count: text ? null : 0 });
+
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
 const OPENED_KEY = 'monolith.browser.opened';
 
@@ -765,7 +772,9 @@ export class BrowserStore {
     } else if (event.kind === 'link') {
       this.#deps.askLink(event.url);
     } else if (event.kind === 'find') {
-      if (page.find) page.find = { ...page.find, active: event.active, count: event.count };
+      // What is said of another text (one typed before, or none after a stop) is not of this one.
+      if (page.find?.text === event.text)
+        page.find = { ...page.find, active: event.active, count: event.count };
     } else if (event.kind === 'focusLeaves') {
       this.#deps.focusLeft(page.id, event.forward);
     }
@@ -1041,7 +1050,7 @@ export class BrowserStore {
   openFind(id: string): void {
     const page = this.pages.get(id);
     if (!page || page.find || !this.shows(page)) return;
-    page.find = { text: page.lastFind, active: 0, count: 0 };
+    page.find = unknown(page.lastFind);
     if (page.lastFind) this.#search(page);
   }
 
@@ -1050,8 +1059,7 @@ export class BrowserStore {
     const page = this.pages.get(id);
     if (!page?.find) return;
     page.lastFind = text;
-    // Nothing is known of it yet.
-    page.find = { text, active: 0, count: 0 };
+    page.find = unknown(text);
     this.#hold(page);
     this.#finding.set(
       id,
