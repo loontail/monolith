@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
 use monolith_core::{IdentitySource, RepoIdentity, RepoRemote, RootId, Timestamp};
@@ -367,7 +367,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         let hidden = Hidden::of(&view.ws, o.dir());
         let inner = o.entry.inner();
         // A folder as one entry would be a change even when a listed repository is all it holds.
-        let coarse = lock(&o.entry.kept).coarse || level == RepoLevel::Brief && inner.is_empty();
+        let coarse = level == RepoLevel::Brief && inner.is_empty() || lock(&o.entry.kept).coarse.holds(Instant::now());
         let mut submodules = if full { o.git.submodules(o.dir()) } else { Vec::new() };
         submodules.retain(|path| !hidden.touched(path));
         let mut status = std::thread::scope(|s| {
@@ -380,8 +380,8 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             mark_submodules(&mut status.changes, works.collect());
             Ok::<_, GitError>(status)
         })?;
-        if status.coarse && !coarse {
-            lock(&o.entry.kept).coarse = true;
+        if !coarse {
+            lock(&o.entry.kept).coarse.tried(Instant::now(), status.coarse);
         }
         let header = std::mem::take(&mut status.header);
         let inside = |path: &str| {

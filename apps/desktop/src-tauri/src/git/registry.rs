@@ -15,6 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_core::workspace::{RootKind, RootRefusal};
@@ -68,11 +69,39 @@ struct Facts {
     located: bool,
 }
 
+/// How long untracked folders stay one entry each after listing their files took too long: at
+/// first, and at most.
+const COARSE_FIRST: Duration = Duration::from_secs(60);
+const COARSE_LONGEST: Duration = Duration::from_secs(30 * 60);
+
+/// Listing every untracked file takes too long here. It is tried again, ever later: a first look
+/// at a cold disk is no measure.
+#[derive(Clone, Default)]
+pub struct Coarse {
+    until: Option<Instant>,
+    wait: Duration,
+}
+
+impl Coarse {
+    pub fn holds(&self, now: Instant) -> bool {
+        self.until.is_some_and(|until| now < until)
+    }
+
+    /// Listing them was tried.
+    pub fn tried(&mut self, now: Instant, too_long: bool) {
+        if !too_long {
+            *self = Coarse::default();
+            return;
+        }
+        self.wait = (self.wait * 2).clamp(COARSE_FIRST, COARSE_LONGEST);
+        self.until = Some(now + self.wait);
+    }
+}
+
 /// What reads of this run found out and may use again.
 #[derive(Clone, Default)]
 pub struct Kept {
-    /// Listing every untracked file takes too long here.
-    pub coarse: bool,
+    pub coarse: Coarse,
     /// HEAD's message, by its commit.
     pub head_message: Option<(Oid, String)>,
     /// What a detached HEAD is called, by its commit.
@@ -912,4 +941,28 @@ pub async fn git_repos(
 ) -> Result<RepoList, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || list(&rt, &view, &project, rescan)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_of_untracked_files_are_listed_whole_for_a_while_only() {
+        let (start, mut coarse) = (Instant::now(), Coarse::default());
+        assert!(!coarse.holds(start));
+        coarse.tried(start, true);
+        assert!(coarse.holds(start) && !coarse.holds(start + COARSE_FIRST));
+        // Ever later, up to the longest.
+        coarse.tried(start, true);
+        assert!(coarse.holds(start + COARSE_FIRST) && !coarse.holds(start + COARSE_FIRST * 2));
+        for _ in 0..40 {
+            coarse.tried(start, true);
+        }
+        assert!(!coarse.holds(start + COARSE_LONGEST));
+        coarse.tried(start, false);
+        assert!(!coarse.holds(start));
+        coarse.tried(start, true);
+        assert!(!coarse.holds(start + COARSE_FIRST));
+    }
 }
