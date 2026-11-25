@@ -60,6 +60,13 @@ export function siteOf(url: string, local = false): Site {
   return { host: parsed.host, connection: parsed.protocol === 'https:' ? 'secure' : 'plain' };
 }
 
+/** The site an address names, also of one as it was typed (without a scheme); none for words. */
+export function hostOf(address: string): string {
+  const { host } = siteOf(address);
+  if (host || hasScheme(address) || inputKind(address) !== 'address') return host;
+  return siteOf(`https://${address.trim()}`).host;
+}
+
 /** The address in three parts, so the site stands out from the rest. */
 export function addressParts(url: string): { before: string; host: string; after: string } {
   try {

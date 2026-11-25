@@ -12,6 +12,7 @@ import {
   ENGINES,
   errorKey,
   FEATURE_LABEL,
+  hostOf,
   identityKey,
   inputKind,
   isCovered,
@@ -43,6 +44,15 @@ describe('addresses (W4-08b)', () => {
     expect(siteOf('nonsense')).toEqual({ host: '', connection: 'none' });
     // A local page's own random host is never shown as a site.
     expect(siteOf('https://0123.monolith.test/x', true)).toEqual({ host: '', connection: 'file' });
+  });
+
+  it('names the site of what was typed without a scheme, and of nothing else', () => {
+    expect(hostOf('https://example.org/a')).toBe('example.org');
+    expect(hostOf(' docs.example.org/conpty ')).toBe('docs.example.org');
+    expect(hostOf('localhost:3000/issues')).toBe('localhost:3000');
+    expect(hostOf('example.org:8443')).toBe('example.org:8443');
+    for (const none of ['', 'two words', 'word', 'about:blank', 'mailto:a@example.org', 'https://'])
+      expect(hostOf(none), none).toBe('');
   });
 
   it('splits the shown address so the site stands out', () => {

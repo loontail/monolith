@@ -2864,6 +2864,17 @@ const SCENARIOS = {
     await page.keyboard.press('Enter');
     await pause(page, 500);
   }),
+  // A site that does not answer: the address stays, and can be copied.
+  'browser-silent': mock('demo,open:m1,browser-silent', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-address]').fill('https://slow.example.org/report');
+    await page.keyboard.press('Enter');
+    await pause(page, 900);
+    await page.locator('[data-browser-menu]').click();
+    await pause(page, 300);
+  }),
   'browser-ask': mock('demo,open:m1,browser-ask', (page) => pause(page, 1600)),
   'browser-dialog': mock('demo,open:m1,browser-dialog', (page) => pause(page, 1600)),
   'browser-download': mock('demo,open:m1,browser-download', (page) => pause(page, 1600)),

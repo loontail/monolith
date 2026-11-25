@@ -19,9 +19,10 @@ const home: Identity = { kind: 'git', id: 'home' };
 const incognito: Identity = { kind: 'private' };
 const WORK: BrowserProfile = { id: 'work', label: 'Work', color: '#2f6fd0' };
 const HOME: BrowserProfile = { id: 'home', label: 'Personal', color: '#8457c9' };
-const tick = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+const turns = async (n: number) => {
+  for (let i = 0; i < n; i++) await Promise.resolve();
 };
+const tick = () => turns(60);
 
 function info(id: number, more: Partial<TabInfo> = {}): TabInfo {
   return {
@@ -46,6 +47,16 @@ function engine(over: Partial<BrowserPort> = {}) {
   let next = 1;
   let emit: (events: EngineEvent[]) => void = () => {};
   const calls: string[] = [];
+  const closed = new Set<number>();
+  /** As the real one: a tab opens blank, loads, and is at its address when the site has answered. */
+  const arrives = (at: TabInfo): TabInfo => {
+    const blank = { ...at, url: 'about:blank', title: '' };
+    const states = [{ ...blank, loading: true }, { ...at, loading: true }, at];
+    void turns(12).then(() => {
+      for (const tab of states) if (!closed.has(at.id)) emit([{ kind: 'tab', tab }]);
+    });
+    return blank;
+  };
   const log = (name: string) => (calls.push(name), undefined);
   let settings: BrowserSettings = { smartScreen: false, componentUpdates: true, search: 'ask' };
   const kept = new Set<string>();
@@ -77,19 +88,15 @@ function engine(over: Partial<BrowserPort> = {}) {
       }),
     open: async (identity, address) => {
       log(`open ${identity.kind === 'git' ? identity.id : identity.kind} ${address}`);
-      return ok(info(next++, { identity, url: `https://${address}/` }));
+      const url = address?.includes('://') ? address : `https://${address?.trim()}/`;
+      return ok(arrives(info(next++, { identity, url })));
     },
     openFile: async (root, path) => {
       log(`file ${root} ${path}`);
-      return ok(
-        info(next++, {
-          identity: { kind: 'localPages' },
-          local: true,
-          url: 'https://aa.monolith.test/x.html',
-        }),
-      );
+      const url = 'https://aa.monolith.test/x.html';
+      return ok(arrives(info(next++, { identity: { kind: 'localPages' }, local: true, url })));
     },
-    close: async (tab) => (log(`close ${tab}`), ok(null)),
+    close: async (tab) => (closed.add(tab), log(`close ${tab}`), ok(null)),
     navigate: async (tab, address) => (log(`navigate ${tab} ${address}`), ok(null)),
     history: async (tab, action) => (log(`${action} ${tab}`), ok(null)),
     answer: async (tab, prompt, answer) => (log(`answer ${tab} ${prompt} ${answer.kind}`), ok(null)),
@@ -97,7 +104,8 @@ function engine(over: Partial<BrowserPort> = {}) {
     localWeb: async (tab, hosts) => {
       log(`web ${tab} ${hosts.join(',')}`);
       const identity: Identity = hosts.length ? { kind: 'localWeb', id: 1 } : { kind: 'localPages' };
-      return ok(info(next++, { identity, local: true, web: hosts, url: 'https://aa.monolith.test/x.html' }));
+      const url = 'https://aa.monolith.test/x.html';
+      return ok(arrives(info(next++, { identity, local: true, web: hosts, url })));
     },
     setSettings: async (value) => {
       settings = value;
@@ -149,6 +157,7 @@ interface Known {
   ofProject?: string;
   ofHost?: Record<string, string>;
   load?: () => Promise<void>;
+  root?: () => Promise<{ id: string } | null>;
 }
 
 function make(known: Known = {}) {
@@ -163,7 +172,7 @@ function make(known: Known = {}) {
   const notices: (string | null)[] = [];
   const store = new BrowserStore({
     layout,
-    rootOf: async () => ({ id: 'root1' }),
+    rootOf: known.root ?? (async () => ({ id: 'root1' })),
     askLink: (url) => void links.push(url),
     notify: (_kind, code) => void notices.push(code),
     project: () => layout.key || null,
@@ -672,11 +681,260 @@ describe('what is entered in the address bar', () => {
     expect(store.page(id)).toMatchObject({ busy: true, pending: null, last: 'slow.example' });
     await store.go(id, 'a.example');
     await store.go(id, 'b.example');
-    expect(store.page(id)).toMatchObject({ busy: true, pending: 'b.example' });
+    expect(store.page(id)).toMatchObject({ busy: true, pending: 'b.example', address: 'b.example' });
     finish();
     await tick();
     expect(e.calls).toEqual(['navigate 7 b.example']);
     expect(store.page(id)).toMatchObject({ busy: false, pending: null, tab: 7 });
+  });
+});
+
+/** Until the first answer the engine says `about:blank`, loading (the live test in `windows/live.rs`). */
+describe('a page that has not answered yet', () => {
+  const SLOW = 'https://slow.example.org/report';
+  const blank = (id: number, more: Partial<TabInfo> = {}) =>
+    info(id, { url: 'about:blank', title: '', loading: true, ...more });
+  /** An engine whose sites answer when the test says so. */
+  const silent = () => {
+    let next = 1;
+    const e = engine({
+      open: async (identity, address) => {
+        e.calls.push(`open ${identityKey(identity)} ${address}`);
+        return { status: 'ok', data: blank(next++, { identity, loading: false }) };
+      },
+    });
+    const at = (id: number, more: Partial<TabInfo>) => e.emit({ kind: 'tab', tab: blank(id, more) });
+    return { ...e, at };
+  };
+  const slow = async (address = SLOW) => {
+    const e = silent();
+    const made = make({ profiles: [HOME, WORK], ofProject: 'work' });
+    const id = made.store.newTab(address);
+    await tick();
+    e.at(1, { identity: work });
+    const page = made.store.page(id) as Page;
+    expect(page).toMatchObject({ tab: 1, busy: false, pending: null });
+    return { ...made, e, id, page };
+  };
+
+  it('is where it is going, and what is typed stays until it is there', async () => {
+    const { store, e, id, page } = await slow();
+    expect([page.address, store.title(id)]).toEqual([SLOW, 'slow.example.org']);
+    page.draft = 'other';
+    e.at(1, { identity: work, title: '', loading: false });
+    e.at(1, { identity: work });
+    expect([page.address, page.draft]).toEqual([SLOW, 'other']);
+    e.at(1, { identity: work, url: `${SLOW}?page=1`, title: 'Report' });
+    expect([page.address, page.draft, store.title(id)]).toEqual([`${SLOW}?page=1`, null, 'Report']);
+    // As it was typed, too.
+    const typed = await slow('slow.example.org:8080/report');
+    expect([typed.page.address, typed.store.title(typed.id)]).toEqual([
+      'slow.example.org:8080/report',
+      'slow.example.org:8080',
+    ]);
+    // What was typed for a blank tab is no address.
+    expect((await slow('about:blank')).page.address).toBe('');
+  });
+
+  it('opens again as the identity that is picked, and with its tab', async () => {
+    const { store, e, id, page } = await slow();
+    await store.setIdentity(id, home);
+    await tick();
+    expect(e.calls).toEqual([`open git:work ${SLOW}`, 'close 1', `open git:home ${SLOW}`]);
+    expect(page).toMatchObject({ tab: 2, identity: home, address: SLOW, pending: null });
+    // The old one's news comes late.
+    e.at(1, { identity: work, url: SLOW });
+    e.emit({ kind: 'closed', tab: 1, reason: 'host' });
+    expect(page).toMatchObject({ tab: 2, identity: home, ended: null });
+    // Its tab is closed and opened again.
+    const b = await slow();
+    b.layout.close(b.id);
+    b.layout.reopen();
+    b.store.show(b.tabs()[0] as TabRef);
+    await tick();
+    expect(b.e.calls).toEqual([`open git:work ${SLOW}`, 'close 1', `open git:work ${SLOW}`]);
+    // Its browser ends, or its profile is removed.
+    const c = await slow();
+    c.e.emit({ kind: 'closed', tab: 1, reason: 'host' });
+    expect(c.page).toMatchObject({ tab: null, ended: 'host', address: SLOW });
+    await c.store.setIdentity(c.id, home);
+    await tick();
+    expect(c.e.calls.at(-1)).toBe(`open git:home ${SLOW}`);
+  });
+
+  it('that was stopped or failed is loaded again at its address', async () => {
+    const { store, e, id, page } = await slow();
+    await store.history(id, 'stop');
+    e.at(1, { identity: work, loading: false });
+    expect(page.address).toBe(SLOW);
+    await store.history(id, 'reload');
+    e.at(1, { identity: work });
+    e.at(1, { identity: work, loading: false, error: 'refused' });
+    expect(page.address).toBe(SLOW);
+    await store.history(id, 'reload');
+    expect(e.calls.slice(1)).toEqual(['stop 1', `navigate 1 ${SLOW}`, `navigate 1 ${SLOW}`]);
+    // Once there was a page, it is that one's reload.
+    e.at(1, { identity: work, url: SLOW, loading: false });
+    await store.history(id, 'reload');
+    expect(e.calls.at(-1)).toBe('reload 1');
+  });
+
+  it('goes to the last address that was entered', async () => {
+    const { store, e, id, page } = await slow();
+    await store.go(id, 'second.example');
+    expect(page.address).toBe('second.example');
+    e.at(1, { identity: work });
+    // It does not answer either.
+    e.at(1, { identity: work, loading: false, error: 'timeout' });
+    expect(page.address).toBe('second.example');
+    await store.setIdentity(id, home);
+    expect(e.calls.slice(1)).toEqual([
+      'navigate 1 second.example',
+      'close 1',
+      'open git:home second.example',
+    ]);
+  });
+
+  it('is opened by a pick when another one is still there', async () => {
+    const A = 'https://a.example/';
+    const there = async () => {
+      const made = await slow();
+      made.e.at(1, { identity: work, url: A, loading: false });
+      await made.store.go(made.id, 'b.example');
+      // The bar shows the page that is there.
+      expect(made.page.address).toBe(A);
+      made.e.at(1, { identity: work, url: A });
+      return made;
+    };
+    const opened = async (made: Awaited<ReturnType<typeof there>>) => {
+      await made.store.setIdentity(made.id, home);
+      await tick();
+      return made.e.calls.at(-1);
+    };
+    expect(await opened(await there())).toBe('open git:home b.example');
+    // A title that changes meanwhile says nothing.
+    const titled = await there();
+    titled.e.at(1, { identity: work, url: A, title: 'A (2)' });
+    expect(await opened(titled)).toBe('open git:home b.example');
+    // It ended, was stopped, or another way was taken: it stays.
+    const over = await there();
+    over.e.at(1, { identity: work, url: A, loading: false });
+    expect(await opened(over)).toBe(`open git:home ${A}`);
+    for (const action of ['stop', 'back', 'reload'] as const) {
+      const made = await there();
+      await made.store.history(made.id, action);
+      expect(await opened(made), action).toBe(`open git:home ${A}`);
+    }
+    const moved = await there();
+    moved.e.at(1, { identity: work, url: 'https://c.example/' });
+    expect(await opened(moved)).toBe('open git:home https://c.example/');
+    // It was refused.
+    const error = { kind: 'refused' as const, code: 'blockedVendor', message: 'x' };
+    const refused = await slow();
+    refused.e.at(1, { identity: work, url: A, loading: false });
+    useBrowserPort({ ...browserPort(), navigate: async () => ({ status: 'error', error }) });
+    await refused.store.go(refused.id, 'vendor.example');
+    expect(refused.page).toMatchObject({ note: error, going: null });
+    expect(await opened(refused)).toBe(`open git:home ${A}`);
+    // Its browser ended on the way, or its tab was closed: it opens where it was going.
+    const ended = await there();
+    ended.e.emit({ kind: 'closed', tab: 1, reason: 'browserEnded' });
+    expect(ended.page).toMatchObject({ ended: 'browserEnded', last: 'b.example' });
+    ended.store.reopen(ended.id);
+    await tick();
+    expect(ended.e.calls.at(-1)).toBe('open git:work b.example');
+    const closed = await there();
+    closed.layout.close(closed.id);
+    closed.layout.reopen();
+    closed.store.show(closed.tabs()[0] as TabRef);
+    await tick();
+    expect(closed.e.calls.at(-1)).toBe('open git:work b.example');
+  });
+
+  it('lends its address to no page: not to one that went blank, nor to a window of one', async () => {
+    const { store, e, page, tabs, id } = await slow();
+    e.at(1, { identity: work, url: SLOW, loading: false });
+    // A page can write on a blank one it leads to, and on a blank window it opens.
+    e.at(1, { identity: work, loading: false });
+    expect(page.address).toBe('');
+    await store.go(id, 'bank.example');
+    e.at(1, { identity: work });
+    expect(page.address).toBe('');
+    e.at(9, { identity: work, opener: 1, loading: false });
+    const popup = store.page(tabs().find((t) => t.id !== id)?.id ?? '') as Page;
+    expect(popup).toMatchObject({ tab: 9, address: '' });
+    await store.go(popup.id, 'bank.example');
+    expect(popup.address).toBe('');
+    // A pick opens what was entered.
+    await store.setIdentity(popup.id, home);
+    expect(e.calls.at(-1)).toBe('open git:home bank.example');
+    expect(popup.address).toBe('bank.example');
+  });
+
+  it('opened twice leaves nothing open that nobody shows', async () => {
+    const opens: ((answer: BrowserResult<TabInfo>) => void)[] = [];
+    const e = engine({
+      open: (identity, address) => {
+        e.calls.push(`open ${identityKey(identity)} ${address}`);
+        return new Promise((done) => opens.push(done));
+      },
+    });
+    const { store, layout, tabs } = make();
+    const again = async () => {
+      const id = store.newTab(SLOW);
+      await tick();
+      const first = store.page(id) as Page;
+      layout.close(id);
+      layout.reopen();
+      store.show(tabs().find((t) => t.id === id) as TabRef);
+      await tick();
+      const second = store.page(id) as Page;
+      expect(second).not.toBe(first);
+      expect(second.busy).toBe(true);
+      return second;
+    };
+    const page = await again();
+    opens[0]?.({ status: 'ok', data: blank(1) });
+    await tick();
+    expect(page).toMatchObject({ tab: null, busy: true });
+    opens[1]?.({ status: 'ok', data: blank(2) });
+    await tick();
+    expect(page).toMatchObject({ tab: 2, busy: false });
+    expect(e.calls).toEqual([`open private ${SLOW}`, `open private ${SLOW}`, 'close 1']);
+    // Nor does the first one's failure end the second, or its answer's order matter.
+    const other = await again();
+    opens[3]?.({ status: 'ok', data: blank(4) });
+    await tick();
+    const error = { kind: 'refused' as const, code: 'browserFolderInUse', message: 'x' };
+    opens[2]?.({ status: 'error', error });
+    await tick();
+    expect(other).toMatchObject({ tab: 4, busy: false, error: null });
+    expect(e.calls.filter((c) => c.startsWith('close'))).toEqual(['close 1']);
+  });
+
+  it('closed while something is entered or picked opens nothing', async () => {
+    const ends: (() => void)[] = [];
+    const { store, e, id, layout, tabs } = await slow();
+    useBrowserPort({
+      ...browserPort(),
+      close: (tab) => {
+        e.calls.push(`close ${tab}`);
+        return new Promise((done) => ends.push(() => done({ status: 'ok', data: null })));
+      },
+    });
+    const pick = store.setIdentity(id, home);
+    layout.close(id);
+    layout.reopen();
+    store.show(tabs()[0] as TabRef);
+    await tick();
+    const page = store.page(id) as Page;
+    expect(page).toMatchObject({ tab: 2, identity: home });
+    ends.forEach((end) => end());
+    await pick;
+    await tick();
+    // The old tab's pick is over: it neither opens nor leads the new one anywhere.
+    expect(e.calls.slice(1)).toEqual(['close 1', `open git:home ${SLOW}`]);
+    expect(page).toMatchObject({ tab: 2, pending: null });
   });
 });
 
@@ -897,7 +1155,7 @@ describe('searching', () => {
       e.emit({ kind: 'tab', tab: info(1, { url, title: 'x', ...more }) });
     const waits = async () => {
       await store.go(id, 'accounts.example.com secure sign-in');
-      expect(page() && store.asksEngine(page() as Page)).toBe(true);
+      expect(store.question(page() as Page)).toBe('accounts.example.com secure sign-in');
     };
     at('http://localhost:3000/');
     await waits();
@@ -933,7 +1191,7 @@ describe('searching', () => {
     const [blank, open, picked] = [store.newTab(), store.newTab('localhost:3000'), store.newTab()];
     await tick();
     for (const id of [blank, open, picked]) await store.go(id, 'svelte runes');
-    const asks = (id: string) => store.asksEngine(store.page(id) as Page);
+    const asks = (id: string) => store.question(store.page(id) as Page) !== null;
     expect([asks(blank), asks(open), asks(picked)]).toEqual([true, true, true]);
     await store.searchWith(picked, 'bing');
     expect([asks(blank), asks(open), asks(picked)]).toEqual([false, false, false]);
@@ -959,6 +1217,66 @@ describe('searching', () => {
     store.drop(open);
     await pick;
     expect(e.calls).toHaveLength(before);
+  });
+
+  it('sends from a blank tab what its address bar shows, and nothing else', async () => {
+    const e = engine();
+    const { store } = make();
+    const open = async (words: string) => {
+      await store.setSettings({ search: 'ask' });
+      const page = store.page(store.newTab(words)) as Page;
+      await tick();
+      expect(store.question(page)).toBe(words);
+      return page;
+    };
+    // Edited after Enter: the edited words.
+    const edited = await open('svelte runes');
+    edited.draft = 'svelte runes tutorial ';
+    expect(store.question(edited)).toBe('svelte runes tutorial');
+    await store.searchWith(edited.id, 'google');
+    expect(e.calls).toEqual(['open private svelte runes tutorial']);
+    expect(edited).toMatchObject({ draft: null, search: null });
+    // Emptied, or an address by now: there is nothing to ask for, so nothing is sent.
+    const before = e.calls.length;
+    for (const draft of ['', '  ', 'svelte.dev', 'java script:\u0007']) {
+      const page = await open('two words');
+      page.draft = draft;
+      expect(store.question(page), draft).toBeNull();
+      await store.searchWith(page.id, 'bing');
+      expect(e.calls, draft).toHaveLength(before);
+      expect(page.draft, 'what is typed stays').toBe(draft);
+      // Esc: the field is empty.
+      store.drop(page.id);
+      expect(page).toMatchObject({ draft: null, search: null, pending: null });
+    }
+    // Over a page the words stand in the question; what is typed is for Enter.
+    await store.setSettings({ search: 'ask' });
+    const over = store.page(store.newTab('localhost:3000')) as Page;
+    await tick();
+    await store.go(over.id, 'rust');
+    over.draft = 'other words';
+    expect(store.question(over)).toBe('rust');
+    store.dropQuestion(over.id);
+    expect(over).toMatchObject({ search: null, draft: 'other words' });
+    await store.go(over.id, 'rust');
+    await store.searchWith(over.id, 'google');
+    expect(e.calls.at(-1)).toBe(`navigate ${over.tab} rust`);
+    expect(over.draft).toBe('other words');
+    e.emit({ kind: 'tab', tab: info(over.tab ?? 0, { url: 'https://www.google.com/search?q=rust' }) });
+    expect(over.draft, 'the page moved').toBeNull();
+    // The question is put away: so are the words of a blank tab.
+    const away = await open('two words');
+    away.draft = 'three words';
+    store.dropQuestion(away.id);
+    expect(away).toMatchObject({ search: null, draft: null });
+    // Typed while the entered words waited for the settings.
+    await store.setSettings({ search: 'ask' });
+    const early = make().store;
+    const page = early.page(early.newTab('two words')) as Page;
+    page.draft = 'two words more';
+    await tick();
+    expect(page.search).toBe('two words');
+    expect(early.question(page)).toBe('two words more');
   });
 
   it('keeps the words when the choice cannot be stored', async () => {
@@ -992,6 +1310,25 @@ describe('local pages', () => {
     expect(e.calls.at(-1)).toBe('open private example.org');
     expect(tabs()).toHaveLength(2);
     expect(store.page(id)?.tab).toBe(1);
+  });
+
+  it('open nothing when their tab was closed before their folder was found', async () => {
+    const found: (() => void)[] = [];
+    const root = () => new Promise<{ id: string }>((done) => found.push(() => done({ id: 'root1' })));
+    const e = engine();
+    const { store, tabs, layout } = make({ root });
+    const id = store.openFile(file, 'x.html');
+    store.show(tabs()[0] as TabRef);
+    await tick();
+    layout.close(id);
+    layout.reopen();
+    store.show(tabs()[0] as TabRef);
+    await tick();
+    expect(found).toHaveLength(2);
+    found.forEach((done) => done());
+    await tick();
+    expect(e.calls).toEqual(['file root1 docs/x.html']);
+    expect(store.page(id)).toMatchObject({ tab: 1, busy: false });
   });
 
   it('load from the web only the hosts they asked for, on a click, and go offline again', async () => {
