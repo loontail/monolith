@@ -71,7 +71,7 @@
   {:else if list}
     <EmptyState
       scale="page"
-      text={list.problemDetail ?? list.problem ?? t('shell.git.none')}
+      text={list.problem ?? t('shell.git.none')}
       actions={again}
     />
     {#if list.refusedRepos.length > 0}
