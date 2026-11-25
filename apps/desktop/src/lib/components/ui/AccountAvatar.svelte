@@ -9,7 +9,7 @@
 
   let { letter, color, size = 20, label, class: className, ...rest }: AccountAvatarProps = $props();
 
-  let background = $derived(identityColor(color));
+  let ground = $derived(identityColor(color));
 </script>
 
 <span
@@ -23,8 +23,8 @@
   style:width="{size}px"
   style:height="{size}px"
   style:font-size="{size >= 44 ? 18 : size >= 34 ? 14 : 12}px"
-  style:background
-  style:color={inkOn(background)}
+  style:background={ground}
+  style:color={inkOn(ground)}
   data-identity
   data-letters={[...letter][0] ?? '?'}
 ></span>

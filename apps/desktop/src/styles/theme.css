@@ -299,9 +299,14 @@ html[data-pane-live] [data-overlay='popover'] {
     outline: 2px solid CanvasText !important;
   }
   [aria-selected='true']:not(:focus-visible),
+  [aria-pressed='true']:not(:focus-visible),
   [aria-current]:not([aria-current='false'], :focus-visible) {
     outline: 1px solid Highlight;
     outline-offset: -1px;
+  }
+  /* Over a button's own edge: twice as thick. */
+  [aria-pressed='true']:not(:focus-visible) {
+    outline-width: 2px;
   }
   [data-mark],
   [data-state-mark],
