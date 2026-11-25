@@ -12,7 +12,7 @@ import type { Value } from '$lib/ipc/client';
 import type { ExtensionChange, McpRead, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import { COMMANDS_96 } from './commands';
-import { CHAT } from './reference';
+import { ATLAS as ATLAS_ID, CHAT } from './reference';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import { initLive } from './session';
@@ -486,10 +486,20 @@ function stateOf(world: MockWorld, id: string): McpState {
   return st;
 }
 
+/**
+ * The servers a chat's CLI has. With `ref`, as its init said (./reference): atlas's chats have the
+ * picture's, the others only the issue tracker.
+ */
+function serversOf(world: MockWorld, id: string, st: McpState): Row[] {
+  if (!world.flags.has('ref')) return demoServers(st, world);
+  if (world.chats.find((c) => c.id === id)?.projectId === ATLAS_ID) return refServers(st);
+  return demoServers(st, world).filter((r) => r.name === 'issue-tracker');
+}
+
 /** What the CLI reports: a server the process was launched without is not started. */
 function rowsOf(world: MockWorld, id: string): Row[] {
   const st = stateOf(world, id);
-  const rows = isRef(world, id) ? refServers(st) : demoServers(st, world);
+  const rows = serversOf(world, id, st);
   const pending = Date.now() < st.connectAt;
   return rows.map((r) => {
     const name = String(r.name);
