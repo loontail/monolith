@@ -258,6 +258,16 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Git profiles (git_profiles/) ----
+    "git_profiles_list",
+    "git_identity",
+    "git_project_identities",
+    "git_profile_remove_plan",
+    "git_profile_create",
+    "git_profile_update",
+    "git_profile_retry",
+    "git_profile_remove",
+    "git_identity_set",
     // ---- Viewer frames (viewproto.rs; W4-01) ----
     "viewer_status",
     // ---- Browser pane (browser/; W4-08a, W4-08b) ----

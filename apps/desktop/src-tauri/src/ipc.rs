@@ -425,6 +425,16 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::legacy::git_commit,
             crate::git::legacy::git_switch,
             crate::git::legacy::git_branch_create,
+            // ---- Git profiles (git_profiles/): reads, then what only a click starts ----
+            crate::git_profiles::profiles::git_profiles_list,
+            crate::git_profiles::repos::git_identity,
+            crate::git_profiles::repos::git_project_identities,
+            crate::git_profiles::profiles::git_profile_remove_plan,
+            crate::git_profiles::profiles::git_profile_create,
+            crate::git_profiles::profiles::git_profile_update,
+            crate::git_profiles::profiles::git_profile_retry,
+            crate::git_profiles::profiles::git_profile_remove,
+            crate::git_profiles::repos::git_identity_set,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
             // ---- Browser pane (browser/; W4-08a, W4-08b) ----
@@ -458,12 +468,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             crate::quit::QuitRequested,
             crate::policy::PolicyChanged,
+            crate::git_profiles::GitProfilesChanged,
             crate::notifications::AttentionActivated,
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
             crate::tray::OpenInbox
         ])
+        // The colours of the Git profiles' rings, in the order new profiles take them.
+        .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -663,6 +676,17 @@ mod tests {
             "gitCommit",
             "gitSwitch",
             "gitBranchCreate",
+            "gitProfilesList",
+            "gitProfileCreate",
+            "gitProfileUpdate",
+            "gitProfileRetry",
+            "gitProfileRemovePlan",
+            "gitProfileRemove",
+            "gitIdentity",
+            "gitIdentitySet",
+            "gitProjectIdentities",
+            "gitProfilesChanged",
+            "RING_COLORS",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

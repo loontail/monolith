@@ -161,6 +161,9 @@ fn the_tables_are_created_once() -> TestResult {
         "git_journal",
         "git_project_repos",
         "worktrees",
+        "git_profiles",
+        "git_hosts",
+        "git_repos",
         "browser_profiles",
     ] {
         let found =

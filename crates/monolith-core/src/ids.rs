@@ -90,22 +90,23 @@ fn names_a_folder(id: &str) -> bool {
         && !id.starts_with('-')
 }
 
+/// 40 bits as 8 characters that nobody mistakes for each other.
+fn short_id(bytes: [u8; 5]) -> String {
+    const ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+    let mut bits: u64 = 0;
+    for b in bytes {
+        bits = (bits << 8) | u64::from(b);
+    }
+    (0..8).rev().map(|i| char::from(ALPHABET[((bits >> (i * 5)) & 31) as usize])).collect()
+}
+
 impl ProfileId {
     /// The id of the adopted default login (brief 5.1): spawns with CLAUDE_CONFIG_DIR unset.
     pub const DEFAULT: &'static str = "default";
 
     /// A new random profile id from 5 random bytes (40 bits -> 8 base32 characters).
     pub fn from_random(bytes: [u8; 5]) -> ProfileId {
-        const ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
-        let mut bits: u64 = 0;
-        for b in bytes {
-            bits = (bits << 8) | u64::from(b);
-        }
-        let mut out = String::with_capacity(8);
-        for i in (0..8).rev() {
-            out.push(char::from(ALPHABET[((bits >> (i * 5)) & 31) as usize]));
-        }
-        ProfileId(out)
+        ProfileId(short_id(bytes))
     }
 
     pub fn is_default(&self) -> bool {
@@ -120,16 +121,28 @@ impl ProfileId {
 }
 
 impl GitProfileId {
+    /// A new random id, as [`ProfileId::from_random`].
+    pub fn from_random(bytes: [u8; 5]) -> GitProfileId {
+        GitProfileId(short_id(bytes))
+    }
+
     /// The rule of [`ProfileId::is_valid`]: such ids are safe as folder names.
     pub fn is_valid(&self) -> bool {
         names_a_folder(&self.0)
     }
 }
 
+impl GitHostId {
+    /// A new random id, as [`ProfileId::from_random`].
+    pub fn from_random(bytes: [u8; 5]) -> GitHostId {
+        GitHostId(short_id(bytes))
+    }
+}
+
 impl BrowserProfileId {
     /// A new random id, as [`ProfileId::from_random`].
     pub fn from_random(bytes: [u8; 5]) -> BrowserProfileId {
-        BrowserProfileId(ProfileId::from_random(bytes).0)
+        BrowserProfileId(short_id(bytes))
     }
 
     /// The rule of [`ProfileId::is_valid`]: such ids are safe as folder names.
@@ -160,6 +173,8 @@ mod tests {
         assert_eq!(id.as_str().len(), 8);
         assert!(id.is_valid());
         assert_ne!(id, ProfileId::from_random([0, 0, 0, 0, 1]));
+        assert_eq!(GitProfileId::from_random([0xde, 0xad, 0xbe, 0xef, 0x01]).as_str(), id.as_str());
+        assert_eq!(GitHostId::from_random([0, 0, 0, 0, 1]).as_str(), "aaaaaaab");
         assert_eq!(BrowserProfileId::from_random([0xde, 0xad, 0xbe, 0xef, 0x01]).as_str(), id.as_str());
         assert!(ProfileId::new("default").is_default());
         assert!(!ProfileId::new("Bad_Id").is_valid());

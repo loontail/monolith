@@ -20,6 +20,7 @@ use monolith_core::{Paths, Project, ProjectId};
 use monolith_git::Git;
 use monolith_git::launch::{Exit, Launcher, Proc, ProcSpec};
 
+use super::folders;
 pub use super::launcher::launcher;
 use super::registry::{self, GitView, Opened};
 use super::views::{RepoDetail, RepoKind, RepoLevel, RepoList, RepoView};
@@ -213,6 +214,11 @@ impl Fixture {
 
     pub fn head(&self) -> String {
         self.git(&self.repo, &["rev-parse", "HEAD"])
+    }
+
+    /// The user makes a project's folder a repository.
+    pub fn make_repository(&self, project: &ProjectId) -> RepoList {
+        folders::init(&self.rt, &self.view, project).unwrap()
     }
 
     /// Looks through the project's folder now.
