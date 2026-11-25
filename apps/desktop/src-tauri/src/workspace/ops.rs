@@ -64,6 +64,7 @@ pub async fn fs_write_text(
 /// write path. Null when the user cancels. Only the user's Ctrl+S or Save starts it.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn ws_save_as(
     window: tauri::WebviewWindow,
     rt: State<'_, Arc<Runtime>>,
