@@ -27,6 +27,9 @@ export const app = area(
     'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
     'warning.runtime.bundledConptyMissing':
       'The bundled console host is missing; terminals use the one built into Windows.',
+    'warning.runtime.relayMissing':
+      "Monolith's SSH prompt is missing: Git's own window asks for passphrases, and new hosts are refused.",
+    'warning.runtime.relayNotInstalled': "Monolith's SSH prompt could not be installed: {detail}",
     'warning.runtime.providerVariablesIgnored':
       'Provider variables in your environment are not passed to chats: {detail}',
     'warning.runtime.parentSessionMarkers':
