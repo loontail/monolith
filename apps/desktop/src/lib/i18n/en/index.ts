@@ -41,6 +41,7 @@ import { shell } from './shell';
 import { sidebar } from './sidebar';
 import { terminal } from './terminal';
 import { trust } from './trust';
+import { ui } from './ui';
 import { usage } from './usage';
 import { viewers } from './viewers';
 import { worktrees } from './worktrees';
@@ -85,6 +86,7 @@ export const EN_AREAS = {
   browser,
   shell,
   mark,
+  ui,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

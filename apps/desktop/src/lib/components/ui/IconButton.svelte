@@ -1,0 +1,74 @@
+<script lang="ts" module>
+  import { tv } from './tv';
+
+  // A button that is an icon (design-system.md 2.10). The 20 px one, a tab's close mark, is pressed
+  // within 24 px.
+  export const iconButton = tv({
+    base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors disabled:opacity-[0.38] data-why:opacity-[0.38]',
+    variants: {
+      size: {
+        xs: 'relative hit-area size-5 rounded-sm',
+        sm: 'size-[26px] rounded-sm',
+        md: 'size-[30px] rounded-sm',
+        lg: 'size-8 rounded-md',
+      },
+      variant: {
+        ghost:
+          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:bg-hover aria-expanded:text-fg',
+        outline: 'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
+        primary:
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:color-mix(in_srgb,var(--on-primary)_30%,transparent)]',
+      },
+      active: { true: 'text-fg' },
+    },
+    defaultVariants: { size: 'md', variant: 'ghost' },
+  });
+
+  const ICON = { xs: 13, sm: 15, md: 17, lg: 16 } as const;
+</script>
+
+<script lang="ts">
+  import { cn } from '$lib/utils';
+  import { ariaKeys } from './press';
+  import Pressable from './Pressable.svelte';
+  import Spinner from './Spinner.svelte';
+  import { tipProps } from './tip';
+  import type { IconButtonProps } from './types';
+
+  let {
+    ref = $bindable(null),
+    label,
+    keys,
+    icon: Icon,
+    size = 'md',
+    iconSize = ICON[size],
+    variant = 'ghost',
+    active,
+    busy = false,
+    why,
+    tip = 'bottom',
+    class: className,
+    ...rest
+  }: IconButtonProps = $props();
+
+  // With a reason the tooltip is the reason (Pressable), without keys.
+  let tooltip = $derived(tip === false ? {} : tipProps({ text: label, keys: why ? [] : keys, side: tip }));
+</script>
+
+<Pressable
+  bind:ref
+  {why}
+  {busy}
+  pressed={active}
+  aria-label={label}
+  aria-keyshortcuts={ariaKeys(keys)}
+  {...tooltip}
+  {...rest}
+  class={cn(iconButton({ size, variant, active: active === true && variant === 'ghost' }), className)}
+>
+  {#if busy}
+    <Spinner size={size === 'xs' ? 9 : 12} />
+  {:else}
+    <Icon size={iconSize} />
+  {/if}
+</Pressable>

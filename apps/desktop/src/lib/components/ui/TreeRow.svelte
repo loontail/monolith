@@ -1,0 +1,86 @@
+<script lang="ts" module>
+  import type { TreeRowProps } from './types';
+
+  const NAME: Readonly<Record<NonNullable<TreeRowProps['status']>, string>> = {
+    M: 'text-attention',
+    R: 'text-attention',
+    A: 'text-ok',
+    D: 'text-error',
+    '!': 'text-error',
+  };
+</script>
+
+<script lang="ts">
+  // A folder or a file of a tree. The tree has the keys; a row is pressed with the mouse.
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+  import { ChevronDown, ChevronRight, File, Folder } from './icons';
+  import Spinner from './Spinner.svelte';
+  import StatusLetter from './StatusLetter.svelte';
+  import { fullText } from './text';
+
+  let {
+    depth,
+    kind,
+    open = false,
+    name,
+    status = null,
+    selected = false,
+    focused = false,
+    ignored = false,
+    dirty = false,
+    busy = false,
+    icon,
+    edit,
+    trailing,
+    class: className,
+    ...rest
+  }: TreeRowProps = $props();
+
+  const t = i18n.t;
+
+  let folder = $derived(kind === 'folder');
+  let Chevron = $derived(open ? ChevronDown : ChevronRight);
+  let Icon = $derived(icon ?? (folder ? Folder : File));
+  let color = $derived(status ? NAME[status] : ignored ? 'text-faint' : 'text-nav');
+</script>
+
+<div
+  role="treeitem"
+  tabindex="-1"
+  aria-level={depth + 1}
+  aria-expanded={folder ? open : undefined}
+  aria-selected={selected}
+  data-kind={kind}
+  class={cn(
+    'focus-inset flex h-7 min-w-0 items-center gap-[9px] rounded-sm pr-2 text-row select-none',
+    selected ? 'bg-selected' : 'hover:bg-hover',
+    focused && 'outline-2 -outline-offset-2 outline-primary',
+    color,
+    className,
+  )}
+  style="padding-left: {8 + 15 * depth}px"
+  {...rest}
+>
+  <span class="grid w-[13px] shrink-0 place-items-center text-muted">
+    {#if busy}<Spinner />{:else if folder}<Chevron size={13} />{/if}
+  </span>
+  <Icon size={15} class={cn('shrink-0', ignored ? 'text-faint' : 'text-nav')} />
+  {#if edit}
+    {@render edit()}
+  {:else}
+    <span class="min-w-0 flex-1 truncate" use:fullText>{name}</span>
+    {@render trailing?.()}
+    {#if dirty}
+      <span class="mx-0.5 size-2 shrink-0 rounded-full bg-fg" role="img" aria-label={t('ui.unsaved')}></span>
+    {:else if status && folder}
+      <span
+        class={cn('mx-0.5 size-2 shrink-0 rounded-full', status === 'A' ? 'dot-ok' : 'dot-attention')}
+        role="img"
+        aria-label={t('ui.status.inside')}
+      ></span>
+    {:else if status}
+      <StatusLetter {status} class="w-auto text-row font-semibold" />
+    {/if}
+  {/if}
+</div>

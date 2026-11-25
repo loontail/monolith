@@ -1,0 +1,266 @@
+// What marks, badges and text say and to whom: names, roles, values, and nothing from outside but
+// #rrggbb in a style (design-system.md 2.10, 5.12).
+
+import { createRawSnippet, type Component } from 'svelte';
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import { ACCOUNT_COLORS } from '$lib/identity';
+import {
+  AccountAvatar,
+  BrandMark,
+  CodeText,
+  CountBadge,
+  Divider,
+  HostBadge,
+  Keys,
+  markName,
+  MonoText,
+  ProfileRing,
+  ProgressBar,
+  RefPill,
+  Skeleton,
+  Spinner,
+  StateMark,
+  StatusLetter,
+  Tip,
+  type MarkState,
+} from '.';
+import * as icons from './icons';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const show = (component: Component<any>, props: Record<string, unknown>): string =>
+  render(component, { props }).body;
+/** The attributes of the first tag of a rendered component. */
+function tag(html: string): Record<string, string> {
+  const open = /<[a-z]+((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*\/?>/.exec(html)?.[1] ?? '';
+  return Object.fromEntries([...open.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+}
+const text = (html: string) =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+describe('a state mark', () => {
+  const names: Record<MarkState, string | undefined> = {
+    working: 'Working',
+    needsYou: 'Needs you',
+    result: 'New result',
+    done: 'Finished',
+    failed: 'Failed',
+    stopped: 'Stopped',
+    available: 'Available',
+    off: 'Off',
+    none: undefined,
+  };
+
+  it.each(Object.entries(names) as [MarkState, string | undefined][])(
+    '%s has its name and tooltip',
+    (state, name) => {
+      const attributes = tag(show(StateMark, { state }));
+      expect(attributes['data-mark']).toBe(state);
+      expect(attributes['aria-label']).toBe(name);
+      expect(attributes['data-tip']).toBe(name);
+      expect(attributes.role).toBe(name === undefined ? undefined : 'img');
+      expect(attributes['aria-hidden']).toBe(name === undefined ? 'true' : undefined);
+      expect(markName(state) === null).toBe(name === undefined);
+    },
+  );
+
+  it('takes another name, but none where there is nothing to name', () => {
+    expect(tag(show(StateMark, { state: 'failed', label: 'Interrupted' }))['aria-label']).toBe('Interrupted');
+    expect(tag(show(StateMark, { state: 'none', label: 'Interrupted' }))['aria-label']).toBeUndefined();
+  });
+
+  it('spins only while it works', () => {
+    expect(show(StateMark, { state: 'working' })).toContain('spinner');
+    expect(show(StateMark, { state: 'needsYou' })).not.toContain('spinner');
+    expect(tag(show(Spinner, { size: 9 }))['aria-hidden']).toBe('true');
+  });
+});
+
+describe('identity', () => {
+  it('an avatar draws one letter on its colour, and is decoration without a name', () => {
+    const plain = show(AccountAvatar, { letter: 'Personal', color: ACCOUNT_COLORS[0] });
+    expect(tag(plain)['data-letters']).toBe('P');
+    expect(tag(plain)['aria-hidden']).toBe('true');
+    expect(text(plain)).toBe('');
+    expect(tag(plain).style).toContain(`background: ${ACCOUNT_COLORS[0]}`);
+    const named = tag(show(AccountAvatar, { letter: 'W', color: ACCOUNT_COLORS[1], label: 'Claude Work' }));
+    expect([named.role, named['aria-label'], named['data-tip']]).toEqual([
+      'img',
+      'Claude Work',
+      'Claude Work',
+    ]);
+  });
+
+  it('lets only #rrggbb into a style', () => {
+    const hostile = 'red;background:url(https://example.com/x)';
+    for (const [component, props] of [
+      [AccountAvatar, { letter: 'P', color: hostile }],
+      [ProfileRing, { initials: 'Pe', color: hostile }],
+    ] as const) {
+      const html = show(component as Component, props);
+      expect(html).not.toContain('url(');
+      expect(html).not.toContain('red;');
+    }
+  });
+
+  it('shows whole characters, and a question mark for nothing', () => {
+    expect(tag(show(AccountAvatar, { letter: '😀x', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe('😀');
+    expect(tag(show(AccountAvatar, { letter: '', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe('?');
+    expect(tag(show(ProfileRing, { initials: 'Personal', color: ACCOUNT_COLORS[0] }))['data-letters']).toBe(
+      'Pe',
+    );
+    expect(tag(show(HostBadge, { letter: 'GitHub' }))['data-letters']).toBe('G');
+  });
+
+  it('narrows two wide letters to their ring, and no others', () => {
+    const fit = (initials: string, size: number) =>
+      tag(show(ProfileRing, { initials, color: ACCOUNT_COLORS[0], size })).style?.includes('--fit');
+    expect([fit('Pe', 18), fit('OS', 20), fit('MW', 18), fit('MW', 44)]).toEqual([false, false, true, false]);
+  });
+});
+
+describe('badges and pills', () => {
+  it('the Inbox count is not there at 0, and ends at 99', () => {
+    expect(text(show(CountBadge, { value: 0, label: 'x' }))).toBe('');
+    expect(show(CountBadge, { value: 0, label: 'x' })).not.toContain('<span');
+    const two = show(CountBadge, { value: 2, label: '2 chats need you' });
+    expect([text(two), tag(two).role, tag(two)['aria-label']]).toEqual(['2', 'img', '2 chats need you']);
+    expect(text(show(CountBadge, { value: 100, label: 'x' }))).toBe('99+');
+    expect(text(show(CountBadge, { value: 99, label: 'x' }))).toBe('99');
+  });
+
+  it('a ref shows its name as text, whatever it is', () => {
+    const html = show(RefPill, { kind: 'local', name: '<img src=x>' });
+    expect(text(html.replaceAll('&lt;', '[').replaceAll('>', '>'))).toContain('[img src=x');
+    expect(html).not.toContain('<img');
+    expect(tag(html)['data-ref']).toBe('local');
+  });
+
+  it('Git’s letters have names; an untracked file is shown as added, a moved one says from where', () => {
+    const letter = (status: string) => {
+      const html = show(StatusLetter, { status });
+      return [text(html), tag(html)['aria-label']];
+    };
+    expect(['M', 'T', 'A', '?', 'D', 'R', 'C', '!'].map(letter)).toEqual([
+      ['M', 'Modified'],
+      ['T', 'Type changed'],
+      ['A', 'Added'],
+      ['A', 'Untracked'],
+      ['D', 'Deleted'],
+      ['R', 'Renamed'],
+      ['C', 'Copied'],
+      ['!', 'Conflict'],
+    ]);
+    expect(tag(show(StatusLetter, { status: 'M' }))['data-tip']).toBeUndefined();
+    expect(tag(show(StatusLetter, { status: 'R', from: 'a.rs', to: 'b.rs' }))['data-tip']).toBe(
+      'a.rs -> b.rs',
+    );
+    expect(tag(show(StatusLetter, { status: 'R', from: 'a.rs' }))['data-tip']).toBe('a.rs');
+  });
+});
+
+describe('text and lines', () => {
+  it('keys are caps, or plain text', () => {
+    const caps = show(Keys, { keys: ['Ctrl', 'Shift', 'G'] });
+    expect(caps.match(/<kbd/g)).toHaveLength(3);
+    expect(text(caps)).toBe('Ctrl Shift G');
+    const plain = show(Keys, { keys: ['Ctrl', 'K'], look: 'plain' });
+    expect(plain).not.toContain('<kbd');
+    expect(text(plain)).toBe('Ctrl K');
+  });
+
+  it('a path is cut from the left and keeps its own order', () => {
+    const html = show(MonoText, { text: 'C:\\src\\\u202Egnp.exe', path: true });
+    expect(html).toContain('[direction:rtl]');
+    expect(html).toMatch(/<bdi dir="ltr">[^<]*<\/bdi>/);
+    expect(show(MonoText, { text: '3f9c2ab' })).not.toContain('direction');
+  });
+
+  it('a bar says how much, within its bounds, and turns amber at 80', () => {
+    const bar = (value: number, extra: Record<string, unknown> = {}) => {
+      const html = show(ProgressBar, { value, label: 'Week', ...extra });
+      return [tag(html)['aria-valuenow'], html.includes('bg-attention-fill')];
+    };
+    expect(bar(38)).toEqual(['38', false]);
+    expect(bar(79.6)).toEqual(['80', false]);
+    expect(bar(80)).toEqual(['80', true]);
+    expect(bar(130)).toEqual(['100', true]);
+    expect(bar(-5)).toEqual(['0', false]);
+    expect(bar(Number.NaN)).toEqual(['0', false]);
+    expect(bar(10, { tone: 'attention' })).toEqual(['10', true]);
+    expect(bar(95, { tone: 'muted' })).toEqual(['95', false]);
+    const attributes = tag(show(ProgressBar, { value: 1, label: 'Week' }));
+    expect([attributes.role, attributes['aria-label'], attributes['aria-valuemax']]).toEqual([
+      'meter',
+      'Week',
+      '100',
+    ]);
+  });
+
+  it('a line is a separator; one with words is text', () => {
+    expect(tag(show(Divider, {})).role).toBe('separator');
+    expect(tag(show(Divider, { vertical: true }))['aria-orientation']).toBe('vertical');
+    const words = show(Divider, { label: 'Continued in Claude Personal, 19:42' });
+    expect(tag(words).role).toBeUndefined();
+    expect(text(words)).toBe('Continued in Claude Personal, 19:42');
+  });
+
+  it('a skeleton says what is loading', () => {
+    const html = show(Skeleton, { lines: 3, label: 'Loading the chat' });
+    expect([tag(html).role, tag(html)['aria-label']]).toEqual(['status', 'Loading the chat']);
+    expect(html.match(/class="line/g)).toHaveLength(3);
+  });
+
+  it('code in a sentence adds no space of its own', () => {
+    const children = createRawSnippet(() => ({ render: () => '<b>size_for</b>' }));
+    expect(show(CodeText, { children })).toMatch(
+      /<code[^>]*>(?:<!--[^>]*-->)*<b>size_for<\/b>(?:<!--[^>]*-->)*<\/code>/,
+    );
+  });
+
+  it('a tooltip is also the description of its element, unless it is off', () => {
+    const props: Record<string, unknown>[] = [];
+    const children = createRawSnippet((args: () => { props: Record<string, unknown> }) => {
+      props.push(args().props);
+      return { render: () => '<i></i>' };
+    });
+    show(Tip, { text: '25 Nov 2026', keys: ['Ctrl', 'K'], side: 'top', children });
+    show(Tip, { text: '25 Nov 2026', off: true, children });
+    show(Tip, { text: '', children });
+    expect(props).toEqual([
+      {
+        'data-tip': '25 Nov 2026',
+        'data-tip-keys': 'Ctrl\nK',
+        'data-tip-side': 'top',
+        'aria-description': '25 Nov 2026',
+      },
+      {},
+      {},
+    ]);
+  });
+});
+
+describe('icons', () => {
+  it.each(Object.entries(icons).filter(([name]) => name !== 'RawIcon'))(
+    '%s is drawn and is decoration',
+    (name, icon) => {
+      const html = show(icon as Component, { size: 17, class: 'shrink-0' });
+      const attributes = tag(html);
+      expect([attributes.width, attributes.height], name).toEqual(['17', '17']);
+      expect(attributes['aria-hidden'], name).toBe('true');
+      expect(attributes.class, name).toMatch(/(?:lucide-icon|ui-icon)/);
+      expect(attributes.class, name).toContain('shrink-0');
+      expect(html, name).toMatch(/<(?:path|circle|rect|line|polyline|polygon|ellipse)\b/);
+    },
+  );
+
+  it('the product mark is three faces, named by the word beside it', () => {
+    const html = show(BrandMark, { size: 46 });
+    expect(tag(html)['aria-hidden']).toBe('true');
+    expect(html.match(/<polygon/g)).toHaveLength(3);
+  });
+});

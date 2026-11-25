@@ -1,0 +1,70 @@
+<script lang="ts">
+  // A value that goes up and down while the menu stays open (the browser's zoom). On the row, Left
+  // and Right step, and Enter puts the value back where that is offered.
+  import { DropdownMenu } from 'bits-ui';
+  import { Minus, Plus } from '../icons';
+  import IconButton from '../IconButton.svelte';
+  import Pressable from '../Pressable.svelte';
+  import type { IconComponent, MenuStepperProps } from '../types';
+  import { menuOf } from './state';
+
+  let { label, value, less, more, onless, onmore, reset, disabled = false }: MenuStepperProps = $props();
+
+  menuOf('Stepper');
+
+  function keydown(e: KeyboardEvent) {
+    if (e.key === 'ArrowLeft') onless();
+    else if (e.key === 'ArrowRight') onmore();
+    else return;
+    e.preventDefault();
+  }
+
+  function select(e: Event) {
+    e.preventDefault();
+    reset?.onselect();
+  }
+
+  /** The buttons are for the mouse: a press on one is not a press on the row. */
+  const own = (run: () => void) => ({
+    onclick: (e: MouseEvent) => {
+      e.stopPropagation();
+      run();
+    },
+    onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+    onpointerup: (e: PointerEvent) => e.stopPropagation(),
+  });
+</script>
+
+<DropdownMenu.Item {disabled} closeOnSelect={false} onSelect={select} onkeydown={keydown}>
+  {#snippet child({ props })}
+    <div
+      {...props}
+      class={[
+        'focus-inset flex h-[38px] items-center gap-0.5 rounded-sm pr-1 pl-2.5 select-none data-highlighted:bg-hover',
+        disabled && 'opacity-45',
+      ]}
+      aria-label="{label} {value}"
+    >
+      <span class="min-w-0 flex-1 truncate">{label}</span>
+      {@render step(less, Minus, onless)}
+      {#if reset}
+        <Pressable
+          class="h-[30px] w-[46px] rounded-sm text-center tabular-nums over:bg-hover"
+          tabindex={-1}
+          aria-label={reset.label}
+          {disabled}
+          {...own(reset.onselect)}
+        >
+          {value}
+        </Pressable>
+      {:else}
+        <span class="w-[46px] text-center tabular-nums">{value}</span>
+      {/if}
+      {@render step(more, Plus, onmore)}
+    </div>
+  {/snippet}
+</DropdownMenu.Item>
+
+{#snippet step(name: string, icon: IconComponent, run: () => void)}
+  <IconButton label={name} {icon} iconSize={15} tip={false} tabindex={-1} {disabled} {...own(run)} />
+{/snippet}

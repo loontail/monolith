@@ -102,23 +102,35 @@
     var(--tw-animation-fill-mode, none);
 }
 
+/* A control under the pointer, or pressed, unless it is off or cannot be used for now. */
+@custom-variant over (&:hover:not(:disabled, [aria-disabled='true']));
+@custom-variant down (&:active:not(:disabled, [aria-disabled='true']));
+
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 @utility surface-ground {
-  background-color: var(--ground);
+  --surface: var(--ground);
+  background-color: var(--surface);
   --selected: var(--selected-base);
 }
 @utility surface-side {
-  background-color: var(--side);
+  --surface: var(--side);
+  background-color: var(--surface);
   --selected: var(--selected-side);
 }
 @utility surface-card {
-  background-color: var(--card);
+  --surface: var(--card);
+  background-color: var(--surface);
   --selected: var(--selected-base);
 }
 /* The unfolded part of a row. Not `var(--selected)`: the property it sets itself would be read. */
 @utility surface-detail {
-  background-color: var(--selected-base);
+  --surface: var(--selected-base);
+  background-color: var(--surface);
   --selected: var(--ground);
+}
+/* The ground of the surface it stands on: what stays in place while the rest scrolls under it. */
+@utility surface-own {
+  background-color: var(--surface);
 }
 /* Documents, PDF pages, SVG previews: white paper in both themes. */
 @utility surface-paper {
@@ -153,6 +165,22 @@
 @utility focus-inset {
   &:focus-visible {
     outline-offset: -2px;
+  }
+}
+
+/* With `relative`: a control smaller than 24 px is pressed within 24. The area is behind what the
+   control holds, which stays under the pointer. */
+@utility hit-area {
+  isolation: isolate;
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    translate: -50% -50%;
   }
 }
 
@@ -325,9 +353,14 @@ html[data-pane-live] [data-overlay='popover'] {
     outline: 2px solid CanvasText !important;
   }
   [aria-selected='true']:not(:focus-visible),
+  [aria-pressed='true']:not(:focus-visible),
   [aria-current]:not([aria-current='false'], :focus-visible) {
     outline: 1px solid Highlight;
     outline-offset: -1px;
+  }
+  /* Over a button's own edge: twice as thick. */
+  [aria-pressed='true']:not(:focus-visible) {
+    outline-width: 2px;
   }
   [data-mark],
   [data-state-mark],
