@@ -155,7 +155,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     lsp.startup();
     // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
-    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store), Arc::new(browser::NoProfiles)));
+    let profiles = Arc::clone(&runtime.git_identities);
+    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store), profiles));
     browser.startup();
     let state = AppState { paths, store, warnings };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in

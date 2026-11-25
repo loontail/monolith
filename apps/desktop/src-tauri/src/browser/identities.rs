@@ -36,17 +36,6 @@ pub trait BrowserProfiles: Send + Sync {
     fn list(&self) -> Result<Vec<GitProfileId>, StoreError>;
 }
 
-/// No Git profiles are known (docs/design/redesign/git-profiles.md brings them): only Private is
-/// offered, and the profiles' folders are left alone.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NoProfiles;
-
-impl BrowserProfiles for NoProfiles {
-    fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        Err(StoreError::NotFound("the Git profiles".to_string()))
-    }
-}
-
 /// One identity the user can pick.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -268,7 +257,6 @@ impl BrowserState {
     /// go. Call it off the UI thread, once the profile is not listed any more, so that no tab
     /// opens as it again. No click: removing the profile was one. What cannot be deleted now goes
     /// when the app starts again, because the profile is not listed then either.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Git profiles' remove command calls it (GP-1)"))]
     pub fn retire(&self, id: &GitProfileId) -> Result<(), CommandError> {
         let identity = Identity::Git(id.clone());
         let Some(dir) = data::identity_dir(&self.root, &identity) else { return Ok(()) };
@@ -290,7 +278,6 @@ impl BrowserState {
     }
 
     /// The open tabs of a Git profile (the words of its remove dialog).
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Git profiles' remove dialog shows it (GP-1)"))]
     pub fn tabs_of(&self, id: &GitProfileId) -> usize {
         let tabs = self.running().and_then(|engine| engine.tabs().ok()).unwrap_or_default();
         tabs.iter().filter(|t| t.identity.git() == Some(id)).count()

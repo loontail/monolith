@@ -20,6 +20,7 @@ use tauri::State;
 use super::assign::{KeptRepo, PendingRepo, name_of};
 use super::import::random;
 use super::{GitIdentities, Touched, lock};
+use crate::browser::BrowserState;
 use crate::git::{GitView, blocking, git_error};
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
@@ -112,6 +113,8 @@ pub struct RepoName {
 pub struct RemovePlan {
     /// The repositories that go back to their own settings.
     pub repos: Vec<RepoName>,
+    /// The browser's tabs that close.
+    pub browser_tabs: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -203,7 +206,7 @@ impl GitIdentities {
         }
     }
 
-    pub(super) fn list(&self, git: Option<&Git>) -> GitProfilesView {
+    pub(super) fn page(&self, git: Option<&Git>) -> GitProfilesView {
         let read = || {
             let rows = self.store.database()?.git_repo_rows()?;
             Ok::<_, monolith_store::StoreError>(self.acts()?.iter().map(|a| Self::view(a, &rows)).collect())
@@ -334,22 +337,29 @@ impl GitIdentities {
         self.saved(id, pending)
     }
 
-    pub(super) fn remove_plan(&self, id: &GitProfileId) -> Result<RemovePlan, CommandError> {
+    pub(super) fn remove_plan(&self, id: &GitProfileId, tabs: usize) -> Result<RemovePlan, CommandError> {
         self.act(id)?;
         let rows = self.store.database()?.git_repos_of(id)?;
         let repos = rows.iter().filter(|r| r.state.assigned()).map(|r| {
             let (name, path) = name_of(r);
             RepoName { name, path }
         });
-        Ok(RemovePlan { repos: repos.collect() })
+        Ok(RemovePlan { repos: repos.collect(), browser_tabs: u32::try_from(tabs).unwrap_or(u32::MAX) })
     }
 
-    pub(super) fn remove(&self, git: Option<&Git>, id: &GitProfileId) -> Result<RemoveDone, CommandError> {
+    /// `ended`: what else ends with the profile, once it is not listed any more.
+    pub(super) fn remove(
+        &self,
+        git: Option<&Git>,
+        id: &GitProfileId,
+        ended: &dyn Fn(&GitProfileId),
+    ) -> Result<RemoveDone, CommandError> {
         self.act(id)?;
         let db = self.store.database()?;
         let rows: Vec<GitRepoRow> = db.git_repos_of(id)?.into_iter().filter(|r| r.state.assigned()).collect();
         let kept = self.release_all(git, &rows);
         db.delete_git_profile(id)?;
+        ended(id);
         let dir = self.paths.git_profile_dir(id);
         if id.is_valid()
             && let Err(e) = std::fs::remove_dir_all(&dir)
@@ -370,7 +380,7 @@ pub async fn git_profiles_list(rt: State<'_, Arc<Runtime>>) -> Result<GitProfile
     let rt = Arc::clone(&rt);
     blocking(move || {
         let git = rt.git.find(&rt).ok();
-        Ok(rt.git_identities.list(git.as_deref()))
+        Ok(rt.git_identities.page(git.as_deref()))
     })
     .await
 }
@@ -428,21 +438,31 @@ pub async fn git_profile_retry(
 #[specta::specta]
 pub async fn git_profile_remove_plan(
     rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
     id: GitProfileId,
 ) -> Result<RemovePlan, CommandError> {
-    let rt = Arc::clone(&rt);
-    blocking(move || rt.git_identities.remove_plan(&id)).await
+    let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
+    blocking(move || rt.git_identities.remove_plan(&id, browser.tabs_of(&id))).await
 }
 
-/// Removes a profile and takes it out of its repositories, on the user's click.
+/// Removes a profile, takes it out of its repositories and ends its browser, on the user's click.
 #[tauri::command]
 #[specta::specta]
-pub async fn git_profile_remove(rt: State<'_, Arc<Runtime>>, id: GitProfileId) -> Result<RemoveDone, CommandError> {
+pub async fn git_profile_remove(
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+    id: GitProfileId,
+) -> Result<RemoveDone, CommandError> {
     let by = UserAction::clicked("git_profile_remove");
-    let held = Arc::clone(&rt);
+    let (held, browser) = (Arc::clone(&rt), Arc::clone(&browser));
     let done = blocking(move || {
         let git = held.git.find(&held).ok();
-        held.git_identities.remove(git.as_deref(), &id)
+        held.git_identities.remove(git.as_deref(), &id, &|id| {
+            // What cannot be deleted now goes with the next start.
+            if let Err(e) = browser.retire(id) {
+                tracing::info!(profile = %id, error = %e, "the browser data of a removed Git profile waits");
+            }
+        })
     })
     .await?;
     let chats = rt.sessions.all();

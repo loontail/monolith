@@ -970,7 +970,7 @@ export const commands = {
 	gitProfileUpdate: (id: GitProfileId, patch: GitProfilePatch_Deserialize, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_update", { id, patch }, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
 	gitProfileRetry: (id: GitProfileId, options?: InvokeOptions) => typedError<ProfileSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_retry", { id }, options)),
-	/**  Removes a profile and takes it out of its repositories, on the user's click. */
+	/**  Removes a profile, takes it out of its repositories and ends its browser, on the user's click. */
 	gitProfileRemove: (id: GitProfileId, options?: InvokeOptions) => typedError<RemoveDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_remove", { id }, options)),
 	/**  Gives a repository a profile, or git's own settings back, on the user's pick. */
 	gitIdentitySet: (repo: string, choice: IdentityChoice, options?: InvokeOptions) => typedError<IdentityChanged_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_identity_set", { repo, choice }, options)),
@@ -6540,6 +6540,8 @@ export type RemoveDone_Serialize = {
 export type RemovePlan = {
 	/**  The repositories that go back to their own settings. */
 	repos: RepoName[],
+	/**  The browser's tabs that close. */
+	browserTabs: number,
 };
 
 /**  One file of a replace: the version the search showed and the lines the user kept. */

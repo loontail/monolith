@@ -47,7 +47,7 @@ use tauri_specta::Event as _;
 
 pub use choices::BrowserSettings;
 pub use events::BrowserChanged;
-pub use identities::{BrowserProfiles, IdentityView, NoProfiles};
+pub use identities::{BrowserProfiles, IdentityView};
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 use crate::store::StoreHandle;

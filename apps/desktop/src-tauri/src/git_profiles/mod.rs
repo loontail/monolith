@@ -45,6 +45,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri_specta::Event as _;
 
+use crate::browser::BrowserProfiles;
 use crate::git::state::Held;
 use crate::git::views::RepoId;
 use crate::git::{GitState, GitView, lock};
@@ -297,12 +298,6 @@ impl GitIdentities {
             }
             Vec::new()
         })
-    }
-
-    /// The ids of the profiles, in the order the user sees them. An error: not known now.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the browser's identities (BR-1) are these"))]
-    pub fn ids(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        Ok(self.store.database()?.git_profiles()?.into_iter().map(|p| p.id).collect())
     }
 
     fn row(&self, key: &str) -> Option<GitRepoRow> {
@@ -598,6 +593,13 @@ impl ProcessIdentities for GitIdentities {
         let mut identity = run.identity(who.act.as_ref().filter(|_| acts_as), use_);
         identity.profile = who.act.map(|a| a.profile.id);
         Ok(identity)
+    }
+}
+
+/// The browser's identities are the Git profiles.
+impl BrowserProfiles for GitIdentities {
+    fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
+        Ok(self.store.database()?.git_profiles()?.into_iter().map(|p| p.id).collect())
     }
 }
 
