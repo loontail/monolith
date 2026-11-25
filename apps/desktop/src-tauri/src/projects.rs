@@ -280,11 +280,16 @@ pub async fn project_rename(state: State<'_, AppState>, id: ProjectId, name: Str
 /// archived ones included, belong to it.
 #[tauri::command]
 #[specta::specta]
-pub async fn project_remove(state: State<'_, AppState>, id: ProjectId) -> Result<(), IpcError> {
-    let store = Arc::clone(&state.store);
+pub async fn project_remove(
+    state: State<'_, AppState>,
+    git: State<'_, Arc<crate::git::GitView>>,
+    id: ProjectId,
+) -> Result<(), IpcError> {
+    let (store, git) = (Arc::clone(&state.store), Arc::clone(&git));
     tauri::async_runtime::spawn_blocking(move || {
         store.delete_project(&id)?;
         crate::accounts::forget_project(&store, &id);
+        git.forget_project(&id);
         tracing::info!(%id, "project removed");
         Ok(())
     })

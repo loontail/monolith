@@ -575,14 +575,18 @@ export const commands = {
 	 *  nothing written), `controlRequestRefused`, `controlFailed`.
 	 */
 	sessionPermissionRules: (sessionId: SessionId, options?: InvokeOptions) => typedError<PermissionRules_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("session_permission_rules", { sessionId }, options)),
-	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
-	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
-	 *  Makes the worktree `monolith/<name>` from `base` (the user's click in the create
-	 *  dialog). Refused with `trustRequired` until the project folder is trusted, with
-	 *  `worktreeExists` when the name is taken, and with git's codes.
+	 *  What "New chat in a worktree" would do in `project_id`, in one of its repositories or in the
+	 *  one its folder is in (reads only; runs no hook).
 	 */
-	worktreeCreate: (projectId: ProjectId, base: string, name: string, options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, base, name }, options)),
+	worktreePlan: (projectId: ProjectId, repo: string | null, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId, repo }, options)),
+	/**
+	 *  Makes the worktree (the user's click in the create dialog): on a new branch from `base`, or
+	 *  on a branch that is there (`base` is not used then). Refused with `trustRequired` until the
+	 *  project folder is trusted, with `worktreeExists` when the branch is there already, with
+	 *  `branchInUse` when another checkout has it, and with git's codes.
+	 */
+	worktreeCreate: (projectId: ProjectId, repo: string | null, branch: WorktreeBranch, base: string, options?: InvokeOptions) => typedError<WorktreeCreated_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_create", { projectId, repo, branch, base }, options)),
 	/**
 	 *  Monolith worktrees (of one project, or all), removed ones included (their chats still
 	 *  show the branch).
@@ -895,38 +899,86 @@ export const commands = {
 	autostartGet: (options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_get", undefined, options)),
 	/**  The user's switch: writes or removes the entry, and returns what the system has then. */
 	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_set", { on }, options)),
-	/**  The repositories of a project's folder with their status (reads only; no network). */
-	gitRepos: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project }, options)),
-	/**  One listed repository's status (branch, ahead/behind from local refs, changed files). */
-	gitStatus: (repo: string, options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_status", { repo }, options)),
 	/**
-	 *  The repository's history for the graph: up to `max` commits from the scope's refs, and
-	 *  every branch, remote-tracking branch and tag.
+	 *  The repositories of a project's folder: what is known at once, and `GitEvent::repos` when
+	 *  the look through the folder is done. `rescan` looks again in any case.
 	 */
-	gitLog: (repo: string, scope: GitLogScope, max: number, options?: InvokeOptions) => typedError<GitLog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_log", { repo, scope, max }, options)),
-	/**  A commit's message, people, dates and changed files (against its first parent). */
-	gitCommitDetails: (repo: string, commit: string, options?: InvokeOptions) => typedError<CommitDetailsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_details", { repo, commit }, options)),
-	/**  One file's diff: of a commit, the index, the work tree, or an untracked file. */
-	gitDiff: (repo: string, source: DiffSource_Deserialize, options?: InvokeOptions) => typedError<FileDiff, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source }, options)),
+	gitRepos: (project: ProjectId, rescan: boolean, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project, rescan }, options)),
+	/**  One checkout's branch, changes and state. */
+	gitRepo: (repo: string, level: RepoLevel, options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repo", { repo, level }, options)),
+	/**  Branches, remotes, tags, worktrees and stashes. */
+	gitRefs: (repo: string, options?: InvokeOptions) => typedError<RefsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_refs", { repo }, options)),
+	/**  The commits from `tips`, newest first, streamed while git prints. */
+	gitGraph: (repo: string, tips: string[], skip: number, limit: number, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, onChunk }, options)),
+	/**  Commits whose subject, body or author holds `text`, or whose id starts with it. */
+	gitFind: (repo: string, text: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_find", { repo, text }, options)),
+	/**  One commit (or stash): its message, people, parents and files. */
+	gitCommitView: (repo: string, id: string, options?: InvokeOptions) => typedError<CommitView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_view", { repo, id }, options)),
+	/**  One file's diff. */
+	gitDiff: (repo: string, source: DiffSource_Deserialize, context: number | null, options?: InvokeOptions) => typedError<FileDiff_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source, context }, options)),
+	/**  A file's bytes on one side (pictures), at most 16 MiB. */
+	gitBlob: (repo: string, side: BlobSide, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("git_blob", { repo, side }, options)),
+	/**  The commit of every line of a file (`notTracked` when git does not know it). */
+	gitBlame: (repo: string, path: string, rev: string | null, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev }, options)),
+	/**  The commits that changed a file, through its renames. */
+	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
+	/**  A file in conflict: its sides and its text. */
+	gitConflict: (repo: string, path: string, options?: InvokeOptions) => typedError<ConflictView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_conflict", { repo, path }, options)),
+	/**  The repository of a file in any root, or why there is none. */
+	gitLocate: (root: RootId, path: string, options?: InvokeOptions) => typedError<Located, CommandError_Serialize>(__TAURI_INVOKE("git_locate", { root, path }, options)),
+	/**  The open pull requests. Without a connected host there are none to list. */
+	gitPrs: (repo: string, refresh: boolean, options?: InvokeOptions) => typedError<PrList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_prs", { repo, refresh }, options)),
+	/**  Where the repository can be published, and its name there. */
+	gitPublishOptions: (repo: string, options?: InvokeOptions) => typedError<PublishOptions, CommandError_Serialize>(__TAURI_INVOKE("git_publish_options", { repo }, options)),
 	/**
-	 *  The hooks each write may run here and the folder's trust (reads only). The write
-	 *  commands take back the names the user confirmed.
+	 *  Watches a project's repositories: what changes in them, and the list when the folder was
+	 *  looked through. The id goes back to `git_unwatch`.
+	 */
+	gitWatch: (project: ProjectId, onEvent: Channel<GitEvent_Deserialize>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("git_watch", { project, onEvent }, options)),
+	/**  Ends a watch. An unknown id is no error. */
+	gitUnwatch: (id: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_unwatch", { id }, options)),
+	/**  The folders of other Windows users that are trusted in a project. */
+	gitTrustedFolders: (project: ProjectId, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("git_trusted_folders", { project }, options)),
+	/**
+	 *  The checks before a worktree Monolith did not make is removed (reads only). `path` is one
+	 *  the repository lists.
+	 */
+	gitWorktreeCheck: (repo: string, path: string, options?: InvokeOptions) => typedError<RemovalCheck_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_worktree_check", { repo, path }, options)),
+	/**  An operation in a repository, on the user's click. */
+	gitOp: (repo: string, op: GitOp_Deserialize, answer: OpAnswer | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_op", { repo, op, answer, onEvent }, options)),
+	/**  Stops a running operation, on the user's click. One that ended is no error. */
+	gitOpCancel: (op: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_op_cancel", { op }, options)),
+	/**  What an operation of this run printed (its last 16 KiB, text only). */
+	gitOutput: (op: number, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("git_output", { op }, options)),
+	/**  Makes the project's folder a repository, on the user's click. */
+	gitInit: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_init", { project }, options)),
+	/**  Clones a repository into the project's folder, on the user's click. */
+	gitClone: (project: ProjectId, url: string, profile: GitProfileId | null, onEvent: Channel<OpEvent_Deserialize>, options?: InvokeOptions) => typedError<OpResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_clone", { project, url, profile, onEvent }, options)),
+	/**
+	 *  Lets Monolith's git work in a folder of another Windows user, on the user's click. Only a
+	 *  folder git refuses for that reason right now.
+	 */
+	gitTrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_trust_folder", { project, path }, options)),
+	/**  Takes that back, on the user's click. */
+	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
+	/**
+	 *  The hooks each write may run here and the folder's trust (reads only). The write commands
+	 *  take back the names the user confirmed.
 	 */
 	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
 	/**  Stages files (the user's click). */
-	gitStage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_stage", { repo, paths, hooks }, options)),
+	gitStage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_stage", { repo, paths, hooks }, options)),
 	/**  Unstages files (the user's click); the work tree is never touched. */
-	gitUnstage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_unstage", { repo, paths, hooks }, options)),
+	gitUnstage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_unstage", { repo, paths, hooks }, options)),
 	/**
-	 *  Commits the staged changes with the user's message, or amends HEAD (the user's click).
-	 *  The repository's commit hooks run only as `git_hooks` named them and after the
-	 *  folder's trust.
+	 *  Commits the staged changes with the user's message, or amends HEAD (the user's click). The
+	 *  repository's commit hooks run only as `git_hooks` named them and after the folder's trust.
 	 */
 	gitCommit: (repo: string, message: string, amend: boolean, hooks: string[], options?: InvokeOptions) => typedError<CommitDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit", { repo, message, amend, hooks }, options)),
 	/**  Switches to a local branch (the user's click, after a confirm when the tree is dirty). */
-	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
+	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
-	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
+	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
 	/**  Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed. */
 	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
@@ -1266,6 +1318,11 @@ export type AttentionStatus = {
 	notifications: NotificationsState,
 };
 
+export type Author = {
+	name: string,
+	email: string,
+};
+
 /**  Why an entry that is there does not start the app. */
 export type AutostartBlock = 
 /**  Windows' own switch is off (Task Manager, Settings › Startup apps). */
@@ -1314,6 +1371,26 @@ export type BaseOption_Serialize = {
 	current: boolean,
 	upstream: string | null,
 };
+
+export type BlameCommit = {
+	id: string,
+	author: Author,
+	time: Timestamp,
+	summary: string,
+	/**  Not a commit: the line is not committed yet. */
+	uncommitted: boolean,
+};
+
+export type BlameView = {
+	commits: BlameCommit[],
+	/**  The position in `commits` of each line. */
+	lines: number[],
+	/**  More than 200 000 lines. */
+	truncated: boolean,
+};
+
+/**  A file's bytes on one side. */
+export type BlobSide = { kind: "index"; path: string } | { kind: "head"; path: string } | { kind: "commit"; id: string; path: string } | { kind: "stash"; oid: string; path: string };
 
 export type BlockKind = "permission" | "question" | "auth" | "other";
 
@@ -1576,6 +1653,49 @@ export type CatalogEntry_Serialize = {
 	deprecated: boolean,
 };
 
+/**  One changed file; a file changed on both sides is two entries. */
+export type ChangeEntry = ChangeEntry_Serialize | ChangeEntry_Deserialize;
+
+/**  One changed file; a file changed on both sides is two entries. */
+export type ChangeEntry_Deserialize = {
+	/**  Relative to the checkout, with `/`. */
+	path: string,
+	from?: string | null,
+	group: ChangeGroup,
+	/**  `M` `T` `A` `D` `R` `C`, or `!` for a conflict. */
+	letter: string,
+	untracked: boolean,
+	/**  An untracked folder as one entry. */
+	folder: boolean,
+	/**  Null for a binary file or when the lines were not counted. */
+	added?: number | null,
+	removed?: number | null,
+	binary: boolean,
+	submodule?: SubState_Deserialize | null,
+	conflict?: ConflictKind | null,
+};
+
+/**  One changed file; a file changed on both sides is two entries. */
+export type ChangeEntry_Serialize = {
+	/**  Relative to the checkout, with `/`. */
+	path: string,
+	from: string | null,
+	group: ChangeGroup,
+	/**  `M` `T` `A` `D` `R` `C`, or `!` for a conflict. */
+	letter: string,
+	untracked: boolean,
+	/**  An untracked folder as one entry. */
+	folder: boolean,
+	/**  Null for a binary file or when the lines were not counted. */
+	added: number | null,
+	removed: number | null,
+	binary: boolean,
+	submodule: SubState_Serialize | null,
+	conflict: ConflictKind | null,
+};
+
+export type ChangeGroup = "conflict" | "staged" | "unstaged";
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -1802,79 +1922,101 @@ export type CommandError_Serialize = {
 	message: string,
 };
 
-export type CommitDetailsView = CommitDetailsView_Serialize | CommitDetailsView_Deserialize;
-
-export type CommitDetailsView_Deserialize = {
-	id: string,
-	parents: string[],
-	author: string,
-	authorEmail: string,
-	authorTime: number,
-	committer: string,
-	committerEmail: string,
-	committerTime: number,
-	message: string,
-	files: CommitFileView_Deserialize[],
-	filesTruncated: boolean,
-};
-
-export type CommitDetailsView_Serialize = {
-	id: string,
-	parents: string[],
-	author: string,
-	authorEmail: string,
-	authorTime: number,
-	committer: string,
-	committerEmail: string,
-	committerTime: number,
-	message: string,
-	files: CommitFileView_Serialize[],
-	filesTruncated: boolean,
-};
-
 export type CommitDone = CommitDone_Serialize | CommitDone_Deserialize;
 
 export type CommitDone_Deserialize = {
 	/**  The new HEAD. */
 	commit: string,
-	status: RepoStatus_Deserialize,
+	detail: RepoDetail_Deserialize,
 };
 
 export type CommitDone_Serialize = {
 	/**  The new HEAD. */
 	commit: string,
-	status: RepoStatus_Serialize,
+	detail: RepoDetail_Serialize,
 };
 
-export type CommitFileView = CommitFileView_Serialize | CommitFileView_Deserialize;
+export type CommitView = CommitView_Serialize | CommitView_Deserialize;
 
-export type CommitFileView_Deserialize = {
-	path: string,
-	from?: string | null,
-	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
-	status: string,
-	/**  Null for a binary file. */
-	added?: number | null,
-	removed?: number | null,
-};
-
-export type CommitFileView_Serialize = {
-	path: string,
-	from: string | null,
-	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
-	status: string,
-	/**  Null for a binary file. */
-	added: number | null,
-	removed: number | null,
-};
-
-export type CommitRow = {
+export type CommitView_Deserialize = {
 	id: string,
-	parents: string[],
-	author: string,
-	/**  Author time, seconds since 1970. */
-	time: number,
+	parents: ParentRef[],
 	subject: string,
+	body: string,
+	author: Author,
+	at: Timestamp,
+	/**  When somebody else committed it. */
+	committer?: Author | null,
+	committedAt: Timestamp,
+	/**  Against the first parent. */
+	files: ChangeEntry_Deserialize[],
+	filesTruncated: boolean,
+	/**  HEAD contains it. */
+	inHead: boolean,
+	/**  A remote branch contains it. */
+	pushed: boolean,
+	/**  Full ref names. */
+	refs: string[],
+};
+
+export type CommitView_Serialize = {
+	id: string,
+	parents: ParentRef[],
+	subject: string,
+	body: string,
+	author: Author,
+	at: Timestamp,
+	/**  When somebody else committed it. */
+	committer: Author | null,
+	committedAt: Timestamp,
+	/**  Against the first parent. */
+	files: ChangeEntry_Serialize[],
+	filesTruncated: boolean,
+	/**  HEAD contains it. */
+	inHead: boolean,
+	/**  A remote branch contains it. */
+	pushed: boolean,
+	/**  Full ref names. */
+	refs: string[],
+};
+
+export type ConflictKind = "bothChanged" | "bothAdded" | "bothDeleted" | "deletedByUs" | "deletedByThem" | "addedByUs" | "addedByThem";
+
+export type ConflictSide = {
+	label: string,
+	exists: boolean,
+	binary: boolean,
+	size: number,
+};
+
+export type ConflictView = ConflictView_Serialize | ConflictView_Deserialize;
+
+export type ConflictView_Deserialize = {
+	path: string,
+	kind: ConflictKind,
+	current: ConflictSide,
+	incoming: ConflictSide,
+	base?: ConflictSide | null,
+	/**  The file in the work tree, when it is text. */
+	text?: string | null,
+	version?: FileVersion_Deserialize | null,
+	encoding?: SaveEncoding | null,
+	/**  Conflict markers are left in it. */
+	markers: boolean,
+};
+
+export type ConflictView_Serialize = {
+	path: string,
+	kind: ConflictKind,
+	current: ConflictSide,
+	incoming: ConflictSide,
+	base: ConflictSide | null,
+	/**  The file in the work tree, when it is text. */
+	text: string | null,
+	version: FileVersion_Serialize | null,
+	encoding: SaveEncoding | null,
+	/**  Conflict markers are left in it. */
+	markers: boolean,
 };
 
 export type DataColumn = {
@@ -1948,30 +2090,88 @@ export type DataTables_Serialize = {
 /**  `alert`, `confirm`, `prompt`, and leaving a page that asks to stay. */
 export type DialogKind = "alert" | "confirm" | "prompt" | "beforeUnload";
 
+export type DiffLine = DiffLine_Serialize | DiffLine_Deserialize;
+
+export type DiffLineKind = "context" | "add" | "del";
+
+export type DiffLine_Deserialize = {
+	kind: DiffLineKind,
+	old?: number | null,
+	new?: number | null,
+	text: string,
+	/**  The file ends here without a line break. */
+	noNewline: boolean,
+};
+
+export type DiffLine_Serialize = {
+	kind: DiffLineKind,
+	old: number | null,
+	new: number | null,
+	text: string,
+	/**  The file ends here without a line break. */
+	noNewline: boolean,
+};
+
 /**  Which diff of a file. */
 export type DiffSource = DiffSource_Serialize | DiffSource_Deserialize;
 
 /**  Which diff of a file. */
 export type DiffSource_Deserialize = 
-/**  A commit's change to the file, against its first parent. */
-{ kind: "commit"; commit: string; path: string; from?: string | null } | 
-/**  The index against HEAD. */
-{ kind: "staged"; path: string; from?: string | null } | 
+/**  The work tree against HEAD. */
+{ kind: "work"; path: string; from?: string | null } | 
 /**  The work tree against the index. */
 { kind: "unstaged"; path: string; from?: string | null } | 
-/**  A file git does not track yet: its text as added lines. */
-{ kind: "untracked"; path: string };
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from?: string | null } | 
+/**  A file git does not track: all added. */
+{ kind: "untracked"; path: string } | 
+/**  A commit against its first parent. */
+{ kind: "commit"; id: string; path: string; from?: string | null } | 
+/**  A stash against what it was made on. */
+{ kind: "stash"; oid: string; path: string; from?: string | null } | 
+/**  A file in conflict: the work tree against HEAD. */
+{ kind: "conflict"; path: string };
 
 /**  Which diff of a file. */
 export type DiffSource_Serialize = 
-/**  A commit's change to the file, against its first parent. */
-{ kind: "commit"; commit: string; path: string; from: string | null } | 
-/**  The index against HEAD. */
-{ kind: "staged"; path: string; from: string | null } | 
+/**  The work tree against HEAD. */
+{ kind: "work"; path: string; from: string | null } | 
 /**  The work tree against the index. */
 { kind: "unstaged"; path: string; from: string | null } | 
-/**  A file git does not track yet: its text as added lines. */
-{ kind: "untracked"; path: string };
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from: string | null } | 
+/**  A file git does not track: all added. */
+{ kind: "untracked"; path: string } | 
+/**  A commit against its first parent. */
+{ kind: "commit"; id: string; path: string; from: string | null } | 
+/**  A stash against what it was made on. */
+{ kind: "stash"; oid: string; path: string; from: string | null } | 
+/**  A file in conflict: the work tree against HEAD. */
+{ kind: "conflict"; path: string };
+
+export type DiffWhat = "text" | "binary" | "submodule" | 
+/**  The file holds an AI sign-in: never shown. */
+"protected" | 
+/**  A partial clone without the content. */
+"notDownloaded" | 
+/**  No change of the content (a rename or a mode change may be there). */
+"empty";
+
+export type DiscardFile = DiscardFile_Serialize | DiscardFile_Deserialize;
+
+export type DiscardFile_Deserialize = {
+	path: string,
+	from?: string | null,
+	group: ChangeGroup,
+	untracked: boolean,
+};
+
+export type DiscardFile_Serialize = {
+	path: string,
+	from: string | null,
+	group: ChangeGroup,
+	untracked: boolean,
+};
 
 export type DocAlign = "start" | "center" | "end";
 
@@ -2558,13 +2758,42 @@ export type FileAccess =
  */
 "linked";
 
-export type FileDiff = {
-	/**  A unified diff (`diff --git` headers and hunks). */
-	text: string,
-	/**  The text stops early (4 MiB of diff, 1 MiB of an untracked file). */
+export type FileDiff = FileDiff_Serialize | FileDiff_Deserialize;
+
+export type FileDiff_Deserialize = {
+	path: string,
+	from?: string | null,
+	what: DiffWhat,
+	/**  The same as long as the same lines are changed; line operations give it back. */
+	rev: string,
+	hunks: Hunk_Deserialize[],
+	/**  The rest is not shown (4 MiB, 60 000 lines). */
 	truncated: boolean,
-	/**  Not text: no lines to show. */
-	binary: boolean,
+	oldMode?: string | null,
+	newMode?: string | null,
+	oldSize?: number | null,
+	newSize?: number | null,
+	submodule?: SubState_Deserialize | null,
+	/**  The file's name says it is a picture. */
+	image: boolean,
+};
+
+export type FileDiff_Serialize = {
+	path: string,
+	from: string | null,
+	what: DiffWhat,
+	/**  The same as long as the same lines are changed; line operations give it back. */
+	rev: string,
+	hunks: Hunk_Serialize[],
+	/**  The rest is not shown (4 MiB, 60 000 lines). */
+	truncated: boolean,
+	oldMode: string | null,
+	newMode: string | null,
+	oldSize: number | null,
+	newSize: number | null,
+	submodule: SubState_Serialize | null,
+	/**  The file's name says it is a picture. */
+	image: boolean,
 };
 
 /**
@@ -2597,6 +2826,21 @@ export type FileVersion_Serialize = {
 	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
 	sha256: string | null,
 };
+
+/**  The state of a project's folder. */
+export type FolderState = { state: "ok" } | 
+/**  No repository in this folder. */
+{ state: "none" } | 
+/**  The folder is gone. */
+{ state: "missing" } | 
+/**  The workspace guard refuses the folder. */
+{ state: "refused"; reason: RootRefusal } | 
+/**  The folder's repository belongs to another Windows user. */
+{ state: "notTrusted"; path: string } | 
+/**  The folder is a repository without files. */
+{ state: "bare" } | { state: "gitMissing" } | { state: "gitTooOld"; found: string } | 
+/**  Git cannot read the folder's repository; `code` is a failure code (`damaged`, `failed`). */
+{ state: "broken"; code: string; detail: string };
 
 export type FontAxis = {
 	tag: string,
@@ -2927,37 +3171,85 @@ export type FsStat_Serialize = {
 	version: FileVersion_Serialize,
 };
 
+/**  What a watch sends. */
+export type GitEvent = GitEvent_Serialize | GitEvent_Deserialize;
+
+/**  What a watch sends. */
+export type GitEvent_Deserialize = 
+/**  The folder was looked through. */
+{ kind: "repos"; list: RepoList_Deserialize } | { kind: "changed"; repo: string; what: RepoChange[] } | 
+/**  A fetch in the background ended. */
+{ kind: "fetched"; repo: string } | 
+/**
+ *  The checkout is not watched: read it now and then. Without one it is the project's folder:
+ *  repositories that come and go in it are not heard of.
+ */
+{ kind: "watchLost"; repo?: string | null };
+
+/**  What a watch sends. */
+export type GitEvent_Serialize = 
+/**  The folder was looked through. */
+{ kind: "repos"; list: RepoList_Serialize } | { kind: "changed"; repo: string; what: RepoChange[] } | 
+/**  A fetch in the background ended. */
+{ kind: "fetched"; repo: string } | 
+/**
+ *  The checkout is not watched: read it now and then. Without one it is the project's folder:
+ *  repositories that come and go in it are not heard of.
+ */
+{ kind: "watchLost"; repo: string | null };
+
+/**  A failed operation. */
+export type GitFailure = GitFailure_Serialize | GitFailure_Deserialize;
+
+/**  A failed operation. */
+export type GitFailure_Deserialize = {
+	/**  `authNeeded`, `behind`, `hookFailed`, … (docs/design/redesign/git.md 2.12). */
+	code: string,
+	/**  What the sentence names. */
+	subject?: string | null,
+	files: string[],
+	/**  The first line git printed that says something. */
+	line: string,
+	/**  There is output to show (`git_output`). */
+	output: boolean,
+	op: number,
+};
+
+/**  A failed operation. */
+export type GitFailure_Serialize = {
+	/**  `authNeeded`, `behind`, `hookFailed`, … (docs/design/redesign/git.md 2.12). */
+	code: string,
+	/**  What the sentence names. */
+	subject: string | null,
+	files: string[],
+	/**  The first line git printed that says something. */
+	line: string,
+	/**  There is output to show (`git_output`). */
+	output: boolean,
+	op: number,
+};
+
 export type GitHookView = {
 	name: string,
 	/**  The file git runs (`core.hooksPath` resolved). */
 	path: string,
 };
 
-export type GitLog = GitLog_Serialize | GitLog_Deserialize;
+/**  One host a Git profile signs in to. */
+export type GitHostId = string;
 
-export type GitLogScope = "all" | "local" | "head";
+/**  An operation, started by the user's click or key. */
+export type GitOp = GitOp_Serialize | GitOp_Deserialize;
 
-export type GitLog_Deserialize = {
-	/**  Newest first in date order; a parent always after its children. */
-	commits: CommitRow[],
-	refs: RefView_Deserialize[],
-	/**  HEAD's commit and branch. */
-	head?: string | null,
-	branch?: string | null,
-	/**  More commits than asked for. */
-	more: boolean,
-};
+/**  An operation, started by the user's click or key. */
+export type GitOp_Deserialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Deserialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Deserialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote?: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start?: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message?: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto?: string | null } | { op: "revert"; commit: string } | { op: "reset"; commit: string; mode: ResetMode } | 
+/**  Continue, Skip and Abort (Stop) of what is in progress. */
+{ op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Deserialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message?: string | null; paths?: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Deserialize } | { op: "undo" } | { op: "redo" };
 
-export type GitLog_Serialize = {
-	/**  Newest first in date order; a parent always after its children. */
-	commits: CommitRow[],
-	refs: RefView_Serialize[],
-	/**  HEAD's commit and branch. */
-	head: string | null,
-	branch: string | null,
-	/**  More commits than asked for. */
-	more: boolean,
-};
+/**  An operation, started by the user's click or key. */
+export type GitOp_Serialize = { op: "stage"; paths: string[] } | { op: "stageAll" } | { op: "unstage"; paths: string[] } | { op: "unstageAll" } | { op: "stageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "unstageLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discardLines"; source: DiffSource_Serialize; rev: string; picks: Picks } | { op: "discard"; files: DiscardFile_Serialize[] } | { op: "discardAll" } | { op: "ignore"; what: IgnoreWhat } | { op: "restoreFrom"; commit: string; path: string } | { op: "commit"; message: string; amend: boolean; skipHooks: boolean } | { op: "fetch"; remote: string | null } | { op: "prune"; remote: string } | { op: "pull" } | { op: "push" } | { op: "publish" } | { op: "forcePush" } | { op: "switch"; to: SwitchTarget } | { op: "branchCreate"; name: string; start: string | null } | { op: "branchRename"; from: string; to: string } | { op: "branchDelete"; name: string } | { op: "branchForward"; name: string } | { op: "remoteBranchDelete"; remote: string; name: string } | { op: "tagCreate"; name: string; commit: string; message: string | null } | { op: "tagDelete"; name: string } | { op: "tagPush"; remote: string; name: string } | { op: "remoteTagDelete"; remote: string; name: string } | { op: "remoteAdd"; name: string; address: string } | { op: "remoteAddress"; name: string; address: string } | { op: "remoteRename"; from: string; to: string } | { op: "remoteRemove"; name: string } | { op: "merge"; name: string } | { op: "rebase"; onto: string } | { op: "cherryPick"; commit: string; onto: string | null } | { op: "revert"; commit: string } | { op: "reset"; commit: string; mode: ResetMode } | 
+/**  Continue, Skip and Abort (Stop) of what is in progress. */
+{ op: "proceed" } | { op: "skip" } | { op: "abort" } | { op: "resolve"; path: string; how: ResolveHow_Serialize } | { op: "resolveReset"; path: string } | { op: "resolveAll"; how: ResolveSide; paths: string[] } | { op: "markResolved"; paths: string[] } | { op: "stashPush"; message: string | null; paths: string[] | null; staged: boolean } | { op: "stashPop"; oid: string } | { op: "stashApply"; oid: string } | { op: "stashDrop"; oid: string } | { op: "stashRename"; oid: string; message: string } | { op: "stashBranch"; oid: string; name: string } | { op: "worktreeLock"; path: string } | { op: "worktreeUnlock"; path: string } | { op: "worktreeRemove"; path: string; confirmed: string[] } | { op: "worktreeForget"; path: string } | { op: "submoduleUpdate"; paths: string[] } | { op: "removeLock" } | { op: "allowLongPaths" } | { op: "download"; source: DiffSource_Serialize } | { op: "undo" } | { op: "redo" };
 
 /**
  *  A Git profile: who commits and pushes, and whose sign-ins the browser uses. It names a
@@ -2965,12 +3257,69 @@ export type GitLog_Serialize = {
  */
 export type GitProfileId = string;
 
-export type GitRefKind = "branch" | "remote" | "tag";
-
 export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
+
+export type GraphChunk = {
+	/**  Authors this chunk adds. */
+	authors: Author[],
+	rows: GraphRow[],
+};
+
+export type GraphEnd = {
+	total: number,
+	more: boolean,
+	/**  Every parent came after all its children. */
+	ordered: boolean,
+};
+
+export type GraphRow = {
+	id: string,
+	parents: string[],
+	/**  The position in the authors of all chunks so far. */
+	author: number,
+	at: Timestamp,
+	subject: string,
+};
+
+export type HeadKind = "branch" | "detached" | 
+/**  No commit yet. */
+"unborn";
+
+export type HeadView = HeadView_Serialize | HeadView_Deserialize;
+
+export type HeadView_Deserialize = {
+	kind: HeadKind,
+	branch?: string | null,
+	oid?: string | null,
+	/**  The branch, the tag exactly at a detached HEAD, else its first digits. */
+	label: string,
+};
+
+export type HeadView_Serialize = {
+	kind: HeadKind,
+	branch: string | null,
+	oid: string | null,
+	/**  The branch, the tag exactly at a detached HEAD, else its first digits. */
+	label: string,
+};
 
 /**  Back, forward, reload, stop. */
 export type HistoryAction = "back" | "forward" | "reload" | "stop";
+
+export type HistoryPage = {
+	rows: HistoryRow[],
+	more: boolean,
+};
+
+export type HistoryRow = {
+	id: string,
+	author: Author,
+	at: Timestamp,
+	subject: string,
+	/**  The file's path in that commit. */
+	path: string,
+	letter: string,
+};
 
 /**  Hooks a settings file declares, per event. */
 export type HookGroup = HookGroup_Serialize | HookGroup_Deserialize;
@@ -3063,6 +3412,31 @@ export type HostInfo_Serialize = {
 	attached: boolean,
 };
 
+/**  What kind of service a Git host is. */
+export type HostKind = "github" | "gitlab" | "bitbucket" | 
+/**  Gitea and Forgejo. */
+"gitea" | "azureDevops" | 
+/**  Any other host, reached over SSH only. */
+"ssh" | 
+/**  Any other host, reached over HTTPS. */
+"https";
+
+export type Hunk = Hunk_Serialize | Hunk_Deserialize;
+
+export type Hunk_Deserialize = {
+	oldStart: number,
+	newStart: number,
+	section: string,
+	lines: DiffLine_Deserialize[],
+};
+
+export type Hunk_Serialize = {
+	oldStart: number,
+	newStart: number,
+	section: string,
+	lines: DiffLine_Serialize[],
+};
+
 /**  Who a tab browses as. */
 export type Identity = 
 /**
@@ -3083,6 +3457,13 @@ export type Identity =
  *  resolves that page's sites and nothing else.
  */
 { kind: "localWeb"; id: number };
+
+/**  How a repository's settings differ from the profile it has. */
+export type IdentityDrift = 
+/**  Something else changed what Monolith wrote. */
+"changed" | 
+/**  The profile could not be written yet. */
+"notWritten";
 
 /**  What a profile's login looked like when it was added (brief 5.3). */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
@@ -3128,6 +3509,19 @@ export type IdentityPrefs_Serialize = {
 	keepData: boolean,
 };
 
+/**  Where a repository's identity comes from. */
+export type IdentitySource = 
+/**  The user gave the repository a profile. */
+"assigned" | 
+/**  The repository is a submodule of one that has a profile. */
+"inherited" | 
+/**  Git's own e-mail here is a profile's. */
+"matched" | 
+/**  Git's own name and e-mail, which no profile has. */
+"own" | 
+/**  Git has no identity here. */
+"none";
+
 /**  One identity the user can pick. */
 export type IdentityView = {
 	identity: Identity,
@@ -3144,6 +3538,19 @@ export type IdleChat = {
 	sessionId: SessionId,
 	title: string,
 };
+
+export type IgnoreWhat = { kind: "file"; path: string } | 
+/**  Every file of the path's extension. */
+{ kind: "extension"; path: string } | { kind: "folder"; path: string };
+
+/**  What a checkout is in the middle of. */
+export type InProgress = InProgress_Serialize | InProgress_Deserialize;
+
+/**  What a checkout is in the middle of. */
+export type InProgress_Deserialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject?: string | null; conflicts: boolean } | { kind: "cherryPick"; subject: string; remaining: number } | { kind: "revert"; subject: string; remaining: number } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
+
+/**  What a checkout is in the middle of. */
+export type InProgress_Serialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject: string | null; conflicts: boolean } | { kind: "cherryPick"; subject: string; remaining: number } | { kind: "revert"; subject: string; remaining: number } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
 
 /**  The user event behind a write. */
 export type InputCause = 
@@ -3918,6 +4325,37 @@ export type ListProblem = {
 /**  Why a page did not load. */
 export type LoadError = "certificate" | "notFound" | "refused" | "timeout" | "disconnected" | "other";
 
+export type LocalRef = LocalRef_Serialize | LocalRef_Deserialize;
+
+export type LocalRef_Deserialize = {
+	name: string,
+	oid: string,
+	current: boolean,
+	upstream?: string | null,
+	ahead?: number | null,
+	behind?: number | null,
+	/**  The upstream's ref is gone. */
+	gone: boolean,
+	/**  Another checkout has it checked out (its folder). */
+	worktree?: string | null,
+};
+
+export type LocalRef_Serialize = {
+	name: string,
+	oid: string,
+	current: boolean,
+	upstream: string | null,
+	ahead: number | null,
+	behind: number | null,
+	/**  The upstream's ref is gone. */
+	gone: boolean,
+	/**  Another checkout has it checked out (its folder). */
+	worktree: string | null,
+};
+
+/**  The repository of a file. */
+export type Located = { kind: "found"; repo: string; path: string } | { kind: "state"; folder: FolderState };
+
 /**  How a sign-in runs. */
 export type LoginMode = 
 /**
@@ -4443,6 +4881,41 @@ export type OfficeStatus = {
 	installed: boolean,
 };
 
+/**  The user's answer to an [`OpNeed`]. */
+export type OpAnswer = { kind: "programs"; shas: string[] } | 
+/**  Bring the changes along. */
+{ kind: "carry" } | 
+/**  Stash them. */
+{ kind: "stash" } | { kind: "force"; expected: string } | { kind: "target"; name: string } | { kind: "host"; host: string } | { kind: "remote"; name: string } | { kind: "publish"; to: PublishTo } | { kind: "yes" } | { kind: "mainline"; parent: number };
+
+export type OpEvent = OpEvent_Serialize | OpEvent_Deserialize;
+
+export type OpEvent_Deserialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase?: string | null; percent?: number | null; line?: string | null };
+
+export type OpEvent_Serialize = { kind: "started"; id: number; cancellable: boolean } | { kind: "progress"; phase: string | null; percent: number | null; line: string | null };
+
+/**  A question; nothing has changed yet. */
+export type OpNeed = OpNeed_Serialize | OpNeed_Deserialize;
+
+/**  A question; nothing has changed yet. */
+export type OpNeed_Deserialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost?: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "publish" }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
+	kind: "worktreeChecks",
+} & RemovalCheck_Deserialize;
+
+/**  A question; nothing has changed yet. */
+export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "overwritten"; files: string[]; untracked: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "forcePush"; upstream: string; expected: string; theirs: string[]; more: boolean; isDefault: boolean }) & { address?: never; branch?: never; fetchHost?: never; files?: never; host?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; untracked?: never } | ({ kind: "pushTarget"; options: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "pushHost"; host: string; fetchHost: string | null; address: string; rewritten: boolean }) & { branch?: never; expected?: never; files?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "chooseRemote"; remotes: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "publish" }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "unmerged"; branch: string; subjects: string[]; more: boolean }) & { address?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "discard"; files: string[]; untracked: string[]; snapshotMissing: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; subjects?: never; theirs?: never; upstream?: never } | ({ kind: "remoteDelete"; remote: string; name: string }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; options?: never; parents?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "mergeParent"; parents: ParentRef[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; files?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "markers"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | ({ kind: "resetHard"; files: string[] }) & { address?: never; branch?: never; expected?: never; fetchHost?: never; host?: never; isDefault?: never; items?: never; more?: never; name?: never; options?: never; parents?: never; remote?: never; remotes?: never; rewritten?: never; snapshotMissing?: never; subjects?: never; theirs?: never; untracked?: never; upstream?: never } | {
+	kind: "worktreeChecks",
+} & RemovalCheck_Serialize;
+
+/**  What a finished operation left to say. */
+export type OpNote = { kind: "carryConflict" } | { kind: "autostashConflict" } | { kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | { kind: "stopped" };
+
+export type OpResult = OpResult_Serialize | OpResult_Deserialize;
+
+export type OpResult_Deserialize = { kind: "done"; detail: RepoDetail_Deserialize; refsMoved: boolean; note?: OpNote | null } | { kind: "need"; need: OpNeed_Deserialize } | { kind: "failed"; failure: GitFailure_Deserialize; detail?: RepoDetail_Deserialize | null } | { kind: "cancelled"; detail: RepoDetail_Deserialize };
+
+export type OpResult_Serialize = { kind: "done"; detail: RepoDetail_Serialize; refsMoved: boolean; note: OpNote | null } | { kind: "need"; need: OpNeed_Serialize } | { kind: "failed"; failure: GitFailure_Serialize; detail: RepoDetail_Serialize | null } | { kind: "cancelled"; detail: RepoDetail_Serialize };
+
 /**  Emitted (event name `open-inbox`) when the user picked Inbox in the tray menu. */
 export type OpenInbox = null;
 
@@ -4506,6 +4979,11 @@ export type PaneRect = {
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+export type ParentRef = {
+	id: string,
+	subject: string,
 };
 
 /**  The link in progress, for a window that was loaded again. */
@@ -4617,6 +5095,12 @@ export type PermissionRules_Serialize = {
 export type Phase = "downloading" | "verifying" | "extracting" | 
 /**  `npm ci` from the shipped lockfile. */
 "installing" | "done";
+
+/**  Lines of a diff: numbers of removed lines (old side) and of added lines (new side). */
+export type Picks = {
+	old: number[],
+	new: number[],
+};
 
 /**  Whose plan it is: what the lines about data terms and organizations depend on. */
 export type PlanKind = "personal" | "organization" | "unknown";
@@ -4921,6 +5405,44 @@ export type PortRange = {
 	count: number,
 };
 
+export type PrItem = {
+	number: number,
+	title: string,
+	url: string,
+	author: string,
+	state: PrItemState,
+	branch: string,
+	sameRepository: boolean,
+	remote: string,
+	updated: Timestamp,
+};
+
+export type PrItemState = "review" | "approved" | "changes" | "failed" | "draft" | "conflict";
+
+export type PrLabel = "pullRequests" | "mergeRequests";
+
+export type PrList = PrList_Serialize | PrList_Deserialize;
+
+export type PrList_Deserialize = {
+	state: PrState,
+	label: PrLabel,
+	hostId?: GitHostId | null,
+	items: PrItem[],
+};
+
+export type PrList_Serialize = {
+	state: PrState,
+	label: PrLabel,
+	hostId: GitHostId | null,
+	items: PrItem[],
+};
+
+export type PrState = 
+/**  No remote on a host that has pull requests. */
+{ kind: "none" } | { kind: "signIn"; host: string } | 
+/**  The sign-in may not list them. */
+{ kind: "scope"; host: string } | { kind: "ok" } | { kind: "failed"; message: string };
+
 /**  Something a preview left out or wants the user to know, for the UI to word. */
 export type PreviewNote = {
 	code: PreviewNoteCode,
@@ -5082,6 +5604,8 @@ export type Profile_Serialize = {
 
 export type ProgramId = "claude" | "git" | "gh" | "glab";
 
+export type ProgramKind = "hook" | "config";
+
 export type ProgramRow = ProgramRow_Serialize | ProgramRow_Deserialize;
 
 export type ProgramRow_Deserialize = {
@@ -5191,6 +5715,38 @@ export type Prompt_Serialize = {
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
+/**  A host a repository can be published to. */
+export type PublishHost = {
+	hostId: GitHostId,
+	name: string,
+	login: string,
+	owners: string[],
+};
+
+export type PublishOptions = {
+	hosts: PublishHost[],
+	/**  The repository's name there. */
+	name: string,
+};
+
+export type PublishTo = 
+/**  A new repository on a connected host. */
+{ kind: "host"; hostId: GitHostId; owner: string; name: string; private: boolean } | { kind: "address"; address: string };
+
+/**  Where Push goes. */
+export type PushInfo = {
+	remote: string,
+	branch: string,
+	/**  `origin/main`. */
+	name: string,
+	/**  Commits it does not have. */
+	ahead: number,
+	/**  The branch left commits it had pushed (an amend, a rebase). */
+	rewritten: boolean,
+	/**  The remote has no such branch yet. */
+	new: boolean,
+};
+
 /**  One match of a quick-open query. */
 export type QuickOpenItem = {
 	path: string,
@@ -5245,52 +5801,36 @@ export type QuitRequested = {
 	sessions: BusySession[],
 };
 
-export type RefView = RefView_Serialize | RefView_Deserialize;
+export type RefsView = RefsView_Serialize | RefsView_Deserialize;
 
-export type RefView_Deserialize = {
-	/**  `refs/heads/main`. */
-	name: string,
-	/**  `main`, `origin/main`, `v1.0`. */
-	short: string,
-	kind: GitRefKind,
-	commit: string,
-	/**  The branch checked out in this repository's folder. */
-	head: boolean,
-	upstream?: string | null,
-	ahead: number,
-	behind: number,
-	gone: boolean,
-	/**  The worktree folder this branch is checked out in. */
-	worktree?: string | null,
+export type RefsView_Deserialize = {
+	locals: LocalRef_Deserialize[],
+	remotes: RemoteGroup_Deserialize[],
+	/**  Newest first, 2000. */
+	tags: TagRef_Deserialize[],
+	tagsMore: boolean,
+	worktrees: WorktreeRef_Deserialize[],
+	stashes: StashRef_Deserialize[],
+	/**  The branch work goes into. */
+	defaultBranch?: string | null,
+	tips: Tip[],
 };
 
-export type RefView_Serialize = {
-	/**  `refs/heads/main`. */
-	name: string,
-	/**  `main`, `origin/main`, `v1.0`. */
-	short: string,
-	kind: GitRefKind,
-	commit: string,
-	/**  The branch checked out in this repository's folder. */
-	head: boolean,
-	upstream: string | null,
-	ahead: number,
-	behind: number,
-	gone: boolean,
-	/**  The worktree folder this branch is checked out in. */
-	worktree: string | null,
+export type RefsView_Serialize = {
+	locals: LocalRef_Serialize[],
+	remotes: RemoteGroup_Serialize[],
+	/**  Newest first, 2000. */
+	tags: TagRef_Serialize[],
+	tagsMore: boolean,
+	worktrees: WorktreeRef_Serialize[],
+	stashes: StashRef_Serialize[],
+	/**  The branch work goes into. */
+	defaultBranch: string | null,
+	tips: Tip[],
 };
 
 /**  What a page asked for and did not get. */
 export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
-
-/**  A repository that is not listed because the guard refuses it. */
-export type RefusedRepo = {
-	path: string,
-	/**  As [`RepoView::rel`]. */
-	rel: string,
-	reason: RootRefusal,
-};
 
 /**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
 export type RefusedRoot = {
@@ -5471,10 +6011,70 @@ export type ReloadView_Serialize = {
 	errorCount: number,
 };
 
+export type RemoteGroup = RemoteGroup_Serialize | RemoteGroup_Deserialize;
+
+export type RemoteGroup_Deserialize = {
+	name: string,
+	/**  Its default branch. */
+	head?: string | null,
+	branches: RemoteRef[],
+};
+
+export type RemoteGroup_Serialize = {
+	name: string,
+	/**  Its default branch. */
+	head: string | null,
+	branches: RemoteRef[],
+};
+
+/**  How a remote is reached. */
+export type RemoteProtocol = "https" | "ssh" | 
+/**  A folder or a `file:` address. */
+"local" | "other";
+
+export type RemoteRef = {
+	/**  Without the remote's name. */
+	name: string,
+	/**  `refs/remotes/origin/main`. */
+	full: string,
+	oid: string,
+};
+
+/**  A remote; no address here has a user's name or a secret in it. */
+export type RemoteView = RemoteView_Serialize | RemoteView_Deserialize;
+
+/**  A remote; no address here has a user's name or a secret in it. */
+export type RemoteView_Deserialize = {
+	name: string,
+	address: string,
+	pushAddress?: string | null,
+	host?: string | null,
+	kind?: HostKind | null,
+	hostId?: GitHostId | null,
+	/**  The repository's page, where the host's kind is known. */
+	web?: string | null,
+};
+
+/**  A remote; no address here has a user's name or a secret in it. */
+export type RemoteView_Serialize = {
+	name: string,
+	address: string,
+	pushAddress: string | null,
+	host: string | null,
+	kind: HostKind | null,
+	hostId: GitHostId | null,
+	/**  The repository's page, where the host's kind is known. */
+	web: string | null,
+};
+
 export type RemovalCheck = RemovalCheck_Serialize | RemovalCheck_Deserialize;
 
 export type RemovalCheck_Deserialize = {
-	worktree: Worktree_Deserialize,
+	/**  The worktree's folder. */
+	path: string,
+	branch?: string | null,
+	/**  Its row, when Monolith made it. */
+	worktree?: Worktree_Deserialize | null,
 	checks: RemovalItem_Deserialize[],
 	/**  Nothing blocks (checks that could not run still need the user's confirmation). */
 	canRemove: boolean,
@@ -5488,7 +6088,11 @@ export type RemovalCheck_Deserialize = {
 };
 
 export type RemovalCheck_Serialize = {
-	worktree: Worktree_Serialize,
+	/**  The worktree's folder. */
+	path: string,
+	branch: string | null,
+	/**  Its row, when Monolith made it. */
+	worktree: Worktree_Serialize | null,
 	checks: RemovalItem_Serialize[],
 	/**  Nothing blocks (checks that could not run still need the user's confirmation). */
 	canRemove: boolean,
@@ -5512,8 +6116,8 @@ export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
 /**  One BG-56 check. */
 export type RemovalItem_Deserialize = {
 	/**
-	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unnamedCommits`, `unpushed`,
+	 *  `liveChats`, `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -5527,8 +6131,8 @@ export type RemovalItem_Deserialize = {
 /**  One BG-56 check. */
 export type RemovalItem_Serialize = {
 	/**
-	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unnamedCommits`, `unpushed`,
+	 *  `liveChats`, `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -5589,9 +6193,136 @@ export type ReplaceOutcome_Serialize = {
 	version: FileVersion_Serialize | null,
 };
 
+/**  What the repository menu shows. */
+export type RepoBrief = RepoBrief_Serialize | RepoBrief_Deserialize;
+
+/**  What the repository menu shows. */
+export type RepoBrief_Deserialize = {
+	head: HeadView_Deserialize,
+	ahead: number,
+	behind: number,
+	/**  Something to commit. */
+	changed: boolean,
+	conflicts: boolean,
+	/**  The branch follows another one. */
+	upstream: boolean,
+	/**  The repository has a remote. */
+	remotes: boolean,
+};
+
+/**  What the repository menu shows. */
+export type RepoBrief_Serialize = {
+	head: HeadView_Serialize,
+	ahead: number,
+	behind: number,
+	/**  Something to commit. */
+	changed: boolean,
+	conflicts: boolean,
+	/**  The branch follows another one. */
+	upstream: boolean,
+	/**  The repository has a remote. */
+	remotes: boolean,
+};
+
+export type RepoChange = "workTree" | "index" | "head" | "refs" | "stash" | "op" | "config" | "fetch";
+
 export type RepoChat = {
 	id: SessionId,
 	title: string,
+};
+
+/**  A checkout's state. */
+export type RepoDetail = RepoDetail_Serialize | RepoDetail_Deserialize;
+
+/**  A checkout's state. */
+export type RepoDetail_Deserialize = {
+	brief: RepoBrief_Deserialize,
+	upstream?: Upstream | null,
+	push?: PushInfo | null,
+	remotes: RemoteView_Deserialize[],
+	/**  Conflicts, staged, unstaged; each by path. The first 5000. */
+	files: ChangeEntry_Deserialize[],
+	/**  All changes. */
+	total: number,
+	truncated: boolean,
+	/**  Changed files that hold an AI sign-in: they are never shown, staged or committed. */
+	keptOut: string[],
+	op?: InProgress_Deserialize | null,
+	stashes: number,
+	identity: RepoIdentity_Deserialize,
+	undo?: UndoView | null,
+	undoOff?: UndoOff | null,
+	redo?: UndoView | null,
+	redoOff?: UndoOff | null,
+	/**  HEAD is on a remote. */
+	pushedHead: boolean,
+	/**  HEAD's message, unless there is none or it is too long to be edited here. */
+	headMessage?: string | null,
+	/**  The message git prepared, or the user's template. */
+	pendingMessage?: string | null,
+	/**  Submodules the last move of HEAD left at their old commit. */
+	submodulesBehind: string[],
+	fetchedAt?: Timestamp | null,
+};
+
+/**  A checkout's state. */
+export type RepoDetail_Serialize = {
+	brief: RepoBrief_Serialize,
+	upstream: Upstream | null,
+	push: PushInfo | null,
+	remotes: RemoteView_Serialize[],
+	/**  Conflicts, staged, unstaged; each by path. The first 5000. */
+	files: ChangeEntry_Serialize[],
+	/**  All changes. */
+	total: number,
+	truncated: boolean,
+	/**  Changed files that hold an AI sign-in: they are never shown, staged or committed. */
+	keptOut: string[],
+	op: InProgress_Serialize | null,
+	stashes: number,
+	identity: RepoIdentity_Serialize,
+	undo: UndoView | null,
+	undoOff: UndoOff | null,
+	redo: UndoView | null,
+	redoOff: UndoOff | null,
+	/**  HEAD is on a remote. */
+	pushedHead: boolean,
+	/**  HEAD's message, unless there is none or it is too long to be edited here. */
+	headMessage: string | null,
+	/**  The message git prepared, or the user's template. */
+	pendingMessage: string | null,
+	/**  Submodules the last move of HEAD left at their old commit. */
+	submodulesBehind: string[],
+	fetchedAt: Timestamp | null,
+};
+
+/**  Who commits and pushes in one repository. */
+export type RepoIdentity = RepoIdentity_Serialize | RepoIdentity_Deserialize;
+
+/**  Who commits and pushes in one repository. */
+export type RepoIdentity_Deserialize = {
+	profileId?: GitProfileId | null,
+	source: IdentitySource,
+	name: string,
+	email: string,
+	signing: boolean,
+	drift?: IdentityDrift | null,
+	driftDetail?: string | null,
+	remote?: RepoRemote_Deserialize | null,
+	signIn?: SignInNeed | null,
+};
+
+/**  Who commits and pushes in one repository. */
+export type RepoIdentity_Serialize = {
+	profileId: GitProfileId | null,
+	source: IdentitySource,
+	name: string,
+	email: string,
+	signing: boolean,
+	drift: IdentityDrift | null,
+	driftDetail: string | null,
+	remote: RepoRemote_Serialize | null,
+	signIn: SignInNeed | null,
 };
 
 export type RepoKind = 
@@ -5600,118 +6331,138 @@ export type RepoKind =
 /**  A worktree of another listed repository (`parent`). */
 "worktree";
 
+/**  How much of a checkout is read. */
+export type RepoLevel = 
+/**  Branch and "something changed". */
+"brief" | 
+/**
+ *  The changed files, without line counts and without the work in submodules: each of those
+ *  is a repository of its own and tells its files itself.
+ */
+"files" | 
+/**  Everything: what the repository on screen shows. */
+"full";
+
+/**  A project's repositories. */
 export type RepoList = RepoList_Serialize | RepoList_Deserialize;
 
+/**  A project's repositories. */
 export type RepoList_Deserialize = {
-	/**  The project folder. */
-	folder: string,
-	/**  Why nothing of the project folder is listed: the guard refuses it. */
-	refused?: RootRefusal | null,
-	/**  The repositories the guard refuses in a folder it allows. */
-	refusedRepos: RefusedRepo[],
+	folder: FolderState,
 	repos: RepoView_Deserialize[],
-	/**  Repositories found past the first 32. */
-	more: number,
-	/**  The folder walk stopped early (a huge tree). */
+	/**  The folder is being looked through; `GitEvent::repos` brings the result. */
+	scanning: boolean,
+	/**  The walk stopped early (a huge tree). */
 	partial: boolean,
-	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
-	problem?: string | null,
-	problemDetail?: string | null,
 };
 
+/**  A project's repositories. */
 export type RepoList_Serialize = {
-	/**  The project folder. */
-	folder: string,
-	/**  Why nothing of the project folder is listed: the guard refuses it. */
-	refused: RootRefusal | null,
-	/**  The repositories the guard refuses in a folder it allows. */
-	refusedRepos: RefusedRepo[],
+	folder: FolderState,
 	repos: RepoView_Serialize[],
-	/**  Repositories found past the first 32. */
-	more: number,
-	/**  The folder walk stopped early (a huge tree). */
+	/**  The folder is being looked through; `GitEvent::repos` brings the result. */
+	scanning: boolean,
+	/**  The walk stopped early (a huge tree). */
 	partial: boolean,
-	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
-	problem: string | null,
-	problemDetail: string | null,
 };
 
-export type RepoStatus = RepoStatus_Serialize | RepoStatus_Deserialize;
+/**  Why a listed repository cannot be opened. */
+export type RepoProblem = { kind: "notTrusted"; path: string } | { kind: "refused"; reason: RootRefusal } | { kind: "missing" } | { kind: "bare" } | { kind: "broken"; code: string; detail: string };
 
-export type RepoStatus_Deserialize = {
-	/**  The branch checked out; null when HEAD is detached. */
-	branch?: string | null,
-	/**  HEAD's commit; null before the first commit. */
-	head?: string | null,
-	upstream?: string | null,
-	ahead: number,
-	behind: number,
-	files: StatusFile_Deserialize[],
-	/**  All changed files (`files` stops at 5000). */
-	total: number,
-	staged: number,
-	unstaged: number,
-	untracked: number,
-	conflicted: number,
+/**  A program (or an address) the repository itself names. */
+export type RepoProgram = {
+	kind: ProgramKind,
+	name: string,
+	/**  The hook's path or the setting's value. */
+	detail: string,
+	sha: string,
+	/**  It was accepted before and is another one now. */
+	changed: boolean,
 };
 
-export type RepoStatus_Serialize = {
-	/**  The branch checked out; null when HEAD is detached. */
-	branch: string | null,
-	/**  HEAD's commit; null before the first commit. */
-	head: string | null,
-	upstream: string | null,
-	ahead: number,
-	behind: number,
-	files: StatusFile_Serialize[],
-	/**  All changed files (`files` stops at 5000). */
-	total: number,
-	staged: number,
-	unstaged: number,
-	untracked: number,
-	conflicted: number,
+/**  The remote a repository pushes to. */
+export type RepoRemote = RepoRemote_Serialize | RepoRemote_Deserialize;
+
+/**  The remote a repository pushes to. */
+export type RepoRemote_Deserialize = {
+	name: string,
+	protocol: RemoteProtocol,
+	host?: string | null,
+	/**  The host a push goes to, when it is another one. */
+	pushHost?: string | null,
+	/**  A rule of the repository's own settings rewrote the address. */
+	rewritten: boolean,
+	hostId?: GitHostId | null,
+};
+
+/**  The remote a repository pushes to. */
+export type RepoRemote_Serialize = {
+	name: string,
+	protocol: RemoteProtocol,
+	host: string | null,
+	/**  The host a push goes to, when it is another one. */
+	pushHost: string | null,
+	/**  A rule of the repository's own settings rewrote the address. */
+	rewritten: boolean,
+	hostId: GitHostId | null,
 };
 
 export type RepoView = RepoView_Serialize | RepoView_Deserialize;
 
 export type RepoView_Deserialize = {
 	id: string,
-	/**  The repository's folder (its work tree). */
-	path: string,
+	/**  The same in every run: the path key of the checkout's git folder. */
+	key: string,
 	/**  The folder's name. */
 	name: string,
-	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	/**  Relative to the project folder ("" for the folder itself); the full path outside it. */
 	rel: string,
+	/**  The checkout's folder. */
+	path: string,
 	kind: RepoKind,
 	/**  The repository a worktree belongs to. */
 	parent?: string | null,
 	worktree?: WorktreeFacts_Deserialize | null,
-	status?: RepoStatus_Deserialize | null,
-	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
-	error?: string | null,
-	errorDetail?: string | null,
+	identity?: RepoIdentity_Deserialize | null,
+	/**  As last read in this run. */
+	brief?: RepoBrief_Deserialize | null,
+	/**  It cannot be opened: no command takes its id. */
+	problem?: RepoProblem | null,
 };
 
 export type RepoView_Serialize = {
 	id: string,
-	/**  The repository's folder (its work tree). */
-	path: string,
+	/**  The same in every run: the path key of the checkout's git folder. */
+	key: string,
 	/**  The folder's name. */
 	name: string,
-	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	/**  Relative to the project folder ("" for the folder itself); the full path outside it. */
 	rel: string,
+	/**  The checkout's folder. */
+	path: string,
 	kind: RepoKind,
 	/**  The repository a worktree belongs to. */
 	parent: string | null,
 	worktree: WorktreeFacts_Serialize | null,
-	status: RepoStatus_Serialize | null,
-	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
-	error: string | null,
-	errorDetail: string | null,
+	identity: RepoIdentity_Serialize | null,
+	/**  As last read in this run. */
+	brief: RepoBrief_Serialize | null,
+	/**  It cannot be opened: no command takes its id. */
+	problem: RepoProblem | null,
 };
 
 /**  An open interaction request (approval, question, plan, elicitation). */
 export type RequestId = string;
+
+export type ResetMode = "soft" | "mixed" | "hard";
+
+export type ResolveHow = ResolveHow_Serialize | ResolveHow_Deserialize;
+
+export type ResolveHow_Deserialize = { kind: "text"; text: string; version: FileVersion_Deserialize } | { kind: "current" } | { kind: "incoming" } | { kind: "keep" } | { kind: "delete" };
+
+export type ResolveHow_Serialize = { kind: "text"; text: string; version: FileVersion_Serialize } | { kind: "current" } | { kind: "incoming" } | { kind: "keep" } | { kind: "delete" };
+
+export type ResolveSide = "current" | "incoming";
 
 /**
  *  A workspace root (a folder or one picked file Monolith may serve), valid for one app
@@ -6605,6 +7356,13 @@ export type ShownCommand_Serialize = {
 	truncated: boolean,
 };
 
+/**  A sign-in the repository's remote is missing. */
+export type SignInNeed = {
+	hostName: string,
+	address: string,
+	kind: HostKind,
+};
+
 export type SignInState = 
 /**  Created, never signed in. */
 "needsSignIn" | "signedIn" | 
@@ -6639,21 +7397,22 @@ export type SkillState =
 /**  Not offered at all. */
 "off";
 
-/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
-export type StatusFile = StatusFile_Serialize | StatusFile_Deserialize;
+export type StashRef = StashRef_Serialize | StashRef_Deserialize;
 
-/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
-export type StatusFile_Deserialize = {
-	path: string,
-	from?: string | null,
-	code: string,
+export type StashRef_Deserialize = {
+	index: number,
+	oid: string,
+	message: string,
+	branch?: string | null,
+	at: Timestamp,
 };
 
-/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
-export type StatusFile_Serialize = {
-	path: string,
-	from: string | null,
-	code: string,
+export type StashRef_Serialize = {
+	index: number,
+	oid: string,
+	message: string,
+	branch: string | null,
+	at: Timestamp,
 };
 
 /**  What "Stop idle chats of <account>" did. */
@@ -6677,6 +7436,24 @@ export type StorageMode =
 "database" | 
 /**  Settings last until the app exits (the database is not available). */
 "memory";
+
+export type SubState = SubState_Serialize | SubState_Deserialize;
+
+export type SubState_Deserialize = {
+	from?: string | null,
+	to?: string | null,
+	/**  Work inside the submodule that is not committed there. */
+	dirty: boolean,
+};
+
+export type SubState_Serialize = {
+	from: string | null,
+	to: string | null,
+	/**  Work inside the submodule that is not committed there. */
+	dirty: boolean,
+};
+
+export type SwitchTarget = { kind: "local"; name: string } | { kind: "remote"; remote: string; name: string } | { kind: "commit"; id: string } | { kind: "tag"; name: string } | { kind: "pr"; number: number };
 
 /**  A tab of this run. */
 export type TabId = number;
@@ -6766,6 +7543,24 @@ export type TablePage_Serialize = {
 	/**  Some cells or rows were cut at the caps. */
 	truncated: boolean,
 	encoding: string,
+};
+
+export type TagRef = TagRef_Serialize | TagRef_Deserialize;
+
+export type TagRef_Deserialize = {
+	name: string,
+	/**  The commit it names. */
+	oid: string,
+	annotated: boolean,
+	at?: Timestamp | null,
+};
+
+export type TagRef_Serialize = {
+	name: string,
+	/**  The commit it names. */
+	oid: string,
+	annotated: boolean,
+	at: Timestamp | null,
 };
 
 /**  A task's latest output (`session_task_output`). */
@@ -6934,6 +7729,22 @@ export type TextMeta = {
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
 
+/**  A ref at a commit of the graph. */
+export type Tip = {
+	oid: string,
+	kind: TipKind,
+	/**  `main`, `origin/main`, `v1.0`. */
+	name: string,
+	/**  `refs/heads/main`, or `HEAD`. */
+	full: string,
+};
+
+export type TipKind = 
+/**  HEAD's branch, or a detached HEAD. */
+"head" | "local" | 
+/**  A local branch checked out in another worktree. */
+"worktree" | "remote" | "tag";
+
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
 
@@ -7062,6 +7873,21 @@ export type TrustStatus_Serialize = {
 
 export type TurnId = string;
 
+/**  Why Undo or Redo is off. */
+export type UndoOff = "nothing" | 
+/**  The commit is on a remote. */
+"pushed" | 
+/**  Something is unfinished. */
+"unfinished" | 
+/**  The files changed since. */
+"changed";
+
+/**  What Undo or Redo would do. */
+export type UndoView = {
+	kind: string,
+	label: string,
+};
+
 /**  What the feed says is newest. */
 export type UpdateInfo = {
 	current: string,
@@ -7107,6 +7933,16 @@ export type UpdateStatus_Serialize =
 { kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
 /**  The source has no update channel Monolith reads; new versions come with the catalog. */
 { kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
+export type Upstream = {
+	/**  `origin/main`. */
+	name: string,
+	/**  "." for a local branch. */
+	remote: string,
+	branch: string,
+	/**  Its ref is gone. */
+	gone: boolean,
+};
 
 /**
  *  What an open view's call asked for (the read-only kinds written now; empty when the
@@ -7208,6 +8044,11 @@ export type WorkspaceDirectory = {
  */
 export type Worktree = Worktree_Serialize | Worktree_Deserialize;
 
+/**  The branch a worktree gets. */
+export type WorktreeBranch = { kind: "new"; name: string } | 
+/**  A local branch no checkout has checked out. */
+{ kind: "existing"; name: string };
+
 /**  What `worktree_create` made. */
 export type WorktreeCreated = WorktreeCreated_Serialize | WorktreeCreated_Deserialize;
 
@@ -7274,7 +8115,8 @@ export type WorktreePlan = WorktreePlan_Serialize | WorktreePlan_Deserialize;
 export type WorktreePlan_Deserialize = {
 	/**
 	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
-	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 *  `repoUnknown`, `repoRefused`, `hooksUntrusted`, `gitMissing`, `gitTooOld`,
+	 *  `gitUnusable`, `gitFailed`; `None` when one can.
 	 */
 	problem?: string | null,
 	problemDetail?: string | null,
@@ -7286,11 +8128,11 @@ export type WorktreePlan_Deserialize = {
 	bases: BaseOption_Deserialize[],
 	/**  The project folder's branch, else the first one. */
 	defaultBase?: string | null,
-	/**  The name `worktree_create` takes back (a fresh one per plan). */
+	/**  A fresh name per plan. */
 	name: string,
-	/**  `monolith/<name>`. */
+	/**  `monolith/<name>`, for `worktree_create` unless the user calls it otherwise. */
 	branch: string,
-	/**  Where the worktree goes. */
+	/**  Where a worktree on that branch goes. */
 	path: string,
 	/**  `monolithHome` or `inRepo`. */
 	location: string,
@@ -7315,7 +8157,8 @@ export type WorktreePlan_Deserialize = {
 export type WorktreePlan_Serialize = {
 	/**
 	 *  Why no worktree can be made: `projectMissing`, `notARepository`, `noCommits`,
-	 *  `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`; `None` when one can.
+	 *  `repoUnknown`, `repoRefused`, `hooksUntrusted`, `gitMissing`, `gitTooOld`,
+	 *  `gitUnusable`, `gitFailed`; `None` when one can.
 	 */
 	problem: string | null,
 	problemDetail: string | null,
@@ -7327,11 +8170,11 @@ export type WorktreePlan_Serialize = {
 	bases: BaseOption_Serialize[],
 	/**  The project folder's branch, else the first one. */
 	defaultBase: string | null,
-	/**  The name `worktree_create` takes back (a fresh one per plan). */
+	/**  A fresh name per plan. */
 	name: string,
-	/**  `monolith/<name>`. */
+	/**  `monolith/<name>`, for `worktree_create` unless the user calls it otherwise. */
 	branch: string,
-	/**  Where the worktree goes. */
+	/**  Where a worktree on that branch goes. */
 	path: string,
 	/**  `monolithHome` or `inRepo`. */
 	location: string,
@@ -7350,6 +8193,48 @@ export type WorktreePlan_Serialize = {
 	ports: PortRange | null,
 	/**  Worktrees the CLI created in this repository. */
 	cliWorktrees: ForeignWorktree_Serialize[],
+};
+
+export type WorktreeRef = WorktreeRef_Serialize | WorktreeRef_Deserialize;
+
+export type WorktreeRef_Deserialize = {
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	branch?: string | null,
+	oid?: string | null,
+	/**  The repository's main checkout. */
+	main: boolean,
+	/**  The checkout these refs were read in. */
+	shown: boolean,
+	locked: boolean,
+	/**  Its folder is gone. */
+	missing: boolean,
+	origin: WorktreeOrigin,
+	/**  To show it: its id, when it can be opened. */
+	repo?: string | null,
+	worktreeId?: WorktreeId | null,
+	chats: RepoChat[],
+};
+
+export type WorktreeRef_Serialize = {
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	branch: string | null,
+	oid: string | null,
+	/**  The repository's main checkout. */
+	main: boolean,
+	/**  The checkout these refs were read in. */
+	shown: boolean,
+	locked: boolean,
+	/**  Its folder is gone. */
+	missing: boolean,
+	origin: WorktreeOrigin,
+	/**  To show it: its id, when it can be opened. */
+	repo: string | null,
+	worktreeId: WorktreeId | null,
+	chats: RepoChat[],
 };
 
 /**

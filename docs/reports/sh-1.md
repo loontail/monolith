@@ -1,6 +1,6 @@
 # SH-1: layout model, keymap, registries, reference mock world (report)
 
-Date: 2026-11-25. Branch `task/sh-1`, `main` 2835b5a (with AI-4, DS-1, PT-1 and BR-1) merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 5.1-5.5, 5.8, 6.2, 6.4, 8; marks: agents-inbox.md 2.0. Decision: [ADR 0030](../adr/0030-one-strip-and-keymap.md).
+Date: 2026-11-25. Branch `task/sh-1`, `main` 48e5723 (with AI-1, AI-4, BR-1, CT-2, DS-1, DS-2 and PT-1) merged. Spec: [redesign/shell.md](../design/redesign/shell.md) 5.1-5.5, 5.8, 6.2, 6.4, 8; marks: agents-inbox.md 2.0. Decision: [ADR 0030](../adr/0030-one-strip-and-keymap.md).
 
 ## What is built
 
@@ -35,13 +35,19 @@ Found live and fixed: Search's list took Ctrl+K, N, J and P as its own; "1 chats
 - **What is gone:** the closed tabs of a removed project or chat go too, a held file's tab cannot be reopened after the answer, and one removed project asks once (it asked again with every change of the lists). An archived chat takes its documents along, open or not.
 - Ctrl+Shift+C and Ctrl+Shift+V cannot be bound. Tooltips are as plain as titles. `limit` shows Context at Loaded. `branch-terminal` is gone with the terminal chat.
 
+## After the merge of DS-2 and CT-2
+
+- DS-2's scenes `design:*` are a file of the runner (`scripts/ui/design.mjs` exports `scenes`), `tools.resize` takes a display's scaling, and `sizes.mjs` has one `checkSizes` for both packages (`pad`, `lines`, `edges`, `complete`).
+- `InboxView`, `GitTab` and `InnerTabs` are made of the primitives, so nothing of this package is in `ui-debt.json`; the three files that are gone left it (227).
+- `check.ps1`: 12 passed, 0 failed, 0 skipped. All 512 scenes over the mocks and the gallery (18 of them `design:*`): captured, none skipped; only the 20 of the shell's sizes fail, below.
+
 ## Deviations
 
 1. **The shell's `ref:` scenes fail on sizes until SH-2**: the old chrome has no such elements. The table is the reference's own, measured in its markup; SH-2 puts the `data-measure` names on its components (`title-bar`, `title-left`, `title-toggle`, `title-terminal`, `window-control`, `tab`, `tab-plus`, `side-bar`, `side-row`, `side-projects`, `header`, `panel`, `panel-header`, `panel-button`, `plus-menu`, `plus-field`, `plus-row`, `terminal`, `terminal-head`, `terminal-tab`).
 2. The record is `monolith.layout`, without a version; `migrateV2` and its tests are void (R20). `keys.ts` is gone instead of a thin wrapper: nothing used it any more.
 3. `narrow` means 900 x 560; the hidden side bar is `bare`.
 4. A screen no area has taken over is shown by its flags alone, and the side by side page says so.
-5. `checkSizes` is DS-3's function word for word, so the two files become one.
+5. `checkSizes` is the one of DS-2 and DS-3, so the files become one.
 6. The picture's green dot on an open chat is not shown (shell.md 2.5); projects stand by name, as the store sorts them, not in the picture's order.
 7. With AI-4: the core hears `waitingChats().length` (chats by their mark), `needsYouCount` is gone; Inbox in the tray opens the tab; the command Quit Monolith asks the core; a notice in a hidden window waits (`whileShown`), four at most.
 8. The Permissions view is in Settings only; `panel:permissions` scenes open it there.

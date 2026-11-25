@@ -7,7 +7,7 @@
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import { git } from '$lib/git';
-  import type { Repo } from '$lib/git/api';
+  import type { Repo } from '$lib/git/compat';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let {
