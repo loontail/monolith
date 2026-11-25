@@ -4,7 +4,7 @@
 //!
 //! What a site may use is stored in the identity's own folder, with its cookies, and lives
 //! exactly as long as they do; nothing of a page is in the database. The database holds only the
-//! choices: the settings below and one `IdentityPrefs` per Git profile (`identities`).
+//! choices: the settings below and the profiles (`profiles`).
 
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
@@ -18,7 +18,7 @@ use monolith_browser::{BrowserClick, EngineChoices, Identity, SearchEngine, Site
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::identities::PROFILE_GONE;
+use super::profiles::PROFILE_GONE;
 use super::{BrowserState, blocking, lock};
 use crate::runtime::{CommandError, CommandErrorKind};
 

@@ -43,7 +43,7 @@ pub use crate::engine::{
     WindowHandle,
 };
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
-pub use crate::identity::{Identity, IdentityPrefs};
+pub use crate::identity::Identity;
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
 pub use crate::policy::{
     BlockReason, InputKind, ManagedBrowser, SearchEngine, SiteClass, UrlPolicy, input_kind, parse_address, parse_input,

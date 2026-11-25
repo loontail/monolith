@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use monolith_core::GitProfileId;
+use monolith_core::BrowserProfileId;
 use serde_json::{Value, json};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -303,7 +303,7 @@ impl Drop for Live {
 const CHORD: Chord = Chord { ctrl: false, shift: false, alt: false, key: 0x75 };
 
 fn profile(id: &str) -> Identity {
-    Identity::Git(GitProfileId::new(id))
+    Identity::Profile(BrowserProfileId::new(id))
 }
 
 /// Browser arguments for tests only: nothing but loopback leaves the process.

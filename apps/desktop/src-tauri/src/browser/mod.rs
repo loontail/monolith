@@ -1,6 +1,6 @@
 //! The browser pane's host (roadmap W4-08a, W4-08b; docs/design/browser.md): the engine of
 //! `monolith-browser` placed in the main window, its IPC, and what only the app knows: the start
-//! guard, the app's own ports, the managed policy, the identities' choices.
+//! guard, the app's own ports, the managed policy, the browser profiles.
 //!
 //! - **Started by the user only.** `browser_open` and `browser_open_file` start the engine;
 //!   nothing runs before the first one. Every open passes the start guard
@@ -10,20 +10,21 @@
 //!   webview, so no page and no agent can call one. Agent tools (W5-01) get their own route,
 //!   with `monolith_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
-//!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
-//!   choice is not known and the Git profiles' folders are left alone (`identities`). Whatever
-//!   deletes a folder has it alone (`folders`).
-//! - **The user's clicks.** Answering a page, changing a choice, clearing and "Load from the web"
-//!   take a `BrowserClick`, made in the command that bears its name (`choices`, `identities`,
-//!   `pane`).
+//!   user chose that its profile stays signed in (`profiles`). When the database is not available
+//!   which profiles there are is not known and their folders are left alone (`identities`).
+//!   Whatever deletes a folder has it alone (`folders`).
+//! - **The user's clicks.** Answering a page, changing a choice or the list of profiles, clearing
+//!   and "Load from the web" take a `BrowserClick`, made in the command that bears its name
+//!   (`choices`, `pane`, `profiles`).
 //! - **Logs** carry tab ids, identity keys and reason codes, never an address or a title.
 
 pub mod choices;
 mod events;
 mod files;
 mod folders;
-pub mod identities;
+mod identities;
 pub mod pane;
+pub mod profiles;
 #[cfg(test)]
 mod tests;
 
@@ -47,7 +48,7 @@ use tauri_specta::Event as _;
 
 pub use choices::BrowserSettings;
 pub use events::BrowserChanged;
-pub use identities::{BrowserProfiles, IdentityView, NoProfiles};
+pub use profiles::{BrowserProfileView, BrowserProfiles, BrowserProfilesChanged};
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 use crate::store::StoreHandle;
@@ -128,8 +129,10 @@ pub struct BrowserState {
     /// `<MONOLITH_HOME>\browser`.
     root: PathBuf,
     store: Arc<StoreHandle>,
-    /// Which Git profiles there are.
+    /// The list of browser profiles.
     profiles: Arc<dyn BrowserProfiles>,
+    /// A change of the list, or of a project's choice, is under way.
+    listing: Mutex<()>,
     policy: SharedPolicy,
     guard: StartGuard,
     engine: OnceLock<Arc<dyn BrowserEngine>>,
@@ -170,7 +173,8 @@ impl Away {
 
 impl BrowserState {
     /// Nothing is started or read here.
-    pub fn new(paths: &Paths, store: Arc<StoreHandle>, profiles: Arc<dyn BrowserProfiles>) -> BrowserState {
+    pub fn new(paths: &Paths, store: Arc<StoreHandle>) -> BrowserState {
+        let profiles = Arc::clone(&store);
         BrowserState::with_guard(paths, store, profiles, start_guard())
     }
 
@@ -184,6 +188,7 @@ impl BrowserState {
             root: paths.browser(),
             store,
             profiles,
+            listing: Mutex::default(),
             policy: SharedPolicy::new(UrlPolicy::default()),
             guard,
             engine: OnceLock::new(),
@@ -202,8 +207,9 @@ impl BrowserState {
         }
     }
 
-    /// At startup: empties what a crash left, on a thread of its own.
+    /// At startup: there is a profile, and what a crash left is emptied, on a thread of its own.
     pub fn startup(self: &Arc<Self>) {
+        self.first_profile();
         let state = Arc::clone(self);
         let spawned = std::thread::Builder::new().name("browser-sweep".into()).spawn(move || state.sweep_once());
         if let Err(e) = spawned {
@@ -479,8 +485,8 @@ pub struct BrowserStatus {
     pub capabilities: EngineCapabilities,
     /// Why the pane will not start now (the start guard's reasons); empty when it will.
     pub refusals: Vec<String>,
-    /// One per Git profile, then Private.
-    pub identities: Vec<IdentityView>,
+    /// The browser profiles, in their order; null: not known now, so only Private opens.
+    pub profiles: Option<Vec<BrowserProfileView>>,
     pub tabs: Vec<TabInfo>,
     /// What pages ask and nobody answered yet.
     pub prompts: Vec<Prompt>,
@@ -507,7 +513,7 @@ pub struct PaneRect {
     pub height: f64,
 }
 
-/// What the pane can do here, why it would not start, its identities and its open tabs.
+/// What the pane can do here, why it would not start, its profiles and its open tabs.
 /// Starts nothing.
 #[tauri::command]
 #[specta::specta]
@@ -528,7 +534,7 @@ pub async fn browser_status(
         Ok(BrowserStatus {
             capabilities: monolith_browser::platform_capabilities(),
             refusals: (browser.guard)().err().unwrap_or_default(),
-            identities: browser.identity_views(&tabs),
+            profiles: browser.profile_views(),
             tabs,
             prompts,
             downloads,
