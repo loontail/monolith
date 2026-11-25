@@ -151,6 +151,39 @@ fn a_file_whose_name_is_a_folder_now_is_staged_as_gone() {
     assert_eq!(code(f.op(&id, stage(&["src"]))).as_deref(), Some("invalid"));
 }
 
+#[cfg(windows)]
+#[test]
+fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let outside = f.tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
+    junction(&f.repo.join("junction"), &outside);
+    let in_index = || f.git(&f.repo, &["ls-files"]).contains("secret");
+    assert_eq!(code(f.op(&id, stage(&["junction"]))).as_deref(), Some("invalid"));
+    assert_eq!(code(f.op(&id, stage(&["junction/secret.txt"]))).as_deref(), Some("invalid"));
+    assert!(!in_index());
+    let _ = f.op(&id, GitOp::StageAll);
+    assert!(!in_index());
+    // Nothing of it is listed, put aside or discarded: it is another folder's.
+    assert!(f.detail(&id).files.iter().all(|c| !c.path.starts_with("junction")), "{:?}", f.detail(&id).files);
+    f.write("mine.txt", "m\n");
+    done(f.op(&id, GitOp::StashPush { message: None, paths: None, staged: false }));
+    assert!(outside.join("secret.txt").is_file() && !f.repo.join("mine.txt").exists());
+    assert!(!f.git(&f.repo, &["show", "--name-only", "stash@{0}^3"]).contains("secret"));
+    f.write("mine.txt", "m\n");
+    let _ = f.op(&id, GitOp::DiscardAll);
+    let _ = f.answer(&id, GitOp::DiscardAll, OpAnswer::Yes);
+    assert!(outside.join("secret.txt").is_file() && !f.repo.join("mine.txt").exists());
+    // Symbolic links need a privilege on Windows.
+    if std::os::windows::fs::symlink_dir(&outside, f.repo.join("link")).is_ok() {
+        let _ = f.op(&id, stage(&["link"]));
+        let _ = f.op(&id, GitOp::StageAll);
+        assert!(!in_index());
+    }
+}
+
 #[test]
 fn a_write_while_another_runs_in_the_same_checkout_is_refused() {
     let Some(f) = fixture() else { return };

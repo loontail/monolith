@@ -19,6 +19,7 @@ use monolith_git::checks::{is_commit_id, plain_path};
 use monolith_git::conflicts::side_names;
 use monolith_git::diff::{self, LineKind, Source, What};
 use monolith_git::graph::{GraphCommit, GraphQuery};
+use monolith_git::links::{EntryKind, kind_of};
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
 use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
@@ -77,11 +78,25 @@ pub(super) struct Hidden<'a> {
     ws: &'a Workspace,
     below: Below,
     top: PathBuf,
+    /// Folders of the work tree, and whether each is a link to a folder.
+    links: std::sync::Mutex<HashMap<String, bool>>,
 }
 
 impl<'a> Hidden<'a> {
     pub(super) fn of(ws: &'a Workspace, top: &Path) -> Hidden<'a> {
-        Hidden { ws, below: ws.below(top), top: top.to_path_buf() }
+        Hidden { ws, below: ws.below(top), top: top.to_path_buf(), links: std::sync::Mutex::default() }
+    }
+
+    /// Git reaches it through a link to a folder (git for Windows follows junctions): it is a file
+    /// of another folder, not of the repository, and nothing of it is shown, staged or discarded.
+    pub(super) fn through_link(&self, path: &str) -> bool {
+        let mut links = lock(&self.links);
+        path.match_indices('/').any(|(at, _)| {
+            let folder = &path[..at];
+            *links.entry(folder.to_string()).or_insert_with(|| {
+                kind_of(&self.top.join(native_path(folder))).is_ok_and(|kind| kind == EntryKind::DirLink)
+            })
+        })
     }
 
     /// By its name or its place. No IO.
@@ -346,7 +361,7 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
         let mut kept_out: Vec<String> = Vec::new();
         let mut changes: Vec<Change> = Vec::new();
         for c in status.changes {
-            if c.untracked && inside(&c.path) {
+            if c.untracked && (inside(&c.path) || hidden.through_link(&c.path)) {
                 continue;
             }
             if hidden.named(&c.path) || c.from.as_deref().is_some_and(|f| hidden.named(f)) {
