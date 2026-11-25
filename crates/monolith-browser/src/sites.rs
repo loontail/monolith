@@ -8,7 +8,7 @@
 //! - Everything else a page may ask for (screen capture, notifications, MIDI, fonts, files,
 //!   sensors, ...) is refused without a question.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -74,7 +74,7 @@ impl SiteBook {
         self.write(|all| all.get_mut(identity).is_some_and(|r| r.remove(&(origin.clone(), feature)).is_some()))
     }
 
-    /// The identity's data was cleared or the identity deleted.
+    /// The identity's data was cleared, or its profile is gone.
     pub fn clear(&self, identity: &Identity) {
         self.write(|all| all.remove(identity));
     }
@@ -93,18 +93,20 @@ impl SiteBook {
         serde_json::to_string_pretty(&self.list(identity)).unwrap_or_else(|_| "[]".to_string())
     }
 
-    /// Replaces the identity's rules with a file's. Anything that is not a rule is left out; a
-    /// file that is not a list is empty.
+    /// Adds a file's rules to the identity's; what was answered in this run stays as it is.
+    /// Anything that is not a rule is left out; a file that is not a list is empty.
     pub fn load(&self, identity: &Identity, text: &str) {
         let rows: Vec<serde_json::Value> = serde_json::from_str(text).unwrap_or_default();
-        let mut rules = Rules::new();
-        for rule in rows.into_iter().filter_map(|v| serde_json::from_value::<SiteRule>(v).ok()) {
-            let known = Url::parse(rule.origin.as_str()).ok().and_then(|u| SiteOrigin::of(&u));
-            if known.as_ref() == Some(&rule.origin) {
-                insert(&mut rules, rule);
+        self.write(|all| {
+            let rules = all.entry(identity.clone()).or_default();
+            let answered: BTreeSet<_> = rules.keys().cloned().collect();
+            for rule in rows.into_iter().filter_map(|v| serde_json::from_value::<SiteRule>(v).ok()) {
+                let origin = Url::parse(rule.origin.as_str()).ok().and_then(|u| SiteOrigin::of(&u));
+                if origin.as_ref() == Some(&rule.origin) && !answered.contains(&(rule.origin.clone(), rule.feature)) {
+                    insert(rules, rule);
+                }
             }
-        }
-        self.write(|all| all.insert(identity.clone(), rules));
+        });
     }
 
     fn read<T>(&self, f: impl FnOnce(&BTreeMap<Identity, Rules>) -> T) -> T {
@@ -129,7 +131,7 @@ fn insert(rules: &mut Rules, rule: SiteRule) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use monolith_core::ProfileId;
+    use monolith_core::GitProfileId;
 
     use super::*;
 
@@ -145,7 +147,7 @@ mod tests {
     fn answers_are_per_identity_origin_and_feature() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let (a, b) = (Identity::Account(ProfileId::new("ab12cd34")), Identity::Clean);
+        let (a, b) = (Identity::Git(GitProfileId::new("ab12cd34")), Identity::Private);
         assert_eq!(book.decide(&a, &origin("https://x.example/"), SiteFeature::Camera), None, "asked by default");
         assert!(book.remember(&click, &a, rule("https://x.example/p?q", SiteFeature::Camera, true)));
         let other = book.clone();
@@ -170,13 +172,27 @@ mod tests {
     fn the_file_reads_back_and_junk_is_left_out() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let a = Identity::Account(ProfileId::new("ab12cd34"));
+        let a = Identity::Git(GitProfileId::new("ab12cd34"));
         book.remember(&click, &a, rule("https://x.example/", SiteFeature::Camera, true));
         book.remember(&click, &a, rule("http://localhost:3000/", SiteFeature::Location, false));
         let text = book.to_json(&a);
         let again = SiteBook::default();
         again.load(&a, &text);
         assert_eq!(again.list(&a), book.list(&a));
+        // What was answered before it was read is newer.
+        let late = SiteBook::default();
+        late.remember(&click, &a, rule("https://x.example/", SiteFeature::Camera, false));
+        late.remember(&click, &a, rule("https://y.example/", SiteFeature::Camera, true));
+        late.load(&a, &text);
+        assert_eq!(
+            late.list(&a),
+            [
+                rule("http://localhost:3000/", SiteFeature::Location, false),
+                rule("https://x.example/", SiteFeature::Camera, false),
+                rule("https://y.example/", SiteFeature::Camera, true),
+            ]
+        );
+        again.clear(&a);
         for junk in ["", "{", "{}", "[1, null, {}]", r#"[{"origin":"x","feature":"camera","allow":true}]"#] {
             again.load(&a, junk);
             assert!(again.list(&a).is_empty(), "{junk}");
@@ -199,13 +215,13 @@ mod tests {
     fn the_list_is_bounded() {
         let book = SiteBook::default();
         let click = BrowserClick::clicked("test");
-        let clean = Identity::Clean;
+        let private = Identity::Private;
         let of = |n: usize, allow| rule(&format!("https://h{n}.example/"), SiteFeature::Camera, allow);
         for n in 0..MAX_RULES {
-            assert!(book.remember(&click, &clean, of(n, true)));
+            assert!(book.remember(&click, &private, of(n, true)));
         }
-        assert!(!book.remember(&click, &clean, of(MAX_RULES, true)));
-        assert!(book.remember(&click, &clean, of(0, false)), "a known one changes");
-        assert_eq!(book.list(&clean).len(), MAX_RULES);
+        assert!(!book.remember(&click, &private, of(MAX_RULES, true)));
+        assert!(book.remember(&click, &private, of(0, false)), "a known one changes");
+        assert_eq!(book.list(&private).len(), MAX_RULES);
     }
 }

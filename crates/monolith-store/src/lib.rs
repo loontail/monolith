@@ -148,6 +148,11 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
+    /// Whether this connection can write (tests: a full disk, a database that is locked).
+    pub fn set_writable(&self, writable: bool) -> Result<()> {
+        Ok(self.lock().pragma_update(None, "query_only", !writable)?)
+    }
+
     fn init(mut conn: Connection) -> Result<Store> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
