@@ -16,6 +16,8 @@
     removed,
     binary = false,
     selected = false,
+    label,
+    tab,
     action,
     onclick,
     class: className,
@@ -25,7 +27,8 @@
 
 <div
   class={cn(
-    'flex h-[38px] min-w-0 items-center gap-1 pr-1 pl-[13px]',
+    'flex h-[38px] min-w-0 items-center gap-1 pl-[13px]',
+    action ? 'pr-1' : 'pr-3.5',
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
   )}
@@ -33,6 +36,8 @@
 >
   <Pressable
     inset
+    tabindex={tab}
+    aria-label={label}
     aria-current={selected ? 'true' : undefined}
     class="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm text-left"
     {onclick}
@@ -57,6 +62,7 @@
       label={action.label}
       icon={action.icon}
       iconSize={15}
+      tabindex={tab}
       busy={action.busy}
       why={action.why}
       onclick={action.onclick}
