@@ -220,7 +220,6 @@ describe('chat lifecycle actions (W3-08)', () => {
       account: 'Work',
       fromItem: null,
       text: '',
-      terminal: false,
     });
     store.cancelBranch();
     expect(store.branching).toBeNull();

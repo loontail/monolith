@@ -141,20 +141,13 @@ describe('event adapter (chat-structured.md 2)', () => {
     expect(chatEvent(ev('toolCallStarted', { name: 'Read' }))).toBeNull();
   });
 
-  it('falls back to the tool name when no kind is sent', () => {
-    const kinds = [
-      'Read',
-      'Edit',
-      'Write',
-      'Bash',
-      'Grep',
-      'WebFetch',
-      'Task',
-      'TodoWrite',
-      'mcp__t__x',
-      'Foo',
-    ].map((name) => (chatEvent(ev('toolCallStarted', { toolUseId: name, name })) as { kind: string }).kind);
-    expect(kinds).toEqual(['read', 'edit', 'write', 'bash', 'search', 'web', 'task', 'todo', 'mcp', 'other']);
+  it('reads the kind the adapter sent; one it does not know is another tool', () => {
+    const kind = (p: Record<string, Value>) =>
+      (chatEvent(ev('toolCallStarted', { toolUseId: 't', name: 'Read', ...p })) as { kind: string }).kind;
+    expect(kind({ kind: 'read' })).toBe('read');
+    expect(kind({ kind: 'search' })).toBe('search');
+    expect(kind({ kind: 'somethingNew' })).toBe('other');
+    expect(kind({})).toBe('other');
   });
 
   it('reads tool results, todos and turn usage', () => {
@@ -416,6 +409,7 @@ describe('ChatTimeline', () => {
         ev('toolCallStarted', {
           toolUseId: 'td',
           name: 'TodoWrite',
+          kind: 'todo',
           input: { todos: [{ content: 'A', activeForm: 'Doing A', status: 'in_progress' }] },
         }),
       ),
@@ -445,12 +439,12 @@ describe('rows', () => {
     timeline.apply(
       events(
         ev('userPrompt', { text: 'q' }),
-        ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'r2', name: 'Read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'g1', name: 'Grep', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'r3', name: 'Read', input: {} }),
-        ev('toolCallStarted', { toolUseId: 'q1', name: 'AskUserQuestion', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'r1', name: 'Read', kind: 'read', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'r2', name: 'Read', kind: 'read', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'g1', name: 'Grep', kind: 'search', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'r3', name: 'Read', kind: 'read', input: {} }),
+        ev('toolCallStarted', { toolUseId: 'q1', name: 'AskUserQuestion', kind: 'question', input: {} }),
         ev('agentText', { messageId: 'm', blockIndex: 0, text: 'ok' }),
         ev('userPrompt', { text: 'next' }),
       ),
@@ -561,6 +555,7 @@ describe('todo rows', () => {
       ev('toolCallStarted', {
         toolUseId: id,
         name: 'TodoWrite',
+        kind: 'todo',
         input: {
           todos: [
             { content: 'A', status },
