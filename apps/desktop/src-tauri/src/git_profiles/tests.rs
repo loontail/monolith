@@ -56,6 +56,7 @@ fn host(id: &GitProfileId, kind: HostKind, address: &str, method: SignInMethod) 
         user_id: Some("42".into()),
         credential_user: Some("sam".into()),
         commit_email: None,
+        account_email: None,
         ssh: None,
         api: ApiAccess::Unknown,
         state: HostState::Connected,
@@ -447,7 +448,7 @@ fn a_change_of_a_profile_reaches_its_repositories() {
     let mut names: Vec<&str> = plan.repos.iter().map(|r| r.name.as_str()).collect();
     names.sort_unstable();
     assert_eq!(names, ["assigned", "proj"]);
-    let done = f.ids().remove(Some(&git), &work).unwrap();
+    let done = f.ids().remove(Some(&git), &work, false).unwrap();
     assert_eq!(done.kept.len(), 1);
     assert_eq!(
         (done.kept[0].name.as_str(), done.kept[0].keys.as_slice()),
@@ -456,7 +457,7 @@ fn a_change_of_a_profile_reaches_its_repositories() {
     assert_eq!(f.local(&assigned), ["user.name=Somebody"]);
     assert!(f.local(&f.repo).is_empty());
     assert!(f.rt.store.database().unwrap().git_repo_rows().unwrap().is_empty());
-    assert!(f.ids().remove(Some(&git), &work).is_err());
+    assert!(f.ids().remove(Some(&git), &work, false).is_err());
 }
 
 #[test]
@@ -479,7 +480,7 @@ fn profiles_are_checked_and_take_the_next_colour() {
         assert_eq!(code(make(label, name, email)).as_deref(), Some(why));
     }
     // A removed one's colour is free again, and its folder is gone.
-    f.ids().remove(None, &one.profile.id).unwrap();
+    f.ids().remove(None, &one.profile.id, false).unwrap();
     assert!(!dir.exists());
     assert_eq!(make("Work", "Sam", "sam@work.example").unwrap().profile.color, "#8457c9");
     for n in 0..18 {
@@ -774,7 +775,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     assert!(!f.ids().import_due());
     // Every profile was removed: it does not come back.
     for p in list {
-        f.ids().remove(Some(&git), &p.profile.id).unwrap();
+        f.ids().remove(Some(&git), &p.profile.id, false).unwrap();
     }
     assert!(!f.ids().import_due());
     assert_eq!(f.rt.store.setting_get(IMPORTED).unwrap(), Some(true.into()));

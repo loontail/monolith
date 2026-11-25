@@ -156,6 +156,9 @@ pub struct GitHost {
     pub credential_user: Option<String>,
     /// The address commits to this host carry instead of the profile's.
     pub commit_email: Option<String>,
+    /// The address the host gives for the account, when it said one.
+    #[serde(default)]
+    pub account_email: Option<String>,
     pub ssh: Option<SshAuth>,
     pub api: ApiAccess,
     pub state: HostState,
@@ -726,6 +729,7 @@ mod tests {
             user_id: Some("42".into()),
             credential_user: None,
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,

@@ -237,6 +237,7 @@ impl GitIdentities {
             user_id: None,
             credential_user: account,
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,

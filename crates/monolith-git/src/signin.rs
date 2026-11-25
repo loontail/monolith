@@ -140,8 +140,6 @@ pub enum Start {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignedIn {
     pub host: GitHost,
-    /// The address the host gives for the account.
-    pub email: Option<String>,
 }
 
 /// The user name Bitbucket Cloud takes with an API token.
@@ -237,8 +235,9 @@ fn signed_in(t: &Target<'_>, found: &HostUser, credential_user: Option<String>) 
     host.credential_user = credential_user;
     host.api = found.api;
     host.flavour = found.flavour.clone().or(host.flavour);
+    host.account_email.clone_from(&found.email);
     host.state = HostState::Connected;
-    SignedIn { host, email: found.email.clone() }
+    SignedIn { host }
 }
 
 /// GitHub through Git Credential Manager: by its own list of accounts.
@@ -317,6 +316,7 @@ fn github_manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Ve
         let found = target.verify(io, verify, VerifyAuth::Bearer(&credential.password))?;
         let mut done = signed_in(&target, &found, Some(chosen.clone()));
         done.host.machine_sign_in = usual;
+        go_on(io)?;
         Ok(done)
     })();
     match &result {
@@ -324,6 +324,11 @@ fn github_manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Ve
         Err(_) => forget(&added, None),
     }
     result
+}
+
+/// The user did not cancel: what comes next may be kept.
+fn go_on(io: &dyn FlowIo) -> Result<(), FlowError> {
+    if io.cancel().is_cancelled() { Err(FlowError::cancelled()) } else { Ok(()) }
 }
 
 /// A copy of the target's borrows.
@@ -410,9 +415,9 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
             return Err(e);
         }
     };
-    if let Err(e) = m.store(&ask, &credential) {
+    if let Err(e) = go_on(io).and_then(|()| m.store(&ask, &credential).map_err(|e| FlowError::of("noHelper", &e))) {
         put_back(&m);
-        return Err(FlowError::of("noHelper", &e));
+        return Err(e);
     }
     // A browser sign-in to Bitbucket may not read private pull requests.
     if t.host.kind == HostKind::Bitbucket && found.api == ApiAccess::Full {
@@ -460,6 +465,7 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
     let identity = chain(t.user, &act, &host, t.tools, false);
     let ask = CredentialAsk::for_host(&host);
     let credential = Credential { username, password: token };
+    go_on(io)?;
     t.git.credential_approve(t.cwd, &ask, &credential, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
     let kept = t.git.credential_fill(t.cwd, &ask, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
     if kept.is_none_or(|k| k.password.reveal() != credential.password.reveal()) {
@@ -578,7 +584,10 @@ fn ssh(t: &Target<'_>, start: Start, io: &dyn FlowIo) -> Result<SignedIn, FlowEr
         let HostKey { algorithm, fingerprint, published, .. } = best.clone();
         io.event(FlowEvent::HostKey { algorithm, fingerprint, published });
         match io.answer() {
-            Some(FlowAnswer::TrustHostKey) => s.trust(&best).map_err(|e| FlowError::of("sshFailed", &e))?,
+            Some(FlowAnswer::TrustHostKey) => {
+                go_on(io)?;
+                s.trust(&best).map_err(|e| FlowError::of("sshFailed", &e))?;
+            }
             Some(_) => return Err(FlowError::new("hostKeyUnknown", "")),
             None => return Err(FlowError::cancelled()),
         }
@@ -597,7 +606,7 @@ fn ssh(t: &Target<'_>, start: Start, io: &dyn FlowIo) -> Result<SignedIn, FlowEr
     host.api = ApiAccess::GitOnly;
     host.state = HostState::Connected;
     host.machine_sign_in = false;
-    Ok(SignedIn { host, email: None })
+    Ok(SignedIn { host })
 }
 
 impl Git {

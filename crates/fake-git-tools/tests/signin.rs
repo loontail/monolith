@@ -117,6 +117,7 @@ fn host(act: &ActAs, kind: HostKind, address: &str, method: SignInMethod) -> Git
         user_id: None,
         credential_user: None,
         commit_email: None,
+        account_email: None,
         ssh: None,
         api: ApiAccess::Unknown,
         state: HostState::Connected,

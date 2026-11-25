@@ -374,6 +374,7 @@ pub(crate) mod tests {
             user_id: None,
             credential_user: Some("sam-user".into()),
             commit_email: None,
+            account_email: None,
             ssh: None,
             api: ApiAccess::Unknown,
             state: HostState::Connected,
