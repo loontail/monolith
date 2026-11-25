@@ -115,7 +115,8 @@ export const commands = {
 	 *  docs/design/chat-structured.md §6), with the account's environment in a Monolith-owned
 	 *  folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
 	 *  cancels it, `terminal_attach` re-attaches after a UI reload). With `stopChats` the account's
-	 *  running chats end first; without it they refuse it (`sessionsRunning`).
+	 *  running chats end first, once nothing else refuses the sign-in; without it they refuse it
+	 *  (`sessionsRunning`).
 	 * 
 	 *  - `mode: browser` (the default flow): `claude auth login` without a console; the CLI
 	 *    opens the browser. `onEvents` gets `started`, then `exited`; `onOutput` stays silent
@@ -140,8 +141,8 @@ export const commands = {
 	/**
 	 *  Signs the account out with `claude auth logout` (the user's click). The CLI also removes its
 	 *  MCP logins and plugin secrets; the UI says so first. With `stopChats` the account's chats end
-	 *  first; without it they refuse it (`sessionsRunning`). `stillSignedIn`: the CLI still reports a
-	 *  sign-in afterwards.
+	 *  first, once nothing else refuses the sign-out; without it they refuse it (`sessionsRunning`).
+	 *  `stillSignedIn`: the CLI still reports a sign-in afterwards.
 	 */
 	profileLogout: (profileId: ProfileId, stopChats: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_logout", { profileId, stopChats }, options)),
 	/**
