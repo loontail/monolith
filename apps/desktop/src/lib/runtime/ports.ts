@@ -40,7 +40,6 @@ import type {
   PermissionRules,
   PlanWindow,
   PolicyView,
-  ProfileFeature,
   ProfileId,
   ProfileView,
   ProjectId,
@@ -165,14 +164,8 @@ export interface ProfilePort {
    * <account> for every new chat in <project>" (null clears it). Never the global default.
    */
   setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
-  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  /** -> `account_rules_set(rules)`: Settings › AI accounts › Folder rules, on Save. */
   setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
-  /**
-   * -> `profile_set_feature(profileId, feature, on)`: a switch the user sets per account in
-   * Settings › Accounts ("Show Claude's checklist", W3-01c); it applies from each chat's
-   * next start.
-   */
-  setFeature(profileId: ProfileId, feature: ProfileFeature, on: boolean): Promise<Result<ProfileView>>;
   /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
   setKind(
     profileId: ProfileId,

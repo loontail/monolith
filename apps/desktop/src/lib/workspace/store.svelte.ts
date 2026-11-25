@@ -296,7 +296,7 @@ export class FilesStore {
     return (await this.#roots.get(key)) ?? [];
   }
 
-  /** The root a tab target lies in (by its folder). */
+  /** The root a tab target lies in (by its folder), or the picked file it is. */
   async rootOf(target: TabTarget): Promise<RootInfo | null> {
     const picked = pickedRoot(target);
     if (picked) return picked;

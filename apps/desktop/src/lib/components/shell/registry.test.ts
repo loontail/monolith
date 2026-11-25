@@ -197,11 +197,12 @@ describe('what keys do', () => {
   });
 
   it('ask for the project when several could be meant; one alone needs no question', () => {
-    // New chat shows without any project, as at the first start.
+    // New chat shows without any project, as at the first start: the + menu says so.
     app.sessions = [];
     app.projects = [];
     openGit();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'git' });
+    ui.closePlus();
     layout.showInbox();
     app.projects = [project('p8'), project('p9')];
     const opened: string[] = [];
@@ -219,9 +220,12 @@ describe('what keys do', () => {
     findFile('main');
     expect(ui.plus).toEqual({ open: true, step: 'file', projectId: 'p2', query: 'main' });
     ui.closePlus();
+    // Without a project the + menu asks for one, or says there is none yet.
+    layout.forceClose(layout.tabs.map((t) => t.id));
+    layout.dropChat('c2');
     app.projects = [];
     findFile();
-    expect(ui.plus.open).toBe(false);
+    expect(ui.plus).toMatchObject({ open: true, step: 'file', query: '' });
   });
 
   it('move between the tabs', () => {

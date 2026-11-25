@@ -132,9 +132,9 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(f).await.map_err(CommandError::join)?
 }
 
-// ---- Settings › Language servers ----
+// ---- Settings › Editor and terminal ----
 
-/// Everything Settings › Language servers shows: the catalog, installs, disk use, what
+/// Everything Settings › Editor and terminal shows: the catalog, installs, disk use, what
 /// detection found, the choices. Local only: opening Settings makes no request.
 #[tauri::command]
 #[specta::specta]

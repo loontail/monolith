@@ -149,6 +149,12 @@ impl PtySession {
         self.pid
     }
 
+    /// The processes of the session's job now, the child included: what it started, and what
+    /// those started. None without a job.
+    pub fn process_ids(&self) -> Result<Vec<u32>> {
+        session::lock(&self.job).as_ref().map_or_else(|| Ok(Vec::new()), host::Job::pids)
+    }
+
     /// Bytes caused by a user action, or protocol replies from the terminal emulator.
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
         self.shared.write(bytes)

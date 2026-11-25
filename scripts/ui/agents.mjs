@@ -92,12 +92,6 @@ export const scenes = {
     await pause(page, 400);
   }),
   'activity-checklist-off': mock('demo,wf,wf-off,open:m2,panel:agents', (page) => pause(page, 1500)),
-  'settings-checklist': mock('demo,wf', async (page) => {
-    await pause(page, 600);
-    await openSettings(page, 'Accounts');
-    await page.locator('[data-setting="checklist"]').scrollIntoViewIfNeeded();
-    await pause(page, 300);
-  }),
 
   // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
   'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {

@@ -1,21 +1,20 @@
 <script lang="ts">
   // After a turn: a muted line with its duration, tokens (in, out, of the output thinking),
-  // and Copy for the turn's answer. The cost, an API-equivalent estimate (brief 8.6), shows
-  // only with its label and only with "Show cost estimates" on (W3-05, ux-audit P2-3). A
+  // and Copy for the turn's answer. A
   // turn the CLI started itself says why, from its `origin` (W3-01a, G13): "After Agent
   // Explore finished", "Started by a wakeup", "Started by a scheduled job" (the runtime takes
   // these two from the turn's lifecycle frame, V1), "From another session". A turn that
   // changed files says how many; one opens in Diff, several open as a menu of them.
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
-  import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+  import { formatDuration, formatTokens } from '$lib/chat/format';
   import type { TurnItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { baseName } from '$lib/chat/tools';
   import { buildTurns } from '$lib/chat/turnFiles';
   import { Menu } from '$lib/components/ui';
   import { File } from '$lib/components/ui/icons';
-  import { sessions, settings } from '$lib/stores';
+  import { sessions } from '$lib/stores';
   import { KIND_LABEL } from '../../activity/kinds';
   import { chatPaths } from '../paths';
 
@@ -24,7 +23,6 @@
   let copied = $state(false);
 
   let input = $derived(item.usage.input + item.usage.cacheRead + item.usage.cacheWrite);
-  let cost = $derived(settings.showCostEstimate ? formatCost(item.costUsd) : '');
   let duration = $derived(formatDuration(item.durationMs));
 
   // What the turn changed, of this chat's own turns (a branch also shows its parents').
@@ -102,7 +100,7 @@
   <span class="flex items-center gap-1.5 tabular-nums">
     {#if origin}
       <span class="text-muted" data-turn-origin={item.origin?.kind}>{origin}</span>
-      {#if duration || input > 0 || item.usage.output > 0 || cost}<span aria-hidden="true">·</span>{/if}
+      {#if duration || input > 0 || item.usage.output > 0}<span aria-hidden="true">·</span>{/if}
     {/if}
     {#if duration}<span>{duration}</span>{/if}
     {#if input > 0 || item.usage.output > 0}
@@ -122,10 +120,6 @@
           ({t('turn.thinking', { tokens: formatTokens(item.usage.thinking) })})
         </span>
       {/if}
-    {/if}
-    {#if cost}
-      <span aria-hidden="true">·</span>
-      <span title={t('turn.costTitle')} data-turn-cost>{t('usage.costEstimate', { cost })}</span>
     {/if}
   </span>
   {#if changed}
