@@ -35,8 +35,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use monolith_core::{
-        Event, EventSource, PolicyFlags, Profile, ProfileId, Project, ProjectId, ProviderId, Session, SessionStatus,
-        Timestamp,
+        Event, EventSource, Profile, ProfileId, Project, ProjectId, ProviderId, Session, SessionStatus, Timestamp,
     };
     use serde_json::json;
 
@@ -53,7 +52,6 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
         };
         db.upsert_profile(&profile).unwrap();
