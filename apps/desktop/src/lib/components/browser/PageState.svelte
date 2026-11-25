@@ -24,6 +24,12 @@
 
   const reload = () => void browser.history(page.id, 'reload');
   const again = () => browser.reopen(page.id);
+  /** It opens again as it was: not as a profile that is gone, which never opens. */
+  let reopens = $derived(
+    Boolean(page.target || page.last) &&
+      page.error?.code !== 'profileGone' &&
+      !browser.profileGone(page.identity),
+  );
 
   let view = $derived.by((): View | null => {
     if (browser.status && !browser.available) return { id: 'unsupported', text: 'browser.error.unsupported' };
@@ -35,14 +41,14 @@
         text: errorKey(page.error.code),
         // The start guard's reasons, every one (nothing is worked around).
         detail: guard ? page.error.message : undefined,
-        action: page.target || page.last ? { label: 'browser.state.tryAgain', run: again } : undefined,
+        action: reopens ? { label: 'browser.state.tryAgain', run: again } : undefined,
       };
     }
     if (page.ended)
       return {
         id: 'ended',
         text: page.ended === 'browserEnded' ? 'browser.state.ended' : 'browser.state.closed',
-        action: page.target || page.last ? { label: 'browser.state.again', run: again } : undefined,
+        action: reopens ? { label: 'browser.state.again', run: again } : undefined,
       };
     if (info?.crashed)
       return {
