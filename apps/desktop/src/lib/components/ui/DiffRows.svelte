@@ -16,12 +16,13 @@
     text,
     onunfold,
     class: className,
+    style,
     ...rest
   }: DiffRowsProps = $props();
 
   const t = i18n.t;
   /** Rows per frame. */
-  const PIECE = 60;
+  const PIECE = 40;
 
   let all = $state(false);
   let shown = $derived(all || cap === undefined ? rows : rows.slice(0, cap));
@@ -53,9 +54,9 @@
   role="group"
   aria-label={label}
   class={cn('overflow-x-auto', className)}
-  style="--diff-gutter: max(24px, {digits}ch)"
+  style="--diff-gutter: max(24px, {digits}ch); {style ?? ''}"
 >
-  <div class="grid w-max min-w-full">
+  <div class="w-max min-w-full">
     {#each shown.slice(0, mounted) as row, i (i)}
       <DiffRow {row} {gutter} {text} onunfold={onunfold ? () => onunfold(i) : undefined} />
     {/each}

@@ -13,10 +13,8 @@
     NavRow,
     PickList,
     Popover,
-    Segmented,
     Select,
     SettingRow,
-    Switch,
     Window,
     type CloseReason,
   } from '$lib/components/ui';
@@ -24,7 +22,6 @@
     ArrowRight,
     Book,
     Branch,
-    ChevronDown,
     Ellipsis,
     EyeOff,
     File,
@@ -45,6 +42,7 @@
   let { half = '' }: { half?: string } = $props();
 
   let account = $state('work');
+  const pick = (to: string) => (account = to);
   let zoom = $state(100);
   let wrap = $state(true);
   let query = $state('');
@@ -96,12 +94,14 @@
     </Menu.Trigger>
     <Menu.Content width={344} align="end">
       <Menu.Label>Account</Menu.Label>
-      <Menu.Picks value={account} onchange={(to) => (account = to)}>
+      <Menu.Picks value={account} onchange={pick}>
         <Menu.Pick value="work" detail="Limit until 21:00" tone="attention">
           {#snippet leading()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={26} />{/snippet}
           Claude Work <span class="text-muted">Team</span>
         </Menu.Pick>
-        <Menu.Label>Continue in</Menu.Label>
+      </Menu.Picks>
+      <Menu.Label>Continue in</Menu.Label>
+      <Menu.Picks value={account} onchange={pick}>
         <Menu.Pick value="personal" detail="9% left" tone="attention">
           {#snippet leading()}<AccountAvatar letter="P" color={ACCOUNTS[0]} size={26} />{/snippet}
           Claude Personal <span class="text-muted">Max</span>
@@ -348,9 +348,3 @@
   />
   {#snippet actions()}<Button variant="ghost" onclick={() => (dialog = 'set')}>Cancel</Button>{/snippet}
 </Dialog>
-<span class="sr-only">
-  <Segmented value="a" label="none" items={[{ value: 'a', label: 'a' }]} /><Switch
-    checked
-    label="none"
-  /><ChevronDown />
-</span>

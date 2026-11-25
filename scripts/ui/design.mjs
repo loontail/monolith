@@ -1,14 +1,15 @@
 // Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
 // primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, with
-// reduced motion, forced colours and more contrast; what opens over the page; a walk with the
-// keyboard through every control; the names in the accessibility tree.
+// reduced motion, forced colours and more contrast; what opens over the page (./layers.mjs); a walk
+// with the keyboard through every control; the names in the accessibility tree.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
 //
 // Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
 // what it must be; the runner captures what is on screen then.
 
-import { checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES } from './sizes.mjs';
+import layerScenes from './layers.mjs';
+import { checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES, ROW_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
 
@@ -65,7 +66,7 @@ async function forceStates(page) {
 
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
-  fail(`the gallery${flags ? `, ${flags}` : ''}`, await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES }, { words }));
+  fail(`the gallery${flags ? `, ${flags}` : ''}`, await checkSizes(page, { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES }, { words }));
   await forceStates(page);
 };
 
@@ -427,6 +428,7 @@ const SCENES = {
   'design:tip-light': openTip('light'),
   'design:keys': walk,
   'design:names': names,
+  ...layerScenes,
 };
 
 export default Object.fromEntries(Object.entries(SCENES).map(([name, run]) => [name, scene(name, run)]));
