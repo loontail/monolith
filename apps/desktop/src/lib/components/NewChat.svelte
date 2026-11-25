@@ -81,7 +81,8 @@
 
   // What the last new chat picked, unless this draft picked already.
   $effect(() => {
-    if (settings.loaded) untrack(() => home.useDefaults(settings.get('chat.defaults.claude')));
+    const defaults = settings.get('chat.defaults.claude');
+    if (settings.loaded) untrack(() => home.useDefaults(defaults));
   });
   let options = $derived(home.options);
   let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
@@ -354,6 +355,7 @@
   title={t('model.credits.title', {
     model: (home.fableAsk && modelLabel(catalog, home.fableAsk.model, null)) ?? t('model.default'),
   })}
+  text={t('model.credits.text')}
   confirm={{ label: t('model.credits.use') }}
   onconfirm={() => {
     home.confirmFable();

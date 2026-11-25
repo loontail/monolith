@@ -27,7 +27,7 @@ export const bypass = area(['bypass.'], {
     'Deny rules, ask rules and the actions Claude Code always asks about still ask, and Monolith’s browser site approvals still apply.',
   'bypass.dialog.scope': 'This chat only, until you turn it off. It is never a default for other chats.',
   'bypass.dialog.worktree':
-    'Safer: a worktree chat works on a copy of the project. Start one with the Worktree chip in a new chat.',
+    'Safer: a worktree chat works on a copy of the project. Pick a worktree in New chat’s project list.',
   'bypass.dialog.restart':
     'Turning it on restarts the chat at your next message. Approvals you gave in this chat will be asked again.',
   'bypass.dialog.confirm': 'Turn on bypass',

@@ -23,10 +23,11 @@
     last: { kind: string } | undefined;
   }): BarKind | null {
     if (facts.archived) return 'archived';
+    // The CLI said so itself: whatever still runs cannot go on with it.
+    if (lost(facts.last)) return 'cannotContinue';
     if (facts.running) return null;
     if (facts.worktreeRemoved) return 'worktreeRemoved';
-    if (facts.folderMissing) return 'folderMissing';
-    return lost(facts.last) ? 'cannotContinue' : null;
+    return facts.folderMissing ? 'folderMissing' : null;
   }
 </script>
 

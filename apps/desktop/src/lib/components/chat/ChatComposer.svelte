@@ -201,6 +201,7 @@
   title={t('model.credits.title', {
     model: (fableAsk && modelLabel(catalog, fableAsk.model, null)) ?? t('model.default'),
   })}
+  text={t('model.credits.text')}
   confirm={{ label: t('model.credits.use') }}
   onconfirm={() => void sessions.options.confirmFable(session.id)}
   oncancel={() => sessions.options.cancelFable(session.id)}

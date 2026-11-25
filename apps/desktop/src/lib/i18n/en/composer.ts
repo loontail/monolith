@@ -49,7 +49,8 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'model.default': 'Default model',
   'model.isDefault': 'Default',
   'model.credits': 'Uses credits',
-  'model.credits.title': 'Use {model}? It is billed to usage credits.',
+  'model.credits.title': 'Use {model}?',
+  'model.credits.text': 'It is billed to usage credits.',
   'model.credits.use': 'Use it',
 
   'mode.label': 'Permission mode',

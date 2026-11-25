@@ -45,7 +45,8 @@ export const worktrees = area(['worktree.'], {
   'worktree.create.untrusted':
     'Trust the project folder first: creating the worktree runs the repository’s hooks, so nothing runs before you have reviewed the folder.',
   'worktree.create.review': 'Review folder…',
-  'worktree.create.ownTrust': 'A chat in it asks for the folder’s trust first, unless it runs exactly what this project does.',
+  'worktree.create.ownTrust':
+    'A chat in it asks for the folder’s trust first, unless it runs exactly what this project does.',
   'worktree.create.confirm': 'Create',
   'worktree.create.error': 'Not created: {message}',
   'worktree.created.warning': 'The worktree was made, but git reported a problem: {message}',

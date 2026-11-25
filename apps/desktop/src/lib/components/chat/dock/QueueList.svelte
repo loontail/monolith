@@ -4,7 +4,7 @@
   // interrupts the turn and goes next), Edit (back into the composer, before what it holds) and
   // Remove (gone, with Undo). Each waits for the CLI's receipt.
   import { CardList, IconButton } from '$lib/components/ui';
-  import { Clock, Paperclip, Pen, Send, X } from '$lib/components/ui/icons';
+  import { ArrowUp, Clock, Paperclip, Pen, X } from '$lib/components/ui/icons';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, sessions } from '$lib/stores';
@@ -44,7 +44,7 @@
             <span class="flex shrink-0 items-center">
               <IconButton
                 label={t('queue.sendNow')}
-                icon={Send}
+                icon={ArrowUp}
                 size="sm"
                 busy={item.withdrawing === 'sendNow'}
                 disabled={off}
