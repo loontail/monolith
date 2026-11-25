@@ -4,7 +4,6 @@ use monolith_core::workspace::RootRefusal;
 
 use super::*;
 use crate::git::legacy;
-use crate::git::ops;
 use crate::git::registry::{Access, access};
 use crate::git::views::{BlobSide, DiffSource, DiffWhat, FolderState, GitOp, RepoProblem};
 
@@ -33,7 +32,7 @@ const COMMANDS: &[GitCommand] = &[
         }
     }),
     ("identity", |f, id| f.open(id).map(|o| f.rt.git_identities.of(&o)).map(drop)),
-    ("op", |f, id| ops::run_op(&f.rt, &f.view, id, &GitOp::StageAll, None).map(drop)),
+    ("op", |f, id| f.op(id, GitOp::StageAll).map(drop)),
     ("hooks", |f, id| legacy::plan(&f.rt, &f.view, id).map(drop)),
     ("stage", |f, id| legacy::stage(&f.rt, &f.view, id, &["src/lib.rs".into()], &[]).map(drop)),
     ("unstage", |f, id| legacy::unstage(&f.rt, &f.view, id, &["src/lib.rs".into()], &[]).map(drop)),

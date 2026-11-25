@@ -35,7 +35,8 @@ import { WindowOptionsStore } from './windowOptions.svelte';
 import { WorktreesStore } from './worktrees.svelte';
 
 export const app = new AppStore(api);
-export const settings = new SettingsStore(api);
+/** Until the core said where it keeps them, the settings are taken to last. */
+export const settings = new SettingsStore(api, () => app.info?.storage !== 'memory');
 export const links = new LinkPrompt(api);
 export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
@@ -51,10 +52,10 @@ export const ui: UiStore = new UiStore(layout, () => win.focused && win.visible)
 /** The keys, with the user's own chords; the browser's engine hands the app's over. */
 export const keymap = new KeymapStore({
   read: async () => {
-    const stored = await api.settingsGet('ui.keymap');
-    return stored.status === 'ok' ? stored.data : null;
+    await settings.load();
+    return settings.get('ui.keymap');
   },
-  write: (value) => settings.setKeymap(value),
+  write: (value) => settings.set('ui.keymap', value),
   hand: (chords) => void browserPort().setChords(chords),
   labels: layoutLabels,
 });
@@ -77,11 +78,12 @@ export const problems = new ProblemsStore(() => ({
   warnings: app.warnings,
   runtime: cli.runtime?.warnings ?? [],
   unreachable: app.unreachable,
-  saveError: settings.saveError?.message ?? null,
+  saveError: [...settings.failed.values()].at(-1) ?? null,
+  settingsOpen: ui.settings.open,
   debugBuild: app.info?.debug === true,
 }));
-/** "Open when Windows starts", "Keep working in the tray", Windows' notifications (ADR 0027). */
-export const windowOptions = new WindowOptionsStore(runtime, settings);
+/** "Open when Windows starts", and whether Windows shows notifications (ADR 0027). */
+export const windowOptions = new WindowOptionsStore(runtime);
 /**
  * Notifications, the taskbar count, the tray icon and what a notification click opens (W3-11,
  * AI-4): it reads every chat's live events after the session store's own readers. A click only
@@ -89,7 +91,7 @@ export const windowOptions = new WindowOptionsStore(runtime, settings);
  */
 export const attention = new AttentionStore({
   rt: runtime,
-  enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
+  enabled: (kind) => settings.get(`notifications.${kind}`),
   agentsRunning: (id) => sessions.activity.agentsRunning(id),
   openChat: (id) => {
     const chat = app.chat(id);
@@ -126,7 +128,7 @@ export const permissions = new PermissionsStore({
   rt: runtime,
   openRules: () => ui.openSettings('permissions'),
 });
-/** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
+/** Language servers (W4-12): Settings › Editor and terminal and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);
 /** The browser pane (W4-08b): its pages, questions, downloads and settings. */
@@ -160,13 +162,19 @@ export const browser = new BrowserStore({
   pageFocused: () => overlays.closeFloating(),
 });
 layout.onRemoved = (tabs) => browser.removed(tabs);
-links.pane = { open: (url) => void browser.open(url) };
+links.pane = {
+  open: (url) => {
+    // The page would stand behind it.
+    ui.closeSettings();
+    void browser.open(url);
+  },
+};
 /** Where the pane's window is (the engine's, over the app's own). */
 export const browserPane = new PaneController({
   shown: (tab) => browser.shown(tab),
   cutouts: () => browser.status?.capabilities.cutouts === true,
 });
-/** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
+/** The extension library of one account (W4-06): Settings › Tools. */
 export const library = new LibraryStore({
   port: libraryPort,
   chatRuns: (profileId) =>
@@ -221,5 +229,5 @@ export function addAccount(): void {
   if (accounts.canAdd) {
     ui.closeSearch();
     accounts.openAdd();
-  } else ui.openSettings('accounts');
+  } else ui.openSettings('aiAccounts');
 }

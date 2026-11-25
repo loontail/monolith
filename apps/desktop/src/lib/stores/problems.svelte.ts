@@ -1,7 +1,9 @@
 // The problems of the app (docs/design/redesign/shell.md 2.16): what keeps it from working as it
 // should, each worded and given its place. What needs the user now stands in the strip over the
 // content; the rest is listed in Settings › About, the debug overrides of a debug build there too.
-// Each has at most one action. A strip that is closed stays closed for this run.
+// Each has at most one action. A strip that is closed stays closed for this run. A setting that was
+// not saved has its strip only while Settings is closed: in Settings its row says so
+// (accounts-settings.md 5.1).
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -56,8 +58,10 @@ export interface ProblemFacts {
   readonly runtime: readonly RuntimeWarning[];
   /** The core did not answer at all. */
   readonly unreachable: boolean;
-  /** The message of the last setting that could not be saved. */
+  /** Why the last setting that could not be saved was not. */
   readonly saveError: string | null;
+  /** The Settings window is open. */
+  readonly settingsOpen: boolean;
   readonly debugBuild: boolean;
 }
 
@@ -80,7 +84,7 @@ export function problemsOf(facts: ProblemFacts): Problem[] {
         : { id: `runtime:${code}`, level: 'about', key: 'warning.runtime.other', params, action: null },
     );
   }
-  if (facts.saveError !== null)
+  if (facts.saveError !== null && !facts.settingsOpen)
     list.push({
       id: `setting:${facts.saveError}`,
       level: 'strip',

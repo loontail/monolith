@@ -1,6 +1,6 @@
 // English UI strings for code intelligence in the editor (W4-10): the first-start card (L16),
 // the server's status, the edit preview, code actions, the Output dialog, the Problems panel
-// and Settings › Language servers' per-language panel.
+// and the per-language panel of Settings › Editor and terminal.
 
 import { area } from './area';
 

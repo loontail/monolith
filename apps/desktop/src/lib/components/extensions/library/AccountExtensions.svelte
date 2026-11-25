@@ -1,15 +1,14 @@
 <script lang="ts">
-  // Settings › Accounts › <account> › Extensions (W4-06; docs/design/extensions.md "Library").
+  // Settings › Tools, an account's library (W4-06; docs/design/extensions.md "Library").
   // Opening it reads files only; the CLI is asked on a click (C4, C12). A managed policy makes
   // everything read-only (C8), and the adopted default login asks once more per change (D5).
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import Info from '@lucide/svelte/icons/info';
   import Lock from '@lucide/svelte/icons/lock';
   import * as Tabs from '$lib/components/ui/tabs/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { LIBRARY_TABS, TAB_KINDS, type LibraryTab } from '$lib/library/model';
   import { hasEffect } from '$lib/policy/model';
-  import { app, library, policy } from '$lib/stores';
+  import { library, policy } from '$lib/stores';
   import ActionDialog from './ActionDialog.svelte';
   import FilesTab from './FilesTab.svelte';
   import HooksTab from './HooksTab.svelte';
@@ -20,7 +19,6 @@
   import ServersTab from './ServersTab.svelte';
 
   const t = i18n.t;
-  let label = $derived((library.profileId && app.profile(library.profileId)?.label) || '');
 
   // The policy view the badges use already; a read of a few settings files, no process.
   $effect(() => {
@@ -32,39 +30,9 @@
   // `managed-mcp.json` has exclusive control: no server can be added. The other MCP keys are
   // judged per server, in the dialog that adds it.
   let noMcpAdds = $derived(view?.keys.some((k) => k.key === 'managed-mcp.json') ?? false);
-
-  function pickProject(id: string): void {
-    if (library.profileId) void library.show(library.profileId, id || null);
-  }
 </script>
 
 <div data-library={library.profileId}>
-  <div class="mb-2 flex items-center gap-2">
-    <button
-      type="button"
-      class="-ml-1.5 flex h-7 items-center gap-0.5 rounded-sm px-1 text-label text-muted hover:bg-hover hover:text-fg"
-      onclick={() => library.close()}
-      data-library-back
-    >
-      <ChevronLeft class="size-3.5" />{t('library.back')}
-    </button>
-    <h2 class="min-w-0 flex-1 truncate text-title text-fg">
-      {t('library.title', { account: label })}
-    </h2>
-    <select
-      class="mr-8 h-7 max-w-48 shrink-0 rounded-sm border border-line-strong surface-card px-1.5 text-caption text-fg outline-none focus-visible:border-fg"
-      aria-label={t('library.project')}
-      value={library.projectId ?? ''}
-      onchange={(e) => pickProject(e.currentTarget.value)}
-      data-library-project
-    >
-      <option value="">{t('library.accountOnly')}</option>
-      {#each app.projects as project (project.id)}
-        <option value={project.id}>{project.name}</option>
-      {/each}
-    </select>
-  </div>
-
   {#if !library.available}
     <p class="text-label text-muted">{t('library.unavailable')}</p>
   {:else}
