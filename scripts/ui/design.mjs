@@ -1,14 +1,15 @@
 // Scenes of the design system (docs/design/redesign/design-system.md 5.11): the gallery of
 // primitives (`?gallery`, apps/desktop/src/lib/dev/gallery) as it stands, in other text sizes, on
 // scaled displays, with reduced motion, forced colours and more contrast; what opens over the page;
-// a walk with the keyboard through every control; the names in the accessibility tree; how large
-// what is pressed is.
+// a walk with the keyboard through every control; whether its focus is seen; the names in the
+// accessibility tree; how large what is pressed is.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=design:* --out=<folder>
 //
 // Each scene is `run(page, { resize })`. It says FAIL and sets the exit code when the page is not
 // what it must be; the runner captures what is on screen then.
 
+import { hiddenFocus } from '../lib/ui-checks.mjs';
 import { checkSizes, DRAWN_SIZES, MENU_SIZES, PRIMITIVE_SIZES } from './sizes.mjs';
 
 const WIDTH = 1440;
@@ -366,6 +367,12 @@ async function names(page, tools) {
   fail('names in the accessibility tree', problems);
 }
 
+/** The focus of every control is seen, in both themes: 3:1, and not cut by what is around it. */
+async function focus(page, tools) {
+  await openGallery(page, tools);
+  fail('the focus', await hiddenFocus(page));
+}
+
 /** Every control is pressed within at least 24 px (2.8); a link stands in a text. */
 async function targets(page, tools) {
   await openGallery(page, tools);
@@ -473,6 +480,7 @@ const SCENES = {
   'design:tip-light': openTip('light'),
   'design:keys': walk,
   'design:names': names,
+  'design:focus': focus,
   'design:targets': targets,
 };
 
