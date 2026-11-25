@@ -30,10 +30,12 @@ On by default: 1 s after the last edit, and at once when the editor loses focus 
 
 * across a conflict (only the user's choice in the banner writes);
 * while an agent writes the same file: a write tool started and not finished in a chat whose turn runs, or an open permission card for a write of that path. It checks again every 500 ms and saves once the write is over. If the agent did change the file, the version check turns that save into a conflict instead of an overwrite;
-* for a read-only file (view-only, linked, decoding errors, a read-only root; the read-only attribute asks in the banner);
+* for a read-only file (managed settings, linked, decoding errors, a read-only root; the read-only attribute asks in the banner);
+* for a guarded file (`.mcp.json`, `.claude/settings*.json`): only the user's own save writes it (ADR 0035);
+* for an unsaved new file, which has no place until the user's save gives it one, and for edits that came back from a draft until the user saves or discards them;
 * after a failed save, until the next edit or an explicit save.
 
-The switch to turn autosave off ships with W4-02's drafts, so an unsaved buffer always has a copy.
+Settings › Editor and terminal turns it off ("Save automatically"); then only the user saves, and closing an edited tab asks. Whatever it does not save, a draft holds (ADR 0035): written 500 ms after the last change and at a quit, back after a restart, deleted once the text is saved or discarded.
 
 ### Outside changes
 

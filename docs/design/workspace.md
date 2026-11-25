@@ -17,8 +17,8 @@ W3-14 adds (all in `ipc/acl_commands.rs`):
 | Command | Returns | Notes |
 |---|---|---|
 | `fs_open_text(root, path, encoding, maxBytes)` | raw body | The editor's read: a little-endian `u32` length, that many bytes of JSON `{meta, version, access}`, then the text as UTF-8 (`lib/workspace/index.ts` `parseOpenedText`). Over `maxBytes`: `tooLarge` before reading. |
-| `fs_access(root, path)` | `FileAccess` | `writable`, `readOnlyAttribute` (a save asks), `readOnlyRoot`, `viewOnly` (`.mcp.json`, `.claude/settings*.json`, managed settings), `linked` (reached through a link: writes never pass links). |
-| `fs_write_text(root, path, text, encoding, expected, overwriteReadOnly)` | `FileVersion` | `encoding` is `{encoding, bom}` from the read. `expected` is the version the buffer was edited from (`null`: the file must not exist). The text is written as given: the UI joins lines with their own breaks. Codes: `conflict`, `readOnly`, `lossy`, `inUse`, `denied`. |
+| `fs_access(root, path)` | `FileAccess` | `writable`, `readOnlyAttribute` (a save asks), `readOnlyRoot`, `guarded` (`.mcp.json`, `.claude/settings*.json`: only the user's own save), `viewOnly` (managed settings), `linked` (reached through a link: writes never pass links). |
+| `fs_write_text(root, path, text, encoding, expected, overwriteReadOnly, guardedOk)` | `FileVersion` | `encoding` is `{encoding, bom}` from the read. `expected` is the version the buffer was edited from (`null`: the file must not exist). The text is written as given: the UI joins lines with their own breaks. `guardedOk` only for the user's own save of a guarded file (FE-3). Codes: `conflict`, `readOnly`, `lossy`, `inUse`, `denied`. |
 | `fs_create(root, path, isDir)` | — | `exists` when taken. |
 | `fs_rename(root, from, to)` | — | Rename and move inside one root; never replaces (`exists`). |
 | `fs_copy(root, from, to)` | — | Duplicate; files only. |
@@ -35,7 +35,17 @@ W4-05 adds (`src-tauri/src/workspace/search.rs`; types in `monolith-core/src/sea
 
 The walk, the index, what is never searched and the replace rules are ADR 0012 "Quick open and find in files (W4-05)".
 
-The write path (the chain held without delete sharing, view-only files, the version check, `ReplaceFileW`) is ADR 0012 "Writes (W3-14)". Errors never carry a path.
+FE-3 adds (`src-tauri/src/workspace/{ops,drafts}.rs`; ADR 0035):
+
+| Command | Returns | Notes |
+|---|---|---|
+| `ws_save_as(project, root, name, text, encoding)` | `SavedAs \| null` | An unsaved new file: the system's save dialog in `root`'s folder with `name` suggested; null when cancelled. The place must lie in a writable folder of the project (`outside`), then the normal write path (`denied` for a guarded or protected name or a link). `SavedAs { root, path, version }`. |
+| `draft_put(draft)` | `DraftInfo` | A new draft, or over `draft.id`. `tooLarge` over 20 MiB, `full` past 200 drafts or 256 MiB, `notFound` for an id the core does not have. |
+| `draft_list()` | `DraftInfo[]` | Without text, oldest first; drafts over 30 days and of removed projects go first. |
+| `draft_read(id)` | `Draft` | With its text, encoding, BOM and the version the edits were made on. |
+| `draft_delete(ids)` | — | An id that names none is passed over. |
+
+The write path (the chain held without delete sharing, guarded and managed files, the version check, `ReplaceFileW`) is ADR 0012 "Writes (W3-14)"; drafts and unsaved new files are ADR 0035. Errors never carry a path.
 
 ## Protocols
 
