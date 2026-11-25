@@ -1,9 +1,9 @@
-// English UI strings for projects, and the state of a chat.
+// English UI strings for projects.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
+export const sidebar = area(['sidebar.', 'project.'], {
   'sidebar.newChat': 'New chat',
 
   'project.missing': 'Folder not found',
@@ -22,6 +22,4 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'project.error.remove': 'The project could not be removed: {message}',
   'project.error.inUse': '“{name}” still has chats, so it stays.',
   'project.error.reveal': 'The folder could not be opened: {message}',
-
-  'chat.state.interruptedHint': 'Interrupted: Monolith closed during its turn. Your next message resumes it.',
 });

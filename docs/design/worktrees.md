@@ -107,9 +107,8 @@ Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → proje
 - **Create dialog** (`CreateWorktreeDialog.svelte`). It shows the branch and base, the folder, the ports, the git path and version, the hooks git will run with their resolved paths and `core.hooksPath`, the `.worktreeinclude` files, and the CLI's own worktrees (read-only, with the agent-view warning).
   - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
   - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
-- **Header.** `BranchBadge.svelte` (`HEADER_BADGES`) shows the branch, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
+- **Header.** `components/chat/header/ChatHeader.svelte` names the branch after the title, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
 - **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the CLI's own worktrees of the repository with their branch and lock (V1, F18: EnterWorktree leaves `.claude\worktrees\<name>` on `worktree-<name>`, locked; `CliWorktrees.svelte`, shared with the create dialog; Monolith never unlocks or removes one), the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
-- **Sidebar.** `WorktreeGlyph.svelte` (`CHAT_ROW_SLOTS.glyphs`) is a branch glyph whose title is the branch, on chats under their project (ux-patterns §1.6).
 - Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
 
 ## Dev mocks and snapshots

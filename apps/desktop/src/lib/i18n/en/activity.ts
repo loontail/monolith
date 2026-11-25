@@ -167,7 +167,6 @@ export const activity = area(['activity.'], {
   'activity.kept.dismiss': 'Dismiss',
 
   // W3-01b: background work on the chat rows, the project rows, the chat tab and the title bar.
-  'activity.state.background': 'Background',
 
   'activity.origin.task': 'After {name} finished',
   'activity.origin.taskNotification': 'After a background task finished',

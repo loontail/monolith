@@ -142,12 +142,7 @@ The buttons are Cancel (focused) and "Turn on bypass". While the chat is opted i
 
 ### Visible state
 
-A shield-off icon and the word "Bypass" in a red outline appear on:
-
-* the mode chip ("Bypass permissions");
-* the header (`HEADER_BADGES`);
-* the sidebar row (`CHAT_ROW_SLOTS`, `SessionListItem.bypass`);
-* the title bar (`TITLEBAR_BADGES`).
+A shield-off icon and the word "Bypass" in a red outline appear on the mode chip of the chat's composer ("Bypass permissions"). The header, the side bar and the title bar carry no badge of it (redesign, SH-2).
 
 The mode-menu row is disabled with its reason only for a removed worktree ("This worktree was removed") or under policy ("Turned off by policy"). Otherwise it offers "Set up…", and once the chat is opted in it is a mode with "Turn off Bypass for this chat" below it.
 
