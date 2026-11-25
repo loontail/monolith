@@ -8,6 +8,7 @@ use crate::checks::{is_commit_id, plain_ref_name, plain_rev};
 use crate::config::{ConfigScope, key_parts};
 use crate::graph::cut;
 use crate::invocation::Kind;
+use crate::remote_url::{AddressProblem, check_address};
 use crate::run::{Git, GitError, WriteRun};
 
 /// The longest subject handed on, in characters.
@@ -195,13 +196,16 @@ impl Git {
         Ok((subjects, more))
     }
 
-    /// The entries of `branch.<name>.*` in the repository's own settings.
+    /// The entries of `branch.<name>.*` in the repository's own settings, for the branch to have
+    /// them again. A value that is an address with a user or a password in it (`push -u <url>`
+    /// writes the whole address into `branch.<name>.remote`) is left out: a secret is kept nowhere.
     pub fn branch_settings(&self, checkout: &Checkout, name: &str) -> Vec<(String, String)> {
         let of_branch = |key: &str| key_parts(key).is_some_and(|(s, sub, _)| s == "branch" && sub == Some(name));
         let entries = checkout.config.entries().iter();
         entries
             .filter(|e| e.scope == ConfigScope::Local && e.exact && of_branch(&e.key))
             .map(|e| (e.key.clone(), e.value.clone().unwrap_or_else(|| "true".to_string())))
+            .filter(|(_, value)| !holds_secret(value))
             .collect()
     }
 
@@ -291,6 +295,17 @@ impl Git {
         }
         .map(drop)
     }
+}
+
+/// An address with a user or a password in it, where a token is pasted as either. SSH's user is
+/// a name.
+fn holds_secret(value: &str) -> bool {
+    if matches!(check_address(value), Err(AddressProblem::Secret)) {
+        return true;
+    }
+    let Some((scheme, rest)) = value.split_once("://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@') && !scheme.to_ascii_lowercase().contains("ssh")
 }
 
 /// What was named is not there (any more).
@@ -385,6 +400,19 @@ mod tests {
         // Somebody else's ref of that name is not replaced.
         assert!(git.put_ref(&repo, "refs/heads/feature/x", &at, None, &go().run()).is_err());
         assert!(git.put_branch_settings(&repo, &[("core.hooksPath".into(), "x".into())], &go().run()).is_err());
+        // An address with a token in it is kept nowhere: `push -u <address>` writes it there.
+        for (value, kept) in [
+            ("https://user:ghp_0123456789@github.com/o/r", false),
+            ("https://ghp_0123456789@github.com/o/r", false),
+            ("https://x-access-token@host.example/o/r.git", false),
+            ("ssh://git@host.example/o/r.git", true),
+            ("git@host.example:o/r.git", true),
+            ("https://host.example/o/r.git", true),
+        ] {
+            git_ok(&git, &repo, &["config", "branch.feature/x.pushRemote", value]);
+            let settings = git.branch_settings(&git.checkout(&repo).unwrap(), "feature/x");
+            assert_eq!(settings.iter().any(|(_, v)| v == value), kept, "{value}");
+        }
         let (many, more) = {
             git_ok(&git, &repo, &["switch", "-q", "feature/x"]);
             for n in 0..3 {
