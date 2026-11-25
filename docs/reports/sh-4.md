@@ -25,6 +25,16 @@ Date: 2026-11-25. Branch `task/sh-4`; `task/sh-2` (e09d11a6) and `main` 9fe8eedc
 | Live window place, 4K main screen (150 %) and a second 1080p one | place and size back after restarts on both screens; maximized back on the screen it filled and restores down to its place; a place off all screens is centred |
 | First frame, screen sampled every 5 ms in the window, ~30 starts | Fog: the ground from the first sample; System and Black: no wrong theme, but see below |
 
+## With the dependencies on main (2026-11-26)
+
+`main` 05d46fc3 merged (SH-2, AS-1, AS-4, GP-1, GT-1b, BR-2, BP-1).
+
+- Conflicts: the exports of `platform` (`set_restored_place` beside `is_plain_file`, `wsl_distribution`), `settings.rs` (`chosen` beside `hand_to_chats`), the doc of `settings_set`, `TitleBar` imports, ADR 0013 (ADR 0029's `GH_CONFIG_DIR` amendment kept, the tip gone), `ui-debt.json` (the removals of both sides: 180), the dev mocks' shells (AS-4's PowerShell 7, WSL and `shell-gone` with this package's `terminal-*` flags), `i18n/en/terminal.ts` (only the shells' names: the panel's words are in `shell.ts`, the Settings row's in `settings.ts`). `bindings.ts` regenerated; it differs from main by the doc of `settings_set` only.
+- Adapted: "No shell was found" opens Settings at Editor and terminal, at the shell row (`openSettings('editor', { row: 'shell' })`; the Terminal section is gone). ADR 0013 names that page and drops "Settings says so" (the page no longer explains terminals).
+- Fixed on the way: a row whose control is drawn after it (the shell row reads the shells first) was lit without the focus; `settings/focus.ts` now gives the control the focus when it comes, unless the user went to another row. New DOM test, and the checked scene `terminal-none-settings`.
+- Checks: `check.ps1 -Fast` 8 passed; `pnpm -C apps/desktop test` 2194 and 92 passed; `cargo test -p monolith-desktop` 545 passed; `node --test scripts/*.test.mjs` 78 passed, 1 skipped; `ref:term` and `ref-light:term` looked at beside the pictures (the panel as drawn); the checked scenes above and `terminal-none-settings`, `settings-row` pass. Live (1520, 9302, fake-claude): Ctrl+\` opens the panel with Windows PowerShell in `C:\Users\<user>`, tab "PowerShell, <user>".
+- Still waiting: `shell_open_setup` (GP-4) calls `openStarted`.
+
 ## Deviations
 
 1. The setup tab's core call (`shell_open_setup`) is GP-4's (shell.md 6.1 "Not here"); the panel side is `openStarted(label, start)` instead of `openSetup(worktreeId)`, so the panel names no worktree API.
