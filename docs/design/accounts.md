@@ -38,7 +38,6 @@ All in `apps/desktop/src-tauri/src/accounts.rs`, block "Accounts" of `collect_co
 | `project_set_default_profile` | `(projectId, profileId \| null) → AccountSettings` | "Use <account> for every new chat in <project>" (null clears it). Refused for an unknown project, an unknown account, or a removed one (`profileRemoved`). |
 | `account_rules_set` | `(rules: FolderRule[]) → AccountSettings` | Replaces all rules, at most 100. Each pattern is normalized (`normalize_pattern`); refused with `badPattern`, `duplicatePattern` (case ignored) or `profileRemoved`, and nothing is saved then. |
 | `profile_set_kind` | `(profileId, kind, zdr \| null, hipaa \| null) → ProfileView` | A personal account drops `zdr` and `hipaa`. Refused for a removed account. |
-| `session_terminal_command` | `(sessionId) → TerminalCommand { conversationId, configDir, commands: ShellCommand[], lockHeld, profileRemoved }` | A read. `commands` holds one line per shell (`powershell`, `cmd`, `posix`): `$env:CLAUDE_CONFIG_DIR = '<dir>'; claude --resume <id>`, `set "CLAUDE_CONFIG_DIR=<dir>" && …`, `CLAUDE_CONFIG_DIR='<dir>' …`. The adopted default login (no folder) gets plain `claude --resume <id>`. The cmd line is left out when the folder has `%`, `"`, `!` or `^`. Only a UUID conversation id is used. Empty without a conversation or for a removed account. `lockHeld`: Monolith's process holds the conversation (the chat id or the conversation id is locked). Nothing is run; there is no credential in the line. |
 
 `ProfileView` gains `account: AccountMeta`.
 
@@ -72,12 +71,7 @@ Folder patterns: an absolute drive folder (`D:\work\**`) or share (`\\server\sha
 - **Open chat's chip** (`composer/AccountChip.svelte`, composer chip slot). "This chat runs under" with plan and state, then "Its history lives in <account>'s folder." Below that:
   - "Continue in another account…", disabled with "Coming soon" until W4-09;
   - "Account settings…".
-- **Chat menu** (header slot): the same disabled "Continue in another account…", and "Continue in a terminal…". The second opens `accounts/TerminalDialog.svelte`, mounted in AppShell:
-  - shell tabs and the command line, shown before it is copied;
-  - a note that Monolith chats are not in `/resume`;
-  - the sticky-variable note for PowerShell and cmd;
-  - a note that terminal turns do not show here;
-  - while `lockHeld`, a warning with [Stop this chat].
+- **Chat menu:** no account items (CH-4, chat-structured.md §25): continuing in another account is the account chip's; Open in terminal runs the CLI itself on the conversation with the account's folder.
 - **Side bar.** Every chat row ends with its account's avatar (`components/shell/ChatRow.svelte`; its letter is `accounts/names.ts`), which says its name. There is no account footer; accounts are in Settings.
 - **Settings › AI accounts.**
   - Each row has a kind line: "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max".
@@ -96,7 +90,7 @@ Flags in `mocks/accounts.ts`:
 
 The mock views carry plans (Work: Team and Organization; Personal: Max, kind unconfirmed). `sessions.terminalCommand` builds the same lines as the core, with `lockHeld` while the mock session runs.
 
-Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`, `account-terminal`.
+Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout`, `account-project-default`, `account-contradiction`, `account-folder-rules`, `account-kind`, `account-chat-chip`, `account-chat-menu`.
 
 ## fake-claude
 
@@ -116,5 +110,4 @@ Scenes (`scripts/ui/accounts.mjs`): `account-home-chip`, `account-home-signedout
 ## Open questions
 
 - The real `subscriptionType` values per plan are unverified (V2); V1 saw the display form. `suggestedKind` reads the plan's first word: `free`/`pro`/`max` are personal, `team`/`enterprise` organization; anything else suggests nothing.
-- Should "Continue in a terminal" offer the CLI's absolute path (the one Monolith runs) instead of `claude` from PATH?
 - Avatars use the first letter only (14 px); two-letter initials remain in the chips and the footer.

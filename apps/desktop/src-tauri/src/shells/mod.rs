@@ -1,4 +1,4 @@
-//! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0012).
+//! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0013).
 //!
 //! A shell is PowerShell, Command Prompt, Git Bash or WSL ([`detect`]) in a pseudo console
 //! from `monolith-pty`: an absolute program, the complete environment block of

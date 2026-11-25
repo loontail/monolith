@@ -6,6 +6,8 @@ decision-makers: the user (U3, 2026-11-24: a shell terminal panel); the lead age
 
 # Terminal panel: the user's own shells, never a chat
 
+*Note, 2026-11-25 (CH-4, ADR 0034).* One bridge: `chat_terminal.rs` starts a chat's own CLI on its conversation as a program of the panel ("Open in terminal", the user's click), with a label, a tag and an end callback. Its input is the panel's input gate like every shell's; no session code writes to it.
+
 ## Context and Problem Statement
 
 On 2026-11-22 the user decided that chats show no terminal: they run on the structured transport and render natively (ADR 0008). On 2026-11-24 the user answered U3 (docs/design/ide-program.md §5): **yes** to a shell terminal panel, opened with Ctrl+\`, hidden at start, and never used for Claude chats. Builds, tests and git commands should run without another app (ide §4.8, brief §8.1 "extra terminal tabs").
