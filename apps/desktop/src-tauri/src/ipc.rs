@@ -95,7 +95,8 @@ pub enum WarningCode {
     LoggingDegraded,
 }
 
-/// A startup problem shown in the status bar; the UI words it from `code`.
+/// A startup problem of the app (the strip over the content or Settings › About); the UI words it
+/// from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppWarning {

@@ -286,6 +286,8 @@ mod tests {
         assert_eq!(key, SettingKey::UiTheme);
         assert_eq!(key.as_str(), "ui.theme");
         assert!(serde_json::from_str::<SettingKey>("\"ui.other\"").is_err());
+        // No account is the default of every new chat.
+        assert!(serde_json::from_str::<SettingKey>("\"ui.defaultProfile\"").is_err());
         // The UI is English only (docs/design/ui-v2.md R12): the language key is gone.
         assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
     }

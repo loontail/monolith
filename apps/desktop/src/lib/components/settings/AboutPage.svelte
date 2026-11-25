@@ -8,7 +8,8 @@
   import { api, type ProgramId, type ProgramRow as Program, type UpdateInfo } from '$lib/ipc/client';
   import { app, layout, links, problems, ui } from '$lib/stores';
   import { openPicked } from '$lib/workspace/open';
-  import { ask, openLogs } from './calls';
+  import ProblemAction from '../shell/ProblemAction.svelte';
+  import { ask } from './calls';
   import ProgramRow from './ProgramRow.svelte';
   import RowState from './RowState.svelte';
   import SettingsPage from './SettingsPage.svelte';
@@ -107,7 +108,8 @@
       : []),
   ]);
 
-  let wrong = $derived(problems.of('about', 'dev'));
+  /** What is wrong with the app and has no strip (shell.md 2.16); the debug overrides in a debug build. */
+  let wrong = $derived(problems.about);
 </script>
 
 <SettingsPage title={t('settings.nav.about')}>
@@ -182,12 +184,8 @@
       {#each wrong as problem (problem.id)}
         <!-- The whole text: the row is there to be read. -->
         <div class="flex items-center gap-[13px] px-3.5 py-[11px]" data-problem={problem.id}>
-          <span class="min-w-0 flex-1 wrap-anywhere select-text">{t(problem.text, problem.params)}</span>
-          {#if problem.action === 'logs'}
-            <Button variant="ghost" size="sm" onclick={() => void openLogs()}>
-              {t('settings.state.openLogs')}
-            </Button>
-          {/if}
+          <span class="min-w-0 flex-1 wrap-anywhere select-text">{t(problem.key, problem.params)}</span>
+          <ProblemAction action={problem.action} size="sm" variant="ghost" />
         </div>
       {/each}
     </CardList>

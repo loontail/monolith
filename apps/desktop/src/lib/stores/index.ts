@@ -28,7 +28,7 @@ import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
-import { ProblemStore } from './problems.svelte';
+import { ProblemsStore } from './problems.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -94,13 +94,15 @@ export const accounts: AccountsStore = new AccountsStore({
 /** What the plan limits of the accounts come to. */
 export const limits = new LimitsStore(runtime);
 export const cli = new CliStore(runtime);
-/** What is wrong with the app itself. */
-export const problems = new ProblemStore({
-  info: () => app.info,
-  unreachable: () => app.unreachable,
-  runtime: () => cli.runtime?.warnings ?? [],
-  notSaved: () => settings.failed,
-});
+/** What keeps the app from working as it should: the strip over the content, Settings › About. */
+export const problems = new ProblemsStore(() => ({
+  warnings: app.warnings,
+  runtime: cli.runtime?.warnings ?? [],
+  unreachable: app.unreachable,
+  saveError: [...settings.failed.values()].at(-1) ?? null,
+  settingsOpen: ui.settings.open,
+  debugBuild: app.info?.debug === true,
+}));
 /** "Open when Windows starts", and whether Windows shows notifications (ADR 0027). */
 export const windowOptions = new WindowOptionsStore(runtime);
 /**

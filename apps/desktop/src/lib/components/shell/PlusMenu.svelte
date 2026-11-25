@@ -6,7 +6,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
-  import { app, browser, layout, projects, ui, worktrees } from '$lib/stores';
+  import { app, browser, layout, ui, worktrees } from '$lib/stores';
   import type { PlusStep } from '$lib/stores/ui.svelte';
   import { openAt } from '$lib/workspace/goto';
   import { nameOf, openTarget } from '$lib/workspace/open';
@@ -14,6 +14,7 @@
   import { rememberFile } from '$lib/workspace/quickOpen';
   import { addProject } from './actions';
   import FilePicker from './FilePicker.svelte';
+  import { readAgain } from './start';
 
   const t = i18n.t;
 
@@ -95,17 +96,20 @@
   }
 </script>
 
+<!-- The projects while they are read, when they could not be, and none yet: the list has the keys
+     in every state, so Left and Backspace go back from each. -->
 {#snippet projectRows(onpick: (id: ProjectId) => void)}
-  {#if app.projects.length === 0}
-    <div class="flex items-center gap-2 px-2.5 py-1.5 text-muted" role="status">
-      <span class="min-w-0 flex-1">{t('shell.plus.noProjects')}</span>
-      <Button size="sm" variant="quiet" busy={projects.busy} onclick={() => void add()}>
-        {t('shell.side.addProject')}
-      </Button>
-    </div>
-  {:else}
-    <PickList.Root label={t('shell.plus.project')} onkeydown={keys}>
-      <PickList.List>
+  <PickList.Root label={t('shell.plus.project')} onkeydown={keys}>
+    <PickList.List>
+      {#if !app.loaded}
+        <PickList.Loading />
+      {:else if app.lists === null}
+        <!-- What the core did not say is not "none". -->
+        <PickList.Failed text={t('shell.side.failed')} onretry={() => void readAgain()} />
+      {:else if app.projects.length === 0}
+        <PickList.Empty text={t('shell.plus.noProjects')} />
+        <PickList.Add value="add-project" label={t('shell.side.addProject')} onselect={() => void add()} />
+      {:else}
         {#each app.projects as project (project.id)}
           <PickList.Item
             value={project.id}
@@ -115,9 +119,9 @@
             onselect={() => onpick(project.id)}
           />
         {/each}
-      </PickList.List>
-    </PickList.Root>
-  {/if}
+      {/if}
+    </PickList.List>
+  </PickList.Root>
 {/snippet}
 
 <Popover.Root bind:open={() => ui.plus.open, (open) => (open ? ui.openPlus() : ui.closePlus())}>

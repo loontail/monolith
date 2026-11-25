@@ -28,7 +28,7 @@ import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
 import type { ThemeSetting } from '$lib/theme.svelte';
-import { addProject, findFile, openGit, openLogs } from './actions';
+import { addProject, findFile, openGit, openLogs, toggleSideBar } from './actions';
 import { PANELS } from './registry';
 
 export interface Command {
@@ -116,7 +116,7 @@ export const COMMANDS: readonly Command[] = [
     label: 'shell.command.sideBar',
     icon: SideBar,
     action: 'leftSide',
-    run: () => layout.setSideBar(!layout.sideBar),
+    run: toggleSideBar,
   },
   ...PANELS.map((panel): Command => ({
     id: `panel-${panel.id}`,

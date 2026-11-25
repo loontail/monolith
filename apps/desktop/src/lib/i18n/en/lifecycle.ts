@@ -1,13 +1,12 @@
-// English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15):
-// the chat menu's actions, the sidebar row's hover actions and its Archived section, the
-// Delete and Compact dialogs, the goal chip.
+// English UI strings for the chat lifecycle (W3-08; docs/design/chat-structured.md 15): the chat
+// menu's actions, the Delete and Compact dialogs and the goal chip.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.archive': 'Archive',
-  'lifecycle.archiveHint': 'Moves it to Archived in the sidebar.',
+  'lifecycle.archiveHint': 'Hides it from the sidebar; Search finds it.',
   'lifecycle.unarchive': 'Unarchive',
   'lifecycle.unarchiveHint': 'Back under its project.',
   'lifecycle.delete': 'Delete…',
@@ -23,8 +22,6 @@ export const lifecycle = area(['lifecycle.', 'goal.'], {
   'lifecycle.recap': 'Recap',
   'lifecycle.recapHint': 'A one-line summary of this session.',
   'lifecycle.afterTurn': 'After the current turn ends.',
-  'lifecycle.archived': 'Archived',
-  'lifecycle.archivedHint': 'This chat is archived',
   'lifecycle.cancel': 'Cancel',
   'lifecycle.delete.title': 'Delete “{title}”?',
   'lifecycle.delete.untitled': 'this chat',
