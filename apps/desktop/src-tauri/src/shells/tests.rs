@@ -57,7 +57,12 @@ fn user_block() -> Result<Vec<(String, String)>, String> {
 
 fn host(cdp_blocked: bool) -> ShellHost {
     // The inbox ConPTY: the bundled files are not next to the test executable.
-    ShellHost::new(ShellHostConfig { bundled_conpty: None, base_env: Box::new(user_block), cdp_blocked })
+    ShellHost::new(ShellHostConfig {
+        bundled_conpty: None,
+        base_env: Box::new(user_block),
+        tool_env: Box::new(|_| Vec::new()),
+        cdp_blocked,
+    })
 }
 
 // ---------------------------------------------------------------------------------------

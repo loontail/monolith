@@ -1,0 +1,645 @@
+//! Git profiles: who the user commits and pushes as (docs/design/redesign/git-profiles.md;
+//! ADR 0029).
+//!
+//! - [`GitIdentities`]: what is known of profiles, hosts and repositories; who commits in a
+//!   repository; what git acts as there ([`ProcessIdentities`]); what a chat's and a terminal's
+//!   programs get ([`ToolEnv`]).
+//! - [`assign`]: a profile in a repository's own settings, written on the user's click and taken
+//!   out again.
+//! - [`import`]: the user's own git identity as the first profile.
+//! - [`profiles`], [`repos`]: the commands of the Git profiles page and of the commit button.
+//!
+//! The database is the only store: without it there are no profiles, and git's own answer counts
+//! everywhere. No password and no token is kept, shown or logged here, and nothing here is
+//! reachable from a bridge endpoint or an agent: a repository gets a profile on a click alone.
+
+pub mod assign;
+mod import;
+pub mod profiles;
+pub mod repos;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use monolith_core::git_profile::{TOOL_ENV_UNSET, host_name};
+use monolith_core::{
+    AssignmentSource, AssignmentState, GitHost, GitHostId, GitProfile, GitProfileId, HostKind, HostState,
+    IdentityDrift, IdentitySource, Paths, RemoteProtocol, RepoIdentity, RepoRemote, SignInNeed, ToolEnv, ToolEnvChange,
+    Written,
+};
+use monolith_git::identity::{Run, branch_of, push_host};
+use monolith_git::remote_url::{self, RemoteUrl};
+use monolith_git::{
+    ActAs, Checkout, Config, FailureCode, Git, IdentityRefusal, ProcessIdentities, ProcessIdentity, ProcessUse,
+    RemoteHost, RepoRoots, Tools, discover, keys,
+};
+use monolith_store::{GitRepoRow, StoreError, path_key};
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use tauri_specta::Event as _;
+
+use crate::git::state::Held;
+use crate::git::views::RepoId;
+use crate::git::{GitState, GitView, lock};
+use crate::runtime::Runtime;
+use crate::store::StoreHandle;
+
+/// Set once the user's own git identity became a profile: it never does again.
+const IMPORTED: &str = "git.profiles.imported";
+/// The profile chosen last, for new repositories and clones.
+const LAST: &str = "git.profiles.last";
+/// How long the programs beside git are taken to be where they were.
+const TOOLS_KEPT: Duration = Duration::from_secs(60);
+
+/// Sent (event name `git-profiles-changed`) after a change: what to read again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct GitProfilesChanged {
+    /// Profiles, their hosts, or what is pending.
+    pub profiles: bool,
+    /// The repositories that commit as somebody else now.
+    pub repos: Vec<RepoId>,
+}
+
+/// The repositories a change is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Touched {
+    /// Any may be: their e-mail is a profile's or is none any more.
+    All,
+    /// Those with these keys, with their worktrees.
+    Keys(Vec<String>),
+}
+
+impl Touched {
+    pub fn none() -> Touched {
+        Touched::Keys(Vec::new())
+    }
+}
+
+/// A change, as it is found out.
+struct Change {
+    profiles: bool,
+    repos: Touched,
+}
+
+type Sink = Box<dyn Fn(Change) + Send + Sync>;
+
+/// Profiles, their hosts, and who commits and pushes in which repository.
+pub struct GitIdentities {
+    paths: Paths,
+    store: Arc<StoreHandle>,
+    held: Arc<Held>,
+    /// Debug builds: a folder of stand-ins for the programs beside git.
+    stand_ins: Option<PathBuf>,
+    tools: Mutex<Option<(Instant, Arc<Tools>)>>,
+    ssh_names: Mutex<HashMap<String, Option<String>>>,
+    /// The sign-ins that were missing last, by repository.
+    needs: Mutex<HashMap<String, SignInNeed>>,
+    importing: AtomicBool,
+    import_began: AtomicBool,
+    sink: RwLock<Option<Sink>>,
+}
+
+/// The app's git and who it acts as.
+pub fn with_git(paths: &Paths, store: &Arc<StoreHandle>) -> (GitState, Arc<GitIdentities>) {
+    let git = GitState::default();
+    let identities = Arc::new(GitIdentities::new(paths, Arc::clone(store), git.held()));
+    git.set_identities(Arc::clone(&identities) as Arc<dyn ProcessIdentities>);
+    (git, identities)
+}
+
+/// From now on changes reach the window.
+pub fn tell(app: &AppHandle, rt: &Arc<Runtime>, view: &Arc<GitView>) {
+    let (app, weak, view) = (app.clone(), Arc::downgrade(rt), Arc::downgrade(view));
+    rt.git_identities.on_change(Box::new(move |change| {
+        let (Some(rt), Some(view)) = (weak.upgrade(), view.upgrade()) else { return };
+        let repos = view.identity_changed(&rt, &change.repos);
+        if let Err(e) = (GitProfilesChanged { profiles: change.profiles, repos }).emit(&app) {
+            tracing::warn!(error = %e, "a change of the Git profiles could not be sent");
+        }
+    }));
+}
+
+/// Debug builds started through scripts/clean-env.ps1 with `MONOLITH_DEV_GIT_TOOLS`.
+fn stand_ins() -> Option<PathBuf> {
+    if cfg!(test) || !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var_os("MONOLITH_DEV_GIT_TOOLS").map(PathBuf::from).filter(|p| p.is_absolute() && p.is_dir())
+}
+
+/// Who commits and pushes in a repository, with what is kept of it.
+pub(crate) struct Who {
+    pub source: IdentitySource,
+    pub act: Option<ActAs>,
+    pub row: Option<GitRepoRow>,
+}
+
+impl Who {
+    /// The repository has the profile; git's own settings do not merely name it.
+    fn assigned(&self) -> bool {
+        matches!(self.source, IdentitySource::Assigned | IdentitySource::Inherited)
+    }
+}
+
+/// What Monolith has in a repository's settings.
+fn written_in(row: Option<&GitRepoRow>, c: &Checkout) -> Written {
+    match row.map(|r| &r.data) {
+        Some(data) => match &data.next {
+            Some(next) if c.config.holds(&c.roots, next) => next.clone(),
+            _ => data.written.clone(),
+        },
+        None => Written::default(),
+    }
+}
+
+/// Name and e-mail git itself would commit with: the user's block first, then the settings.
+pub(crate) fn own_author(git: &Git, config: &Config) -> (String, String) {
+    let value = |variable: &str, keys: &[&str]| -> String {
+        git.variable(variable)
+            .or_else(|| keys.iter().find_map(|k| config.get(k).filter(|v| !v.is_empty())))
+            .unwrap_or_default()
+            .to_string()
+    };
+    let name = value("GIT_AUTHOR_NAME", &["author.name", "user.name"]);
+    let mut email = value("GIT_AUTHOR_EMAIL", &["author.email", "user.email"]);
+    if email.is_empty() {
+        email = git.variable("EMAIL").unwrap_or_default().to_string();
+    }
+    (name, email)
+}
+
+/// The first profile an e-mail address is of.
+fn match_email<'a>(acts: &'a [ActAs], email: &str) -> Option<&'a ActAs> {
+    let same = |a: &str| a.eq_ignore_ascii_case(email);
+    acts.iter().find(|a| {
+        same(&a.profile.author_email)
+            || a.hosts
+                .iter()
+                .any(|h| h.commit_email.as_deref().is_some_and(same) || h.no_reply().iter().any(|n| same(n)))
+    })
+}
+
+/// Where a push goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PushPlan {
+    pub remote: String,
+    /// Without a user and a password.
+    pub address: String,
+    pub host: Option<String>,
+    /// Where a fetch comes from.
+    pub fetch_host: Option<String>,
+    /// A rule of the repository's own settings moved it.
+    pub rewritten: bool,
+    /// The profile signs in there.
+    pub connected: bool,
+}
+
+#[cfg_attr(not(test), expect(dead_code, reason = "push and publish ask it (GT-3)"))]
+impl PushPlan {
+    /// Why the push must not start.
+    pub fn refusal(&self) -> Option<IdentityRefusal> {
+        let host = self.host.clone().unwrap_or_default();
+        (!self.connected).then_some(IdentityRefusal::HostNotConnected { host })
+    }
+
+    /// It goes somewhere else than fetches come from.
+    pub fn differs(&self) -> bool {
+        self.host != self.fetch_host
+    }
+}
+
+impl GitIdentities {
+    pub fn new(paths: &Paths, store: Arc<StoreHandle>, held: Arc<Held>) -> GitIdentities {
+        GitIdentities {
+            paths: paths.clone(),
+            store,
+            held,
+            stand_ins: stand_ins(),
+            tools: Mutex::default(),
+            ssh_names: Mutex::default(),
+            needs: Mutex::default(),
+            importing: AtomicBool::new(false),
+            import_began: AtomicBool::new(false),
+            sink: RwLock::new(None),
+        }
+    }
+
+    fn on_change(&self, sink: Sink) {
+        *self.sink.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Something changed; whoever shows it reads it again.
+    pub(crate) fn changed(&self, profiles: bool, repos: Touched) {
+        if let Some(sink) = self.sink.read().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            sink(Change { profiles, repos });
+        }
+    }
+
+    /// With stand-ins for the programs beside git, the user's own settings are kept out too.
+    pub fn prepare_env(&self, env: &mut Vec<(String, String)>) {
+        if self.stand_ins.is_none() {
+            return;
+        }
+        env.retain(|(k, _)| {
+            !["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM"].iter().any(|n| n.eq_ignore_ascii_case(k))
+        });
+        let own = self.paths.root.join("dev-gitconfig");
+        env.push(("GIT_CONFIG_GLOBAL".into(), own.to_string_lossy().into_owned()));
+        env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
+    }
+
+    /// The programs beside git.
+    pub(crate) fn tools(&self, git: &Git) -> Arc<Tools> {
+        let mut kept = lock(&self.tools);
+        if let Some((at, tools)) = kept.as_ref()
+            && at.elapsed() < TOOLS_KEPT
+        {
+            return Arc::clone(tools);
+        }
+        let tools = Arc::new(Tools::find(git, self.stand_ins.as_deref()));
+        *kept = Some((Instant::now(), Arc::clone(&tools)));
+        tools
+    }
+
+    /// Git Credential Manager may be asked something. A debug build never asks the real one.
+    fn may_ask_manager(&self) -> bool {
+        !cfg!(debug_assertions) || self.stand_ins.is_some()
+    }
+
+    /// The profiles with their hosts, in the order the user sees them.
+    pub(crate) fn acts(&self) -> Result<Vec<ActAs>, StoreError> {
+        let db = self.store.database()?;
+        let mut hosts: HashMap<GitProfileId, Vec<GitHost>> = HashMap::new();
+        for host in db.git_hosts()? {
+            hosts.entry(host.profile_id.clone()).or_default().push(host);
+        }
+        let act = |profile: GitProfile| ActAs {
+            hosts: hosts.remove(&profile.id).unwrap_or_default(),
+            dir: self.paths.git_profile_dir(&profile.id),
+            namespace: keys::namespace(&profile.id, cfg!(debug_assertions)),
+            profile,
+        };
+        Ok(db.git_profiles()?.into_iter().map(act).collect())
+    }
+
+    /// [`GitIdentities::acts`]; none when they cannot be read.
+    fn known(&self) -> Vec<ActAs> {
+        self.acts().unwrap_or_else(|e| {
+            if self.store.database().is_ok() {
+                tracing::warn!(error = %e, "the Git profiles cannot be read");
+            }
+            Vec::new()
+        })
+    }
+
+    /// The ids of the profiles, in the order the user sees them. An error: not known now.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the browser's identities (BR-1) are these"))]
+    pub fn ids(&self) -> Result<Vec<GitProfileId>, StoreError> {
+        Ok(self.store.database()?.git_profiles()?.into_iter().map(|p| p.id).collect())
+    }
+
+    fn row(&self, key: &str) -> Option<GitRepoRow> {
+        self.store.database().ok()?.git_repo(key).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "the profile of a repository cannot be read");
+            None
+        })
+    }
+
+    /// What an SSH name without a dot stands for, for profiles that sign in over SSH.
+    pub(crate) fn resolve<'a>(&'a self, git: &'a Git, acts: &'a [ActAs]) -> impl Fn(&str) -> Option<String> + 'a {
+        let needed = acts.iter().flat_map(|a| &a.hosts).any(|h| h.ssh.is_some());
+        move |name| {
+            if !needed {
+                return None;
+            }
+            let known = lock(&self.ssh_names).get(name).cloned();
+            known.unwrap_or_else(|| {
+                let ssh = self.tools(git).ssh.clone();
+                let host = ssh.and_then(|ssh| git.ssh_host_of(&ssh, &self.paths.git(), name));
+                lock(&self.ssh_names).insert(name.to_string(), host.clone());
+                host
+            })
+        }
+    }
+
+    /// Who commits and pushes in a checkout.
+    pub(crate) fn who(&self, git: &Git, c: &Checkout) -> Who {
+        let acts = self.known();
+        let row = self.row(&path_key(&c.roots.common_dir));
+        if let Some(r) = row.as_ref().filter(|r| r.state.assigned())
+            && let Some(act) = acts.iter().find(|a| r.profile_id.as_ref() == Some(&a.profile.id))
+        {
+            let source = match r.data.source {
+                AssignmentSource::Superproject(_) => IdentitySource::Inherited,
+                _ => IdentitySource::Assigned,
+            };
+            return Who { source, act: Some(act.clone()), row };
+        }
+        let (_, email) = own_author(git, &c.config);
+        match match_email(&acts, &email) {
+            Some(act) => Who { source: IdentitySource::Matched, act: Some(act.clone()), row },
+            None if email.is_empty() => Who { source: IdentitySource::None, act: None, row },
+            None => Who { source: IdentitySource::Own, act: None, row },
+        }
+    }
+
+    /// Who commits and pushes in a checkout on `branch`, as it is shown. Starts no process but
+    /// for an SSH name without a dot.
+    pub fn identity(&self, git: &Git, c: &Checkout, branch: Option<&str>) -> RepoIdentity {
+        let who = self.who(git, c);
+        let hosts: &[GitHost] = who.act.as_ref().map(|a| a.hosts.as_slice()).unwrap_or_default();
+        let acts: Vec<ActAs> = who.act.iter().cloned().collect();
+        let resolve = self.resolve(git, &acts);
+        let remote = self.remote(&c.config, branch, hosts, &resolve);
+        let (mut name, mut email) = own_author(git, &c.config);
+        let mut signing = c.config.bool("commit.gpgsign").unwrap_or(false);
+        let (mut drift, mut detail) = (None, None);
+        if let Some(act) = who.act.as_ref().filter(|_| who.assigned()) {
+            name.clone_from(&act.profile.author_name);
+            email = act.email(push_host(&c.config, branch, &resolve).as_ref());
+            signing = act.profile.signing.on;
+            (drift, detail) = drifted(who.row.as_ref(), c);
+        }
+        RepoIdentity {
+            profile_id: who.act.as_ref().map(|a| a.profile.id.clone()),
+            source: who.source,
+            name,
+            email,
+            signing,
+            drift,
+            drift_detail: detail,
+            remote,
+            sign_in: lock(&self.needs).get(&path_key(&c.roots.common_dir)).cloned(),
+        }
+    }
+
+    /// The remote a branch pushes to.
+    fn remote(
+        &self,
+        config: &Config,
+        branch: Option<&str>,
+        hosts: &[GitHost],
+        resolve: &dyn Fn(&str) -> Option<String>,
+    ) -> Option<RepoRemote> {
+        let name = remote_url::push_remote(config, branch)?;
+        let remote = remote_url::remotes(config).into_iter().find(|r| r.name == name)?;
+        let (fetch, push) = (RemoteUrl::parse(&remote.fetch.url), RemoteUrl::parse(&remote.push.url));
+        let host = RemoteHost::of(&push, resolve);
+        Some(RepoRemote {
+            name,
+            protocol: fetch.protocol,
+            push_host: push.host.clone().filter(|_| push.host != fetch.host),
+            host: fetch.host,
+            rewritten: remote.fetch.by_repository || remote.push.by_repository,
+            host_id: host.and_then(|h| h.find(hosts).map(|h| h.id.clone())),
+        })
+    }
+
+    /// The host of the repository's profile a remote's address is on.
+    pub fn host_of(&self, git: &Git, c: &Checkout, url: &RemoteUrl) -> Option<GitHostId> {
+        let acts: Vec<ActAs> = self.who(git, c).act.into_iter().collect();
+        let host = RemoteHost::of(url, &self.resolve(git, &acts))?;
+        acts.first().and_then(|a| host.find(&a.hosts)).map(|h| h.id.clone())
+    }
+
+    /// Remembers a listed repository whose e-mail is a profile's, so that a change of the profile
+    /// reaches it; and forgets one whose e-mail is none any more.
+    pub fn note_seen(&self, c: &Checkout, identity: &RepoIdentity) {
+        let key = path_key(&c.roots.common_dir);
+        let row = self.row(&key);
+        if row.as_ref().is_some_and(|r| r.state.assigned()) {
+            return;
+        }
+        let matched = identity.profile_id.clone().filter(|_| identity.source == IdentitySource::Matched);
+        if row.as_ref().and_then(|r| r.profile_id.clone()) == matched {
+            return;
+        }
+        let Ok(db) = self.store.database() else { return };
+        let noted = match matched {
+            Some(profile) => db.upsert_git_repo(&GitRepoRow {
+                state: AssignmentState::Seen,
+                ..assign::new_row(&c.roots, profile, AssignmentSource::Commit)
+            }),
+            None => db.delete_git_repo(&key),
+        };
+        if let Err(e) = noted {
+            tracing::warn!(error = %e, "a repository of a Git profile cannot be noted");
+        }
+    }
+
+    /// A project went: the repositories only seen in its folder are nobody's any more. What was
+    /// written into repositories stays there, and stays known.
+    pub fn forget_seen(&self, folder: &Path) {
+        let Ok(db) = self.store.database() else { return };
+        let others = self.store.list_projects().unwrap_or_default();
+        let only_there = |r: &GitRepoRow| {
+            r.state == AssignmentState::Seen
+                && monolith_git::path_within(&r.data.top_level, folder)
+                && !others.iter().any(|p| monolith_git::path_within(&r.data.top_level, &p.path))
+        };
+        for row in db.git_repo_rows().unwrap_or_default().iter().filter(|r| only_there(r)) {
+            if let Err(e) = db.delete_git_repo(&row.key) {
+                tracing::warn!(error = %e, "a repository of a Git profile cannot be forgotten");
+            }
+        }
+    }
+
+    /// Where a push of the branch goes, after every rule that moves it. `None`: there is no
+    /// remote.
+    #[cfg_attr(not(test), expect(dead_code, reason = "push and publish ask it (GT-3)"))]
+    pub fn push_plan(&self, git: &Git, c: &Checkout, branch: Option<&str>) -> Option<PushPlan> {
+        let name = remote_url::push_remote(&c.config, branch)?;
+        let remote = remote_url::remotes(&c.config).into_iter().find(|r| r.name == name)?;
+        let (fetch, push) = (RemoteUrl::parse(&remote.fetch.url), RemoteUrl::parse(&remote.push.url));
+        let who = self.who(git, c);
+        let acts: Vec<ActAs> = who.act.into_iter().collect();
+        let own = acts.first().filter(|a| a.own_mode());
+        let reaches_a_host = matches!(push.protocol, RemoteProtocol::Https | RemoteProtocol::Ssh);
+        let connected = match own {
+            Some(act) if reaches_a_host => {
+                RemoteHost::of(&push, &self.resolve(git, &acts)).is_some_and(|host| host.sign_in(&act.hosts).is_some())
+            }
+            _ => true,
+        };
+        Some(PushPlan {
+            remote: name,
+            address: push.shown(),
+            host: push.host,
+            fetch_host: fetch.host,
+            rewritten: remote.push.by_repository || remote.fetch.by_repository,
+            connected,
+        })
+    }
+
+    /// A run could not sign in: the repository says so, and the host counts as signed out.
+    #[cfg_attr(not(test), expect(dead_code, reason = "network runs tell it (GT-3)"))]
+    pub fn note_failure(&self, git: &Git, c: &Checkout, branch: Option<&str>, code: FailureCode) {
+        if !matches!(code, FailureCode::AuthNeeded | FailureCode::AuthDenied | FailureCode::SshDenied) {
+            return;
+        }
+        let acts: Vec<ActAs> = self.who(git, c).act.into_iter().collect();
+        let Some(remote) = push_host(&c.config, branch, &self.resolve(git, &acts)) else { return };
+        let host = acts.first().and_then(|a| remote.find(&a.hosts));
+        let need = match host {
+            Some(h) => SignInNeed { host_name: h.name(), address: h.address.clone(), kind: h.kind },
+            None => {
+                let port = remote.port.map(|p| format!(":{p}")).unwrap_or_default();
+                let address = format!("{}{port}", remote.name);
+                let unknown = if remote.protocol == RemoteProtocol::Ssh { HostKind::Ssh } else { HostKind::Https };
+                let kind = remote_url::kind_of_host(&remote.name).unwrap_or(unknown);
+                SignInNeed { host_name: host_name(kind, &address), address, kind }
+            }
+        };
+        lock(&self.needs).insert(path_key(&c.roots.common_dir), need);
+        let host = host.map(|h| h.id.clone());
+        self.set_host_state(host, HostState::SignedOut);
+        self.changed(true, Touched::Keys(vec![path_key(&c.roots.common_dir)]));
+    }
+
+    /// A run signed in.
+    #[cfg_attr(not(test), expect(dead_code, reason = "network runs tell it (GT-3)"))]
+    pub fn note_success(&self, git: &Git, c: &Checkout, branch: Option<&str>) {
+        let key = path_key(&c.roots.common_dir);
+        if lock(&self.needs).remove(&key).is_none() {
+            return;
+        }
+        let acts: Vec<ActAs> = self.who(git, c).act.into_iter().collect();
+        let remote = push_host(&c.config, branch, &self.resolve(git, &acts));
+        let host = remote.and_then(|r| acts.first().and_then(|a| r.sign_in(&a.hosts)).map(|h| h.id.clone()));
+        self.set_host_state(host, HostState::Connected);
+        self.changed(true, Touched::Keys(vec![key]));
+    }
+
+    fn set_host_state(&self, id: Option<GitHostId>, state: HostState) {
+        let (Some(id), Ok(db)) = (id, self.store.database()) else { return };
+        let known = db.git_hosts().unwrap_or_default().into_iter().find(|h| h.id == id && h.state != state);
+        if let Some(host) = known
+            && let Err(e) = db.upsert_git_host(&GitHost { state, ..host })
+        {
+            tracing::warn!(error = %e, "the state of a Git host cannot be kept");
+        }
+    }
+
+    /// The programs of a repository the user accepted.
+    fn programs(&self, key: &str) -> BTreeMap<String, String> {
+        let folder = self.store.git_folder(key).ok().flatten();
+        folder.and_then(|f| f.programs).unwrap_or_default()
+    }
+
+    /// The profile chosen last.
+    fn last(&self) -> Option<GitProfileId> {
+        let stored = self.store.setting_get(LAST).ok().flatten()?;
+        stored.as_str().map(GitProfileId::new)
+    }
+}
+
+/// How a repository's settings differ from the profile it has.
+fn drifted(row: Option<&GitRepoRow>, c: &Checkout) -> (Option<IdentityDrift>, Option<String>) {
+    let Some(row) = row else { return (None, None) };
+    match row.state {
+        AssignmentState::Seen => (None, None),
+        AssignmentState::Pending => (Some(IdentityDrift::NotWritten), row.data.problem.clone()),
+        AssignmentState::Writing if row.data.next.as_ref().is_some_and(|n| c.config.holds(&c.roots, n)) => (None, None),
+        AssignmentState::Writing => (Some(IdentityDrift::NotWritten), None),
+        AssignmentState::Applied => match c.config.drift(&c.roots, &row.data.written) {
+            Some(key) => (Some(IdentityDrift::Changed), Some(key)),
+            None => (None, None),
+        },
+    }
+}
+
+impl ProcessIdentities for GitIdentities {
+    fn process(&self, git: &Git, roots: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
+        let open = || git.checkout(&roots.top_level).map_err(|e| IdentityRefusal::Unreadable { detail: e.line() });
+        let mut c = open()?;
+        let mut who = self.who(git, &c);
+        if who.source == IdentitySource::None && use_ == ProcessUse::Commit {
+            return Err(IdentityRefusal::NoIdentity);
+        }
+        // The first step of a commit and of a network run is that the settings say who it is.
+        // What cannot be written does not keep the run from being the profile's.
+        let mut acts_as = who.assigned();
+        if matches!(use_, ProcessUse::Commit | ProcessUse::Network)
+            && let Some(act) = who.act.clone()
+        {
+            if acts_as {
+                self.follow(git, &c, &act, who.row.as_ref());
+            } else if act.own_mode() {
+                self.adopt(git, &c, &act, AssignmentSource::Commit);
+                acts_as = true;
+            }
+            c = open()?;
+            who.row = self.row(&path_key(&c.roots.common_dir));
+        }
+        let acts: Vec<ActAs> = who.act.iter().cloned().collect();
+        let resolve = self.resolve(git, &acts);
+        let branch = branch_of(&c.roots);
+        let run = Run {
+            git,
+            roots: &c.roots,
+            config: &c.config,
+            written: &written_in(who.row.as_ref(), &c),
+            branch: branch.as_deref(),
+            tools: &self.tools(git),
+            programs: &self.programs(&path_key(&c.roots.common_dir)),
+            resolve: &resolve,
+        };
+        let mut identity = run.identity(who.act.as_ref().filter(|_| acts_as), use_);
+        identity.profile = who.act.map(|a| a.profile.id);
+        Ok(identity)
+    }
+}
+
+impl ToolEnv for GitIdentities {
+    fn for_folder(&self, cwd: &Path) -> ToolEnvChange {
+        let none = ToolEnvChange::default();
+        let Some(common) = discover::nearest(cwd).and_then(discover::common_dir) else { return none };
+        let mut keys = vec![path_key(&common)];
+        // Git prints the real path of what it was pointed at.
+        keys.extend(std::fs::canonicalize(&common).ok().map(|real| path_key(&real)));
+        let row = keys.iter().find_map(|k| self.row(k)).filter(|r| r.state.assigned());
+        let Some(id) = row.and_then(|r| r.profile_id) else { return none };
+        let Some(act) = self.known().into_iter().find(|a| a.profile.id == id) else { return none };
+        ToolEnvChange {
+            set: act
+                .tool_folders()
+                .into_iter()
+                .map(|(name, folder)| (name.to_string(), folder.to_string_lossy().into_owned()))
+                .collect(),
+            unset: TOOL_ENV_UNSET.iter().map(|n| (*n).to_string()).collect(),
+        }
+    }
+}
+
+impl GitIdentities {
+    /// The import of the user's own identity goes on.
+    pub fn importing(&self) -> bool {
+        self.importing.load(Ordering::SeqCst)
+    }
+
+    /// Git was found: the first time, the user's own identity becomes the first profile.
+    pub fn git_found(self: &Arc<Self>, git: &Arc<Git>) {
+        if self.import_began.swap(true, Ordering::SeqCst) || !self.import_due() {
+            return;
+        }
+        self.importing.store(true, Ordering::SeqCst);
+        let (me, git) = (Arc::clone(self), Arc::clone(git));
+        let spawned = std::thread::Builder::new().name("git-import".into()).spawn(move || {
+            if let Err(e) = me.import(&git) {
+                tracing::warn!(error = %e, "the user's git identity could not become a profile");
+            }
+            me.importing.store(false, Ordering::SeqCst);
+            me.changed(true, Touched::All);
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "the import of the user's git identity could not start");
+            self.importing.store(false, Ordering::SeqCst);
+        }
+    }
+}

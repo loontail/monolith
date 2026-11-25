@@ -424,6 +424,7 @@ mod tests {
             ".handle.answer(",
             ".chat.close_idle(",
             ".chat.evict(",
+            ".chat.follow_tool_env(",
             ".chat.stop_task(",
             ".chat.background(",
             ".chat.task_output(",

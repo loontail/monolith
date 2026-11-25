@@ -21,6 +21,7 @@ use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_core::workspace::{RootKind, RootRefusal};
 use monolith_core::{Project, ProjectId, RootId, Worktree, WorktreeId};
 use monolith_git::discover::{self, FoundKind};
+use monolith_git::identity::branch_of;
 use monolith_git::status::LineCache;
 use monolith_git::{CancelToken, Checkout, Git, GitError, Probe, WorktreeEntry, path_within, same_folder, same_path};
 use monolith_store::{ProjectRepo, path_key};
@@ -28,13 +29,13 @@ use monolith_workspace::{RootSpec, Workspace};
 use sha2::{Digest, Sha256};
 use tauri::State;
 
-use super::read::identity;
 use super::views::{
     FolderState, GitEvent, Oid, RepoBrief, RepoChat, RepoId, RepoKind, RepoList, RepoProblem, RepoView, WorktreeFacts,
     WorktreeOrigin,
 };
 use super::watch::Watches;
 use super::{blocking, git_error, in_threads, lock, project_of};
+use crate::git_profiles::Touched;
 use crate::projects::folder_name;
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
@@ -165,7 +166,7 @@ struct ProjectState {
 
 /// The repositories registered this run, and who watches them.
 pub struct GitView {
-    pub(super) ws: Arc<Workspace>,
+    pub(crate) ws: Arc<Workspace>,
     repos: Mutex<HashMap<RepoId, Arc<RepoEntry>>>,
     projects: Mutex<HashMap<ProjectId, ProjectState>>,
     /// Folders of other Windows users a file was looked for in, outside every list.
@@ -421,6 +422,45 @@ impl GitView {
         lock(&self.projects).remove(project);
         self.watches.forget(project);
         self.drop_others(project, &HashSet::new());
+    }
+
+    /// The registered checkouts of repositories, by the keys of their common git folders.
+    pub fn checkouts_of(&self, touched: &Touched) -> Vec<Arc<RepoEntry>> {
+        let of = |entry: &RepoEntry, key: &str| {
+            let rest = entry.key.strip_prefix(key);
+            rest.is_some_and(|r| r.is_empty() || r.replace('\\', "/").starts_with("/worktrees/"))
+        };
+        let mut found: Vec<Arc<RepoEntry>> = lock(&self.repos)
+            .values()
+            .filter(|e| match touched {
+                Touched::All => true,
+                Touched::Keys(keys) => keys.iter().any(|k| of(e, k)),
+            })
+            .cloned()
+            .collect();
+        found.sort_by(|a, b| a.id.cmp(&b.id));
+        found
+    }
+
+    /// Repositories commit as somebody else now: the lists of this run say so. Returns which.
+    pub fn identity_changed(&self, rt: &Runtime, touched: &Touched) -> Vec<RepoId> {
+        let entries = self.checkouts_of(touched);
+        let Ok(git) = rt.git.find(rt) else { return Vec::new() };
+        let fresh = in_threads(&entries, |e| match git.probe(&e.path) {
+            Ok(Probe::Checkout(c)) => Some(rt.git_identities.identity(&git, &c, branch_of(&c.roots).as_deref())),
+            _ => None,
+        });
+        let mut projects = lock(&self.projects);
+        let mut ids = Vec::new();
+        for (entry, identity) in entries.iter().zip(fresh) {
+            let Some(identity) = identity.flatten() else { continue };
+            let lists = projects.values_mut().filter_map(|p| p.list.as_mut());
+            for r in lists.flat_map(|l| &mut l.repos).filter(|r| r.id == entry.id) {
+                r.identity = Some(identity.clone());
+            }
+            ids.push(entry.id.clone());
+        }
+        ids
     }
 
     /// A list as it is handed out: with what this run last read of each repository.
@@ -728,7 +768,11 @@ impl GitView {
                     });
                     kept.insert(id.clone());
                     rows.push(ProjectRepo { path: c.path.clone(), kind: c.kind.as_str().to_string() });
-                    let who = rt.git.git(rt).ok().map(|git| identity(&git, &checkout, None));
+                    let who = rt.git.git(rt).ok().map(|git| {
+                        let who = rt.git_identities.identity(&git, &checkout, branch_of(&checkout.roots).as_deref());
+                        rt.git_identities.note_seen(&checkout, &who);
+                        who
+                    });
                     (key, None, who)
                 }
                 Outcome::Problem(problem) => {

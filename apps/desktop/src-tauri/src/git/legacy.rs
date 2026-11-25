@@ -14,7 +14,7 @@ use std::sync::Arc;
 use monolith_adapter_claude::adapter::normalize_cwd;
 use monolith_core::{Project, WorktreeId};
 use monolith_git::checks::plain_path;
-use monolith_git::{GitError, HookConsent, WriteOp, WriteRun, discover, native_path, path_within};
+use monolith_git::{GitError, HookConsent, ProcessUse, WriteOp, WriteRun, discover, native_path, path_within};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -204,7 +204,11 @@ fn write<T>(
     let busy = rt.git.begin(&o.checkout.roots, classes)?;
     check(&o)?;
     let consent = gate(rt, &o, op, hooks)?;
-    let done = rt.git.write(op.code(), repo, &o.checkout.roots, |r| run(&o, &consent, r));
+    let use_ = match op {
+        WriteOp::Commit | WriteOp::Amend => ProcessUse::Commit,
+        WriteOp::Stage | WriteOp::Unstage | WriteOp::Switch | WriteOp::BranchCreate => ProcessUse::Write,
+    };
+    let done = rt.git.write(op.code(), repo, (&o.git, &o.checkout.roots), use_, |r| run(&o, &consent, r));
     drop(busy);
     let out = done?;
     rt.git.upkeep_later(&o.git, &o.checkout.roots);

@@ -44,6 +44,7 @@ pub(super) fn init(rt: &Arc<Runtime>, view: &Arc<GitView>, id: &ProjectId) -> Re
     }
     git.init(&folder).map_err(git_error)?;
     tracing::info!(op = "init", "git operation");
+    rt.git_identities.new_repo(&git, id, &folder);
     registry::scan_now(rt, view, id)
 }
 

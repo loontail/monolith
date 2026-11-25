@@ -194,7 +194,7 @@ struct Sam {
 }
 
 impl ProcessIdentities for Sam {
-    fn process(&self, repo: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
+    fn process(&self, _git: &Git, repo: &RepoRoots, use_: ProcessUse) -> Result<ProcessIdentity, IdentityRefusal> {
         crate::git::lock(&self.asked).push((repo.top_level.clone(), use_));
         if self.nobody {
             return Err(IdentityRefusal::NoIdentity);
@@ -222,8 +222,9 @@ fn a_write_acts_as_the_repositorys_identity_and_a_refusal_starts_nothing() {
     let commit = read::commit_view(&f.open(&id).unwrap(), &done.commit).unwrap();
     assert_eq!((commit.author.name.as_str(), commit.author.email.as_str()), ("Sam", "sam@x.invalid"));
     let asked = std::mem::take(&mut *crate::git::lock(&sam.asked));
-    assert_eq!(asked.len(), 2, "once per write");
-    assert!(asked.iter().all(|(top, u)| monolith_git::same_path(top, &f.repo) && *u == ProcessUse::Write));
+    assert!(asked.iter().all(|(top, _)| monolith_git::same_path(top, &f.repo)));
+    let uses: Vec<ProcessUse> = asked.into_iter().map(|(_, u)| u).collect();
+    assert_eq!(uses, [ProcessUse::Write, ProcessUse::Commit], "once per write");
 
     f.rt.git.set_identities(Arc::new(Sam { nobody: true, asked: Mutex::default() }));
     f.write("y.txt", "y\n");

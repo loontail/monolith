@@ -123,9 +123,9 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsLimitResets => Some(true),
-            SettingKey::ChatShowCostEstimate
-            | SettingKey::NotificationsFinished
-            | SettingKey::GitBackgroundFetch => Some(false),
+            SettingKey::ChatShowCostEstimate | SettingKey::NotificationsFinished | SettingKey::GitBackgroundFetch => {
+                Some(false)
+            }
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
             | SettingKey::UiDefaultProfile
