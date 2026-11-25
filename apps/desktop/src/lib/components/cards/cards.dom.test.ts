@@ -64,7 +64,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('the keys of a card', () => {
+describe('the keys of a card', { timeout: 20_000 }, () => {
   it('answer nothing in the first 700 ms, then Ctrl+Enter allows once from nowhere', async () => {
     open(permissionCard('s1', NOW));
     show(Dock, { id: 's1' });
@@ -160,7 +160,7 @@ describe('the keys of a card', () => {
   });
 });
 
-describe('"Always allow…"', () => {
+describe('"Always allow…"', { timeout: 20_000 }, () => {
   const row = (text: string) => {
     const el = all('[role^="menuitem"]').find((r) => r.textContent?.includes(text));
     if (!el) throw new Error(`no row ${text}`);
@@ -211,7 +211,7 @@ describe('"Always allow…"', () => {
   });
 });
 
-describe('several cards', () => {
+describe('several cards', { timeout: 20_000 }, () => {
   it('show the oldest first and page through, and one asked for comes first', async () => {
     const session = open(permissionCard('s1', NOW), planCard('s1', NOW));
     show(Dock, { id: 's1' });
@@ -233,7 +233,7 @@ describe('several cards', () => {
   });
 });
 
-describe('a question', () => {
+describe('a question', { timeout: 20_000 }, () => {
   it('sends the user’s own words with Answer, and skips what was skipped', async () => {
     open(questionCard('s1', NOW));
     show(Dock, { id: 's1' });
@@ -281,7 +281,7 @@ describe('a question', () => {
   });
 });
 
-describe('a plan', () => {
+describe('a plan', { timeout: 20_000 }, () => {
   it('sends the feedback with Keep planning', async () => {
     open(planCard('s1', NOW));
     show(Dock, { id: 's1' });

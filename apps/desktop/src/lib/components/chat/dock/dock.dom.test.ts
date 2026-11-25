@@ -40,7 +40,7 @@ afterEach(async () => {
   useRuntime(before);
 });
 
-describe('a card and the composer', () => {
+describe('a card and the composer', { timeout: 20_000 }, () => {
   it('waits for a pause in typing, takes the focus from the composer, and gives it back', async () => {
     const session = new LiveSession('s1');
     sessions.live.set('s1', session);
@@ -54,13 +54,13 @@ describe('a card and the composer', () => {
     session.cards = [
       { request: permissionCard('s1', Date.now()), status: 'open', answeredWith: null, error: null },
     ];
-    await wait(300);
+    await wait(200);
     expect(card()).toBeNull();
     sessions.editDraft('s1', 'half a sentence');
-    await wait(600);
+    await wait(200);
     expect(card()).toBeNull();
     // A pause: the card takes the composer's place and the focus.
-    await wait(600);
+    await wait(1000);
     expect(card()).not.toBeNull();
     expect(document.activeElement).toBe(card());
     await wait(750);

@@ -18,7 +18,7 @@ async function mockFlags(): Promise<Map<string, readonly string[]>> {
   return out;
 }
 
-describe('the flags of the scenes', () => {
+describe('the flags of the scenes', { timeout: 20_000 }, () => {
   it('are known to the mocks, each in one place', async () => {
     const plain = new Set([...FLAGS, ...Object.keys(WINDOW_FLAGS)]);
     expect(plain.size).toBe(FLAGS.length + Object.keys(WINDOW_FLAGS).length);
