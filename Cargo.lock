@@ -2863,6 +2863,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "monolith-relay"
+version = "0.1.0"
+
+[[package]]
 name = "monolith-store"
 version = "0.1.0"
 dependencies = [
