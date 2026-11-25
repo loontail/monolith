@@ -10,9 +10,10 @@
 //!
 //! Implementation notes:
 //! - Tables: `migrations/0001_initial.sql`; the attachment index is
-//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
-//!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
-//!   timestamps, path key); one write path per table keeps the two in step.
+//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]), the browser profiles are
+//!   `migrations/0007_browser_profiles.sql`. Domain structs are stored whole as JSON next to
+//!   denormalized, indexed columns (ids, status, archived, timestamps, path key); one write
+//!   path per table keeps the two in step.
 //! - There are no migrations. A build has a database file per layout of its tables
 //!   (`migrations/mod.rs`): changed SQL starts a new file, the earlier one is not read.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file

@@ -110,12 +110,12 @@ impl Store {
         })
     }
 
-    /// Removes a profile, and every project's choice of it. The last one stays (`Invalid`); one
-    /// that is gone is `NotFound`.
+    /// Removes a profile, and every project's choice of it. The last one stays (`Invalid`).
+    /// Idempotent.
     pub fn remove_browser_profile(&self, id: &BrowserProfileId) -> Result<()> {
         self.write(|conn| {
             if conn.execute("DELETE FROM browser_profiles WHERE id = ?1", [id.as_str()])? == 0 {
-                return Err(gone(id));
+                return Ok(());
             }
             let left: i64 = conn.query_row("SELECT count(*) FROM browser_profiles", [], |row| row.get(0))?;
             if left == 0 {
@@ -247,9 +247,9 @@ mod tests {
         let store = Store::open_in_memory()?;
         store.add_browser_profile(&profile("a", "Work"))?;
         store.add_browser_profile(&profile("b", "Home"))?;
-        assert!(matches!(store.remove_browser_profile(&id("c")), Err(StoreError::NotFound(_))));
+        store.remove_browser_profile(&id("c"))?;
         store.remove_browser_profile(&id("a"))?;
-        assert!(matches!(store.remove_browser_profile(&id("a")), Err(StoreError::NotFound(_))));
+        store.remove_browser_profile(&id("a"))?;
         assert!(matches!(store.remove_browser_profile(&id("b")), Err(StoreError::Invalid(_))));
         assert_eq!(ids(&store)?, ["b"]);
         Ok(())

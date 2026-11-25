@@ -74,6 +74,18 @@ export const scenes = {
     await page.locator('[data-browser-identity]').first().click();
     await pause(page, 500);
   }),
+  // "Manage profiles", also from a new tab, whose address does not take the focus then.
+  'browser-manage': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.keyboard.press('Control+Shift+KeyB');
+    await pause(page, 600);
+    await page.locator('[data-browser-identity]').first().click();
+    await page.locator('[data-browser-manage]').click();
+    await page.locator('[data-browser-profiles]').waitFor();
+    await pause(page, 500);
+    if (!(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))))
+      throw new Error('the settings do not have the focus');
+  }),
   // The profiles are not known: Private is all there is to pick.
   'browser-private': mock('demo,open:m1,browser,browser-none', async (page) => {
     await pause(page, 1600);
