@@ -1101,7 +1101,7 @@ async fn run(
     shared: Arc<ChatShared>,
     proc: Arc<Proc>,
     mut lines: mpsc::Receiver<Line>,
-    bridge: Arc<SessionQueue>,
+    mut bridge: SessionMessages,
     mut code_rx: oneshot::Receiver<Option<u32>>,
     runtime_dir: PathBuf,
     launch: LaunchGuard,

@@ -1,5 +1,5 @@
 //! Rate limit for `BridgeMessage::Rejected`, so that a flood of bad requests from another
-//! local process cannot overwhelm the message queue or the log.
+//! local process cannot overwhelm the app or the log.
 //!
 //! Fixed one-second windows with at most `BURST` messages each. Rejections beyond that
 //! are counted; the first admitted rejection of a later window reports how many were

@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use monolith_bridge::BridgeMessage;
+use monolith_bridge::{BridgeConfig, BridgeMessage, DecisionResponse};
 use monolith_core::SessionId;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::client::{Harness, JSON_CT, find, hook_body, parse_response, post, send_raw};
+use crate::client::{Harness, JSON_CT, PATH, elicitation, find, hook_body, parse_response, post, send_raw};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn attribution_is_by_token_not_by_body() {
@@ -17,12 +17,10 @@ async fn attribution_is_by_token_not_by_body() {
     let other = SessionId::new("session-b");
     let _b = h.bridge.register_session(&other).expect("registers");
     // The body claims to be session-b; the token says session-a.
-    let body = json!({ "session_id": "session-b", "hook_event_name": "Stop" });
-    assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
-    match h.next().await {
-        BridgeMessage::Hook { session, .. } => assert_eq!(session, h.session),
-        m => panic!("expected Hook, got {m:?}"),
-    }
+    let body = json!({ "session_id": "session-b", "hook_event_name": "Elicitation" });
+    let (r, session, got) = h.hand_back(&h.hook_request(PATH, &body)).await;
+    assert!(r.is_empty_status(200));
+    assert_eq!((session, got), (h.session.clone(), body));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -30,14 +28,10 @@ async fn keep_alive_connections_serve_several_requests() {
     let mut h = Harness::start().await;
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
     for i in 0..3 {
-        let body = hook_body("PostToolUse", json!({ "n": i })).to_string();
-        let req = format!(
-            "POST /hooks/PostToolUse HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
-            h.host(),
-            h.hook_auth(),
-            body.len()
-        );
-        stream.write_all(req.as_bytes()).await.expect("written");
+        stream.write_all(&h.hook_request_keep_alive(PATH, &elicitation(i))).await.expect("written");
+        let (_, request, body) = h.held().await;
+        assert_eq!(body, elicitation(i));
+        h.bridge.answer(&request, DecisionResponse::HandBack).expect("answered");
         let mut raw = Vec::new();
         let mut buf = [0u8; 1024];
         while find(&raw, b"\r\n\r\n").is_none() {
@@ -50,7 +44,6 @@ async fn keep_alive_connections_serve_several_requests() {
         }
         let r = parse_response(&raw).expect("parses");
         assert!(r.is_empty_status(200), "request {i}");
-        assert!(matches!(h.next().await, BridgeMessage::Hook { body, .. } if body["n"] == i));
     }
 }
 
@@ -58,7 +51,8 @@ async fn keep_alive_connections_serve_several_requests() {
 async fn many_sessions_at_once() {
     const SESSIONS: usize = 16;
     const REQUESTS: usize = 20;
-    let mut h = Harness::start().await;
+    let config = BridgeConfig { max_session_decisions: REQUESTS, ..BridgeConfig::default() };
+    let mut h = Harness::with_config(config).await;
     let host = h.host();
     let port = h.port;
     let mut tasks = Vec::new();
@@ -67,23 +61,20 @@ async fn many_sessions_at_once() {
         let creds = h.bridge.register_session(&id).expect("registers");
         let auth = format!("Bearer {}", creds.hook_token.expose());
         for n in 0..REQUESTS {
-            let body = hook_body("PostToolUse", json!({ "s": s, "n": n })).to_string();
-            let req = post("/hooks/PostToolUse", &host, &[("Authorization", &auth), JSON_CT], body.as_bytes());
+            let body = hook_body("Elicitation", json!({ "s": s, "n": n })).to_string();
+            let req = post(PATH, &host, &[("Authorization", &auth), JSON_CT], body.as_bytes());
             tasks.push(tokio::spawn(async move { send_raw(port, &req).await.map(|r| r.status) }));
         }
     }
-    for t in tasks {
-        assert_eq!(t.await.expect("task").expect("response"), 200);
-    }
     let mut per_session: HashMap<String, Vec<u64>> = HashMap::new();
     for _ in 0..SESSIONS * REQUESTS {
-        match h.next().await {
-            BridgeMessage::Hook { session, body, .. } => {
-                assert_eq!(session.as_str(), format!("concurrent-{}", body["s"]), "attributed to the token's session");
-                per_session.entry(session.0).or_default().push(body["n"].as_u64().unwrap_or(u64::MAX));
-            }
-            m => panic!("expected Hook, got {m:?}"),
-        }
+        let (session, request, body) = h.held().await;
+        assert_eq!(session.as_str(), format!("concurrent-{}", body["s"]), "attributed to the token's session");
+        per_session.entry(session.0).or_default().push(body["n"].as_u64().unwrap_or(u64::MAX));
+        h.bridge.answer(&request, DecisionResponse::HandBack).expect("answered");
+    }
+    for t in tasks {
+        assert_eq!(t.await.expect("task").expect("response"), 200);
     }
     assert_eq!(per_session.len(), SESSIONS);
     for (session, mut ns) in per_session {
@@ -101,7 +92,7 @@ async fn a_flood_of_rejections_is_rate_limited() {
     let port = h.port;
     let mut tasks = Vec::new();
     for _ in 0..FLOOD {
-        let req = post("/hooks/PreToolUse", &host, &[JSON_CT], b"{}");
+        let req = post(PATH, &host, &[JSON_CT], b"{}");
         tasks.push(tokio::spawn(async move { send_raw(port, &req).await.map(|r| r.status) }));
     }
     for t in tasks {
@@ -114,7 +105,7 @@ async fn a_flood_of_rejections_is_rate_limited() {
     assert!(first.iter().all(|m| matches!(m, BridgeMessage::Rejected { .. })));
     // A later rejection reports how many were suppressed, then itself.
     tokio::time::sleep(Duration::from_millis(1100)).await;
-    let r = h.send(&post("/hooks/PreToolUse", &host, &[("Authorization", "Bearer x"), JSON_CT], b"{}")).await;
+    let r = h.send(&post(PATH, &host, &[("Authorization", "Bearer x"), JSON_CT], b"{}")).await;
     assert_eq!(r.status, 404);
     let later = h.drain();
     let suppressed: usize = first
@@ -146,14 +137,14 @@ async fn a_flood_before_authentication_cannot_hide_a_sessions_rejections() {
     let port = h.port;
     let tasks: Vec<_> = (0..FLOOD)
         .map(|_| {
-            let req = post("/hooks/Stop", &host, &[JSON_CT], b"{}");
+            let req = post(PATH, &host, &[JSON_CT], b"{}");
             tokio::spawn(async move { send_raw(port, &req).await.map(|r| r.status) })
         })
         .collect();
     for t in tasks {
         assert_eq!(t.await.expect("task").expect("response"), 404);
     }
-    let r = h.send(&post("/hooks/Stop", &host, &[("Authorization", &h.hook_auth()), JSON_CT], b"{not json")).await;
+    let r = h.send(&post(PATH, &host, &[("Authorization", &h.hook_auth()), JSON_CT], b"{not json")).await;
     assert_eq!(r.status, 400);
     let messages = h.drain();
     let anonymous = messages.iter().filter(|m| matches!(m, BridgeMessage::Rejected { session: None, .. })).count();

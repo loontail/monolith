@@ -51,7 +51,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_chat_options};
 use crate::attachments::{NewAttachment, Origin};
 use crate::capture::Capture;
-use crate::hub::SessionQueue;
+use crate::hub::SessionMessages;
 use crate::locks::LaunchGuard;
 use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
 use crate::plugin::GeneratedSession;

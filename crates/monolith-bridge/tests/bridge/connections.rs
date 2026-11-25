@@ -5,11 +5,10 @@
 use std::time::{Duration, Instant};
 
 use monolith_bridge::{BridgeConfig, BridgeMessage};
-use serde_json::json;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-use crate::client::{Harness, WAIT, hook_body, read_one, read_until_closed};
+use crate::client::{Harness, PATH, WAIT, elicitation, read_one, read_until_closed};
 
 const SHORT: Duration = Duration::from_millis(300);
 /// Tolerance for timers measured from another task.
@@ -26,10 +25,6 @@ fn patient() -> BridgeConfig {
         body_timeout: Duration::from_secs(60),
         ..BridgeConfig::default()
     }
-}
-
-fn stop() -> serde_json::Value {
-    hook_body("Stop", json!({ "stop_hook_active": false }))
 }
 
 /// True when `bytes` carry no 2xx response (a `100 Continue` is not one).
@@ -55,7 +50,10 @@ async fn slow_heads_are_closed_after_the_header_timeout() {
     // A head that never ends.
     let started = Instant::now();
     let mut stream = TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
-    stream.write_all(format!("POST /hooks/Stop HTTP/1.1\r\nHost: {}\r\n", h.host()).as_bytes()).await.expect("written");
+    stream
+        .write_all(format!("POST /hooks/Elicitation HTTP/1.1\r\nHost: {}\r\n", h.host()).as_bytes())
+        .await
+        .expect("written");
     let got = read_until_closed(&mut stream, WAIT).await.expect("closed by the server");
     assert!(started.elapsed() + SLACK >= SHORT, "closed after {:?}", started.elapsed());
     assert!(got.is_empty(), "no response to a head that timed out");
@@ -66,7 +64,7 @@ async fn slow_heads_are_closed_after_the_header_timeout() {
     let (mut read, mut write) = stream.into_split();
     let host = h.host();
     let dribble = tokio::spawn(async move {
-        let head = format!("POST /hooks/Stop HTTP/1.1\r\nHost: {host}\r\nX-Pad: {}", "a".repeat(1000));
+        let head = format!("POST /hooks/Elicitation HTTP/1.1\r\nHost: {host}\r\nX-Pad: {}", "a".repeat(1000));
         for b in head.bytes() {
             if write.write_all(&[b]).await.is_err() {
                 return;
@@ -102,19 +100,17 @@ async fn the_connection_cap_holds_extra_connections_back() {
 
     // The fourth is not accepted: its request waits in the OS backlog.
     let mut fourth = TcpStream::connect(("127.0.0.1", h.port)).await.expect("the OS accepts the handshake");
-    fourth.write_all(&h.hook_request_keep_alive("/hooks/Stop", &stop())).await.expect("written");
+    fourth.write_all(&h.hook_request_keep_alive(PATH, &elicitation(4))).await.expect("written");
     assert!(tokio::time::timeout(SHORT, read_one(&mut fourth)).await.is_err(), "served past the cap");
     h.quiet_for(Duration::from_millis(50)).await;
 
     // The earlier ones are still served.
-    first.write_all(&h.hook_request_keep_alive("/hooks/Stop", &stop())).await.expect("written");
-    assert!(read_one(&mut first).await.expect("a response").is_empty_status(200));
-    assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
+    first.write_all(&h.hook_request_keep_alive(PATH, &elicitation(1))).await.expect("written");
+    assert_eq!(h.answered(&mut first).await, elicitation(1));
 
     // Closing one lets the fourth in.
     drop(second);
-    assert!(read_one(&mut fourth).await.expect("served once a slot is free").is_empty_status(200));
-    assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
+    assert_eq!(h.answered(&mut fourth).await, elicitation(4));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -147,15 +143,14 @@ struct InFlight {
 
 async fn in_flight(h: &mut Harness) -> InFlight {
     let idle = h.idle_connection().await;
-    let req = h.hook_request("/hooks/Stop", &stop());
+    let req = h.hook_request(PATH, &elicitation(1));
     let mut head = TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
     head.write_all(&req[..20]).await.expect("written");
     let head_rest = req[20..].to_vec();
-    let (body, body_rest) = h.partial("/hooks/Stop", &stop()).await;
+    let (body, body_rest) = h.partial(PATH, &elicitation(2)).await;
     let mut decision = TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
-    let pr = hook_body("PermissionRequest", json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } }));
-    decision.write_all(&h.hook_request("/hooks/PermissionRequest", &pr)).await.expect("written");
-    assert!(matches!(h.next().await, BridgeMessage::Decision { .. }));
+    decision.write_all(&h.hook_request(PATH, &elicitation(3))).await.expect("written");
+    assert_eq!(h.held().await.2, elicitation(3));
     let decision = tokio::spawn(async move { read_until_closed(&mut decision, WAIT).await.expect("closed") });
     InFlight { idle, head, head_rest, body, body_rest, decision }
 }
@@ -169,7 +164,7 @@ async fn finish(stream: &mut TcpStream, rest: &[u8]) -> Vec<u8> {
 
 /// After the bridge is gone, finishing any request gets nothing back.
 async fn nothing_is_answered(mut f: InFlight) {
-    let idle_req = b"POST /hooks/Stop HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}";
+    let idle_req = b"POST /hooks/Elicitation HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}";
     assert_eq!(finish(&mut f.idle, idle_req).await, Vec::<u8>::new(), "the idle connection answered");
     assert_eq!(finish(&mut f.head, &f.head_rest).await, Vec::<u8>::new(), "the arriving head was answered");
     // The body read may have been ended with a 404 during shutdown; never a 2xx.

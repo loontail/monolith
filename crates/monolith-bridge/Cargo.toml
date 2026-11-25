@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Loopback bridge server: the hook HTTP endpoint with per-session tokens"
+description = "Loopback bridge server: the decision hook HTTP endpoint with per-session tokens"
 
 [dependencies]
 bytes.workspace = true
