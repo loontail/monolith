@@ -4,6 +4,7 @@
   import { cn } from '$lib/utils';
   import { Plus } from './icons';
   import Pressable from './Pressable.svelte';
+  import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
   import { fullText } from './text';
   import type { MasterRowProps } from './types';
@@ -18,6 +19,7 @@
     trailing,
     selected = false,
     add = false,
+    busy = false,
     tone = 'nav',
     class: className,
     ...rest
@@ -26,6 +28,7 @@
 
 <Pressable
   inset
+  {busy}
   aria-current={selected ? 'page' : undefined}
   class={cn(
     'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left',
@@ -44,7 +47,9 @@
   {...rest}
 >
   {#if add}
-    <Plus size={17} class="shrink-0" />
+    <span class="grid size-[17px] shrink-0 place-items-center">
+      {#if busy}<Spinner />{:else}<Plus size={17} />{/if}
+    </span>
   {:else if leading}
     <span class="flex shrink-0">{@render leading()}</span>
   {:else if Icon}
@@ -54,6 +59,10 @@
     <span class="truncate" use:fullText>{label}</span>
     {#if detail}<span class="truncate text-label text-faint" use:fullText>{detail}</span>{/if}
   </span>
-  {#if mark && mark !== 'none'}<StateMark state={mark} />{/if}
+  {#if busy && !add}
+    <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
+  {:else if mark && mark !== 'none'}
+    <StateMark state={mark} />
+  {/if}
   {@render trailing?.()}
 </Pressable>

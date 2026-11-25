@@ -34,10 +34,12 @@ describe('the focus of a dialog', () => {
     expect(focused()).toBe('Remove');
   });
 
-  it('of an alert without a control starts on its safe button', async () => {
-    show(Settling, { log, kind: 'alert' });
+  it.each(['alert', 'text'] as const)('without a control starts on its safe button, %s', async (kind) => {
+    show(Settling, { log, kind });
     await click('#opener');
     expect(focused()).toBe('Cancel');
+    await press('Enter');
+    expect(seen).toEqual([]);
   });
 
   it('goes back to the opener however it closes', async () => {

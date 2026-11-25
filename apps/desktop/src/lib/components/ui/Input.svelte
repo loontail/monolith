@@ -21,7 +21,7 @@
 
 <script lang="ts">
   import { cn } from '$lib/utils';
-  import { rowLabel } from './row-label';
+  import { notInButton, rowLabel } from './around';
   import type { InputProps } from './types';
 
   let {
@@ -37,6 +37,7 @@
     ...rest
   }: InputProps & { 'data-measure'?: string } = $props();
 
+  notInButton('A field');
   // In a settings row it is called as the row, unless it has a name of its own.
   const row = rowLabel();
 

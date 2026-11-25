@@ -567,6 +567,7 @@ export interface PickAddProps {
 export type CloseReason = 'esc' | 'outside' | 'button';
 
 export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   /** 440, 500, 520, 640, 820 px. */
@@ -575,7 +576,10 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   kind?: 'dialog' | 'alert';
   /** `top`: 96 px under the window's edge, without a title of its own (Search). */
   placement?: 'centre' | 'top';
-  /** The first control, the safe button (`data-safe`, else the footer's first), or its last. */
+  /**
+   * The first control of the content; the safe button (`data-safe`, else the footer's first), also
+   * where the content has no control; or the footer's last.
+   */
   initialFocus?: 'first' | 'safe' | 'primary';
   /** Nothing closes it. */
   busy?: boolean;
@@ -589,6 +593,7 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
 }
 
 export interface ConfirmDialogProps {
+  /** May be bound; only the parent changes it, on `oncancel` or after `onconfirm`. */
   open: boolean;
   title: string;
   text?: string;
@@ -601,6 +606,7 @@ export interface ConfirmDialogProps {
 }
 
 export interface WindowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'onclose'> {
+  /** May be bound; only the parent changes it, when `onclose` asks. */
   open: boolean;
   title: string;
   label: string;
@@ -645,7 +651,7 @@ export interface SettingRowProps extends Plain {
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;
-  /** The controls; one without a name of its own is called as the row. */
+  /** The controls, in a row without `onclick`; one without a name of its own is called as the row. */
   children?: Snippet;
 }
 
@@ -663,6 +669,7 @@ export interface ItemRowProps extends Plain {
   detailTone?: Tone;
   value?: string;
   status?: { text: string; tone: Tone };
+  /** Marks at the right; controls only in a row without `onclick`. */
   trailing?: Snippet;
   chevron?: 'right' | 'down';
   selected?: boolean;
@@ -720,6 +727,8 @@ export interface BarRowProps extends Plain {
   percent: number | null;
   value: string;
   tone?: 'muted' | 'attention';
+  /** The tooltip of the row. */
+  title?: string;
 }
 
 export interface FileRowProps extends Plain {
@@ -888,7 +897,7 @@ export interface StripProps extends Plain {
   children: Snippet;
 }
 
-export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions' | 'onclose'> {
+export interface QuestionStripProps extends Omit<StripProps, 'role' | 'actions'> {
   /** Not given: nothing to remember. */
   remember?: boolean;
   settleMs?: number;
