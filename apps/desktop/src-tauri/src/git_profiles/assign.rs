@@ -58,7 +58,7 @@ pub struct KeptRepo {
 }
 
 /// Why a repository of a profile cannot be opened.
-enum Closed {
+pub(super) enum Closed {
     /// It is not there any more.
     Gone,
     /// Its drive or share is not there now.
@@ -269,7 +269,7 @@ impl GitIdentities {
     }
 
     /// The checkout a row is of, while the guard lets Monolith work in it.
-    fn open_row(&self, git: &Git, ws: &Workspace, row: &GitRepoRow) -> Result<Arc<Checkout>, Closed> {
+    pub(super) fn open_row(&self, git: &Git, ws: &Workspace, row: &GitRepoRow) -> Result<Arc<Checkout>, Closed> {
         let common = &row.data.common_dir;
         if reach::follow(common, common).is_none() {
             return Err(Closed::Refused);

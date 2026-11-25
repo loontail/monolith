@@ -150,7 +150,7 @@ impl Fixture {
     }
 
     fn listed(&self, id: &GitProfileId) -> GitProfileView {
-        let list = self.ids().list(None);
+        let list = self.ids().list(None, &self.view.ws);
         list.profiles.into_iter().find(|p| p.profile.id == *id).unwrap()
     }
 
@@ -383,12 +383,21 @@ fn what_the_end_of_the_app_cut_off_is_repaired_by_the_next_click() {
     cut.data.written = monolith_core::Written::default();
     db.upsert_git_repo(&cut).unwrap();
     assert_eq!(f.who(&id).drift, None, "it is there");
+    let git = f.rt.git.git(&f.rt).unwrap();
+    let pending = |git: Option<&monolith_git::Git>| {
+        let list = f.ids().list(git, &f.view.ws).profiles;
+        let shown = list.into_iter().find(|p| p.profile.id == work).unwrap().pending;
+        shown.into_iter().map(|p| p.code).collect::<Vec<_>>()
+    };
+    assert!(pending(Some(&git)).is_empty(), "the settings page says what the chip says");
+    assert_eq!(pending(None), ["notWritten"], "without git nobody can tell");
     f.own(&id).unwrap();
     assert_eq!(f.config(&f.repo), before);
     // Kept, and not written.
+    cut.data.problem = Some("configLocked".into());
     db.upsert_git_repo(&cut).unwrap();
     assert_eq!(f.who(&id).drift, Some(IdentityDrift::NotWritten));
-    assert_eq!(f.listed(&work).pending.len(), 1);
+    assert_eq!(pending(Some(&git)), ["notWritten"], "the reason of before is none now");
     f.pick(&id, &work).unwrap();
     assert_eq!(f.who(&id).drift, None);
     f.own(&id).unwrap();
@@ -486,7 +495,7 @@ fn profiles_are_checked_and_take_the_next_colour() {
         make(&format!("P{n}"), "Sam", "a@b").unwrap();
     }
     assert_eq!(code(make("One too many", "Sam", "a@b")).as_deref(), Some("tooManyProfiles"));
-    let list = f.ids().list(Some(&f.rt.git.git(&f.rt).unwrap()));
+    let list = f.ids().list(Some(&f.rt.git.git(&f.rt).unwrap()), &f.view.ws);
     assert_eq!((list.profiles.len(), list.problem, list.importing), (20, None, false));
     assert!(list.tools.git.is_some_and(|g| g.usable && g.version.is_some()));
     let json = serde_json::to_value(&list.profiles[0]).unwrap();
@@ -499,7 +508,7 @@ fn without_a_database_git_answers_everywhere() {
     let id = f.root_id();
     let who = f.who(&id);
     assert_eq!((who.source, who.email.as_str()), (IdentitySource::Own, "test@example.invalid"));
-    let list = f.ids().list(None);
+    let list = f.ids().list(None, &f.view.ws);
     assert_eq!((list.profiles.len(), list.problem.as_deref()), (0, Some("databaseUnavailable")));
     assert!(f.ids().create("Work", "Sam", "a@b").is_err());
     assert_eq!(f.ids().for_folder(&f.repo), ToolEnvChange::default());
@@ -741,7 +750,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     // A name alone is nobody.
     std::fs::write(&global, "[user]\n\tname = Sam\n").unwrap();
     f.ids().import(&git).unwrap();
-    assert!(f.ids().list(None).profiles.is_empty());
+    assert!(f.ids().list(None, &f.view.ws).profiles.is_empty());
     assert!(f.ids().import_due(), "the next start looks again");
     let text = format!(
         "[user]\n\tname = Sam\n\temail = sam@gmail.com\n{}{}{}{}[alias]\n\tgithub = \"!f() {{ echo sam-hub; }}; f\"\n",
@@ -753,7 +762,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     std::fs::write(&global, &text).unwrap();
     let before = (snapshot(&home), snapshot(&f.repo.join(".git")));
     f.ids().import(&git).unwrap();
-    let list = f.ids().list(None).profiles;
+    let list = f.ids().list(None, &f.view.ws).profiles;
     let shown: Vec<(&str, &str, &str, bool)> = list
         .iter()
         .map(|p| {
@@ -798,7 +807,7 @@ fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
         let tools = monolith_git::Tools { credential_manager: Some(git.exe().to_path_buf()), ..Default::default() };
         *super::lock(&ids.tools) = Some((std::time::Instant::now(), Arc::new(tools)));
         ids.import(&git).unwrap();
-        let mut list = ids.list(None).profiles;
+        let mut list = ids.list(None, &f.view.ws).profiles;
         assert_eq!(list.len(), 1);
         list.remove(0).hosts
     };
