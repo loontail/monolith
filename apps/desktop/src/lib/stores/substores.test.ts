@@ -136,3 +136,82 @@ describe('the draft’s account (accounts-settings.md 2.14)', () => {
     expect(home.accountPick).toBeNull();
   });
 });
+
+describe('New chat’s draft (chat.md 2.1)', () => {
+  const file = {
+    id: 'att-1',
+    name: 'frame.png',
+    mediaType: 'image/png',
+    size: 3,
+    dataBase64: 'AAA',
+    url: 'data:image/png;base64,AAA',
+  };
+  function starting(start: Runtime['sessions']['start']) {
+    const send = vi.fn(async () => ok({ queued: false, held: false, reason: null, itemId: 'u1' }));
+    const rt: Runtime = {
+      ...notConnected,
+      available: true,
+      sessions: { ...notConnected.sessions, start, send },
+      interactions: { open: vi.fn(async () => ok([])), answer: vi.fn(async () => ok(null)) },
+    };
+    const store = new SessionsStore(
+      () => rt,
+      { reloadSessions: vi.fn(async () => {}), patchSession: vi.fn(), projectOf: () => 'p1' },
+      (run) => void run,
+    );
+    return { store, send };
+  }
+
+  it('starts with files only (bug N2), and they leave the draft once the chat started', async () => {
+    const { store, send } = starting(vi.fn(async () => ok({ sessionId: 'n1' })));
+    const home = store.home;
+    home.addAttachments([file]);
+    expect(home.sendable).toBe(true);
+    expect(await home.startDraft('p1', 'a1', 'default')).toBe('n1');
+    expect(send).toHaveBeenCalledWith('n1', expect.objectContaining({ text: '' }));
+    expect(home.attachments).toEqual([]);
+    // Nothing at all: nothing starts.
+    expect(home.sendable).toBe(false);
+    expect(await home.startDraft('p1', 'a1', 'default')).toBeNull();
+  });
+
+  it('a refused start keeps the text and the files, and says why', async () => {
+    const { store } = starting(
+      vi.fn(async () => ({
+        status: 'error' as const,
+        error: { kind: 'refused' as const, code: 'profileBusy', message: 'busy' },
+      })),
+    );
+    const home = store.home;
+    home.editDraft('Add a Usage pane');
+    home.addAttachments([file]);
+    expect(await home.startDraft('p1', 'a1', 'default')).toBeNull();
+    expect(home.startError?.code).toBe('profileBusy');
+    expect(home.draft).toBe('Add a Usage pane');
+    expect(home.attachments).toEqual([file]);
+  });
+
+  it('the worktree picked starts the chat in it, and the pick ends with its project', () => {
+    const { store } = setup();
+    const home = store.home;
+    home.pickWorktree('p1', 'w1');
+    expect(home.worktreeFor('p1')).toBe('w1');
+    expect(home.draftRequest('p1', 'a1', 'default').worktreeId).toBe('w1');
+    expect(home.draftRequest('p2', 'a1', 'default').worktreeId).toBeNull();
+    home.inProject('p2');
+    expect(home.worktreeFor('p1')).toBeNull();
+    home.pickWorktree('p2', 'w2');
+    home.draftRequest('p2', 'a1', 'default').onStarted?.('s9');
+    expect(home.worktreePick).toBeNull();
+  });
+
+  it('starts with the model and effort the last chat picked, unless this draft picked its own', () => {
+    const { store } = setup();
+    const home = store.home;
+    home.useDefaults({ model: 'opus', effort: 'high', ultracode: false });
+    expect(home.options).toMatchObject({ model: 'opus', effort: 'high' });
+    home.pickEffort('low', false);
+    home.useDefaults({ model: 'sonnet', effort: 'max', ultracode: true });
+    expect(home.options).toMatchObject({ model: 'opus', effort: 'low', ultracode: false });
+  });
+});

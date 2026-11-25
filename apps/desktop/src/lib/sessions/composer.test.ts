@@ -407,8 +407,14 @@ describe('the Fable confirmation (L18)', () => {
   });
 
   it('the question says it in plain words, offers no credits action and names no account', () => {
-    const asked = [en['model.credits.title'], en['model.credits.use'], en['model.credits']];
-    expect(en['model.credits.title']).toBe('Use {model}? It is billed to usage credits.');
+    const asked = [
+      en['model.credits.title'],
+      en['model.credits.text'],
+      en['model.credits.use'],
+      en['model.credits'],
+    ];
+    expect(en['model.credits.title']).toBe('Use {model}?');
+    expect(en['model.credits.text']).toBe('It is billed to usage credits.');
     for (const words of asked) {
       expect(words).not.toMatch(CREDITS_ACTION);
       expect(words).not.toMatch(ACCOUNT_ACTIONS);
@@ -519,6 +525,29 @@ describe('the Session popover and the account chip', () => {
     expect(shown).toContain('3 tools');
     expect(shown).toContain('Work');
     expect(shown).not.toMatch(ACCOUNT_ACTIONS);
+  });
+});
+
+describe('Send and Stop (chat.md 2.9)', () => {
+  it('stand together while a turn runs: Send queues; without a turn or agents there is no Stop', () => {
+    const s = new LiveSession('s1');
+    s.running = true;
+    s.state = 'working';
+    const working = show(ChatComposer, { session: s });
+    expect(working).toContain('data-stop');
+    expect(working).toContain('data-send');
+    expect(working).toContain('aria-label="Add to the queue"');
+    expect(working).toContain('placeholder="Add a message to the queue…"');
+    s.state = 'idle';
+    const idle = show(ChatComposer, { session: s });
+    expect(idle).not.toContain('data-stop');
+    expect(idle).toContain('aria-label="Send"');
+    expect(idle).toContain('placeholder="Reply…"');
+    // The chat's agents run on after the turn: Stop stops them.
+    s.parts.activity.tasks = new Map([
+      ['a1', { taskId: 'a1', kind: 'agent', status: 'running', ambient: false, background: true } as never],
+    ]);
+    expect(show(ChatComposer, { session: s })).toContain('data-stop');
   });
 });
 
