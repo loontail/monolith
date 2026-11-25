@@ -31,7 +31,10 @@ export const app = area(
       'Provider variables in your environment are not passed to chats: {detail}',
     'warning.runtime.parentSessionMarkers':
       'Monolith was started from inside a Claude Code session; its markers are removed for chats.',
+    'warning.runtime.identityUnavailable': 'The sign-ins of accounts cannot be checked: {detail}',
     'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+    'warning.runtime.devCliOverrideRefused':
+      'Debug override refused: {detail} is not the workspace-built fake-claude, so chats run the installed CLI.',
     'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
     'warning.runtime.devElicitationHookOff':
       'Debug override: chats load no Elicitation hook; MCP requests for input come on the chat itself.',
@@ -52,6 +55,7 @@ export const app = area(
     'about.builtWith': 'Built with',
     'about.license': 'Monolith: MIT or Apache-2.0. Geist fonts: SIL Open Font License 1.1.',
     'about.openLogs': 'Open logs folder',
+    'about.problems': 'Problems',
 
     'palette.title': 'Search and commands',
     'palette.placeholder': 'Search chats or type a command',

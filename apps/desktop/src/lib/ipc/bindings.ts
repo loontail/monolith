@@ -1243,16 +1243,25 @@ export type AppInfo_Serialize = {
 	build: BuildInfo_Serialize,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning = AppWarning_Serialize | AppWarning_Deserialize;
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Deserialize = {
 	code: WarningCode,
 	detail?: string | null,
 };
 
-/**  A startup problem shown in the status bar; the UI words it from `code`. */
+/**
+ *  A startup problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type AppWarning_Serialize = {
 	code: WarningCode,
 	detail: string | null,
@@ -5602,15 +5611,15 @@ export type Picks = {
 	new: number[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Deserialize = {
 	windows?: PlanWindow_Deserialize[],
 };
 
-/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+/**  A profile's plan limits: one row per window. */
 export type PlanLimits_Serialize = {
 	windows: PlanWindow_Serialize[],
 };
@@ -7178,10 +7187,16 @@ export type RuntimeView_Serialize = {
 	ready: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
@@ -7193,7 +7208,10 @@ export type RuntimeWarning_Deserialize = {
 	detail?: string | null,
 };
 
-/**  A runtime problem for the status bar; the UI words it from `code`. */
+/**
+ *  A runtime problem of the app (the strip over the content or Settings › About); the UI words it
+ *  from `code`.
+ */
 export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "bundledConptyMissing", "providerVariablesIgnored",
