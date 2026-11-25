@@ -53,7 +53,8 @@ export const attention = area(['attention.'], {
   'attention.setting.needsYou': 'When a chat needs you',
   'attention.setting.needsYou.note': 'A permission, a question, a plan or a form waits for you.',
   'attention.setting.finished': 'When a chat finishes',
-  'attention.setting.finished.note': 'Only once none of its background tasks runs.',
+  'attention.setting.finished.note':
+    'Once none of its agents works. A background command does not hold it back.',
   'attention.setting.badge': 'Count on the taskbar button',
   'attention.setting.badge.note': 'How many cards wait for you.',
   'attention.setting.privacy':

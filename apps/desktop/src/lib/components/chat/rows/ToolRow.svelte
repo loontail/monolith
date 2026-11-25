@@ -121,7 +121,7 @@
   };
   let runFacts = $derived.by((): string[] => {
     if (!run) return [];
-    const facts = taskFacts(run, now);
+    const facts = taskFacts(run, now, { usage: owner?.parts.activity.usageOf(run) });
     const out = [t(RUN_STATUS[run.status] ?? 'activity.status.stopped')];
     if (facts.tools !== null)
       out.push(t(facts.tools === 1 ? 'activity.tools.one' : 'activity.tools', { count: facts.tools }));

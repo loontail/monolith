@@ -1,6 +1,7 @@
 // W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
 // no text for a notification (the core builds it from ids); the taskbar count matches the
-// cards that wait; "finished" is not sent while a background task runs; the sign-in warning
+// cards that wait; "finished" is not sent while an agent runs, and is sent while a dev server
+// does; the sign-in warning
 // starts 10 days before `loginExpiresAt` and escalates after the earlier date; a version
 // change shows once. Plus the W3-01b follow-up: after a reload the chats that still run are
 // attached, with reads only.
@@ -66,12 +67,12 @@ const card = (sessionId: string, id: string): Record<string, Value> => ({
 const turn = (sessionId: string, extra: Record<string, Value> = {}) =>
   ev(sessionId, 'turnCompleted', { durationMs: 10, usage: {}, ...extra });
 const status = (sessionId: string, state: string) => ev(sessionId, 'statusChanged', { state });
-const taskStarted = (sessionId: string, taskId: string) =>
-  ev(sessionId, 'taskStarted', { taskId, kind: 'agent', depth: 1, background: true, ambient: false });
-const liveSet = (sessionId: string, ids: string[]) =>
+const taskStarted = (sessionId: string, taskId: string, kind = 'agent') =>
+  ev(sessionId, 'taskStarted', { taskId, kind, depth: 1, background: true, ambient: false });
+const liveSet = (sessionId: string, ids: string[], kind = 'agent', ambient = 0) =>
   ev(sessionId, 'backgroundTasksChanged', {
-    tasks: ids.map((taskId) => ({ taskId, kind: 'agent', description: taskId })),
-    ambient: 0,
+    tasks: ids.map((taskId) => ({ taskId, kind, description: taskId })),
+    ambient,
   });
 
 /**
@@ -143,7 +144,7 @@ function world(over: Partial<AttentionDeps> = {}) {
     rt: () => rt,
     focused: () => focused,
     enabled: () => true,
-    running: (id) => store.activity.backgroundOf(id).running,
+    agentsRunning: (id) => store.activity.agentsRunning(id),
     openChat: (id) => opened.push(id),
     showCard: (id) => shown.push(id),
     ...over,
@@ -203,7 +204,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     expect([...w.notified, ...off.notified, ...replay.notified]).toEqual([]);
   });
 
-  it('"finished" waits while a background task runs, and comes when the last one ends', async () => {
+  it('"finished" waits while an agent runs, and comes when the last one ends', async () => {
     const w = world();
     await running(w, 's1');
     w.emit(
@@ -224,6 +225,57 @@ describe('notifications: needs you and finished (W3-11)', () => {
     w.emit('s1', liveSet('s1', []));
     await Promise.resolve();
     expect(w.notified).toHaveLength(1);
+  });
+
+  it('"finished" comes while a dev server, a watcher or a schedule goes on', async () => {
+    const w = world();
+    await running(w, 's1');
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      taskStarted('s1', 'bash_1', 'shell'),
+      liveSet('s1', ['bash_1'], 'shell'),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished']);
+    // The next turn with the server still there, a watcher of the CLI's own and a cron.
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      taskStarted('s1', 'mon_1', 'monitor'),
+      liveSet('s1', ['bash_1', 'mon_1'], 'monitor', 1),
+      ev('s1', 'scheduleChanged', { reason: 'scheduled', jobs: [{ id: 'cron:1', source: 'cron' }] }),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished', 'finished']);
+    expect(w.store.activity.backgroundOf('s1').running).toBe(2);
+  });
+
+  it('"finished" waits for every other kind of work', async () => {
+    for (const kind of ['agent', 'workflow', 'mcp', 'remote', 'other']) {
+      const w = world();
+      await running(w, 's1');
+      w.emit(
+        's1',
+        status('s1', 'working'),
+        taskStarted('s1', 't1', kind),
+        liveSet('s1', ['t1'], kind),
+        turn('s1'),
+        status('s1', 'idle'),
+      );
+      await Promise.resolve();
+      expect(w.notified, kind).toEqual([]);
+      w.emit('s1', ev('s1', 'taskEnded', { taskId: 't1', status: 'completed' }), liveSet('s1', []));
+      await Promise.resolve();
+      expect(
+        w.notified.map((n) => n.kind),
+        kind,
+      ).toEqual(['finished']);
+    }
   });
 
   it('"finished" waits for the turn that delivers a background result, then comes once', async () => {
