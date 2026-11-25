@@ -376,7 +376,7 @@ export class FilesStore {
     return [...this.docs.values()].filter((d) => d.isDirty);
   }
 
-  /** Save All: every dirty file that can save now (a conflict waits for its banner). */
+  /** Save All: every dirty file that can save now (a conflict waits for its strip). */
   async saveAll(): Promise<void> {
     await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
   }
