@@ -17,7 +17,6 @@ use monolith_store::path_key;
 use super::profiles::{GitProfilePatch, GitProfileView};
 use super::repos::IdentityChanged;
 use super::{GitIdentities, IMPORTED};
-use crate::browser::BrowserProfiles;
 use crate::git::registry::Opened;
 use crate::git::state::{Class, Op};
 use crate::git::tests::{Fixture, code, fixture, fixture_with, named, row, snapshot};
@@ -150,20 +149,8 @@ impl Fixture {
         self.ids().update(Some(&git), &self.view, id, &patch).unwrap()
     }
 
-    /// Removes a profile; what else ends with it is told once it is gone.
-    fn remove(&self, id: &GitProfileId) -> Result<super::profiles::RemoveDone, CommandError> {
-        let git = self.rt.git.git(&self.rt).unwrap();
-        let told = std::cell::Cell::new(0);
-        let done = self.ids().remove(Some(&git), id, &|id| {
-            assert!(!BrowserProfiles::list(&**self.ids()).unwrap().contains(id), "it is not listed any more");
-            told.set(told.get() + 1);
-        });
-        assert_eq!(told.get(), i32::from(done.is_ok()));
-        done
-    }
-
     fn listed(&self, id: &GitProfileId) -> GitProfileView {
-        let list = self.ids().page(None);
+        let list = self.ids().list(None);
         list.profiles.into_iter().find(|p| p.profile.id == *id).unwrap()
     }
 
@@ -456,12 +443,11 @@ fn a_change_of_a_profile_reaches_its_repositories() {
 
     // Removed: what it wrote goes, and what somebody changed stays.
     f.git(&assigned, &["config", "user.name", "Somebody"]);
-    let plan = f.ids().remove_plan(&work, 2).unwrap();
-    assert_eq!(plan.browser_tabs, 2);
+    let plan = f.ids().remove_plan(&work).unwrap();
     let mut names: Vec<&str> = plan.repos.iter().map(|r| r.name.as_str()).collect();
     names.sort_unstable();
     assert_eq!(names, ["assigned", "proj"]);
-    let done = f.remove(&work).unwrap();
+    let done = f.ids().remove(Some(&git), &work).unwrap();
     assert_eq!(done.kept.len(), 1);
     assert_eq!(
         (done.kept[0].name.as_str(), done.kept[0].keys.as_slice()),
@@ -470,7 +456,7 @@ fn a_change_of_a_profile_reaches_its_repositories() {
     assert_eq!(f.local(&assigned), ["user.name=Somebody"]);
     assert!(f.local(&f.repo).is_empty());
     assert!(f.rt.store.database().unwrap().git_repo_rows().unwrap().is_empty());
-    assert!(f.remove(&work).is_err());
+    assert!(f.ids().remove(Some(&git), &work).is_err());
 }
 
 #[test]
@@ -493,17 +479,15 @@ fn profiles_are_checked_and_take_the_next_colour() {
         assert_eq!(code(make(label, name, email)).as_deref(), Some(why));
     }
     // A removed one's colour is free again, and its folder is gone.
-    f.remove(&one.profile.id).unwrap();
+    f.ids().remove(None, &one.profile.id).unwrap();
     assert!(!dir.exists());
     assert_eq!(make("Work", "Sam", "sam@work.example").unwrap().profile.color, "#8457c9");
     for n in 0..18 {
         make(&format!("P{n}"), "Sam", "a@b").unwrap();
     }
     assert_eq!(code(make("One too many", "Sam", "a@b")).as_deref(), Some("tooManyProfiles"));
-    let list = f.ids().page(Some(&f.rt.git.git(&f.rt).unwrap()));
+    let list = f.ids().list(Some(&f.rt.git.git(&f.rt).unwrap()));
     assert_eq!((list.profiles.len(), list.problem, list.importing), (20, None, false));
-    let ids: Vec<GitProfileId> = list.profiles.iter().map(|p| p.profile.id.clone()).collect();
-    assert_eq!(BrowserProfiles::list(&**f.ids()).unwrap(), ids, "the browser's, in the same order");
     assert!(list.tools.git.is_some_and(|g| g.usable && g.version.is_some()));
     let json = serde_json::to_value(&list.profiles[0]).unwrap();
     assert_eq!((&json["label"], &json["initials"], &json["usedBy"]), (&"Home".into(), &"Ho".into(), &0.into()));
@@ -515,9 +499,8 @@ fn without_a_database_git_answers_everywhere() {
     let id = f.root_id();
     let who = f.who(&id);
     assert_eq!((who.source, who.email.as_str()), (IdentitySource::Own, "test@example.invalid"));
-    let list = f.ids().page(None);
+    let list = f.ids().list(None);
     assert_eq!((list.profiles.len(), list.problem.as_deref()), (0, Some("databaseUnavailable")));
-    assert!(BrowserProfiles::list(&**f.ids()).is_err(), "nobody may take them for gone");
     assert!(f.ids().create("Work", "Sam", "a@b").is_err());
     assert_eq!(f.ids().for_folder(&f.repo), ToolEnvChange::default());
     f.app_commit(&id, "a.txt").unwrap();
@@ -758,7 +741,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     // A name alone is nobody.
     std::fs::write(&global, "[user]\n\tname = Sam\n").unwrap();
     f.ids().import(&git).unwrap();
-    assert!(f.ids().page(None).profiles.is_empty());
+    assert!(f.ids().list(None).profiles.is_empty());
     assert!(f.ids().import_due(), "the next start looks again");
     let text = format!(
         "[user]\n\tname = Sam\n\temail = sam@gmail.com\n{}{}{}{}[alias]\n\tgithub = \"!f() {{ echo sam-hub; }}; f\"\n",
@@ -770,7 +753,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     std::fs::write(&global, &text).unwrap();
     let before = (snapshot(&home), snapshot(&f.repo.join(".git")));
     f.ids().import(&git).unwrap();
-    let list = f.ids().page(None).profiles;
+    let list = f.ids().list(None).profiles;
     let shown: Vec<(&str, &str, &str, bool)> = list
         .iter()
         .map(|p| {
@@ -791,7 +774,7 @@ fn the_users_own_identity_becomes_the_first_profile_and_nothing_is_written() {
     assert!(!f.ids().import_due());
     // Every profile was removed: it does not come back.
     for p in list {
-        f.remove(&p.profile.id).unwrap();
+        f.ids().remove(Some(&git), &p.profile.id).unwrap();
     }
     assert!(!f.ids().import_due());
     assert_eq!(f.rt.store.setting_get(IMPORTED).unwrap(), Some(true.into()));
@@ -815,7 +798,7 @@ fn the_github_account_of_this_computer_becomes_the_first_profiles_host() {
         let tools = monolith_git::Tools { credential_manager: Some(git.exe().to_path_buf()), ..Default::default() };
         *super::lock(&ids.tools) = Some((std::time::Instant::now(), Arc::new(tools)));
         ids.import(&git).unwrap();
-        let mut list = ids.page(None).profiles;
+        let mut list = ids.list(None).profiles;
         assert_eq!(list.len(), 1);
         list.remove(0).hosts
     };

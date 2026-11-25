@@ -49,10 +49,6 @@ They need no identity: the repository carries it. They get `GH_CONFIG_DIR` and `
 
 Each profile but the machine's has its own namespace in Git Credential Manager (`monolith-<id>`; debug builds `monolith-dev-<id>`) and its own folders for gh and glab. After `gh auth setup-git` gh answers every host it knows with the account used last, whatever the folder: a profile that signs in by itself therefore takes the helpers of every HTTPS host its remotes name out of git's way, in the repository and in the app's runs.
 
-### The browser
-
-Its identities are the profiles (ADR 0023): `GitIdentities` is its `BrowserProfiles`. Removing a profile closes its tabs and deletes its sign-ins (`retire`); the remove dialog knows how many tabs that are.
-
 ### The first profile
 
 Once, from the user's own setup only, the user's name and e-mail become the machine profile; files the global settings include with another address become author-only profiles (at most five); the GitHub account Git Credential Manager lists by name becomes its host. Nothing is written but rows.

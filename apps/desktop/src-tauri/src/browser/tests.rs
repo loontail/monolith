@@ -167,15 +167,6 @@ impl Profiles {
     }
 }
 
-/// The Git profiles are not known now.
-struct NoProfiles;
-
-impl BrowserProfiles for NoProfiles {
-    fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        Err(StoreError::NotFound("the Git profiles".to_string()))
-    }
-}
-
 impl BrowserProfiles for Profiles {
     fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
         lock(&self.0).clone().ok_or_else(|| StoreError::Invalid("the database is not open".into()))
