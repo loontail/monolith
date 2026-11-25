@@ -11,9 +11,10 @@
 //! `system/task_progress` at that interval while it runs (W2-10: the host coalesces them).
 //! A `stop_task` for it, or an interrupt without `perTaskStopAffordance` (the CLI "fails
 //! closed"), ends it `stopped` with no notification turn. The prompt word `nested` adds a
-//! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`). Shapes: Agent
-//! SDK reference (`AgentOutput`, `SDKTaskStartedMessage`, `SDKTaskProgressMessage`,
-//! `SDKTaskUpdatedMessage`, `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
+//! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`), which shows no
+//! work in the stream. The process totals count the calls of both. Shapes: Agent SDK reference
+//! (`AgentOutput`, `SDKTaskStartedMessage`, `SDKTaskProgressMessage`, `SDKTaskUpdatedMessage`,
+//! `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
 //!
 //! A `workflow` run (`workflow.rs`) lives here too (`Kind::Workflow`): the same idle time,
 //! progress, end status, `stop_task` and interrupt rules, its own `task_type`
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::agents::Work;
-use crate::chat::turn::Acc;
+use crate::chat::turn::{Acc, api_usage};
 use crate::chat::{Chat, Stop, emit};
 use crate::knobs::{Knob, knob};
 use crate::log::log;
@@ -43,6 +44,11 @@ const CHILD_DESCRIPTION: &str = "Read the manifests";
 const AGENT_TYPE: &str = "Explore";
 /// Why a task failed (`FAKE_CLAUDE_BACKGROUND_STATUS=failed`).
 const FAILURE: &str = "API Error: 500 Internal server error";
+/// The output of every response of a `background` agent, and what its requests held: the one
+/// that starts its child, and the one of its work.
+const OUTPUT: u64 = 40;
+const SPAWNING: u64 = 700;
+const WORKING: u64 = 1_160;
 
 /// What runs in the background.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +77,8 @@ pub(in crate::chat) struct Background {
     pub(super) reports: u64,
     /// The agent that spawned it (a nested agent), with its depth.
     pub(super) parent: Option<String>,
+    /// It spawned one itself (`background nested`).
+    pub(super) spawned: bool,
     pub(super) description: &'static str,
     /// An agent's type.
     pub(super) agent_type: &'static str,
@@ -101,9 +109,25 @@ impl Background {
             progress: progress_interval().map(|d| now + d),
             reports: 0,
             parent: None,
+            spawned: false,
             description,
             agent_type: "",
             work: None,
+        }
+    }
+
+    /// The API usage of a `background` agent's work, its last response.
+    fn working(&self) -> Value {
+        api_usage(WORKING, if self.spawned { SPAWNING } else { 0 }, OUTPUT)
+    }
+
+    /// The API usage of the work of a task that shows none in the stream: a child's, and a
+    /// workflow's (the fake's: three phases, one agent each).
+    fn unseen(&self) -> Option<Value> {
+        match self.kind {
+            Kind::Agent if self.work.is_none() && self.parent.is_some() => Some(self.working()),
+            Kind::Agent => None,
+            Kind::Workflow(_) => Some(api_usage(4_500, 0, 300)),
         }
     }
 
@@ -183,6 +207,7 @@ impl Chat {
             progress: progress_interval().map(|d| now + d),
             reports: 0,
             parent: None,
+            spawned: nested,
             description: DESCRIPTION,
             agent_type: AGENT_TYPE,
             work: None,
@@ -192,11 +217,11 @@ impl Chat {
             // its parent's task id (orchestration.md §2.1).
             let child_call = self.tool_id();
             let child = format!("a{}", self.s.rng.hex(16));
-            let msg = self.s.assistant_message(
+            let msg = self.agent_message(
                 json!([{ "type": "tool_use", "id": child_call, "name": "Agent",
                          "input": { "subagent_type": "Explore", "description": CHILD_DESCRIPTION, "prompt": "Read every Cargo.toml" } }]),
                 "tool_use",
-                0,
+                &api_usage(SPAWNING, 0, OUTPUT),
             );
             let uuid = self.s.uuid();
             emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": call, "agent_id": agent_id,
@@ -218,6 +243,7 @@ impl Chat {
                 progress: None,
                 reports: 0,
                 parent: Some(agent_id.clone()),
+                spawned: false,
                 description: CHILD_DESCRIPTION,
                 agent_type: AGENT_TYPE,
                 work: None,
@@ -353,14 +379,18 @@ impl Chat {
     fn end_background(&mut self, b: &mut Background) {
         let status = end_status();
         let report = if status == "completed" { self.agent_report(b) } else { None };
+        if let Some(usage) = b.unseen() {
+            let model = self.s.model.clone();
+            self.charge_agent(&model, &usage);
+        }
         if b.work.is_none() && b.parent.is_none() && b.kind == Kind::Agent {
             // The subagent's own work, then its task's end.
             let read = self.tool_id();
             let input = json!({ "file_path": self.s.cwd.join("Cargo.toml").to_string_lossy() });
-            let msg = self.s.assistant_message(
+            let msg = self.agent_message(
                 json!([{ "type": "tool_use", "id": read, "name": "Read", "input": input }]),
                 "tool_use",
-                0,
+                &b.working(),
             );
             let uuid = self.s.uuid();
             emit(
@@ -385,11 +415,11 @@ impl Chat {
         };
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": patch }));
         let summary = format!("{} {status}", b.label());
-        // A workflow's usage counts its agents (the fake's: three phases, one agent each).
+        // The CLI's count: the last context and all output.
         let (tokens, uses) = match (&b.work, b.kind) {
             (Some(_), _) => b.used(),
-            (None, Kind::Agent) => (1200, 1),
-            (None, Kind::Workflow(_)) => (4800, 3),
+            (None, Kind::Agent) => (WORKING + OUTPUT * (1 + u64::from(b.spawned)), 1),
+            (None, Kind::Workflow(_)) => (4_800, 3),
         };
         // V1 (b3-background:41): the summary may be the agent's own answer, and says so.
         self.system(json!({

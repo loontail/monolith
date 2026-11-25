@@ -1036,6 +1036,84 @@ fn ai_1_agents_work_step_by_step_and_end_with_their_answers() {
     chat.finish();
 }
 
+/// Each token once: input, cache write and output of an API usage.
+fn once(usage: &Value) -> u64 {
+    ["input_tokens", "cache_creation_input_tokens", "output_tokens"].iter().map(|k| usage[k].as_u64().unwrap()).sum()
+}
+
+/// The same of a `result`'s totals, all models.
+fn totals_once(result: &Value) -> u64 {
+    let rows = result["modelUsage"].as_object().unwrap();
+    let n = |row: &Value, key: &str| row[key].as_u64().unwrap();
+    rows.values().map(|r| n(r, "inputTokens") + n(r, "cacheCreationInputTokens") + n(r, "outputTokens")).sum()
+}
+
+/// AI-1: the process totals count the calls of every subagent, not only of `agents`: the main
+/// conversation's own usage and what the agents' results and ends say. The frames carry the
+/// placeholder of the output, so what they add up to never exceeds the totals.
+#[test]
+fn ai_1_the_totals_have_the_calls_of_every_subagent() {
+    let dirs = Dirs::new();
+    for (forward, word, tasks) in
+        [(false, "agent", 0), (true, "agent", 0), (true, "background", 1), (true, "background nested", 2)]
+    {
+        let args: &[&str] = if forward { &["--forward-subagent-text"] } else { &[] };
+        let mut chat = Chat::start(&dirs, args, &[]);
+        chat.user("hello", None);
+        let first = chat.result();
+        assert_eq!(totals_once(&first), once(&first["usage"]), "the main conversation alone");
+        chat.user(word, None);
+        let mut results = vec![first, chat.result()];
+        if tasks > 0 {
+            let turn = |v: &Value| v["type"] == "result" && v["origin"]["kind"] == "task-notification";
+            results.push(chat.wait("its notification turn", turn));
+        }
+        chat.user("hello again", None);
+        results.push(chat.result());
+        let frames = chat.finish();
+
+        // One response each: a message id; the output count is a placeholder.
+        let own: Vec<&Value> =
+            frames.iter().filter(|v| v["type"] == "assistant" && v["parent_tool_use_id"].is_string()).collect();
+        assert_eq!(own.len(), if forward && tasks != 1 { 2 } else { 1 }, "{word}");
+        assert!(own.iter().all(|v| v["message"]["usage"]["output_tokens"] == 8), "{word}");
+        let framed: u64 = own.iter().map(|v| once(&v["message"]["usage"])).sum();
+        let ends: Vec<u64> = frames
+            .iter()
+            .filter(|v| is(v, "system", Some("task_notification")))
+            .map(|v| v["usage"]["total_tokens"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ends.len(), tasks, "{word}");
+        let said = match tasks {
+            0 => {
+                let call = frames.iter().find(|v| v["tool_use_result"]["status"] == "completed").unwrap();
+                call["tool_use_result"]["totalTokens"].as_u64().unwrap()
+            }
+            _ => ends.iter().sum(),
+        };
+        let main: u64 = results.iter().map(|r| once(&r["usage"])).sum();
+        assert_eq!(totals_once(results.last().unwrap()), main + said, "{word}");
+        assert!(framed < said && framed > 0, "{word}: {framed} of {said}");
+        let grows: Vec<u64> = results.iter().map(totals_once).collect();
+        assert!(grows.windows(2).all(|w| w[1] > w[0]), "{word}: {grows:?}");
+    }
+}
+
+/// The CLI's own texts make no call: the answer to `/usage` has no usage.
+#[test]
+fn ai_1_a_text_of_the_clis_own_has_no_usage() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("hello", None);
+    let first = chat.result();
+    chat.user("/usage", None);
+    let second = chat.result();
+    let frames = chat.finish();
+    let own = frames.iter().find(|v| v["message"]["model"] == "<synthetic>").unwrap();
+    assert_eq!(once(&own["message"]["usage"]), 0);
+    assert_eq!(totals_once(&second), totals_once(&first));
+}
+
 /// V1 (b1-main:170): `/clear`'s result has no totals, and they start over after it.
 #[test]
 fn ai_1_the_totals_start_over_with_a_cleared_conversation() {

@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 
 use super::background::{Background, Kind};
 use super::results::{grep_content, read_text};
-use crate::chat::turn::{Acc, placeholder};
+use crate::chat::turn::{Acc, api_usage, framed};
 use crate::chat::{Chat, Stop, emit};
 use crate::knobs::{Knob, knob};
 use crate::log::log;
@@ -183,9 +183,7 @@ impl Work {
     fn respond(&mut self) -> Value {
         let before = self.context();
         self.responses += 1;
-        let written = self.context().saturating_sub(before + 2);
-        json!({ "input_tokens": 2, "cache_creation_input_tokens": written, "cache_read_input_tokens": before,
-                "output_tokens": self.plan.output })
+        api_usage(self.context(), before, self.plan.output)
     }
 
     /// The next step: its tool and target, and the usage of its response.
@@ -194,13 +192,6 @@ impl Work {
         self.steps += 1;
         Some((step, self.respond()))
     }
-}
-
-/// The frames' usage of a response: the output count is the `message_start` placeholder.
-fn framed(usage: &Value) -> Value {
-    let mut u = usage.clone();
-    u["output_tokens"] = json!(placeholder(usage["output_tokens"].as_u64().unwrap_or(0)));
-    u
 }
 
 impl Chat {
@@ -236,6 +227,7 @@ impl Chat {
             progress: None,
             reports: 0,
             parent: parent.map(|(task, _)| task.to_string()),
+            spawned: false,
             description: plan.description,
             agent_type: plan.agent_type,
             work: Some(work),
@@ -401,7 +393,6 @@ mod tests {
             })
             .collect();
         assert_eq!(totals, [48_100, 31_000, 9_600, 6_200]);
-        assert_eq!(framed(&json!({ "output_tokens": 180 }))["output_tokens"], 8);
     }
 
     #[test]
