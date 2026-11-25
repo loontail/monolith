@@ -117,11 +117,6 @@ export class SettingsStore {
     return this.#save('ui.codeFont', value);
   }
 
-  setDefaultProfile(id: string): Promise<boolean> {
-    this.defaultProfile = id;
-    return this.#save('ui.defaultProfile', id);
-  }
-
   setThinkingSummaries(on: boolean): Promise<boolean> {
     this.thinkingSummaries = on;
     return this.#save('chat.thinkingSummaries', on);

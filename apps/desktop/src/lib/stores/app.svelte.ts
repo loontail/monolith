@@ -23,10 +23,11 @@ type Answer<T> = { status: 'ok'; data: T } | { status: 'error' } | null;
 
 export class AppStore {
   info = $state<AppInfo | null>(null);
-  profiles = $state<Profile[]>([]);
-  projects = $state<ProjectItem[]>([]);
+  // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
+  profiles = $state.raw<Profile[]>([]);
+  projects = $state.raw<ProjectItem[]>([]);
   /** Every chat, archived ones included. */
-  sessions = $state<SessionListItem[]>([]);
+  sessions = $state.raw<SessionListItem[]>([]);
   /** The last call did not reach the core at all (e.g. the UI runs outside the app). */
   unreachable = $state(false);
   /** The first load is over, whatever came of it. */

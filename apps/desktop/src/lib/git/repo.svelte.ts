@@ -1,0 +1,663 @@
+// One checkout as the Git views show it (docs/design/redesign/git.md 5.1, 5.3): its state, refs and
+// history, what is selected, the commit message, and every operation the user starts in it.
+//
+// - **Freshness without bursts.** One read of a kind runs, at most one more waits. A watch says what
+//   changed; while an operation of Monolith runs, its own answer is the news. What nobody looks at is
+//   read when somebody does.
+// - **Only staging and unstaging show before the core has answered**; a refusal takes them back.
+
+import { untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
+import {
+  gitApi,
+  gitChannel,
+  type CommitView,
+  type DiffSource,
+  type GitApi,
+  type GitError,
+  type GitFailure,
+  type GitOp,
+  type GitResult,
+  type OpNote,
+  type OpResult,
+  type PrList,
+  type RefsView,
+  type RepoChange,
+  type RepoDetail,
+  type RepoView,
+  type SwitchTarget,
+} from './api';
+import { groupsOf, withMoves, type Move } from './changes';
+import { errorOf, isStale } from './errors';
+import { GraphStore } from './graph/store.svelte';
+import {
+  classOf,
+  type Answered,
+  type GitOps,
+  type OpClass,
+  type OpTarget,
+  type RunningOp,
+} from './ops.svelte';
+import { tipsByCommit } from './refs';
+import type { GitStorage } from './storage';
+import { stripOf, type StripState } from './strip';
+
+/** What the Git tab shows on its right. */
+export type Selection = { kind: 'work' } | { kind: 'commit'; id: string } | { kind: 'stash'; oid: string };
+
+/** A file in place of the graph. */
+export interface Centre {
+  readonly source: DiffSource;
+}
+
+/** A commit or a stash as it was read. */
+export interface CommitRead {
+  readonly view: CommitView | null;
+  readonly error: GitError | null;
+}
+
+type Read = 'detail' | 'refs' | 'prs';
+
+/** A view's state older than this is read again when the window gets the focus, ms. */
+export const FRESH_MS = 5000;
+/** The open pull requests are asked for at most this often, ms. */
+export const PRS_MS = 120_000;
+/** Commits whose details are kept. */
+const MOST_COMMITS = 50;
+/** A checkout that is not watched is read this often while it shows, ms. */
+export const LOST_MS = 5000;
+
+const STATE: readonly RepoChange[] = ['workTree', 'index', 'head', 'refs', 'stash', 'op', 'config', 'fetch'];
+/** What may have moved a commit or a name. */
+const REFS: readonly RepoChange[] = ['head', 'refs', 'stash', 'fetch', 'config'];
+const STAGING: readonly GitOp['op'][] = ['stage', 'stageAll', 'unstage', 'unstageAll'];
+
+export interface RepoDeps {
+  api: GitApi;
+  ops: GitOps;
+  storage: GitStorage;
+  /** The list it came from is out of date. */
+  onstale: () => void;
+  now: () => number;
+}
+
+export class RepoState implements OpTarget {
+  readonly id: string;
+  readonly graph: GraphStore;
+  view = $state.raw<RepoView>() as RepoView;
+  detail = $state.raw<RepoDetail | null>(null);
+  loading = $state(false);
+  error = $state.raw<GitError | null>(null);
+  refs = $state.raw<RefsView | null>(null);
+  refsError = $state.raw<GitError | null>(null);
+  prs = $state.raw<PrList | null>(null);
+  prsLoading = $state(false);
+  selection = $state.raw<Selection>({ kind: 'work' });
+  /** The row of the refs that is selected. */
+  ref = $state<string | null>(null);
+  centre = $state.raw<Centre | null>(null);
+  /** The commit the graph is asked to go to. */
+  reveal = $state.raw<{ readonly id: string } | null>(null);
+  running = $state.raw<readonly RunningOp[]>([]);
+  failure = $state.raw<{ readonly failure: GitFailure; readonly op: GitOp } | null>(null);
+  note = $state.raw<OpNote | null>(null);
+  /** The submodules whose line was closed. */
+  closed = $state('');
+
+  #moves = $state.raw<readonly Move[]>([]);
+  #draft = $state('');
+  #amend = $state(false);
+  /** The draft that HEAD's message took the place of. */
+  #before: string | null = null;
+  /** The prepared message that was offered. */
+  #offered: string | null = null;
+  /** The message of the commit Undo took back, put into the box. */
+  #restored: string | null = null;
+
+  // Bookkeeping, never rendered: plain sets and maps on purpose.
+  /* eslint-disable svelte/prefer-svelte-reactivity */
+  #looks = 0;
+  #tabs = 0;
+  #dirty = true;
+  #readAt = 0;
+  #prsAt = 0;
+  readonly #commits = new SvelteMap<string, CommitRead>();
+  /** Commits that are asked for, or were not asked for since a name moved. */
+  readonly #asking = new Map<string, Promise<CommitView | null>>();
+  readonly #oldCommits = new Set<string>();
+  readonly #reads = new Map<Read, { again: boolean; done: Promise<void> }>();
+  /** What a watch said while an operation ran. */
+  readonly #held = new Set<RepoChange>();
+  /** Stage and unstage, one after the other. */
+  #staging: Promise<void> = Promise.resolve();
+  #lost: ReturnType<typeof setInterval> | null = null;
+  #watchLost = false;
+  readonly #deps: RepoDeps;
+  /* eslint-enable svelte/prefer-svelte-reactivity */
+
+  constructor(view: RepoView, deps: Pick<RepoDeps, 'ops' | 'storage'> & Partial<RepoDeps>) {
+    this.id = view.id;
+    this.view = view;
+    this.#deps = {
+      api: deps.api ?? gitApi,
+      ops: deps.ops,
+      storage: deps.storage,
+      onstale: deps.onstale ?? (() => {}),
+      now: deps.now ?? Date.now,
+    };
+    this.graph = new GraphStore(view.id, { api: this.#deps.api, channel: gitChannel });
+    this.#draft = this.#deps.storage.draft(view.key);
+  }
+
+  // ---- What the views show ----
+
+  /** The changed files, with what is on its way already there. */
+  readonly files = $derived.by(() => withMoves(this.detail?.files ?? [], this.#moves));
+  readonly groups = $derived.by(() => groupsOf(this.files));
+  /** Its head, as far as it is known. */
+  readonly head = $derived(this.detail?.brief.head ?? this.view.brief?.head ?? null);
+  /** Something to commit, push or pull, or to be told. */
+  readonly todo = $derived.by(() => {
+    const b = this.detail?.brief ?? this.view.brief;
+    return this.failure !== null || (b ? b.changed || b.conflicts || b.ahead > 0 || b.behind > 0 : false);
+  });
+  /** What the strip says: one thing at a time. */
+  readonly strip: StripState | null = $derived.by(() => stripOf(this));
+
+  /** An operation that holds what `what` needs runs. What only stages is waited for. */
+  busy(what: OpClass): boolean {
+    return this.running.some((run) => {
+      if (STAGING.includes(run.op.op)) return false;
+      const held = classOf(run.op);
+      return held === what || held === 'both' || (what === 'both' && held !== 'refs');
+    });
+  }
+
+  /** The operation of one of these kinds that runs. */
+  runs(...kinds: GitOp['op'][]): RunningOp | null {
+    return this.running.find((run) => kinds.includes(run.op.op)) ?? null;
+  }
+
+  // ---- Freshness ----
+
+  /** A view shows it: until it is gone the checkout is kept fresh. Call it in an effect. */
+  look(where: 'tab' | 'panel'): () => void {
+    return untrack(() => {
+      this.#looks++;
+      if (where === 'tab') this.#tabs++;
+      if (this.#dirty || this.#age() > FRESH_MS) void this.refresh();
+      else if (where === 'tab') void this.#tabReads();
+      this.#watchWhileLost();
+      return () => {
+        this.#looks--;
+        if (where === 'tab') this.#tabs--;
+        this.#watchWhileLost();
+      };
+    });
+  }
+
+  #age(): number {
+    return this.#deps.now() - this.#readAt;
+  }
+
+  /** The refs, and the open pull requests when they were not asked for lately. */
+  async #tabReads(): Promise<void> {
+    const old = this.#deps.now() - this.#prsAt > PRS_MS;
+    await Promise.all([this.refs ? this.#followGraph() : this.#read('refs'), old ? this.#read('prs') : null]);
+  }
+
+  /** Reads everything that shows again; `all`: also what was asked for a moment ago (F5). */
+  async refresh(all = false): Promise<void> {
+    const reads: Promise<unknown>[] = [this.#read('detail')];
+    if (this.#tabs > 0) {
+      reads.push(this.#read('refs'));
+      if (all || this.#deps.now() - this.#prsAt > PRS_MS) reads.push(this.#read('prs', all));
+    }
+    await Promise.all(reads);
+  }
+
+  /** The refs for a menu of branches. */
+  async needRefs(): Promise<void> {
+    await this.#read('refs');
+  }
+
+  /** The window has the focus again. */
+  focused(): void {
+    if (this.#looks > 0 && this.#age() > FRESH_MS) void this.refresh();
+  }
+
+  /** Something may have changed that nobody heard of. */
+  missed(): void {
+    this.#dirty = true;
+    if (this.#looks > 0) void this.refresh();
+  }
+
+  /** What a watch says. */
+  changed(what: readonly RepoChange[]): void {
+    this.#watchLost = false;
+    this.#watchWhileLost();
+    if (this.running.length > 0) for (const c of what) this.#held.add(c);
+    else this.#follow(what);
+  }
+
+  /** It is not watched any more: it is read now and then while it shows. */
+  lost(): void {
+    this.#watchLost = true;
+    this.#watchWhileLost();
+  }
+
+  #watchWhileLost(): void {
+    const on = this.#watchLost && this.#looks > 0;
+    if (on === (this.#lost !== null)) return;
+    if (this.#lost !== null) clearInterval(this.#lost);
+    this.#lost = on ? setInterval(() => void this.#read('detail'), LOST_MS) : null;
+  }
+
+  #follow(what: readonly RepoChange[]): void {
+    if (this.#looks === 0) {
+      this.#dirty = true;
+      return;
+    }
+    if (what.some((c) => STATE.includes(c))) void this.#read('detail');
+    if (!what.some((c) => REFS.includes(c))) return;
+    if (this.#tabs > 0) void this.#read('refs');
+    else if (this.refs) this.refs = null;
+  }
+
+  #read(kind: Read, fresh = false): Promise<void> {
+    const running = this.#reads.get(kind);
+    if (running) {
+      running.again = true;
+      return running.done;
+    }
+    const read = { again: true, done: Promise.resolve() };
+    const loop = async () => {
+      try {
+        while (read.again) {
+          read.again = false;
+          await this.#once(kind, fresh);
+        }
+      } finally {
+        this.#reads.delete(kind);
+      }
+    };
+    this.#reads.set(kind, read);
+    read.done = loop();
+    return read.done;
+  }
+
+  async #once(kind: Read, fresh: boolean): Promise<void> {
+    if (kind === 'detail') {
+      this.loading = true;
+      const r = await this.#ask(() => this.#deps.api.gitRepo(this.id, 'full'));
+      this.loading = false;
+      if (r.status === 'ok') this.take(r.data);
+      else if (r.error.code !== 'cancelled') this.error = r.error;
+    } else if (kind === 'refs') {
+      const r = await this.#ask(() => this.#deps.api.gitRefs(this.id));
+      if (r.status === 'ok') {
+        this.refs = r.data;
+        this.refsError = null;
+        // What HEAD contains and what is on a remote may be others now.
+        for (const id of this.#commits.keys()) this.#oldCommits.add(id);
+        if (this.selection.kind === 'commit') this.readCommit(this.selection.id);
+        await this.#followGraph();
+      } else if (r.error.code !== 'cancelled') this.refsError = r.error;
+    } else {
+      this.prsLoading = true;
+      const r = await this.#ask(() => this.#deps.api.gitPrs(this.id, fresh));
+      this.prsLoading = false;
+      this.#prsAt = this.#deps.now();
+      if (r.status === 'ok') this.prs = r.data;
+      else if (r.error.code !== 'cancelled')
+        this.prs = {
+          state: { kind: 'failed', message: r.error.message },
+          label: this.prs?.label ?? 'pullRequests',
+          hostId: null,
+          items: this.prs?.items ?? [],
+        };
+    }
+  }
+
+  /** A read; the core ends what it reads with the last view that looks, so who still looks asks again. */
+  async #ask<T>(read: () => Promise<GitResult<T>>): Promise<GitResult<T>> {
+    const once = async (): Promise<GitResult<T>> => {
+      try {
+        return await read();
+      } catch (e) {
+        return { status: 'error', error: errorOf(e) };
+      }
+    };
+    let r = await once();
+    if (r.status === 'error' && r.error.code === 'cancelled' && this.#looks > 0) r = await once();
+    if (r.status === 'error' && isStale(r.error)) this.#deps.onstale();
+    return r;
+  }
+
+  /** The graph, when the commits it starts from are others. */
+  async #followGraph(): Promise<void> {
+    const { refs } = this;
+    if (!refs || this.#tabs === 0) return;
+    const head = refs.tips.find((t) => t.kind === 'head')?.oid ?? null;
+    await this.graph.follow([...tipsByCommit(refs.tips).keys()], head);
+  }
+
+  /** A fresh state, read or from an operation. */
+  take(detail: RepoDetail): void {
+    const before = this.detail;
+    this.detail = detail;
+    this.error = null;
+    this.#dirty = false;
+    this.#readAt = this.#deps.now();
+    this.#offer(detail);
+    const { head } = detail.brief;
+    const was = before?.brief.head;
+    // Somebody moved HEAD and the watch has not said so yet.
+    const elsewhere = was && (was.oid !== head.oid || was.branch !== head.branch);
+    if (elsewhere && this.#tabs > 0) void this.#read('refs');
+  }
+
+  // ---- Commits ----
+
+  /** A commit or a stash as it was read; null: not yet. */
+  commitOf(id: string): CommitRead | null {
+    return this.#commits.get(id) ?? null;
+  }
+
+  /** Reads a commit, unless it is known. Call it in an effect. */
+  readCommit(id: string): void {
+    untrack(() => {
+      const known = this.#commits.get(id);
+      if (known?.view && !this.#oldCommits.has(id)) return;
+      void this.needCommit(id);
+    });
+  }
+
+  async needCommit(id: string): Promise<CommitView | null> {
+    const known = this.#commits.get(id);
+    if (known?.view && !this.#oldCommits.has(id)) return known.view;
+    let asking = this.#asking.get(id);
+    if (!asking) {
+      asking = this.#readCommit(id).finally(() => this.#asking.delete(id));
+      this.#asking.set(id, asking);
+    }
+    return asking;
+  }
+
+  async #readCommit(id: string): Promise<CommitView | null> {
+    const r = await this.#ask(() => this.#deps.api.gitCommitView(this.id, id));
+    this.#oldCommits.delete(id);
+    if (r.status === 'ok') {
+      this.#commits.set(id, { view: r.data, error: null });
+      for (const first of this.#commits.keys()) {
+        if (this.#commits.size <= MOST_COMMITS) break;
+        this.#commits.delete(first);
+      }
+      return r.data;
+    }
+    if (r.error.code !== 'cancelled') this.#commits.set(id, { view: null, error: r.error });
+    return null;
+  }
+
+  // ---- The operations ----
+
+  /** Runs an operation of the user's click. */
+  async act(op: GitOp, answered?: Answered): Promise<OpResult | null> {
+    // What was staged a moment ago is in the index before anything else changes it.
+    if (classOf(op) !== 'net') await this.#staging;
+    return this.#deps.ops.run(this, op, answered);
+  }
+
+  cancel(run: RunningOp): void {
+    void this.#deps.ops.cancel(run);
+  }
+
+  begun(run: RunningOp): void {
+    this.failure = null;
+    this.note = null;
+    this.running = [...this.running, run];
+  }
+
+  ended(run: RunningOp, result: OpResult): void {
+    this.running = this.running.filter((r) => r !== run);
+    const held = [...this.#held];
+    const last = this.running.length === 0;
+    if (last) this.#held.clear();
+    if (result.kind === 'done' || result.kind === 'cancelled') {
+      this.take(result.detail);
+      const moved = result.kind === 'done' ? result.refsMoved : true;
+      if (result.kind === 'done') this.note = result.note;
+      // Its own answer is the news of the files; of the names it only says that there are some.
+      if (moved || (last && held.some((c) => REFS.includes(c)))) this.#namesMoved(run.op);
+    } else {
+      if (result.kind === 'failed' && result.detail) this.take(result.detail);
+      if (last && held.length > 0) this.#follow(held);
+    }
+  }
+
+  #namesMoved(op: GitOp): void {
+    if (this.#tabs > 0) void this.#read('refs');
+    else this.refs = null;
+    if ((op.op === 'fetch' || op.op === 'push' || op.op === 'forcePush') && this.#tabs > 0)
+      void this.#read('prs', true);
+  }
+
+  failed(failure: GitFailure, op: GitOp): void {
+    this.failure = { failure, op };
+  }
+
+  stale(): void {
+    this.#deps.onstale();
+  }
+
+  /** The strip's close mark. */
+  dismiss(): void {
+    if (this.failure) this.failure = null;
+    else if (this.strip?.kind === 'submodules') this.closed = this.strip.paths.join('\n');
+    else this.note = null;
+  }
+
+  // ---- Staging: shown at once ----
+
+  stage(paths: readonly string[]): void {
+    this.#move('staged', paths, { op: 'stage', paths: [...paths] });
+  }
+
+  unstage(paths: readonly string[]): void {
+    this.#move('unstaged', paths, { op: 'unstage', paths: [...paths] });
+  }
+
+  stageAll(): void {
+    this.#move(
+      'staged',
+      this.groups.changes.map((e) => e.path),
+      { op: 'stageAll' },
+    );
+  }
+
+  unstageAll(): void {
+    this.#move(
+      'unstaged',
+      this.groups.staged.map((e) => e.path),
+      { op: 'unstageAll' },
+    );
+  }
+
+  #move(to: Move['to'], paths: readonly string[], op: GitOp): void {
+    if (paths.length === 0) return;
+    const move: Move = { to, paths };
+    this.#moves = [...this.#moves, move];
+    const run = async () => {
+      try {
+        await this.#deps.ops.run(this, op);
+      } finally {
+        this.#moves = this.#moves.filter((m) => m !== move);
+      }
+    };
+    this.#staging = this.#staging.then(run, run);
+  }
+
+  // ---- The message and Amend ----
+
+  get draft(): string {
+    return this.#draft;
+  }
+
+  set draft(text: string) {
+    this.#draft = text;
+    this.#deps.storage.setDraft(this.view.key, text);
+  }
+
+  get amend(): boolean {
+    return this.#amend && this.canAmend;
+  }
+
+  set amend(on: boolean) {
+    this.#amend = on;
+    if (on && this.draft.trim() === '') {
+      this.#before = this.draft;
+      this.draft = this.detail?.headMessage ?? '';
+    } else if (!on && this.#before !== null) {
+      this.draft = this.#before;
+      this.#before = null;
+    }
+  }
+
+  get canAmend(): boolean {
+    const { detail } = this;
+    return detail !== null && detail.op === null && detail.brief.head.oid !== null;
+  }
+
+  /** The message git will use itself, while something is unfinished that Continue ends. */
+  readonly given = $derived.by((): string | null => {
+    const kind = this.detail?.op?.kind;
+    if (kind === undefined || kind === 'merge' || kind === 'bisect') return null;
+    return this.detail?.pendingMessage ?? '';
+  });
+
+  readonly canCommit = $derived.by(() => {
+    const { detail, groups } = this;
+    if (!detail || this.given !== null || this.draft.trim() === '') return false;
+    if (groups.conflicts.length > 0) return false;
+    return groups.staged.length > 0 || this.amend || detail.op?.kind === 'merge';
+  });
+
+  /** A merge's or a template's message, into an empty box and once. */
+  #offer({ pendingMessage: text, op }: RepoDetail): void {
+    if (!text) {
+      this.#offered = null;
+      return;
+    }
+    if (text === this.#offered || (op !== null && op.kind !== 'merge')) return;
+    this.#offered = text;
+    if (this.draft.trim() === '') this.draft = text;
+  }
+
+  async commit(skipHooks = false): Promise<void> {
+    if (!this.canCommit) return;
+    const { draft: message, amend } = this;
+    const result = await this.act({ op: 'commit', message, amend, skipHooks });
+    if (result?.kind !== 'done') return;
+    if (this.draft === message) this.draft = '';
+    this.#amend = false;
+    this.#before = null;
+    this.select({ kind: 'work' });
+  }
+
+  // ---- Shorthands of the toolbar, the panel and the menus ----
+
+  fetch(remote: string | null = null): void {
+    void this.act({ op: 'fetch', remote });
+  }
+
+  pull(): void {
+    void this.act({ op: 'pull' });
+  }
+
+  push(): void {
+    void this.act({ op: this.detail?.push?.rewritten ? 'forcePush' : 'push' });
+  }
+
+  publish(): void {
+    void this.act({ op: 'publish' });
+  }
+
+  async undo(): Promise<void> {
+    const { undo, headMessage } = this.detail ?? {};
+    const result = await this.act({ op: 'undo' });
+    this.#restored = null;
+    // The message of a commit that was taken back is not lost.
+    if (result?.kind === 'done' && undo?.kind === 'commit' && this.draft.trim() === '' && headMessage) {
+      this.draft = headMessage;
+      this.#restored = headMessage;
+    }
+  }
+
+  async redo(): Promise<void> {
+    const { redo } = this.detail ?? {};
+    const result = await this.act({ op: 'redo' });
+    // The commit is back, and the message Undo put into the box is its own again.
+    if (result?.kind === 'done' && redo?.kind === 'commit' && this.draft === this.#restored) this.draft = '';
+    this.#restored = null;
+  }
+
+  /** A new branch, checked out. */
+  async branch(name: string, start: string | null = null): Promise<boolean> {
+    const result = await this.act({ op: 'branchCreate', name, start });
+    return result?.kind === 'done';
+  }
+
+  switchTo(to: SwitchTarget): void {
+    void this.act({ op: 'switch', to });
+  }
+
+  stash(message: string | null = null, paths: readonly string[] | null = null): void {
+    void this.act({ op: 'stashPush', message, paths: paths ? [...paths] : null, staged: false });
+  }
+
+  /** The newest stash. */
+  async pop(): Promise<void> {
+    if (!this.refs) await this.#read('refs');
+    const oid = this.refs?.stashes[0]?.oid;
+    if (oid) await this.act({ op: 'stashPop', oid });
+  }
+
+  // ---- What is selected ----
+
+  select(selection: Selection, ref: string | null = null): void {
+    this.selection = selection;
+    this.ref = ref;
+  }
+
+  /** Selects a commit and has the graph go there. */
+  show(id: string, ref: string | null = null): void {
+    this.select({ kind: 'commit', id }, ref);
+    this.reveal = { id };
+  }
+
+  open(source: DiffSource): void {
+    this.centre = { source };
+  }
+
+  /** Esc: the graph again, then the uncommitted changes. False when both were there. */
+  back(): boolean {
+    if (this.centre) this.centre = null;
+    else if (this.selection.kind !== 'work' || this.ref !== null) this.select({ kind: 'work' });
+    else return false;
+    return true;
+  }
+
+  /** The checkout is not listed any more. */
+  stop(): void {
+    this.graph.stop();
+    if (this.#lost !== null) clearInterval(this.#lost);
+    this.#lost = null;
+  }
+
+  /** The view of the same checkout as another list has it. */
+  relist(view: RepoView): void {
+    const { key } = this.view;
+    this.view = view;
+    if (key !== view.key) this.#draft = this.#deps.storage.draft(view.key);
+  }
+}

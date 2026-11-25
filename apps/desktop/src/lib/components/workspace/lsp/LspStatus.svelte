@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The language server in the status bar while its file tab is active (W4-10): its name and state, the file's problem
+  // The file's language server, in the footer under the editor (W4-10): its name and state, the file's problem
   // counts, and a menu with Problems, Restart, Stop and Output. Every item is a click.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';

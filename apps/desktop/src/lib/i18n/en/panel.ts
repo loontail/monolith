@@ -3,9 +3,8 @@
 import { area } from './area';
 
 // The key prefixes this area owns.
-export const panel = area(['panel.', 'todos.', 'changes.'], {
+export const panel = area(['panel.', 'todos.'], {
   'panel.label': 'Side panel',
-  'panel.changes': 'Changes',
   'panel.usage': 'Usage',
   'panel.folders': 'Folders',
   'panel.extensions': 'Extensions',
@@ -26,7 +25,6 @@ export const panel = area(['panel.', 'todos.', 'changes.'], {
   'panel.folders.remove': 'Remove {folder}',
   'panel.folders.removeHint': 'A removed folder stays available until the chat starts again.',
   'panel.folders.error': 'The folder was not removed. Try again.',
-  'panel.changes.empty': 'Files Claude Code edits in this chat show here, with their diffs.',
   'panel.usage.empty': 'Tokens, context and plan limits of this chat show here after the first turn.',
 
   'todos.title': 'Todos',
@@ -34,7 +32,4 @@ export const panel = area(['panel.', 'todos.', 'changes.'], {
   'todos.status.pending': 'to do',
   'todos.status.in_progress': 'in progress',
   'todos.status.completed': 'done',
-
-  'changes.files': '{count} files changed in this chat',
-  'changes.files.one': '1 file changed in this chat',
 });

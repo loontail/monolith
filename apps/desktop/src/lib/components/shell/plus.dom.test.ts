@@ -1,0 +1,290 @@
+// The + menu (docs/design/redesign/shell.md 2.4): its steps and keys, what it opens, and its states.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { app, browser, layout, projects, ui } from '$lib/stores';
+import { chat, project } from '$lib/testing';
+import { useWorkspace } from '$lib/workspace';
+import { files } from '$lib/workspace/files';
+import { rememberFile } from '$lib/workspace/quickOpen';
+import PlusMenu from './PlusMenu.svelte';
+
+const ROOT = { id: 'r1', kind: 'project', name: 'p1', path: 'C:\\src\\p1', readOnly: false, isFile: false };
+const ok = <T>(data: T) => ({ status: 'ok' as const, data });
+const error = (code: string) => ({ status: 'error' as const, error: { kind: 'fs', code, message: code } });
+
+let index: { path: string; isDir: boolean; positions: number[] }[] = [];
+let complete = true;
+let fails = false;
+let roots: unknown[] = [ROOT];
+
+const fake = {
+  wsRoots: vi.fn(async () => ok(roots)),
+  wsRefusedRoots: vi.fn(async () => ok([])),
+  fsList: vi.fn(async () =>
+    ok({
+      entries: [
+        { name: 'src', isDir: true, ignored: false },
+        { name: 'Cargo.toml', isDir: false, ignored: false },
+        { name: 'secret.log', isDir: false, ignored: true },
+      ],
+      truncated: false,
+    }),
+  ),
+  wsQuickOpen: vi.fn(async () =>
+    fails ? error('failed') : ok({ items: index, indexed: 3, complete, truncated: false }),
+  ),
+};
+
+const step = () => document.querySelector<HTMLElement>('[data-plus-step]')?.dataset.plusStep ?? null;
+const rows = () => all('[data-pick-row]').map((el) => el.textContent?.replace(/\s+/gu, ' ').trim());
+const on = () => $('[data-pick-row][aria-selected="true"]').textContent?.replace(/\s+/gu, ' ').trim();
+const field = () => $('[data-measure="plus-field"] input') as HTMLInputElement;
+const trigger = () => $('[data-measure="tab-plus"]');
+
+async function type(text: string): Promise<void> {
+  field().value = text;
+  field().dispatchEvent(new InputEvent('input', { bubbles: true }));
+  await settle();
+  await settle();
+}
+
+beforeEach(async () => {
+  localStorage.clear();
+  useWorkspace(fake as never);
+  index = [];
+  complete = true;
+  fails = false;
+  roots = [ROOT];
+  app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+  app.sessions = [chat('c1', 'p1')];
+  ui.openChat('c1', 'p1');
+  show(PlusMenu, {});
+  await settle();
+});
+afterEach(async () => {
+  ui.closePlus();
+  await cleanup();
+  layout.forceClose(layout.tabs.map((t) => t.id));
+  if (layout.chatId) layout.dropChat(layout.chatId);
+  app.projects = [];
+  app.sessions = [];
+  vi.restoreAllMocks();
+});
+
+describe('its steps', () => {
+  it('open by a click, close by Esc and a second click; the focus comes back', async () => {
+    await click(trigger());
+    expect([step(), rows(), on()]).toEqual(['root', ['File', 'Git', 'Browser'], 'File']);
+    await press('Escape');
+    expect([step(), document.activeElement]).toEqual([null, trigger()]);
+    await click(trigger());
+    await click(trigger());
+    expect(step()).toBeNull();
+  });
+
+  it('are walked with the arrows, Enter, Left and Backspace', async () => {
+    await click(trigger());
+    await press('ArrowUp');
+    expect(on()).toBe('Browser');
+    await press('ArrowRight');
+    expect(layout.active.kind).toBe('chat');
+    await press('ArrowDown');
+    await press('ArrowRight');
+    expect(step()).toBe('file');
+    expect(document.activeElement).toBe(field());
+    await press('ArrowLeft');
+    expect(step()).toBe('root');
+    await press('ArrowDown');
+    await press('Enter');
+    expect([step(), rows()]).toEqual(['git', ['atlas', 'billing']]);
+    await press('Backspace');
+    expect(step()).toBe('root');
+  });
+
+  it('lead where the keys of the window say', async () => {
+    ui.openPlus('git');
+    await settle();
+    expect(step()).toBe('git');
+    ui.openPlus('file', 'p2', 'main');
+    await settle();
+    expect([step(), field().value]).toEqual(['file', 'main']);
+  });
+});
+
+describe('Git and Browser', () => {
+  it('open a project’s Git; one project needs no step', async () => {
+    ui.openPlus('git');
+    await settle();
+    await press('ArrowDown');
+    await press('Enter');
+    expect([layout.active.id, step()]).toEqual(['git:p2', null]);
+    app.projects = [project('p1', 'atlas')];
+    await click(trigger());
+    await press('ArrowDown');
+    await press('Enter');
+    expect([layout.active.id, step()]).toEqual(['git:p1', null]);
+  });
+
+  it('open an empty page at once', async () => {
+    const opened = vi.spyOn(browser, 'newTab').mockReturnValue('browser:x');
+    await click(trigger());
+    await press('End');
+    await press('Enter');
+    expect(opened).toHaveBeenCalledWith();
+    expect(step()).toBeNull();
+  });
+
+  it('say that there is no project, and add one', async () => {
+    app.projects = [];
+    const picked = vi.spyOn(projects, 'addFromPicker').mockImplementation(async () => {
+      app.projects = [project('p9', 'new one')];
+      return project('p9', 'new one');
+    });
+    ui.openPlus('git');
+    await settle();
+    expect($('[data-plus-step]').textContent).toContain('No projects yet');
+    await click(
+      all('[data-plus-step] button').find((b) => b.textContent?.includes('Add project')) as HTMLElement,
+    );
+    expect(picked).toHaveBeenCalledOnce();
+    expect(layout.active.id).toBe('git:p9');
+  });
+});
+
+describe('File', () => {
+  it('lists the open files and earlier picks, else the folder’s own', async () => {
+    ui.openPlus('file');
+    await settle();
+    expect(rows()).toEqual(['Cargo.toml', 'New file']);
+    ui.closePlus();
+    rememberFile('p1', { base: ROOT.path, path: 'src/old.rs' });
+    await settle();
+    ui.openPlus('file');
+    await settle();
+    expect(rows()).toEqual(['old.rs src', 'New file']);
+  });
+
+  it('finds by what is typed and opens a kept tab, at a line when one is typed', async () => {
+    index = [
+      { path: 'src/session.rs', isDir: false, positions: [4, 5, 6] },
+      { path: 'src', isDir: true, positions: [] },
+    ];
+    ui.openPlus('file');
+    await settle();
+    await type('ses:42');
+    expect(fake.wsQuickOpen).toHaveBeenLastCalledWith('r1', 'ses', 50, false);
+    expect(rows()).toEqual(['session.rs src', 'New file']);
+    expect($('[data-pick-row] .font-semibold').textContent?.trim()).toBe('ses');
+    await press('Enter');
+    expect(layout.active).toMatchObject({
+      kind: 'file',
+      title: 'session.rs',
+      line: 42,
+      preview: false,
+      projectId: 'p1',
+    });
+    expect(step()).toBeNull();
+  });
+
+  it('opens an HTML file as a page, but its source at a line', async () => {
+    const page = vi.spyOn(browser, 'openFile').mockReturnValue('browser:x');
+    index = [{ path: 'docs/report.html', isDir: false, positions: [] }];
+    ui.openPlus('file');
+    await settle();
+    await type('report');
+    await press('Enter');
+    expect(page.mock.calls[0]?.[0]).toMatchObject({ path: 'docs/report.html' });
+    ui.openPlus('file');
+    await settle();
+    await type('report:3');
+    await press('Enter');
+    expect(layout.active).toMatchObject({ kind: 'file', line: 3 });
+    expect(page).toHaveBeenCalledOnce();
+  });
+
+  it('opens in the background with Ctrl+Enter, and stays', async () => {
+    index = [{ path: 'a.rs', isDir: false, positions: [0] }];
+    ui.openPlus('file');
+    await settle();
+    await type('a');
+    await press('Enter', { ctrlKey: true });
+    expect(layout.active.kind).toBe('chat');
+    expect(layout.tabs.at(-1)).toMatchObject({ title: 'a.rs', preview: false });
+    expect(step()).toBe('file');
+  });
+
+  it('goes to a line of the file on screen', async () => {
+    layout.open(
+      {
+        id: 'file:x',
+        kind: 'file',
+        title: 'x.rs',
+        target: { scope: { kind: 'project', id: 'p1' }, base: ROOT.path, path: 'x.rs' },
+      },
+      { keep: true },
+    );
+    ui.openPlus('file', null, ':7');
+    await settle();
+    expect(rows()).toEqual(['Go to line 7 x.rs']);
+    await press('Enter');
+    expect(layout.active.line).toBe(7);
+    layout.activate('chat');
+    ui.openPlus('file', null, '@main');
+    await settle();
+    expect($('[data-plus-step]').textContent).toContain('No file is on screen');
+  });
+
+  it('makes a new file, named as typed when no file has the name', async () => {
+    ui.openPlus('file');
+    await settle();
+    await type('notes.md');
+    expect($('[data-plus-step]').textContent).toContain('No file matches');
+    await press('Enter');
+    expect(layout.active).toMatchObject({ kind: 'file', untitled: 1, title: 'notes.md', projectId: 'p1' });
+  });
+
+  it('says what is on its way and what failed, and reads it again', async () => {
+    complete = false;
+    ui.openPlus('file');
+    await settle();
+    await type('x');
+    expect($('[data-plus-step]').textContent).toContain('Looking for files…');
+    fails = true;
+    await type('xy');
+    expect($('[data-plus-step] [role="alert"]').textContent).toBe('The files could not be read.');
+    fails = false;
+    complete = true;
+    index = [{ path: 'xy.rs', isDir: false, positions: [] }];
+    await click(all('[data-pick-row]').find((el) => el.textContent?.includes('Try again')) as HTMLElement);
+    await settle();
+    expect(rows()).toEqual(['xy.rs', 'New file']);
+  });
+
+  it('says why a folder shows nothing', async () => {
+    roots = [];
+    ui.openPlus('file');
+    await settle();
+    expect($('[data-plus-step] [role="alert"]').textContent).toContain(
+      'This folder is gone or could not be read',
+    );
+    expect(rows()).toEqual(['Try again']);
+  });
+
+  it('asks for the project when none is in view, and looks in the one that is picked', async () => {
+    // As at the first start, before there was a project.
+    layout.forget();
+    app.sessions = [];
+    app.projects = [];
+    layout.showInbox();
+    app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
+    ui.openPlus('file');
+    await settle();
+    expect([step(), rows()]).toEqual(['project', ['atlas', 'billing']]);
+    await press('ArrowDown');
+    await press('Enter');
+    expect(step()).toBe('file');
+    expect($('[data-plus-step]').textContent).toContain('billing');
+    expect(files.prompt).toBeNull();
+  });
+});
