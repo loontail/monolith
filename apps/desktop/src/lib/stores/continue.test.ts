@@ -33,7 +33,7 @@ function world() {
     handOffDraft: vi.fn(async () => ok({ text: 'Goal: Fix it.', working: false })),
   };
   const rt: Runtime = { ...notConnected, available: true, sessions };
-  const launch = vi.fn(async (_start: HandOffStart): Promise<Result<string>> => ok('new1'));
+  const launch = vi.fn<(start: HandOffStart) => Promise<Result<string>>>(async () => ok('new1'));
   const moved = vi.fn(async () => {});
   const open = vi.fn();
   const notice = vi.fn();
