@@ -116,6 +116,15 @@ const WARNINGS: RuntimeWarning[] = [
   { code: 'devCliOverride', detail: 'target\\debug\\fake-claude.exe' },
 ];
 
+/** The flags of the look (`theme:light`), whose own writes a refusing core still takes. */
+const LOOK: Partial<Record<SettingKey, string>> = {
+  'ui.theme': 'theme',
+  'ui.textSize': 'text',
+  'ui.codeFont': 'font',
+};
+const looks = (world: MockWorld, key: SettingKey, value: Value) =>
+  typeof value === 'string' && LOOK[key] !== undefined && world.flags.has(`${LOOK[key]}:${value}`);
+
 const refused = (message: string) => ({
   status: 'error' as const,
   error: { kind: 'storage' as const, message },
@@ -130,7 +139,7 @@ export const settings: MockArea = {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
     'no-thinking-display': 'the installed CLI does not take --thinking-display (the row says so)',
-    'settings-refused': 'no setting can be saved',
+    'settings-refused': 'no setting can be saved but the look the flags `theme:`, `text:` and `font:` set',
     'settings-slow': 'the programs are read for ever',
     'settings-memory': 'the settings last until the app closes',
     'font-gone': 'the code font that was chosen is not installed any more',
@@ -170,7 +179,7 @@ export const settings: MockArea = {
       settingsGet: async (key) => okData(values[key] ?? null),
       settingsGetAll: async () => okData({ ...values }),
       settingsSet: async (key, value) => {
-        if (world.flags.has('settings-refused')) return refused('disk full');
+        if (world.flags.has('settings-refused') && !looks(world, key, value)) return refused('disk full');
         values[key] = value;
         return okData(null);
       },
