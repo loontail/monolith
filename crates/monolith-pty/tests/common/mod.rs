@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use monolith_pty::{ConptySource, EventSink, PtyConfig, PtyEvent, PtySession, StatusReport};
+use monolith_pty::{ConptySource, EventSink, PtyConfig, PtyEvent, PtySession};
 
 /// Generous: CI machines can be slow, and ConPTY startup takes a while on the first run.
 pub const TIMEOUT: Duration = Duration::from_secs(30);
@@ -146,26 +146,6 @@ impl Recorder {
 
     pub fn exits(&self) -> usize {
         self.events.iter().filter(|e| matches!(e, PtyEvent::Exited(_))).count()
-    }
-
-    pub fn statuses(&self) -> Vec<&StatusReport> {
-        self.events
-            .iter()
-            .filter_map(|e| match e {
-                PtyEvent::Status(r) => Some(r),
-                _ => None,
-            })
-            .collect()
-    }
-
-    pub fn titles(&self) -> Vec<&str> {
-        self.events
-            .iter()
-            .filter_map(|e| match e {
-                PtyEvent::Title(t) => Some(t.as_str()),
-                _ => None,
-            })
-            .collect()
     }
 
     pub fn text(&self) -> String {

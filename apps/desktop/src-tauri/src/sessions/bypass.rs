@@ -101,7 +101,6 @@ mod tests {
             profile_id: ProfileId::new("ab12cd34"),
             project_id: ProjectId::new("p"),
             worktree_id: Some(WorktreeId::new("wt1")),
-            transport: TransportKind::StreamJson,
             vendor_sessions: vec![],
             title: String::new(),
             status: SessionStatus::Idle,

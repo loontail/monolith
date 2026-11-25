@@ -1,9 +1,0 @@
-{
-  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
-  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
-  "cwd": "C:\\work\\demo",
-  "hook_event_name": "UserPromptSubmit",
-  "permission_mode": "default",
-  "prompt_id": "5d1c2b3a-0000-4000-8000-000000000001",
-  "prompt": "Explain this:\n<pasted_content id=\"1\">\nfn main() {}\n</pasted_content id=\"1\">"
-}

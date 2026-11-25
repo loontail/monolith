@@ -4,26 +4,25 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use monolith_adapter_claude::adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest};
+use monolith_adapter_claude::adapter::{AdapterConfig, BaseEnv, ClaudeAdapter};
 use monolith_adapter_claude::console::ConptyPreference;
 use monolith_adapter_claude::hub::{BridgeHub, bridge_config};
 use monolith_adapter_claude::policy::{NoRegistry, PolicyConfig};
-use monolith_adapter_claude::session::{ClaudeSession, SessionOptions};
+use monolith_adapter_claude::session::SessionOptions;
 use monolith_adapter_claude::signin::SignInVerdict;
 use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
 use monolith_core::{
-    Event, EventKind, EventStream, OutputStream, Paths, Profile, Project, ProjectId, ProviderId, Session,
-    SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
+    Event, EventKind, EventStream, Paths, Profile, Project, ProjectId, ProviderId, Session, SessionHandle,
+    SessionStatus, StartSession, Timestamp, VendorSessionRef,
 };
 
 pub mod chat;
 
 pub const FAKE: &str = env!("CARGO_BIN_EXE_rt-fake-claude");
-pub const RELAY: &str = env!("CARGO_BIN_EXE_rt-relay");
-/// Generous: ConPTY start-up and hook round trips on a loaded machine.
+/// Generous: process start-up and hook round trips on a loaded machine.
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn system_root() -> String {
@@ -44,8 +43,6 @@ pub struct Options {
     pub knobs: Vec<(String, String)>,
     pub extra_env: Vec<(String, String)>,
     pub cap: usize,
-    pub conpty: ConptyPreference,
-    pub queue_while_working: bool,
     /// The identity salt is unavailable (identity operations must refuse).
     pub no_salt: bool,
     /// How long one `auth status` may run before the adapter stops waiting.
@@ -57,7 +54,7 @@ pub struct Options {
     /// How long the CLI has to exit after its input closed (15 s unless set).
     pub stop_grace: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
-    pub chat_elicitation_hook: Option<bool>,
+    pub elicitation_hook: Option<bool>,
 }
 
 impl Default for Options {
@@ -66,14 +63,12 @@ impl Default for Options {
             knobs: Vec::new(),
             extra_env: Vec::new(),
             cap: 4,
-            conpty: ConptyPreference::Inbox,
-            queue_while_working: false,
             no_salt: false,
             auth_timeout: None,
             chat_decision_timeout: None,
             chat_idle_exit: None,
             stop_grace: None,
-            chat_elicitation_hook: None,
+            elicitation_hook: None,
         }
     }
 }
@@ -120,8 +115,6 @@ impl Harness {
             ("TEMP".into(), temp.display().to_string()),
             ("TMP".into(), temp.display().to_string()),
             ("FAKE_CLAUDE_LOG".into(), log.display().to_string()),
-            ("FAKE_CLAUDE_STEP_MS".into(), "0".into()),
-            ("FAKE_CLAUDE_NOTIFY_DELAY_MS".into(), "60000".into()),
         ];
         for (k, v) in &options.knobs {
             env.retain(|(n, _)| n != k);
@@ -140,8 +133,8 @@ impl Harness {
         hub: &Arc<BridgeHub>,
         options: &Options,
     ) -> ClaudeAdapter {
-        let mut config = AdapterConfig::new(paths.clone(), "0.1.0-test", PathBuf::from(RELAY), "test-salt".into());
-        config.conpty = options.conpty.clone();
+        let mut config = AdapterConfig::new(paths.clone(), "0.1.0-test", "test-salt".into());
+        config.conpty = ConptyPreference::Inbox;
         config.base_env = BaseEnv::Fixed(Self::base_env(home, temp, lad, log, options));
         config.exe_override = Some(PathBuf::from(FAKE));
         config.min_exe_bytes = 0;
@@ -157,15 +150,14 @@ impl Harness {
         }
         config.session = SessionOptions {
             stop_grace: options.stop_grace.unwrap_or(Duration::from_secs(15)),
-            queue_while_working: options.queue_while_working,
             chat_idle_exit: options.chat_idle_exit,
             ..SessionOptions::default()
         };
         if let Some(t) = options.chat_decision_timeout {
             config.session.chat_decision_timeout = t;
         }
-        if let Some(hook) = options.chat_elicitation_hook {
-            config.session.chat_elicitation_hook = hook;
+        if let Some(hook) = options.elicitation_hook {
+            config.elicitation_hook = hook;
         }
         ClaudeAdapter::new(config, Ok(Arc::clone(hub)))
     }
@@ -198,7 +190,6 @@ impl Harness {
             profile_id: profile.id.clone(),
             project_id: self.project.id.clone(),
             worktree_id: None,
-            transport: TransportKind::Pty,
             vendor_sessions: vec![VendorSessionRef {
                 vendor_session_id: monolith_adapter_claude::adapter::new_vendor_session_id(),
                 transcript_path: None,
@@ -224,27 +215,7 @@ impl Harness {
             permission_mode: None,
             model: None,
             effort: None,
-            cols: 100,
-            rows: 30,
         }
-    }
-
-    pub async fn launch(&self, profile: &Profile) -> Result<(ClaudeSession, Recorder), AdapterError> {
-        let session = self.session(profile);
-        self.launch_with(&self.adapter, profile, session, None).await
-    }
-
-    pub async fn launch_with(
-        &self,
-        adapter: &Arc<ClaudeAdapter>,
-        profile: &Profile,
-        session: Session,
-        resume: Option<String>,
-    ) -> Result<(ClaudeSession, Recorder), AdapterError> {
-        let req = LaunchRequest { start: self.start_request(profile, session), resume, fork: None };
-        let s = adapter.launch(req).await?;
-        let rec = Recorder::new(&s);
-        Ok((s, rec))
     }
 
     /// The fake's debug log lines (JSON).
@@ -283,32 +254,16 @@ impl std::fmt::Debug for Recorder {
     }
 }
 
-/// Records a session's events and terminal output.
+/// Records a session's events.
 pub struct Recorder {
     events: EventStream,
     pub seen: Vec<Event>,
-    pub output: Arc<Mutex<Vec<u8>>>,
     ended: bool,
 }
 
 impl Recorder {
-    pub fn new(s: &ClaudeSession) -> Recorder {
-        Recorder::of(s)
-    }
-
-    /// For any session handle (PTY sessions and chats).
     pub fn of(s: &dyn SessionHandle) -> Recorder {
-        let output = Arc::new(Mutex::new(Vec::new()));
-        if let Some(mut stream) = s.take_output() {
-            let sink = Arc::clone(&output);
-            tokio::spawn(async move {
-                let stream: &mut OutputStream = &mut stream;
-                while let Some(chunk) = next(stream).await {
-                    sink.lock().unwrap().extend_from_slice(&chunk);
-                }
-            });
-        }
-        Recorder { events: s.events(), seen: Vec::new(), output, ended: false }
+        Recorder { events: s.events(), seen: Vec::new(), ended: false }
     }
 
     /// Waits for the first event (from where the search starts) matching `pred`.
@@ -355,23 +310,6 @@ impl Recorder {
     pub fn count(&self, kind: &EventKind) -> usize {
         self.seen.iter().filter(|e| &e.kind == kind).count()
     }
-
-    pub async fn wait_output(&self, needle: &str) -> bool {
-        let deadline = Instant::now() + TIMEOUT;
-        while Instant::now() < deadline {
-            if String::from_utf8_lossy(&self.output.lock().unwrap()).contains(needle) {
-                return true;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        false
-    }
-}
-
-/// Waits until the main SessionStart arrived and the gate opened.
-pub async fn ready(rec: &mut Recorder) {
-    rec.wait("SessionStart", |e| e.kind == EventKind::VendorSessionStarted && e.payload["main"] == true).await;
-    rec.wait("Idle", |e| e.kind == EventKind::StatusChanged && e.payload["status"]["state"] == "idle").await;
 }
 
 pub fn is_other(e: &Event, name: &str) -> bool {
@@ -426,20 +364,14 @@ pub fn post(port: u16, path: &str, token: Option<&str>, body: &str) -> u16 {
     out.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0)
 }
 
-pub fn session_id(s: &ClaudeSession) -> SessionId {
-    s.session_id().clone()
-}
-
 // ---------------------------------------------------------------------------------------
-// Chats (the structured transport)
+// Chats
 // ---------------------------------------------------------------------------------------
 
 impl Harness {
-    /// A stored chat session of `profile` (stream-json transport, a Monolith-assigned id).
+    /// A stored chat session of `profile` (a Monolith-assigned conversation id).
     pub fn chat_session(&self, profile: &Profile) -> Session {
-        let mut s = self.session(profile);
-        s.transport = TransportKind::StreamJson;
-        s
+        self.session(profile)
     }
 
     /// The fingerprint the user would trust for the project folder now.

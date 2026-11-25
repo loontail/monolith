@@ -41,10 +41,9 @@ export function lifecycleActions(
   busy = false,
 ): LifecycleAction[] {
   const out: LifecycleAction[] = [];
-  const terminal = chat.session.transport === 'pty';
   if (where === 'header') {
     const waits = live?.working === true;
-    const off = !available || terminal || waits || live?.busy === true;
+    const off = !available || waits || live?.busy === true;
     const hint = (usual: MessageKey): MessageKey => (waits ? 'lifecycle.afterTurn' : usual);
     out.push({
       id: 'compact',

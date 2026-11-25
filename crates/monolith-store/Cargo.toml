@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "SQLite store: migrations, event log, projections, FTS5 search, archive index"
+description = "SQLite store: event log, projections, FTS5 search, archive index"
 
 [dependencies]
 monolith-core.workspace = true

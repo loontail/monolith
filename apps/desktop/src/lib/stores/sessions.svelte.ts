@@ -960,7 +960,7 @@ export class SessionsStore {
 
   #title(session: LiveSession, raw: SessionEvent): void {
     const name = kindName(raw);
-    if (name !== 'terminalTitle' && name !== 'titleChanged' && name !== 'chatRenamed') return;
+    if (name !== 'chatRenamed') return;
     const p = raw.payload as Record<string, Value> | null;
     const title = typeof p?.title === 'string' ? p.title.trim() : '';
     if (!title) return;

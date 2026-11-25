@@ -4,7 +4,6 @@
     "beforeBuildCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/prepare-native.ps1 -Release -Bundle && pnpm build"
   },
   "bundle": {
-    "externalBin": ["binaries/monolith-relay"],
     "resources": {
       "native/conpty.dll": "conpty.dll",
       "native/x64/OpenConsole.exe": "x64/OpenConsole.exe",

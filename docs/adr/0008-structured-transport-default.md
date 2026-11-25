@@ -6,7 +6,9 @@ decision-makers: user (product owner), lead agent
 
 # Structured transport (stream-json) is the default; the session terminal is removed from the UI
 
-Supersedes the transport choice of ADR 0004 (PTY default, stream-json opt-in later). The PTY code stays in the tree. It is still used for the sign-in console fallback and may come back as an opt-in transport.
+Supersedes the transport choice of ADR 0004 (PTY default, stream-json opt-in later).
+
+*Note, 2026-11-25 (pt-1, the user's redesign order).* The terminal chat is removed from the tree: the session and input gate, the hook and statusline mapping, the relay, the mod, the bridge's relay, mod and OTLP routes and the OTEL variables. A chat has one transport. A pseudo console hosts only the CLI's own sign-in and the user's shells.
 
 ## Context and Problem Statement
 
@@ -23,7 +25,7 @@ The user accepted these risks explicitly on 2026-11-22: "do it the way Claude Co
 
 Chosen option: every new chat runs `claude -p --input-format stream-json --output-format stream-json`. The session view is a native chat; there is no terminal in it. The structured-mode rules of brief §4.4 and Appendix A.13 apply, as corrected by headless.md:
 - **Never `--bare`.** Gate on the CLI version, and stop if a release makes bare the default.
-- **Permission host is mandatory.** AskUserQuestion and ExitPlanMode need one. Approvals go through `--permission-prompt-tool`, either the stdio control protocol or the `monolith-relay mcp` tool. A call left without a decision is denied, never approved by the app.
+- **Permission host is mandatory.** AskUserQuestion and ExitPlanMode need one. Approvals go through `--permission-prompt-tool`, the stdio control protocol. A call left without a decision is denied, never approved by the app.
 - **Monolith's own trust gate.** Before the first structured launch in a folder, the user sees what the folder will run (project hooks, `env`, `.mcp.json` servers, plugins, settings) and must click to trust it. This keeps constraint 10: `-p` shows no trust dialog, so Monolith must not let a launch imply trust.
 - **Input from user actions only.** Every user message and every control request (interrupt, model or mode change, answers) is written to stdin only because of a user action (constraint 4). Typed text is sent with `origin: {kind: "human"}` where the protocol supports it.
 - **Env and identity.** The same child environment (Appendix B) and identity pin (§5.3) apply. In stream-json sessions, `apiKeySource` must be `"none"` (env.md ENV note).
