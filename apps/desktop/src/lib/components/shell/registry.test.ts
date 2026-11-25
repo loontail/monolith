@@ -172,6 +172,11 @@ describe('the commands', () => {
     ui.openChat('c1', 'p1');
     run('panel-context');
     expect(layout.panelShown).toBe('context');
+    // The Files panel's row shows its keys, and does what they do.
+    const files = COMMANDS.find((c) => c.id === 'panel-files');
+    expect(files?.action).toBe('filesPanel');
+    run('panel-files');
+    expect([layout.panelShown, layout.panelFocus('files')]).toEqual(['files', { list: 'tree' }]);
     run('inbox');
     expect(layout.active.kind).toBe('inbox');
     run('new-chat');
