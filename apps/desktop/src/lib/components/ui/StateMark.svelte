@@ -14,7 +14,7 @@
   };
 
   // Not a border, which is a whole px wide: 1.5 is drawn.
-  const RING = 'inset-ring-[1.5px] inset-ring-muted forced-colors:border forced-colors:border-[CanvasText]';
+  const RING = 'inset-ring-[1.5px] inset-ring-muted';
 
   /** A dot, a ring, or nothing; what works has a spinner instead. */
   const LOOK: Readonly<Record<Exclude<MarkState, 'working'>, string>> = {
@@ -24,7 +24,7 @@
     failed: 'dot-error',
     stopped: RING,
     available: RING,
-    off: 'bg-selected forced-colors:border forced-colors:border-[GrayText]',
+    off: 'bg-selected forced-colors:bg-[GrayText]',
     none: '',
   };
 

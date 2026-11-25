@@ -354,6 +354,8 @@ async function targets(page, tools) {
     const found = [];
     for (const el of theme.querySelectorAll('button, input[type="range"]')) {
       if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      // A row of a panel that scrolls.
+      el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
       const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
       const missed = [
@@ -419,7 +421,9 @@ async function forcedColours(page, tools) {
       const s = getComputedStyle(el);
       const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';
       const border = parseFloat(s.borderTopWidth) > 0 && seen(s.borderTopColor);
-      if (!seen(s.backgroundColor) && !border) found.push(`${what}: not to be seen`);
+      // A ring stays where the colours are the element's own.
+      const rings = s.forcedColorAdjust === 'none' ? (s.boxShadow.match(/rgba?\([^)]*\)/g) ?? []) : [];
+      if (!seen(s.backgroundColor) && !border && !rings.some(seen)) found.push(`${what}: not to be seen`);
     };
     for (const state of ['needsYou', 'result', 'done', 'failed', 'stopped', 'available', 'off', 'working'])
       visible(`mark ${state}`, one(`[data-measure="mark-${state}"] span`));
