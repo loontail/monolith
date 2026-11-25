@@ -70,6 +70,23 @@ export const commands = {
 	 *  removed (`chatsRunning`).
 	 */
 	projectRemove: (projectId: ProjectId, deleteChats: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("project_remove", { projectId, deleteChats }, options)),
+	/**
+	 *  The card "New worktree" of a project: the patterns of `.worktreeinclude` with the file's
+	 *  version, and the command (reads only).
+	 */
+	projectWorktreeGet: (projectId: ProjectId, options?: InvokeOptions) => typedError<ProjectWorktree_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_worktree_get", { projectId }, options)),
+	/**
+	 *  Saves what the user typed in "Copy files" or "Run" (the dialog's Save). Patterns that were
+	 *  edited from another version of the file are `conflict`, and nothing is written.
+	 */
+	projectWorktreeSet: (projectId: ProjectId, change: ProjectWorktreeChange_Deserialize, options?: InvokeOptions) => typedError<ProjectWorktree_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_worktree_set", { projectId, change }, options)),
+	/**
+	 *  Starts a new worktree's setup (the window asks once its first chat started, which answered
+	 *  `setup`): the user's default shell in the chat's folder, running the project's command first.
+	 *  Refused while the worktree is not trusted (`trustRequired`), without a command (`noCommand`) and
+	 *  the second time (`setupStarted`).
+	 */
+	shellOpenSetup: (worktreeId: WorktreeId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open_setup", { worktreeId, cols, rows, onOutput, onEvents }, options)),
 	/**  Opens Explorer on Monolith's logs folder (Settings > About). */
 	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
 	/**
@@ -177,7 +194,7 @@ export const commands = {
 	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
 	 *  each stored event carries its `seq`.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, onEvents }, _options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, onEvents }, _options)),
 	/**
 	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
 	 *  text files as documents). A user action only. Starts the CLI (resuming the
@@ -344,7 +361,7 @@ export const commands = {
 	 *  `noTranscript`, `branchPointUnavailable`, the trust gate's, and the launch's
 	 *  (`profileRemoved`, `signInRunning`, `profileCap`, `notSignedIn`, ...); none leaves a row.
 	 */
-	sessionBranch: (sessionId: SessionId, fromItem: string | null, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_branch", { sessionId, fromItem, onEvents }, options)),
+	sessionBranch: (sessionId: SessionId, fromItem: string | null, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_branch", { sessionId, fromItem, onEvents }, options)),
 	/**  The parents a branch continues, oldest first: the lineage view's dividers (a read). */
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
@@ -6296,6 +6313,56 @@ export type ProjectSettings_Serialize = {
 	missing: boolean,
 };
 
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree = ProjectWorktree_Serialize | ProjectWorktree_Deserialize;
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange = ProjectWorktreeChange_Serialize | ProjectWorktreeChange_Deserialize;
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange_Deserialize = {
+	/**  The new patterns, one per line; an empty list removes the file. */
+	patterns?: string[] | null,
+	/**  The version of `.worktreeinclude` the patterns were edited from; none: there was no file. */
+	version?: FileVersion_Deserialize | null,
+	/**  The new command; an empty one is none. */
+	run?: string | null,
+};
+
+/**  A change of the card's dialogs; what is left out stays. */
+export type ProjectWorktreeChange_Serialize = {
+	/**  The new patterns, one per line; an empty list removes the file. */
+	patterns: string[] | null,
+	/**  The version of `.worktreeinclude` the patterns were edited from; none: there was no file. */
+	version: FileVersion_Serialize | null,
+	/**  The new command; an empty one is none. */
+	run: string | null,
+};
+
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree_Deserialize = {
+	/**  The project is in a repository, so worktrees can be made of it. */
+	repository: boolean,
+	/**  The patterns of `.worktreeinclude`, without its comments and blank lines. */
+	patterns: string[],
+	/**  The file's version; none while there is no file. */
+	version?: FileVersion_Deserialize | null,
+	/**  The command a new worktree's first chat runs. */
+	run?: string | null,
+};
+
+/**  What the card "New worktree" shows of a project. */
+export type ProjectWorktree_Serialize = {
+	/**  The project is in a repository, so worktrees can be made of it. */
+	repository: boolean,
+	/**  The patterns of `.worktreeinclude`, without its comments and blank lines. */
+	patterns: string[],
+	/**  The file's version; none while there is no file. */
+	version: FileVersion_Serialize | null,
+	/**  The command a new worktree's first chat runs. */
+	run: string | null,
+};
+
 export type Prompt = Prompt_Serialize | Prompt_Deserialize;
 
 /**  A question of this run. */
@@ -7519,8 +7586,26 @@ export type SessionListItem_Serialize = {
 };
 
 /**  What `session_start` returns. */
-export type SessionStarted = {
+export type SessionStarted = SessionStarted_Serialize | SessionStarted_Deserialize;
+
+/**  What `session_start` returns. */
+export type SessionStarted_Deserialize = {
 	sessionId: SessionId,
+	/**
+	 *  The chat is the first one in a worktree whose setup is due (the project has a command and it
+	 *  never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+	 */
+	setup?: WorktreeId | null,
+};
+
+/**  What `session_start` returns. */
+export type SessionStarted_Serialize = {
+	sessionId: SessionId,
+	/**
+	 *  The chat is the first one in a worktree whose setup is due (the project has a command and it
+	 *  never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+	 */
+	setup: WorktreeId | null,
 };
 
 export type SessionStatus = 
@@ -8750,6 +8835,8 @@ export type WorktreePlan_Deserialize = {
 	ports?: PortRange | null,
 	/**  Worktrees the CLI created in this repository. */
 	cliWorktrees: ForeignWorktree_Deserialize[],
+	/**  The command the worktree's first chat runs in a terminal (Settings › Projects). */
+	run?: string | null,
 };
 
 /**  What "New chat in a worktree" would do in a project (reads only). */
@@ -8792,6 +8879,8 @@ export type WorktreePlan_Serialize = {
 	ports: PortRange | null,
 	/**  Worktrees the CLI created in this repository. */
 	cliWorktrees: ForeignWorktree_Serialize[],
+	/**  The command the worktree's first chat runs in a terminal (Settings › Projects). */
+	run: string | null,
 };
 
 export type WorktreeRef = WorktreeRef_Serialize | WorktreeRef_Deserialize;

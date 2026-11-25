@@ -84,6 +84,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     includesTotal: 0,
     ports: null,
     cliWorktrees: [],
+    run: null,
   };
   // The reference's atlas has a repository too (dev/mocks/git.ts).
   if (projectId === ATLAS)

@@ -54,6 +54,7 @@ function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
     includesTotal: 1,
     ports: { start: 41000, count: 10 },
     cliWorktrees: [],
+    run: null,
     ...extra,
   };
 }

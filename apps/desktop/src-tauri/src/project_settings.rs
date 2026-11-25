@@ -252,6 +252,7 @@ async fn remove(
             crate::sessions::manage::forget(&rt, &chat.profile_id, &chat.id)?;
         }
         crate::trust::forget(&rt, &id)?;
+        crate::worktree_setup::forget_project(&rt, &id)?;
         // A chat that was started meanwhile keeps its project.
         rt.store.delete_project(&id).map_err(|e| match e {
             monolith_store::StoreError::InUse { .. } => CommandError::refused("hasChats", "this project has chats"),

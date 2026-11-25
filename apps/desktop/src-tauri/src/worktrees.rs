@@ -109,7 +109,7 @@ pub(crate) fn usable(rt: &Runtime, project: &Project, id: &WorktreeId) -> Result
 }
 
 /// True for a `.worktreeinclude` path with a brief §3.2 name in it (never copied).
-fn protected_include(rel: &str) -> bool {
+pub(crate) fn protected_include(rel: &str) -> bool {
     rel.split(['/', '\\']).any(|part| {
         let n = part.to_ascii_lowercase();
         monolith_adapter_claude::profiles::SKIP_PREFIXES.iter().any(|p| {
@@ -195,6 +195,16 @@ fn checkout_of(
     Ok(Checkout { folder, top, subdir })
 }
 
+/// The top of the repository the project folder is in; none when it is in none (reads only).
+pub(crate) fn project_top(rt: &Runtime, view: &GitView, project: &Project) -> Result<Option<PathBuf>, CommandError> {
+    let git = rt.git.git(rt)?;
+    match checkout_of(rt, view, &git, project, None) {
+        Ok(co) => Ok(Some(co.top)),
+        Err(e) if e.code.as_deref() == Some("notARepository") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// The branch a worktree gets.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -277,6 +287,8 @@ pub struct WorktreePlan {
     pub ports: Option<PortRange>,
     /// Worktrees the CLI created in this repository.
     pub cli_worktrees: Vec<ForeignWorktree>,
+    /// The command the worktree's first chat runs in a terminal (Settings › Projects).
+    pub run: Option<String>,
 }
 
 /// What `worktree_create` made.
@@ -352,7 +364,11 @@ pub(crate) fn plan_blocking(
     repo: Option<&str>,
 ) -> Result<WorktreePlan, CommandError> {
     let project = project_of(rt, project_id)?;
-    let mut plan = WorktreePlan { location: LOCATION.code().to_string(), ..WorktreePlan::default() };
+    let mut plan = WorktreePlan {
+        location: LOCATION.code().to_string(),
+        run: crate::worktree_setup::run_of(&rt.store, project_id),
+        ..WorktreePlan::default()
+    };
     let problem = |mut plan: WorktreePlan, e: CommandError| {
         plan.problem = e.code.clone().or(Some("gitFailed".into()));
         plan.problem_detail = Some(e.message);
@@ -799,6 +815,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         // The folder is gone already: forget it in git and here.
         prune()?;
         rt.db()?.set_worktree_removed(&w.id, now())?;
+        crate::worktree_setup::forget_worktree(&rt.store, &w.id);
         return Ok(RemovalDone { links_removed: 0 });
     }
     // The checks run again at the click: what the dialog showed may be stale.
@@ -834,6 +851,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         let _ = std::fs::remove_dir(parent);
     }
     rt.db()?.set_worktree_removed(&w.id, now())?;
+    crate::worktree_setup::forget_worktree(&rt.store, &w.id);
     tracing::info!(worktree = %w.id, links = removed.len(), "worktree removed");
     Ok(RemovalDone { links_removed: u32::try_from(removed.len()).unwrap_or(u32::MAX) })
 }

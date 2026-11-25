@@ -9,6 +9,9 @@ use monolith_adapter_claude::structured::{SentMessage, UserAction};
 #[serde(rename_all = "camelCase")]
 pub struct SessionStarted {
     pub session_id: SessionId,
+    /// The chat is the first one in a worktree whose setup is due (the project has a command and it
+    /// never ran there): the window opens it in a terminal tab (`shell_open_setup`).
+    pub setup: Option<WorktreeId>,
 }
 
 /// One attachment as the UI sends it.
@@ -155,6 +158,7 @@ pub async fn session_start(
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
+    let in_worktree = worktree_id.clone();
     let (profile, project, worktree, session, trusted) = {
         let rt = Arc::clone(&rt);
         let (profile_id, project_id) = (profile_id.clone(), project_id.clone());
@@ -232,7 +236,8 @@ pub async fn session_start(
         return Err(launch_refusal(&rt, &profile_id, CommandError::from_core(e)));
     }
     save_options(&rt, &id, &options);
-    Ok(SessionStarted { session_id: id })
+    let setup = crate::worktree_setup::setup_due(&rt.store, &project_id, in_worktree.as_ref());
+    Ok(SessionStarted { session_id: id, setup })
 }
 
 /// The open chat of `session_id`, or the stored one opened again (after an app restart):
