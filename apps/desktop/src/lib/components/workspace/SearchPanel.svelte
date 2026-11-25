@@ -282,8 +282,8 @@
   });
 
   const box =
-    'h-6 w-full min-w-0 rounded-[5px] border border-border bg-input px-2 text-[12.5px] text-foreground outline-none placeholder:text-faint focus:border-ring';
-  const toggleClass = 'size-5 rounded-[4px] [&_svg]:size-3.5';
+    'h-6 w-full min-w-0 rounded-xs border border-line-strong surface-card px-2 text-label text-fg outline-none placeholder:text-faint focus:border-fg';
+  const toggleClass = 'size-5 rounded-xs [&_svg]:size-3.5';
 </script>
 
 <svelte:window onkeydown={onwindowkey} />
@@ -292,16 +292,11 @@
   {#if line.cutBefore}<span class="text-faint">…</span>{/if}
   {#each lineParts(line.preview, line.previewStart, line.matches, preview) as part, i (i)}
     {#if part.kind === 'match'}
-      <span
-        class={cn(
-          'rounded-[2px] bg-[var(--editor-find)] text-foreground',
-          preview && 'bg-[color-mix(in_srgb,var(--state-error)_18%,transparent)] line-through',
-        )}
-      >
+      <span class={cn('rounded-xs bg-find text-fg', preview && 'bg-diff-del-strong line-through')}>
         {part.text}
       </span>
     {:else if part.kind === 'insert'}
-      <span class="rounded-[2px] bg-[color-mix(in_srgb,var(--state-done)_24%,transparent)] text-foreground">
+      <span class="rounded-xs bg-diff-add-strong text-fg">
         {part.text}
       </span>
     {:else}{part.text}{/if}
@@ -316,7 +311,7 @@
       <button
         type="button"
         class={cn(
-          'flex h-[22px] w-full items-center gap-1 rounded-md pr-12 pl-1 text-left text-[12.5px] text-body hover:bg-hover focus-visible:bg-hover focus-visible:outline-none',
+          'flex h-[22px] w-full items-center gap-1 rounded-sm pr-12 pl-1 text-left text-label text-nav focus-inset hover:bg-hover',
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key || (!focused && row === rows[0]) ? 0 : -1}
@@ -332,14 +327,14 @@
           <ChevronDown class="size-3.5 shrink-0 text-faint" />
         {/if}
         <FileText class="size-3.5 shrink-0 text-faint" />
-        <span class={cn('shrink-0 truncate text-foreground', why && 'opacity-70')}>{parts.name}</span>
+        <span class={cn('shrink-0 truncate', why ? 'text-muted' : 'text-fg')}>{parts.name}</span>
         {#if parts.dir}
-          <span class="min-w-0 truncate text-[11.5px] text-faint [direction:rtl]">
+          <span class="min-w-0 truncate text-caption text-faint [direction:rtl]">
             <bdi>{parts.dir.replace(/\/$/u, '')}</bdi>
           </span>
         {/if}
         <span
-          class="ml-auto shrink-0 rounded-full bg-hover px-1.5 text-[10.5px] leading-4 text-muted-foreground group-hover:invisible"
+          class="ml-auto shrink-0 rounded-full bg-hover px-1.5 text-caption leading-4 text-muted group-hover:invisible"
         >
           {row.lines.reduce((n, l) => n + l.matches.length, 0)}
         </span>
@@ -371,7 +366,7 @@
       <button
         type="button"
         class={cn(
-          'flex h-[22px] w-full items-center gap-1.5 rounded-md pr-11 pl-[34px] text-left text-[12.5px] whitespace-pre text-body hover:bg-hover focus-visible:bg-hover focus-visible:outline-none',
+          'flex h-[22px] w-full items-center gap-1.5 rounded-sm pr-11 pl-[34px] text-left text-label whitespace-pre text-nav focus-inset hover:bg-hover',
           focused === row.key && 'bg-hover',
         )}
         tabindex={focused === row.key ? 0 : -1}
@@ -382,7 +377,7 @@
         ondblclick={() => openLine(row.file, row.line, true)}
       >
         <span class="min-w-0 flex-1 truncate">{@render partsOf(row.line)}</span>
-        <span class="shrink-0 text-[10.5px] text-faint tabular-nums group-hover:invisible">
+        <span class="shrink-0 text-caption text-faint tabular-nums group-hover:invisible">
           {row.line.line}
         </span>
       </button>
@@ -412,7 +407,7 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col" data-search-view>
-  <div class="flex h-8 shrink-0 items-center gap-1 pr-1.5 pl-3 text-[12px]">
+  <div class="flex h-8 shrink-0 items-center gap-1 pr-1.5 pl-3 text-caption">
     {#if root && roots && roots.length > 1}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -420,7 +415,7 @@
             <button
               type="button"
               {...props}
-              class="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground"
+              class="flex min-w-0 items-center gap-1 text-muted hover:text-fg"
               aria-label={t('search.folder')}
             >
               <span class="truncate">{root.path}</span>
@@ -437,7 +432,7 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     {:else if root}
-      <span class="min-w-0 truncate text-muted-foreground" title={root.path}>{root.path}</span>
+      <span class="min-w-0 truncate text-muted" title={root.path}>{root.path}</span>
     {/if}
     <span class="ml-auto flex shrink-0 items-center">
       <IconButton label={t('search.refresh')} size="icon-xs" disabled={!root || !s.query} onclick={runNow}>
@@ -469,7 +464,7 @@
   <RefusedFolder reason={refusals.of(projectId)} />
   {#if roots && !root}
     {#if !refusals.of(projectId)}
-      <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('search.noFolder')}</p>
+      <p class="px-3 py-2 text-label text-muted">{t('search.noFolder')}</p>
     {/if}
   {:else}
     <div class="flex shrink-0 items-start gap-0.5 pr-2 pl-1">
@@ -487,7 +482,7 @@
           <input
             bind:this={input}
             bind:value={s.query}
-            class={cn(box, 'pr-[68px]', s.error === 'invalidPattern' && 'border-[var(--state-error)]')}
+            class={cn(box, 'pr-[68px]', s.error === 'invalidPattern' && 'border-error')}
             placeholder={t('search.placeholder')}
             aria-label={t('search.placeholder')}
             aria-invalid={s.error === 'invalidPattern'}
@@ -593,7 +588,7 @@
         {/if}
       </div>
     </div>
-    <div class="flex h-6 shrink-0 items-center gap-1 pr-1.5 pl-[26px] text-[11.5px] text-muted-foreground">
+    <div class="flex h-6 shrink-0 items-center gap-1 pr-1.5 pl-[26px] text-caption text-muted">
       <span class="min-w-0 flex-1 truncate" role="status" data-search-status>{status ?? ''}</span>
       <IconButton
         label={t('search.toggleDetails')}
@@ -606,7 +601,7 @@
       </IconButton>
     </div>
     {#if s.summary?.limitHit || (s.summary?.skippedLarge ?? 0) > 0}
-      <p class="shrink-0 px-[26px] pb-1 text-[11.5px] text-faint">
+      <p class="shrink-0 px-[26px] pb-1 text-caption text-faint">
         {#if s.summary?.limitHit}{t('search.limit', { count: (20000).toLocaleString() })}{/if}
         {#if (s.summary?.skippedLarge ?? 0) > 0}{t('search.skipped', {
             files: fileCount(s.summary?.skippedLarge ?? 0),

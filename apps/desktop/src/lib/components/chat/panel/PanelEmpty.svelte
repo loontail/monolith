@@ -6,8 +6,8 @@
 </script>
 
 <div class="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-  <span class="grid size-10 place-items-center rounded-full border border-border bg-hover">
-    <Icon class="size-[18px] text-muted-foreground" />
+  <span class="grid size-10 place-items-center rounded-full border border-line bg-hover">
+    <Icon class="size-[18px] text-muted" />
   </span>
-  <p class="max-w-60 text-[13px] leading-5 text-muted-foreground">{text}</p>
+  <p class="max-w-60 text-base leading-5 text-muted">{text}</p>
 </div>

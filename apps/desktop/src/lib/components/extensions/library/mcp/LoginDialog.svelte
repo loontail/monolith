@@ -71,12 +71,12 @@
     {#if flow}
       {#if !consoleSource}
         <div class="flex flex-col gap-1">
-          <p class="text-[12px] text-muted-foreground">
+          <p class="text-caption text-muted">
             {t('library.review.runs')},
             {inProject ? t('library.review.project', { path }) : t('library.review.account')}:
           </p>
           <pre
-            class="rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+            class="rounded-md border border-line surface-card px-3 py-2 font-mono text-caption leading-5 wrap-anywhere whitespace-pre-wrap text-fg select-text"
             data-command-line>claude mcp login {server}</pre>
         </div>
       {/if}
@@ -94,16 +94,16 @@
           </div>
         {/if}
         {#if flow.phase !== 'confirm' && flow.phase !== 'ownSetup'}
-          <p class="mt-2 flex items-start gap-2 text-[13px] leading-5" role="status">
+          <p class="mt-2 flex items-start gap-2 text-base leading-5" role="status">
             {#if flow.phase === 'starting'}
-              <LoaderCircle class="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" />
-              <span class="text-muted-foreground">{t('extensions.signIn.starting')}</span>
+              <LoaderCircle class="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
+              <span class="text-muted">{t('extensions.signIn.starting')}</span>
             {:else if flow.phase === 'browser' && !consoleSource}
-              <Globe class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <span class="text-body">{t('extensions.signIn.browser')}</span>
+              <Globe class="mt-0.5 size-4 shrink-0 text-muted" />
+              <span class="text-nav">{t('extensions.signIn.browser')}</span>
             {:else if flow.phase === 'ended' || flow.phase === 'done'}
-              <CircleCheck class="mt-0.5 size-4 shrink-0 text-state-done" />
-              <span class="text-body">
+              <CircleCheck class="mt-0.5 size-4 shrink-0 text-ok" />
+              <span class="text-nav">
                 {t('mcp.login.done')}
                 {#if flow.result?.reconnected}
                   {flow.result.reconnected === 1
@@ -112,8 +112,8 @@
                 {/if}
               </span>
             {:else if flow.phase === 'failed'}
-              <CircleAlert class="mt-0.5 size-4 shrink-0 text-state-error" />
-              <span class="text-state-error">
+              <CircleAlert class="mt-0.5 size-4 shrink-0 text-error" />
+              <span class="text-error">
                 {#if flow.error}
                   {@const key = errorKey(flow.error.code)}
                   {key ? t(key) : t('extensions.signIn.refused', { message: flow.error.message })}
@@ -126,7 +126,7 @@
             {/if}
           </p>
           {#if !flow.console && (flow.phase === 'browser' || flow.phase === 'failed') && !flow.error}
-            <p class="mt-1 text-[11.5px] leading-4 text-faint">{t('extensions.signIn.consoleHint')}</p>
+            <p class="mt-1 text-caption leading-4 text-faint">{t('extensions.signIn.consoleHint')}</p>
           {/if}
         {/if}
       </div>

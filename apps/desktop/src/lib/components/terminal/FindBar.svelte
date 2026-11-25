@@ -1,6 +1,7 @@
 <script lang="ts">
   // Find in the active terminal's scrollback (the search addon): Enter finds the next
-  // match, Shift+Enter the previous one, Escape closes. Nothing reaches the shell.
+  // match, Shift+Enter the previous one, Escape closes. Nothing reaches the shell. With another
+  // terminal under it the bar keeps its words and looks for them on the next Enter.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import X from '@lucide/svelte/icons/x';
@@ -8,9 +9,12 @@
   import IconButton from '../IconButton.svelte';
 
   let {
+    target,
     find,
     onclose,
   }: {
+    /** The terminal it looks in. */
+    target: string;
     /** Finds the query; false when there is no match. */
     find: (query: string, backwards: boolean) => boolean;
     onclose: () => void;
@@ -24,9 +28,13 @@
   $effect(() => {
     input?.focus();
   });
+  $effect(() => {
+    void target;
+    missing = false;
+  });
 
   function go(backwards: boolean): void {
-    missing = query !== '' && !find(query, backwards);
+    missing = !find(query, backwards) && query !== '';
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -42,7 +50,7 @@
 </script>
 
 <div
-  class="absolute top-2 right-3 z-10 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 pl-2 shadow-lg"
+  class="absolute top-2 right-3 z-sticky flex items-center gap-1 rounded-md border border-line-strong surface-card p-1 pl-2 focus-within:border-fg"
 >
   <input
     bind:this={input}
@@ -51,10 +59,10 @@
     {onkeydown}
     aria-label={t('terminal.findPlaceholder')}
     placeholder={t('terminal.findPlaceholder')}
-    class="h-6 w-48 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-faint"
+    class="h-6 w-48 bg-transparent text-label text-fg outline-none placeholder:text-faint"
   />
   {#if missing}
-    <span class="px-1 text-[11.5px] text-muted-foreground">{t('terminal.findNone')}</span>
+    <span class="px-1 text-caption text-muted">{t('terminal.findNone')}</span>
   {/if}
   <IconButton label={t('terminal.findPrevious')} size="icon-xs" onclick={() => go(true)}>
     <ArrowUp />

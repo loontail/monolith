@@ -15,7 +15,7 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-office-viewer>
-  <div class={['flex min-h-9 shrink-0 items-center gap-3 border-b border-border px-4 py-1', pdf && 'hidden']}>
+  <div class={['flex min-h-9 shrink-0 items-center gap-3 border-b border-line px-4 py-1', pdf && 'hidden']}>
     <OfficePages {props} onpages={(p) => (pdf = p)} />
   </div>
   <div class="min-h-0 flex-1">

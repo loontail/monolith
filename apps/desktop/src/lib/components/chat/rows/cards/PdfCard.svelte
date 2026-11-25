@@ -41,18 +41,20 @@
   });
 </script>
 
-<div class="flex flex-col gap-2 rounded-lg border border-border bg-code px-3.5 py-2.5" data-pdf-card>
-  <div class="flex min-w-0 items-center gap-2 text-[12.5px]">
+<div class="flex flex-col gap-2 rounded-md border border-line surface-card px-3.5 py-2.5" data-pdf-card>
+  <div class="flex min-w-0 items-center gap-2 text-label">
     <FileText class="size-4 shrink-0 text-faint" />
-    <span class="min-w-0 truncate font-mono text-body"><PathLink {path} text={shownPath} /></span>
-    <span class="shrink-0 text-[11.5px] text-faint tabular-nums">
+    <span class="min-w-0 truncate font-mono text-nav">
+      <PathLink {path} text={shownPath} class="focus-inset" />
+    </span>
+    <span class="shrink-0 text-caption text-faint tabular-nums">
       {['PDF', facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(' · ')}
     </span>
     <span class="flex-1"></span>
     {#if paths}
       <button
         type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
         onclick={() => void view()}
         data-pdf-card-open
       >
@@ -60,14 +62,14 @@
       </button>
       <button
         type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
         onclick={() => void external('default')}
       >
         {t('paths.menu.defaultApp')}
       </button>
       <button
         type="button"
-        class="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="shrink-0 rounded-xs px-1.5 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
         onclick={() => void external('explorer')}
       >
         {t('paths.menu.explorer')}

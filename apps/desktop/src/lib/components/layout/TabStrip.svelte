@@ -18,7 +18,7 @@
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { safeColor } from '$lib/chats';
+  import { identityColor } from '$lib/identity';
   import { i18n } from '$lib/i18n/index.svelte';
   import { closable, type TabKind, type TabRef } from '$lib/layout/tabs';
   import { accounts, app, browser, layout, sessions, ui } from '$lib/stores';
@@ -171,7 +171,7 @@
   {#each set.tabs as tab, i (tab.id)}
     {@const active = tab.id === set.active}
     {#if i > 0 && tab.kind !== 'chat' && set.tabs[i - 1]?.kind === 'chat'}
-      <span class="mx-1 h-3.5 w-px shrink-0 bg-border-strong" aria-hidden="true"></span>
+      <span class="mx-1 h-3.5 w-px shrink-0 bg-line-strong" aria-hidden="true"></span>
     {/if}
     {#if tab.kind === 'chat'}
       {@const chatId = layout.chatOf(tab)}
@@ -200,8 +200,8 @@
             ? `${title} · ${profile?.label ?? t('browser.identity.clean')}`
             : title}
         class={cn(
-          'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-[5px] pr-1 pl-2 text-[12px] whitespace-nowrap text-muted-foreground outline-none hover:bg-hover hover:text-body focus-visible:ring-1 focus-visible:ring-ring',
-          active && 'bg-white/[0.065] text-foreground hover:bg-white/[0.065] hover:text-foreground',
+          'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted focus-inset hover:bg-hover hover:text-nav',
+          active && 'bg-selected text-fg hover:bg-selected hover:text-fg',
         )}
         data-center-tab={tab.kind}
         data-tab-id={tab.id}
@@ -233,25 +233,23 @@
       >
         {#if by}
           <span class="shrink-0" title={t('editor.editedBy', { chat: by.title })} data-tab-edited>
-            <Bot class="size-3 text-muted-foreground" />
+            <Bot class="size-3 text-muted" />
           </span>
         {:else if page}
           <!-- The site's icon, the account's colour, and a dot while the page asks something. -->
           <span class="relative size-3 shrink-0" data-tab-browser={page.tab === null ? 'idle' : 'open'}>
             {#if page.icon}
-              <img src={page.icon} alt="" class="size-3 rounded-[2px]" draggable="false" />
+              <img src={page.icon} alt="" class="size-3 rounded-xs" draggable="false" />
             {:else}
               <Icon class="size-3 text-faint" />
             {/if}
             {#if browser.asked(page).length > 0}
-              <span
-                class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-state-attention"
-                data-tab-asks
+              <span class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full dot-attention" data-tab-asks
               ></span>
             {:else if profile}
               <span
-                class="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-background"
-                style:background={safeColor(profile.color, '#525252')}
+                class="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-ground"
+                style:background={identityColor(profile.color)}
                 data-tab-identity={profile.id}
               ></span>
             {/if}
@@ -259,12 +257,21 @@
         {:else}
           <Icon class="size-3 shrink-0 text-faint" />
         {/if}
-        <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{title}</span>
+        <span
+          class={cn(
+            'min-w-0 truncate',
+            tab.preview && 'pr-0.5 italic',
+            tab.kind === 'gitRepo' && 'shrink-[8]',
+          )}
+        >
+          {title}
+        </span>
         {#if tab.kind === 'diff'}
-          <span class="shrink-0 text-[11px] text-faint">{t('layout.kind.diff').toLowerCase()}</span>
+          <span class="shrink-0 text-caption text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {:else if tab.kind === 'gitRepo' && tab.target}
-          <!-- W4-04: "Git" with the repository's folder name as the faint hint. -->
-          <span class="max-w-[120px] shrink-0 truncate text-[11px] text-faint">
+          <!-- W4-04: "Git" with the repository's folder name as the faint hint; in a narrow tab the
+               mark says Git and the name stays. -->
+          <span class="max-w-[120px] min-w-0 truncate text-caption text-faint">
             {tab.target.base.split(/[\\/]/u).pop()}
           </span>
         {/if}
@@ -274,7 +281,7 @@
             ? `${t('layout.tab.closeNamed', { name: title })} (${t('layout.tab.unsaved')})`
             : t('layout.tab.closeNamed', { name: title })}
           class={cn(
-            'group/close relative grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
+            'group/close relative grid size-4 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg focus-visible:opacity-100',
             !active && !dirty && 'opacity-0 group-hover/tab:opacity-100',
           )}
           data-tab-dirty={dirty || undefined}
@@ -285,8 +292,7 @@
           }}
         >
           {#if dirty}
-            <span class="size-1.5 rounded-full bg-foreground/80 group-hover/tab:hidden" aria-hidden="true"
-            ></span>
+            <span class="size-1.5 rounded-full bg-fg/80 group-hover/tab:hidden" aria-hidden="true"></span>
             <X class="hidden size-3 group-hover/tab:block" />
           {:else}
             <X class="size-3" />
@@ -304,7 +310,7 @@
         <button
           type="button"
           {...props}
-          class="ml-0.5 flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="ml-0.5 flex h-6 shrink-0 items-center gap-0.5 rounded-sm px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
           aria-label={t('layout.tab.more', { count: hidden.length })}
           data-tab-overflow
         >

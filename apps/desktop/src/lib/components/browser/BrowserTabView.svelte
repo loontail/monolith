@@ -56,7 +56,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-browser-view={tab.id}>
+<div class="flex h-full min-h-0 flex-col surface-ground" data-browser-view={tab.id}>
   {#if page}
     <BrowserBar {page} />
     <BrowserStrips {page} />
@@ -73,7 +73,7 @@
         data-browser-frozen
       />
     {:else if browserPane.covered}
-      <p class="grid h-full place-items-center p-8 text-center text-[12.5px] text-faint" role="status">
+      <p class="grid h-full place-items-center p-8 text-center text-label text-faint" role="status">
         {t('browser.state.covered')}
       </p>
     {/if}

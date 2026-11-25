@@ -34,19 +34,19 @@
   <AlertDialog.Content class="grid-cols-[minmax(0,1fr)] gap-0 p-0 sm:max-w-[520px]" data-git-hooks>
     {#if prompt}
       <div class="px-5 pt-5 pb-3">
-        <AlertDialog.Title class="text-[14px]">
+        <AlertDialog.Title>
           {t('git.hooks.title', { action: t(action[prompt.write] ?? 'git.hooks.action.commit') })}
         </AlertDialog.Title>
-        <AlertDialog.Description class="mt-1.5 text-[12.5px]">
+        <AlertDialog.Description class="mt-1.5 text-label">
           {t('git.hooks.body', { repo: prompt.repo.name })}
         </AlertDialog.Description>
       </div>
-      <ul class="mx-5 flex flex-col gap-1 rounded-lg border border-border bg-background/60 px-3 py-2">
+      <ul class="mx-5 flex flex-col gap-1 rounded-md border border-line bg-ground/60 px-3 py-2">
         {#each prompt.hooks as hook (hook.name)}
-          <li class="flex min-w-0 items-center gap-2 text-[12px]" data-git-hook={hook.name}>
-            <FileCode class="size-3.5 shrink-0 text-muted-foreground" />
-            <span class="shrink-0 font-mono text-foreground">{hook.name}</span>
-            <span class="min-w-0 truncate font-mono text-[11.5px] text-faint select-text" title={hook.path}>
+          <li class="flex min-w-0 items-center gap-2 text-caption" data-git-hook={hook.name}>
+            <FileCode class="size-3.5 shrink-0 text-muted" />
+            <span class="shrink-0 font-mono text-fg">{hook.name}</span>
+            <span class="min-w-0 truncate font-mono text-caption text-faint select-text" title={hook.path}>
               {hook.path}
             </span>
           </li>
@@ -54,7 +54,7 @@
       </ul>
       {#if !prompt.trusted}
         <p
-          class="mx-5 mt-3 flex items-start gap-2 text-[12.5px] text-state-attention"
+          class="mx-5 mt-3 flex items-start gap-2 text-label text-attention"
           role="note"
           data-git-hooks-untrusted
         >

@@ -44,34 +44,34 @@
 <div data-tool-group={group}>
   <button
     type="button"
-    class="group/tool -mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover"
+    class="group/tool -mx-2 flex h-8 w-[calc(100%+16px)] items-center gap-2.5 rounded-md px-2 text-left text-base transition-colors hover:bg-hover"
     aria-expanded={open}
     onclick={() => (open = !open)}
   >
     <ToolIcon kind={edits ? 'edits' : 'group'} phase={running ? 'running' : 'done'} />
-    <span class={cn('shrink-0 text-muted-foreground', running && 'shimmer')}>{verb}</span>
-    <span class="min-w-0 truncate text-body">{parts.join(', ')}</span>
+    <span class={cn('shrink-0 text-muted', running && 'shimmer')}>{verb}</span>
+    <span class="min-w-0 truncate text-nav">{parts.join(', ')}</span>
     {#if edits && (edits.added > 0 || edits.removed > 0)}
-      <span class="shrink-0 font-mono text-[11.5px] tabular-nums" data-edit-counts>
-        <span class="text-state-done">+{edits.added}</span>
-        {#if edits.removed > 0}<span class="ml-0.5 text-state-error">−{edits.removed}</span>{/if}
+      <span class="shrink-0 font-mono text-caption tabular-nums" data-edit-counts>
+        <span class="text-ok">+{edits.added}</span>
+        {#if edits.removed > 0}<span class="ml-0.5 text-error">−{edits.removed}</span>{/if}
       </span>
     {/if}
     {#if failed > 0}
-      <span class="shrink-0 text-[11.5px] text-state-error">
+      <span class="shrink-0 text-caption text-error">
         {t('tool.group.failed', { count: failed })}
       </span>
     {/if}
     <ChevronRight
       class={cn(
-        'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] duration-150 group-hover/tool:opacity-100',
+        'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] group-hover/tool:opacity-100',
         open && 'rotate-90 opacity-100',
       )}
     />
     <span class="flex-1"></span>
   </button>
   {#if open}
-    <div class="mt-0.5 ml-[7px] border-l border-border pl-[17px]">
+    <div class="mt-0.5 ml-[7px] border-l border-line pl-[17px]">
       {#each tools as tool (tool.key)}
         <ToolRow {tool} {cwd} />
       {/each}

@@ -39,7 +39,7 @@
     <ShieldCheck class="mt-0.5" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span>{t('bypass.row.turnOff')}</span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">{t('bypass.row.turnOffHint')}</span>
+      <span class="text-caption leading-4 text-muted">{t('bypass.row.turnOffHint')}</span>
     </span>
   </DropdownMenu.Item>
 {/snippet}
@@ -49,7 +49,7 @@
     <ShieldOff class="mt-0.5" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span>{t('bypass.row')}</span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">{t(BLOCK_TEXT[row.reason])}</span>
+      <span class="text-caption leading-4 text-muted">{t(BLOCK_TEXT[row.reason])}</span>
     </span>
   </DropdownMenu.Item>
   {#if row.canTurnOff}{@render turnOff()}{/if}
@@ -64,26 +64,26 @@
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="flex items-center justify-between gap-2">
         <span>{t('bypass.row')}</span>
-        <span class="text-[11.5px] text-muted-foreground">{t('bypass.row.setup')}</span>
+        <span class="text-caption text-muted">{t('bypass.row.setup')}</span>
       </span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">{t('bypass.row.setupHint')}</span>
+      <span class="text-caption leading-4 text-muted">{t('bypass.row.setupHint')}</span>
     </span>
   </DropdownMenu.Item>
 {:else}
   <DropdownMenu.Item
-    class={cn(item, active && 'ring-1 ring-state-error/50 ring-inset')}
+    class={cn(item, active && 'ring-1 ring-error/50 ring-inset')}
     data-mode="bypassPermissions"
     data-bypass="on"
     onSelect={() => onPick?.()}
   >
-    <ShieldOff class="mt-0.5 text-state-error" />
+    <ShieldOff class="mt-0.5 text-error" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span>{t('bypass.row')}</span>
-      <span class="text-[11.5px] leading-4 text-muted-foreground">
+      <span class="text-caption leading-4 text-muted">
         {active && pending ? t('bypass.row.pending') : t('bypass.row.on')}
       </span>
     </span>
-    {#if active}<Check class="mt-0.5 text-foreground" />{/if}
+    {#if active}<Check class="mt-0.5 text-fg" />{/if}
   </DropdownMenu.Item>
   {@render turnOff()}
 {/if}

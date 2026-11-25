@@ -24,21 +24,21 @@
     {#if prompt}
       <div class="flex items-start gap-3.5">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-border-strong bg-hover text-state-error"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-line-strong bg-hover text-error"
         >
           <Trash2 class="size-[18px]" />
         </span>
         <div class="min-w-0 flex-1">
           <AlertDialog.Title class="break-words">{t('lifecycle.delete.title', { title })}</AlertDialog.Title>
           <AlertDialog.Description class="mt-2">{t('lifecycle.delete.body')}</AlertDialog.Description>
-          <p class="mt-2 text-[13px] leading-5 text-muted-foreground">{t('lifecycle.delete.transcript')}</p>
+          <p class="mt-2 text-base leading-5 text-muted">{t('lifecycle.delete.transcript')}</p>
           {#if prompt.running}
-            <p class="mt-2 text-[13px] leading-5 text-state-attention" role="status">
+            <p class="mt-2 text-base leading-5 text-attention" role="status">
               {t('lifecycle.delete.running')}
             </p>
           {/if}
           {#if prompt.error}
-            <p class="mt-2 text-[13px] leading-5 text-state-error select-text" role="alert">
+            <p class="mt-2 text-base leading-5 text-error select-text" role="alert">
               {t('lifecycle.failed', { message: prompt.error.message })}
             </p>
           {/if}

@@ -33,28 +33,23 @@
 
 <section class="flex h-full flex-col items-center overflow-y-auto px-6" aria-labelledby="home-title">
   <div class="flex w-full max-w-[720px] flex-1 flex-col justify-center pt-10 pb-[14vh]">
-    <h1
-      id="home-title"
-      class="mb-7 text-center text-[28px] leading-9 font-semibold tracking-[-0.01em] text-foreground"
-    >
+    <h1 id="home-title" class="mb-7 text-center text-hero text-fg">
       {t('home.title')}
     </h1>
 
     {#if step}
       <div
-        class="mb-3 flex items-center gap-3.5 rounded-xl border border-border bg-card py-3 pr-3 pl-3.5"
+        class="mb-3 flex items-center gap-3.5 rounded-md border border-line surface-card py-3 pr-3 pl-3.5"
         role="status"
       >
-        <span
-          class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-hover text-foreground"
-        >
+        <span class="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-hover text-fg">
           {#if step === 'account'}<UserPlus class="size-4" />{:else}<FolderPlus class="size-4" />{/if}
         </span>
         <div class="min-w-0 flex-1">
-          <p class="text-[13.5px] leading-5 font-medium text-foreground">
+          <p class="text-base leading-5 font-medium text-fg">
             {step === 'account' ? t('home.step.account.title') : t('home.step.project.title')}
           </p>
-          <p class="text-[12.5px] leading-5 text-muted-foreground">
+          <p class="text-label leading-5 text-muted">
             {step === 'account' ? t('home.step.account.body') : t('home.step.project.body')}
           </p>
         </div>

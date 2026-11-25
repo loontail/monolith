@@ -47,11 +47,11 @@
     title={alt}
     draggable="false"
     data-attachment={image?.hash ?? 'local'}
-    class={cn('block bg-code object-cover', klass)}
+    class={cn('block surface-card object-cover', klass)}
   />
 {:else}
   <span
-    class={cn('flex items-center justify-center gap-1.5 bg-code text-[11.5px] text-faint', klass)}
+    class={cn('flex items-center justify-center gap-1.5 surface-card text-caption text-faint', klass)}
     style:aspect-ratio={ratio}
     title={missing ? t('attachment.missingHint') : alt}
     data-attachment={image?.hash ?? 'none'}

@@ -552,6 +552,43 @@ describe('highlighting', () => {
     expect(highlight('nonsense', 'x')).toBeNull();
     expect(highlight(null, 'x')).toBeNull();
   });
+
+  it('colours keywords, primitive types, strings, numbers and comments, and nothing else', async () => {
+    const { highlight } = await import('./highlight');
+    const of = (lang: string, code: string) =>
+      Object.fromEntries((highlight(lang, code) ?? []).filter((r) => r.token).map((r) => [r.text, r.token]));
+    // As drawn in the reference: names of functions and types stay plain.
+    expect(of('rust', 'impl Session { pub fn resize(&self, cols: u16) -> Replay { 12 } }')).toEqual({
+      impl: 'keyword',
+      pub: 'keyword',
+      fn: 'keyword',
+      self: 'keyword',
+      u16: 'keyword',
+      '12': 'number',
+    });
+    const ts = of(
+      'ts',
+      'class Foo extends Bar { x: string = `a${b.c}d`; m(): void { return this.x; } } // hi',
+    );
+    expect(ts).toMatchObject({ class: 'keyword', string: 'keyword', void: 'keyword', this: 'keyword' });
+    expect(ts).toMatchObject({ '`a': 'string', 'd`': 'string', '// hi': 'comment' });
+    for (const plain of ['Foo', 'Bar', 'm', '${b.c}']) expect(ts).not.toHaveProperty([plain]);
+    expect(of('csharp', 'int x = 1; string s = "a";')).toMatchObject({ int: 'keyword', string: 'keyword' });
+    // Python's `int` is a built-in name there, not a keyword.
+    expect(of('python', 'def f(x: int): return len(x)')).toEqual({ def: 'keyword', return: 'keyword' });
+    // A tag's name is coloured, its attributes and brackets are not.
+    expect(of('html', '<div class="x">y</div>')).toEqual({ div: 'keyword', '"x"': 'string' });
+    expect(of('json', '{"a": [true, null, 1]}')).toEqual({ true: 'number', null: 'number', '1': 'number' });
+    expect(of('diff', '+a\n-b')).toEqual({ '+a': 'addition', '-b': 'deletion' });
+    expect(of('markdown', '# Title')).toEqual({ '# Title': 'heading' });
+  });
+
+  it('reads a scope that lowlight writes as two classes (title.class, variable.language)', async () => {
+    const { highlight } = await import('./highlight');
+    const runs = highlight('typescript', 'class Foo { m() { return this; } }') ?? [];
+    expect(runs.find((r) => r.text === 'this')?.token).toBe('keyword');
+    expect(runs.find((r) => r.text.includes('Foo'))?.token).toBeNull();
+  });
 });
 
 describe('todo rows', () => {

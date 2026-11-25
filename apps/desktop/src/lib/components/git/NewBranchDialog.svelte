@@ -59,17 +59,17 @@
   <AlertDialog.Content class="grid-cols-[minmax(0,1fr)] gap-0 p-0 sm:max-w-[420px]" data-git-new-branch>
     {#if start}
       <div class="flex items-start gap-3 px-5 pt-5 pb-3">
-        <GitBranchPlus class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <GitBranchPlus class="mt-0.5 size-4 shrink-0 text-muted" />
         <div class="min-w-0">
-          <AlertDialog.Title class="text-[14px]">{t('git.branch.title')}</AlertDialog.Title>
-          <AlertDialog.Description class="mt-1 truncate text-[12px]">
+          <AlertDialog.Title>{t('git.branch.title')}</AlertDialog.Title>
+          <AlertDialog.Description class="mt-1 truncate text-caption">
             {t('git.branch.at', { at: start.label })}
           </AlertDialog.Description>
         </div>
       </div>
       <div class="flex flex-col gap-2 px-5">
         <input
-          class="h-8 rounded-md border border-border bg-input px-2 font-mono text-[12.5px] text-foreground placeholder:text-faint focus:border-border-strong focus:outline-none"
+          class="h-8 rounded-sm border border-line-strong surface-card px-2 font-mono text-code text-fg outline-none placeholder:text-faint focus:border-fg"
           placeholder={t('git.branch.placeholder')}
           aria-label={t('git.branch.name')}
           bind:value={name}
@@ -80,12 +80,12 @@
             }
           }}
         />
-        <label class="flex cursor-pointer items-center gap-2 text-[12.5px] text-body">
-          <input type="checkbox" class="size-3.5 accent-foreground" bind:checked={andSwitch} />
+        <label class="flex items-center gap-2 text-label text-nav">
+          <input type="checkbox" class="size-3.5 accent-primary" bind:checked={andSwitch} />
           {t('git.branch.switch')}
         </label>
         {#if git.failures[repo.id]}
-          <p class="text-[12px] text-state-error select-text" role="alert">
+          <p class="text-caption text-error select-text" role="alert">
             {git.failures[repo.id]?.error.message}
           </p>
         {/if}

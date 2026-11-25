@@ -13,7 +13,7 @@
 
 {#if label}
   <span class="flex shrink-0" title={label} data-branch-glyph>
-    <GitFork class="size-3 text-muted-foreground" aria-hidden="true" />
+    <GitFork class="size-3 text-muted" aria-hidden="true" />
     <span class="sr-only">{label}</span>
   </span>
 {/if}

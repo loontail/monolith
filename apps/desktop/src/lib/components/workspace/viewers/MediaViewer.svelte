@@ -42,15 +42,15 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-media-viewer={viewer}>
-  <div class="grid min-h-0 flex-1 place-items-center overflow-auto bg-code p-6">
+  <div class="grid min-h-0 flex-1 place-items-center overflow-auto surface-card p-6">
     {#if !src || failed}
       <div class="flex flex-col items-center gap-3 text-center" role="status">
-        <p class="text-[13px] text-muted-foreground">
+        <p class="text-base text-muted">
           {unsure ? t('preview.media.unsupported') : t('preview.media.failed')}
         </p>
         <button
           type="button"
-          class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
           onclick={() => void openWith(root, target.path, 'default')}
         >
           {t('paths.menu.defaultApp')}
@@ -63,7 +63,7 @@
         {src}
         controls
         preload="metadata"
-        class="max-h-full max-w-full rounded-md bg-black"
+        class="max-h-full max-w-full rounded-sm bg-side"
         data-preview-video
         {onloadedmetadata}
         onerror={() => (failed = true)}
@@ -82,9 +82,9 @@
     {/if}
   </div>
   <footer
-    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+    class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
   >
-    {#if unsure && !failed}<span class="text-state-attention">{t('preview.media.maybe')}</span>{/if}
+    {#if unsure && !failed}<span class="text-attention">{t('preview.media.maybe')}</span>{/if}
     <span class="flex-1"></span>
     {#if facts}
       {#if facts.w > 0}<span>{facts.w} × {facts.h}</span><span>·</span>{/if}

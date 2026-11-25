@@ -22,17 +22,17 @@
   bind:indeterminate
   data-slot="dropdown-menu-checkbox-item"
   class={cn(
-    "relative flex min-h-8 cursor-default items-center gap-2.5 rounded-md py-1.5 pr-2 pl-8 text-[13px] text-body outline-hidden select-none data-highlighted:bg-hover data-highlighted:text-foreground data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "relative flex min-h-8 cursor-default items-center gap-2.5 rounded-sm py-1.5 pr-2 pl-8 text-base text-nav outline-hidden select-none data-highlighted:bg-hover data-highlighted:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     className,
   )}
   {...restProps}
 >
   {#snippet children({ checked })}
     <span
-      class="pointer-events-none absolute left-2 grid size-4 place-items-center rounded-[4px] border border-border-strong"
+      class="pointer-events-none absolute left-2 grid size-4 place-items-center rounded-xs border border-line-strong"
       aria-hidden="true"
     >
-      {#if checked}<Check class="size-3 text-foreground" strokeWidth={2.5} />{/if}
+      {#if checked}<Check class="size-3 text-fg" strokeWidth={2.5} />{/if}
     </span>
     {@render childrenProp?.()}
   {/snippet}

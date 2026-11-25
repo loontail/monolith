@@ -1,57 +1,52 @@
 // ANSI colours in the large-text and log viewer (W3-06b; ide §6, "Logs, huge text"): SGR
-// sequences become runs of text with a colour and weight; every other escape sequence (cursor
+// sequences become runs of text with a colour and weight (the theme gives the colour its value); every other escape sequence (cursor
 // moves, OSC titles and links, …) is dropped, never interpreted. Other control and
 // bidirectional characters show as tokens (BT-06). Output is plain data for spans.
 
 import { token } from '$lib/cards/visibleText';
+import {
+  ANSI,
+  blackOrWhite,
+  contrast,
+  dimmed,
+  parseHex,
+  readable,
+  TOKENS,
+  toHex,
+  type Rgb,
+} from '$lib/palette';
+import type { Theme } from '$lib/theme.svelte';
+
+/** A colour a program asked for: one of the 16 by number (the theme decides), or its own. */
+export type AnsiColor = number | Rgb;
 
 export interface AnsiRun {
   text: string;
-  /** A CSS colour, or null for the default. */
-  fg: string | null;
-  bg: string | null;
+  /** Null for the default. */
+  fg: AnsiColor | null;
+  bg: AnsiColor | null;
   bold: boolean;
   dim: boolean;
   italic: boolean;
   underline: boolean;
 }
 
-/** The 16 base colours (a dark-theme palette close to the terminal panel's). */
-export const PALETTE: readonly string[] = [
-  '#3b3b3b',
-  '#f14c4c',
-  '#23d18b',
-  '#f5f543',
-  '#3b8eea',
-  '#d670d6',
-  '#29b8db',
-  '#cccccc',
-  '#808080',
-  '#ff6b6b',
-  '#4ce0a6',
-  '#ffff80',
-  '#6cb0ff',
-  '#f08cf0',
-  '#5fd7ff',
-  '#ffffff',
-];
-
 /** The colour of xterm's 256-colour index `n`. */
-export function color256(n: number): string | null {
+export function color256(n: number): AnsiColor | null {
   if (!Number.isInteger(n) || n < 0 || n > 255) return null;
-  if (n < 16) return PALETTE[n] ?? null;
+  if (n < 16) return n;
   if (n < 232) {
     const i = n - 16;
     const level = (v: number) => (v === 0 ? 0 : 55 + v * 40);
-    return `rgb(${level(Math.floor(i / 36))}, ${level(Math.floor(i / 6) % 6)}, ${level(i % 6)})`;
+    return [level(Math.floor(i / 36)), level(Math.floor(i / 6) % 6), level(i % 6)];
   }
   const g = 8 + (n - 232) * 10;
-  return `rgb(${g}, ${g}, ${g})`;
+  return [g, g, g];
 }
 
 interface Style {
-  fg: string | null;
-  bg: string | null;
+  fg: AnsiColor | null;
+  bg: AnsiColor | null;
   bold: boolean;
   dim: boolean;
   italic: boolean;
@@ -79,23 +74,21 @@ function applySgr(style: Style, params: number[]): void {
     else if (p === 22) style.bold = style.dim = false;
     else if (p === 23) style.italic = false;
     else if (p === 24) style.underline = false;
-    else if (p >= 30 && p <= 37) style.fg = PALETTE[p - 30] ?? null;
-    else if (p >= 90 && p <= 97) style.fg = PALETTE[p - 90 + 8] ?? null;
-    else if (p >= 40 && p <= 47) style.bg = PALETTE[p - 40] ?? null;
-    else if (p >= 100 && p <= 107) style.bg = PALETTE[p - 100 + 8] ?? null;
+    else if (p >= 30 && p <= 37) style.fg = p - 30;
+    else if (p >= 90 && p <= 97) style.fg = p - 90 + 8;
+    else if (p >= 40 && p <= 47) style.bg = p - 40;
+    else if (p >= 100 && p <= 107) style.bg = p - 100 + 8;
     else if (p === 39) style.fg = null;
     else if (p === 49) style.bg = null;
     else if (p === 38 || p === 48) {
       const mode = params[i + 1];
-      let value: string | null = null;
+      let value: AnsiColor | null = null;
       if (mode === 5) {
         value = color256(params[i + 2] ?? -1);
         i += 2;
       } else if (mode === 2) {
-        const [r, g, b] = [params[i + 2], params[i + 3], params[i + 4]].map((v) =>
-          Math.min(255, Math.max(0, v ?? 0)),
-        );
-        value = `rgb(${r}, ${g}, ${b})`;
+        const part = (at: number) => Math.min(255, Math.max(0, params[at] ?? 0));
+        value = [part(i + 2), part(i + 3), part(i + 4)];
         i += 4;
       }
       if (p === 38) style.fg = value;
@@ -165,6 +158,41 @@ export function ansiLine(line: string, carry: Style = plainStyle()): AnsiRun[] {
 /** A fresh style for the first line of a read. */
 export function ansiStart(): Style {
   return plainStyle();
+}
+
+const rgbOf = (hex: string): Rgb => parseHex(hex) ?? [0, 0, 0];
+/** The surface that leaves a log's text the least contrast: what reads there reads everywhere. */
+const GROUND: Readonly<Record<Theme, Rgb>> = {
+  dark: rgbOf(TOKENS.dark.card),
+  light: rgbOf(TOKENS.light.side),
+};
+
+/** A run's colours for the styles of its element; null keeps the text's own. */
+export interface AnsiInk {
+  color: string | null;
+  background: string | null;
+}
+const PLAIN: AnsiInk = { color: null, background: null };
+
+/**
+ * How a run is drawn in a theme. The 16 colours are tokens; every other text colour, and any
+ * text on a colour of its own, is moved towards the readable end until it has 4.5:1. Dim text
+ * steps back as far as that allows.
+ */
+export function ansiInk(run: Pick<AnsiRun, 'fg' | 'bg' | 'dim'>, theme: Theme): AnsiInk {
+  if (run.fg === null && run.bg === null)
+    return run.dim ? { color: 'var(--fg-faint)', background: null } : PLAIN;
+  const ink = rgbOf(TOKENS[theme].fg);
+  const value = (color: AnsiColor): Rgb =>
+    typeof color === 'number' ? rgbOf(ANSI[theme][color] ?? TOKENS[theme].fg) : color;
+  const back = run.bg === null ? GROUND[theme] : value(run.bg);
+  const asked = run.fg === null ? ink : value(run.fg);
+  const background =
+    run.bg === null ? null : typeof run.bg === 'number' ? `var(--ansi-${run.bg})` : toHex(run.bg);
+  if (!run.dim && run.bg === null && typeof run.fg === 'number' && contrast(asked, back) >= 4.5)
+    return { color: `var(--ansi-${run.fg})`, background };
+  const end = run.bg === null ? ink : blackOrWhite(back);
+  return { color: run.dim ? dimmed(asked, back, end) : readable(asked, back, end), background };
 }
 
 /** Whether a line holds any escape sequence (a plain line skips the parser). */

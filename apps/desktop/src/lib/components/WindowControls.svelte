@@ -17,7 +17,7 @@
           type="button"
           {...props}
           aria-label={label}
-          class="grid h-[var(--titlebar-h)] w-[46px] place-items-center text-muted-foreground transition-colors duration-100 hover:bg-hover hover:text-foreground focus-visible:-outline-offset-2"
+          class="grid h-11 w-[46px] place-items-center text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:-outline-offset-2"
           class:close={kind === 'close'}
           {onclick}
         >
@@ -64,10 +64,10 @@
   }
   .close:hover,
   .close:focus-visible {
-    background: #c42b1c;
-    color: #ffffff;
+    background: var(--window-close);
+    color: var(--on-window-close);
   }
   .close:active {
-    background: #c42b1ccc;
+    background: color-mix(in srgb, var(--window-close) 80%, transparent);
   }
 </style>
