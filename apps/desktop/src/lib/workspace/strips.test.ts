@@ -12,17 +12,17 @@ const CALM: StripState = {
   deleted: false,
   askOverwrite: false,
   saveError: null,
+  restored: false,
   lossy: false,
   access: 'writable',
   comparing: false,
-  name: 'main.rs',
   encoding: 'windows-1251',
   readOnlyRoot: false,
   mode: 'edit',
 };
 const strip = (more: Partial<StripState>): FileStripModel | null => fileStrip({ ...CALM, ...more });
 
-/** The table of files-editor.md 2.7, without the rows of FE-3 (5, 7's Ctrl+S) and FE-4 (12 to 14). */
+/** The table of files-editor.md 2.7, without FE-4's rows (12 to 14). */
 const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [
     { conflict: 'changed', isDirty: true },
@@ -31,15 +31,13 @@ const TABLE: readonly [Partial<StripState>, Partial<FileStripModel>][] = [
   [{ conflict: 'deleted' }, { id: 'deleted', tone: 'attention', actions: ['closeTab', 'saveAgain'] }],
   [{ askOverwrite: true }, { id: 'readOnly', tone: 'attention', actions: ['notNow', 'overwrite'] }],
   [{ saveError: 'inUse' }, { id: 'notSaved', tone: 'error', actions: ['retry'] }],
+  [
+    { restored: true, isDirty: true },
+    { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] },
+  ],
   [{ lossy: true }, { id: 'lossy', tone: null, actions: ['reopen'] }],
-  [
-    { access: 'viewOnly', name: '.mcp.json' },
-    { id: 'guarded', tone: null, actions: [] },
-  ],
-  [
-    { access: 'viewOnly', name: 'managed-settings.json' },
-    { id: 'managed', actions: ['reveal'] },
-  ],
+  [{ access: 'guarded' }, { id: 'guarded', tone: null, text: 'file.strip.guarded', actions: [] }],
+  [{ access: 'viewOnly' }, { id: 'managed', actions: ['reveal'] }],
   [{ access: 'linked' }, { id: 'linked', tone: null, actions: ['reveal'] }],
   [{ access: 'readOnlyRoot' }, { id: 'root', tone: null, actions: [] }],
   [{ status: 'tooLarge' }, { id: 'large', tone: null, actions: ['openDefault'] }],
@@ -84,11 +82,17 @@ describe('the strip', () => {
     for (const mode of others) {
       expect(strip({ mode, isDirty: true }), mode).toMatchObject({ id: 'unsaved', actions: ['save'] });
       // Why it cannot be written matters where it is written.
-      for (const [state] of TABLE.slice(4)) expect(strip({ ...state, mode }), mode).toBeNull();
+      for (const [state] of TABLE.slice(5)) expect(strip({ ...state, mode }), mode).toBeNull();
       // What is at stake shows everywhere.
-      for (const [state, model] of TABLE.slice(0, 4))
+      for (const [state, model] of TABLE.slice(0, 5))
         expect(strip({ ...state, mode, isDirty: true })?.id).toBe(model.id);
     }
+  });
+
+  it('of edits from last time goes once they are saved or discarded', () => {
+    expect(strip({ restored: true, isDirty: false })).toBeNull();
+    // A guarded file whose edits came back says so first: they wait for the user either way.
+    expect(strip({ restored: true, isDirty: true, access: 'guarded' })?.id).toBe('restored');
   });
 
   it('has words for everything it says and does', () => {

@@ -14,10 +14,11 @@ export interface StripState {
   deleted: boolean;
   askOverwrite: boolean;
   saveError: string | null;
+  /** Edits of last time came back from their draft (an unsaved new file's come back silently). */
+  restored: boolean;
   lossy: boolean;
   access: FileAccess;
   comparing: boolean;
-  name: string;
   /** The encoding it was read in. */
   encoding: string;
   /** Its root is read-only. */
@@ -39,6 +40,7 @@ export type StripAction =
   | 'reopen'
   | 'reveal'
   | 'openDefault'
+  | 'discard'
   | 'save';
 
 export interface FileStripModel {
@@ -47,6 +49,7 @@ export interface FileStripModel {
     | 'deleted'
     | 'readOnly'
     | 'notSaved'
+    | 'restored'
     | 'lossy'
     | 'guarded'
     | 'managed'
@@ -68,10 +71,8 @@ const REASONS: Readonly<Record<string, MessageKey>> = {
   lossy: 'file.reason.lossy',
   denied: 'file.reason.denied',
   notFound: 'file.reason.notFound',
+  readOnly: 'file.reason.readOnly',
 };
-
-/** What an agent reads as it starts: never written by the editor's own doing. */
-const GUARDED = new Set(['.mcp.json', 'settings.json', 'settings.local.json']);
 
 /** The strip that shows; null: there is nothing to say. */
 export function fileStrip(s: StripState): FileStripModel | null {
@@ -105,6 +106,8 @@ export function fileStrip(s: StripState): FileStripModel | null {
       params: { encoding: s.encoding },
       actions: ['retry'],
     };
+  if (s.restored && s.isDirty)
+    return { id: 'restored', tone: null, text: 'file.strip.restored', actions: ['discard', 'save'] };
   if (s.mode !== 'edit')
     return s.isDirty ? { id: 'unsaved', tone: null, text: 'file.strip.unsaved', actions: ['save'] } : null;
   if (s.status === 'tooLarge')
@@ -118,8 +121,7 @@ export function fileStrip(s: StripState): FileStripModel | null {
       params: { encoding: s.encoding },
       actions: ['reopen'],
     };
-  if (s.access === 'viewOnly' && GUARDED.has(s.name.toLowerCase()))
-    return { id: 'guarded', tone: null, text: 'file.strip.guarded', actions: [] };
+  if (s.access === 'guarded') return { id: 'guarded', tone: null, text: 'file.strip.guarded', actions: [] };
   if (s.access === 'viewOnly')
     return { id: 'managed', tone: null, text: 'file.strip.managed', actions: ['reveal'] };
   if (s.access === 'linked')

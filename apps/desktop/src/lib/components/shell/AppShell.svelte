@@ -11,7 +11,7 @@
   import { quitFlow } from '$lib/quit';
   import { app, attention, keymap, layout, sessions, settings, ui, waitingChats, win } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
-  import { files, untitled } from '$lib/workspace/files';
+  import { files } from '$lib/workspace/files';
   import Notices from '../Notices.svelte';
   import { runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
@@ -70,7 +70,7 @@
     attention.sync(
       waitingChats().length,
       anyWorking(app.sessions, (id) => sessions.activity.agentsRunning(id)),
-      files.unsafe + untitled.unsafe,
+      files.unsafe,
     );
   });
 

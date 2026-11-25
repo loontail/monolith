@@ -1,6 +1,8 @@
 // Titles as the window shows them (docs/design/redesign/shell.md 2.3): files, pages and chats name
 // themselves, so a title is text only.
 
+import { i18n } from '$lib/i18n/index.svelte';
+
 /** The longest title that is shown. */
 export const MAX_TITLE = 200;
 
@@ -61,4 +63,10 @@ export function folderHints(files: readonly NamedFile[]): ReadonlyMap<string, st
     }
   }
   return hints;
+}
+
+/** An unsaved new file's name: "Untitled", then "Untitled 2"; '' for a file that has a name. */
+export function untitledName(n: number | null | undefined): string {
+  if (n === undefined || n === null) return '';
+  return n === 1 ? i18n.t('shell.tab.untitled') : i18n.t('shell.tab.untitledMore', { n });
 }

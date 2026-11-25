@@ -24,10 +24,10 @@
       deleted: doc.deleted,
       askOverwrite: doc.askOverwrite,
       saveError: doc.saveError,
+      restored: doc.draft?.restored ?? false,
       lossy: doc.lossy,
       access: doc.access,
       comparing: doc.comparing && mode === 'edit',
-      name: doc.name,
       encoding: doc.meta?.encoding ?? '',
       readOnlyRoot: doc.root?.readOnly ?? false,
       mode,
@@ -54,8 +54,11 @@
 
   async function saveAgain(): Promise<void> {
     if (doc.conflict) await buffer?.keepMine();
-    else await buffer?.save({ explicit: true });
+    else await buffer?.save({ explicit: true, byUser: true });
   }
+
+  /** The user's own save, from the strip. */
+  const save = () => void buffer?.save({ explicit: true, byUser: true });
 
   function away(target: 'explorer' | 'default'): void {
     if (doc.root && tab.target) void openWith(doc.root, tab.target.path, target);
@@ -80,11 +83,12 @@
     saveAgain: () => void saveAgain(),
     notNow: () => (doc.askOverwrite = false),
     overwrite: () => void overwrite(),
-    retry: () => void buffer?.save({ explicit: true }),
+    retry: save,
     reopen: () => filePopover.ask(tab.id, 'reopen'),
     reveal: () => away('explorer'),
     openDefault: () => away('default'),
-    save: () => void buffer?.save({ explicit: true }),
+    discard: () => void buffer?.discardRestored(),
+    save,
   };
 </script>
 

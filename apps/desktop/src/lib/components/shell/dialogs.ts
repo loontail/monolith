@@ -15,7 +15,6 @@ import LinkDialog from '../LinkDialog.svelte';
 import QuitDialog from '../QuitDialog.svelte';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import SettingsWindow from '../settings/SettingsWindow.svelte';
-import UntitledDialog from '../workspace/UntitledDialog.svelte';
 
 export interface AppDialog {
   readonly id: string;
@@ -28,7 +27,6 @@ export const APP_DIALOGS: readonly AppDialog[] = [
   { id: 'settings', component: SettingsWindow },
   { id: 'remove-project', component: RemoveProjectDialog },
   { id: 'unsaved', component: UnsavedDialog },
-  { id: 'untitled', component: UntitledDialog },
   { id: 'add-account', component: AddAccountDialog },
   { id: 'link', component: LinkDialog },
   { id: 'quit', component: QuitDialog },

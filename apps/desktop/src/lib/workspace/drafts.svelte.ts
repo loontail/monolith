@@ -1,0 +1,326 @@
+// Drafts (files-editor.md 2.13, 6.2; ADR 0035): the edits no save holds, kept by the core in its
+// protected drafts folder so that neither a quit nor a crash loses them. Which edits: an unsaved
+// new file's text, and a file's edits that do not save themselves (autosave off, a conflict, a
+// read-only, guarded or managed file, a failed save, an agent writing the file, edits that came
+// back from last time). A draft is written 500 ms after the last change, at once when the app
+// quits, and deleted when the text is saved or discarded or its tab closes.
+//
+// At the next start every draft's tab comes back, in the background when it was not open, and
+// its text with it: a file's edits over the file as it is now with strip 5, or as a conflict
+// (strip 1) when the file changed in between; an unsaved new file's text silently.
+//
+// Nothing of a draft goes anywhere but the core's folder: no log, no notice, no chat.
+
+import { untrack } from 'svelte';
+import type { DraftInfo, DraftOf, ProjectId } from '$lib/ipc/bindings';
+import type { SessionId } from '$lib/runtime/types';
+import { type TabRef, type TabTarget, targetId, untitledId } from '$lib/layout/strip';
+import { workspace } from '$lib/workspace';
+import type { DraftKeeper, FileDoc, FilesStore, KeptText } from './store.svelte';
+
+/** A draft is written this long after the last change. */
+export const DRAFT_MS = 500;
+
+/** A tab to open, as the layout takes it. */
+export type DraftTab = Omit<TabRef, 'projectId'> & { projectId?: ProjectId | null };
+
+export interface DraftsDeps {
+  /** The tabs of the strip. */
+  tabs(): readonly TabRef[];
+  /** Opens a tab without switching to it. */
+  open(tab: DraftTab): void;
+  /** The app knows this chat (a file opened from it is looked for in its folders). */
+  knowsChat(id: SessionId): boolean;
+  /** Reads a doc's file and its draft (the editor chunk's `loadDoc`). */
+  load(doc: FileDoc): Promise<void>;
+}
+
+interface Track {
+  /** What the doc was the last time it was looked at: edits, unsaved, why it does not save. */
+  seen: string;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** `doc.edits` when its draft was written last; null: none holds its text. */
+  written: number | null;
+  /** The last write failed (too large, full, the core did not answer). */
+  failed: boolean;
+  /** Counts the drops: a write that ends after one is undone. */
+  generation: number;
+  /** One write or delete at a time, in order. */
+  chain: Promise<void>;
+}
+
+/** Whose text a doc is, as a draft names it; null: it cannot be kept (no project). */
+export function draftOf(doc: FileDoc): DraftOf | null {
+  const scope = doc.target.scope;
+  const project = doc.projectId || (scope.kind === 'project' ? scope.id : '');
+  if (!project) return null;
+  const untitled = doc.untitled;
+  return {
+    project,
+    chat: scope.kind === 'chat' ? scope.id : null,
+    untitled,
+    name: untitled === null ? doc.name : doc.title,
+    base: untitled === null ? doc.target.base : null,
+    path: untitled === null ? doc.target.path : null,
+  };
+}
+
+/** The tab a draft belongs to. */
+export function tabOf(of: DraftOf, knowsChat: (id: SessionId) => boolean): DraftTab | null {
+  const untitled = of.untitled ?? null;
+  if (untitled !== null)
+    return { id: untitledId(untitled), kind: 'file', title: of.name, projectId: of.project, untitled };
+  if (!of.base || of.path === undefined || of.path === null) return null;
+  const chat = of.chat ?? null;
+  const target: TabTarget = {
+    scope:
+      chat !== null && knowsChat(chat) ? { kind: 'chat', id: chat } : { kind: 'project', id: of.project },
+    base: of.base,
+    path: of.path,
+  };
+  const title = target.path.split('/').pop() || of.name;
+  return { id: targetId('file', target), kind: 'file', title, projectId: of.project, target };
+}
+
+export class Drafts implements DraftKeeper {
+  readonly #files: FilesStore;
+  readonly #deps: DraftsDeps;
+  readonly #ms: number;
+  /** Last time's drafts that no doc has taken yet, by their tab's id. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #found = new Map<string, DraftInfo>();
+  readonly #tracks = new WeakMap<FileDoc, Track>();
+  #listed: Promise<void> | null = null;
+  #stop: (() => void) | null = null;
+
+  constructor(files: FilesStore, deps: DraftsDeps, ms = DRAFT_MS) {
+    this.#files = files;
+    this.#deps = deps;
+    this.#ms = ms;
+  }
+
+  /** Last time's drafts are known: read once, the first time anything asks. */
+  get ready(): Promise<void> {
+    this.#listed ??= this.#list();
+    return this.#listed;
+  }
+
+  async #list(): Promise<void> {
+    try {
+      const r = await workspace.draftList();
+      if (r.status !== 'ok') return;
+      for (const info of r.data) {
+        const tab = tabOf(info.of, this.#deps.knowsChat);
+        if (tab) this.#found.set(tab.id, info);
+      }
+    } catch {
+      // The core did not answer: nothing comes back, and nothing is lost on disk.
+    }
+  }
+
+  /**
+   * After the start: the tab of every draft is in the strip (opened in the background when it was
+   * not), and its text is read now, so the tab shows that it holds unsaved edits.
+   */
+  async reopen(): Promise<void> {
+    await this.ready;
+    const tabs = [...this.#found.keys()];
+    for (const id of tabs) {
+      const info = this.#found.get(id);
+      const want = info ? tabOf(info.of, this.#deps.knowsChat) : null;
+      if (!want) continue;
+      if (!this.#deps.tabs().some((t) => t.id === id)) this.#deps.open(want);
+      const tab = this.#deps.tabs().find((t) => t.id === id);
+      const doc = tab ? this.#files.open(tab) : null;
+      if (doc && !doc.buffer && !doc.loading)
+        doc.loading = this.#deps.load(doc).finally(() => {
+          doc.loading = null;
+        });
+    }
+  }
+
+  /** Last time's draft of a doc that is being read, with its text (it stays found until claimed). */
+  async find(doc: FileDoc): Promise<{ id: string; kept: KeptText } | null> {
+    await this.ready;
+    const info = this.#found.get(doc.key);
+    if (!info) return null;
+    try {
+      const r = await workspace.draftRead(info.id);
+      if (r.status !== 'ok') return null;
+      const kept: KeptText = {
+        text: r.data.text,
+        encoding: r.data.encoding,
+        bom: r.data.bom,
+        baseVersion: r.data.baseVersion ?? null,
+      };
+      return { id: info.id, kept };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The doc's text came back from the draft: it holds that text now. */
+  claim(doc: FileDoc, id: string, restored: boolean): void {
+    this.#found.delete(doc.key);
+    doc.draft = { id, restored };
+    const track = this.#track(doc);
+    track.written = doc.edits;
+    track.failed = false;
+  }
+
+  /** Hears the open files: each change of one that needs a draft writes it a moment later. */
+  follow(): () => void {
+    this.#stop?.();
+    const stop = $effect.root(() => {
+      $effect(() => {
+        for (const doc of this.#files.docs.values()) {
+          // Only an edited file asks why it does not save (an agent's writes are read for that).
+          const seen = doc.isDirty ? `${doc.edits}|${doc.blocker()}` : 'clean';
+          untrack(() => this.#looked(doc, seen));
+        }
+      });
+    });
+    this.#stop = stop;
+    return () => {
+      stop();
+      if (this.#stop === stop) this.#stop = null;
+    };
+  }
+
+  #track(doc: FileDoc): Track {
+    let track = this.#tracks.get(doc);
+    if (!track) {
+      track = {
+        seen: '',
+        timer: null,
+        written: null,
+        failed: false,
+        generation: 0,
+        chain: Promise.resolve(),
+      };
+      this.#tracks.set(doc, track);
+    }
+    return track;
+  }
+
+  #looked(doc: FileDoc, seen: string): void {
+    const track = this.#track(doc);
+    if (track.seen === seen) return;
+    track.seen = seen;
+    this.keep(doc);
+  }
+
+  /** The doc changed: its draft is written, or deleted, a moment later. */
+  keep(doc: FileDoc): void {
+    const track = this.#track(doc);
+    if (track.timer !== null) clearTimeout(track.timer);
+    track.timer = setTimeout(() => {
+      track.timer = null;
+      void this.#settle(doc);
+    }, this.#ms);
+  }
+
+  /** Whether the doc's edits have no safe place on disk now. */
+  static needs(doc: FileDoc): boolean {
+    if (!doc.isDirty) return false;
+    const block = doc.blocker();
+    return block !== null && block !== 'saving';
+  }
+
+  async #settle(doc: FileDoc): Promise<void> {
+    if (this.#files.docs.get(doc.key) !== doc) return;
+    if (!doc.isDirty) {
+      if (doc.draft) this.drop(doc);
+    } else if (Drafts.needs(doc) && !this.holds(doc)) await this.#put(doc);
+  }
+
+  /** Writes the doc's draft as its text is now. */
+  #put(doc: FileDoc): Promise<void> {
+    const track = this.#track(doc);
+    const generation = track.generation;
+    const run = async (): Promise<void> => {
+      if (generation !== track.generation || !doc.isDirty) return;
+      const kept = doc.buffer?.kept?.() ?? null;
+      const of = draftOf(doc);
+      if (!kept || !of) return;
+      const edits = doc.edits;
+      const put = (id: string | null) =>
+        workspace.draftPut({
+          id,
+          of,
+          encoding: kept.encoding,
+          bom: kept.bom,
+          baseVersion: kept.baseVersion,
+          text: kept.text,
+        });
+      try {
+        let r = await put(doc.draft?.id ?? null);
+        // The draft went meanwhile (its age, a crash of the folder): a new one.
+        if (r.status === 'error' && r.error.code === 'notFound' && doc.draft) r = await put(null);
+        if (r.status !== 'ok') {
+          track.failed = true;
+          return;
+        }
+        const id = r.data.id;
+        if (generation !== track.generation) {
+          // Saved, discarded or closed while it was written: it goes again.
+          await workspace.draftDelete([id]).catch(() => undefined);
+          return;
+        }
+        doc.draft = { id, restored: doc.draft?.restored ?? false };
+        track.written = edits;
+        track.failed = false;
+      } catch {
+        track.failed = true;
+      }
+    };
+    track.chain = track.chain.then(run, run);
+    return track.chain;
+  }
+
+  /** A draft holds the doc's text as it is now. */
+  holds(doc: FileDoc): boolean {
+    const track = this.#tracks.get(doc);
+    return track !== undefined && !track.failed && track.written === doc.edits && doc.draft !== null;
+  }
+
+  /** None of the doc's drafts failed: a quit would keep its text. */
+  canHold(doc: FileDoc): boolean {
+    return !(this.#tracks.get(doc)?.failed ?? false) && draftOf(doc) !== null;
+  }
+
+  /** A quit: the drafts of `docs` are written now. */
+  async flush(docs: readonly FileDoc[]): Promise<void> {
+    await Promise.all(
+      docs.map((doc) => {
+        const track = this.#track(doc);
+        if (track.timer !== null) clearTimeout(track.timer);
+        track.timer = null;
+        return this.holds(doc) ? track.chain : this.#put(doc);
+      }),
+    );
+  }
+
+  /** The doc's edits are saved or discarded, or its tab closed: its draft goes. */
+  drop(doc: FileDoc): void {
+    const track = this.#track(doc);
+    if (track.timer !== null) clearTimeout(track.timer);
+    track.timer = null;
+    track.generation++;
+    track.written = null;
+    track.failed = false;
+    const id = doc.draft?.id ?? null;
+    doc.draft = null;
+    this.#found.delete(doc.key);
+    if (id === null) return;
+    const run = async () => {
+      await workspace.draftDelete([id]).catch(() => undefined);
+    };
+    track.chain = track.chain.then(run, run);
+  }
+
+  /** Writes and deletes that have not ended yet (tests). */
+  async settled(docs: readonly FileDoc[]): Promise<void> {
+    await Promise.all(docs.map((doc) => this.#tracks.get(doc)?.chain));
+  }
+}

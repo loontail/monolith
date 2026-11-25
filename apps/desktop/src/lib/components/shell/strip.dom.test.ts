@@ -3,10 +3,10 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
-import { targetId, type TabTarget } from '$lib/layout/strip';
+import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
-import { files, untitled } from '$lib/workspace/files';
+import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
 
 const tabs = () => all('[role="tab"]');
@@ -54,7 +54,6 @@ afterEach(async () => {
   await cleanup();
   layout.forceClose(layout.tabs.map((t) => t.id));
   if (layout.chatId) layout.dropChat(layout.chatId);
-  untitled.forget(['file:untitled:1']);
   app.projects = [];
   app.sessions = [];
 });
@@ -108,7 +107,10 @@ describe('a tab', () => {
 
   it('says that its file is not saved, and stays until the user has answered', async () => {
     layout.openUntitled('p1');
-    untitled.set('file:untitled:1', 'notes');
+    const doc = files.open(layout.tabs.find((t) => t.id === 'file:untitled:1') as TabRef);
+    if (!doc) throw new Error('no unsaved new file');
+    // It holds text.
+    doc.isDirty = true;
     await settle();
     const name = tab('file:untitled:1');
     expect(name.getAttribute('aria-label')).toBe('Untitled, Unsaved');
@@ -123,15 +125,17 @@ describe('a tab', () => {
     layout.activate('file:untitled:1');
     await settle();
     await click(name.querySelector('[data-tab-close]') as HTMLElement);
+    await settle();
     expect(ids()).toContain('file:untitled:1');
-    expect(untitled.asking.map((t) => t.id)).toEqual(['file:untitled:1']);
-    untitled.answer(false);
+    expect(files.prompt?.tabs.map((t) => t.id)).toEqual(['file:untitled:1']);
+    await files.answer('cancel');
     expect(ids()).toContain('file:untitled:1');
     layout.close('file:untitled:1');
-    untitled.answer(true);
+    await settle();
+    await files.answer('discard');
     await settle();
     expect(ids()).not.toContain('file:untitled:1');
-    expect(untitled.text('file:untitled:1')).toBe('');
+    expect(files.get('file:untitled:1')).toBeUndefined();
     expect(files.prompt).toBeNull();
   });
 

@@ -224,7 +224,7 @@ function flow(
   const store = new QuitStore({
     rt: () => rt,
     files: {
-      dirtyDocs: docs,
+      unsafeDocs: docs,
       flushForQuit: options.flush ?? (async () => docs()),
       saveForQuit: async (list) => {
         saved.push(list.map((d) => d.name));

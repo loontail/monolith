@@ -13,6 +13,7 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
+import { files } from '$lib/workspace/files';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, sessions, settings, ui } from '$lib/stores';
@@ -23,7 +24,7 @@ import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { gitMockValues } from './git';
 import { MockWorld } from './world';
-import { mockFileUrls } from './workspace';
+import { mockFileUrls, seedDraft } from './workspace';
 
 export { FLAGS, MOCK_AREAS } from './areas';
 
@@ -57,6 +58,7 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
   narrow: 'the window is at its smallest (scripts/ui-snapshot.mjs sizes it)',
   bare: 'without the side bar',
   split: 'pages show beside the chat',
+  'autosave-off': 'Save automatically is off: edited files wait for Ctrl+S, their drafts hold them',
 };
 
 /** The flags with a value, `name:value`, in the order they are applied. */
@@ -110,6 +112,8 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
   'git-prs': (state) => {
     gitMockValues.prs = state;
   },
+  /** `draft:atlas/<path>`: edits of that file kept from last time; `draft:atlas/untitled`: Untitled's text. */
+  draft: (value, world) => seedDraft(world, value),
   /** `settings:<section>`, `settings:<section>=<row>`. */
   settings: (value) =>
     queueMicrotask(() => {
@@ -143,6 +147,7 @@ export async function installDevMocks(scenario: string): Promise<void> {
   // W3-06b: mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
   if (flags.has('bare')) layout.setSideBar(false);
+  files.autosave.enabled = !flags.has('autosave-off');
   if (flags.has('split')) layout.setSplit(true);
   for (const [name, apply] of Object.entries(VALUES))
     for (const flag of flags) if (flag.startsWith(`${name}:`)) apply(flag.slice(name.length + 1), world);
