@@ -13,7 +13,10 @@ import type { AutosaveBlock } from '$lib/workspace/autosave';
 export type QuitReason =
   | { kind: 'needsYou' }
   | { kind: 'works' }
-  /** What runs in the background: its first line, and how many more run. */
+  /**
+   * What runs in the background: its first line, and how many more run. A command is an agent's own
+   * words, as the CLI sent them: shown through VisibleText, so that hidden characters show.
+   */
   | { kind: 'task'; title: string; more: number }
   | { kind: 'background' }
   | { kind: 'watcher' }
@@ -28,7 +31,13 @@ export interface QuitWork {
   find(key: string): ChatItem | undefined;
 }
 
-const line = (text: string): string => (text.trim().split(/\r?\n/u, 1)[0] ?? '').trim();
+/** The longest name of a task (its row cuts it earlier; a command can be of any length). */
+const MAX_TASK = 200;
+
+function line(text: string): string {
+  const first = Array.from((text.trim().split(/\r?\n/u, 1)[0] ?? '').trim());
+  return first.length > MAX_TASK ? `${first.slice(0, MAX_TASK - 1).join('')}…` : first.join('');
+}
 
 /** The command of a shell's call, as the user would recognise it. */
 function command(task: BackgroundTask, find: QuitWork['find']): string {
@@ -61,8 +70,14 @@ export function quitReason(busy: readonly Busy[], work: QuitWork | null): QuitRe
 }
 
 /** Why a file's edits are not on disk. */
-export type UnsavedState = 'unsaved' | AutosaveBlock;
+export type UnsavedState = 'unsaved' | 'deleted' | AutosaveBlock;
 
-export function unsavedState(doc: { blocker(): AutosaveBlock | null }): UnsavedState {
-  return doc.blocker() ?? 'unsaved';
+export function unsavedState(doc: {
+  blocker(): AutosaveBlock | null;
+  readonly conflict: null | 'changed' | 'deleted';
+}): UnsavedState {
+  const block = doc.blocker();
+  // Two texts to choose from, or none on the disk any more.
+  if (block === 'conflict' && doc.conflict === 'deleted') return 'deleted';
+  return block ?? 'unsaved';
 }

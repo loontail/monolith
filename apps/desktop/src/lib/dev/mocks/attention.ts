@@ -3,7 +3,7 @@
 // every call is kept on `window.__monolithDevAttention` for scripts/ui-snapshot.mjs to read. What
 // Windows and the core would send can be simulated there too, through the same handlers as the real
 // thing: `click(sessionId, requestId)` (a notification; null opens the Inbox), `limitReset(label,
-// model)` and `openInbox()` (the tray menu).
+// model)` (one that Windows did not say) and `openInbox()` (the tray menu).
 
 import type {
   LimitReset,
@@ -52,7 +52,9 @@ export const attention: MockArea = {
       settingsOpened: [],
       click: (sessionId, requestId = null) => clicks.forEach((h) => h({ sessionId, requestId })),
       limitReset: (label, model = null) =>
-        resets.forEach((h) => h({ profileId: 'mockwork', label, window: model, sessionId: null })),
+        resets.forEach((h) =>
+          h({ profileId: 'mockwork', label, window: model, sessionId: null, notice: true }),
+        ),
       openInbox: () => inboxes.forEach((h) => h()),
     };
     (globalThis as { __monolithDevAttention?: DevAttention }).__monolithDevAttention = log;

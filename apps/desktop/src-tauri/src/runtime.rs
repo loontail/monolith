@@ -9,7 +9,7 @@
 //! start with that reason.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use monolith_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
@@ -173,8 +173,8 @@ pub struct Runtime {
     pub profile_ops: Arc<ProfileOps>,
     /// Debug builds: the main webview accepts CDP (`MONOLITH_DEV_CDP=1`).
     pub cdp: bool,
-    /// The user confirmed quitting with running sessions (quit.rs).
-    pub quit_confirmed: AtomicBool,
+    /// The app is ending ([`Runtime::set_ending`]).
+    ending: AtomicBool,
     /// The policy views the UI watches (policy.rs).
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and the worktree operations in flight (worktrees.rs).
@@ -310,7 +310,7 @@ impl Runtime {
             relay,
             profile_ops: Arc::default(),
             cdp,
-            quit_confirmed: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
@@ -330,7 +330,7 @@ impl Runtime {
             relay: paths.bin().join(RELAY_FILE),
             profile_ops: Arc::default(),
             cdp: false,
-            quit_confirmed: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
             limits: Arc::default(),
@@ -348,6 +348,23 @@ impl Runtime {
             ));
         }
         Ok(())
+    }
+
+    /// The app is ending: the user's quit goes on, or the event loop exits (quit.rs). Nothing starts
+    /// then, and nothing brings the window back (tray.rs).
+    pub fn is_ending(&self) -> bool {
+        self.ending.load(Ordering::Acquire)
+    }
+
+    /// Starts the end, or takes it back when more has to be asked first.
+    pub fn set_ending(&self, ending: bool) {
+        self.ending.store(ending, Ordering::Release);
+        self.profile_ops.close(ending);
+    }
+
+    /// For what reaches a running chat (a launch is refused by `profile_ops`).
+    pub fn check_not_ending(&self) -> Result<(), CommandError> {
+        if self.is_ending() { Err(crate::ops::quitting()) } else { Ok(()) }
     }
 
     pub fn db(&self) -> Result<&Store, CommandError> {

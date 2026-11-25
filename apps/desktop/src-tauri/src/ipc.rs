@@ -356,6 +356,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_close,
             crate::shells::shell_attach,
             crate::shells::shells_list,
+            crate::shells::shell_ack,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
             crate::lsp_manager::lsp_install,

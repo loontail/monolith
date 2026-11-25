@@ -144,6 +144,7 @@ pub(super) fn remember_limits(rt: &Runtime, profile: &ProfileId, e: &Event) {
     if fresh.is_empty() {
         return;
     }
+    let _one = rt.limits.one_report();
     let before = load_limits(rt, profile);
     let after = merged(before.clone(), fresh.clone());
     rt.limits.note(profile, &after, &fresh, &e.session_id, now());
@@ -274,6 +275,48 @@ mod tests {
         remember_limits(&rt, &profile, &event(EventKind::TurnCompleted, 40, json!({})));
         assert_eq!(load_limits(&rt, &profile).windows.len(), 3);
         assert!(load_limits(&rt, &ProfileId::new("other123")).windows.is_empty());
+    }
+
+    /// Chats of one account report on threads of their own, at the same moment too when a limit is
+    /// met: no report is lost, neither from the record nor from the watch.
+    #[test]
+    fn reports_at_the_same_moment_all_count() {
+        const CHATS: i64 = 8;
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let resets = now().0 + 3_600_000;
+        for round in 0..20 {
+            let profile = ProfileId::new(format!("abcd{round:04}"));
+            let start = std::sync::Barrier::new(usize::try_from(CHATS).unwrap());
+            std::thread::scope(|threads| {
+                for chat in 0..CHATS {
+                    let (rt, profile, start) = (&rt, &profile, &start);
+                    threads.spawn(move || {
+                        // One chat meets the account's limit, another a model's, the rest are told
+                        // of other windows.
+                        let (window, status) = match chat {
+                            0 => ("five_hour".to_string(), "rejected"),
+                            1 => ("seven_day_opus".to_string(), "rejected"),
+                            n => (format!("window_{n}"), "allowed"),
+                        };
+                        let report = event(
+                            EventKind::RateLimitUpdated,
+                            10 + chat,
+                            json!({ "status": status, "resetsAt": resets + chat, "rateLimitType": window }),
+                        );
+                        start.wait();
+                        remember_limits(rt, profile, &report);
+                    });
+                }
+            });
+            let mut stored: Vec<String> = load_limits(&rt, &profile).windows.into_iter().map(|w| w.window).collect();
+            stored.sort();
+            let mut want = vec!["five_hour".to_string(), "seven_day_opus".to_string()];
+            want.extend((2..CHATS).map(|n| format!("window_{n}")));
+            assert_eq!(stored, want, "round {round}");
+            assert_eq!(rt.limits.armed_kinds(&profile), 2, "round {round}");
+        }
     }
 
     /// F4 (spike-v1.md): 2.1.331 reports every window with its use in one event.

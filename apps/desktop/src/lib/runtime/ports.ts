@@ -19,7 +19,6 @@ import type {
   ApplyOutcome,
   AutostartView,
   BackgroundResult,
-  BusySession,
   ChatOptions,
   ChatSendResult,
   CliInfo,
@@ -45,6 +44,9 @@ import type {
   ProfileId,
   ProfileView,
   ProjectId,
+  QuitAnswer,
+  QuitOutcome,
+  QuitRequested,
   RequestId,
   Result,
   RuntimeStatus,
@@ -90,6 +92,8 @@ export interface TerminalSource {
   write(data: string, cause?: InputCause): void;
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
+  /** The view has taken in this much output: more may come (a shell -> `shell_ack`). */
+  ack?(bytes: number): void;
   /**
    * Delivers output (raw bytes) and terminal events to one view. `replay` marks scrollback
    * replayed by `terminal_attach`: the view must not answer queries inside it. Returns the
@@ -567,10 +571,11 @@ export interface PermissionsPort {
 
 /**
  * Attention (W3-11, AI-4; docs/design/attention.md): Windows notifications, the taskbar count and
- * the tray icon. The UI decides when a chat's notification is asked for; the core builds the text
- * from the store (the chat's name and the tool, never a command, path or prompt), shows it only
- * while the window is not focused and with its switch on. A click reaches the UI as `onActivated`
- * with the chat and the card, which only opens them: nothing here answers a card (brief 8.4, C4).
+ * the tray icon. The UI says when a chat has something to say; the core builds the text from the
+ * store (the chat's name and the tool, never a command, path or prompt) and shows it only while the
+ * window is not in front and with its switch on (it alone decides that). A click reaches the UI as
+ * `onActivated` with the chat and the card, which only opens them: nothing here answers a card
+ * (brief 8.4, C4).
  */
 export interface AttentionPort {
   /** -> `attention_notify(kind, sessionId, requestId)`: what it did. */
@@ -591,7 +596,10 @@ export interface AttentionPort {
   onActivated(
     handler: (target: { sessionId: SessionId | null; requestId: RequestId | null }) => void,
   ): () => void;
-  /** `limit-reset`: a limit of an account has reset (said once, whatever the switch says). */
+  /**
+   * `limit-reset`: a limit of an account has reset (once, whatever the switch says). `notice`: the
+   * UI says it, because Windows does not.
+   */
   onLimitReset(handler: (reset: LimitReset) => void): () => void;
   /** `open-inbox`: Inbox in the tray menu. */
   onOpenInbox(handler: () => void): () => void;
@@ -599,8 +607,8 @@ export interface AttentionPort {
 
 /**
  * The app's own lifetime (ADR 0027): start with Windows and the quit flow. Every quit asks the UI
- * (`onQuitRequested`), which answers at once when nothing would be lost. `answerQuit(true)` ends
- * every chat and the app; only the user's quit leads there.
+ * (`onQuitRequested`), which answers at once when nothing would be lost, else says that it asks, and
+ * answers with the user's click. Only that ends a chat with work, and only one that was listed.
  */
 export interface LifetimePort {
   /** -> `autostart_get()`: as the system has it. */
@@ -608,9 +616,13 @@ export interface LifetimePort {
   /** -> `autostart_set(on)`: the user's switch; what the system has then. */
   setAutostart(on: boolean): Promise<Result<AutostartView>>;
   /** `quit-requested`: the chats that would lose work. Returns the unsubscribe function. */
-  onQuitRequested(handler: (sessions: BusySession[]) => void): () => void;
-  /** -> `app_quit(stopSessions)`: quit, or cancel. */
-  answerQuit(stopSessions: boolean): Promise<Result<null>>;
+  onQuitRequested(handler: (quit: QuitRequested) => void): () => void;
+  /**
+   * -> `app_quit(request, answer)`: the dialog is open (`asking`), the user goes on (`cancel`), or
+   * quits (`quit`, with the chats that were listed). A quit is answered with `ask` when another
+   * chat works by now: nothing ended, and its list is the next question.
+   */
+  answerQuit(request: number, answer: QuitAnswer): Promise<Result<QuitOutcome>>;
   /** -> `app_quit_request()`: "Quit Monolith", as in the tray menu. */
   requestQuit(): Promise<Result<null>>;
 }

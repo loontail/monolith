@@ -57,13 +57,7 @@ export const windowOptions = new WindowOptionsStore(runtime, settings);
  */
 export const attention = new AttentionStore({
   rt: runtime,
-  focused: () => win.focused && win.visible,
-  enabled: (kind) =>
-    kind === 'needsYou'
-      ? settings.notifyNeedsYou
-      : kind === 'finished'
-        ? settings.notifyFinished
-        : settings.notifyLimitResets,
+  enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
   running: (id) => sessions.activity.backgroundOf(id).running,
   openChat: (id) => {
     const chat = app.chat(id);

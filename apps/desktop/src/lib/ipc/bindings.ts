@@ -332,12 +332,12 @@ export const commands = {
 	 */
 	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId, worktreeId }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
-	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
-	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
-	 *  open, nothing is sent).
+	 *  The answer to `quit-requested`. `quit` ends every running chat (a running turn is interrupted,
+	 *  every stdin closes at once, the job objects end what is left after [`EXIT_GRACE`] in total) and
+	 *  the app, unless a chat that is not in `stop` works by now: then nothing ends and the result says
+	 *  what to ask about. `cancel` and `asking` end nothing and send nothing.
 	 */
-	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+	appQuit: (request: number, answer: QuitAnswer, options?: InvokeOptions) => typedError<QuitOutcome, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { request, answer }, options)),
 	/**  "Quit Monolith" of the command palette: as Quit in the tray menu. */
 	appQuitRequest: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit_request", undefined, options)),
 	/**
@@ -775,6 +775,11 @@ export const commands = {
 	/**  Every shell the core runs (to re-attach after a UI reload). */
 	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
 	/**
+	 *  The view of a shell has taken in `bytes` of its output: more may come (flow control). Nothing
+	 *  reaches the shell.
+	 */
+	shellAck: (shellId: string, bytes: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_ack", { shellId, bytes }, options)),
+	/**
 	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
 	 *  detection found, the choices. Local only: opening Settings makes no request.
 	 */
@@ -849,7 +854,7 @@ export const commands = {
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 	/**
 	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
-	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  Shown only with the kind's switch on and while the main window is not in front; the
 	 *  text names only the chat and the tool (module docs). A read of the store; nothing
 	 *  reaches a CLI.
 	 */
@@ -3915,6 +3920,8 @@ export type LimitReset_Deserialize = {
 	window?: string | null,
 	/**  The chat that met the limit last, when it is known and still there. */
 	sessionId?: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
 };
 
 /**  Emitted (event name `limit-reset`) when a limit of an account has reset. */
@@ -3926,6 +3933,8 @@ export type LimitReset_Serialize = {
 	window: string | null,
 	/**  The chat that met the limit last, when it is known and still there. */
 	sessionId: SessionId | null,
+	/**  The UI says it: the switch is on, and Windows did not. */
+	notice: boolean,
 };
 
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
@@ -4511,7 +4520,7 @@ export type NotifyKind =
 
 /**  What [`attention_notify`] did. */
 export type NotifyOutcome = "shown" | 
-/**  The main window is focused: the user is looking. */
+/**  The main window is in front: the user is looking. */
 "focused" | 
 /**  The kind's switch is off. */
 "off" | 
@@ -5304,11 +5313,34 @@ export type QuickOpenResult = {
 	truncated: boolean,
 };
 
+/**  What the UI answers to `quit-requested`. */
+export type QuitAnswer = 
+/**  Its dialog is open. */
+{ kind: "asking" } | 
+/**  The user goes on. */
+{ kind: "cancel" } | 
+/**  Quit. `stop`: the chats the user was asked about (none when nothing was asked). */
+{ kind: "quit"; stop: SessionId[] };
+
+/**  What became of an answer. */
+export type QuitOutcome = 
+/**  Heard; the app goes on. */
+{ kind: "noted" } | 
+/**  The app ends. */
+{ kind: "ends" } | 
+/**
+ *  A chat that was not asked about works by now: nothing was ended, ask about these (as after a
+ *  `quit-requested`).
+ */
+{ kind: "ask"; request: number; sessions: BusySession[] };
+
 /**
  *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
- *  Answer with `app_quit`.
+ *  Answer with `app_quit` and the number.
  */
 export type QuitRequested = {
+	/**  Which quit this is (the latest has the highest number). */
+	request: number,
 	sessions: BusySession[],
 };
 

@@ -7,16 +7,18 @@
 //! here, so that crash reports stay on this computer (`main_environment`). The viewer frames'
 //! handler goes on the same webview (viewproto.rs, ADR 0022). While the window is hidden in the tray
 //! the webview is invisible too (`set_webview_visible`, tray.rs), and every new taskbar button gets
-//! its overlay again (`taskbar_button`).
+//! its overlay again (`taskbar_button`). A page whose process ended is loaded again (`page_process`):
+//! the app may be in the tray for days, and a page that is gone would say nothing any more.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use tauri::webview::NewWindowResponse;
-use tauri::{App, WebviewWindow, WebviewWindowBuilder};
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::{App, AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
-use crate::{fsproto, navigation, viewproto};
+use crate::shells::ShellHost;
+use crate::{fsproto, navigation, notifications, viewproto};
 
 pub const MAIN_LABEL: &str = "main";
 /// The main window's title (tauri.conf.json); a second instance finds the window by it.
@@ -56,6 +58,11 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
             tracing::warn!("download blocked");
             false
         })
+        .on_page_load(|window, load| {
+            if load.event() == PageLoadEvent::Started {
+                page_gone(window.app_handle());
+            }
+        })
         .devtools(cfg!(debug_assertions))
         // WebView2 keeps what is typed into plain text fields in its own database on disk,
         // `autocomplete="off"` or not (W4-07 saw it): a token in a URL or an argument must not
@@ -64,9 +71,11 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         .data_directory(data_dir)
         .build()
         .context("cannot create the main window")?;
+    let app = window.app_handle().clone();
     window
         .with_webview(move |webview| {
             disable_browser_keys(&webview);
+            follow_page_process(&webview, app);
             // W4-01: the viewer frames' origin, answered by our own handler (viewproto.rs).
             viewproto::install(&webview, pages, &viewers);
         })
@@ -74,6 +83,107 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     #[cfg(windows)]
     taskbar_button::follow(&window);
     Ok(())
+}
+
+/// The page is gone (another is loaded, or its process ended), and what it held with it: the edits
+/// in its editors, the views of the shells.
+fn page_gone(app: &AppHandle) {
+    notifications::page_gone(app);
+    if let Some(shells) = app.try_state::<Arc<ShellHost>>() {
+        shells.views_gone();
+    }
+}
+
+/// How often a page whose process ended is loaded again: a page that fails again and again would
+/// otherwise start over for ever. Pure, so the rule is tested.
+#[derive(Debug, Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Reloads {
+    recent: std::collections::VecDeque<std::time::Instant>,
+}
+
+impl Reloads {
+    const MOST: usize = 3;
+    const WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn may(&mut self, now: std::time::Instant) -> bool {
+        while self.recent.front().is_some_and(|at| now.saturating_duration_since(*at) >= Reloads::WITHIN) {
+            self.recent.pop_front();
+        }
+        let may = self.recent.len() < Reloads::MOST;
+        if may {
+            self.recent.push_back(now);
+        }
+        may
+    }
+}
+
+/// What happens when a process of the main webview ends. Runs on the UI thread.
+#[cfg(windows)]
+fn follow_page_process(webview: &tauri::webview::PlatformWebview, app: AppHandle) {
+    if let Err(e) = page_process::follow(webview, app) {
+        tracing::warn!(error = %e, "cannot follow the page's process; a page that ends stays away");
+    }
+}
+
+/// Not ported yet (ADR 0019): a page whose process ended stays as it is, and the log says so.
+#[cfg(not(windows))]
+fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHandle) {
+    tracing::warn!("following the page's process is not ported to this platform yet");
+}
+
+/// WebView2 says when a process of the main webview ends. The page's own (a crash, out of memory):
+/// the page is loaded again and attaches to the chats and shells that go on without it. The
+/// browser's: the window has no page any more and cannot get one, so the user is asked whether the
+/// app ends (quit.rs). The others (graphics, network, a viewer's frame) WebView2 starts again.
+#[cfg(windows)]
+mod page_process {
+    use std::time::Instant;
+
+    use tauri::AppHandle;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
+    };
+    use webview2_com::ProcessFailedEventHandler;
+
+    pub fn follow(webview: &tauri::webview::PlatformWebview, app: AppHandle) -> windows::core::Result<()> {
+        let mut reloads = super::Reloads::default();
+        let handler = ProcessFailedEventHandler::create(Box::new(move |core, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            // SAFETY: writes the out-parameter.
+            unsafe { args.ProcessFailedKind(&mut kind) }?;
+            match kind {
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
+                    super::page_gone(&app);
+                    let Some(core) = core.filter(|_| reloads.may(Instant::now())) else {
+                        tracing::error!("the page's process ends again and again; the page stays away");
+                        return Ok(());
+                    };
+                    tracing::error!("the page's process ended; the page is loaded again");
+                    // SAFETY: a COM call on the webview the event is about, on its thread.
+                    unsafe { core.Reload() }?;
+                }
+                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                    tracing::error!("the browser process of the main window ended");
+                    super::page_gone(&app);
+                    crate::quit::window_lost(&app);
+                }
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => {
+                    tracing::warn!("the page does not respond");
+                }
+                other => tracing::warn!(kind = other.0, "a process of the main webview ended"),
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: COM calls on the WebView2 objects tauri hands us, on the thread that owns them; the
+        // handler runs there too.
+        unsafe { webview.controller().CoreWebView2()?.add_ProcessFailed(&handler, &mut token) }
+    }
 }
 
 /// Shows or hides the page of the main window: hidden, its `visibilityState` says so, so what
@@ -472,6 +582,30 @@ mod viewer_frames {
                 &HSTRING::from(headers),
             )?;
             args.SetResponse(&response)
+        }
+    }
+}
+
+#[cfg(test)]
+mod reload_tests {
+    use std::time::{Duration, Instant};
+
+    use super::Reloads;
+
+    #[test]
+    fn a_page_is_loaded_again_but_not_for_ever() {
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let mut reloads = Reloads::default();
+        assert!(reloads.may(at(0)) && reloads.may(at(1)) && reloads.may(at(2)));
+        assert!(!reloads.may(at(3)), "it ends again and again");
+        assert!(!reloads.may(at(59)));
+        // The first of them is a minute old: one more try.
+        assert!(reloads.may(at(60)));
+        assert!(!reloads.may(at(60)));
+        // A crash every now and then is always answered.
+        for hour in 1..10 {
+            assert!(reloads.may(at(hour * 3600)));
         }
     }
 }

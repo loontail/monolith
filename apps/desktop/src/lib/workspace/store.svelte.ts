@@ -21,13 +21,18 @@ export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'to
 /** What a save reported. */
 export type SaveOutcome = 'saved' | 'conflict' | 'readOnly' | 'failed' | 'skipped';
 
+export interface SaveOptions {
+  /** The user agreed to write over the read-only attribute. */
+  overwriteReadOnly?: boolean;
+  /** The user's own Ctrl+S and Save All: format on save runs only then, never for autosave. */
+  explicit?: boolean;
+  /** Asked once more right before the write: a save that came too late writes nothing. */
+  wanted?: () => boolean;
+}
+
 /** The editor chunk's half of an open file. */
 export interface BufferHandle {
-  /**
-   * A save; `overwriteReadOnly` after the user agreed; `explicit` for the user's own Ctrl+S
-   * and Save All (format on save runs only then, never for autosave).
-   */
-  save(options?: { overwriteReadOnly?: boolean; explicit?: boolean }): Promise<SaveOutcome>;
+  save(options?: SaveOptions): Promise<SaveOutcome>;
   /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
   diskChanged(): Promise<void>;
   /** The file's definitions and headings (W4-05's quick open); none without a grammar. */
@@ -129,6 +134,20 @@ export class FileDoc implements AutosaveTarget {
 
 /** How long a quit waits for what saves itself. */
 export const QUIT_FLUSH_MS = 2000;
+/** How long "Save and quit" waits for each file; one that takes longer is not saved yet. */
+export const QUIT_SAVE_MS = 8000;
+/** How often a running save is looked at meanwhile. */
+const LOOK_MS = 25;
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Waits for `work`, whatever comes of it, but not longer than `ms`. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((r) => (timer = setTimeout(r, Math.max(0, ms))));
+  await Promise.race([work.catch(() => undefined), late]);
+  clearTimeout(timer);
+}
 
 interface Watch {
   refs: number;
@@ -340,28 +359,65 @@ export class FilesStore {
 
   /**
    * The app is about to quit: saves what saves itself and returns what is left. A save that runs
-   * already is waited for, at most `withinMs` in all.
+   * already is waited for, and what the user types meanwhile is saved too, at most `withinMs` in all.
    */
   async flushForQuit(withinMs = QUIT_FLUSH_MS): Promise<FileDoc[]> {
     const until = Date.now() + withinMs;
     const settle = async (doc: FileDoc): Promise<void> => {
-      while (doc.blocker() === 'saving' && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+      await this.#idle(doc, () => Date.now() < until);
       if (doc.isDirty && doc.blocker() === null) await doc.save();
     };
-    if (this.autosave.enabled) {
-      const left = new Promise<void>((r) => setTimeout(r, withinMs));
-      await Promise.race([Promise.all(this.dirtyDocs().map(settle)), left]);
-    }
+    const saves = (doc: FileDoc) => [null, 'saving'].includes(doc.blocker());
+    if (this.autosave.enabled)
+      for (let pass = 0; pass < 4 && Date.now() < until; pass++) {
+        const docs = this.dirtyDocs().filter(saves);
+        if (docs.length === 0) break;
+        await within(Promise.allSettled(docs.map(settle)), until - Date.now());
+      }
     return this.dirtyDocs();
   }
 
-  /** "Save and quit" (the user's click): saves each file and returns those that could not be. */
-  async saveForQuit(docs: readonly FileDoc[]): Promise<FileDoc[]> {
-    // A conflict is decided in the file, where both texts show, never by a save from here.
-    await Promise.all(
-      docs.map((doc) => (doc.isDirty && !doc.conflict ? doc.buffer?.save({ explicit: true }) : null)),
-    );
+  /**
+   * "Save and quit" (the user's click): saves each file and returns those that still hold edits. A
+   * save that runs already is waited for first: it may be all that is needed. One that takes longer
+   * than `withinMs`, or fails in whatever way, counts as not saved.
+   */
+  async saveForQuit(docs: readonly FileDoc[], withinMs = QUIT_SAVE_MS): Promise<FileDoc[]> {
+    const until = Date.now() + withinMs;
+    // Nothing is written late: the user has been told that the file is not saved.
+    const wanted = () => Date.now() < until;
+    const save = async (doc: FileDoc): Promise<void> => {
+      await this.#idle(doc, wanted);
+      // A conflict is decided in the file, where both texts show, never by a save from here.
+      if (doc.isDirty && !doc.conflict && wanted()) await doc.buffer?.save({ explicit: true, wanted });
+    };
+    await Promise.all(docs.map((doc) => within(save(doc), withinMs)));
     return docs.filter((doc) => doc.isDirty);
+  }
+
+  /** Waits until none of `docs` is being saved any more, while `goes` says so. */
+  async saved(docs: readonly FileDoc[], goes: () => boolean): Promise<void> {
+    await Promise.all(docs.map((doc) => this.#idle(doc, goes)));
+  }
+
+  /** Waits for the save of a file that runs now, while `goes` says so. */
+  async #idle(doc: FileDoc, goes: () => boolean): Promise<void> {
+    while (doc.saving && goes()) await pause(LOOK_MS);
+  }
+
+  /**
+   * A quit asks about unsaved files: nothing saves itself until the returned function is called
+   * (the user goes on). What was edited before that then saves itself again.
+   */
+  holdAutosave(): () => void {
+    this.autosave.hold();
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.autosave.release();
+      for (const doc of this.dirtyDocs()) this.autosave.edited(doc);
+    };
   }
 
   /** Focus left the editors (the window blurred): autosave what may save. */

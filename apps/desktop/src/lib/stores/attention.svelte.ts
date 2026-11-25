@@ -1,5 +1,5 @@
-// Attention (W3-11, AI-4; docs/design/attention.md): when a chat needs the user or finished while
-// the window is not focused, a Windows notification; what the taskbar count, the tray icon and a
+// Attention (W3-11, AI-4; docs/design/attention.md): when a chat needs the user or finished, a
+// Windows notification while the user is elsewhere; what the taskbar count, the tray icon and a
 // quit are told; what a notification click and the tray's Inbox open; a limit that has reset. It
 // reads every chat's live events after the session store's sub-stores (`sessions.observe`); a
 // replay is history, never news.
@@ -11,10 +11,11 @@
 //   is `running` (`session_state_changed`): after a background agent ends, the CLI runs a
 //   turn of its own to deliver the result, and only then is the chat done. Scheduled wakeups
 //   and crons are not tasks that run, so they do not hold it back.
-// - Both only with their switch on and while the window is not focused; the core checks both
-//   again and builds the text from the store (the chat's name and the tool only).
-// - A limit's reset comes from the core, which shows Windows' notification while the window is not
-//   focused; here it is a notice while it is, with the same words.
+// - Both only with their switch on. Whether the user is at the window is the core's to say, and only
+//   the core's: the page's focus is not the window's (it leaves the page for a preview's frame or
+//   the browser pane). It builds the text from the store (the chat's name and the tool only).
+// - A limit's reset comes from the core, which says with it whether the UI tells it: a notice with
+//   the same words, exactly when Windows did not.
 // - A click (`activate`) only opens the chat and shows the card, or the Inbox: nothing here can
 //   answer a card or write to a CLI (brief 8.4, C4). Nothing here names or offers an account (C5);
 //   a limit's notice names its own.
@@ -27,15 +28,10 @@ import type { InteractionRequest, LimitReset, NotifyKind, SessionId } from '$lib
 import type { SessionPart } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
-/** The switches of "Notify when". */
-export type NotifySwitch = NotifyKind | 'limitReset';
-
 export interface AttentionDeps {
   readonly rt: () => Runtime;
-  /** The window has the focus and is on screen. */
-  focused(): boolean;
-  /** The switch is on. */
-  enabled(kind: NotifySwitch): boolean;
+  /** The kind's switch of "Notify when" is on. */
+  enabled(kind: NotifyKind): boolean;
   /** The chat's background tasks that run now (the CLI's live set, W3-01b). */
   running(id: SessionId): number;
   /** A click: the chat opens. False: it is gone. */
@@ -44,7 +40,7 @@ export interface AttentionDeps {
   showCard(requestId: string): void;
   /** A click on a notification whose chat is not known or gone, or Inbox in the tray menu. */
   openInbox(): void;
-  /** A limit has reset while the user looks: said in the app. */
+  /** A limit has reset and Windows did not say it: said in the app. */
   limitNotice(reset: LimitReset): void;
   /** A chat's result said when its login ends (its account is read again when it differs). */
   expiryReported?(id: SessionId, at: number): void;
@@ -120,7 +116,7 @@ export class AttentionStore implements SessionPart {
   }
 
   #notify(kind: NotifyKind, sessionId: SessionId, requestId: string | null): void {
-    if (!this.#deps.enabled(kind) || this.#deps.focused()) return;
+    if (!this.#deps.enabled(kind)) return;
     void call(() => this.#deps.rt().attention.notify(kind, sessionId, requestId));
   }
 
@@ -146,9 +142,9 @@ export class AttentionStore implements SessionPart {
     else if (target.requestId) this.#deps.showCard(target.requestId);
   }
 
-  /** A limit has reset: said here while the user looks, else Windows said it. */
+  /** A limit has reset: the core says who tells it. */
   onLimitReset(reset: LimitReset): void {
-    if (this.#deps.enabled('limitReset') && this.#deps.focused()) this.#deps.limitNotice(reset);
+    if (reset.notice) this.#deps.limitNotice(reset);
   }
 
   /** Follows notification clicks, limit resets and the tray (once; after the runtime is chosen). */

@@ -194,6 +194,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "shell_close",
     "shell_attach",
     "shells_list",
+    "shell_ack",
     // ---- Language servers (lsp_manager.rs) ----
     "lsp_overview",
     "lsp_install",

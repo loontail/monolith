@@ -78,21 +78,19 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // One instance per data root, before any sweep (instance.rs).
     let instance = match instance::acquire(&paths.root).context("cannot take the single-instance lock")? {
         instance::Acquired::First(lock) => lock,
-        instance::Acquired::Running { pid } => {
-            let shown = match instance::ask_to_show(&paths.root, pid) {
-                Ok(true) => "asked it to show its window",
-                Ok(false) | Err(_) => {
-                    if pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE)) {
-                        "brought its window to the front"
-                    } else {
-                        "its window was not found"
-                    }
+        instance::Acquired::Running(first) => {
+            match instance::second_start(&paths.root, first, window::MAIN_TITLE)
+                .context("cannot take the single-instance lock")?
+            {
+                instance::SecondStart::TookOver(lock) => lock,
+                instance::SecondStart::Left(what) => {
+                    eprintln!("monolith: already running for {}; {what}", paths.root.display());
+                    return Ok(0);
                 }
-            };
-            eprintln!("monolith: already running for {}; {shown}", paths.root.display());
-            return Ok(0);
+            }
         }
     };
+    let instance = Arc::new(instance);
     // Before anything else takes time: a second start while this one loads is heard (instance.rs).
     let show_event = instance::ShowEvent::create(&paths.root);
     paths::create_all(&paths)?;
@@ -194,6 +192,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
         .manage(quit::Pending::default())
+        .manage(Arc::clone(&instance))
         .manage(git_view)
         .invoke_handler(specta.invoke_handler())
         .on_menu_event(tray::on_menu)
@@ -234,10 +233,13 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             _ => {}
         },
         tauri::RunEvent::Exit => {
+            // Also an exit that is not the user's quit: the window goes and never comes back from
+            // here, and another start waits for the end.
+            quit::leave(app, &runtime);
+            quit::hide(app);
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
             exit_office.close();
-            tray::remove_on_exit(app);
             notifications::clear_on_exit(app);
             // The browser processes end before the app does; what is not kept is deleted.
             browser.shutdown();

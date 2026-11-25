@@ -1,16 +1,18 @@
 // Quitting (ADR 0027, docs/design/session-runtime.md "Exit"). The core sends every quit here with
 // the chats that would lose work. What saves itself is saved first; with nothing left to ask, the
-// answer goes back at once and the app ends. Otherwise the dialog asks: nothing is stopped, written
-// or lost without the user's click in it.
+// answer goes back at once and the app ends. Otherwise the dialog asks, and from then on nothing is
+// stopped, written or lost without the user's click in it: no file saves itself while it is open.
+// The core ends only the chats that were listed; when another one works by then, it answers with
+// the next question instead.
 
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
-import type { BusySession } from '$lib/runtime/types';
+import type { BusySession, QuitAnswer, QuitOutcome, QuitRequested, Result } from '$lib/runtime/types';
 import type { FileDoc, FilesStore } from '$lib/workspace/store.svelte';
 
 export interface QuitDeps {
   readonly rt: () => Runtime;
-  readonly files: Pick<FilesStore, 'flushForQuit' | 'saveForQuit'>;
+  readonly files: Pick<FilesStore, 'dirtyDocs' | 'flushForQuit' | 'holdAutosave' | 'saved' | 'saveForQuit'>;
   /** A quit that asked nothing did not work. */
   failed(reason: string): void;
 }
@@ -23,14 +25,18 @@ export interface QuitPrompt {
 
 export class QuitStore {
   prompt = $state.raw<QuitPrompt | null>(null);
-  /** What the dialog does: it asks, saves the files, or the app is ending. */
+  /** What the dialog does: it asks, saves the files (it can still be cancelled), or the app ends. */
   phase = $state<'asking' | 'saving' | 'stopping'>('asking');
   /** "Save" was clicked and some files still hold their edits. */
   notSaved = $state(false);
   /** Why the app did not end. */
   error = $state<string | null>(null);
-  /** The latest request. */
+  /** The core's number of the quit that is under way. */
   #request = 0;
+  /** Counts what starts and ends a question: whatever waited for the one before is void. */
+  #turn = 0;
+  /** Lets files save themselves again. */
+  #release: (() => void) | null = null;
   #stop: (() => void) | null = null;
   readonly #deps: QuitDeps;
 
@@ -45,7 +51,7 @@ export class QuitStore {
 
   /** Follows the core's quits (once; after the runtime is chosen). */
   listen(): void {
-    this.#stop ??= this.#deps.rt().lifetime.onQuitRequested((sessions) => void this.requested(sessions));
+    this.#stop ??= this.#deps.rt().lifetime.onQuitRequested((quit) => void this.requested(quit));
   }
 
   stop(): void {
@@ -54,55 +60,117 @@ export class QuitStore {
   }
 
   /** The user wants to quit; `sessions` would lose work. */
-  async requested(sessions: readonly BusySession[]): Promise<void> {
-    // The app is ending, or the files are being saved on the user's click.
-    if (this.phase !== 'asking') return;
-    const request = ++this.#request;
-    const docs = await this.#deps.files.flushForQuit();
+  async requested({ request, sessions }: QuitRequested): Promise<void> {
+    if (this.phase === 'stopping') return;
+    this.#request = request;
+    // The question is on screen and its files are being saved on the user's click.
+    if (this.phase === 'saving') {
+      await this.#say({ kind: 'asking' });
+      return;
+    }
+    const turn = ++this.#turn;
+    // The files of an open question wait for its answer.
+    const docs = this.prompt ? this.#deps.files.dirtyDocs() : await this.#flush();
     // A later quit, or an answer, came meanwhile.
-    if (request !== this.#request || this.phase !== 'asking') return;
+    if (turn !== this.#turn) return;
     if (sessions.length === 0 && docs.length === 0) {
-      await this.#quit();
+      this.#close();
+      await this.#quit([]);
       return;
     }
     this.notSaved = false;
     this.error = null;
     this.prompt = { sessions, docs };
+    this.#release ??= this.#deps.files.holdAutosave();
+    void this.#settled(turn);
+    await this.#say({ kind: 'asking' });
   }
 
   /** "Stop and quit", "Save and quit": saves the files first; one that cannot be saved stays. */
   async confirm(): Promise<void> {
     if (!this.prompt || this.phase !== 'asking') return;
+    const turn = ++this.#turn;
     if (this.unsaved.length > 0) {
       this.phase = 'saving';
-      const left = await this.#deps.files.saveForQuit(this.unsaved);
+      let left: readonly FileDoc[];
+      try {
+        left = await this.#deps.files.saveForQuit(this.unsaved);
+      } catch {
+        left = this.unsaved;
+      }
+      // Cancelled meanwhile.
+      if (turn !== this.#turn) return;
       this.phase = 'asking';
       this.notSaved = left.length > 0;
-      if (this.notSaved) return;
+      if (this.notSaved) {
+        void this.#settled(turn);
+        return;
+      }
     }
-    await this.#quit();
+    await this.#quit(this.prompt.sessions);
   }
 
   /** "Don't save": quits; the edits of the listed files are lost. */
   async discard(): Promise<void> {
-    if (this.prompt && this.phase === 'asking') await this.#quit();
+    if (this.prompt && this.phase === 'asking') await this.#quit(this.prompt.sessions);
   }
 
   /** Cancel (also closing the dialog): everything goes on. */
   async cancel(): Promise<void> {
-    if (!this.prompt || this.phase !== 'asking') return;
-    this.#request++;
-    this.prompt = null;
-    await call(() => this.#deps.rt().lifetime.answerQuit(false));
+    if (!this.prompt || this.phase === 'stopping') return;
+    this.#turn++;
+    this.phase = 'asking';
+    this.#close();
+    await this.#say({ kind: 'cancel' });
   }
 
-  async #quit(): Promise<void> {
+  /** The files that save themselves, saved; what is left. Whatever goes wrong, the user is asked. */
+  async #flush(): Promise<readonly FileDoc[]> {
+    try {
+      return await this.#deps.files.flushForQuit();
+    } catch {
+      return this.#deps.files.dirtyDocs();
+    }
+  }
+
+  /**
+   * A save that was running when the question opened (or that took too long for "Save and quit")
+   * may end by itself. With nothing left to ask, the quit the user wanted goes on.
+   */
+  async #settled(turn: number): Promise<void> {
+    const prompt = this.prompt;
+    if (!prompt?.docs.some((doc) => doc.saving)) return;
+    const open = () => turn === this.#turn && this.phase === 'asking';
+    await this.#deps.files.saved(prompt.docs, open);
+    if (open() && prompt.sessions.length === 0 && this.unsaved.length === 0) await this.#quit([]);
+  }
+
+  #close(): void {
+    this.prompt = null;
+    this.#release?.();
+    this.#release = null;
+  }
+
+  #say(answer: QuitAnswer): Promise<Result<QuitOutcome>> {
+    return call(() => this.#deps.rt().lifetime.answerQuit(this.#request, answer));
+  }
+
+  /** Ends the app and `sessions` (the chats the user was asked about). */
+  async #quit(sessions: readonly BusySession[]): Promise<void> {
+    this.#turn++;
     this.phase = 'stopping';
     this.error = null;
-    const result = await call(() => this.#deps.rt().lifetime.answerQuit(true));
-    // The app is gone by now, unless the core refused.
-    if (result.status === 'ok') return;
+    const result = await this.#say({ kind: 'quit', stop: sessions.map((s) => s.sessionId) });
+    if (result.status === 'ok' && result.data.kind !== 'ask') {
+      // The app is gone by now.
+      return;
+    }
     this.phase = 'asking';
+    if (result.status === 'ok') {
+      // Another chat works by now, and nothing was ended: the next question.
+      if (result.data.kind === 'ask') await this.requested(result.data);
+      return;
+    }
     this.error = result.error.message;
     if (!this.prompt) this.#deps.failed(result.error.message);
   }

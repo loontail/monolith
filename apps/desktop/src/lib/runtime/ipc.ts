@@ -547,6 +547,7 @@ export const ipcRuntime: Runtime = {
             label: payload.label,
             window: payload.window ?? null,
             sessionId: payload.sessionId ?? null,
+            notice: payload.notice,
           }),
         ),
       ),
@@ -557,8 +558,8 @@ export const ipcRuntime: Runtime = {
     autostart: () => run(() => commands.autostartGet()),
     setAutostart: (on) => run(() => commands.autostartSet(on)),
     onQuitRequested: (handler) =>
-      follow(() => events.quitRequested.listen((event) => handler(event.payload.sessions))),
-    answerQuit: (stopSessions) => run(() => commands.appQuit(stopSessions)),
+      follow(() => events.quitRequested.listen((event) => handler(event.payload))),
+    answerQuit: (request, answer) => run(() => commands.appQuit(request, answer)),
     requestQuit: () => run(() => commands.appQuitRequest()),
   },
 };

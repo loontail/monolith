@@ -41,7 +41,10 @@ use windows::Win32::UI::Shell::{
     IFileSaveDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON, SW_SHOWNORMAL, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IDYES, IsIconic, IsWindowVisible, MB_DEFBUTTON2,
+    MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW, SM_CXSMICON, SW_SHOWNORMAL, SetForegroundWindow,
+};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 use super::{SettingsPage, StartupKey};
@@ -532,6 +535,35 @@ pub fn to_front(window: isize) -> io::Result<bool> {
     Ok(unsafe { SetForegroundWindow(HWND(window as *mut c_void)) }.as_bool())
 }
 
+/// The user is at `window`: it is on screen, and the foreground is it or something of it (the page
+/// and the browser pane are child windows of other processes, a dialog is a window it owns). Asked
+/// of Windows at that moment: the toolkit's own flag follows which of these has the keyboard, and
+/// knows nothing before the first change.
+pub fn in_front(window: isize) -> io::Result<bool> {
+    let main = HWND(window as *mut c_void);
+    // SAFETY: plain queries; a handle that is gone answers false.
+    unsafe {
+        Ok(IsWindowVisible(main).as_bool() && !IsIconic(main).as_bool() && is_part_of(GetForegroundWindow(), main))
+    }
+}
+
+/// `window` is `main`, inside it, or owned by it.
+fn is_part_of(window: HWND, main: HWND) -> bool {
+    // SAFETY: a plain query; no window (nothing is in the foreground for a moment) has no owner.
+    !main.is_invalid() && unsafe { GetAncestor(window, GA_ROOTOWNER) } == main
+}
+
+/// Asks a yes-or-no question in a dialog of Windows' own, over `owner` (an HWND as an integer, 0 for
+/// none); "No" is the default. For the moments when the page cannot ask. Blocking (the dialog runs
+/// its own message loop): a thread of its own.
+pub fn ask_yes_no(owner: isize, title: &str, question: &str) -> io::Result<bool> {
+    let owner = (owner != 0).then_some(HWND(owner as *mut c_void));
+    let style = MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND;
+    // SAFETY: the strings outlive the call; an owner that is gone is refused.
+    let answer = unsafe { MessageBoxW(owner, &HSTRING::from(question), &HSTRING::from(title), style) };
+    if answer.0 == 0 { Err(io::Error::last_os_error()) } else { Ok(answer == IDYES) }
+}
+
 /// The AppUserModelID this process set for itself, if any (Monolith sets none today; a
 /// later version or a host could).
 pub fn explicit_app_user_model_id() -> Option<String> {
@@ -647,6 +679,57 @@ mod tests {
     #[test]
     fn a_window_that_is_gone_is_not_in_front() {
         assert!(!to_front(0).unwrap());
+        assert!(!in_front(0).unwrap(), "whatever is in the foreground now");
+    }
+
+    /// The main window is where the user is, whatever part of it has the keyboard: the page (a child
+    /// window), a page of the browser pane (a child of a child), a dialog it owns and what is in it.
+    #[test]
+    fn every_part_of_the_main_window_counts_as_it() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CHILD, WS_POPUP,
+        };
+        let make = |style: WINDOW_STYLE, parent: Option<HWND>| {
+            // SAFETY: a plain window of a system class, gone at the end of the test (its thread).
+            unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!("monolith test"),
+                    style,
+                    0,
+                    0,
+                    8,
+                    8,
+                    parent,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .unwrap()
+        };
+        let main = make(WS_POPUP, None);
+        let page = make(WS_CHILD, Some(main));
+        let pane = make(WS_CHILD, Some(page));
+        let dialog = make(WS_POPUP, Some(main));
+        let button = make(WS_CHILD, Some(dialog));
+        let other = make(WS_POPUP, None);
+        for (name, window) in
+            [("itself", main), ("the page", page), ("the pane", pane), ("a dialog", dialog), ("in a dialog", button)]
+        {
+            assert!(is_part_of(window, main), "{name}");
+            assert!(!is_part_of(window, other), "{name}, of another window");
+        }
+        assert!(!is_part_of(other, main), "another window");
+        assert!(!is_part_of(HWND::default(), main), "nothing is in the foreground");
+        assert!(!is_part_of(HWND::default(), HWND::default()));
+        // Hidden (in the tray, or before it is shown) it is not in front, whatever Windows has there.
+        assert!(!in_front(main.0 as isize).unwrap());
+        for window in [main, other] {
+            // SAFETY: made above, on this thread; their children and owned windows go with them.
+            unsafe { DestroyWindow(window) }.unwrap();
+        }
     }
 
     #[test]

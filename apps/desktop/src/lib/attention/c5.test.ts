@@ -11,7 +11,7 @@ import { notConnected, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { PlanWindow, ProfileView } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { accounts, attention, cli, notices, sessions, settings, win } from '$lib/stores';
+import { accounts, attention, cli, notices, sessions } from '$lib/stores';
 import { mockView, mockProfile } from '$lib/dev/mocks/accounts';
 import StatusBar from '$lib/components/StatusBar.svelte';
 import NotifyRows from '$lib/components/settings/general/NotifyRows.svelte';
@@ -140,19 +140,17 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
 
   it("a limit's notice names its own account and the limit, nothing else (AI-4)", () => {
     notices.items = [];
-    win.focused = true;
-    win.visible = true;
-    settings.notifyLimitResets = true;
-    attention.onLimitReset({ profileId: 'mockwork', label: 'Work', window: null, sessionId: null });
-    attention.onLimitReset({ profileId: 'mockwork', label: 'Work', window: 'Opus', sessionId: null });
+    const work = { profileId: 'mockwork', label: 'Work', sessionId: null };
+    attention.onLimitReset({ ...work, window: null, notice: true });
+    attention.onLimitReset({ ...work, window: 'Opus', notice: true });
     const texts = notices.items.map((n) => n.text);
     expect(texts).toEqual(['Work: the limit has reset', 'Work: the Opus limit has reset']);
     for (const text of texts) {
       expect(text).not.toContain('Personal');
       expect(text).not.toMatch(ACCOUNT_ACTIONS);
     }
-    win.focused = false;
-    attention.onLimitReset({ profileId: 'mockwork', label: 'Work', window: 'Sonnet', sessionId: null });
+    // Windows said it.
+    attention.onLimitReset({ ...work, window: 'Sonnet', notice: false });
     expect(notices.items).toHaveLength(2);
   });
 

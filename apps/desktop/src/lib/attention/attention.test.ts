@@ -2,9 +2,10 @@
 // no text for a notification (the core builds it from ids); "finished" is not sent while a
 // background task runs; the sign-in warning starts 10 days before `loginExpiresAt` and
 // escalates after the earlier date. AI-4: the core is told how many chats wait, whether
-// something works and what is not saved; a limit's reset is a notice only while the user looks;
-// a click without a chat opens the Inbox. Plus the W3-01b follow-up: after a reload the chats
-// that still run are attached, with reads only.
+// something works and what is not saved; it alone decides whether the user is at the window, so a
+// limit's reset is a notice exactly when Windows did not say it; a click without a chat opens the
+// Inbox. Plus the W3-01b follow-up: after a reload the chats that still run are attached, with
+// reads only.
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
@@ -12,7 +13,7 @@ import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { LimitReset, NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
-import { AttentionStore, type AttentionDeps, type NotifySwitch } from '$lib/stores/attention.svelte';
+import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
 import {
@@ -152,10 +153,8 @@ function world(over: Partial<AttentionDeps> = {}) {
   const shown: string[] = [];
   const inbox: string[] = [];
   const limitNotices: LimitReset[] = [];
-  let focused = false;
   const deps: AttentionDeps = {
     rt: () => rt,
-    focused: () => focused,
     enabled: () => true,
     running: (id) => store.activity.backgroundOf(id).running,
     openChat: (id) => id !== 'gone' && opened.push(id) > 0,
@@ -178,7 +177,6 @@ function world(over: Partial<AttentionDeps> = {}) {
     inbox,
     limitNotices,
     emit,
-    focus: (on: boolean) => (focused = on),
     click: (sessionId: string | null, requestId: string | null) => activated?.({ sessionId, requestId }),
     limitReset: (reset: LimitReset) => limitReset?.(reset),
     trayInbox: () => openInbox?.(),
@@ -191,7 +189,7 @@ async function running(w: ReturnType<typeof world>, id: string) {
 }
 
 describe('notifications: needs you and finished (W3-11)', () => {
-  it('a card that opens while the window is not focused notifies once, by ids only', async () => {
+  it('a card that opens notifies once, by ids only', async () => {
     const w = world();
     await running(w, 's1');
     w.emit('s1', status('s1', 'working'), ev('s1', 'interactionOpened', card('s1', 'r1')));
@@ -206,11 +204,26 @@ describe('notifications: needs you and finished (W3-11)', () => {
     }
   });
 
-  it('nothing while the window is focused, while a switch is off, or from a replay', async () => {
-    const w = world();
-    w.focus(true);
-    await running(w, 's1');
-    w.emit('s1', ev('s1', 'interactionOpened', card('s1', 'r1')), turn('s1'), status('s1', 'idle'));
+  it('asks whatever the page thinks of its focus: the core answers for the window', async () => {
+    // A page that starts behind another window holds its focus, and one whose preview frame or
+    // browser pane was clicked has lost it: neither says where the user is.
+    const page = { hasFocus: () => true, visibilityState: 'visible' };
+    vi.stubGlobal('document', page);
+    try {
+      const w = world();
+      await running(w, 's1');
+      for (const focus of [true, false]) {
+        page.hasFocus = () => focus;
+        w.emit('s1', ev('s1', 'interactionOpened', card('s1', `r-${focus}`)));
+      }
+      await Promise.resolve();
+      expect(w.notified.map((n) => n.requestId)).toEqual(['r-true', 'r-false']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('nothing while a switch is off, or from a replay', async () => {
     const off = world({ enabled: () => false });
     await running(off, 's2');
     off.emit('s2', ev('s2', 'interactionOpened', card('s2', 'r2')), turn('s2'), status('s2', 'idle'));
@@ -221,7 +234,7 @@ describe('notifications: needs you and finished (W3-11)', () => {
     for (const raw of [ev('s3', 'interactionOpened', card('s3', 'r3')), turn('s3'), status('s3', 'idle')])
       replay.attention.onEvent(session, chatEvent(raw) as ChatEvent);
     await Promise.resolve();
-    expect([...w.notified, ...off.notified, ...replay.notified]).toEqual([]);
+    expect([...off.notified, ...replay.notified]).toEqual([]);
   });
 
   it('"finished" waits while a background task runs, and comes when the last one ends', async () => {
@@ -426,33 +439,24 @@ describe('what the core is told (W3-11, AI-4)', () => {
 });
 
 describe('a limit that has reset (AI-4, C5)', () => {
-  const reset: LimitReset = { profileId: 'work1234', label: 'Claude Work', window: null, sessionId: 's1' };
+  const reset: LimitReset = {
+    profileId: 'work1234',
+    label: 'Claude Work',
+    window: null,
+    sessionId: 's1',
+    notice: false,
+  };
 
-  it('is a notice while the window has the focus; else Windows says it', () => {
-    const w = world();
+  it('is a notice exactly when the core says that Windows did not say it', () => {
+    // The page's own focus, its visibility and its copy of the switch play no part.
+    const w = world({ enabled: () => false });
     w.attention.listen();
     w.limitReset(reset);
     expect(w.limitNotices).toEqual([]);
-    w.focus(true);
-    w.limitReset({ ...reset, window: 'Opus' });
-    expect(w.limitNotices).toEqual([{ ...reset, window: 'Opus' }]);
+    w.limitReset({ ...reset, window: 'Opus', notice: true });
+    expect(w.limitNotices).toEqual([{ ...reset, window: 'Opus', notice: true }]);
     expect(w.calls).toEqual([]);
     expect([...w.opened, ...w.inbox]).toEqual([]);
-  });
-
-  it('is not said while its switch is off', () => {
-    const asked: NotifySwitch[] = [];
-    const w = world({
-      enabled: (kind) => {
-        asked.push(kind);
-        return false;
-      },
-    });
-    w.focus(true);
-    w.attention.listen();
-    w.limitReset(reset);
-    expect(asked).toEqual(['limitReset']);
-    expect(w.limitNotices).toEqual([]);
   });
 });
 

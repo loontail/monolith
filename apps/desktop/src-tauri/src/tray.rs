@@ -13,6 +13,9 @@
 //!   `visibilityState` follows and its polling stops, and the browser pane's pages are off
 //!   ([`hide_main`], [`show_main`]). Both run on the UI thread, in the window's own process: tao
 //!   keeps its own flag, so nobody else may show the window (instance.rs).
+//! - **While the app ends** (quit.rs) the icon is gone and nothing shows the window again, neither a
+//!   notification's click nor a second start: it would be there for a moment, and what the user
+//!   began in it would be cut off.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -275,17 +278,13 @@ fn refresh_now(app: &AppHandle) {
 }
 
 /// Closing the window keeps the app in the tray: the setting is on, its icon is really there and
-/// the user has not quit. On the UI thread.
+/// the app is not ending. On the UI thread.
 pub fn keeps(app: &AppHandle, rt: &Runtime) -> bool {
-    keeps_with(
-        flag(&rt.store, SettingKey::WindowKeepInTray),
-        || icon_is_there(app) || add_again(app),
-        rt.quit_confirmed.load(std::sync::atomic::Ordering::Acquire),
-    )
+    keeps_with(flag(&rt.store, SettingKey::WindowKeepInTray), || icon_is_there(app) || add_again(app), rt.is_ending())
 }
 
-fn keeps_with(on: bool, icon: impl FnOnce() -> bool, quitting: bool) -> bool {
-    on && !quitting && icon()
+fn keeps_with(on: bool, icon: impl FnOnce() -> bool, ending: bool) -> bool {
+    on && !ending && icon()
 }
 
 /// Windows itself has the icon: changing it fails while there is no notification area.
@@ -294,10 +293,14 @@ fn icon_is_there(app: &AppHandle) -> bool {
     app.tray_by_id(TRAY_ID).is_some_and(|tray| tray.set_tooltip(tip).is_ok())
 }
 
-/// Removes the icon when the app ends: what Windows keeps of a process that is gone stays in the
-/// notification area until the pointer passes over it.
-pub fn remove_on_exit(app: &AppHandle) {
-    drop(app.remove_tray_by_id(TRAY_ID));
+/// Removes the icon: the app ends, and a click on it would do nothing. What Windows keeps of a
+/// process that is gone would stay in the notification area until the pointer passes over it. From
+/// any thread.
+pub fn leave(app: &AppHandle) {
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || drop(handle.remove_tray_by_id(TRAY_ID))) {
+        tracing::warn!(error = %e, "cannot remove the tray icon");
+    }
 }
 
 /// Hides the main window: the app goes on in the tray. The first time ever a notification says so.
@@ -327,8 +330,18 @@ pub fn hide_main(app: &AppHandle, rt: &Arc<Runtime>) {
     }));
 }
 
-/// Shows the main window, wherever it was: hidden, minimized or behind another. On the UI thread.
+/// The app is ending: whatever asks for the window comes too late.
+fn ending(app: &AppHandle) -> bool {
+    app.try_state::<Arc<Runtime>>().is_some_and(|rt| rt.is_ending())
+}
+
+/// Shows the main window, wherever it was: hidden, minimized or behind another. Not while the app
+/// ends. On the UI thread.
 fn show(app: &AppHandle, focus: fn(&WebviewWindow) -> anyhow::Result<()>) {
+    if ending(app) {
+        tracing::debug!("the app is ending; its window stays away");
+        return;
+    }
     let Some(window) = app.get_webview_window(MAIN_LABEL) else { return };
     // The page first: a window that shows gets the focus, and the webview takes it only visible.
     window::set_webview_visible(&window, true);
@@ -399,7 +412,7 @@ mod tests {
         assert!(keeps_with(true, || true, false));
         assert!(!keeps_with(true, || false, false), "no icon");
         assert!(!keeps_with(false, || true, false), "the setting is off");
-        assert!(!keeps_with(true, || true, true), "quitting");
+        assert!(!keeps_with(true, || true, true), "the app is ending");
         // The icon is asked for only when it matters.
         assert!(!keeps_with(false, || unreachable!(), false));
     }

@@ -10,9 +10,10 @@
 //!   does not refuse disarms silently. At start it arms from the stored records, so a restart does
 //!   not lose a reset; one that passed while the app was closed stays silent.
 //! - **One check** at least every 30 seconds by the wall clock while something is armed, so a
-//!   computer that slept is not missed. Due: the event [`LimitReset`] always, and a Windows
-//!   notification with "A limit resets" on and the window not focused (notifications.rs). Each
-//!   reset is said once.
+//!   computer that slept is not missed. Due: with "A limit resets" on, Windows' notification, or,
+//!   where Windows does not say it (the window is in front, its notifications are off), a notice of
+//!   the UI's. That is decided once, here ([`reset_of`]); the event [`LimitReset`] comes always and
+//!   carries it. Each reset is said once.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -43,6 +44,8 @@ pub struct LimitReset {
     pub window: Option<String>,
     /// The chat that met the limit last, when it is known and still there.
     pub session_id: Option<SessionId>,
+    /// The UI says it: the switch is on, and Windows did not.
+    pub notice: bool,
 }
 
 /// What a window limits.
@@ -152,11 +155,19 @@ struct Inner {
 #[derive(Default)]
 pub struct LimitWatch {
     inner: Mutex<Inner>,
+    record: Mutex<()>,
 }
 
 impl LimitWatch {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Held while an account's record is read, changed, handed over ([`LimitWatch::note`]) and
+    /// written: chats report on threads of their own, and a report that does not see the one before
+    /// would undo it, here and in the store.
+    pub(crate) fn one_report(&self) -> MutexGuard<'_, ()> {
+        self.record.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Arms from the stored records and starts to check.
@@ -198,6 +209,12 @@ impl LimitWatch {
             }
         }
         self.ensure_checking(&mut inner);
+    }
+
+    /// How many limits of an account are armed.
+    #[cfg(test)]
+    pub(crate) fn armed_kinds(&self, profile: &ProfileId) -> usize {
+        self.lock().armed.keys().filter(|(p, _)| p == profile).count()
     }
 
     /// Takes out what is due at `now`.
@@ -269,19 +286,30 @@ pub fn start(app: &AppHandle, rt: &Arc<Runtime>) {
     rt.limits.start(&records, now(), Arc::new(move |due| announce(&handle, &runtime, due)));
 }
 
-/// Says that a limit has reset: the event always, the notification as its switch says.
+/// Says that a limit has reset.
 fn announce(app: &AppHandle, rt: &Runtime, due: Due) {
-    let Some(event) = event_of(rt, due) else { return };
-    tracing::info!(profile = %event.profile_id, model = event.window.is_some(), "a limit has reset");
+    let Some(event) = reset_of(rt, due, |reset| notifications::limit_reset(app, reset)) else { return };
+    tracing::info!(
+        profile = %event.profile_id,
+        model = event.window.is_some(),
+        notice = event.notice,
+        "a limit has reset"
+    );
     if let Err(e) = event.emit(app) {
         tracing::warn!(error = %e, "cannot send a limit reset");
     }
-    if flag(&rt.store, SettingKey::NotificationsLimitResets) {
-        notifications::limit_reset(app, &event);
-    }
 }
 
-/// The event of a reset; `None` when the account is gone. A chat that is gone is left out.
+/// The event of a reset, once `windows` was asked to say it (only with the switch on; it answers
+/// whether it did): the UI says what Windows did not, so it is said exactly once. `None` when the
+/// account is gone.
+fn reset_of(rt: &Runtime, due: Due, windows: impl FnOnce(&LimitReset) -> bool) -> Option<LimitReset> {
+    let mut event = event_of(rt, due)?;
+    event.notice = flag(&rt.store, SettingKey::NotificationsLimitResets) && !windows(&event);
+    Some(event)
+}
+
+/// What a reset is; `None` when the account is gone. A chat that is gone is left out.
 fn event_of(rt: &Runtime, due: Due) -> Option<LimitReset> {
     let db = rt.db().ok()?;
     let profile = db.get_profile(&due.profile).ok().flatten()?;
@@ -290,7 +318,7 @@ fn event_of(rt: &Runtime, due: Due) -> Option<LimitReset> {
     }
     let session_id = due.session.filter(|id| db.get_session(id).ok().flatten().is_some());
     let window = due.kind.model().map(str::to_string);
-    Some(LimitReset { profile_id: profile.id, label: profile.label, window, session_id })
+    Some(LimitReset { profile_id: profile.id, label: profile.label, window, session_id, notice: false })
 }
 
 #[cfg(test)]
@@ -537,15 +565,18 @@ mod tests {
         assert_eq!(said[0], Due { profile: p("work1234"), kind: LimitKind::General, session: Some(s("s1")) });
     }
 
-    #[test]
-    fn the_event_names_its_account_and_a_chat_that_is_still_there() {
-        use monolith_core::*;
-        assert_eq!(LimitReset::NAME, "limit-reset");
+    /// A runtime whose store knows one account.
+    fn runtime_with(profile: &monolith_core::Profile) -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
-        let db = rt.db().unwrap();
-        let profile = Profile {
+        rt.db().unwrap().upsert_profile(profile).unwrap();
+        (tmp, rt)
+    }
+
+    fn account() -> monolith_core::Profile {
+        use monolith_core::*;
+        Profile {
             id: ProfileId::new("work1234"),
             provider_id: ProviderId::new("claude"),
             label: "Claude Work".into(),
@@ -555,8 +586,34 @@ mod tests {
             identity_pin: None,
             policy_flags: PolicyFlags::default(),
             created_at: Timestamp(1),
-        };
-        db.upsert_profile(&profile).unwrap();
+        }
+    }
+
+    /// Windows' notification or the UI's notice, never both and never neither, whatever the window
+    /// does meanwhile: one answer decides.
+    #[test]
+    fn a_reset_is_said_by_windows_or_by_the_ui() {
+        let profile = account();
+        let (_tmp, rt) = runtime_with(&profile);
+        let due = || Due { profile: profile.id.clone(), kind: LimitKind::General, session: None };
+        // Windows said it: the window was not in front.
+        assert!(!reset_of(&rt, due(), |_| true).unwrap().notice);
+        // It did not: the window is in front, or its notifications are off.
+        assert!(reset_of(&rt, due(), |_| false).unwrap().notice);
+        // The switch is off: neither, and the event still comes (the accounts read it).
+        rt.store.setting_set("notifications.limitResets", &serde_json::json!(false)).unwrap();
+        let event = reset_of(&rt, due(), |_| unreachable!("Windows is not asked")).unwrap();
+        assert!(!event.notice);
+        assert_eq!(serde_json::to_value(&event).unwrap()["notice"], false);
+        let gone = Due { profile: p("nobody12"), kind: LimitKind::General, session: None };
+        assert_eq!(reset_of(&rt, gone, |_| unreachable!("the account is gone")), None);
+    }
+
+    #[test]
+    fn the_event_names_its_account_and_a_chat_that_is_still_there() {
+        assert_eq!(LimitReset::NAME, "limit-reset");
+        let profile = account();
+        let (_tmp, rt) = runtime_with(&profile);
         let due = |kind: LimitKind| Due { profile: profile.id.clone(), kind, session: Some(s("gone")) };
         let event = event_of(&rt, due(LimitKind::General)).unwrap();
         assert_eq!((event.label.as_str(), event.window, event.session_id), ("Claude Work", None, None));

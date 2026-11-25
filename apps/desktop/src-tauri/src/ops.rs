@@ -12,7 +12,8 @@
 //! | Logout / Remove | no | no | no | no | no |
 //!
 //! So a removal never overlaps a launch, a check or a sign-in, and the check that follows a
-//! sign-in terminal cannot store a profile that was removed meanwhile.
+//! sign-in terminal cannot store a profile that was removed meanwhile. While the app ends nothing
+//! starts at all ([`ProfileOps::close`]; quit.rs): what began then would be cut off unseen.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -60,19 +61,43 @@ impl Counts {
 }
 
 #[derive(Debug, Default)]
+struct Inner {
+    profiles: HashMap<ProfileId, Counts>,
+    closed: bool,
+}
+
+#[derive(Debug, Default)]
 pub struct ProfileOps {
-    inner: Mutex<HashMap<ProfileId, Counts>>,
+    inner: Mutex<Inner>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The refusal of everything that would start while the app ends.
+pub fn quitting() -> CommandError {
+    CommandError::refused("quitting", "Monolith is quitting; nothing new starts")
+}
+
 impl ProfileOps {
+    /// Nothing starts any more (`true`), or again (`false`: the quit did not go on).
+    pub fn close(&self, closed: bool) {
+        lock(&self.inner).closed = closed;
+    }
+
+    /// A session start is under way.
+    pub fn launching(&self) -> bool {
+        lock(&self.inner).profiles.values().any(|c| c.launch > 0)
+    }
+
     /// Starts `op` on `profile`, or refuses with the code of what runs.
     pub fn begin(self: &Arc<Self>, profile: &ProfileId, op: ProfileOp) -> Result<OpGuard, CommandError> {
-        let mut map = lock(&self.inner);
-        let c = map.entry(profile.clone()).or_default();
+        let mut inner = lock(&self.inner);
+        if inner.closed {
+            return Err(quitting());
+        }
+        let c = inner.profiles.entry(profile.clone()).or_default();
         let busy = |code: &str, what: &str| {
             Err(CommandError::refused(code, format!("{what} of this profile is still running; try again afterwards")))
         };
@@ -111,7 +136,7 @@ impl ProfileOps {
 
     #[cfg(test)]
     fn busy(&self, profile: &ProfileId) -> bool {
-        lock(&self.inner).get(profile).is_some_and(|c| !c.idle())
+        lock(&self.inner).profiles.get(profile).is_some_and(|c| !c.idle())
     }
 }
 
@@ -125,8 +150,8 @@ pub struct OpGuard {
 
 impl Drop for OpGuard {
     fn drop(&mut self) {
-        let mut map = lock(&self.ops.inner);
-        if let Some(c) = map.get_mut(&self.profile) {
+        let mut inner = lock(&self.ops.inner);
+        if let Some(c) = inner.profiles.get_mut(&self.profile) {
             match self.op {
                 ProfileOp::Launch => c.launch = c.launch.saturating_sub(1),
                 ProfileOp::Check => c.check = c.check.saturating_sub(1),
@@ -135,7 +160,7 @@ impl Drop for OpGuard {
                 ProfileOp::Logout | ProfileOp::Remove => c.exclusive = None,
             }
             if c.idle() {
-                map.remove(&self.profile);
+                inner.profiles.remove(&self.profile);
             }
         }
     }
@@ -147,6 +172,28 @@ mod tests {
 
     fn code(r: Result<OpGuard, CommandError>) -> Option<String> {
         r.err().and_then(|e| e.code)
+    }
+
+    /// From the user's confirmed quit on nothing starts, and a start under way is known.
+    #[test]
+    fn nothing_starts_while_the_app_ends() {
+        let ops = Arc::new(ProfileOps::default());
+        let p = ProfileId::new("ab12cd34");
+        assert!(!ops.launching());
+        let check = ops.begin(&p, ProfileOp::Check).unwrap();
+        assert!(!ops.launching(), "a check starts no chat");
+        let launch = ops.begin(&p, ProfileOp::Launch).unwrap();
+        assert!(ops.launching());
+        ops.close(true);
+        for op in [ProfileOp::Launch, ProfileOp::Check, ProfileOp::Library, ProfileOp::SignIn, ProfileOp::Remove] {
+            assert_eq!(code(ops.begin(&ProfileId::new("zz99yy88"), op)).as_deref(), Some("quitting"), "{op:?}");
+        }
+        assert!(ops.launching(), "what was under way goes on");
+        drop((launch, check));
+        assert!(!ops.launching() && !ops.busy(&p));
+        // The quit did not go on: more had to be asked.
+        ops.close(false);
+        assert!(ops.begin(&p, ProfileOp::Launch).is_ok());
     }
 
     #[test]

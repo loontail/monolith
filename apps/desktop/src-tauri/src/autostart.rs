@@ -5,8 +5,8 @@
 //!   `StartupApproved\Run`: an odd first byte means "turned off". It is read, never followed
 //!   around: the switch shows off and "Turned off in Windows settings". Only the user's click on the
 //!   switch here removes the mark.
-//! - **Nothing else of the registry is written**, by anything in Monolith; the uninstaller deletes
-//!   both values (windows/installer-hooks.nsh).
+//! - **Nothing else of the registry is written**, by anything in Monolith. The uninstaller deletes
+//!   both values, and an installer that replaces the app keeps them (windows/installer-hooks.nsh).
 //! - Debug builds use another value name, so a build under development and the installed app do not
 //!   take each other's place.
 //!
@@ -20,8 +20,10 @@ use serde::{Deserialize, Serialize};
 use crate::platform::{self, StartupKey};
 use crate::runtime::{CommandError, CommandErrorKind};
 
-/// The value's name under both keys.
-const VALUE: &str = if cfg!(debug_assertions) { "Monolith (dev)" } else { "Monolith" };
+/// The value's name under both keys. The installer's hooks know it (a test compares them).
+const RELEASE_VALUE: &str = "Monolith";
+const DEV_VALUE: &str = "Monolith (dev)";
+const VALUE: &str = if cfg!(debug_assertions) { DEV_VALUE } else { RELEASE_VALUE };
 
 /// Why an entry that is there does not start the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -282,6 +284,59 @@ mod tests {
 
     #[test]
     fn a_debug_build_has_its_own_entry() {
+        assert_eq!(RELEASE_VALUE, "Monolith");
+        assert_eq!(DEV_VALUE, "Monolith (dev)");
         assert_eq!(VALUE, if cfg!(debug_assertions) { "Monolith (dev)" } else { "Monolith" });
+    }
+
+    /// The registry instructions of a macro or function of the installer's hooks: the instruction, its
+    /// key with the file's own names resolved, and the value.
+    fn registry_lines(hooks: &str, block: &str) -> Vec<(String, String, String)> {
+        let defined = |name: &str| {
+            let define = format!("!define {name} ");
+            let line = hooks.lines().find_map(|l| l.strip_prefix(&define)).unwrap();
+            line.trim().trim_matches('"').to_string()
+        };
+        let mut inside = false;
+        let mut out = Vec::new();
+        for line in hooks.lines().map(str::trim) {
+            match line {
+                _ if line == format!("!macro {block}") || line == format!("Function {block}") => inside = true,
+                "!macroend" | "FunctionEnd" => inside = false,
+                _ if inside && line.contains("Reg") && !line.starts_with(';') => {
+                    let instruction = line.split_whitespace().next().unwrap().to_string();
+                    let quoted: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
+                    let key = match quoted[0].strip_prefix("${").and_then(|k| k.strip_suffix('}')) {
+                        Some(name) => defined(name),
+                        None => quoted[0].to_string(),
+                    };
+                    out.push((instruction, key, quoted[1].to_string()));
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// What the installer deletes, reads and writes is what a release build writes, and nothing else.
+    #[test]
+    fn the_installer_knows_the_entry_of_a_release_build() {
+        const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        const MARK: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        let hooks = include_str!("../windows/installer-hooks.nsh").replace("\r\n", "\n");
+        let line = |instruction: &str, key: &str| (instruction.into(), key.into(), RELEASE_VALUE.to_string());
+        let of = |block: &str| registry_lines(&hooks, block);
+        // The end of an uninstall takes both back; before it, it can still be cancelled.
+        assert_eq!(of("NSIS_HOOK_POSTUNINSTALL"), [line("DeleteRegValue", RUN), line("DeleteRegValue", MARK)]);
+        assert!(!hooks.contains("!macro NSIS_HOOK_PREUNINSTALL"));
+        // An installer that replaces the app puts the entry back when it was there.
+        assert_eq!(of("MonolithGuiInit"), [line("ReadRegStr", RUN)]);
+        assert_eq!(of("NSIS_HOOK_POSTINSTALL"), [line("ReadRegStr", RUN), line("WriteRegStr", RUN)]);
+        assert!(hooks.contains(r#"'"$INSTDIR\${MAINBINARYNAME}.exe"'"#), "the quoted path, no arguments");
+        let instructions = hooks.lines().map(str::trim).filter(|l| !l.starts_with(';') && l.contains("Reg"));
+        assert_eq!(instructions.filter(|l| l.contains("HKCU")).count(), 5, "nothing else of the registry");
+        // Tauri's template deletes the Run value with the product's name in every uninstall.
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["productName"], RELEASE_VALUE);
     }
 }

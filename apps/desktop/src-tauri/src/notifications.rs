@@ -1,11 +1,13 @@
 //! Attention (W3-11, AI-4; brief §8.4, §8.8; docs/design/attention.md): Windows notifications
-//! when a chat needs the user or finished while the window is not focused, and when a limit has
+//! when a chat needs the user or finished while the user is not at the window, and when a limit has
 //! reset; the taskbar overlay with the number of chats that wait.
 //!
-//! - **When.** For a chat the UI decides (it sees the cards, the agents and the window focus) and
+//! - **When.** For a chat the UI sees that there is something to say (the cards, the agents) and
 //!   asks with ids only: [`attention_notify`] takes a kind, a chat and, for a card, its request. A
 //!   limit's reset comes from the watch (limits.rs). A notification is shown only with its switch on
-//!   (Settings, "Notify when") and only while the main window is not focused (checked here again).
+//!   (Settings, "Notify when") and only while the main window is not in front. That is decided here
+//!   and nowhere else ([`in_front`]): the page's own focus is not the window's (it leaves the page
+//!   for a preview's frame or the browser pane, and a page behind another window can hold it).
 //! - **What it says** ([`toast_text`], [`limit_text`]), built here from the store, never from text
 //!   the UI sends: the chat's name and, for a card, its kind and tool name (the card's title); for a
 //!   limit, its own account and, for a model's limit, the model. Nothing of the tool input, a
@@ -38,6 +40,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event as _;
 
+use crate::ipc::folders::window_handle;
 use crate::limits::LimitReset;
 use crate::platform::{self, SettingsPage};
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
@@ -117,7 +120,7 @@ impl Group {
 #[serde(rename_all = "camelCase")]
 pub enum NotifyOutcome {
     Shown,
-    /// The main window is focused: the user is looking.
+    /// The main window is in front: the user is looking.
     Focused,
     /// The kind's switch is off.
     Off,
@@ -389,6 +392,11 @@ impl Attention {
     pub fn facts(&self) -> AttentionFacts {
         *lock(&self.facts)
     }
+
+    /// The page that held the edits is gone.
+    fn forget_edits(&self) {
+        lock(&self.facts).unsaved = 0;
+    }
 }
 
 /// The user clicked notification `id`: the window comes forward and the UI opens the chat, the
@@ -406,11 +414,23 @@ fn activated(app: &AppHandle, attention: &Attention, id: u64) {
     }
 }
 
-/// The main window has the focus (and is neither hidden nor minimized).
-pub(crate) fn window_focused(app: &AppHandle) -> bool {
-    app.get_webview_window(MAIN_LABEL).is_some_and(|w| {
-        w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false)
+/// The user is at the main window: it, or something of it, is in the foreground and on screen. Where
+/// the system cannot be asked yet (ADR 0019), the toolkit's own flag.
+fn in_front(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
+        platform::in_front(window_handle(&window)).unwrap_or_else(|_| window.is_focused().unwrap_or(false))
     })
+}
+
+/// What keeps a chat's notification back; `None`: it is shown.
+fn held_back(on: bool, in_front: impl FnOnce() -> bool) -> Option<NotifyOutcome> {
+    if !on {
+        Some(NotifyOutcome::Off)
+    } else if in_front() {
+        Some(NotifyOutcome::Focused)
+    } else {
+        None
+    }
 }
 
 /// The text for a chat (and a card), from the store; `Ok(None)` when the card is not open.
@@ -586,20 +606,18 @@ pub fn clear_on_exit(app: &AppHandle) {
     let _ = app;
 }
 
-/// A limit of an account has reset (limits.rs; its switch is on): shown while the window is not
-/// focused; the UI shows its own notice while it is. A click opens the chat that met it last, or
-/// the Inbox.
-pub(crate) fn limit_reset(app: &AppHandle, event: &LimitReset) {
-    if window_focused(app) {
-        return;
+/// A limit of an account has reset (limits.rs; its switch is on). Returns whether Windows said it:
+/// not while the window is in front, and not while its notifications are off. Then the UI says it. A
+/// click opens the chat that met it last, or the Inbox.
+pub(crate) fn limit_reset(app: &AppHandle, event: &LimitReset) -> bool {
+    if in_front(app) || notifications_state(app) != Ok(NotificationsState::On) {
+        return false;
     }
     let attention = Arc::clone(&app.state::<Arc<Attention>>());
     let text = limit_text(&event.label, event.window.as_deref());
     let tag = tag_of(&format!("{}\n{}", event.profile_id, event.window.as_deref().unwrap_or("")));
     let target = Target::Open(AttentionActivated { session_id: event.session_id.clone(), request_id: None });
-    if let Err(why) = show(app, &attention, &text, &tag, Group::Limit, target) {
-        tracing::debug!(?why, "the limit's reset was not shown by Windows");
-    }
+    show(app, &attention, &text, &tag, Group::Limit, target).is_ok()
 }
 
 /// Says where the app is when its window went to the tray. Returns whether Windows showed it: while
@@ -615,7 +633,7 @@ pub(crate) fn tray_note(app: &AppHandle) -> bool {
 }
 
 /// A notification that a chat needs the user (`requestId`: its open card) or finished.
-/// Shown only with the kind's switch on and while the main window is not focused; the
+/// Shown only with the kind's switch on and while the main window is not in front; the
 /// text names only the chat and the tool (module docs). A read of the store; nothing
 /// reaches a CLI.
 #[tauri::command]
@@ -628,11 +646,8 @@ pub async fn attention_notify(
     session_id: SessionId,
     request_id: Option<RequestId>,
 ) -> Result<NotifyOutcome, CommandError> {
-    if !flag(&rt.store, kind.setting()) {
-        return Ok(NotifyOutcome::Off);
-    }
-    if window_focused(&app) {
-        return Ok(NotifyOutcome::Focused);
+    if let Some(outcome) = held_back(flag(&rt.store, kind.setting()), || in_front(&app)) {
+        return Ok(outcome);
     }
     let rt = Arc::clone(&rt);
     let attention = Arc::clone(&attention);
@@ -666,6 +681,14 @@ pub async fn attention_state(
     *lock(&attention.facts) = AttentionFacts { needs_you, working, unsaved };
     draw(&app);
     Ok(())
+}
+
+/// The page is gone (window.rs), and the edits it held with it: a quit has nothing to ask about them
+/// any more. What else it said stands until the next page speaks.
+pub fn page_gone(app: &AppHandle) {
+    if let Some(attention) = app.try_state::<Arc<Attention>>() {
+        attention.forget_edits();
+    }
 }
 
 /// Draws what follows the facts and the switches: the taskbar count and the tray icon.
@@ -840,6 +863,22 @@ mod tests {
                 assert!(!all.contains(offer), "{all:?} offers {offer:?}");
             }
         }
+    }
+
+    /// One place decides between Windows' notification and none: the switch, then the window.
+    #[test]
+    fn a_chats_notification_is_held_back_by_its_switch_and_by_the_window_in_front() {
+        assert_eq!(held_back(true, || false), None);
+        assert_eq!(held_back(true, || true), Some(NotifyOutcome::Focused));
+        assert_eq!(held_back(false, || unreachable!()), Some(NotifyOutcome::Off));
+    }
+
+    #[test]
+    fn a_page_that_is_gone_holds_no_edits() {
+        let attention = Attention::default();
+        *lock(&attention.facts) = AttentionFacts { needs_you: 2, working: true, unsaved: 3 };
+        attention.forget_edits();
+        assert_eq!(attention.facts(), AttentionFacts { needs_you: 2, working: true, unsaved: 0 });
     }
 
     #[test]
