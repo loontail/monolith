@@ -3,14 +3,21 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::run::{Git, Kind};
+use sha2::{Digest, Sha256};
 
-/// The machine's git with no global or system configuration (so a user's
-/// `core.hooksPath` or signing setup never leaks in), or `None` when there is no git.
-pub fn git() -> Option<Git> {
+use crate::invocation::Kind;
+use crate::launch::{Launcher, Proc, ProcSpec, StdLauncher};
+use crate::run::Git;
+
+/// The environment of the tests' git: no global or system configuration (so a user's
+/// `core.hooksPath` or signing setup never leaks in).
+fn isolated() -> Vec<(String, String)> {
     static CONFIG: OnceLock<PathBuf> = OnceLock::new();
     let config = CONFIG.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("monolith-git-tests-{}", std::process::id()));
@@ -24,7 +31,11 @@ pub fn git() -> Option<Git> {
         std::env::vars().filter(|(k, _)| !k.to_ascii_uppercase().starts_with("GIT_")).collect();
     env.push(("GIT_CONFIG_GLOBAL".into(), config.display().to_string()));
     env.push(("GIT_CONFIG_NOSYSTEM".into(), "1".into()));
-    match Git::discover(env) {
+    env
+}
+
+fn found(git: Result<Git, crate::GitError>) -> Option<Git> {
+    match git {
         Ok(g) => Some(g),
         Err(e) => {
             eprintln!("no usable git ({e}); skipped");
@@ -33,11 +44,68 @@ pub fn git() -> Option<Git> {
     }
 }
 
+/// The machine's git, isolated, or `None` when there is no git.
+pub fn git() -> Option<Git> {
+    with_env(&[])
+}
+
+/// [`git`] with more variables in its environment block.
+pub fn with_env(more: &[(&str, &str)]) -> Option<Git> {
+    let mut env = isolated();
+    env.retain(|(k, _)| !more.iter().any(|(m, _)| m.eq_ignore_ascii_case(k)));
+    env.extend(more.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
+    found(Git::discover(env))
+}
+
+/// What a counting git started.
+#[derive(Clone, Default)]
+pub struct Runs {
+    count: Arc<AtomicUsize>,
+    commands: Arc<Mutex<Vec<String>>>,
+}
+
+impl Runs {
+    pub fn count(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    /// The arguments of every run since the last call, without the fixed prefix.
+    pub fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.commands.lock().unwrap())
+    }
+}
+
+struct Counting(Runs);
+
+impl Launcher for Counting {
+    fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
+        self.0.count.fetch_add(1, Ordering::SeqCst);
+        let mut args: Vec<String> = spec.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        while args.first().is_some_and(|a| a == "-c") {
+            args.drain(..2);
+        }
+        self.0.commands.lock().unwrap().push(args.join(" "));
+        StdLauncher.spawn(spec)
+    }
+}
+
+/// [`git`] that counts the processes it starts.
+pub fn counting() -> Option<(Git, Runs)> {
+    let runs = Runs::default();
+    let git = found(Git::discover_with(isolated(), Box::new(Counting(runs.clone()))))?;
+    Some((git, runs))
+}
+
 /// Runs a git command that must succeed (test setup only).
 pub fn git_ok(git: &Git, dir: &Path, args: &[&str]) -> String {
     let out = git.run(dir, args, Kind::Write).unwrap();
-    assert!(out.success, "git {args:?} failed: {}", out.stderr);
+    assert!(out.success(), "git {args:?} failed: {}", out.stderr);
     String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// Runs a git command that may fail (a merge that stops on conflicts).
+pub fn git_try(git: &Git, dir: &Path, args: &[&str]) -> bool {
+    git.run(dir, args, Kind::Write).unwrap().success()
 }
 
 /// A repository on `main` with one commit (`src/lib.rs`, `README.md`, `.gitignore`).
@@ -54,6 +122,46 @@ pub fn init_repo(git: &Git, dir: &Path) -> PathBuf {
 pub fn commit_all(git: &Git, dir: &Path, message: &str) {
     git_ok(git, dir, &["add", "-A"]);
     git_ok(git, dir, &["commit", "-q", "-m", message]);
+}
+
+pub fn head(git: &Git, dir: &Path) -> String {
+    git_ok(git, dir, &["rev-parse", "HEAD"])
+}
+
+/// A repository stopped in a merge: `f.txt` conflicts between `main` and `side`.
+pub fn conflict(git: &Git, dir: &Path) -> PathBuf {
+    let repo = init_repo(git, dir);
+    std::fs::write(repo.join("f.txt"), "a\nb\nc\n").unwrap();
+    commit_all(git, &repo, "base");
+    git_ok(git, &repo, &["switch", "-q", "-c", "side"]);
+    std::fs::write(repo.join("f.txt"), "a\nSIDE\nc\n").unwrap();
+    commit_all(git, &repo, "side change");
+    git_ok(git, &repo, &["switch", "-q", "main"]);
+    std::fs::write(repo.join("f.txt"), "a\nMAIN\nc\n").unwrap();
+    commit_all(git, &repo, "main change");
+    repo
+}
+
+/// Every file below `dir` with its size, time and content hash: two equal answers mean nothing
+/// in it was touched in between.
+pub fn snapshot(dir: &Path) -> BTreeMap<String, (u64, std::time::SystemTime, String)> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let entry = entry.unwrap();
+            let meta = entry.metadata().unwrap();
+            if meta.is_dir() {
+                stack.push(entry.path());
+                continue;
+            }
+            let hash = Sha256::digest(std::fs::read(entry.path()).unwrap());
+            let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            let name = entry.path().strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/");
+            out.insert(name, (meta.len(), meta.modified().unwrap(), hash));
+        }
+    }
+    out
 }
 
 /// A directory junction (`mklink /J`), which needs no privilege.

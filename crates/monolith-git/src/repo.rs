@@ -3,8 +3,11 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::Probe;
+use crate::checks::{plain_ref_name, plain_rev};
+use crate::invocation::Kind;
 use crate::porcelain::{self, Branch, Status, WorktreeEntry};
-use crate::run::{Git, GitError, HookConsent, Kind, failed};
+use crate::run::{Git, GitError, HookConsent};
 use crate::{ADD_HOOKS, HookFile, RepoRoots, Unpushed, native_path};
 
 fn text(bytes: Vec<u8>) -> String {
@@ -15,39 +18,20 @@ fn parse_err(command: &str, detail: impl Into<String>) -> GitError {
     GitError::Parse { command: command.to_string(), detail: detail.into() }
 }
 
-/// True for a ref or commit name the user picked that can go on a command line without
-/// being read as an option.
-fn plain_rev(rev: &str) -> bool {
-    !rev.is_empty() && rev.len() <= 255 && !rev.starts_with('-') && !rev.chars().any(|c| c.is_control())
-}
-
 impl Git {
-    /// The checkout `dir` is in, or `None` when it is not inside a git work tree.
+    /// The checkout `dir` is in, or `None` when git works in no work tree there
+    /// ([`Git::probe`] says why).
     pub fn repo_roots(&self, dir: &Path) -> Result<Option<RepoRoots>, GitError> {
-        let out = self.run(
-            dir,
-            &["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"],
-            Kind::Read,
-        )?;
-        if !out.success {
-            // "not a git repository" (or a bare repository: no top level).
-            return Ok(None);
-        }
-        let lines: Vec<String> = text(out.stdout).lines().map(str::to_string).collect();
-        match lines.as_slice() {
-            [top, git, common] => Ok(Some(RepoRoots {
-                top_level: native_path(top.trim()),
-                git_dir: native_path(git.trim()),
-                common_dir: native_path(common.trim()),
-            })),
-            _ => Err(parse_err("rev-parse", "expected the top level and the git folders")),
-        }
+        Ok(match self.probe(dir)? {
+            Probe::Checkout(c) => Some(c.roots.clone()),
+            _ => None,
+        })
     }
 
     /// The branch checked out in `dir`, `None` when HEAD is detached.
     pub fn current_branch(&self, dir: &Path) -> Result<Option<String>, GitError> {
         let out = self.run(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"], Kind::Read)?;
-        Ok(out.success.then(|| text(out.stdout)).filter(|b| !b.is_empty()))
+        Ok(out.success().then(|| text(out.stdout)).filter(|b| !b.is_empty()))
     }
 
     /// The local branches (`refs/heads`).
@@ -63,14 +47,14 @@ impl Git {
         }
         let spec = format!("{rev}^{{commit}}");
         let out = self.run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", &spec], Kind::Read)?;
-        Ok(out.success.then(|| text(out.stdout)).filter(|c| !c.is_empty()))
+        Ok(out.success().then(|| text(out.stdout)).filter(|c| !c.is_empty()))
     }
 
     /// Whether `refs/heads/<branch>` exists.
     pub fn branch_exists(&self, dir: &Path, branch: &str) -> Result<bool, GitError> {
         let r = format!("refs/heads/{branch}");
         let out = self.run(dir, &["show-ref", "--verify", "--quiet", &r], Kind::Read)?;
-        Ok(out.success)
+        Ok(out.success())
     }
 
     /// Every worktree of the repository `dir` belongs to (the main one first).
@@ -93,7 +77,7 @@ impl Git {
     /// The raw `core.hooksPath` setting, if any (shown in the create dialog).
     pub fn hooks_path_setting(&self, dir: &Path) -> Result<Option<String>, GitError> {
         let out = self.run(dir, &["config", "--get", "core.hooksPath"], Kind::Read)?;
-        Ok(out.success.then(|| text(out.stdout)).filter(|v| !v.is_empty()))
+        Ok(out.success().then(|| text(out.stdout)).filter(|v| !v.is_empty()))
     }
 
     /// The hooks folder and the [`ADD_HOOKS`] present in it: what `worktree add` would run.
@@ -140,7 +124,7 @@ impl Git {
             &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "--end-of-options", "@{upstream}"],
             Kind::Read,
         )?;
-        let upstream = up.success.then(|| text(up.stdout)).filter(|u| !u.is_empty());
+        let upstream = up.success().then(|| text(up.stdout)).filter(|u| !u.is_empty());
         let count = match &upstream {
             Some(_) => self.count_commits(dir, "@{upstream}", "HEAD")?,
             None => {
@@ -174,11 +158,7 @@ impl Git {
             let mut args: Vec<&str> =
                 vec!["--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"];
             args.extend(chunk.iter().map(String::as_str));
-            let out = self.run(root, &args, Kind::Read)?;
-            if !out.success {
-                return Err(failed(&args, out));
-            }
-            ignored.extend(porcelain::nul_paths(&out.stdout));
+            ignored.extend(porcelain::nul_paths(&self.read(root, &args)?));
         }
         Ok(ignored)
     }
@@ -209,6 +189,29 @@ impl Git {
         self.write(repo, &args)
     }
 
+    /// `git worktree add <path> <branch>` in `repo`: makes the worktree on an existing local
+    /// branch. Runs the repository's hooks, hence the [`HookConsent`].
+    pub fn worktree_add_branch(
+        &self,
+        repo: &Path,
+        path: &Path,
+        branch: &str,
+        _consent: &HookConsent,
+    ) -> Result<(), GitError> {
+        if !plain_rev(branch) || !path.is_absolute() || !self.branch_exists(repo, branch)? {
+            return Err(GitError::Invalid(format!("no local branch {branch:?}")));
+        }
+        let args: [OsString; 5] =
+            ["worktree".into(), "add".into(), "--".into(), path.as_os_str().to_os_string(), branch.into()];
+        self.write(repo, &args)
+    }
+
+    /// Commits of `dir`'s HEAD that no branch, tag or remote has: they go with the worktree.
+    pub fn unnamed_commits(&self, dir: &Path) -> Result<u32, GitError> {
+        let args = ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"];
+        text(self.read(dir, &args)?).trim().parse().map_err(|_| parse_err("rev-list", "not a count"))
+    }
+
     /// `git worktree remove [--force] <path>` in `repo`. The caller ran the removal checks
     /// first and removed the links inside ([`crate::links::remove_links`]); `force` only
     /// after that removed tracked links (git would see them as deleted files).
@@ -222,10 +225,23 @@ impl Git {
         self.write(repo, &args)
     }
 
+    /// The branch a new repository in `dir` starts on: `init.defaultBranch`, else `main`.
+    pub fn first_branch(&self, dir: &Path) -> Result<String, GitError> {
+        let out = self.run(dir, &["config", "--get", "init.defaultBranch"], Kind::Read)?;
+        let name = out.text();
+        Ok(if out.success() && plain_ref_name(&name) { name } else { "main".to_string() })
+    }
+
+    /// `git init` in `dir`, on the user's click. A template's hooks are the user's own.
+    pub fn init(&self, dir: &Path) -> Result<(), GitError> {
+        let branch = self.first_branch(dir)?;
+        self.write(dir, &["init", "-q", "-b", &branch])
+    }
+
     /// `git worktree prune`: forgets worktrees whose folder is gone (after a removal that
     /// deleted the folder but failed before git's own bookkeeping).
     pub fn worktree_prune(&self, repo: &Path) -> Result<(), GitError> {
-        self.write(repo, &["worktree".into(), "prune".into()])
+        self.write(repo, &["worktree", "prune"])
     }
 }
 
@@ -279,6 +295,27 @@ mod tests {
         assert!(!wt.exists());
         assert_eq!(git.worktrees(&repo).unwrap().len(), 1);
         assert!(git.branch_exists(&repo, "monolith/cedar-3f2").unwrap(), "the branch stays");
+    }
+
+    #[test]
+    fn a_new_repository_starts_on_the_users_branch() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("new");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(git.first_branch(&dir).unwrap(), "main");
+        git.init(&dir).unwrap();
+        assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("main"));
+        let other = crate::testing::with_env(&[
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", "init.defaultBranch"),
+            ("GIT_CONFIG_VALUE_0", "trunk"),
+        ])
+        .unwrap();
+        let dir = tmp.path().join("other");
+        std::fs::create_dir_all(&dir).unwrap();
+        other.init(&dir).unwrap();
+        assert_eq!(git.current_branch(&dir).unwrap().as_deref(), Some("trunk"));
     }
 
     #[test]

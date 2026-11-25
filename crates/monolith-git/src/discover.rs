@@ -11,7 +11,7 @@
 //! The repository the folder itself is in (`.git` above it) comes from `git rev-parse`
 //! ([`crate::Git::repo_roots`]), by the caller.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Levels below the project folder searched.
 pub const MAX_DEPTH: usize = 4;
@@ -19,6 +19,9 @@ pub const MAX_DEPTH: usize = 4;
 pub const MAX_VISITS: usize = 20_000;
 /// Folders never entered, at any depth.
 pub const SKIPPED: &[&str] = &["node_modules", "target", ".venv", "venv", "__pycache__", "bower_components"];
+
+/// The largest `.git` file read.
+const MAX_GITFILE: u64 = 4 << 10;
 
 /// How a found repository sits in its folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +50,37 @@ pub struct Found {
 /// True when `dir` holds a `.git` folder or file (never followed).
 pub fn has_git(dir: &Path) -> bool {
     std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
+}
+
+/// The git folder that `dir`'s own `.git` names (a folder, or a file with `gitdir:`), as git
+/// prints it. Git is not asked, so this says nothing about whether it accepts the folder.
+pub fn git_dir(dir: &Path) -> Option<PathBuf> {
+    let dot = dir.join(".git");
+    let meta = std::fs::symlink_metadata(&dot).ok()?;
+    if meta.is_dir() {
+        return Some(dot);
+    }
+    if !meta.is_file() || meta.len() > MAX_GITFILE {
+        return None;
+    }
+    let text = std::fs::read_to_string(&dot).ok()?;
+    let named = crate::native_path(text.strip_prefix("gitdir:")?.trim());
+    let mut out = PathBuf::new();
+    for part in dir.join(named).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+    Some(out)
+}
+
+/// The nearest folder from `dir` up that holds a `.git`.
+pub fn nearest(dir: &Path) -> Option<&Path> {
+    dir.ancestors().find(|d| has_git(d))
 }
 
 /// The submodule paths `.gitmodules` of `repo` lists (relative, forward slashes).
@@ -175,6 +209,30 @@ mod tests {
         assert!(!found.partial);
         assert_eq!(submodule_paths(&root), ["vendor/lib"]);
         assert!(has_git(&root) && !has_git(&root.join("tools")));
+    }
+
+    #[test]
+    fn the_git_folder_a_checkout_names_is_the_one_git_prints() {
+        let Some(git) = crate::testing::git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
+        let linked = tmp.path().join("linked");
+        crate::testing::git_ok(&git, &repo, &["worktree", "add", "-q", "-b", "x", &linked.display().to_string()]);
+        let asked = |dir: &Path| git.checkout(dir).unwrap().roots.git_dir.clone();
+        for dir in [&repo, &linked] {
+            assert!(crate::same_path(&git_dir(dir).unwrap(), &asked(dir)), "{dir:?}");
+        }
+        // Relative, as a submodule's is.
+        let sub = repo.join("vendor").join("lib");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join(".git"), "gitdir: ../.././.git/modules/lib\n").unwrap();
+        assert_eq!(git_dir(&sub).unwrap(), repo.join(".git").join("modules").join("lib"));
+        assert_eq!(git_dir(&repo.join("src")), None);
+        std::fs::write(sub.join(".git"), "nothing").unwrap();
+        assert_eq!(git_dir(&sub), None);
+        assert_eq!(nearest(&sub.join("deeper")), Some(sub.as_path()));
+        assert_eq!(nearest(&repo.join("src")), Some(repo.as_path()));
+        assert_eq!(nearest(tmp.path()), nearest(tmp.path().parent().unwrap()));
     }
 
     #[test]
