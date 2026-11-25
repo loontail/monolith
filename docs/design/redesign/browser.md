@@ -11,14 +11,36 @@ Decisions taken here, in one place:
 | # | Decision | Why |
 |---|---|---|
 | B1 | Popovers and menus over a live page are shown through a hole in the engine's window (`SetWindowRgn`), dialogs and the settings window over a still picture. The picture stays the fallback for everything if the spike row of §2.0 fails. | The zoom row of the More menu must change the page while the menu is open; a menu must not appear 70 ms late over a page that stops |
-| B2 | An identity is a Git profile or Private. Wire `{kind:"git",id}` / `{kind:"private"}`, folders `git-<id>` / `private`. | User's choice `bid: gitp` |
-| B3 | Kept sign-ins of the old AI-account identities are never mixed into a Git profile silently: one temporary card in Settings moves or deletes them; what was not kept is deleted at the first start. | No mapping exists between an AI account and a Git profile |
+| B2 | An identity is a browser profile or Private (0.1). Wire `{kind:"profile",id}` / `{kind:"private"}`, folders `profile-<id>` / `private`. | User, 2026-11-25 (replaces `bid: gitp`) |
+| B3 | Void (plan R10, R20). Was: kept sign-ins of the old AI-account identities are never mixed into a Git profile silently: one temporary card in Settings moves or deletes them; what was not kept is deleted at the first start. | No mapping exists between an AI account and a Git profile |
 | B4 | Search engine is an enum (`ask`, `duckduckgo`, `google`, `bing`); a custom address goes. | Only these are drawn; no URL crosses IPC |
 | B5 | Favicons, Do Not Track, "Web links of a chat", the SmartScreen and cookie questions, "Delete identity", the new-tab text go. | Not drawn |
 | B6 | Zoom is per site and profile, find is WebView2's own (`ICoreWebView2Find`), both without script in the page. | Works on every page, nothing is injected |
 | B7 | Local servers are listed from the TCP listener table joined with Monolith's own jobs, then with command lines of same-user processes that name a project folder. Nothing is ever contacted before the click. | A probe could consume a one-shot sign-in callback |
 | B8 | In the split a click on a chat in the side bar changes the chat beside the page and stays in the split. **Deviation** from the mock, which leaves it. | The split is for working with both |
 | B9 | A page gets a right-click menu (the engine's own, filtered). Not drawn. | Today a right click does nothing, so nothing can be copied with the mouse |
+
+### 0.1 Browser profiles (user, 2026-11-25; plan R27)
+
+This section wins over every other line of this file and of the other specs that speaks of identities by Git profile (2.4, 2.11, 3, 5, 6.2, 7, 8; `git-profiles.md` P9, 6.15; `git.md` 6.13).
+
+**What it is.** A browser profile is a name, a colour and one browser data folder: its own cookies, storage, site answers and zoom. It knows nothing of Git profiles and AI accounts, and they know nothing of it. Private stays what it is: not a profile, keeps nothing.
+
+**Data.** `BrowserProfileId` in `monolith-core/src/ids.rs` (the same `is_valid()` rule), table `browser_profiles (id, label, color, position, keep_data, created_at)` in `monolith-store`; `Identity::Profile(BrowserProfileId)` replaces `Identity::Git`, folder `profile-<id>`, runtime profile name `profile`. The choice per project is a settings row `browser.projectProfile.<projectId>`, cleared with the project and with the profile. An empty list gets one profile "Default" at start; the last one cannot be removed. Database in memory mode: the list is "not known", folders are left alone, only Private opens. Nothing of `git-<id>` folders is read or moved (R20).
+
+**Core.** `BrowserState` owns the list (the trait `BrowserProfiles` stays as the seam for tests, implemented by the profile store). Commands, each in the ACL list and each made by the user's click where it changes something: create (label 1-40 characters, trimmed, unique without case; colour of `RING_COLORS`), update, reorder, remove (its pages close, its browser ends, the folder, site answers, zoom and project choices go, through `retire` and the folder rules that exist), project choice get and set. `browser_status` carries the profiles in order with label, colour and `keepData`; an event tells every window of a change. The error code of a profile that is gone is `profileGone`.
+
+**Which profile a new tab has,** first that fits: the one asked for (a popup keeps its opener's); the project's choice; the one used last in this run; the first of the list; Private. No host rule. `browser.open(url, { project })` is what other areas call (pull requests: the repository's project); they never name a profile.
+
+**Mark.** `BrowserProfileMark { label, color, size }`: a filled circle in the profile's colour with its first letter, 700, with the same contrast rule as `AccountAvatar`. So the three kinds differ by shape: AI account a filled rounded square, Git profile a ring with two letters, browser profile a filled circle. Sizes 18, 20, 24.
+
+**Identity menu** (2.4 in all measures): the browser profiles with the mark, a line, Private, a line, "Manage profiles" (`gear`, opens the settings section). The chip always has its menu, because there is always a profile.
+
+**Settings › Browser profiles** (own section `browserProfiles` after Git profiles, with an icon of the set that no other section uses): one row per profile: drag handle on hover, mark 24, name, "Stay signed in" switch (off by default, the tooltip of 2.11), `ellipsis` with Edit, "Clear data…", "Remove…"; the first row has the muted word "Default" unless it is its name. Edit opens the row in place: name field, the colours, Cancel, Save. Foot: "Add profile". Dialogs: "Clear {name}'s data?" as in 2.11; "Remove {name}?" / "Its pages close. Sign-ins, storage and site answers are deleted." / Cancel, Remove (danger). Settings › Browser keeps Search, Allowed to sites, Sends data to Microsoft. Until BR-4 the same list component stands in today's Settings › Browser in place of "Stay signed in".
+
+**Settings › Projects** (GP-4): row "Browser profile", a select with "Last used" and the profiles.
+
+**BP-1 Browser profiles (M).** All of the above but the final menu face (BR-3), the settings section (BR-4) and the project row (GP-4); in today's look, with mocks, `ref` and gallery entries of the mark, docs (ADR 0023 amended, `docs/design/browser.md`, brief 9.6) and tests. Accept: two profiles keep separate cookies (live); a profile made, renamed, reordered and removed in one window shows so in another; removing one closes its pages and deletes its folder, also after a crash in between; the last one cannot go; a project's choice decides a new tab and goes with the profile; nothing in the tree connects the browser with Git profiles (grep); gate green.
 
 ---
 
