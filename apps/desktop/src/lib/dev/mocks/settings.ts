@@ -128,6 +128,10 @@ export const settings: MockArea = {
       'notifications.limitResets': true,
       'window.keepInTray': true,
       ...(world.flags.has('font-gone') ? { 'ui.codeFont': 'firaCode' } : {}),
+      // The reference's New chat: the last chat picked Medium on the account's default model.
+      ...(world.flags.has('ref')
+        ? { 'chat.defaults.claude': { model: null, effort: 'medium', ultracode: false } }
+        : {}),
     };
     const opened = async () =>
       world.flags.has('about-folders')

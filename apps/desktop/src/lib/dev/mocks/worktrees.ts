@@ -46,7 +46,7 @@ function seeded(world: MockWorld): Worktree {
     subdir: '',
     ports: { start: 41000, count: 10 },
     createdAt: world.now - 3 * 3_600_000,
-    removedAt: null,
+    removedAt: world.flags.has('worktree-removed') ? world.now - 600_000 : null,
   };
 }
 
@@ -167,6 +167,7 @@ export const worktrees: MockArea = {
       'a repository project with branches, a post-checkout hook (core.hooksPath), .worktreeinclude files, a CLI worktree and a seeded worktree chat (mw1)',
     'worktree-untrusted': 'with worktree: the project folder is not trusted yet (creation is refused)',
     'worktree-dirty': 'with worktree: the worktree has changed and untracked files (removal refuses)',
+    'worktree-removed': 'with worktree: the worktree of mw1 was removed (its chat can only be read)',
   },
   init: (world) => {
     const s = state(world);

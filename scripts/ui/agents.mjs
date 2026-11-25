@@ -114,7 +114,7 @@ export const scenes = {
     await pause(page, 600);
     await typeInComposer(page, 'One more thing: run the linter.');
     await pause(page, 600);
-    await page.locator('[data-refusal="backgroundWork"]').getByRole('button', { name: 'Stop' }).click();
+    await page.locator('[data-refusal="backgroundWork"]').getByRole('button', { name: 'Stop it' }).click();
     await pause(page, 500);
   }),
 

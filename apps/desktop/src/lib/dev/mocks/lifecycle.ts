@@ -1,5 +1,5 @@
 // DEV ONLY. The chat lifecycle in the dev mocks (W3-08): Archive and Unarchive, Delete,
-// Export as Markdown, and the queued bubble's Take back (W2-10's cancel) and Send now. The
+// Export as Markdown, and a queued message's Edit and Remove (W2-10's cancel) and Send now. The
 // flags seed what the screenshots show: archived chats, a goal set, a message queued behind
 // a running turn.
 
@@ -48,8 +48,8 @@ function queueOne(s: MockSession): void {
 export const lifecycle: MockArea = {
   flags: {
     archived: 'm3 and m4 are archived (the sidebar’s Archived section)',
-    goal: 'm1’s history ends with a typed /goal (the goal chip)',
-    queued: 'm1 works on a slow turn with one message queued behind it (Take back, Send now)',
+    goal: 'm1’s history ends with a typed /goal (the goal line)',
+    queued: 'm1 works on a slow turn with one message queued behind it (Send now, Edit, Remove)',
   },
   init: (world) => {
     if (world.flags.has('archived'))
@@ -92,7 +92,7 @@ export const lifecycle: MockArea = {
         if (!chat) return fail('notFound', 'No such chat.', 'notFound');
         return ok(`C:\\Users\\<user>\\Documents\\${chat.title.replace(/[<>:"/\\|?*]/gu, '-')}.md`);
       },
-      // Take back (W2-10's cancel): the bubble goes after the receipt.
+      // Edit and Remove take it back (W2-10's cancel): the row goes after the receipt.
       cancelQueued: async (sessionId, itemId) => {
         const s = world.sessions.get(sessionId);
         if (!s?.running || !queuedPrompt(s, itemId))

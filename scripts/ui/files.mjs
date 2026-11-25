@@ -1,6 +1,6 @@
 // Scenes of files: the viewers, opened from the chat, and the language servers' question.
 
-import { findInChat, mock, openWork, pause, step } from './lib.mjs';
+import { chatBox, findInChat, mock, openWork, pause, step } from './lib.mjs';
 
 export const scenes = {
   'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
@@ -59,7 +59,7 @@ export const scenes = {
   }),
   'preview-at': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    await page.locator('textarea[aria-label="Message to Claude Code"]').click();
+    await chatBox(page).click();
     await page.keyboard.type('Look at @docs/prev');
     await pause(page, 2500);
   }),

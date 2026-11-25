@@ -63,7 +63,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   usage,
   // After chat: it adds m1's extension lists and MCP servers (W3-02a).
   extensions,
-  // W3-08: archived chats, a goal, a queued message; Take back and Send now.
+  // W3-08: archived chats, a goal, a queued message; Send now, Edit and Remove.
   lifecycle,
   // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
   permissions,

@@ -180,10 +180,10 @@ export const openFiles = async (page) => {
 
 // ---- The chat ----
 
-/** The home message box, found by its label (a combobox while it has `/` commands). */
-export const homeBox = (page) => page.locator('textarea[aria-label="Task description"]');
-/** The chat's message box: a combobox while the chat has `/` commands (W2-07a, CU-22). */
-export const chatBox = (page) => page.locator('textarea[aria-label="Message to Claude Code"]');
+/** New chat's message box, found by its label. */
+export const homeBox = (page) => page.locator('textarea[aria-label="Task"]');
+/** The chat's message box (chat.md 2.9). */
+export const chatBox = (page) => page.locator('textarea[aria-label="Message"]');
 export const typeInComposer = async (page, text) => {
   await chatBox(page).click();
   await page.keyboard.type(text);
@@ -192,16 +192,16 @@ export const typeInComposer = async (page, text) => {
 };
 /** New chat: type a task and press Enter (the start and its first message are this one key). */
 export const startFromHome = async (page, text, wait) => {
-  await page.getByRole('textbox', { name: 'Task description' }).click();
+  await homeBox(page).click();
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
   await pause(page, wait);
 };
-/** Opens the chip menu whose button's accessible name starts with `name`, then picks `item`. */
+/** Opens the chip menu whose button's name starts with `name`, then picks the row named `item`. */
 export const pickChip = async (page, name, item) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page);
-  await page.locator(item).click();
+  await page.getByRole('menuitemradio', { name: item }).first().click();
   await pause(page, 300);
 };
 export const openModeMenu = async (page) => {

@@ -650,6 +650,8 @@ function histories(world: MockWorld): void {
       ['Find every resize caller', 'Finding every resize caller', 'in_progress'],
       ['Write down what each caller expects', 'Writing down what each caller expects', 'pending'],
     ]);
+  // A fifth of the window is left: the composer says it (chat.md 2.12).
+  if (world.flags.has('chat-context-low')) responded(map, 9_000, 176_000);
   if (world.flags.has('chat-queue'))
     map.add(
       'userPrompt',
@@ -817,6 +819,7 @@ export const reference: MockArea = {
     'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
     'chat-todos': 'with ref: the working chat has a checklist that moves',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
+    'chat-context-low': 'with ref: 12 % of the working chat’s context is left',
   },
   reference: (world) => {
     world.projects = [ATLAS, LOONTAIL, BILLING, ADMIN].map((id) => ({
