@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::path::Path;
 
 use monolith_core::{Paths, Profile, Project, ProjectId};
-use monolith_store::{SessionFilter, SessionRow, Store, StoreError};
+use monolith_store::{SessionFilter, SessionRow, Store, StoreError, path_key};
 use serde_json::Value;
 
 /// The switch: `true` opens the database in `<MONOLITH_HOME>\db` through monolith-store.
@@ -131,7 +131,7 @@ impl StoreHandle {
         match self {
             StoreHandle::Sqlite(store) => store.find_project_by_path(path),
             StoreHandle::Memory { projects, .. } => {
-                Ok(lock(projects).iter().find(|p| memory_path_key(&p.path) == memory_path_key(path)).cloned())
+                Ok(lock(projects).iter().find(|p| path_key(&p.path) == path_key(path)).cloned())
             }
         }
     }
@@ -141,13 +141,13 @@ impl StoreHandle {
             StoreHandle::Sqlite(store) => store.upsert_project(project),
             StoreHandle::Memory { projects, .. } => {
                 let mut projects = lock(projects);
-                let key = memory_path_key(&project.path);
-                if projects.iter().any(|p| p.id != project.id && memory_path_key(&p.path) == key) {
+                let key = path_key(&project.path);
+                if projects.iter().any(|p| p.id != project.id && path_key(&p.path) == key) {
                     return Err(StoreError::Invalid(format!("folder {} already belongs to a project", key)));
                 }
                 projects.retain(|p| p.id != project.id);
                 projects.push(project.clone());
-                projects.sort_by_key(|p| memory_path_key(&p.path));
+                projects.sort_by_key(|p| path_key(&p.path));
                 Ok(())
             }
         }
@@ -164,14 +164,6 @@ impl StoreHandle {
             }
         }
     }
-}
-
-/// The fallback's folder comparison: separators unified, trailing ones dropped, case
-/// ignored on Windows (the database uses the same rules).
-fn memory_path_key(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('/', "\\");
-    let text = text.trim_end_matches('\\');
-    if cfg!(windows) { text.to_lowercase() } else { text.to_string() }
 }
 
 /// A poisoned lock only means another thread panicked mid-insert of a plain map entry;

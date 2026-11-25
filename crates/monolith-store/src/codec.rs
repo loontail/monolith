@@ -64,7 +64,7 @@ pub(crate) fn path_text(path: &Path) -> Result<&str> {
 /// `/` becomes `\`, a `\\?\` prefix and trailing separators are dropped, and the result
 /// is lowercased. Elsewhere only trailing separators are dropped. No file system access:
 /// callers pass absolute, canonical-enough paths.
-pub(crate) fn path_key(path: &Path) -> String {
+pub fn path_key(path: &Path) -> String {
     let raw = path.to_string_lossy();
     if cfg!(windows) {
         let slashed = raw.replace('/', "\\");
