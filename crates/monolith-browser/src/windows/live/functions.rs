@@ -500,7 +500,9 @@ fn the_context_menu_is_filtered() {
         }
     };
 
-    let plain = right_click("svg");
+    // The windows of a page that was just placed show a moment later, and a click before that is
+    // lost: the first one is made again.
+    let plain = (0..5).map(|_| right_click("svg")).find(|items| !items.is_empty()).unwrap_or_default();
     never(&plain);
     assert!(names(&plain).contains(&"reload".to_string()) && names(&plain).contains(&"inspectElement".to_string()));
     let link = right_click("link");
